@@ -6,7 +6,9 @@
    margin above each row that opens a card (TrackManager.tsx); the frame is an
    element the width of the window, moved against the band on every scroll
    and drag as the selection border is. A card's first row has 3 px of room
-   above its content for the edge, so the glass labels sit under it. */
+   above its content, its 1 px top edge in it, so the glass labels sit under
+   it. The coloured top edges (blue for the reference's card, green for a
+   haplotype's) were taken out on 2026-11-18 at the user's ask. */
 .Track-cards {
   --card-well: #e2e2e2;
   --card-line: rgba(28, 38, 48, 0.16);
@@ -30,10 +32,9 @@
   z-index: 4;
   pointer-events: none;
 }
-/* The row that opens a card carries its top edge: blue for the reference's
-   card, green for a haplotype's, slate for any other track. */
+/* The row that opens a card carries its top edge, drawn as its sides are. */
 .Track-card-start {
-  border-top: 3px solid;
+  border-top: 1px solid var(--card-line);
   border-top-left-radius: 6px;
   border-top-right-radius: 6px;
 }
@@ -42,16 +43,6 @@
   border-bottom-left-radius: 6px;
   border-bottom-right-radius: 6px;
 }
-.Track-card-ref {
-  border-top-color: #2563eb;
-}
-.Track-card-hap {
-  border-top-color: #16a34a;
-}
-.Track-card-other {
-  border-top-color: #94a3b8;
-}
-
 /* The rounded corners: the well over what lies outside the rounded edge. */
 .Track-card-corner {
   position: absolute;
@@ -59,12 +50,12 @@
   height: 6px;
 }
 .Track-card-tl {
-  top: -3px;
+  top: -1px;
   left: -1px;
   background: radial-gradient(circle at 6px 6px, transparent 5.5px, var(--card-well) 6px);
 }
 .Track-card-tr {
-  top: -3px;
+  top: -1px;
   right: -1px;
   background: radial-gradient(circle at 0 6px, transparent 5.5px, var(--card-well) 6px);
 }

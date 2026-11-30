@@ -1,14 +1,32 @@
 import type { Located } from "../../../../../getRemoteData/gbz/locate";
-import type { Carriers, JsonStop } from "../../../../../getRemoteData/gbz/subgraph";
+import type {
+  Carriers,
+  JsonStop,
+} from "../../../../../getRemoteData/gbz/subgraph";
 import { REF_COLOR, pastelColor } from "./pangenomeModel";
 import type { Graph, Step, Walk } from "./alignment";
 import { placeRow } from "./rowAlign";
 import { addNestedMarks, versionSeqOf } from "./nestedMarks";
 import { copiesOf, copyAt } from "./copiesModel";
 import type { ContigCopies, ViewCopy } from "./copiesModel";
-import type { Jump, OpenEnd, OutOfBand, PlacedPart, RefAxis, RowBubble, RowStep } from "./rowAlign";
+import type {
+  Jump,
+  OpenEnd,
+  OutOfBand,
+  PlacedPart,
+  RefAxis,
+  RowBubble,
+  RowStep,
+} from "./rowAlign";
 
-export type { Jump, OpenEnd, OutOfBand, PlacedPart, RowBubble, RowStep } from "./rowAlign";
+export type {
+  Jump,
+  OpenEnd,
+  OutOfBand,
+  PlacedPart,
+  RowBubble,
+  RowStep,
+} from "./rowAlign";
 export type { NestedMark, NestedVersion } from "./nestedMarks";
 export type { ContigCopies, ViewCopy } from "./copiesModel";
 
@@ -81,7 +99,11 @@ export interface Row {
 
 /** The stretch of own coordinates a row's placed parts cover; the given
     range where none is placed. */
-function extentOf(parts: ReadonlyArray<PlacedPart>, from: number, to: number): [number, number] {
+function extentOf(
+  parts: ReadonlyArray<PlacedPart>,
+  from: number,
+  to: number,
+): [number, number] {
   let lo = Infinity;
   let hi = -Infinity;
   for (const part of parts) {
@@ -216,7 +238,8 @@ const models = new WeakMap<object, LinearModel | null>();
 /** The model of a fetch, built once per result object. */
 export function linearModelOf(queryResult: any): LinearModel | null {
   if (!queryResult || typeof queryResult !== "object") return null;
-  if (!models.has(queryResult)) models.set(queryResult, buildLinearModel(queryResult));
+  if (!models.has(queryResult))
+    models.set(queryResult, buildLinearModel(queryResult));
   return models.get(queryResult) ?? null;
 }
 
@@ -240,11 +263,15 @@ export function buildLinearModel(queryResult: any): LinearModel | null {
   const referenceAt: Record<string, number> = result?.referenceAt ?? {};
   const located: Record<string, Located> = result?.located ?? {};
   const rawEdges: Record<string, RawLink[]> = result?.edges ?? {};
-  const around: { edges?: Record<string, RawLink[]>; lengths?: Record<string, number> } = result?.around ?? {};
+  const around: {
+    edges?: Record<string, RawLink[]>;
+    lengths?: Record<string, number>;
+  } = result?.around ?? {};
   const seq = new Map<string, string>(Object.entries(rawNodes));
   const lengths = new Map<string, number>();
   for (const [id, bases] of seq) lengths.set(id, bases.length);
-  for (const [id, len] of Object.entries(around.lengths ?? {})) lengths.set(id, len);
+  for (const [id, len] of Object.entries(around.lengths ?? {}))
+    lengths.set(id, len);
   if (!seq.size) return null;
   const lenOf = (id: string) => (seq.get(id) ?? "").length;
 
@@ -254,14 +281,23 @@ export function buildLinearModel(queryResult: any): LinearModel | null {
   if (refIndex < 0) return null;
   const refRaw = rawPaths[refIndex];
   const refName = parseWalkName(refRaw, `walk-${refIndex}`);
-  const refSteps: Step[] = (refRaw.path ?? []).map((s) => ({ id: String(s.id), reverse: !!s.is_reverse }));
+  const refSteps: Step[] = (refRaw.path ?? []).map((s) => ({
+    id: String(s.id),
+    reverse: !!s.is_reverse,
+  }));
   if (!refSteps.length) return null;
   const origin = refName.start ?? 0;
   const refOffset: number[] = [0];
-  for (const s of refSteps) refOffset.push(refOffset[refOffset.length - 1] + lenOf(s.id));
+  for (const s of refSteps)
+    refOffset.push(refOffset[refOffset.length - 1] + lenOf(s.id));
   const end = origin + refOffset[refOffset.length - 1];
   const contig = refName.contig;
-  const refWalk: Walk = { name: refName.name, key: `${refName.sample}#${refName.haplotype}`, steps: refSteps, isReference: true };
+  const refWalk: Walk = {
+    name: refName.name,
+    key: `${refName.sample}#${refName.haplotype}`,
+    steps: refSteps,
+    isReference: true,
+  };
   const graph: Graph = { seq, walks: [refWalk], reference: refWalk };
   const indexes = new Map<string, number[]>();
   refSteps.forEach((s, k) => {
@@ -269,7 +305,12 @@ export function buildLinearModel(queryResult: any): LinearModel | null {
     if (list) list.push(k);
     else indexes.set(s.id, [k]);
   });
-  const axis: RefAxis = { steps: refSteps, pos: refOffset.map((offset) => origin + offset), indexes, elsewhere: referenceAt };
+  const axis: RefAxis = {
+    steps: refSteps,
+    pos: refOffset.map((offset) => origin + offset),
+    indexes,
+    elsewhere: referenceAt,
+  };
 
   /* ── Every other walk, by haplotype ────────────────────────────────── */
   const byLabel = new Map<string, RawWalk[]>();
@@ -279,7 +320,12 @@ export function buildLinearModel(queryResult: any): LinearModel | null {
     let cursor = parsed.start ?? 0;
     const steps: RowStep[] = (raw.path ?? []).map((s) => {
       const node = String(s.id);
-      const step = { node, start: cursor, end: cursor + lenOf(node), reverse: !!s.is_reverse };
+      const step = {
+        node,
+        start: cursor,
+        end: cursor + lenOf(node),
+        reverse: !!s.is_reverse,
+      };
       cursor = step.end;
       return step;
     });
@@ -319,8 +365,14 @@ export function buildLinearModel(queryResult: any): LinearModel | null {
   for (const [label, walks] of byLabel) {
     /* Contigs in the order they first appear; within one, by own start. */
     const contigs: string[] = [];
-    for (const walk of walks) if (!contigs.includes(walk.contig)) contigs.push(walk.contig);
-    const ordered = [...walks].sort((a, b) => contigs.indexOf(a.contig) - contigs.indexOf(b.contig) || a.start - b.start || a.firstSeen - b.firstSeen);
+    for (const walk of walks)
+      if (!contigs.includes(walk.contig)) contigs.push(walk.contig);
+    const ordered = [...walks].sort(
+      (a, b) =>
+        contigs.indexOf(a.contig) - contigs.indexOf(b.contig) ||
+        a.start - b.start ||
+        a.firstSeen - b.firstSeen,
+    );
     const rows: Row[] = [];
     let undrawn = 0;
     for (const walk of ordered) {
@@ -341,7 +393,9 @@ export function buildLinearModel(queryResult: any): LinearModel | null {
       let continued = false;
       for (;;) {
         const { tail, ...placement } = placed;
-        const inverted = placement.parts.filter((part) => part.kind === "inverted");
+        const inverted = placement.parts.filter(
+          (part) => part.kind === "inverted",
+        );
         rows.push({
           index: rows.length,
           contig: walk.contig,
@@ -349,17 +403,32 @@ export function buildLinearModel(queryResult: any): LinearModel | null {
           steps,
           ownFrom: steps[0].start,
           ownTo: steps[steps.length - 1].end,
-          flipped: !!placement.anchored && inverted.length === 1 && inverted[0].ref === placement.anchored[0] && inverted[0].ref + inverted[0].len === placement.anchored[1],
+          flipped:
+            !!placement.anchored &&
+            inverted.length === 1 &&
+            inverted[0].ref === placement.anchored[0] &&
+            inverted[0].ref + inverted[0].len === placement.anchored[1],
           pass: { n: rows.length + 1, of: 0 },
           continued,
           copy: null,
-          extent: extentOf(placement.parts, steps[0].start, steps[steps.length - 1].end),
+          extent: extentOf(
+            placement.parts,
+            steps[0].start,
+            steps[steps.length - 1].end,
+          ),
           ...placement,
         });
         if (!tail) break;
         steps = tail;
         continued = true;
-        placed = placeRow(graph, axis, steps, origin, end, walk.ends?.tail ? { tail: walk.ends.tail } : undefined);
+        placed = placeRow(
+          graph,
+          axis,
+          steps,
+          origin,
+          end,
+          walk.ends?.tail ? { tail: walk.ends.tail } : undefined,
+        );
         if (!placed.anchored && !placed.spanning) break;
       }
     }
@@ -371,7 +440,9 @@ export function buildLinearModel(queryResult: any): LinearModel | null {
     const copies = copiesOf(result?.duplications?.[label]);
     for (const row of rows) {
       const onContig = copies.find((one) => one.contig === row.contig);
-      row.copy = onContig ? copyAt(onContig, row.extent[0], row.extent[1]) : null;
+      row.copy = onContig
+        ? copyAt(onContig, row.extent[0], row.extent[1])
+        : null;
     }
     lanes.push({
       key: label,
@@ -385,7 +456,11 @@ export function buildLinearModel(queryResult: any): LinearModel | null {
       rows,
       copies,
       undrawn,
-      bp: walks.reduce((n, walk) => n + walk.steps.reduce((m, step) => m + (step.end - step.start), 0), 0),
+      bp: walks.reduce(
+        (n, walk) =>
+          n + walk.steps.reduce((m, step) => m + (step.end - step.start), 0),
+        0,
+      ),
     });
   }
 
@@ -420,7 +495,13 @@ export function buildLinearModel(queryResult: any): LinearModel | null {
   /* Rule D: the marks at junctions with more than one version among the
      haplotypes in the band (nestedMarks.ts). */
   const carriers: Carriers | undefined = result?.carriers;
-  addNestedMarks(lanes, axis, versionSeqOf(seq, carriers?.versionNodes), carriers, refName.sample);
+  addNestedMarks(
+    lanes,
+    axis,
+    versionSeqOf(seq, carriers?.versionNodes),
+    carriers,
+    refName.sample,
+  );
 
   return {
     contig,
@@ -454,7 +535,9 @@ interface RawLink {
  * F(fr) -> T(tr), F read forward has T after it when fr is false, and,
  * read backward, T(!tr) before it when fr is true; T likewise.
  */
-function linksOf(...edgeSets: Array<Record<string, RawLink[]>>): Map<string, Links> {
+function linksOf(
+  ...edgeSets: Array<Record<string, RawLink[]>>
+): Map<string, Links> {
   const links = new Map<string, Links>();
   const of = (id: string): Links => {
     let known = links.get(id);
@@ -484,21 +567,34 @@ function linksOf(...edgeSets: Array<Record<string, RawLink[]>>): Map<string, Lin
 
 /** The reference's nodes by its walk; every other node by the first row
     that draws it: its part's strand, as drawn on the reference's. */
-function nodesDrawn(refSteps: Step[], lanes: LinearLane[]): Map<string, LinearNode> {
+function nodesDrawn(
+  refSteps: Step[],
+  lanes: LinearLane[],
+): Map<string, LinearNode> {
   const nodes = new Map<string, LinearNode>();
   for (const step of refSteps) {
-    if (!nodes.has(step.id)) nodes.set(step.id, { id: step.id, onReference: true, reverse: step.reverse });
+    if (!nodes.has(step.id))
+      nodes.set(step.id, {
+        id: step.id,
+        onReference: true,
+        reverse: step.reverse,
+      });
   }
   for (const lane of lanes) {
     for (const row of lane.rows) {
       const strand = new Map<string, boolean>();
-      for (const step of row.steps) if (!strand.has(step.node)) strand.set(step.node, step.reverse);
+      for (const step of row.steps)
+        if (!strand.has(step.node)) strand.set(step.node, step.reverse);
       for (const part of row.parts) {
         for (const id of part.nodes) {
           if (nodes.has(id)) continue;
           /* As drawn: the step's own strand, turned again inside an
              inverted run. */
-          nodes.set(id, { id, onReference: false, reverse: (strand.get(id) ?? false) !== !!part.inverted });
+          nodes.set(id, {
+            id,
+            onReference: false,
+            reverse: (strand.get(id) ?? false) !== !!part.inverted,
+          });
         }
       }
     }

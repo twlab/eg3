@@ -404,7 +404,8 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   useEffect(() => {
     const shown = JSON.stringify(pangenomeViewRef.current);
     if (pangenomeViewShown.current === shown) return;
-    const wasVariants = JSON.parse(pangenomeViewShown.current).mode === "variants";
+    const wasVariants =
+      JSON.parse(pangenomeViewShown.current).mode === "variants";
     pangenomeViewShown.current = shown;
     /* The linear and the tube view fetch each walk followed on to the next
        node the reference reads - the tube map is drawn from the linear
@@ -5785,8 +5786,14 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                             position: "relative",
                             ...(cardOf.has(item.id)
                               ? {
-                                  marginTop: cardOf.get(item.id)!.start && !cardOf.get(item.id)!.first ? CARD_WELL_PX : 0,
-                                  paddingTop: cardOf.get(item.id)!.start ? CARD_EDGE_PX : 0,
+                                  marginTop:
+                                    cardOf.get(item.id)!.start &&
+                                    !cardOf.get(item.id)!.first
+                                      ? CARD_WELL_PX
+                                      : 0,
+                                  paddingTop: cardOf.get(item.id)!.start
+                                    ? CARD_EDGE_PX
+                                    : 0,
                                   background: "var(--bg-color, #fff)",
                                 }
                               : {}),
@@ -5831,9 +5838,12 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                             <div
                               className={[
                                 "Track-card-frame",
-                                cardOf.get(item.id)!.edge ? `Track-card-${cardOf.get(item.id)!.edge}` : "",
-                                cardOf.get(item.id)!.start ? "Track-card-start" : "",
-                                cardOf.get(item.id)!.end ? "Track-card-end" : "",
+                                cardOf.get(item.id)!.start
+                                  ? "Track-card-start"
+                                  : "",
+                                cardOf.get(item.id)!.end
+                                  ? "Track-card-end"
+                                  : "",
                               ]
                                 .filter(Boolean)
                                 .join(" ")}
@@ -6034,28 +6044,38 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   );
   /* The pangenome view's cards (PLAN-remastered-2.md section 3, "The cards";
      TrackCards.css): every shown row a card on a grey well, the ruler and
-     the graph's own row one card under a blue edge, each haplotype one under
-     a green edge, any other track one under a slate edge. Which row opens
-     and which closes a card, by the rows' order on screen; the rows the view
-     hides (the haplotypes' outside linear view) have none. */
+     the graph's own row one card, each haplotype one, any other track one.
+     Which row opens and which closes a card, by the rows' order on screen;
+     the rows the view hides (the haplotypes' outside linear view) have none.
+     The cards' coloured top edges were taken out on 2026-11-18; the room
+     above a card's first row stays, its 1 px top edge in it. */
   const CARD_WELL_PX = 10;
   const CARD_EDGE_PX = 3;
-  const cardOf = new Map<string, { first: boolean; start: boolean; end: boolean; edge: "ref" | "hap" | "other" | null }>();
+  const cardOf = new Map<
+    string,
+    { first: boolean; start: boolean; end: boolean }
+  >();
   if (legendHeader && trackComponents) {
     const isRow = (item: any) => item.trackModel.type === PANGENOME_TRACK_TYPE;
-    const isHap = (item: any) => isRow(item) && !!item.trackModel.options?.part && item.trackModel.options.part !== GRAPH_PART;
+    const isHap = (item: any) =>
+      isRow(item) &&
+      !!item.trackModel.options?.part &&
+      item.trackModel.options.part !== GRAPH_PART;
     const isGraph = (item: any) => isRow(item) && !isHap(item);
-    const shown = trackComponents.filter((item: any) => !(pangenomeView !== "linear" && isHap(item)));
+    const shown = trackComponents.filter(
+      (item: any) => !(pangenomeView !== "linear" && isHap(item)),
+    );
     shown.forEach((item: any, k: number) => {
       const before = shown[k - 1];
       const after = shown[k + 1];
-      const joinsBefore = isGraph(item) && !!before && before.trackModel.type === "ruler";
-      const joinsAfter = item.trackModel.type === "ruler" && !!after && isGraph(after);
+      const joinsBefore =
+        isGraph(item) && !!before && before.trackModel.type === "ruler";
+      const joinsAfter =
+        item.trackModel.type === "ruler" && !!after && isGraph(after);
       cardOf.set(item.id, {
         first: k === 0,
         start: !joinsBefore,
         end: !joinsAfter,
-        edge: joinsBefore ? null : joinsAfter || isGraph(item) ? "ref" : isHap(item) ? "hap" : "other",
       });
     });
   }
