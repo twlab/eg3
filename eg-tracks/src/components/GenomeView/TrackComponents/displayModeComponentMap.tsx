@@ -1403,7 +1403,7 @@ export const displayModeComponentMap: { [key: string]: any } = {
     const legend = drawData.configOptions.forceSvg ? (
       <TrackLegend {...legendProps} />
     ) : null;
-    if (drawData.basesByPixel <= 10) {
+    if (result.isFineMode) {
       const drawDatas = result.drawData as PlacedAlignment[];
 
       if (drawData.updatedLegend) {

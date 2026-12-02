@@ -11,6 +11,7 @@ interface SelectConfigProps {
   optionsObjects: any[]; // You can replace 'any' with a more specific type if needed
   label: string;
   onOptionSet: (optionName: string, value: string | number) => void;
+  disabledChoices?: Array<string | number>;
 }
 
 const SelectConfig: React.FC<SelectConfigProps> = ({
@@ -20,6 +21,7 @@ const SelectConfig: React.FC<SelectConfigProps> = ({
   optionsObjects,
   label,
   onOptionSet = () => undefined,
+  disabledChoices,
 }) => {
   // Initialize state to store the selected value
 
@@ -36,9 +38,15 @@ const SelectConfig: React.FC<SelectConfigProps> = ({
 
     for (let choiceName in choices) {
       const choiceValue = choices[choiceName];
+      const isDisabled = disabledChoices?.includes(choiceValue);
 
       optionElements.push(
-        <option key={choiceName} value={choiceValue}>
+        <option
+          key={choiceName}
+          value={choiceValue}
+          disabled={isDisabled}
+          style={isDisabled ? { color: "#999" } : undefined}
+        >
           {optionName === "normalization" ? choiceValue : choiceName}
         </option>
       );
@@ -59,7 +67,7 @@ const SelectConfig: React.FC<SelectConfigProps> = ({
   };
 
   const handleOptionSet = (optionName: string, newValue: string | number) => {
-    if (newValue === UNKNOWN_VALUE) {
+    if (newValue === UNKNOWN_VALUE || disabledChoices?.includes(newValue)) {
       return;
     } else {
       onOptionSet(optionName, newValue);

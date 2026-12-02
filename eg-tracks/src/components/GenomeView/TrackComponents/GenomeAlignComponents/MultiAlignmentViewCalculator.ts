@@ -88,6 +88,7 @@ interface RecordsObj {
   query: string;
   records: AlignmentRecord[];
   isBigChain?: boolean;
+  isFineMode?: boolean;
   id: any;
 }
 
@@ -96,7 +97,6 @@ interface RefinedObj {
   allGaps: Gap[];
 }
 
-const MAX_FINE_MODE_BASES_PER_PIXEL = 10;
 const MARGIN = 5;
 // const MIN_GAP_DRAW_WIDTH = 3;
 const MIN_GAP_LENGTH = 0.99;
@@ -112,67 +112,54 @@ export class MultiAlignmentViewCalculator {
     this.multiAlign = memoizeOne(this.multiAlign);
   }
 
-  multiAlign(visData: ViewExpansion, rawRecords: any) {
-    const { visRegion, visWidth, viewWindowRegion } = visData;
+  multiAlign(visData: ViewExpansion, rawRecords: any, useFineMode = false) {
+    const fineRecords = rawRecords.filter(
+      (records: RecordsObj) =>
+        (records.isFineMode ?? useFineMode) && !records.isBigChain
+    );
 
-    const drawModel = new LinearDrawingModel(visRegion, visWidth);
-    const viewReregionReachFineMode =
-      drawModel.xWidthToBases(1) < MAX_FINE_MODE_BASES_PER_PIXEL;
-    let recordsArray: RecordsObj[];
-    if (viewReregionReachFineMode) {
-      // const recordsPromise = this._alignmentFetchers.map(async (fetcher) => {
-      //   const records = await fetcher.fetchAlignment(visRegion, visData, false);
-      //   return {
-      //     query: fetcher.queryGenome,
-      //     records: records,
-      //     isBigChain: fetcher.isBigChain,
-      //   };
-      // });
-
-      const oldRecordsArray = rawRecords;
+    if (fineRecords.length > 0) {
       const { newRecordsArray, allGaps } = this.refineRecordsArray(
-        oldRecordsArray,
+        fineRecords,
         visData
       );
-      recordsArray = newRecordsArray;
-
+      const refinedById = new Map(
+        newRecordsArray.map((records) => [records.id, records])
+      );
       const primaryVisData = this.calculatePrimaryVis(allGaps, visData);
 
-      return recordsArray.reduce(
-        (multiAlign, records) => ({
-          ...multiAlign,
-          [records.query]: records.isBigChain
-            ? this.alignRough(
-              records.id,
-              records.query,
-              records.records,
-              visData
-            )
-            : this.alignFine(
-              records.id,
-              records.query,
-              records.records,
-              visData,
-              primaryVisData,
-              allGaps
-            ),
-        }),
+      return rawRecords.reduce(
+        (multiAlign, records: RecordsObj) => {
+          const isFine =
+            (records.isFineMode ?? useFineMode) && !records.isBigChain;
+          const refined = isFine
+            ? refinedById.get(records.id) || records
+            : records;
+          return {
+            ...multiAlign,
+            [records.query]: isFine
+              ? this.alignFine(
+                  refined.id,
+                  refined.query,
+                  refined.records,
+                  visData,
+                  primaryVisData,
+                  allGaps
+                )
+              : this.alignRough(
+                  records.id,
+                  records.query,
+                  records.records,
+                  primaryVisData
+                ),
+          };
+        },
         {}
       );
     } else {
-      // const recordsPromise = this._alignmentFetchers.map(async (fetcher) => {
-      //   const records = await fetcher.fetchAlignment(
-      //     viewWindowRegion,
-      //     visData,
-      //     true
-      //   );
-      //   return { query: fetcher.queryGenome, records: records };
-      // });
-      recordsArray = rawRecords;
-
-      // Don't need to change each records for rough alignment, directly loop through them:
-      return recordsArray.reduce(
-        (multiAlign, records) => ({
+      // Rough alignment (default)
+      return rawRecords.reduce(
+        (multiAlign, records: RecordsObj) => ({
           ...multiAlign,
           [records.query]: this.alignRough(
             records.id,
