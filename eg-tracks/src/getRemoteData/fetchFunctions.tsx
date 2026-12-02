@@ -19,6 +19,8 @@ import ChromosomeInterval from "../models/ChromosomeInterval";
 import NavigationContext from "../models/NavigationContext";
 
 import { MultiAlignmentViewCalculator } from "../components/GenomeView/TrackComponents/GenomeAlignComponents/MultiAlignmentViewCalculator";
+import { GenomeAlignDisplayModes } from "../trackConfigs/config-menu-models.tsx/DisplayModes";
+import LinearDrawingModel from "../models/LinearDrawingModel";
 
 import { niceBpCount } from "../models/util";
 import JSON5 from "json5";
@@ -644,10 +646,25 @@ export async function fetchGenomeAlignData(data: any): Promise<any> {
       viewWindowRegion,
     };
 
+    const basesPerPixel =
+      data.bpRegionSize && windowWidth
+        ? data.bpRegionSize / windowWidth
+        : new LinearDrawingModel(
+            viewExpansion.visRegion,
+            viewExpansion.visWidth,
+          ).xWidthToBases(1);
+    const isZoomFine = basesPerPixel < 10;
+    const isZoomTooWideForFine = basesPerPixel > 100;
+
     await Promise.all(
       genomeAlignTracks.map(async (item, index) => {
         let rawRecords;
         let errorType: any = null;
+        const mode = item.options?.displayMode ?? GenomeAlignDisplayModes.AUTO;
+        const trackIsFine =
+          !isZoomTooWideForFine &&
+          (mode === GenomeAlignDisplayModes.FINE ||
+            (mode === GenomeAlignDisplayModes.AUTO && isZoomFine));
         try {
           const responds = await fetchTypeMap["genomealign"]({
             nav: fetchArrNav,
@@ -687,7 +704,7 @@ export async function fetchGenomeAlignData(data: any): Promise<any> {
 
           const records = flatRecords.map((record) => {
             const parsedData = JSON5.parse("{" + record[3] + "}");
-            if (!useFineModeNav) {
+            if (!trackIsFine) {
               parsedData.genomealign.targetseq = null;
               parsedData.genomealign.queryseq = null;
             }
@@ -713,6 +730,7 @@ export async function fetchGenomeAlignData(data: any): Promise<any> {
           trackModel: item,
           metadata: item.metadata,
           isBigChain: false,
+          isFineMode: trackIsFine,
           errorType,
         };
       }),
@@ -725,15 +743,20 @@ export async function fetchGenomeAlignData(data: any): Promise<any> {
     );
 
     const multiCalInstance = new MultiAlignmentViewCalculator(primaryGenName);
-    const alignment = multiCalInstance.multiAlign(viewExpansion, successFetch);
+    const alignment = multiCalInstance.multiAlign(
+      viewExpansion,
+      successFetch,
+      useFineModeNav,
+    );
 
     // in old epigenome these data are calcualted while in the component, but we calculate the data here using the instantiated class
     // because class don't get sent over Workers and Internet so we have to get the data here.
 
     for (const query in alignment) {
       const queryAlignment = alignment[query];
+      const alignmentIsFine = Boolean(queryAlignment.isFineMode);
 
-      if (!useFineModeNav) {
+      if (!alignmentIsFine) {
         const segmentArray = queryAlignment.drawData.flatMap(
           (placement) => placement.segments,
         );
@@ -769,7 +792,7 @@ export async function fetchGenomeAlignData(data: any): Promise<any> {
       alignment[query].drawData = queryAlignment.drawData.map((placement) => {
         const { targetXSpan } = placement;
 
-        if (useFineModeNav) {
+        if (alignmentIsFine) {
           const targetSequence = placement.visiblePart.getTargetSequence();
           const querySequence = placement.visiblePart.getQuerySequence();
 
@@ -800,10 +823,14 @@ export async function fetchGenomeAlignData(data: any): Promise<any> {
       // step 4 create obj that holds primary and query genome genomic coordinate because some other tracks might
       // align to the query coord
 
-      genomicFetchCoord[primaryGenName].primaryVisData =
-        queryAlignment.primaryVisData;
-      genomicFetchCoord[primaryGenName].navContextBuilder =
-        queryAlignment?.navContextBuilder;
+      if (!genomicFetchCoord[primaryGenName].primaryVisData || alignmentIsFine) {
+        genomicFetchCoord[primaryGenName].primaryVisData =
+          queryAlignment.primaryVisData;
+      }
+      if (queryAlignment?.navContextBuilder) {
+        genomicFetchCoord[primaryGenName].navContextBuilder =
+          queryAlignment.navContextBuilder;
+      }
 
       //save the genomic location so that track that has query as parent can use that data to get data
 

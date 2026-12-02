@@ -10,6 +10,7 @@ import {
   VcfDisplayModes,
   GraphDisplayModes,
   FiberDisplayModes,
+  GenomeAlignDisplayModes,
 } from "../config-menu-models.tsx/DisplayModes";
 
 /**
@@ -128,6 +129,35 @@ export function FiberDisplayModeConfig(props) {
       label="Display mode:"
       defaultValue={FiberDisplayModes.AUTO}
       choices={FiberDisplayModes}
+    />
+  );
+}
+
+const MAX_FINE_BASES_PER_PIXEL = 100;
+
+export function GenomeAlignDisplayModeConfig(props) {
+  const disableFine =
+    typeof props.basePerPixel === "number" &&
+    props.basePerPixel > MAX_FINE_BASES_PER_PIXEL;
+  const effectiveOptionsObjects = disableFine
+    ? props.optionsObjects?.map((opts: any) =>
+        opts?.displayMode === GenomeAlignDisplayModes.FINE
+          ? { ...opts, displayMode: GenomeAlignDisplayModes.ROUGH }
+          : opts,
+      )
+    : props.optionsObjects;
+
+  return (
+    <SelectConfig
+      {...props}
+      optionsObjects={effectiveOptionsObjects}
+      disabledChoices={
+        disableFine ? [GenomeAlignDisplayModes.FINE] : undefined
+      }
+      optionName="displayMode"
+      label="Display mode:"
+      defaultValue={GenomeAlignDisplayModes.AUTO}
+      choices={GenomeAlignDisplayModes}
     />
   );
 }
