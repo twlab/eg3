@@ -24,6 +24,7 @@ import TrackLegend from "./commonComponents/TrackLegend";
 import TrackHeader from "./commonComponents/TrackHeader";
 import { pangenomeLegendColor } from "./PangenomeComponents/fetchPangenomeData";
 import { pangenomeLegendOf } from "./PangenomeComponents/PangenomeTrackView";
+import { useAllRows } from "./PangenomeComponents/Visualization/rowsShown";
 import { GRAPH_PART } from "./PangenomeComponents/Visualization/VisualizationContainer";
 import { PILL_WIDTH } from "./PangenomeComponents/Visualization/legendRows";
 import { pastelColor } from "./PangenomeComponents/Visualization/pangenomeModel";
@@ -114,6 +115,8 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
   const svgHeight = useRef(40);
   const updateSide = useRef("right");
   const updatedLegend = useRef<any>(undefined);
+  /* The window on screen as the last draw or pan gave it. */
+  const lastViewWindow = useRef<any>(undefined);
   const fetchError = useRef<string | null>(null);
 
   const caches = trackManagerState.current.caches;
@@ -493,6 +496,7 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
         ...globalTrackState.current.trackStates[dataIdx].trackState,
       };
 
+      lastViewWindow.current = newDrawData.viewWindow;
       handleTrackDraw({
         cacheTrackData,
         trackState,
@@ -543,6 +547,7 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
           trackState?.genomicFetchCoord?.[trackState.primaryGenName]
             ?.primaryVisData;
         if (band && primary && (primary.pangenomeView ?? "linear") === "linear") {
+          lastViewWindow.current = sameRegionViewWindow;
           const words = pangenomeLegendOf(
             band,
             trackModel.options?.part ?? GRAPH_PART,
@@ -551,9 +556,9 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
             pillWidth,
           );
           if (updatedLegend.current) {
-            updatedLegend.current = { ...updatedLegend.current, rows: words.rows, note: words.note, copies: words.copies };
+            updatedLegend.current = { ...updatedLegend.current, rows: words.rows, note: words.note, rulers: words.rulers, more: words.more };
           }
-          setLegend((prev) => (prev ? { ...prev, rows: words.rows, note: words.note, copies: words.copies } : prev));
+          setLegend((prev) => (prev ? { ...prev, rows: words.rows, note: words.note, rulers: words.rulers, more: words.more } : prev));
         }
         return;
       }
@@ -572,6 +577,31 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
       });
     }
   }, [viewWindowConfigChange]);
+
+  /* A pangenome haplotype's legend can show every one of its rows, or the
+     default rows again (rowsShown.ts, PLAN-copies-simple.md): the lane's
+     height and its legend change, so the band on screen is drawn again
+     from what is cached, for the window the legend was last told. */
+  const allRows = useAllRows(
+    trackModel.type === "pangenome" ? (trackModel.options?.part ?? null) : null,
+  );
+  const drawnAllRows = useRef(allRows);
+  useEffect(() => {
+    if (drawnAllRows.current === allRows) return;
+    drawnAllRows.current = allRows;
+    const cacheTrackData = caches[`${id}`];
+    const held = globalTrackState.current?.trackStates?.[dataIdx]?.trackState;
+    if (!cacheTrackData || !held?.genomicFetchCoord) return;
+    handleTrackDraw({
+      cacheTrackData,
+      trackState: { ...held },
+      viewWindow: lastViewWindow.current,
+      groupScale: held["groupScale"],
+      xvalues: cacheTrackData[dataIdx]?.xvalues,
+      placeFeature: cacheTrackData[dataIdx]?.placeFeature,
+      curDataIdx: dataIdx,
+    });
+  }, [allRows]);
 
   // MARK: Screenshot
   useEffect(() => {

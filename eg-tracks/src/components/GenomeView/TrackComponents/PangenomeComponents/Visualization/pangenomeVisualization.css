@@ -138,6 +138,23 @@
    Clipped rather than fixed by narrowing the drawing: its width is the band
    width the pan offset and the window slot are both measured in, and taking
    pixels off it would move every one of those by a base or so. */
+/* "counting sites…": on a haplotype's row at the right of the window, while
+   the band's site tally is on its way (VisualizationContainer). */
+.pgv-counting {
+  position: absolute;
+  top: 2px;
+  transform: translateX(-100%);
+  z-index: 3;
+  padding: 0 7px;
+  border: 1px solid rgba(28, 38, 48, 0.16);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.86);
+  color: #5b6b7f;
+  font: 11px/16px system-ui, -apple-system, "Segoe UI", sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 .pgv-canvas {
   position: relative;
   flex: 1;
@@ -216,12 +233,6 @@
    matching the one under its name in the legend. */
 .pgv-row-rule {
   stroke: var(--pgv-rule-soft, #cdd2db);
-  stroke-width: 1;
-  pointer-events: none;
-}
-/* The line a copy's tab sits on, in a lane with copies (laneLayout.ts). */
-.pgv-copy-rule {
-  stroke: #b4bcc9;
   stroke-width: 1;
   pointer-events: none;
 }

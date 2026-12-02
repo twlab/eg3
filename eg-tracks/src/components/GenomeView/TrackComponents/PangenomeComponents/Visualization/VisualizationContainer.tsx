@@ -42,6 +42,9 @@ import {
   DEFAULT_GAP_SCALE,
   usePangenomeView,
 } from "./pangenomeViewState";
+import type { PublishedModel } from "./pangenomeViewState";
+import { laneInView, useAllRows } from "./rowsShown";
+import { tallyPending, useTallies } from "./siteTally";
 import "./pangenomeVisualization.css";
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -141,9 +144,12 @@ export default function VisualizationContainer({
      and nothing else, so it lays nothing else out. */
   const drawsWhole = !part || part === GRAPH_PART;
   /* The band's one model, shared with the graph's other rows: in tube
-     view the rows of the linear view, a tube each (tubeModel.ts). */
+     view the rows of the linear view, a tube each (tubeModel.ts). None in
+     linear view, which draws from the linear model alone (`present`
+     below): the column layout was built for every band there only to be
+     asked whether it was null. */
   const built =
-    view?.mode === "tube" ? tubeModelOf(queryResult) : modelOf(queryResult);
+    view?.mode === "linear" ? null : view?.mode === "tube" ? tubeModelOf(queryResult) : modelOf(queryResult);
 
   /* A colour the reader picked wins over the one the palette handed out.
      Applied here rather than in each view, so every drawing and the legend
@@ -441,7 +447,15 @@ export default function VisualizationContainer({
      alone for the graph's own row, which draws the ref bar from the whole
      model and gives the band its axis and the dev hook its model, or one
      haplotype's lane with it. */
+  /* Drawn again when a site tally arrives: the result's model is then
+     built anew, with its site marks (siteTally.ts). Until then a
+     haplotype's row says the sites are being counted. */
+  useTallies();
+  const counting = view?.mode === "linear" && tallyPending(queryResult);
   const linearWhole = linearModelOf(queryResult);
+  /* Drawn again when the haplotype's legend shows every row, or the
+     default rows again (rowsShown.ts). */
+  const allRows = useAllRows(part);
   const linearModel = useMemo(() => {
     if (!linearWhole) return null;
     if (!part) return linearWhole;
@@ -450,11 +464,15 @@ export default function VisualizationContainer({
       laneCount: linearWhole.lanes.length - 1,
       /* Every lane on screen, for the cards that speak of other lanes. */
       allLanes: linearWhole.lanes,
-      lanes: linearWhole.lanes.filter(
-        (lane) => lane.isReference || (part !== GRAPH_PART && lane.label === part),
-      ),
+      /* The haplotype's lane as the view draws it: its default rows, or
+         every row. */
+      lanes: linearWhole.lanes
+        .filter(
+          (lane) => lane.isReference || (part !== GRAPH_PART && lane.label === part),
+        )
+        .map(laneInView),
     };
-  }, [linearWhole, part]);
+  }, [linearWhole, part, allRows]);
   const linAxis = useMemo(
     () => (linearModel ? linearAxis(linearModel, frame, pxPerBase) : null),
     [linearModel, frame, pxPerBase],
@@ -484,7 +502,16 @@ export default function VisualizationContainer({
      a bar or a tube is a known height each, and the variants view's layout
      has its height - so each is asked; the given default stands in until
      there is a drawing to ask. */
-  const shellHeight = !model
+  /* Whether the band has anything to draw: the linear model in linear view,
+     the view's own model in the others (the two are null for the same
+     bands: claude-memory lanesCheck.ts). */
+  const present = view?.mode === "linear" ? linearWhole : model;
+  /* What the band's drawing stands for, to tell the same data drawn again
+     from new data: the tube view's own model there, the fetched result in
+     the other two views, which share one fetch's result as they shared its
+     column model. */
+  const band: object | null = !present ? null : view?.mode === "tube" ? present : queryResult;
+  const shellHeight = !present
     ? height
     : view?.mode === "linear"
       ? linearModel
@@ -510,7 +537,7 @@ export default function VisualizationContainer({
      the region fills the window again. Only an axis that really changed
      counts: this runs on every render of the band around it. */
   const reported = useRef<{
-    model: typeof model;
+    band: object;
     frame: DrawFrame | undefined;
     axis: BandAxis | null;
   } | null>(null);
@@ -518,18 +545,18 @@ export default function VisualizationContainer({
      where it belongs in the same frame it first appears in; told after, a
      new band was on screen for a frame at its default offset. */
   useLayoutEffect(() => {
-    if (!onBandMapped || !model) return;
+    if (!onBandMapped || !band) return;
     const last = reported.current;
     const redrawnFrom =
       last &&
-      last.model === model &&
+      last.band === band &&
       last.frame === frame &&
       last.axis !== drawnAxis
         ? last.axis
         : null;
-    reported.current = { model, frame, axis: drawnAxis };
+    reported.current = { band, frame, axis: drawnAxis };
     onBandMapped(drawnAxis, shellHeight, redrawnFrom);
-  }, [onBandMapped, model, frame, shellHeight, drawnAxis]);
+  }, [onBandMapped, band, frame, shellHeight, drawnAxis]);
 
   /* The layout itself, for the tracks drawn along its alt paths. Told
      through a ref so a caller handing a new function every render does
@@ -540,11 +567,28 @@ export default function VisualizationContainer({
     if (model && drawnAxis && frame) onBandModelRef.current?.(model, drawnAxis, frame);
   }, [model, drawnAxis, frame]);
 
-  /* The chrome describes one window; the centre one is the one in view. */
+  /* The chrome describes one window; the centre one is the one in view.
+     The view state asks the published model's lanes and nodes only to see
+     whether a highlighted lane or a selected node (both set in the tube
+     view) is still in the band. In linear view those are still the column
+     model's, as before, but it is built only if they are asked for: with
+     nothing highlighted or selected, never. */
+  const published = useMemo<PublishedModel | null>(() => {
+    if (view?.mode !== "linear") return model;
+    if (!linearWhole) return null;
+    return {
+      get lanes() {
+        return modelOf(queryResult)?.lanes ?? [];
+      },
+      get nodeById() {
+        return modelOf(queryResult)?.nodeById ?? new Map();
+      },
+    };
+  }, [view?.mode, model, linearWhole, queryResult]);
   const publishModel = view?.publishModel;
   useEffect(() => {
-    if (isPrimary) publishModel?.(model);
-  }, [isPrimary, model, publishModel]);
+    if (isPrimary) publishModel?.(published);
+  }, [isPrimary, published, publishModel]);
 
   /* What the tube map reads of the view, held still between renders so a
      tube map that has not changed is not asked to draw itself again. */
@@ -573,8 +617,8 @@ export default function VisualizationContainer({
     ],
   );
 
-  if (!model || !model.lanes.length || !view || !shared) return null;
-  if (view.mode !== "linear" && !drawsWhole) return null;
+  if (!present || !present.lanes.length || !view) return null;
+  if (view.mode !== "linear" && (!model || !shared || !drawsWhole)) return null;
 
   return (
     <div className="pgv-shell" style={{ height: shellHeight }}>
@@ -604,16 +648,28 @@ export default function VisualizationContainer({
           ) : (
             linearModel &&
             linAxis && (
-              <LinearView
-                model={linearModel}
-                axis={linAxis}
-                highlight={view.highlight}
-                onZoomTo={view.commitRegion ?? undefined}
-              />
+              <>
+                <LinearView
+                  model={linearModel}
+                  axis={linAxis}
+                  highlight={view.highlight}
+                  onZoomTo={view.commitRegion ?? undefined}
+                />
+                {/* At the right of the window, while the band's site
+                    tally is on its way: the violet and teal marks come
+                    with it. */}
+                {counting && (
+                  <div className="pgv-counting" style={{ left: linAxis.viewToPx - 8 }}>
+                    counting sites…
+                  </div>
+                )}
+              </>
             )
           )
         ) : view.mode === "tube" ? (
-          tube && (
+          tube &&
+          model &&
+          shared && (
             <TubeMapView
               {...shared}
               model={tubeModel ?? model}
@@ -646,6 +702,7 @@ export default function VisualizationContainer({
       </div>
 
       {view.mode === "tube" &&
+        model &&
         tubeCard &&
         tubeGrouped?.segments[tubeCard.segment] && (
           <VariantCard

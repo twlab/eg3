@@ -32,8 +32,9 @@ import { hiddenDeletions, linearHeight } from "./Visualization/LinearView";
 import type { TierAxis } from "./Visualization/barTiers";
 import { legendRowsOf } from "./Visualization/legendRows";
 import type { LegendRow } from "./Visualization/legendRows";
-import { laneCopiesOf } from "./Visualization/copyRuler";
-import type { LaneCopies } from "./Visualization/copyRuler";
+import { laneRulersOf } from "./Visualization/copyRuler";
+import type { LaneRulers } from "./Visualization/copyRuler";
+import { allRowsShown, hiddenRows, laneInView } from "./Visualization/rowsShown";
 import { laneSlots } from "./Visualization/laneLayout";
 import { GRAPH_ROW_H, LANE_H, laneHeightOf } from "./Visualization/laneLayout";
 import { tooWideOf } from "./fetchPangenomeData";
@@ -70,10 +71,10 @@ export function pangenomeTrackHeight(
   if (view !== "variants" && tooWideOf(queryResult)) {
     return part === GRAPH_PART ? GRAPH_ROW_H : laneHeightOf(0);
   }
-  /* The tube map is drawn from the linear view's rows (tubeModel.ts). */
-  const model = view === "tube" ? tubeModelOf(queryResult) : modelOf(queryResult);
-  if (!model) return 40;
   if (view !== "linear") {
+    /* The tube map is drawn from the linear view's rows (tubeModel.ts). */
+    const model = view === "tube" ? tubeModelOf(queryResult) : modelOf(queryResult);
+    if (!model) return 40;
     if (part !== GRAPH_PART) return LANE_H;
     if (view === "tube") {
       const tubeBase = columnarModel(model);
@@ -100,7 +101,9 @@ export function pangenomeTrackHeight(
   const linear = linearModelOf(queryResult);
   if (!linear) return 40;
   if (part === GRAPH_PART) return GRAPH_ROW_H;
-  const lanes = linear.lanes.filter((lane) => lane.isReference || lane.label === part);
+  /* The haplotype's lane as the view draws it: its default rows, or every
+     row and the rulers (rowsShown.ts). */
+  const lanes = linear.lanes.filter((lane) => lane.isReference || lane.label === part).map(laneInView);
   /* A haplotype with nothing in this band still holds a row's worth. */
   if (lanes.length < 2) return laneHeightOf(0);
   return linearHeight({ ...linear, lanes });
@@ -131,29 +134,35 @@ export function pangenomeLegendOf(
   primaryVisData: any,
   viewWindow: { start: number; end: number } | null | undefined,
   textWidth: number,
-): { note?: string; rows?: LegendRow[]; copies?: LaneCopies } {
+): { note?: string; rows?: LegendRow[]; rulers?: LaneRulers; more?: { key: string; hidden: number; open: boolean } } {
   if (part === GRAPH_PART || tooWideOf(queryResult)) return {};
   const linear = linearModelOf(queryResult);
   if (!linear) return {};
-  const lanes = linear.lanes.filter((lane) => lane.isReference || lane.label === part);
+  const lanes = linear.lanes.filter((lane) => lane.isReference || lane.label === part).map(laneInView);
   const lane = lanes.find((candidate) => !candidate.isReference);
   if (!lane) return {};
+  /* Rows the view hides by default: the legend's control says how many,
+     and whether every row is shown now (rowsShown.ts). */
+  const hidden = hiddenRows(lane.whole ?? lane);
+  const more = hidden > 0 ? { key: lane.key, hidden, open: allRowsShown(lane.key) } : undefined;
   /* The axis the row is drawn on, as VisualizationContainer makes it. */
   const cut = { ...linear, lanes };
   const frame = bandFrame(primaryVisData);
   const axis = linearAxis(cut, frame, pxPerBaseOf(frame));
   const [fromPx, toPx] = windowPx(axis, viewWindow);
-  /* A lane with copies has a ruler and tabs among its rows: the labels
-     sit where its slots put the rows, and the rulers and the tabs are the
-     header's to draw (copyRuler.ts). */
+  /* A lane with every row shown has a ruler among its rows: the labels
+     sit where its slots put the rows, and the rulers are the header's to
+     draw (copyRuler.ts), from each row's stretch on screen and the stretch
+     of the reference on screen. */
   const slots = laneSlots(lane);
   const ruled = new Set(slots.rulers.map((ruler) => ruler.contig));
   const rows = legendRowsOf(lane.rows, axis.px, fromPx, toPx, textWidth, lane.label, slots.rowTops, ruled);
-  const copies = laneCopiesOf(
+  const rulers = laneRulersOf(
     lane,
     slots,
     rows.map((row) => (row.dim ? null : row.own)),
     toPx - fromPx,
+    { name: linear.reference.sample, contig: linear.contig, from: Math.round(axis.bpAt(fromPx)), to: Math.round(axis.bpAt(toPx)) },
   );
   const key = [axis.scale, axis.startBp, axis.endBp, fromPx, toPx].join(":");
   let known = hiddenByLane.get(lane);
@@ -163,7 +172,7 @@ export function pangenomeLegendOf(
     known.set(key, hiddenDeletions(cut, windowAxis));
   }
   const n = known.get(key)!;
-  return { rows, ...(copies ? { copies } : {}), ...(n > 0 ? { note: `${n.toLocaleString()} deletion${n === 1 ? "" : "s"} too small to see` } : {}) };
+  return { rows, ...(rulers ? { rulers } : {}), ...(more ? { more } : {}), ...(n > 0 ? { note: `${n.toLocaleString()} deletion${n === 1 ? "" : "s"} too small to see` } : {}) };
 }
 
 /**

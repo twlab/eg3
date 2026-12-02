@@ -9,6 +9,12 @@ import {
 } from "react";
 import type { PangenomeModel } from "./pangenomeModel";
 
+/** What the view state is told of the band on screen: whether there is one
+    (the toolbar's key), and its lanes and nodes, asked for only to tell
+    whether a highlighted lane or a selected node is still there. The linear
+    view hands these over unbuilt (VisualizationContainer). */
+export type PublishedModel = Pick<PangenomeModel, "lanes" | "nodeById">;
+
 /* ══════════════════════════════════════════════════════════════════════════
    The toolbar, the legend and the detail bar are chrome for the whole view,
    not for one window of it, so they are mounted once by VisualManager while
@@ -74,8 +80,8 @@ export interface PangenomeViewState {
       nothing can. */
   commitRegion: ((start: number, end: number, contig?: string) => void) | null;
   /** The primary window's model, or null before the first one draws. */
-  model: PangenomeModel | null;
-  publishModel: (model: PangenomeModel | null) => void;
+  model: PublishedModel | null;
+  publishModel: (model: PublishedModel | null) => void;
 }
 
 const PangenomeViewContext = createContext<PangenomeViewState | null>(null);
@@ -139,7 +145,7 @@ export function PangenomeViewProvider({
   const setVariantGrouping = setHeldVariantGrouping ?? setOwnVariantGrouping;
   const tubeGrouping = heldTubeGrouping ?? ownTubeGrouping;
   const setTubeGrouping = setHeldTubeGrouping ?? setOwnTubeGrouping;
-  const [model, publishModel] = useState<PangenomeModel | null>(null);
+  const [model, publishModel] = useState<PublishedModel | null>(null);
   /* Adopt a span of the reference as the region. The wheel no longer
      zooms and a pan moves the region by itself, so only the linear view's
      "Zoom in here" reaches for this. */

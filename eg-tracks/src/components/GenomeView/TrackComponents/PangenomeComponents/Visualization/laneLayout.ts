@@ -1,18 +1,15 @@
-import type { ContigCopies, ViewCopy } from "./copiesModel";
-
-/** What the layout reads of a row: its contig, the stretch of its own
-    coordinates it draws and the copy it lies in (linearModel.ts). */
+/** What the layout reads of a row: its contig (linearModel.ts). */
 export interface LayoutRow {
   contig?: string;
-  extent?: [number, number];
-  copy?: ViewCopy | null;
 }
 /** What the layout reads of a lane. */
 export interface LayoutLane {
   rows: ReadonlyArray<LayoutRow>;
-  /** The haplotype's copies per contig (copiesModel.ts); none, or absent,
-      for a haplotype without copies. */
-  copies?: ReadonlyArray<ContigCopies>;
+  /** The contigs with a ruler of the haplotype's own coordinates above
+      their first row: a lane with every row shown, where the view hides
+      some by default (rowsShown.ts laneInView). None, or absent, for any
+      other lane. */
+  ruled?: ReadonlyArray<string>;
 }
 /** What the layout reads of a model: its lanes, each with its rows
     (linearModel.ts). */
@@ -55,40 +52,28 @@ export const ROW_LABEL_H = 14;
 /** Under a lane's last row. */
 export const LANE_FOOT = 4;
 /** A lane's height: its rows, one at least (a haplotype with no row still
-    holds a row's worth, where its words go). For a lane without copies. */
+    holds a row's worth, where its words go). For a lane without rulers. */
 export function laneHeightOf(rows: number): number {
   return Math.max(1, rows) * (ROW_LABEL_H + ROW_H) + LANE_FOOT;
 }
 /** The top of a lane's n-th row's bar, from the lane's top, in a lane
-    without copies. A lane with copies has more in it: `laneSlots`. */
+    without rulers. A lane with rulers has more in it: `laneSlots`. */
 export const rowTop = (n: number) => n * (ROW_LABEL_H + ROW_H) + ROW_LABEL_H;
 
-/* ── A lane with copies (PLAN-remastered-2.md section 3, steps 3 and 4) ──
-   A haplotype with copies of a duplicated stretch has, before the first
-   row of each contig with copies, a band for the copy ruler; and before
-   the first row of each copy, a strip for the copy's tab, on a line across
-   the band. The drawing leaves the room and draws the lines
-   (LinearView.tsx); the ruler, the tabs and the words are the header's
-   (TrackHeader.tsx, CopyRulerView.tsx), which does not pan. Both read this. */
+/* ── A lane with every row shown (PLAN-copies-simple.md section 3) ───────
+   A haplotype that reads a stretch of the reference more than once has a
+   row per pass, and the view hides the rows that show nothing new until
+   its legend's control shows them all (rowsShown.ts). Then, before the
+   first row of each contig with such a row and more than one row, the lane
+   has a band for the ruler (PLAN-ruler-view.md). The drawing leaves the room; the ruler and
+   its words are the header's (TrackHeader.tsx, CopyRulerView.tsx), which
+   does not pan. Both read this. */
 
-/** The copy ruler's band: the title's strip (ROW_LABEL_H), the pins, the
-    ruler's bar, the ticks' numbers (copyRuler.ts RULER). */
-export const RULER_H = 62;
-/** A tab's strip; its line is the strip's last pixel. */
-export const TAB_H = 18;
+/** The ruler's band: the title's strip (ROW_LABEL_H), the reference's
+    line with the view's mark, the haplotype's own line with the rows'
+    marks and pins, the ticks' numbers (copyRuler.ts RULER). */
+export const RULER_H = 150;
 
-/** A tab: the rows from `row` on, until the next tab, are one copy's; or
-    the uncut stretch's, where nothing is in place; or rows of a contig
-    with copies that lie in none of them; or the rows of a contig without
-    copies, in a lane where another has some. */
-export interface TabSlot {
-  top: number;
-  /** The first row under it. */
-  row: number;
-  contig: string;
-  kind: "copy" | "uncut" | "outside" | "contig";
-  copy: ViewCopy | null;
-}
 export interface RulerSlot {
   top: number;
   /** The contig's first row. */
@@ -101,69 +86,35 @@ export interface LaneSlots {
   /** The top of each row's bar. */
   rowTops: number[];
   rulers: RulerSlot[];
-  tabs: TabSlot[];
 }
 
 /**
- * The slots of a lane. Without copies: its rows, as `rowTop` and
- * `laneHeightOf` say. With copies: a ruler band before each contig that
- * has a row in one, a tab strip before each run of rows that belong
- * together.
+ * The slots of a lane. Without rulers: its rows, as `rowTop` and
+ * `laneHeightOf` say. With them: a ruler band before the first row of each
+ * contig named in `lane.ruled`.
  */
 export function laneSlots(lane: LayoutLane): LaneSlots {
   const rows = lane.rows;
-  /* A contig's copies count here only where one of its rows lies in a copy,
-     or in the uncut stretch. Where none does - the view lies just outside
-     the haplotype's duplicated stretch - a ruler would tell no rows apart,
-     and the contig is laid out as one without copies (the user,
-     2026-11-15: "hide"). */
-  const inUncut = (row: LayoutRow, one: ContigCopies) => !!one.uncut && !!row.extent && Math.min(one.uncut[1], row.extent[1]) > Math.max(one.uncut[0], row.extent[0]);
-  const copies = (lane.copies ?? []).filter((one) => rows.some((row) => row.contig === one.contig && ((!!row.copy && one.copies.includes(row.copy)) || inUncut(row, one))));
-  const withCopies = (contig: string | undefined) => copies.find((one) => one.contig === contig);
-  if (!rows.length || !rows.some((row) => withCopies(row.contig))) {
-    return { height: laneHeightOf(rows.length), rowTops: rows.map((_, n) => rowTop(n)), rulers: [], tabs: [] };
+  const ruled = new Set(lane.ruled ?? []);
+  if (!rows.length || !rows.some((row) => ruled.has(row.contig ?? ""))) {
+    return { height: laneHeightOf(rows.length), rowTops: rows.map((_, n) => rowTop(n)), rulers: [] };
   }
   const rowTops: number[] = [];
   const rulers: RulerSlot[] = [];
-  const tabs: TabSlot[] = [];
+  const done = new Set<string>();
   let y = 0;
-  let group = "";
   rows.forEach((row, n) => {
     const contig = row.contig ?? "";
-    const found = withCopies(contig);
-    const newContig = n === 0 || rows[n - 1].contig !== row.contig;
-    if (found && newContig) {
+    if (ruled.has(contig) && !done.has(contig)) {
+      done.add(contig);
       rulers.push({ top: y, row: n, contig });
       y += RULER_H;
-    }
-    /* What the row belongs to. */
-    let kind: TabSlot["kind"] = "contig";
-    let copy: ViewCopy | null = null;
-    let id = `${contig}|contig`;
-    if (found) {
-      const at = row.copy ? found.copies.indexOf(row.copy) : -1;
-      if (at >= 0) {
-        kind = "copy";
-        copy = row.copy ?? null;
-        id = `${contig}|copy ${at}`;
-      } else if (inUncut(row, found)) {
-        kind = "uncut";
-        id = `${contig}|uncut`;
-      } else {
-        kind = "outside";
-        id = `${contig}|outside`;
-      }
-    }
-    if (id !== group) {
-      tabs.push({ top: y, row: n, contig, kind, copy });
-      y += TAB_H;
-      group = id;
     }
     y += ROW_LABEL_H;
     rowTops.push(y);
     y += ROW_H;
   });
-  return { height: y + LANE_FOOT, rowTops, rulers, tabs };
+  return { height: y + LANE_FOOT, rowTops, rulers };
 }
 /** The graph's own track row in linear view: the ref bar (RefBar.tsx),
     the reference walk every row is drawn against, as tall as eg3's chrome
@@ -181,7 +132,7 @@ export interface LaneRow {
   top: number;
   height: number;
   rows: number;
-  /** Where its rows, rulers and tabs sit, from `top`. */
+  /** Where its rows and rulers sit, from `top`. */
   slots: LaneSlots;
 }
 
@@ -194,8 +145,8 @@ export interface LaneLayout {
 
 /**
  * The lanes of the linear view, in the order they are drawn: one per
- * haplotype, each as tall as its rows, and its copy rulers and tabs where
- * it has copies. No ruler - eg3's ruler track draws
+ * haplotype, each as tall as its rows, and its own-coordinate rulers where
+ * every row is shown. No ruler of the reference - eg3's ruler track draws
  * the coordinates - and no lane for the reference, which every row is
  * drawn against.
  */

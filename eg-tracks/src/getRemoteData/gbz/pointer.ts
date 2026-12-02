@@ -32,7 +32,8 @@ export interface PointerStep {
 }
 
 export type Piece<S extends PointerStep> =
-  | { kind: "anchor"; step: S; k: number }
+  /** `at`: the step's index in the list that was laid out. */
+  | { kind: "anchor"; step: S; k: number; at: number }
   | { kind: "bubble"; pending: S[]; ref: [number, number] }
   | { kind: "inverted"; steps: S[]; ref: [number, number] };
 
@@ -102,7 +103,7 @@ export function layOut<S extends PointerStep>(axis: PointerAxis, steps: S[], ref
     }
     if (s.reverse === axis.steps[k].reverse) {
       closeBubble(k);
-      pieces.push({ kind: "anchor", step: s, k });
+      pieces.push({ kind: "anchor", step: s, k, at: i });
       p = k + 1;
       i += 1;
       continue;
@@ -173,20 +174,24 @@ export function siteReads<S extends PointerStep>(axis: PointerAxis, steps: S[]):
   const anchorAt = new Map<number, AnchorAt>();
   const runs: S[][] = [];
   const bubbles: Array<{ k0: number; k1: number; version: S[] }> = [];
-  const read = (laid: Laid<S>, list: S[], run: number | null) => {
+  const read = (laid: Laid<S>, run: number | null) => {
+    /* An anchor's place in the list that was laid out - the walk's steps, or
+       an inverted run's flipped ones - is the index the pointer laid it out
+       at (`at`). Until 2026-12 it was searched for in the list for every
+       anchor, the walk's length squared (PLAN-speed.md). */
     for (const piece of laid.pieces) {
       if (piece.kind === "anchor") {
         anchors.add(piece.k);
-        if (!anchorAt.has(piece.k)) anchorAt.set(piece.k, { i: list.indexOf(piece.step), run });
+        if (!anchorAt.has(piece.k)) anchorAt.set(piece.k, { i: piece.at, run });
       } else if (piece.kind === "bubble") bubbles.push({ k0: piece.ref[0] - 1, k1: piece.ref[1], version: piece.pending });
       else {
         const flipped = flipRun(piece.steps);
         const r = runs.push(flipped) - 1;
-        read(layOut(axis, flipped, piece.ref[0], piece.ref[1], false), flipped, r);
+        read(layOut(axis, flipped, piece.ref[0], piece.ref[1], false), r);
       }
     }
   };
-  read(layOut(axis, steps, 0, axis.steps.length, true), steps, null);
+  read(layOut(axis, steps, 0, axis.steps.length, true), null);
   return { anchors, anchorAt, runs, bubbles };
 }
 
@@ -196,11 +201,19 @@ export function siteReads<S extends PointerStep>(axis: PointerAxis, steps: S[]):
     Null when it anchors one or neither, the two in the other order, or
     the two in different runs. */
 export function stepsBetween<S extends PointerStep>(reads: SiteReads<S>, steps: S[], k0: number, k1: number): S[] | null {
+  return stepsBetweenOf(reads, (from, to) => steps.slice(from, to), k0, k1);
+}
+
+/** `stepsBetween` for a walk whose steps are not at hand as a list: `own`
+    gives its own steps from one index up to another when they are asked
+    for. The band's tally asks this of every walk of every haplotype, and
+    most answers are null or a few steps: the whole list need not be made
+    for each (PLAN-speed.md). */
+export function stepsBetweenOf<S extends PointerStep>(reads: SiteReads<S>, own: (from: number, to: number) => S[], k0: number, k1: number): S[] | null {
   const a = reads.anchorAt.get(k0);
   const b = reads.anchorAt.get(k1);
   if (!a || !b || a.run !== b.run || b.i <= a.i) return null;
-  const list = a.run === null ? steps : reads.runs[a.run];
-  return list.slice(a.i + 1, b.i);
+  return a.run === null ? own(a.i + 1, b.i) : reads.runs[a.run].slice(a.i + 1, b.i);
 }
 
 /** How a walk's reads stand to a site: "own", it reads the site's own

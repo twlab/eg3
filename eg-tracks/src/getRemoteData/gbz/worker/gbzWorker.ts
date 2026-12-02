@@ -5,7 +5,8 @@ import { listHaplotypes, pathBounds } from "../bounds";
 import { fileReader, installFileVfs, urlReader, urlSize } from "../fileVfs";
 import type { FileVfs, SliceReader } from "../fileVfs";
 import { SqliteWasmGbzSource } from "../sqliteWasmSource";
-import { queryInterval } from "../subgraph";
+import { queryInterval, tallyOf } from "../subgraph";
+import { packCarriers } from "../tallyWire";
 import type { DatabaseSummary, GbzRequest, GbzResponse } from "./protocol";
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -125,6 +126,16 @@ async function handle(request: GbzRequest): Promise<GbzResponse> {
           ok: true,
           type: "interval",
           result: queryInterval(sourceFor(request.id), request.query),
+        };
+      case "tally":
+        return {
+          token,
+          ok: true,
+          type: "tally",
+          carriers: (() => {
+            const carriers = tallyOf(sourceFor(request.id), request.tally);
+            return carriers ? packCarriers(carriers) : null;
+          })(),
         };
       case "pathBounds":
         return {

@@ -334,7 +334,7 @@
 .TrackHeader .TrackLegend-row .TrackLegend-range {
   margin-left: -4px;
 }
-/* A row of a lane with copies: no name, the range after the number. */
+/* A row of a lane with rulers: no name, the range after the number. */
 .TrackHeader .TrackLegend-row-bare .TrackLegend-range {
   margin-left: 0;
 }
@@ -353,9 +353,26 @@
   --th-ink-dim: #3f6a4d;
 }
 
-/* ── A haplotype with copies: the copy ruler, the tabs, the numbered labels ─
-   PLAN-remastered-2.md section 3, steps 3 and 4; CopyRulerView.tsx draws them,
-   copyRuler.ts places them. All on the view's light ground. */
+/* ── A haplotype that reads a stretch of the reference more than once ─────
+   PLAN-copies-simple.md section 3: the control that shows every row, and
+   with every row shown the ruler (PLAN-ruler-view.md) and the numbered
+   labels. CopyRulerView.tsx draws the ruler, copyRuler.ts places it. All
+   on the view's light ground. */
+.TrackHeader .TrackHeader-more {
+  margin: 0;
+  appearance: none;
+  font-family: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.TrackHeader .TrackHeader-more:hover,
+.TrackHeader .TrackHeader-more:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 1.5px #2563eb,
+    0 1px 2px var(--th-glass-shadow);
+}
 .TrackHeader .TrackHeader-title .TrackLegend-label {
   font-weight: 700;
 }
@@ -382,9 +399,9 @@
     0 0 0 1.5px #2563eb,
     0 1px 2px var(--th-glass-shadow);
 }
-/* The glass panel behind a copy ruler's band: the whole header part of
-   the lane, edge to edge, from its top under the card's edge down to the
-   line its first tab stands on; no corners or sides of its own, the card's
+/* The glass panel behind a ruler's band: the whole header part of the
+   lane, edge to edge, from its top under the card's edge down to the
+   ruler's foot; no corners or sides of its own, the card's
    frame them (the user, 2026-11-15: "it should the whole header part ...
    fill the gap on the left and right too"). Glass ("it doesnt look glassy
    enough"): a gloss on the upper half that fades out over the middle, with
@@ -394,8 +411,7 @@
    ("a bit dark at the bottom and light in the middle", for the bottom
    half): not deep ("the bottom is just too dark"), not white ("the bottom
    of the panel should not be white"); blue all the way up ("top half of
-   the panel is still white"). Its foot draws the first tab's line, which
-   it covers, in the tab lines' grey. */
+   the panel is still white"). Its foot is a grey line. */
 .pgv-ruler-panel {
   position: absolute;
   box-sizing: border-box;
@@ -431,57 +447,41 @@
 .pgv-rulers .pgv-ruler-pin {
   pointer-events: auto;
 }
-.pgv-rulers .pgv-ruler-mark,
-.pgv-rulers .pgv-ruler-name-ground {
+/* The ruler's two lines: the reference's, and the haplotype's own. */
+.pgv-ruler-ref,
+.pgv-ruler-own {
+  stroke: #334155;
+  stroke-width: 1.4;
+}
+/* From the view's mark to a row's. Under the pointer one row's stays and
+   the others' go out. */
+.pgv-ruler-link {
+  stroke-width: 1.3;
+  transition: opacity 0.12s;
+}
+.pgv-ruler-link-hot {
+  stroke-width: 1.8;
+}
+.pgv-ruler-link-off {
+  opacity: 0;
+}
+.pgv-ruler-view-word {
+  font: 700 10px "Segoe UI", system-ui, sans-serif;
   pointer-events: none;
 }
-/* The ruler's line, under the stretches. */
-.pgv-ruler-line {
-  stroke: #cbd5e1;
+/* A mark or a pin of a row other than the one under the pointer. */
+.pgv-ruler-mark,
+.pgv-ruler-pin,
+.pgv-ruler-pin-small {
+  transition: opacity 0.12s;
+}
+.pgv-ruler-faded {
+  opacity: 0.35;
+}
+/* A pale edge, so two rows' marks side by side are told apart. */
+.pgv-ruler-mark {
+  stroke: rgba(255, 255, 255, 0.85);
   stroke-width: 1;
-}
-.pgv-ruler-anchor {
-  fill: #94a3b8;
-}
-.pgv-ruler-cut {
-  stroke: #64748b;
-  stroke-width: 1;
-  stroke-dasharray: 3 2;
-}
-/* A stretch not placed on CHM13, labelled own sequence. */
-.pgv-ruler-unplaced {
-  fill: #fff;
-  stroke: #94a3b8;
-  stroke-width: 1;
-  stroke-dasharray: 3 2;
-}
-.pgv-ruler-word {
-  fill: #4f6a7c;
-  font: 500 9px "Segoe UI", system-ui, sans-serif;
-  pointer-events: none;
-}
-.pgv-ruler-word-light {
-  fill: #fff;
-}
-.pgv-ruler-part {
-  stroke: rgba(19, 57, 79, 0.6);
-  stroke-width: 1;
-}
-.pgv-ruler-chevron {
-  fill: none;
-  stroke: rgba(19, 57, 79, 0.62);
-  stroke-width: 1.2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  pointer-events: none;
-}
-.pgv-ruler-name-ground {
-  fill: rgba(255, 255, 255, 0.85);
-}
-.pgv-ruler-name {
-  fill: #13394f;
-  font: 700 9px "Segoe UI", system-ui, sans-serif;
-  pointer-events: none;
 }
 .pgv-ruler-tick {
   stroke: #94a3b8;
@@ -502,41 +502,21 @@
   font: 700 8.5px "Segoe UI", system-ui, sans-serif;
   pointer-events: none;
 }
-.pgv-ruler-pin-dim {
-  opacity: 0.45;
-}
 .pgv-ruler-pin-hot circle {
   stroke: #2563eb;
   stroke-width: 2.2;
 }
-/* The faint line from a row's label to its place on the ruler. */
-.pgv-ruler-lead {
-  fill: none;
-  stroke: #64748b;
-  stroke-width: 1;
-  opacity: 0.28;
-}
-.pgv-ruler-lead-dim {
-  opacity: 0.14;
-}
-.pgv-ruler-lead-hot {
-  stroke: #2563eb;
-  stroke-width: 1.6;
-  opacity: 1;
-}
-/* The ruler's caption: the same white glass as the rows' labels (the
-   user, 2026-11-15; it was slate). */
-.pgv-ruler-caption {
+/* A line's words at its left: the same white glass as the rows' labels
+   (the user, 2026-11-15; it was slate). Cut with dots where they do not
+   fit. */
+.pgv-ruler-name {
   position: absolute;
   box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  height: 13px;
-  padding: 0 7px;
+  overflow: hidden;
+  padding: 0 8px;
   border: 1px solid var(--th-glass-edge);
-  border-radius: 6.5px;
+  border-radius: 8.5px;
+  text-overflow: ellipsis;
   background:
     linear-gradient(
       180deg,
@@ -551,62 +531,11 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.7),
     inset 0 0 0 1px var(--th-glass-rim);
   color: var(--th-ink);
-  font: 600 10px/11px "Segoe UI", system-ui, sans-serif;
+  font: 500 11px/15px "Segoe UI", system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   pointer-events: auto;
 }
-.pgv-ruler-key {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  font-weight: 500;
-  opacity: 0.92;
-}
-.pgv-ruler-key i {
-  display: inline-block;
-  width: 5px;
-  height: 9px;
-}
-/* A copy's tab, on its line across the lane (the drawing draws the line:
-   pangenomeVisualization.css .pgv-copy-rule). */
-.pgv-copy-tab {
-  position: absolute;
-  left: 14px;
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0 9px 0 7px;
-  border: 1px solid #b4bcc9;
-  border-bottom: 0;
-  border-radius: 6px 6px 0 0;
-  /* The view's ground (pangenomeVisualization.css .pgv-linear): the tab is
-     open to its rows, and hides its line under it. */
-  background: #f6f8fc;
-  color: #13394f;
-  font: 600 10.5px/12px "Segoe UI", system-ui, sans-serif;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  pointer-events: auto;
-}
-.pgv-copy-tab i {
-  box-sizing: border-box;
-  width: 7px;
-  height: 7px;
-  border: 1px solid;
-  border-radius: 50%;
-}
-/* What lies between two copies, on the line. */
-.pgv-copy-between {
-  position: absolute;
-  height: 13px;
-  padding: 0 7px;
-  background: #f6f8fc;
-  color: #4f6a7c;
-  font: 500 10px/13px "Segoe UI", system-ui, sans-serif;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  transform: translateX(-50%);
-  pointer-events: auto;
+.pgv-ruler-name b {
+  font-weight: 700;
 }

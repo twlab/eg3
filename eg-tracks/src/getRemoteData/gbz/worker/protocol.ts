@@ -1,5 +1,6 @@
 import type { HaplotypeSummary, PathBounds } from "../bounds";
 import type { IntervalQuery, SubgraphJson } from "../subgraph";
+import type { PackedCarriers } from "../tallyWire";
 
 /* ══════════════════════════════════════════════════════════════════════════
    Messages between the page and the worker that owns the opened databases.
@@ -36,6 +37,9 @@ export type GbzRequest =
     }
   | { token: number; type: "close"; id: string }
   | { token: number; type: "interval"; id: string; query: IntervalQuery }
+  /** The site tally of a band queried with `tally: "later"`, by the number
+      its reply carried. */
+  | { token: number; type: "tally"; id: string; tally: number }
   | {
       token: number;
       type: "pathBounds";
@@ -47,5 +51,7 @@ export type GbzResponse =
   | { token: number; ok: true; type: "open"; summary: DatabaseSummary }
   | { token: number; ok: true; type: "close" }
   | { token: number; ok: true; type: "interval"; result: SubgraphJson }
+  /** Packed: every allele's node list one string (tallyWire.ts). */
+  | { token: number; ok: true; type: "tally"; carriers: PackedCarriers | null }
   | { token: number; ok: true; type: "pathBounds"; result: PathBounds | null }
   | { token: number; ok: false; error: string };

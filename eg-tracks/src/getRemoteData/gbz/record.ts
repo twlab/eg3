@@ -56,6 +56,12 @@ export class GbzRecord {
     return this.sequence.length;
   }
 
+  /** About how much memory the decoded record holds, for the store's cap on
+      the records it keeps between queries (store.ts). */
+  get bytes(): number {
+    return 200 + this.bwt.length + this.sequence.length + 48 * this.edges.length + 72 * this.pathAnchors.length;
+  }
+
   /**
    * The anchor at the given BWT offset, or null if that occurrence was not
    * sampled. Most offsets have none. Mirrors `GBZRecord::anchor_at` in Rust.
@@ -97,6 +103,36 @@ export class GbzRecord {
       }
     }
     return result;
+  }
+
+  /**
+   * `decompress` as two lists of numbers, with no object per walk: for the
+   * walk at each offset, which of `edges` it takes (`edge`) and the offset
+   * it lands at in that edge's record (`offset`). The path extraction keeps
+   * these for every record of a band, millions of walks through nodes on a
+   * wide one (PLAN-speed.md section 2).
+   */
+  visits(): { edge: Int32Array; offset: Int32Array } {
+    let total = 0;
+    const counter = new RLEIter(this.bwt, this.edges.length);
+    for (let run = counter.next(); run !== null; run = counter.next()) total += run.len;
+    const edge = new Int32Array(total);
+    const offset = new Int32Array(total);
+    const next = this.edges.map((one) => one.offset);
+    let at = 0;
+    const iter = new RLEIter(this.bwt, this.edges.length);
+    for (let run = iter.next(); run !== null; run = iter.next()) {
+      if (run.value >= next.length) throw new Error(`Record ${this.handle} has no edge ${run.value}`);
+      let lands = next[run.value];
+      for (let i = 0; i < run.len; i++) {
+        edge[at] = run.value;
+        offset[at] = lands;
+        at += 1;
+        lands += 1;
+      }
+      next[run.value] = lands;
+    }
+    return { edge, offset };
   }
 
   /**

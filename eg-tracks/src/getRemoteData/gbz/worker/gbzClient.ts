@@ -1,6 +1,7 @@
 import GbzWorker from "./gbzWorker.ts?worker";
 import type { PathBounds } from "../bounds";
-import type { IntervalQuery, SubgraphJson } from "../subgraph";
+import type { Carriers, IntervalQuery, SubgraphJson } from "../subgraph";
+import { unpackCarriers } from "../tallyWire";
 import type { DatabaseSummary, GbzRequest, GbzResponse } from "./protocol";
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -122,6 +123,19 @@ export async function queryLocalInterval(
   const response = unwrap(await send({ type: "interval", id, query }));
   if (response.ok && response.type === "interval") return response.result;
   throw new Error("Unexpected reply to an interval query");
+}
+
+/** The site tally of a band queried with `tally: "later"`, by the number its
+    reply carried (subgraph.ts tallyOf); null when the worker no longer holds
+    it. */
+export async function queryLocalTally(
+  id: string,
+  tally: number,
+): Promise<Carriers | null> {
+  const response = unwrap(await send({ type: "tally", id, tally }));
+  /* Sent packed; each allele's node list is made when first read. */
+  if (response.ok && response.type === "tally") return response.carriers ? unpackCarriers(response.carriers) : null;
+  throw new Error("Unexpected reply to a tally query");
 }
 
 export async function localPathBounds(

@@ -11,9 +11,11 @@ import {
   localPathBounds,
   openRemoteDatabase,
   queryLocalInterval,
+  queryLocalTally,
 } from "../../../../getRemoteData/gbz/worker/gbzClient";
 import { buildModel, columnarModel, modelOf, referenceTicks } from "./Visualization/pangenomeModel";
 import { linearModelOf } from "./Visualization/linearModel";
+import { awaitTally } from "./Visualization/siteTally";
 import type { LinearModel } from "./Visualization/linearModel";
 import { GRAPH_PART } from "./Visualization/VisualizationContainer";
 import { TUBE_H } from "./Visualization/TubeMapView";
@@ -566,9 +568,12 @@ export function layoutPangenomeBand(
       null,
     );
   /* The tube map's own model in tube view: the linear view's rows, a tube
-     each (tubeModel.ts). */
+     each (tubeModel.ts). None in linear view, which draws nothing from the
+     column layout: its haplotypes come from the linear model below (the
+     same lanes in the same order, claude-memory lanesCheck.ts), and building
+     the column layout only for their names cost every band a layout. */
   const model =
-    records && locus
+    records && locus && settings.mode !== "linear"
       ? settings.mode === "tube"
         ? tubeModelOf(records)
         : modelOf(records)
@@ -649,7 +654,7 @@ export function layoutPangenomeBand(
      bar. Every one asked for has an entry, so a haplotype this band has
      none of draws empty rather than failing. */
   const haplotypes = new Set(haplotypeKeys);
-  for (const lane of model?.lanes ?? []) {
+  for (const lane of (settings.mode === "linear" ? linear : model)?.lanes ?? []) {
     if (!lane.isReference) haplotypes.add(lane.label);
   }
   const coords: any = {};
@@ -725,8 +730,8 @@ export async function fetchPangenomeData(
             : await pathBounds(database, options.sample, locus.chr);
         const start = Math.max(locus?.start ?? 0, bounds?.start ?? 0);
         const end = Math.min(locus?.end ?? 0, bounds?.end ?? Infinity);
-        return locus && end > start
-          ? queryLocalInterval(database, {
+        const reply: any = locus && end > start
+          ? await queryLocalInterval(database, {
               sample: options.sample,
               contig: locus.chr,
               start: Math.floor(start),
@@ -743,14 +748,18 @@ export async function fetchPangenomeData(
                  band out with room for whatever arrives, so there the
                  walks stay cut at the context. */
               walkOn: settings.mode !== "variants",
-              /* The rows of a haplotype with copies are told apart by copy
-                 (copiesModel.ts): the finder walks each shown haplotype's
-                 path for them. For the bars - and the tube view, to ask
-                 the same - and only with haplotypes chosen, which it
-                 needs. */
-              duplications: settings.mode !== "variants" && !!options.haplotypes?.length,
+              /* The rows are drawn before the site tally (how every
+                 haplotype of the band reads each site: about half of a
+                 wide band's query), which the worker runs when asked
+                 (PLAN-rows-first.md). The variants view, a fetch of its
+                 own, still gets it in one reply. */
+              ...(settings.mode !== "variants" ? { tally: "later" as const } : {}),
             })
           : { nodes: {}, edges: {}, paths: [] };
+        /* Asked for at once, and taken in when it comes (siteTally.ts):
+           the worker starts on it as soon as this reply is on its way. */
+        if (typeof reply.tally === "number") awaitTally(reply, queryLocalTally(database, reply.tally));
+        return reply;
       })();
       queries.set(key, query);
     }

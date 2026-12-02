@@ -6,11 +6,10 @@ import { BASE_COLORS, Sequence } from "../GenomeAlignComponents/Sequence";
 import { TranslatableG } from "../geneAnnotationTrackComponents/TranslatableG";
 import { AXIS_WIDTH, drawLegendAxis } from "./TrackLegend";
 import type { LegendAxisProps } from "./TrackLegend";
-import { PILL_H } from "../PangenomeComponents/Visualization/legendRows";
 import type { LegendRow } from "../PangenomeComponents/Visualization/legendRows";
 import { CopyRulers } from "../PangenomeComponents/Visualization/CopyRulerView";
-import type { LabelEnd } from "../PangenomeComponents/Visualization/CopyRulerView";
-import type { LaneCopies } from "../PangenomeComponents/Visualization/copyRuler";
+import type { LaneRulers } from "../PangenomeComponents/Visualization/copyRuler";
+import { toggleRows } from "../PangenomeComponents/Visualization/rowsShown";
 import { blockRing, blockTone } from "../PangenomeComponents/Visualization/blockColor";
 
 import "./TrackHeader.css";
@@ -35,11 +34,15 @@ import "./TrackHeader.css";
      none moves when another's words change;
    - the loading and "items hidden" chips after the first label, and last
      the haplotype's note ("23 deletions too small to see");
-   - for a haplotype with copies of a duplicated stretch (legend.copies,
-     copyRuler.ts): a title over its copy ruler ("HG002#2 · in place, 4
-     copies"), the ruler with a pin a row, a tab before each copy's rows,
-     each row's dot numbered as its pin is, and a faint line from each
-     label to its row's place on the ruler (CopyRulerView.tsx).
+   - for a haplotype that reads a stretch of the reference more than once
+     (PLAN-copies-simple.md): a control after its name that shows every
+     one of its rows, or the default rows again (legend.more,
+     rowsShown.ts); and with every row shown (legend.rulers,
+     copyRuler.ts, PLAN-ruler-view.md) a title over its ruler
+     ("HG002#2 · 5 rows"), the ruler (the reference's line with the view
+     on it, the haplotype's own with a mark and a pin where each row is on
+     screen: CopyRulerView.tsx), and each row's dot numbered as its pin
+     is.
 
    The test tools read the legend by its classes (TrackLegend-wrap, -label,
    -note, -row, -row-dim) and its shape: the rows found from the wrap's
@@ -145,9 +148,9 @@ function HeaderAxis({ top, axis }: { top: number; axis: LegendAxisProps }) {
     its hover title; dimmed when nothing of the row is on screen. Its
     `data-region` keeps the region with its contig, as the column wrote
     it and the test tools read it. The first row's label is the
-    haplotype's title: `head`. In a lane with copies the dot carries the
-    row's number, as its pin on the copy ruler does, and the label under
-    the pointer lights its pin and line: `onHot`. */
+    haplotype's title: `head`. In a lane with rulers the dot carries the
+    row's number, as its pin on the ruler does, and the label under
+    the pointer lights its row's pin and line: `onHot`. */
 function RowPill({
   row,
   color,
@@ -156,13 +159,12 @@ function RowPill({
   style,
   hot,
   onHot,
-  innerRef,
   bare,
 }: {
   row: LegendRow;
   color?: string;
   head?: boolean;
-  /** Without the haplotype's name: a row of a lane with copies, whose
+  /** Without the haplotype's name: a row of a lane with rulers, whose
       title over the ruler names it (the user, 2026-11-15: "the legend in
       the copies row dont need the hap name"). */
   bare?: boolean;
@@ -170,7 +172,6 @@ function RowPill({
   style?: React.CSSProperties;
   hot?: boolean;
   onHot?: (on: boolean) => void;
-  innerRef?: (node: HTMLDivElement | null) => void;
 }) {
   const classes = [
     "TrackLegend-row",
@@ -188,7 +189,6 @@ function RowPill({
       style={style}
       title={row.title}
       data-region={row.lines.join("")}
-      ref={innerRef}
       onMouseEnter={onHot ? () => onHot(true) : undefined}
       onMouseLeave={onHot ? () => onHot(false) : undefined}
     >
@@ -246,14 +246,14 @@ export default function TrackHeader({
 }: TrackHeaderProps) {
   const rows: LegendRow[] = legend?.rows ?? [];
   const note: string | undefined = legend?.note;
-  /* A haplotype with copies: its rulers and tabs (copyRuler.ts). */
-  const copies: LaneCopies | undefined = legend?.copies;
-  /* The row whose label or pin is under the pointer. */
+  /* A haplotype with every row shown: its rulers (copyRuler.ts). */
+  const rulers: LaneRulers | undefined = legend?.rulers;
+  /* A haplotype with rows the view hides by default: the control that
+     shows them all, or the default rows again (rowsShown.ts). */
+  const more: { key: string; hidden: number; open: boolean } | undefined =
+    legend?.more;
+  /* The row whose label, pin or mark is under the pointer. */
   const [hot, setHot] = useState<number | null>(null);
-  /* Where each row's label ends: the line to its pin starts there. A
-     label is as wide as its words, so it is measured. */
-  const pills = useRef<Array<HTMLDivElement | null>>([]);
-  const [ends, setEnds] = useState<Array<LabelEnd | null>>([]);
   const isRuler = trackModel.type === "ruler";
   const ruler = isRuler ? rulerKeyOf(legend) : null;
   const name = isRuler
@@ -301,17 +301,6 @@ export default function TrackHeader({
     });
   }
   const left = EDGE + (axes.length ? AXIS_WIDTH : 0);
-  useLayoutEffect(() => {
-    if (!copies) {
-      if (ends.length) setEnds([]);
-      return;
-    }
-    const next = rows.map((row, i) => {
-      const pill = pills.current[i];
-      return pill ? { x: left + pill.offsetWidth + 2, y: row.top + PILL_H / 2 } : null;
-    });
-    if (JSON.stringify(next) !== JSON.stringify(ends)) setEnds(next);
-  });
 
   /* A haplotype's rows carry its name, each in its own label at the
      track's left: the track has no label besides, and no label's place
@@ -319,18 +308,15 @@ export default function TrackHeader({
   const named = rows.length > 0 && !!rows[0].name;
   const hasLabel =
     !named && !!(name || ruler?.chrom || subTracks.length || note);
-  /* With copies the haplotype's title is over its first ruler, and no
+  /* With rulers the haplotype's title is over its first ruler, and no
      row's label is the title. */
-  const titled = !!copies && named;
+  const titled = !!rulers && named;
   const titleOf = (at: number) => {
-    const one = copies!.rulers[at];
-    /* "Maybe more" where the copies are counted; an unknown number says it
-       already. */
-    const more = one.mightBeMore && !/^unknown/.test(one.count);
+    const one = rulers!.rulers[at];
     return (
       <div
         className={`TrackHeader-glass TrackHeader-title${trackModel.isSelected ? " TrackHeader-selected" : ""}`}
-        title={`${rows[0].name} has more than one copy of a stretch of the reference here${copies!.nameContigs ? `, on ${one.contig}` : ""}: ${one.count}. The ruler shows where they lie in its own sequence.${one.mightBeMore ? " The search stopped at its limit: there may be more." : ""}`}
+        title={`${rows[0].name} reads some of this reference more than once here${rulers!.nameContigs ? `, on ${one.contig}` : ""}: ${one.count}. The ruler shows where each row on screen lies in its own sequence.`}
       >
         {orbColor && (
           /* The reference's orb, in the bar's colour (the user, 2026-11-15:
@@ -343,8 +329,7 @@ export default function TrackHeader({
         )}
         <span className="TrackLegend-label">{rows[0].name}</span>
         <span className="TrackHeader-count">
-          {copies!.nameContigs ? `· ${one.contig} ` : ""}· {one.count}
-          {more ? ", maybe more" : ""}
+          {rulers!.nameContigs ? `· ${one.contig} ` : ""}· {one.count}
         </span>
       </div>
     );
@@ -376,15 +361,15 @@ export default function TrackHeader({
       ))}
       {titled && (
         <CopyRulers
-          copies={copies!}
+          rulers={rulers!}
           color={orbColor ?? "#94a3b8"}
-          ends={ends}
+          name={rows[0].name ?? ""}
           hot={hot}
           onHot={setHot}
         />
       )}
       {titled &&
-        copies!.rulers.slice(1).map((one, i) => (
+        rulers!.rulers.slice(1).map((one, i) => (
           <div
             key={one.contig}
             style={{ position: "absolute", left, top: one.top + LINE_TOP }}
@@ -397,7 +382,7 @@ export default function TrackHeader({
         style={{
           left,
           top: titled
-            ? copies!.rulers[0].top + LINE_TOP
+            ? rulers!.rulers[0].top + LINE_TOP
             : (rows[0]?.top ?? LINE_TOP),
         }}
       >
@@ -447,6 +432,26 @@ export default function TrackHeader({
             selected={trackModel.isSelected}
           />
         )}
+        {more && named && (
+          <button
+            type="button"
+            className={`TrackHeader-glass TrackHeader-more${more.open ? " TrackHeader-more-open" : ""}`}
+            data-hidden={more.hidden}
+            title={
+              more.open
+                ? `Every row of ${rows[0].name} is shown. Click to hide the ${more.hidden === 1 ? "copy: the row that spans" : `${more.hidden} copies: the rows that span`} only reference another row spans.`
+                : `${rows[0].name} reads some of this reference more than once here. ${more.hidden === 1 ? "One copy is hidden: a row that spans" : `${more.hidden} copies are hidden: rows that each span`} only reference a drawn row spans. A copy may be partial, or lie on another contig. Click to show every row, and where each lies in its own sequence.`
+            }
+            onMouseDown={(event) => event.stopPropagation()}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              event.stopPropagation();
+              toggleRows(more.key);
+            }}
+          >
+            {`${more.open ? "hide " : "+"}${more.hidden} ${more.hidden === 1 ? "copy" : "copies"}`}
+          </button>
+        )}
         {chips}
         {named && note && <span className="TrackLegend-note">{note}</span>}
       </div>
@@ -461,13 +466,6 @@ export default function TrackHeader({
             hot={titled && hot === n}
             bare={titled}
             onHot={titled ? (on) => setHot(on ? n : null) : undefined}
-            innerRef={
-              titled
-                ? (node) => {
-                    pills.current[n] = node;
-                  }
-                : undefined
-            }
           />
         );
       })}

@@ -2,6 +2,7 @@ import { reverseComplement } from "./alignment";
 import type { Step } from "./alignment";
 import { axisOf, siteReads, stepsBetween } from "../../../../../getRemoteData/gbz/pointer";
 import type { Carriers, InnerSite, JunctionVersions } from "../../../../../getRemoteData/gbz/subgraph";
+import { packedOf } from "../../../../../getRemoteData/gbz/tallyWire";
 import type { LinearLane } from "./linearModel";
 import type { RefAxis } from "./rowAlign";
 
@@ -136,7 +137,11 @@ export const labelOf = (bases: number, refLen: number): string =>
 
 interface Tallied {
   key: string;
-  nodes: Step[];
+  /** Made when read: an allele that came packed keeps its nodes as a string
+      until then (gbz/tallyWire.ts). */
+  readonly nodes: Step[];
+  /** How many nodes, known without making them. */
+  size: number;
   bases: number;
   count: number;
 }
@@ -176,8 +181,8 @@ export function addNestedMarks(lanes: LinearLane[], axis: RefAxis, seqOf: (s: St
     for (const pair of site.pairs) mergedByPair.set(pair, { key, k0, k1, site });
   }
 
-  const bandOrder = (a: { count: number; nodes: Step[]; key: string }, b: { count: number; nodes: Step[]; key: string }) =>
-    b.count - a.count || a.nodes.length - b.nodes.length || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+  const bandOrder = (a: { count: number; size: number; key: string }, b: { count: number; size: number; key: string }) =>
+    b.count - a.count || a.size - b.size || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
   const seqOfVersion = (nodes: Step[]): string | null => {
     let out = "";
     for (const s of nodes) {
@@ -209,11 +214,39 @@ export function addNestedMarks(lanes: LinearLane[], axis: RefAxis, seqOf: (s: St
       .map((site) => ({
         from: hand(site.from),
         to: hand(site.to),
-        readings: site.readings.map((r) => ({ seq: seqOfVersion(r.nodes), bases: r.bases, count: r.count })),
+        readings: site.readings.map((r) => lazySeq(r)),
       }));
   };
+  /* An allele's bases, worked out when first read: a card reads them, the bar does not, and an
+     allele that came packed has its nodes made only then. */
+  const lazySeq = (v: { nodes: Step[]; bases: number; count: number }): { seq: string | null; bases: number; count: number } => {
+    let seq: string | null | undefined;
+    return {
+      get seq() {
+        if (seq === undefined) seq = seqOfVersion(v.nodes);
+        return seq;
+      },
+      bases: v.bases,
+      count: v.count,
+    };
+  };
   const tallied = (versions: JunctionVersions["versions"]): Tallied[] =>
-    versions.map((v) => ({ key: versionKey(v.nodes), nodes: v.nodes, bases: v.bases, count: v.count })).sort(bandOrder);
+    versions
+      .map((v): Tallied => {
+        /* The key and the size from the packed form where there is one: the same string and
+           the same count as the nodes give. */
+        const packed = packedOf(v);
+        return {
+          key: packed ? packed.key : versionKey(v.nodes),
+          get nodes() {
+            return v.nodes;
+          },
+          size: packed ? packed.size : v.nodes.length,
+          bases: v.bases,
+          count: v.count,
+        };
+      })
+      .sort(bandOrder);
 
   /** The sealed pairs inside a merged site, from the worker's pair
       tallies, with how many of the merged site's readers skip each. */
@@ -222,15 +255,19 @@ export function addNestedMarks(lanes: LinearLane[], axis: RefAxis, seqOf: (s: St
     for (const [key, pair] of Object.entries(carriers?.versions ?? {})) {
       if (!pair.sealed) continue;
       const [left, right] = key.split(">");
-      const p0 = axis.steps.findIndex((s, k) => k >= k0 && s.id === left);
-      const p1 = axis.steps.findIndex((s, k) => k > p0 && s.id === right);
+      /* The first place at or after k0 the reference reads the left node,
+         and the first after that it reads the right one: from the axis's
+         index of each node's places, which are in order, rather than by
+         searching the whole reference walk for every pair. */
+      const p0 = (axis.indexes.get(left) ?? []).find((k) => k >= k0) ?? -1;
+      const p1 = (axis.indexes.get(right) ?? []).find((k) => k > p0) ?? -1;
       if (p0 < k0 || p1 < 0 || p1 > k1) continue;
       const own = pair.versions.reduce((n, v) => n + v.count, 0);
       out.push({
         key,
         refAt: axis.pos[p0 + 1],
         refLen: pair.refLen,
-        versions: pair.versions.map((v) => ({ seq: seqOfVersion(v.nodes), bases: v.bases, count: v.count })),
+        versions: pair.versions.map((v) => lazySeq(v)),
         straight: pair.straight,
         skip: Math.max(0, readers - own - pair.straight),
       });
@@ -253,15 +290,25 @@ export function addNestedMarks(lanes: LinearLane[], axis: RefAxis, seqOf: (s: St
     /* Two or more alleles make the mark; a nested difference makes it too, its own being the
        alternative (no such case in the saved regions, 2026-11-15). */
     if (ranked.length < 2 && how.kind !== "nested") return null;
-    const list: NestedVersion[] = ranked.map((v, i) => ({
-      key: v.key,
-      nodes: v.nodes,
-      bases: v.bases,
-      seq: seqOfVersion(v.nodes),
-      count: v.count,
-      commonest: i === 0,
-      mine: v.key === mine,
-    }));
+    /* Each allele's nodes and bases are made when read: the bar reads the row's own (below),
+       a card the others. */
+    const list: NestedVersion[] = ranked.map((v, i) => {
+      let seq: string | null | undefined;
+      return {
+        key: v.key,
+        get nodes() {
+          return v.nodes;
+        },
+        bases: v.bases,
+        get seq() {
+          if (seq === undefined) seq = seqOfVersion(v.nodes);
+          return seq;
+        },
+        count: v.count,
+        commonest: i === 0,
+        mine: v.key === mine,
+      };
+    });
     const own = list.find((v) => v.mine);
     const seq = own?.seq ?? "";
     const label = labelOf(own?.bases ?? 0, refLen);
@@ -289,13 +336,22 @@ export function addNestedMarks(lanes: LinearLane[], axis: RefAxis, seqOf: (s: St
     lane.rows.forEach((row, n) => {
       const reads = laneReads.get(lane.key)![n];
       const mergedDone = new Set<string>();
+      /* Each bubble's first changed part - the lowest on the reference, the
+         earlier in the row of two at one place - found for all the row's
+         bubbles in one pass over its parts, not one pass per bubble. */
+      const firstChanged = new Map<number, (typeof row.parts)[number]>();
+      for (const part of row.parts) {
+        if (part.kind === "match" || typeof part.bubble !== "number") continue;
+        const had = firstChanged.get(part.bubble);
+        if (!had || part.ref < had.ref) firstChanged.set(part.bubble, part);
+      }
       row.bubbles.forEach((bubble, b) => {
         if (bubble.cls === "inversion" || bubble.cls === "match") return;
         const k0 = (kAt.get(bubble.refAt) ?? 0) - 1;
         const k1 = kAt.get(bubble.refAt + bubble.refLen);
         if (k0 < 0 || k1 === undefined || k1 >= axis.steps.length) return;
         /* The bubble's first changed part carries the reading. */
-        const first = row.parts.filter((part) => part.bubble === b && part.kind !== "match").sort((x, y) => x.ref - y.ref)[0];
+        const first = firstChanged.get(b);
         if (!first) return;
         const key = siteKey(k0, k1);
 

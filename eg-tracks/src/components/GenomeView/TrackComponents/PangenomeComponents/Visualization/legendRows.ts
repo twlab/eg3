@@ -37,8 +37,9 @@ export interface LegendRow {
   /** The numbers behind `range`: the stretch on screen, or the whole row's
       when nothing of it is (`dim`). */
   own: [number, number];
-  /** In a lane with copies, the row's number: its dot carries it, and so
-      does its pin on the copy ruler (copyRuler.ts). */
+  /** In a lane with a ruler (every row shown: rowsShown.ts), the row's
+      number: its dot carries it, and so does its pin on the ruler
+      (copyRuler.ts). */
   pin?: number;
   /** The whole row reads the reference on the other strand. */
   reverse: boolean;
@@ -93,8 +94,7 @@ const SIDE_PX = 8;
 /** How wide a row's pill may be. The longest regions on one line, a long
     contig name with 9-digit coordinates (JBHIIK010000078.1:248,380,000–
     248,456,000, 41 characters), take 254 px; the rest is room for the row's
-    number and locator, which come with the copies (PLAN-remastered-2.md
-    section 3). */
+    number, which comes with the rulers (rowsShown.ts: every row shown). */
 export const PILL_WIDTH = 330;
 /** A pill sits 1 px down in the 14 px strip above its row's bar
     (laneLayout.ts ROW_LABEL_H) and is 13 px tall, so it ends where the
@@ -120,7 +120,7 @@ export function regionLines(contig: string, from: number, to: number, legendWidt
     whole region dimmed when nothing of the row is. `textWidth` is the
     room the words have: PILL_WIDTH in the glass pills. `tops` are the
     tops of the rows' bars where the lane has more in it than rows
-    (laneLayout.ts laneSlots: a lane with copies); `pins` numbers the rows
+    (laneLayout.ts laneSlots: a lane with rulers); `pins` numbers the rows
     of the contigs named. */
 export function legendRowsOf(
   rows: ReadonlyArray<Pick<Row, "parts" | "contig" | "ownFrom" | "ownTo"> & { flipped?: boolean }>,

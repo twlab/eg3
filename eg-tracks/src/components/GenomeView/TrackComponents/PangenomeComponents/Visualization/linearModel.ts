@@ -7,8 +7,6 @@ import { REF_COLOR, pastelColor } from "./pangenomeModel";
 import type { Graph, Step, Walk } from "./alignment";
 import { placeRow } from "./rowAlign";
 import { addNestedMarks, versionSeqOf } from "./nestedMarks";
-import { copiesOf, copyAt } from "./copiesModel";
-import type { ContigCopies, ViewCopy } from "./copiesModel";
 import type {
   Jump,
   OpenEnd,
@@ -28,7 +26,6 @@ export type {
   RowStep,
 } from "./rowAlign";
 export type { NestedMark, NestedVersion } from "./nestedMarks";
-export type { ContigCopies, ViewCopy } from "./copiesModel";
 
 /* ══════════════════════════════════════════════════════════════════════════
    What the linear view draws: every walk of every shown haplotype, each a
@@ -84,12 +81,6 @@ export interface Row {
   /** The row is the tail of the row above: the same walk going on after it
       turned back over reference that row covers (rowAlign.ts `tail`). */
   continued: boolean;
-  /** The copy of a duplicated stretch the row lies in, where the finder
-      found the haplotype's copies (copiesModel.ts): the copy the row's
-      own stretch (`extent`) overlaps most. Null where it found none, and
-      for a row in none of them (an anchor site, the haplotype's own
-      sequence). */
-  copy: ViewCopy | null;
   parts: PlacedPart[];
   bubbles: RowBubble[];
   outOfBand: OutOfBand[];
@@ -136,9 +127,13 @@ export interface LinearLane {
   contigs: string[];
   /** One per walk drawn, in own order, contigs in their order. */
   rows: Row[];
-  /** The haplotype's copies of a duplicated stretch, per contig, where the
-      fetch asked the finder for them and it found some (copiesModel.ts). */
-  copies: ContigCopies[];
+  /** On a lane as the linear view draws it (rowsShown.ts laneInView), where
+      the view hides some of the haplotype's rows by default: the lane with
+      every row. */
+  whole?: LinearLane;
+  /** On such a lane with every row shown: the contigs with a ruler of the
+      haplotype's own coordinates above their first row (copyRuler.ts). */
+  ruled?: string[];
   /** Walks of the haplotype through the band's nodes that draw no row:
       they read none of the band's reference walk and do not span it. */
   undrawn: number;
@@ -234,6 +229,12 @@ function parseWalkName(raw: RawPath, fallback: string) {
 /* ── The model ────────────────────────────────────────────────────────── */
 
 const models = new WeakMap<object, LinearModel | null>();
+
+/** Lets a result's model go, so that the next ask builds it again: the
+    result has changed - its site tally arrived (siteTally.ts). */
+export function forgetLinearModel(queryResult: object): void {
+  models.delete(queryResult);
+}
 
 /** The model of a fetch, built once per result object. */
 export function linearModelOf(queryResult: any): LinearModel | null {
@@ -357,7 +358,6 @@ export function buildLinearModel(queryResult: any): LinearModel | null {
     index: 0,
     contigs: [contig],
     rows: [],
-    copies: [],
     undrawn: 0,
     bp: end - origin,
   };
@@ -410,7 +410,6 @@ export function buildLinearModel(queryResult: any): LinearModel | null {
             inverted[0].ref + inverted[0].len === placement.anchored[1],
           pass: { n: rows.length + 1, of: 0 },
           continued,
-          copy: null,
           extent: extentOf(
             placement.parts,
             steps[0].start,
@@ -436,14 +435,6 @@ export function buildLinearModel(queryResult: any): LinearModel | null {
     rows.forEach((row, i) => {
       row.pass = { n: i + 1, of: rows.length };
     });
-    /* The haplotype's copies, and each row's. */
-    const copies = copiesOf(result?.duplications?.[label]);
-    for (const row of rows) {
-      const onContig = copies.find((one) => one.contig === row.contig);
-      row.copy = onContig
-        ? copyAt(onContig, row.extent[0], row.extent[1])
-        : null;
-    }
     lanes.push({
       key: label,
       label,
@@ -454,7 +445,6 @@ export function buildLinearModel(queryResult: any): LinearModel | null {
       index: lanes.length,
       contigs,
       rows,
-      copies,
       undrawn,
       bp: walks.reduce(
         (n, walk) =>
@@ -485,7 +475,6 @@ export function buildLinearModel(queryResult: any): LinearModel | null {
       index: lanes.length,
       contigs: [],
       rows: [],
-      copies: [],
       undrawn: 0,
       bp: 0,
       located: found,

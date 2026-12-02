@@ -13,7 +13,7 @@ import type { BarTarget } from "./BarCanvas";
 import { CardBody, HoverCard, cardKeptOpen, cardSequence } from "./Cards";
 import type { CardContent, CardItem, CardZoom, HoverCardHandle } from "./Cards";
 import FloatingCard from "./FloatingCard";
-import { ROW_H, TAB_H, laneLayout, rowTop } from "./laneLayout";
+import { ROW_H, laneLayout, rowTop } from "./laneLayout";
 import { visibleOwn } from "./legendRows";
 import { AeroDefs, AeroOutline, placeOutline } from "./AeroOutline";
 import { deletionSize } from "./pangenomeModel";
@@ -424,13 +424,16 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
   };
   /** Where a row's walk turns back along the reference at one of its ends,
       in words. */
-  const jumpLine = (jump: Jump, continues = false): string =>
-    `${jump.before ? "the walk comes from" : "the walk goes on at"} ${where(jump.to)}${jump.reverse ? ", read on the other strand" : ""}: ${continues ? "reference this row already covers, so the rest of the walk is the next row" : "reference already drawn, so the rest of the walk is not"}`;
-  /** Whether the row's tail is drawn as the next row: the row below is
-      the same walk going on after it turned back (the model's `continued`). */
-  const continuesBelow = (bar: BarRow): boolean => {
-    const next = bar.lane.rows[bar.row.index + 1];
-    return !!next && next.continued;
+  const jumpLine = (jump: Jump, continues: boolean | "hidden" = false): string =>
+    `${jump.before ? "the walk comes from" : "the walk goes on at"} ${where(jump.to)}${jump.reverse ? ", read on the other strand" : ""}: ${continues === "hidden" ? "reference this row already covers, so the rest of the walk is a further row, hidden now: the legend's control shows every row" : continues ? "reference this row already covers, so the rest of the walk is the next row" : "reference already drawn, so the rest of the walk is not"}`;
+  /** Whether the row's tail is a further row: the haplotype's next pass is
+      the same walk going on after it turned back (the model's `continued`).
+      "hidden" where the view does not draw that row now (rowsShown.ts): the
+      lane drawn holds only some of the haplotype's rows, `whole` all. */
+  const continuesBelow = (bar: BarRow): boolean | "hidden" => {
+    const next = (bar.lane.whole ?? bar.lane).rows[bar.row.pass.n];
+    if (!next || !next.continued) return false;
+    return bar.lane.rows.some((row) => row.pass.n === next.pass.n) ? true : "hidden";
   };
   /** The row's line on a card: which pass of the haplotype it is
       (PLAN-rows.md 7). */
@@ -450,8 +453,9 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
       overlapping stretch on the reference's strand, else undecidable. */
   const flippedLines = (lane: LinearLane, row: Row): string[] => {
     if (!row.flipped) return ["inside an inverted run: read on the other strand"];
-    const twin = lane.rows.find(
-      (other) => other !== row && !other.flipped && other.anchored && row.anchored && other.anchored[0] < row.anchored[1] && row.anchored[0] < other.anchored[1],
+    /* Among all the haplotype's rows, drawn now or not. */
+    const twin = (lane.whole ?? lane).rows.find(
+      (other) => other.pass.n !== row.pass.n && !other.flipped && other.anchored && row.anchored && other.anchored[0] < row.anchored[1] && row.anchored[0] < other.anchored[1],
     );
     return [
       "a reverse pass: this whole pass reads the reference on the other strand",
@@ -1385,14 +1389,6 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
         {layout.rows.map((slot) => (
           <line key={`rule-${slot.key}`} className="pgv-row-rule" x1={0} x2={width} y1={slot.top + slot.height - 0.5} y2={slot.top + slot.height - 0.5} />
         ))}
-        {/* In a lane with copies, the line each copy's tab sits on: across the
-            band, so a pan shows no end of it. The tab and its words are the
-            header's (CopyRulerView.tsx). */}
-        {layout.rows.flatMap((slot) =>
-          slot.slots.tabs.map((tab) => (
-            <line key={`tab-${slot.key}-${tab.row}`} className="pgv-copy-rule" x1={0} x2={width} y1={slot.top + tab.top + TAB_H - 0.5} y2={slot.top + tab.top + TAB_H - 0.5} />
-          )),
-        )}
         <AeroDefs />
         <AeroOutline kind="hover" groupRef={hoverBoxRef} />
         {keptBox && <AeroOutline kind="kept" box={keptBox} canvasTop={kept ? (rowByKey.get(kept.row)?.top ?? 0) : 0} />}

@@ -50,10 +50,13 @@ export function clustersOf(pairs: Pair[], pos: number[]): Cluster[] {
      node that other walk skips, so no boundary; two insertion sites at
      one place are one pair; an insertion site right after a pair's exit
      touches it at that anchor only and stays apart. */
-  const overlap = (a: Pair, b: Pair) => Math.max(a.k0, b.k0) < Math.min(a.k1, b.k1);
   const clusters: Cluster[] = [];
   for (const p of list) {
-    const joined = clusters.filter((c) => c.pairs.some((q) => overlap(p, q)));
+    /* The pairs come in order of their first anchor, so every pair q already in a cluster
+       starts at or before p, and their open spans meet exactly when q ends after p starts
+       (max(k0) < min(k1), p's own span being open): the cluster's own end says whether one
+       of its pairs does, without asking each. */
+    const joined = clusters.filter((c) => c.k1 > p.k0);
     if (!joined.length) {
       clusters.push({ k0: p.k0, k1: p.k1, pairs: [p] });
       continue;
@@ -64,8 +67,12 @@ export function clustersOf(pairs: Pair[], pos: number[]): Cluster[] {
       clusters.splice(clusters.indexOf(other), 1);
     }
     into.pairs.push(p);
-    into.k0 = Math.min(...into.pairs.map((q) => q.k0));
-    into.k1 = Math.max(...into.pairs.map((q) => q.k1));
+    for (const other of joined.slice(1)) {
+      into.k0 = Math.min(into.k0, other.k0);
+      into.k1 = Math.max(into.k1, other.k1);
+    }
+    into.k0 = Math.min(into.k0, p.k0);
+    into.k1 = Math.max(into.k1, p.k1);
   }
   return clusters.sort((a, b) => a.k0 - b.k0);
 }
@@ -112,15 +119,23 @@ export function adjacencyOf(edges: Record<string, Array<{ to: string; from_is_re
  * leads to the exit and the exit is not bypassed. A superbubble (Onodera
  * et al. 2013), vg's ultrabubble: a snarl with no cycle and no tip.
  * Returns the interior node ids when sealed, null when not.
+ *
+ * `stop` ends the search early with "not sealed": it names the handles
+ * from which the search could only go on to fail (see `sealStops`). The
+ * answer is the same with or without it; a stretch that does not seal is
+ * otherwise followed out over the rest of the band before it fails.
  */
-export function sealedInterior(adj: Adjacency, entrance: Handle, exit: Handle): Set<string> | null {
+export function sealedInterior(adj: Adjacency, entrance: Handle, exit: Handle, stop?: (h: Handle) => boolean): Set<string> | null {
+  const entranceFlip = flipHandle(entrance);
+  const exitFlip = flipHandle(exit);
   const seen = new Set<Handle>([entrance]);
   const stack = [entrance];
   while (stack.length) {
     const v = stack.pop()!;
     if (v === exit) continue;
     for (const w of adj.out.get(v) ?? []) {
-      if (w === entrance || w === flipHandle(entrance) || w === flipHandle(exit)) return null;
+      if (w === entrance || w === entranceFlip || w === exitFlip) return null;
+      if (stop && w !== exit && stop(w)) return null;
       if (!seen.has(w)) {
         seen.add(w);
         stack.push(w);
@@ -138,6 +153,101 @@ export function sealedInterior(adj: Adjacency, entrance: Handle, exit: Handle): 
   const interior = new Set<string>();
   for (const v of seen) if (v !== entrance && v !== exit) interior.add(nodeOfHandle(v));
   return interior;
+}
+
+/**
+ * The early stops of the seal's search for a site between two steps of
+ * the band's reference walk (PLAN-speed.md section 1). `stops(k0, k1)`
+ * names the handles at which `sealedInterior`, asked about the stretch
+ * from step k0 to step k1, is bound to answer "not sealed", so that it can
+ * answer there at once. A handle is a stop when the reference reads its
+ * node exactly once, at step k, and
+ *
+ *   - k < k0, on either strand: on the reference's strand the reference's
+ *     own edges lead from it into the entrance, which fails the search; on
+ *     the other strand its in-edges lead back, step by step, to the
+ *     entrance's other strand, which the search never takes in, so a node
+ *     inside is entered from outside;
+ *   - k > k1, on the strand opposite the reference's: its out-edges lead
+ *     to the exit's other strand, which fails the search;
+ *   - k > k1, on the reference's strand, where the band's last reference
+ *     node cannot reach the exit: the search takes in every reference node
+ *     after it, the last one too, and seals only if going backward from
+ *     the exit reaches them all, so only if the last one leads back to the
+ *     exit. Where it can (a repeat that loops back into the exit) the
+ *     handle is no stop, and the search runs as before.
+ *
+ * A node the reference reads inside the site, more than once, or not at
+ * all is never a stop. Whether the last node reaches a handle is one
+ * search of the band, made here once.
+ *
+ * `inner(exit)` is the third case alone, for a stretch whose ends are any
+ * two handles (a site inside an allele): where the band's last reference
+ * node cannot reach the exit, a handle on the reference's strand, read
+ * once at step k, is a stop unless the exit is itself a later step of the
+ * reference on its strand (the search would end there, sealed or not,
+ * before taking in the rest). From such a handle the search follows the
+ * reference's own edges to the band's last node, or fails on the way at
+ * the entrance or at the entrance's or exit's other strand. Undefined
+ * where the last node reaches the exit: no stop, the search as before.
+ */
+export interface SealStops {
+  site(k0: number, k1: number): (h: Handle) => boolean;
+  inner(exit: Handle): ((h: Handle) => boolean) | undefined;
+}
+export function sealStops(steps: ReadonlyArray<{ id: string; reverse: boolean }>, adj: Adjacency): SealStops {
+  const reachedFromLast = new Set<Handle>();
+  const last = steps[steps.length - 1];
+  if (last) {
+    const from = handleOf(last.id, last.reverse);
+    reachedFromLast.add(from);
+    const stack = [from];
+    while (stack.length) {
+      const v = stack.pop()!;
+      for (const w of adj.out.get(v) ?? []) {
+        if (!reachedFromLast.has(w)) {
+          reachedFromLast.add(w);
+          stack.push(w);
+        }
+      }
+    }
+  }
+  /* The step of each node the reference reads once. */
+  const stepOf = new Map<string, number>();
+  const readTwice = new Set<string>();
+  steps.forEach((step, k) => {
+    if (stepOf.has(step.id)) readTwice.add(step.id);
+    else stepOf.set(step.id, k);
+  });
+  for (const id of readTwice) stepOf.delete(id);
+  const onStrand = (h: Handle, k: number) => h === handleOf(steps[k].id, steps[k].reverse);
+  return {
+    site(k0, k1) {
+      const exit = steps[k1];
+      /* The reasons above follow the reference's walk from the stop to the
+         entrance, the exit's other strand or the band's end, and need it
+         to meet the site's own two nodes nowhere else on the way. */
+      if (readTwice.has(steps[k0].id) || readTwice.has(exit.id)) return () => false;
+      const lastReachesExit = reachedFromLast.has(handleOf(exit.id, exit.reverse));
+      return (h) => {
+        const k = stepOf.get(nodeOfHandle(h));
+        if (k === undefined) return false;
+        if (k < k0) return true;
+        if (k <= k1) return false;
+        return !onStrand(h, k) || !lastReachesExit;
+      };
+    },
+    inner(exit) {
+      if (reachedFromLast.has(exit) || readTwice.has(nodeOfHandle(exit))) return undefined;
+      /* The exit's step, where it is a step of the reference on its strand. */
+      const exitStep = stepOf.get(nodeOfHandle(exit));
+      const exitAt = exitStep !== undefined && onStrand(exit, exitStep) ? exitStep : -1;
+      return (h) => {
+        const k = stepOf.get(nodeOfHandle(h));
+        return k !== undefined && onStrand(h, k) && exitAt <= k;
+      };
+    },
+  };
 }
 
 /** The nodes reached backward from the exit, not through the entrance,
