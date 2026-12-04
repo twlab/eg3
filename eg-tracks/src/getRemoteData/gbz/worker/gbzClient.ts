@@ -63,6 +63,19 @@ function unwrap(response: GbzResponse): GbzResponse {
 }
 
 /**
+ * Starts the worker and has it get SQLite ready, before a database is chosen.
+ *
+ * Both happen anyway at the first database opened, and then the reader waits
+ * for them: the worker's code fetched and started, SQLite's module compiled.
+ * The start page calls this when it appears, so that they are done by the
+ * time a file is picked. Nothing is read from any database, and a failure
+ * here says nothing: opening a database will say it.
+ */
+export function warmLocalDatabases(): void {
+  void send({ type: "warm" }).catch(() => {});
+}
+
+/**
  * Hands a database the user picked to the worker.
  *
  * The file itself goes across, not its contents: a `File` is a handle onto

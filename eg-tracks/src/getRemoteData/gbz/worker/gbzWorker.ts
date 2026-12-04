@@ -2,8 +2,10 @@ import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import type { Sqlite3Static } from "@sqlite.org/sqlite-wasm";
 
 import { listHaplotypes, pathBounds } from "../bounds";
-import { fileReader, installFileVfs, urlReader, urlSize } from "../fileVfs";
+import type { HaplotypeSummary } from "../bounds";
+import { fileReader, installFileVfs, urlInfo, urlReader } from "../fileVfs";
 import type { FileVfs, SliceReader } from "../fileVfs";
+import { browserListStore, keepHaplotypes, keptHaplotypes } from "../keptList";
 import { SqliteWasmGbzSource } from "../sqliteWasmSource";
 import { queryInterval, tallyOf } from "../subgraph";
 import { packCarriers } from "../tallyWire";
@@ -32,6 +34,13 @@ const loadEngine = () => {
 
 const open = new Map<string, SqliteWasmGbzSource>();
 
+/* Where a hosted database's list of haplotypes is kept between visits. */
+const listStore = browserListStore();
+
+/* Work for the moment after the reply to the message in hand has gone: see
+   openDatabase. */
+let afterReply: (() => void) | null = null;
+
 function sourceFor(id: string): SqliteWasmGbzSource {
   const source = open.get(id);
   if (!source) throw new Error(`Database "${id}" is not open`);
@@ -49,6 +58,10 @@ async function openDatabase(
      haplotype list is a read of the whole Paths table, and only the start
      page shows it. A query finds its own path. */
   listPaths = true,
+  /* A hosted file's first hundred bytes (fileVfs.ts urlInfo): with it the
+     list of haplotypes is taken from the browser's store where this file's is
+     kept there, and kept there once read. */
+  stamp?: string,
 ): Promise<DatabaseSummary> {
   const { sqlite3, vfs } = await loadEngine();
   open.get(id)?.close();
@@ -68,9 +81,45 @@ async function openDatabase(
     throw new Error(`${name} is missing the GBZ-base version tag`);
   }
 
-  const haplotypes = listPaths ? listHaplotypes(source) : [];
+  let haplotypes: HaplotypeSummary[] = [];
+  let kept = false;
+  if (listPaths) {
+    const held =
+      url && stamp ? await keptHaplotypes(listStore, url, stamp, tags) : null;
+    if (held) {
+      haplotypes = held;
+      kept = true;
+    } else {
+      haplotypes = listHaplotypes(source);
+      if (url && stamp) {
+        void keepHaplotypes(listStore, url, stamp, tags, haplotypes);
+      }
+    }
+  }
   const reference = haplotypes.find((h) => h.isReference) ?? null;
   open.set(id, source);
+
+  /* The list came from the store, so the names in the file are still unread,
+     and the first range or view asked for would wait for them: the whole
+     Paths table where the file has no index of names, a few pages where it
+     has. They are read now, once the start page has its answer, while the
+     reader is choosing a region. A message that comes meanwhile waits for
+     bytes it would have had to fetch itself. */
+  if (kept && reference) {
+    afterReply = () => {
+      try {
+        if (open.get(id) === source) {
+          source.pathsNamed(
+            reference.sample,
+            reference.contig,
+            reference.haplotype,
+          );
+        }
+      } catch {
+        /* Nothing is lost: the first look-up reads them. */
+      }
+    };
+  }
 
   return {
     id,
@@ -92,6 +141,9 @@ async function handle(request: GbzRequest): Promise<GbzResponse> {
   const { token } = request;
   try {
     switch (request.type) {
+      case "warm":
+        await loadEngine();
+        return { token, ok: true, type: "warm" };
       case "open":
         return {
           token,
@@ -103,7 +155,8 @@ async function handle(request: GbzRequest): Promise<GbzResponse> {
             fileReader(request.file),
           ),
         };
-      case "openUrl":
+      case "openUrl": {
+        const info = await urlInfo(request.url);
         return {
           token,
           ok: true,
@@ -111,11 +164,13 @@ async function handle(request: GbzRequest): Promise<GbzResponse> {
           summary: await openDatabase(
             request.id,
             request.name,
-            urlReader(request.url, await urlSize(request.url)),
+            urlReader(request.url, info.size),
             request.url,
             request.listPaths ?? true,
+            info.stamp,
           ),
         };
+      }
       case "close":
         open.get(request.id)?.close();
         open.delete(request.id);
@@ -158,4 +213,7 @@ self.onmessage = async (event: MessageEvent<GbzRequest>) => {
   const response = await handle(event.data);
 
   self.postMessage(response);
+  const later = afterReply;
+  afterReply = null;
+  if (later) setTimeout(later, 0);
 };

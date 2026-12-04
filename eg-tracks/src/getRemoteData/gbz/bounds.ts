@@ -78,14 +78,20 @@ export function pathBounds(
   query: { sample: string; contig: string; haplotype?: number },
 ): PathBounds | null {
   const haplotype = query.haplotype ?? 0;
-  const rows = pathsOf(source)
-    .filter(
-      (p) =>
-        p.sample === query.sample &&
-        p.contig === query.contig &&
-        p.haplotype === haplotype,
-    )
-    .sort((a, b) => a.fragment - b.fragment);
+  /* Asked of the database by name where the source can and the full list is
+     not held already: making that list for one haplotype's rows is most of a
+     second on HPRC v2. */
+  const rows =
+    !pathLists.has(source) && source.pathsNamed
+      ? source.pathsNamed(query.sample, query.contig, haplotype)
+      : pathsOf(source)
+          .filter(
+            (p) =>
+              p.sample === query.sample &&
+              p.contig === query.contig &&
+              p.haplotype === haplotype,
+          )
+          .sort((a, b) => a.fragment - b.fragment);
 
   if (rows.length === 0) return null;
 
@@ -118,7 +124,22 @@ export interface HaplotypeSummary {
 
 export function listHaplotypes(source: GbzSource): HaplotypeSummary[] {
   const grouped = new Map<string, HaplotypeSummary>();
-  for (const path of pathsOf(source)) {
+  /* Grouped in the database where the source can: the same entries in the
+     same order as the loop below makes, without every path crossing over. */
+  const rows =
+    !pathLists.has(source) && source.haplotypeRows
+      ? source.haplotypeRows()
+      : null;
+  for (const row of rows ?? []) {
+    grouped.set(`${row.sample}#${row.haplotype}#${row.contig}`, {
+      sample: row.sample,
+      contig: row.contig,
+      haplotype: row.haplotype,
+      isReference: row.isIndexed,
+      fragments: row.fragments,
+    });
+  }
+  for (const path of rows ? [] : pathsOf(source)) {
     const key = `${path.sample}#${path.haplotype}#${path.contig}`;
     const seen = grouped.get(key);
     if (seen) {

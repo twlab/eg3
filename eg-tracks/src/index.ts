@@ -27,6 +27,7 @@ export type { CardPanelProps } from "./lib/CardPanelContext";
    with - one worker, shared with the graph track that queries it - and the
    track type that draws the graph. */
 export {
+  warmLocalDatabases,
   openLocalDatabase,
   openRemoteDatabase,
   closeLocalDatabase,

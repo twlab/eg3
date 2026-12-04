@@ -22,6 +22,16 @@ export interface GbzPath {
   fwOffset: number;
 }
 
+/** A haplotype on a contig, however many `Paths` rows (fragments) it is. */
+export interface HaplotypeRow {
+  sample: string;
+  contig: string;
+  haplotype: number;
+  /** One of its paths is indexed. */
+  isIndexed: boolean;
+  fragments: number;
+}
+
 export interface IndexedPosition {
   pathOffset: number;
   node: number;
@@ -43,6 +53,17 @@ export interface GbzSource {
 
   /** Every `Paths` row. The table has one row per haplotype fragment. */
   listPaths(): GbzPath[];
+
+  /** One row per sample, contig and haplotype, in the order of each one's
+      first path by handle: what grouping `listPaths()` in that order gives.
+      For a source that can group in the database; HPRC v2 has 94,554 paths
+      and 18,088 of these, and handing each path to JavaScript to be grouped
+      there was most of the time opening it took. */
+  haplotypeRows?(): HaplotypeRow[];
+
+  /** The `Paths` rows of one haplotype on one contig, by fragment: what
+      picking them out of `listPaths()` gives, without the list. */
+  pathsNamed?(sample: string, contig: string, haplotype: number): GbzPath[];
 
   /** Last indexed position at or before `pathOffset`. */
   indexedPosition(

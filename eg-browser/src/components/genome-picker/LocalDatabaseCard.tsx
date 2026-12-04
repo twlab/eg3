@@ -7,6 +7,7 @@ import {
   closeLocalDatabase,
   openLocalDatabase,
   openRemoteDatabase,
+  warmLocalDatabases,
 } from "wuepgg3-track";
 import type {
   DatabaseSummary,
@@ -83,6 +84,10 @@ export default function LocalDatabaseCard({
     end: "",
     context: "32",
   });
+
+  /* The worker and its SQLite made ready while the reader is still choosing,
+     not at the moment a database is picked. */
+  useEffect(() => warmLocalDatabases(), []);
 
   /* Only an indexed path can start an interval query. */
   const queryable = useMemo(

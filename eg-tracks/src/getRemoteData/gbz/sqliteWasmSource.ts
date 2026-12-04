@@ -5,7 +5,12 @@ import type {
 } from "@sqlite.org/sqlite-wasm";
 
 import { GbzRecord } from "./record";
-import type { GbzPath, GbzSource, IndexedPosition } from "./store";
+import type {
+  GbzPath,
+  GbzSource,
+  HaplotypeRow,
+  IndexedPosition,
+} from "./store";
 import type { FileVfs, FileVfsStats, SliceReader } from "./fileVfs";
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -30,6 +35,15 @@ const GET_PATH = `SELECT handle, sample, contig, haplotype, fragment, is_indexed
 const LIST_PATHS = `SELECT handle, sample, contig, haplotype, fragment, is_indexed, fw_node, fw_offset
   FROM Paths ORDER BY handle`;
 
+/* The start page's list, grouped where the rows are. In the order of each
+   haplotype's first path, which is the order grouping LIST_PATHS's rows one
+   by one gives. */
+const HAPLOTYPE_ROWS = `SELECT sample, contig, haplotype, MAX(is_indexed), COUNT(*)
+  FROM Paths GROUP BY sample, haplotype, contig ORDER BY MIN(handle)`;
+
+const PATHS_NAMED = `SELECT handle, sample, contig, haplotype, fragment, is_indexed, fw_node, fw_offset
+  FROM Paths WHERE sample = ? AND contig = ? AND haplotype = ? ORDER BY fragment`;
+
 const INDEXED_POSITION = `SELECT path_offset, node_handle, node_offset FROM ReferenceIndex
   WHERE path_handle = ? AND path_offset <= ? ORDER BY path_offset DESC LIMIT 1`;
 
@@ -46,6 +60,21 @@ const toPath = (row: Row): GbzPath => ({
   isIndexed: Number(row.is_indexed) !== 0,
   fwNode: Number(row.fw_node),
   fwOffset: Number(row.fw_offset),
+});
+
+/** The row a path statement stands on, read by column number: reading it
+    by column name (`get({})`) asks SQLite for every column's name again at
+    every row, which for the 94,554 paths of HPRC v2 was most of the time the
+    list took. The columns are LIST_PATHS's, in its order. */
+const pathAt = (statement: PreparedStatement): GbzPath => ({
+  handle: Number(statement.getInt(0)),
+  sample: String(statement.getString(1)),
+  contig: String(statement.getString(2)),
+  haplotype: Number(statement.getInt(3)),
+  fragment: Number(statement.getInt(4)),
+  isIndexed: Number(statement.getInt(5)) !== 0,
+  fwNode: Number(statement.getInt(6)),
+  fwOffset: Number(statement.getInt(7)),
 });
 
 /** Runs a prepared statement for one row, or null when there is none. */
@@ -65,6 +94,8 @@ export class SqliteWasmGbzSource implements GbzSource {
   private readonly findPathStmt: PreparedStatement;
   private readonly getPathStmt: PreparedStatement;
   private readonly listPathsStmt: PreparedStatement;
+  private readonly haplotypeRowsStmt: PreparedStatement;
+  private readonly pathsNamedStmt: PreparedStatement;
   private readonly indexedStmt: PreparedStatement;
   private readonly recordStmt: PreparedStatement;
 
@@ -81,6 +112,8 @@ export class SqliteWasmGbzSource implements GbzSource {
     this.findPathStmt = prepare(FIND_PATH);
     this.getPathStmt = prepare(GET_PATH);
     this.listPathsStmt = prepare(LIST_PATHS);
+    this.haplotypeRowsStmt = prepare(HAPLOTYPE_ROWS);
+    this.pathsNamedStmt = prepare(PATHS_NAMED);
     this.indexedStmt = prepare(INDEXED_POSITION);
     this.recordStmt = prepare(GET_RECORD);
   }
@@ -129,10 +162,35 @@ export class SqliteWasmGbzSource implements GbzSource {
   listPaths(): GbzPath[] {
     const rows: GbzPath[] = [];
     this.listPathsStmt.reset();
-    while (this.listPathsStmt.step()) {
-      rows.push(toPath(this.listPathsStmt.get({}) as Row));
-    }
+    while (this.listPathsStmt.step()) rows.push(pathAt(this.listPathsStmt));
     this.listPathsStmt.reset();
+    return rows;
+  }
+
+  haplotypeRows(): HaplotypeRow[] {
+    const statement = this.haplotypeRowsStmt;
+    const rows: HaplotypeRow[] = [];
+    statement.reset();
+    while (statement.step()) {
+      rows.push({
+        sample: String(statement.getString(0)),
+        contig: String(statement.getString(1)),
+        haplotype: Number(statement.getInt(2)),
+        isIndexed: Number(statement.getInt(3)) !== 0,
+        fragments: Number(statement.getInt(4)),
+      });
+    }
+    statement.reset();
+    return rows;
+  }
+
+  pathsNamed(sample: string, contig: string, haplotype: number): GbzPath[] {
+    const statement = this.pathsNamedStmt;
+    const rows: GbzPath[] = [];
+    statement.reset();
+    statement.bind([sample, contig, haplotype]);
+    while (statement.step()) rows.push(pathAt(statement));
+    statement.reset();
     return rows;
   }
 

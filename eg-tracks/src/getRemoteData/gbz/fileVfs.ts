@@ -54,6 +54,12 @@ export interface SliceReader {
   size: number;
   /** Bytes `[offset, offset + length)`. May return fewer at the end. */
   read(offset: number, length: number): Uint8Array;
+  /**
+   * How many blocks to ask for at once when one is missing: the missing one
+   * and those after it. Absent means one. For a reader whose every read is
+   * slow whatever its size, which is a web server (see `URL_AHEAD`).
+   */
+  ahead?: number;
 }
 
 /**
@@ -78,13 +84,30 @@ export const BLOCK_SIZE = 64 * 1024;
 export const MAX_CACHE_BYTES = 2 * 1024 * 1024 * 1024;
 
 /**
+ * How many blocks one request to a web server asks for: 512 KB.
+ *
+ * A request to a server takes about as long whatever it carries, and the
+ * worker waits for each before it makes the next, so what a view costs is the
+ * number of requests, not the bytes. Measured on the HPRC file (16.6 GB), a
+ * first view read a block at a time is about 130 requests: the table of paths
+ * is 76 blocks side by side, and a band's node records lie mostly in runs.
+ * Eight blocks a request makes that about 33, for two thirds more bytes. It
+ * pays whenever a request costs more than about 15 ms on a 50 Mbit/s line.
+ *
+ * It is a fixed number because nothing better can be guessed: only a quarter
+ * of a band's reads lie between the reference's record at its start and the
+ * one at its end, and the bytes a base of the band range from 15 to over 600.
+ */
+export const URL_AHEAD = 8;
+
+/**
  * What is held for one open file: the blocks read from it so far, and the way
  * to fetch a block that is missing.
  *
  * It is a cache, not the file itself. Nothing here can change the database -
  * `reader` is the only route to the bytes, and it only reads.
  */
-interface CachedFileData {
+export interface CachedFileData {
   /** How to fetch a block on a miss. */
   reader: SliceReader;
   /** Block index to its bytes. Insertion order is the eviction order. */
@@ -103,14 +126,26 @@ export interface FileVfsStats {
   bytesHeld: number;
 }
 
+/** An open file with nothing read from it yet. */
+export function newCache(reader: SliceReader): CachedFileData {
+  return { reader, blocks: new Map(), bytesHeld: 0, reads: 0, bytesRead: 0 };
+}
+
 /**
  * Reads `length` bytes at `offset`, out of the block cache where it can be.
  *
  * A read crossing a block boundary is filled from each block in turn, so the
  * caller never sees the blocking. Returns how many bytes were actually
  * available, which is short only at the end of the file.
+ *
+ * A block that is missing is asked for together with the blocks after it, as
+ * many as the reader's `ahead` says, in one read. The read stops before a
+ * block already held, so that no block is fetched twice, and at the file's
+ * end. Block 0 is asked for alone: it is the file's header and its list of
+ * tables, and the blocks after it are the node records with the lowest ids,
+ * which the view that opens the file seldom wants.
  */
-function readThrough(
+export function readThrough(
   cached: CachedFileData,
   into: Uint8Array,
   offset: number,
@@ -129,13 +164,36 @@ function readThrough(
       cached.blocks.delete(index);
       cached.blocks.set(index, block);
     } else {
+      const most =
+        index === 0 ? 1 : Math.max(1, Math.floor(cached.reader.ahead ?? 1));
+      const last = Math.ceil(cached.reader.size / BLOCK_SIZE) - 1;
+      let count = 1;
+      while (
+        count < most &&
+        index + count <= last &&
+        !cached.blocks.has(index + count)
+      ) {
+        count++;
+      }
       const start = index * BLOCK_SIZE;
-      const want = Math.min(BLOCK_SIZE, cached.reader.size - start);
-      block = cached.reader.read(start, want);
+      const want = Math.min(count * BLOCK_SIZE, cached.reader.size - start);
+      const bytes = cached.reader.read(start, want);
       cached.reads++;
-      cached.bytesRead += block.length;
-      cached.blocks.set(index, block);
-      cached.bytesHeld += block.length;
+      cached.bytesRead += bytes.length;
+      /* Each block is kept as its own copy: cut out as views of the one
+         answer, they would hold all of it in memory for as long as one of
+         them was kept, and the budget below counts blocks. */
+      for (let k = 0; k * BLOCK_SIZE < bytes.length; k++) {
+        const one =
+          count === 1
+            ? bytes
+            : bytes.slice(k * BLOCK_SIZE, (k + 1) * BLOCK_SIZE);
+        cached.blocks.set(index + k, one);
+        cached.bytesHeld += one.length;
+      }
+      block = cached.blocks.get(index);
+      /* The reader had nothing at all here: the read ends short. */
+      if (!block) break;
       /* Oldest first: Map iterates in insertion order. */
       while (cached.bytesHeld > MAX_CACHE_BYTES) {
         const oldest = cached.blocks.entries().next();
@@ -295,13 +353,7 @@ export function installFileVfs(
 
       /* Reuse the state if this path is already open, so its cache survives;
          otherwise start a fresh one with an empty cache. */
-      const cached: CachedFileData = byPath.get(path) ?? {
-        reader,
-        blocks: new Map(),
-        bytesHeld: 0,
-        reads: 0,
-        bytesRead: 0,
-      };
+      const cached: CachedFileData = byPath.get(path) ?? newCache(reader);
       byPath.set(path, cached);
       byPointer.set(pFile, cached);
 
@@ -432,8 +484,15 @@ export function fileReader(file: File): SliceReader {
  * rather than from `Content-Range`, which a cross-origin page cannot see unless
  * the server exposes it. `Content-Length` from a HEAD is the fallback, for a
  * file whose header count is stale.
+ *
+ * The hundred bytes come back too, as text: the `stamp`. They are SQLite's
+ * header, which holds the page count and a counter SQLite raises at every
+ * change of the file, so two files with the same stamp at the same address
+ * are taken for the same file (see keptList.ts).
  */
-export async function urlSize(url: string): Promise<number> {
+export async function urlInfo(
+  url: string,
+): Promise<{ size: number; stamp: string }> {
   let response: Response;
   try {
     response = await fetch(url, { headers: { Range: "bytes=0-99" } });
@@ -454,20 +513,28 @@ export async function urlSize(url: string): Promise<number> {
   if (new TextDecoder().decode(head.subarray(0, 15)) !== "SQLite format 3") {
     throw new Error(`${url} is not an SQLite database.`);
   }
+  const stamp = Array.from(head, (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
   const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
   const raw = view.getUint16(16);
   const pageSize = raw === 1 ? 65536 : raw;
   const pages = view.getUint32(28);
   /* The page count is only trusted when the header says it is current. */
   if (pages > 0 && view.getUint32(92) === view.getUint32(24)) {
-    return pageSize * pages;
+    return { size: pageSize * pages, stamp };
   }
   const whole = await fetch(url, { method: "HEAD" });
   const length = Number(whole.headers.get("content-length"));
   if (!Number.isFinite(length) || length <= 0) {
     throw new Error(`Could not tell how big ${url} is.`);
   }
-  return length;
+  return { size: length, stamp };
+}
+
+/** How big a database hosted at `url` is; see `urlInfo`. */
+export async function urlSize(url: string): Promise<number> {
+  return (await urlInfo(url)).size;
 }
 
 /**
@@ -476,12 +543,13 @@ export async function urlSize(url: string): Promise<number> {
  * Synchronous, like `fileReader` and for the same reason - SQLite's `xRead`
  * returns bytes, not a promise - so it too only belongs in a worker, where a
  * blocking request stalls nothing a person is looking at. The block cache in
- * front of it means a read is one 64 KB range, and a window of the browser is
- * two or three of them.
+ * front of it asks for `URL_AHEAD` blocks at a missing one, so a read is one
+ * range of up to 512 KB (the file's first block, 64 KB, alone).
  */
 export function urlReader(url: string, size: number): SliceReader {
   return {
     size,
+    ahead: URL_AHEAD,
     read(offset, length) {
       const end = Math.min(offset + length, size);
       if (end <= offset) return new Uint8Array(0);

@@ -25,6 +25,8 @@ export interface DatabaseSummary {
 }
 
 export type GbzRequest =
+  /** Get SQLite ready before a database is chosen; see warmLocalDatabases. */
+  | { token: number; type: "warm" }
   | { token: number; type: "open"; id: string; name: string; file: File }
   | {
       token: number;
@@ -48,6 +50,7 @@ export type GbzRequest =
     };
 
 export type GbzResponse =
+  | { token: number; ok: true; type: "warm" }
   | { token: number; ok: true; type: "open"; summary: DatabaseSummary }
   | { token: number; ok: true; type: "close" }
   | { token: number; ok: true; type: "interval"; result: SubgraphJson }
