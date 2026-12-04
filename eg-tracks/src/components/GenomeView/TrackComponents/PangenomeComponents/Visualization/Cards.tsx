@@ -1,6 +1,8 @@
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { cardBox, placeCard } from "./cardPlace";
+import { useCardSize } from "./cardSize";
 import { SiteDrawing } from "./siteDrawing";
 import type { SiteDrawingData } from "./siteDrawing";
 import { ReverseAlign } from "./ReverseAlignCard";
@@ -13,7 +15,7 @@ import type { ReverseAlignProps } from "./ReverseAlignCard";
    lines, a button when the card has something to do, and headed lists of
    items that open on a click. The hover card follows the pointer and is
    drawn again only when what it is about changes; the kept card
-   (FloatingCard) stays where it was clicked. Only there can the button be
+   (KeptPanel) stays where it was clicked. Only there can the button be
    pressed, so only there is it shown.
    ══════════════════════════════════════════════════════════════════════════ */
 
@@ -52,10 +54,16 @@ export interface CardContent {
   /** A block's alignment: the reference forward and the stretch read on
       the other strand flipped under it (ReverseAlignCard.tsx), under the lines. */
   alignment?: Omit<ReverseAlignProps, "kept">;
-  /** How wide the card may be, in pixels: a card with a drawing is let as
-      wide as the bar. */
+  /** A drawing's width, in pixels. Read for an alignment only: see
+      cardFloor. */
   width?: number;
 }
+
+/** The width a card is at least drawn at, whatever the size kept
+    (cardPlace.ts): a reverse-strand alignment's, which is drawn at one
+    width and neither wraps nor, in the hover card, scrolls. A site's
+    drawing scrolls sideways in the card and asks for none. */
+export const cardFloor = (card: CardContent): number | undefined => (card.alignment ? card.width : undefined);
 
 export function CardBody({
   card,
@@ -156,10 +164,6 @@ export interface HoverCardHandle {
   hide: () => void;
 }
 
-/** Between the pointer and the card, and the card and the window's edges. */
-const HOVER_GAP = 14;
-const HOVER_EDGE = 8;
-
 /**
  * The card a hover shows: what a click would keep, following the pointer.
  *
@@ -167,28 +171,25 @@ const HOVER_EDGE = 8;
  * and nothing else - the drawing it sits beside is thousands of elements,
  * and a hover is a hundred events long. It is moved by writing to its
  * style, and drawn again only when what it is about changes.
+ *
+ * Its box is one size for every card (cardPlace.ts): what does not fit is
+ * cut, and a click keeps the card where it is, in a panel that scrolls.
  */
 export const HoverCard = forwardRef<HoverCardHandle>(function HoverCard(_props, ref) {
   const [shown, setShown] = useState<{ key: string; card: CardContent } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const at = useRef({ x: 0, y: 0 });
-  /* Measured once per change of what it says, so a move costs no layout. */
+  const kept = useCardSize();
+  /* The box of the card shown: known without measuring, so a move costs
+     no layout. */
   const size = useRef({ width: 0, height: 0 });
-  /* Below and right of the pointer; left of it near the right edge, above
-     it near the bottom. */
+  const boxOf = (card: CardContent) => cardBox(kept, cardFloor(card), window.innerWidth, window.innerHeight);
+  /* Beside the pointer, below it or above it by the pointer's height in
+     the window alone: where the kept card will open. */
   const place = () => {
     const element = box.current;
     if (!element) return;
-    const { x, y } = at.current;
-    const { width, height } = size.current;
-    let left = x + HOVER_GAP;
-    if (left + width > window.innerWidth - HOVER_EDGE) {
-      left = Math.max(HOVER_EDGE, x - HOVER_GAP - width);
-    }
-    let top = y + HOVER_GAP;
-    if (top + height > window.innerHeight - HOVER_EDGE) {
-      top = Math.max(HOVER_EDGE, y - HOVER_GAP - height);
-    }
+    const { left, top } = placeCard(at.current.x, at.current.y, size.current, window.innerWidth, window.innerHeight);
     element.style.left = `${left}px`;
     element.style.top = `${top}px`;
   };
@@ -213,16 +214,15 @@ export const HoverCard = forwardRef<HoverCardHandle>(function HoverCard(_props, 
     [],
   );
   useLayoutEffect(() => {
-    const element = box.current;
-    if (!element) return;
-    const rect = element.getBoundingClientRect();
-    size.current = { width: rect.width, height: rect.height };
+    if (!shown) return;
+    size.current = boxOf(shown.card);
     place();
     /* eslint-disable-next-line react-hooks/exhaustive-deps */
-  }, [shown]);
+  }, [shown, kept]);
   if (!shown) return null;
+  const sized = boxOf(shown.card);
   return createPortal(
-    <div ref={box} className="pgv-section-card pgv-hover-card" style={shown.card.width ? { maxWidth: Math.min(shown.card.width, window.innerWidth - 16) } : undefined}>
+    <div ref={box} className="pgv-section-card pgv-hover-card" style={{ width: sized.width, height: sized.height }}>
       <CardBody card={shown.card} />
     </div>,
     document.body,

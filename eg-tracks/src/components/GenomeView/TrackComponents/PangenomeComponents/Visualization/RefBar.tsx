@@ -7,7 +7,7 @@ import { backingSize, fitCanvas, useScreenSize } from "./canvasScreen";
 import type { FittedCanvas } from "./canvasScreen";
 import { CardBody, HoverCard, cardKeptOpen, cardSequence } from "./Cards";
 import type { CardContent, CardItem, HoverCardHandle } from "./Cards";
-import FloatingCard from "./FloatingCard";
+import KeptPanel from "./KeptPanel";
 import { GRAPH_ROW_H } from "./laneLayout";
 import { binBpAt } from "./bins";
 import { RATE_MIN_BP } from "./barTiers";
@@ -195,16 +195,8 @@ function RefBar({ model, axis, onZoomTo }: RefBarProps) {
   const [card, setCard] = useState<KeptCard | null>(null);
   const [openItems, setOpenItems] = useState<Set<string>>(new Set());
   useEffect(() => setOpenItems(new Set()), [card]);
-  useEffect(() => {
-    if (!card) return;
-    const close = (event: PointerEvent) => {
-      const target = event.target as Element | null;
-      if (target?.closest?.(".pgv-floating-card")) return;
-      setCard(null);
-    };
-    document.addEventListener("pointerdown", close, true);
-    return () => document.removeEventListener("pointerdown", close, true);
-  }, [card]);
+  /* A press outside the kept card closes it, unless it is pinned:
+     KeptPanel.tsx. */
   const toggleItem = (key: string) =>
     setOpenItems((was) => {
       const next = new Set(was);
@@ -438,12 +430,9 @@ function RefBar({ model, axis, onZoomTo }: RefBarProps) {
         {card && <AeroOutline kind="kept" box={{ x: card.box.x, y: 0, width: Math.max(1, card.box.width), height }} />}
       </svg>
       {card && (
-        <FloatingCard x={card.x} y={card.y} className="pgv-section-card">
-          <button type="button" className="pgv-section-close" aria-label="Close" onClick={() => setCard(null)}>
-            ×
-          </button>
+        <KeptPanel x={card.x} y={card.y} onClose={() => setCard(null)}>
           <CardBody card={card} openItems={openItems} onToggle={toggleItem} kept />
-        </FloatingCard>
+        </KeptPanel>
       )}
       <HoverCard ref={hoverCard} />
     </div>

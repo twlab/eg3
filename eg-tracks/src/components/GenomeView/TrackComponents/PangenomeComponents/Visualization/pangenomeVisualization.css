@@ -495,22 +495,46 @@
   stroke-linecap: round;
 }
 
-/* On the body, at the pointer: placed by the viewport, not the band. */
-.pgv-section-card.pgv-variant-card {
-  width: 340px;
+/* The card a click keeps (KeptPanel.tsx), on the page's body, fixed to the
+   window. Its box is the hover card's: one size for every card, given in
+   its style (cardPlace.ts), so none of the sizes a card has elsewhere
+   hold here.
+
+   In the app's panel: pgv-kept-panel is the place, the panel inside it
+   has the size, and the card is the panel's body, filling it; the panel
+   scrolls. Below the panel's own resize preview (z-index 9999), which
+   would otherwise be hidden behind the card while it is made smaller. */
+.pgv-kept-panel {
+  position: fixed;
+  z-index: 1000;
 }
 
-/* A card opened at the pointer, on the page's body: above everything, in
-   the window, scrolling inside when the window is short. See
-   FloatingCard.tsx. */
-.pgv-floating-card,
-.pgv-section-card.pgv-floating-card {
+.pgv-section-card.pgv-floating-card.pgv-kept-body {
+  position: static;
+  z-index: auto;
+  transform: none;
+  box-sizing: border-box;
+  margin: 0;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  min-height: 100%;
+  max-height: none;
+  overflow: visible;
+  padding-right: 9px;
+}
+
+/* With no panel handed down: a plain box, scrolling inside. */
+.pgv-section-card.pgv-floating-card.pgv-kept-plain {
   position: fixed;
   z-index: 99999;
   transform: none;
+  box-sizing: border-box;
   margin: 0;
-  max-height: min(480px, calc(100vh - 16px));
-  overflow-y: auto;
+  min-width: 0;
+  max-width: none;
+  max-height: none;
+  overflow: auto;
 }
 
 .pgv-variant-skip {
@@ -656,8 +680,13 @@
   position: fixed;
   z-index: 99998;
   transform: none;
+  /* The one box every card is drawn in, given in its style
+     (cardPlace.ts): what does not fit is cut, and the kept card scrolls. */
+  box-sizing: border-box;
   margin: 0;
-  max-height: min(480px, calc(100vh - 16px));
+  min-width: 0;
+  max-width: none;
+  max-height: none;
   overflow: hidden;
   pointer-events: none;
 }

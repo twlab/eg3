@@ -21,6 +21,8 @@ export {
 export type { Genome as SpeciesInfo } from "./models/genomes/allGenomes";
 export { default as PortalContext } from "./lib/PortalContext";
 export { default as EscapeHandlerContext } from "./lib/EscapeHandlerContext";
+export { default as CardPanelContext } from "./lib/CardPanelContext";
+export type { CardPanelProps } from "./lib/CardPanelContext";
 /* The pangenome browser: the database worker its start page opens a graph
    with - one worker, shared with the graph track that queries it - and the
    track type that draws the graph. */

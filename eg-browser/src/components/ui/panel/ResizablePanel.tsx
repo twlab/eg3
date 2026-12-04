@@ -36,6 +36,12 @@ interface ResizablePanelProps {
   /** Controls rendered at the right of the drag bar, before the close button. */
   actions?: React.ReactNode;
   excludeRefs?: React.RefObject<HTMLElement | null>[];
+  /** Called with the size the user left the panel at, when a resize ends. */
+  onResize?: (width: number, height: number) => void;
+  /** A panel of its own, not one of the navigation's tabs: its size is not
+      written to the tab panel's slice, and it does not grow and shrink with
+      the navigation tab. */
+  independent?: boolean;
 }
 
 export default function ResizablePanel(props: ResizablePanelProps) {
@@ -54,6 +60,7 @@ export default function ResizablePanel(props: ResizablePanelProps) {
     leading,
     actions,
     excludeRefs,
+    independent = false,
   } = props;
 
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -143,6 +150,7 @@ export default function ResizablePanel(props: ResizablePanelProps) {
   };
 
   const scheduleDispatch = (w: number, h: number) => {
+    if (independent) return;
     const now = Date.now();
     const since = now - lastDispatchRef.current;
     pendingRef.current = { ...(pendingRef.current || {}), w, h };
@@ -269,6 +277,7 @@ export default function ResizablePanel(props: ResizablePanelProps) {
 
   // when navigation tab expands, need bigger panel for content
   useEffect(() => {
+    if (independent) return;
     if (expandNavigationTab) {
       const windowSize = {
         width: window.innerWidth,
@@ -519,9 +528,12 @@ export default function ResizablePanel(props: ResizablePanelProps) {
           // apply final sizes to React state
           setWidth(Math.round(p.w));
           setHeight(Math.round(p.h));
-          // schedule immediate dispatch by setting pendingRef and flushing
-          pendingRef.current = { w: Math.round(p.w), h: Math.round(p.h) };
-          flushPending();
+          props.onResize?.(Math.round(p.w), Math.round(p.h));
+          if (!independent) {
+            // schedule immediate dispatch by setting pendingRef and flushing
+            pendingRef.current = { w: Math.round(p.w), h: Math.round(p.h) };
+            flushPending();
+          }
         }
         // clean up preview
         removeGhost();

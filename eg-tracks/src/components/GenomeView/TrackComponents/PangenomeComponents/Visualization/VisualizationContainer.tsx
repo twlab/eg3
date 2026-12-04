@@ -46,6 +46,7 @@ import {
 } from "./pangenomeViewState";
 import type { PublishedModel } from "./pangenomeViewState";
 import { laneInView, useAllRows } from "./rowsShown";
+import { slideTop } from "./cardPlace";
 import { tallyPending, useTallies } from "./siteTally";
 import "./pangenomeVisualization.css";
 
@@ -184,8 +185,9 @@ export default function VisualizationContainer({
      arrangement exists to avoid. */
   const tipSize = useRef({ width: 0, height: 0 });
   const lastTip = useRef<HoverTarget | null>(null);
-  /* Below and right of the pointer; left of it near the right edge, above
-     it near the bottom - as the click cards open; see FloatingCard. */
+  /* Right of the pointer, left of it near the right edge; below it or
+     above it by the pointer's height in the window alone, as every card
+     (cardPlace.ts). */
   const placeTip = useCallback((target: HoverTarget) => {
     const tip = tipRef.current;
     if (!tip) return;
@@ -195,10 +197,7 @@ export default function VisualizationContainer({
     if (left + width > window.innerWidth - EDGE) {
       left = Math.max(EDGE, target.x - POINTER_GAP - width);
     }
-    let top = target.y + POINTER_GAP;
-    if (top + height > window.innerHeight - EDGE) {
-      top = Math.max(EDGE, target.y - POINTER_GAP - height);
-    }
+    const { top } = slideTop(target.y, height, window.innerHeight, POINTER_GAP, EDGE);
     tip.style.left = `${left}px`;
     tip.style.top = `${top}px`;
   }, []);

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import FloatingCard from "./FloatingCard";
+import KeptPanel from "./KeptPanel";
 import type { PangenomeModel } from "./pangenomeModel";
 import type { VariantSegment, VariantWalk } from "./variantBubbles";
 
@@ -9,7 +9,8 @@ import type { VariantSegment, VariantWalk } from "./variantBubbles";
    ways. Its walks, every haplotype through it with a search, and for a walk
    or a haplotype picked from those, the nodes it takes.
 
-   On the body, at the pointer, so the drawing's box cannot clip it.
+   On the body, beside the pointer, so the drawing's box cannot clip it:
+   in the panel every kept card is in (KeptPanel.tsx).
    ══════════════════════════════════════════════════════════════════════════ */
 
 /** How many haplotypes the card lists before asking for a search. */
@@ -74,18 +75,8 @@ export default function VariantCard({
       needle ? (labelOf.get(l) ?? l).toLowerCase().includes(needle) : true,
     );
 
-  /* At the pointer, below it or above it as the window has room; see
-     FloatingCard. */
   return (
-    <FloatingCard x={x} y={y} className="pgv-section-card pgv-variant-card">
-      <button
-        type="button"
-        className="pgv-section-close"
-        aria-label="Close"
-        onClick={onClose}
-      >
-        ×
-      </button>
+    <KeptPanel x={x} y={y} className="pgv-variant-card" onClose={onClose}>
       <div className="pgv-tooltip-title">
         {segment.kind === "site" ? "site" : "the same in every haplotype"}
       </div>
@@ -181,6 +172,6 @@ export default function VariantCard({
           )}
         </>
       )}
-    </FloatingCard>
+    </KeptPanel>
   );
 }

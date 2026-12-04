@@ -74,7 +74,12 @@ import {
 
 import { resetState } from "@/lib/redux/slices/hubSlice";
 import ResizablePanel from "../ui/panel/ResizablePanel";
-import { PortalContext, EscapeHandlerContext } from "wuepgg3-track";
+import {
+  PortalContext,
+  EscapeHandlerContext,
+  CardPanelContext,
+} from "wuepgg3-track";
+import CardPanel from "../ui/panel/CardPanel";
 import { addCustomGenomeRemote } from "../../lib/redux/thunk/genome-hub";
 import { AppProps } from "../../App";
 
@@ -444,6 +449,7 @@ export default function RootLayout(props: AppProps) {
   return (
     <EscapeHandlerContext.Provider value={escapeHandlerRef}>
       <PortalContext.Provider value={portalContainer}>
+       <CardPanelContext.Provider value={CardPanel}>
         <div
           className={`h-screen flex flex-col ${darkTheme ? "dark" : ""}`}
           data-theme={darkTheme ? "dark" : "light"}
@@ -647,6 +653,7 @@ export default function RootLayout(props: AppProps) {
 
           <MouseFollowingTooltip />
         </div>
+       </CardPanelContext.Provider>
       </PortalContext.Provider>
     </EscapeHandlerContext.Provider>
   );

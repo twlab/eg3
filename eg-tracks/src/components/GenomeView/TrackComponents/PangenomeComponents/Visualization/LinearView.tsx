@@ -10,9 +10,10 @@ import { barTiers, hiddenWhites, rowOf } from "./barTiers";
 import type { BarTiers, TierAxis, TierWhite } from "./barTiers";
 import BarCanvas, { MARK_BAND, MULTIALLELIC_INK, NESTED_INK } from "./BarCanvas";
 import type { BarTarget } from "./BarCanvas";
-import { CardBody, HoverCard, cardKeptOpen, cardSequence } from "./Cards";
+import { CardBody, HoverCard, cardFloor, cardKeptOpen, cardSequence } from "./Cards";
 import type { CardContent, CardItem, CardZoom, HoverCardHandle } from "./Cards";
-import FloatingCard from "./FloatingCard";
+import KeptPanel from "./KeptPanel";
+import { cardSize } from "./cardSize";
 import { laneLayout, rowHeightOf, rowTop } from "./laneLayout";
 import { PAIR_H } from "./pairRow";
 import { visibleOwn } from "./legendRows";
@@ -199,17 +200,8 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
   const [card, setCard] = useState<KeptCard | null>(null);
   const [openItems, setOpenItems] = useState<Set<string>>(new Set());
   useEffect(() => setOpenItems(new Set()), [card]);
-  /* A press anywhere but on a card closes the kept one. */
-  useEffect(() => {
-    if (!card) return;
-    const close = (event: PointerEvent) => {
-      const target = event.target as Element | null;
-      if (target?.closest?.(".pgv-floating-card")) return;
-      setCard(null);
-    };
-    document.addEventListener("pointerdown", close, true);
-    return () => document.removeEventListener("pointerdown", close, true);
-  }, [card]);
+  /* A press anywhere but on the kept card closes it, unless it is pinned:
+     KeptPanel.tsx. */
   const toggleItem = (key: string) =>
     setOpenItems((was) => {
       const next = new Set(was);
@@ -739,7 +731,8 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
       total: info.total,
       partial: info.merged?.partial ?? 0,
       seqOf,
-      maxWidth: Math.max(220, width - 40),
+      /* The room a card has for it (cardPlace.ts): wider, it scrolls. */
+      maxWidth: Math.max(220, cardSize().width - 40),
     };
     return { lines, drawing };
   };
@@ -1407,12 +1400,9 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
       </svg>
 
       {card && (
-        <FloatingCard x={card.x} y={card.y} className="pgv-section-card" maxWidth={card.width}>
-          <button type="button" className="pgv-section-close" aria-label="Close" onClick={() => setCard(null)}>
-            ×
-          </button>
+        <KeptPanel x={card.x} y={card.y} floor={cardFloor(card)} onClose={() => setCard(null)}>
           <CardBody card={card} openItems={openItems} onToggle={toggleItem} kept />
-        </FloatingCard>
+        </KeptPanel>
       )}
       <HoverCard ref={hoverCard} />
     </div>
