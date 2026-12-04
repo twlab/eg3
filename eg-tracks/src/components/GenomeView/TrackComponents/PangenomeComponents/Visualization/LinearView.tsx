@@ -13,7 +13,8 @@ import type { BarTarget } from "./BarCanvas";
 import { CardBody, HoverCard, cardKeptOpen, cardSequence } from "./Cards";
 import type { CardContent, CardItem, CardZoom, HoverCardHandle } from "./Cards";
 import FloatingCard from "./FloatingCard";
-import { ROW_H, laneLayout, rowTop } from "./laneLayout";
+import { laneLayout, rowHeightOf, rowTop } from "./laneLayout";
+import { PAIR_H } from "./pairRow";
 import { visibleOwn } from "./legendRows";
 import { AeroDefs, AeroOutline, placeOutline } from "./AeroOutline";
 import { deletionSize } from "./pangenomeModel";
@@ -228,6 +229,12 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
     () => (scale < ZOOMED_OUT_BELOW_PX_PER_BASE ? modelBins(model, binBpAt(scale)) : null),
     [model, scale],
   );
+  /* With the gaps shown, what the bars need of the axis (barRaster.ts). */
+  const gapped = useMemo(() => (axis.gapsShown ? { pxEnd: axis.pxEnd, gaps: axis.gaps, scale: axis.scale } : undefined), [axis]);
+  /* With the gaps shown a row is a pair: the reference's stretch and the
+     ticks above its bar (pairRow.ts), so the bar starts lower in its row. */
+  const paired = !!model.paired && axis.gapsShown;
+  const barTop = MARK_BAND + (paired ? PAIR_H : 0);
   const rows = useMemo<BarRow[]>(() => {
     const out: BarRow[] = [];
     for (const slot of layout.rows) {
@@ -243,15 +250,15 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
           lane,
           row,
           top: slot.top + slot.slots.rowTops[n],
-          height: ROW_H,
+          height: rowHeightOf(paired),
           bins,
           tiers,
-          raster: rasteriseBar(key, row, model.graph, px, width, axis.startBp, axis.endBp, tiers ? keepOf(tiers) : {}),
+          raster: rasteriseBar(key, row, model.graph, px, width, axis.startBp, axis.endBp, tiers ? keepOf(tiers) : {}, gapped),
         });
       });
     }
     return out;
-  }, [model, axis, px, width, layout, binned]);
+  }, [model, axis, px, width, layout, binned, gapped, paired]);
   const rowByKey = useMemo(() => new Map(rows.map((row) => [row.key, row])), [rows]);
   const height = layout.height;
   /** Where the reference walk first reads a node, for the cards. */
@@ -301,6 +308,8 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
      reads, and its card names its nodes (2026-11-09, the user). */
   const binAt = (row: Row, at: number): { from: number; to: number } | null => {
     if (!binned || !(hoverBp > 0)) return null;
+    /* In a gap the reference has no bases, so no bin is there. */
+    if (axis.gapAt(at)) return null;
     const k = Math.floor(axis.bpAt(at) / hoverBp);
     const from = Math.max(binned.origin, k * hoverBp);
     const to = Math.min(binned.end, (k + 1) * hoverBp);
@@ -808,9 +817,11 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
       title:
         parts.length > 1
           ? `${lane.label} · +${glyph.largest.toLocaleString()} bp inserted at ${where(largest.ref)}, and ${plural(parts.length - 1, "more insertion")}`
-          : `${lane.label} · +${glyph.bp.toLocaleString()} bp inserted at ${where(axis.bpAt(glyph.x) | 0)}`,
+          : `${lane.label} · +${glyph.bp.toLocaleString()} bp inserted at ${where(largest.ref)}`,
       lines: [
-        "bases the haplotype has here that the reference does not: shown after the bases they follow, taking no room",
+        parts.some((part) => part.roomed)
+          ? "bases the haplotype has here that the reference does not: drawn in the gap opened for them"
+          : "bases the haplotype has here that the reference does not: shown after the bases they follow, taking no room",
         ...(parts.length > 1 ? [`${parts.length} insertions close together, ${glyph.bp.toLocaleString()} bp in all, drawn as one mark`] : []),
         ...nested.lines,
         rowLine(lane, row),
@@ -1059,7 +1070,7 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
     };
     const homedHere = (variant: BinVariant) => variant.bin !== null && variant.bin >= i0 && variant.bin < i1;
     const left = axis.px(from);
-    const right = axis.px(to);
+    const right = axis.pxEnd(to);
 
     /* The walk over this stretch: its own coordinates, the parts at the
        bin's edges cut in proportion (legendRows.ts, as the legend reads
@@ -1257,20 +1268,20 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
   /** The hover outline on a box of a row, snapped with the row's canvas (AeroOutline.tsx). */
   const outline = (box: { x: number; y: number; width: number; height: number } | null, canvasTop = 0) => placeOutline(hoverBoxRef.current, box, canvasTop);
   /** The bar's height in a row: under the marks' band. */
-  const barHeight = (bar: BarRow) => bar.height - MARK_BAND - 1;
+  const barHeight = (bar: BarRow) => bar.height - barTop - 1;
   /** A row's end and the empty stretch past it, outlined. */
   const capBox = (bar: BarRow, cap: EndCap) => {
     const x = Math.min(cap.left, cap.x - 3);
-    return { x, y: bar.top + MARK_BAND, width: Math.max(cap.right, cap.x + 3) - x, height: barHeight(bar) };
+    return { x, y: bar.top + barTop, width: Math.max(cap.right, cap.x + 3) - x, height: barHeight(bar) };
   };
   /** A bin of a row, outlined over the bar. */
-  const binBox = (bar: BarRow, from: number, to: number) => ({ x: axis.px(from), y: bar.top + MARK_BAND, width: axis.px(to) - axis.px(from), height: barHeight(bar) });
+  const binBox = (bar: BarRow, from: number, to: number) => ({ x: axis.px(from), y: bar.top + barTop, width: axis.pxEnd(to) - axis.px(from), height: barHeight(bar) });
   const boxOf = (bar: BarRow, target: BarTarget) => {
-    if (target.kind === "base" || target.kind === "block") return { x: target.part.left, y: bar.top + MARK_BAND, width: target.part.right - target.part.left, height: barHeight(bar) };
+    if (target.kind === "base" || target.kind === "block") return { x: target.part.left, y: bar.top + barTop, width: target.part.right - target.part.left, height: barHeight(bar) };
     if (target.kind === "mark") return { x: target.glyph.x - 5, y: bar.top, width: 10, height: MARK_BAND + 2 };
     if (target.kind === "end") return capBox(bar, target.cap);
     if (target.kind === "bin") return binBox(bar, target.from, target.to);
-    return { x: target.white.left, y: bar.top + MARK_BAND, width: target.white.right - target.white.left, height: barHeight(bar) };
+    return { x: target.white.left, y: bar.top + barTop, width: target.white.right - target.white.left, height: barHeight(bar) };
   };
   const onBarHover = (bar: BarRow, target: BarTarget | null) => {
     if (!target || cardKeptOpen()) {
@@ -1328,7 +1339,7 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
     if (!bar) return null;
     if (kept.kind === "base") {
       const part = bar.raster.parts[kept.part];
-      return part ? { x: part.left, y: bar.top + MARK_BAND, width: part.right - part.left, height: barHeight(bar) } : null;
+      return part ? { x: part.left, y: bar.top + barTop, width: part.right - part.left, height: barHeight(bar) } : null;
     }
     if (kept.kind === "mark") {
       const glyph = bar.raster.marks[kept.glyph];
@@ -1336,7 +1347,7 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
     }
     if (kept.kind === "white") {
       const white = bar.raster.whites[kept.white];
-      return white ? { x: white.left, y: bar.top + MARK_BAND, width: white.right - white.left, height: barHeight(bar) } : null;
+      return white ? { x: white.left, y: bar.top + barTop, width: white.right - white.left, height: barHeight(bar) } : null;
     }
     if (kept.kind === "end") {
       const cap = bar.raster.caps[kept.cap];
@@ -1362,6 +1373,7 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
             height={bar.height}
             color={bar.lane.color}
             view={[axis.viewFromPx, axis.viewToPx]}
+            paired={paired}
             dim={dim(bar.lane)}
             /* Zoomed out, the row's tiers: it is drawn from them, and a
                hover or a click reads the bin round the pointer. */
@@ -1373,7 +1385,7 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
         </div>
       ))}
       {emptyLanes.map(({ slot, lane }) => (
-        <div key={slot.key} className="pgv-lane-slot" style={{ top: slot.top + rowTop(0), height: ROW_H }}>
+        <div key={slot.key} className="pgv-lane-slot" style={{ top: slot.top + rowTop(0), height: rowHeightOf(paired) }}>
           <div
             className="pgv-absent"
             onMouseMove={(event) => showHover(`absent:${lane.key}`, () => describeAbsent(lane), event.clientX, event.clientY)}

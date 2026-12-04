@@ -1,5 +1,5 @@
 import type { Row } from "./linearModel";
-import { ROW_LABEL_H, rowTop } from "./laneLayout";
+import { rowTop } from "./laneLayout";
 
 /* ═══════════════════════════════════════════════════════════════════════
    The rows' regions in the track's legend (PLAN-legend.md, and
@@ -13,19 +13,18 @@ import { ROW_LABEL_H, rowTop } from "./laneLayout";
    viewWindowConfigChange). A row with nothing on screen keeps its whole
    region, dimmed.
 
-   The pangenome view has no legend column since 2026-11-14: the words sit
-   in a glass label in the empty strip above the row's bar
-   (TrackHeader.tsx), on one line: the haplotype's name and the region on
-   screen with its contig, as one label.
+   Since 2026-12-02 the words are in the legend column: a glass panel a
+   row, level with the row and as tall (LaneLegend.tsx), the haplotype's
+   name on the first and the row's own range on screen, wrapped and sized
+   to fill the panel (legendFit.ts).
    ═══════════════════════════════════════════════════════════════════════ */
 
-/** One row's words in the legend: where they sit, measured down from the
-    lane's top as the rows are (laneLayout.ts), the lines, the whole story
-    for a hover, and whether nothing of the row is on screen. */
+/** One row's words in the legend: its panel's top, which is the row's,
+    measured down from the lane's top (laneLayout.ts), the lines, the whole
+    story for a hover, and whether nothing of the row is on screen. */
 export interface LegendRow {
   top: number;
-  /** The region with its contig, as the column wrote it; the glass label
-      keeps it as its `data-region`. */
+  /** The region with its contig; joined, the panel's `data-region`. */
   lines: string[];
   title: string;
   dim: boolean;
@@ -91,16 +90,10 @@ export const regionText = (contig: string, from: number, to: number): string => 
 const CHAR_PX = 6;
 const SIDE_PX = 8;
 
-/** How wide a row's pill may be. The longest regions on one line, a long
-    contig name with 9-digit coordinates (JBHIIK010000078.1:248,380,000–
-    248,456,000, 41 characters), take 254 px; the rest is room for the row's
-    number, which comes with the rulers (rowsShown.ts: every row shown). */
+/** A width that holds the longest region on one line, a long contig name
+    with 9-digit coordinates (JBHIIK010000078.1:248,380,000–248,456,000, 41
+    characters, 254 px). */
 export const PILL_WIDTH = 330;
-/** A pill sits 1 px down in the 14 px strip above its row's bar
-    (laneLayout.ts ROW_LABEL_H) and is 13 px tall, so it ends where the
-    row's mark band starts and never covers a mark. */
-export const PILL_TOP = 1;
-export const PILL_H = ROW_LABEL_H - PILL_TOP;
 
 /** The region's lines for a legend of the given width: one line when it
     fits, else two, the contig and the first coordinate over the second;
@@ -115,11 +108,11 @@ export function regionLines(contig: string, from: number, to: number, legendWidt
   return [`${contig}:`, from.toLocaleString(), `–${to.toLocaleString()}`];
 }
 
-/** The legend's rows for a lane: one per row of the lane, in the strip
-    above the row's bar, saying the stretch of the walk on screen, or the
-    whole region dimmed when nothing of the row is. `textWidth` is the
-    room the words have: PILL_WIDTH in the glass pills. `tops` are the
-    tops of the rows' bars where the lane has more in it than rows
+/** The legend's rows for a lane: one per row of the lane, level with the
+    row, saying the stretch of the walk on screen, or the whole region
+    dimmed when nothing of the row is. `textWidth` is the room `lines`
+    are split for. `tops` are the rows' tops where the lane has more in it
+    than rows
     (laneLayout.ts laneSlots: a lane with rulers); `pins` numbers the rows
     of the contigs named. */
 export function legendRowsOf(
@@ -138,7 +131,7 @@ export function legendRowsOf(
     const [from, to] = seen ?? [row.ownFrom, row.ownTo];
     const sameAsWhole = seen && from === row.ownFrom && to === row.ownTo;
     return {
-      top: (tops?.[n] ?? rowTop(n)) - ROW_LABEL_H + PILL_TOP,
+      top: tops?.[n] ?? rowTop(n),
       lines: regionLines(row.contig, from, to, textWidth),
       title: seen ? (sameAsWhole ? `${whole}: the whole walk is on screen` : `on screen: ${regionText(row.contig, from, to)} of ${whole}`) : `${whole}: nothing of it is on screen`,
       dim: !seen,

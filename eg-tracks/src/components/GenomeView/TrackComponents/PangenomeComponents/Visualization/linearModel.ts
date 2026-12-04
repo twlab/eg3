@@ -172,6 +172,9 @@ export interface Links {
 }
 
 export interface LinearModel {
+  /** Set where the model reaches the view, with the gaps shown: each row
+      is drawn as a pair (pairRow.ts), and is taller (laneLayout.ts). */
+  paired?: boolean;
   contig: string;
   /** The axis: the reference walk's first base, and one past its last. */
   origin: number;

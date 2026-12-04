@@ -1,5 +1,4 @@
 import React from "react";
-import ReactDOM from "react-dom";
 
 import { ScaleLinear } from "d3-scale";
 import { select } from "d3-selection";
@@ -10,15 +9,26 @@ import TrackModel from "../../../../models/TrackModel";
 import { BASE_COLORS, Sequence } from "../GenomeAlignComponents/Sequence";
 import LinearDrawingModel from "../../../../models/LinearDrawingModel";
 import DisplayedRegionModel from "../../../../models/DisplayedRegionModel";
+import { LEGEND_INSET, nameLines, placeWords } from "./legendFit";
+import type { LegendLine } from "./legendFit";
+import { LegendPanel, LegendWords, monoUnit } from "./LegendPanel";
 
 import "./TrackLegend.css";
-import type { LegendRow } from "../PangenomeComponents/Visualization/legendRows";
+
+/** What a legend's y-axis is drawn from. */
+export interface LegendAxisProps {
+  height: number;
+  axisScale?: ScaleLinear<number, number>;
+  axisScaleReverse?: ScaleLinear<number, number>;
+  hideFirstAxisLabel?: boolean;
+  noShiftFirstAxisLabel?: boolean;
+}
 
 interface TrackLegendProps {
   trackModel: TrackModel; // Track metadata
-  width: number; // Legend width
+  width?: number; // Legend width
   height: number; // Legend height
-  forceSvg: any;
+  forceSvg?: any;
   axisScale?: ScaleLinear<number, number>; // A d3 scale function, used for drawing axes
   axisScaleReverse?: ScaleLinear<number, number>; // A d3 scale function, used for drawing axes
   style?: object;
@@ -30,33 +40,30 @@ interface TrackLegendProps {
   axisLegend?: any;
   label?: string;
   legendWidth?: number;
-  /** A short line under the label. Only the pangenome gives one: below a
-      pixel a base, how many deletions in view are too small to see. */
+  /** A short line at the panel's foot. */
   note?: string;
-  /** The pangenome's rows (PLAN-legend.md): one per row of the
-      haplotype's lane, level with its bar, the stretch of the walk on
-      screen. With rows the note goes under the last of them. */
-  rows?: LegendRow[];
+  /** A line over the name, bold: the reference's name over the ruler's
+      contig, in the pangenome view with the gaps shown. */
+  over?: string;
+  /** A track drawn on two strands (methylC): the second strand's axis, under
+      the first on the same panel. */
+  reverseStrandLegendProps?: LegendAxisProps & { [key: string]: any };
+  /** The pangenome view: the panel is glass in this colour, a haplotype's
+      bar's, with the edge in `ring`; `orb` leads the name. */
+  tone?: string;
+  ring?: string;
+  orb?: string;
+  /** The words' colour on a toned panel. */
+  ink?: string;
 }
 
 // const NUM_TICKS_SUGGESTION = 2;
 export const AXIS_WIDTH = 32;
 
-/** What a legend's y-axis is drawn from. */
-export interface LegendAxisProps {
-  height: number;
-  axisScale?: ScaleLinear<number, number>;
-  axisScaleReverse?: ScaleLinear<number, number>;
-  hideFirstAxisLabel?: boolean;
-  noShiftFirstAxisLabel?: boolean;
-}
-
 /**
  * Draws a legend's y-axis into an svg group: d3's left axis on the scale,
- * labelled at its two ends, and a second, reversed axis under it for a
- * track drawn on two strands. Shared by the legend column (TrackLegend)
- * and the pangenome view's glass header (TrackHeader.tsx), so both draw
- * the same axis.
+ * labelled at its two ends, inside its span; and a second, reversed axis
+ * under it for a track drawn on two strands.
  */
 export function drawLegendAxis(gNode: any, props: LegendAxisProps) {
   if (gNode && props.axisScale) {
@@ -124,43 +131,91 @@ export function drawLegendAxis(gNode: any, props: LegendAxisProps) {
   }
 }
 
+/** How tall a track's cell of the legend column is: its height, the second
+    strand's under it, and 2 px, except a one-strand methylC track, which
+    takes its height and no more. No track moved when the legend became a
+    panel: these are the heights the column's boxes had. */
+export function legendCellHeight(props: {
+  height?: number;
+  trackModel?: any;
+  axisScaleReverse?: any;
+  reverseStrandLegendProps?: { height?: number };
+}): number {
+  const height = props?.height;
+  if (typeof height !== "number" || !Number.isFinite(height) || height <= 0) {
+    return 0;
+  }
+  const first = props.axisScaleReverse ? height * 0.5 : height;
+  const second = props.reverseStrandLegendProps?.height;
+  if (typeof second === "number" && second > 0) {
+    return secondAxisTop(props) + second + 2;
+  }
+  return first + (props.trackModel?.type === "methylc" ? 0 : 2);
+}
+/** Where the second strand's axis starts. */
+const secondAxisTop = (props: {
+  height?: number;
+  trackModel?: any;
+  axisScaleReverse?: any;
+}) =>
+  (props.axisScaleReverse ? props.height! * 0.5 : props.height!) +
+  (props.trackModel?.type === "methylc" ? 0 : 2);
+
+/** The ruler's key: the chromosome on screen (two joined by a dash when
+    the region spans them; gaps left out), and whether a base is wide
+    enough to be drawn as its letter, which is when the bases' colours
+    help. */
+function rulerKeyOf(props: TrackLegendProps): { chrom: string; bases: boolean } {
+  const { trackViewRegion, selectedRegion, trackWidth } = props;
+  if (!trackViewRegion || !selectedRegion) return { chrom: "", bases: false };
+  const bases =
+    new LinearDrawingModel(trackViewRegion, trackWidth!).basesToXWidth(1) >
+    Sequence.MIN_X_WIDTH_PER_BASE;
+  const names: string[] = selectedRegion
+    .getFeatureSegments()
+    .filter((s: any) => s && s.feature.getName() !== "Gap")
+    .map((s: any) => s.feature.getName());
+  const ends = [names[0], names[names.length - 1]].filter(
+    (name, i, all) => name && all.indexOf(name) === i,
+  );
+  return { chrom: ends.join("–"), bases };
+}
+
 /**
- * A box displaying labels, axes, and other important track info.
+ * A track's legend: one glass panel, the whole of the track's cell in the
+ * legend column (PLAN-tracks-gaps.md stage 2, in eg3/claude-memory; the
+ * mock diagrams/tracks-mock). Its name in monospace letters that fill the
+ * panel (legendFit.ts); a value track's axis in the panel's last 32 px,
+ * its line 1 px inside the edge.
+ *
+ * The whole name, the ruler's chromosome and a matplot's tracks are also
+ * kept as text that is read and not seen (TrackLegend-label, -chrLabel,
+ * -subLabels): the screenshot and the test tools read them there, whole,
+ * however the panel wrapped or cut the words.
  *
  * @author Chanrung(Chad) Seng, Silas Hsu
  */
-class TrackLegend extends React.PureComponent<
-  TrackLegendProps,
-  { showFull: boolean; clickX: number; clickY: number }
-> {
-  state = { showFull: false, clickX: 0, clickY: 0 };
-
-  private gNode: any;
-  private containerRef = React.createRef<HTMLDivElement>();
-  private popupRef = React.createRef<HTMLDivElement>();
-  private hoverTimeout: ReturnType<typeof setTimeout> | null = null;
+class TrackLegend extends React.PureComponent<TrackLegendProps> {
+  private gNode: any = null;
+  private gNode2: any = null;
 
   constructor(props: TrackLegendProps) {
     super(props);
-    this.gNode = null;
     this.handleRef = this.handleRef.bind(this);
-    this.plotATCGLegend = this.plotATCGLegend.bind(this);
+    this.handleRef2 = this.handleRef2.bind(this);
   }
 
   componentDidMount() {
     this.drawAxis();
   }
 
-  componentWillUnmount() {
-    if (this.hoverTimeout) {
-      clearTimeout(this.hoverTimeout);
-    }
-  }
-
-  componentDidUpdate(nextProps: TrackLegendProps) {
+  componentDidUpdate(prevProps: TrackLegendProps) {
     if (
-      this.props.axisScale !== nextProps.axisScale ||
-      this.props.noShiftFirstAxisLabel !== nextProps.noShiftFirstAxisLabel
+      this.props.axisScale !== prevProps.axisScale ||
+      this.props.noShiftFirstAxisLabel !== prevProps.noShiftFirstAxisLabel ||
+      this.props.height !== prevProps.height ||
+      this.props.reverseStrandLegendProps?.axisScale !==
+        prevProps.reverseStrandLegendProps?.axisScale
     ) {
       this.drawAxis();
     }
@@ -169,244 +224,186 @@ class TrackLegend extends React.PureComponent<
   handleRef(node: SVGGElement) {
     this.gNode = node;
   }
+  handleRef2(node: SVGGElement) {
+    this.gNode2 = node;
+  }
 
   drawAxis() {
     drawLegendAxis(this.gNode, this.props);
-  }
-
-  getLabelWidth() {
-    if (this.props.axisScale) {
-      return (
-        (this.props.legendWidth ? this.props.legendWidth : 120) - AXIS_WIDTH
-      );
-    } else {
-      return undefined;
+    if (this.props.reverseStrandLegendProps) {
+      drawLegendAxis(this.gNode2, this.props.reverseStrandLegendProps);
     }
   }
 
-  plotATCGLegend() {
-    const divs = Object.entries(BASE_COLORS).map((base) => {
-      return (
-        <div key={base[0]} style={{ backgroundColor: base[1], color: "white" }}>
-          {base[0]}
-        </div>
-      );
-    });
-    return divs;
-  }
-
   render() {
-    const { showFull } = this.state;
     const {
       trackModel,
-      width,
       height,
       axisScale,
       style,
       axisScaleReverse,
-      trackViewRegion,
-      trackWidth,
-      selectedRegion,
       label,
-      forceSvg,
       note,
-      rows,
+      tone,
+      ring,
+      orb,
+      ink,
     } = this.props;
     if (height <= 0) {
       return null;
     }
-
+    const reverse = this.props.reverseStrandLegendProps;
+    const second = reverse?.axisScale && reverse.height > 0 ? reverse : null;
+    const width = this.props.legendWidth ? this.props.legendWidth : 120;
+    const cell = legendCellHeight({
+      ...this.props,
+      reverseStrandLegendProps: second ?? undefined,
+    });
+    /* The panel leaves 1 px of the cell under it, so two tracks' panels
+       never touch. */
+    const tall = Math.max(1, cell - 1);
     const axisHeight = axisScaleReverse ? height * 0.5 : height;
-    const styleObj = {
-      display: "flex",
-      position: "relative" as const,
-      width: this.props.legendWidth ? this.props.legendWidth : 120,
-      minWidth: 120,
-      height: axisHeight + (trackModel?.type === "methylc" ? 0 : 2),
 
-      zIndex: 10,
-      //         backgroundColor: "var(--bg-color)",
-      // color: "var(--font-color)",
-      justifyContent: "space-between",
-    };
-    if (forceSvg) {
-      styleObj["backgroundColor"] = "var(--bg-color)";
-      styleObj["color"] = "var(--font-color)";
-    }
-    const divStyle = Object.assign(styleObj, style);
-    const pStyle = {
-      width: this.getLabelWidth(),
-      maxHeight: height,
-    };
-
-    let axis;
-
-    if (axisScale) {
-      axis = (
-        <svg
-          width={AXIS_WIDTH}
-          height={axisHeight}
-          style={{ overflow: "visible" }}
-        >
-          <TranslatableG innerRef={this.handleRef} x={AXIS_WIDTH - 1} />
-        </svg>
-      );
-    }
-
-    let plotLegend = false;
-    let chromLabel = "";
-    if (trackModel.type === "ruler") {
-      if (trackViewRegion) {
-        const drawModel = new LinearDrawingModel(trackViewRegion!, trackWidth!);
-        if (drawModel.basesToXWidth(1) > Sequence.MIN_X_WIDTH_PER_BASE) {
-          plotLegend = true;
-        } else {
-          plotLegend = false;
-        }
-        const segmentsAll = selectedRegion!.getFeatureSegments();
-        // not showing Gap
-        const segments = segmentsAll.filter(
-          (s) => s && s.feature.getName() !== "Gap",
-        );
-        if (segments.length === 1) {
-          chromLabel = segments[0].feature.getName();
-        }
-        if (segments.length > 1) {
-          chromLabel += `-${segments[segments.length - 1].feature.getName()}`;
-        }
-      }
-    }
-    let labelList;
-    let subTrackLabels: string[] = [];
-
-    if (
+    const isRuler = trackModel.type === "ruler";
+    const key = isRuler ? rulerKeyOf(this.props) : { chrom: "", bases: false };
+    const name = isRuler
+      ? key.chrom
+        ? ""
+        : (trackModel?.options?.label ?? "")
+      : trackModel?.options?.label
+        ? trackModel.options.label
+        : label
+          ? label
+          : "";
+    /* A matplot's or a dynamic track's own tracks, each in its colour. */
+    const subTracks: Array<{ name: string; color: string }> =
       trackModel.type in { matplot: "", dynamic: "", dynamicbed: "" } &&
       trackModel.tracks?.length
-    ) {
-      const labels = trackModel.tracks.map((track, i) => {
-        const color =
-          track && track.options && track.options.color
-            ? track.options.color
-            : "blue";
-        const trackLabel =
-          track?.label || track?.options?.label || track?.name || "";
-        subTrackLabels.push(trackLabel);
-        return (
-          <div
-            key={i}
-            style={{
-              color,
-              overflow: showFull ? "visible" : "hidden",
-              textOverflow: showFull ? "clip" : "ellipsis",
-              whiteSpace: showFull ? "normal" : "nowrap",
-              minWidth: 0,
-            }}
-          >
-            {trackLabel}
-          </div>
-        );
-      });
-      labelList = (
-        <div
-          className="TrackLegend-subLabels"
-          style={{
-            display: "grid",
-            gridTemplateColumns: "auto",
-            alignItems: "end",
-            fontSize: "10px",
-          }}
-        >
-          {labels}
-        </div>
-      );
-    }
+        ? trackModel.tracks.map((track: any) => ({
+            name: track?.label || track?.options?.label || track?.name || "",
+            color: track?.options?.color || "blue",
+          }))
+        : [];
 
-    const labelText = (
-      <p
-        className="TrackLegend-label"
-        style={{ ...pStyle, wordWrap: "break-word", whiteSpace: "normal" }}
-      >
-        {trackModel?.options?.label
-          ? trackModel?.options?.label
-          : label
-            ? label
-            : ""}
-      </p>
-    );
-    const noteText =
-      note && !rows?.length ? (
-        <div className="TrackLegend-note">{note}</div>
-      ) : null;
-    /* The pangenome's rows, each level with its row of the drawing; the
-       note under the last. Under a three-line region (a long contig name)
-       the note has one line of room: "13 deletions hidden", its full
-       words in the hover title. */
-    const last = (rows?.length ?? 0) - 1;
-    const rowTexts = rows?.length ? (
-      <div className="TrackLegend-rows">
-        {rows.map((row, i) => {
-          const withNote = note && i === last;
-          const short = withNote && row.lines.length >= 3;
-          return (
-            <div
-              key={i}
-              className={`TrackLegend-row${row.dim ? " TrackLegend-row-dim" : ""}`}
-              style={{ top: row.top }}
-              title={withNote ? `${row.title} · ${note}` : row.title}
-            >
-              {row.lines.map((line, j) => (
-                <div key={j}>{line}</div>
-              ))}
-              {withNote ? (
-                <div className={`TrackLegend-note${short ? " TrackLegend-note-short" : ""}`}>
-                  {short ? note.replace(" too small to see", " hidden") : note}
-                </div>
-              ) : null}
-            </div>
-          );
-        })}
-      </div>
-    ) : null;
+    /* The words: beside the axis when there is one. */
+    const fit = {
+      maxW: width - (axisScale ? AXIS_WIDTH : 0) - 2 * LEGEND_INSET,
+      led: !!orb,
+      unit: monoUnit(),
+    };
+    const over = this.props.over;
+    const make = (size: number): LegendLine[] => [
+      ...(over ? [[{ text: over, bold: true }]] : []),
+      ...nameLines(String(key.chrom || name), size, fit),
+      ...subTracks.flatMap((track) =>
+        nameLines(track.name, size, { ...fit, led: false }).map((line) =>
+          line.map((piece) => ({
+            text: piece.text,
+            color: track.color,
+          })),
+        ),
+      ),
+    ];
+    const under = (note ? 12 : 0) + (key.bases ? 13 : 0);
+    const placed = placeWords(make, tall, { ...fit, under });
+    const selected = !!trackModel.isSelected;
 
     return (
-      <div ref={this.containerRef} style={{ ...divStyle, cursor: "pointer" }}>
-        <div
+      <div
+        style={{
+          display: "flex",
+          position: "relative",
+          width,
+          height: cell,
+          zIndex: 10,
+          ...style,
+        }}
+      >
+        <LegendPanel
           className="TrackLegend-wrap"
+          width={width}
+          height={tall}
+          tone={tone}
+          ring={ring}
+          selected={selected}
+          color={
+            trackModel.options?.legendFontColor
+              ? trackModel.options.legendFontColor
+              : selected
+                ? undefined
+                : ink
+          }
           title={[
-            trackModel.options ? trackModel.options.label : "",
-            ...subTrackLabels,
+            isRuler ? "Ruler" : name,
+            key.chrom,
+            ...subTracks.map((track) => track.name),
           ]
             .filter(Boolean)
             .join("\n")}
         >
-          {noteText ? (
-            <div>
-              {labelText}
-              {noteText}
-            </div>
-          ) : (
-            labelText
-          )}
-          <div
-            style={{ display: "flex", alignItems: "center", fontSize: "12px" }}
-          >
-            {plotLegend && this.plotATCGLegend()}
-          </div>
-          {labelList}
-
-          {chromLabel ? (
-            <div
-              style={{ fontSize: "11px", alignSelf: "flex-end" }}
-              className="TrackLegend-chrLabel"
+          <span aria-hidden="true">
+            <LegendWords placed={placed} orb={orb} />
+          </span>
+          {/* Read, not seen: the whole words. */}
+          {name && !isRuler ? (
+            <span className="TrackLegend-label LegendPanel-read">{name}</span>
+          ) : null}
+          {key.chrom ? (
+            <span className="TrackLegend-chrLabel LegendPanel-read">
+              {key.chrom}
+            </span>
+          ) : null}
+          {subTracks.length ? (
+            <span className="TrackLegend-subLabels LegendPanel-read">
+              {subTracks.map((track, i) => (
+                <span key={i} style={{ color: track.color }}>
+                  {track.name}
+                </span>
+              ))}
+            </span>
+          ) : null}
+          {key.bases ? (
+            <span
+              className="LegendPanel-bases"
+              style={{ bottom: note ? 14 : 2 }}
+              aria-hidden="true"
             >
-              {chromLabel}
-            </div>
-          ) : (
-            ""
-          )}
-        </div>
-        {rowTexts}
-        {axis}
+              {Object.entries(BASE_COLORS).map(([base, color]) => (
+                <span key={base} style={{ backgroundColor: color as string }}>
+                  {base}
+                </span>
+              ))}
+            </span>
+          ) : null}
+          {note ? (
+            <span
+              className="TrackLegend-note LegendPanel-note"
+              style={{ bottom: 2 }}
+              title={note}
+            >
+              {note}
+            </span>
+          ) : null}
+          {axisScale ? (
+            <svg
+              className="LegendPanel-axis"
+              width={AXIS_WIDTH}
+              height={axisHeight}
+            >
+              <TranslatableG innerRef={this.handleRef} x={AXIS_WIDTH - 1} />
+            </svg>
+          ) : null}
+          {second ? (
+            <svg
+              className="LegendPanel-axis"
+              width={AXIS_WIDTH}
+              height={second.height}
+              style={{ top: secondAxisTop(this.props) }}
+            >
+              <TranslatableG innerRef={this.handleRef2} x={AXIS_WIDTH - 1} />
+            </svg>
+          ) : null}
+        </LegendPanel>
       </div>
     );
   }

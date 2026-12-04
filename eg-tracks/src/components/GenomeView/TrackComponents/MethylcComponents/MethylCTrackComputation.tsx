@@ -215,16 +215,9 @@ const MethylCTrack: React.FC<MethylCTrackProps> = (props) => {
         flexDirection: "column",
       }}
     >
+      {/* One panel for both strands: the second strand's axis is in
+          legendProps.reverseStrandLegendProps (TrackLegend.tsx). */}
       <TrackLegend {...legendProps} />
-      {!options.isCombineStrands && (
-        <ReverseStrandLegend
-          trackModel={trackModel}
-          height={options.height}
-          maxMethyl={options.maxMethyl}
-          forceSvg={forceSvg}
-          legendWidth={legendWidth}
-        />
-      )}
     </div>
   ) : null;
 
@@ -495,25 +488,4 @@ class StrandVisualizer extends PureComponent<StrandVisualizerProps> {
       </DesignRenderer>
     );
   }
-}
-
-function ReverseStrandLegend(props) {
-  const mockTrackModel = new TrackModel({
-    name: " ",
-    isSelected: props.trackModel.isSelected,
-    id: "mock-id",
-    options: {},
-  });
-  return (
-    <TrackLegend
-      trackModel={mockTrackModel}
-      height={props.height}
-      hideFirstAxisLabel={true}
-      axisScale={scaleLinear()
-        .domain([0, props.maxMethyl])
-        .range([0, props.height - VERTICAL_PADDING])}
-      forceSvg={props.forceSvg}
-      legendWidth={props.legendWidth}
-    />
-  );
 }

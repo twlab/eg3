@@ -5,6 +5,10 @@ import { deletionText } from "./pangenomeModel";
 import { coveredBases } from "./letters";
 import type { NodeLetters } from "./letters";
 import type { NestedMark, SiteMarkKind } from "./nestedMarks";
+import { gapRoom, takesRoom } from "./gapAxis";
+import type { AxisGap } from "./gapAxis";
+import { pairRow } from "./pairRow";
+import type { PairRow } from "./pairRow";
 
 /* ══════════════════════════════════════════════════════════════════════════
    One row's bar as an array with one entry per pixel.
@@ -34,6 +38,29 @@ export interface RasterPart extends PlacedPart {
   /** Drawn arrowed, as read on the other strand: an inverted run, or a
       part inside one. */
   arrowed: boolean;
+  /** With the gaps shown (gapAxis.ts): a mark whose inserted bases are
+      drawn in the gap at its place, from `left` to `right`; how many of
+      them (all, unless the gap is shorter: a row shown with "+N copies"
+      opens no gap of its own). */
+  roomed?: number;
+}
+
+/** With the gaps shown: a stretch of a gap the row has no bases in, though
+    it has bases either side. Drawn as a thin line. */
+export interface GapLine {
+  left: number;
+  right: number;
+  /** The gap's place, and how many of its bases the stretch stands for. */
+  ref: number;
+  len: number;
+}
+
+/** What the raster needs of the axis when the gaps are shown. */
+export interface RasterGaps {
+  pxEnd: (bp: number) => number;
+  gaps: ReadonlyArray<AxisGap>;
+  /** Pixels a base. */
+  scale: number;
 }
 
 /** A mark's glyph: one or more marks within a glyph's width of each other,
@@ -108,6 +135,13 @@ export interface BarRaster {
   marks: MarkGlyph[];
   whites: WhiteRun[];
   caps: EndCap[];
+  /** With the gaps shown: the thin lines across the gaps. None otherwise. */
+  gapLines: GapLine[];
+  /** Whether the gaps are shown: a deletion is then a thin line too. */
+  gapped: boolean;
+  /** With the gaps shown: the reference's stretch above the row and the
+      ticks between the two (pairRow.ts). Null otherwise. */
+  pair: PairRow | null;
   /** The row's own sequence, in its own order, and its first base's
       coordinate - for the letters round the pointer. */
   own: () => { seq: string; from: number };
@@ -151,6 +185,10 @@ export interface RasterRow {
  * drift from the ruler or the other rows; `startBp`/`endBp` are the
  * band's, where a deletion running out of it ends. `keep` leaves marks and
  * whites out of the glyphs and the whites; by default nothing is left out.
+ * With `gapped` (the gaps shown) a part ends where the base before its end
+ * does, before any gap there; an insertion's bases are given their room in
+ * the gap at its place, from the gap's left; and the gaps the row passes
+ * with no bases are listed as lines.
  */
 export function rasteriseBar(
   key: string,
@@ -161,14 +199,32 @@ export function rasteriseBar(
   startBp: number,
   endBp: number,
   keep: RasterKeep = {},
+  gapped?: RasterGaps,
 ): BarRaster {
   const { parts: placed, outOfBand, openEnds } = row;
   const w = Math.max(0, Math.ceil(width));
+  const pxEnd = gapped?.pxEnd ?? px;
+  const room = gapRoom(gapped?.gaps);
+  /* How much of each gap the row's insertions have filled so far. */
+  const filled = new Map<number, number>();
   const parts: RasterPart[] = placed.map((part, index) => {
-    const left = px(part.ref);
-    /* A mark sits at a point: its len is the bases it inserts. */
-    const right = part.kind === "mark" ? left : px(part.ref + part.len);
-    return { ...part, index, left, right, arrowed: part.kind === "inverted" || !!part.inverted };
+    const arrowed = part.kind === "inverted" || !!part.inverted;
+    if (part.kind === "mark") {
+      const gap = gapped && takesRoom(part) ? room.at(part.ref) : null;
+      if (gap && gapped) {
+        const done = filled.get(part.ref) ?? 0;
+        const count = Math.min(part.len, gap.len - done);
+        if (count > 0) {
+          filled.set(part.ref, done + count);
+          const left = pxEnd(part.ref) + done * gapped.scale;
+          return { ...part, index, left, right: left + count * gapped.scale, arrowed, roomed: count };
+        }
+      }
+      /* A mark sits at a point: its len is the bases it inserts. */
+      const left = px(part.ref);
+      return { ...part, index, left, right: left, arrowed };
+    }
+    return { ...part, index, left: px(part.ref), right: pxEnd(part.ref + part.len), arrowed };
   });
   const partAt = new Int32Array(w).fill(-1);
   const baseAt = new Int32Array(w).fill(-1);
@@ -260,7 +316,7 @@ export function rasteriseBar(
     if (keep.keepWhite && !keep.keepWhite(null, index)) return;
     whites.push({
       left: out.side === "right" ? px(out.ref) : px(startBp),
-      right: out.side === "right" ? px(endBp) : px(out.ref),
+      right: out.side === "right" ? pxEnd(endBp) : pxEnd(out.ref),
       bp: out.bp,
       open: out.side,
       text: deletionText(out.bp, out.side),
@@ -301,7 +357,39 @@ export function rasteriseBar(
   };
 
   const runs = parts.filter((part) => part.kind === "inverted" && part.right > part.left && part.len > 0).sort((a, b) => a.left - b.left);
-  return { key, width: w, part: partAt, base: baseAt, parts, runs, marks, whites, caps, own };
+
+  /* The gaps the row passes with no bases of its own, or fewer than the
+     gap holds: it has bases with room on both sides, and no deletion runs
+     across the place. */
+  const gapLines: GapLine[] = [];
+  if (gapped && room.total > 0) {
+    let first = Infinity;
+    let last = -Infinity;
+    const deleted: Array<[number, number]> = [];
+    for (const part of placed) {
+      if (part.kind === "white") deleted.push([part.ref, part.ref + part.len]);
+      else if (ROOMY.has(part.kind) && part.len > 0) {
+        first = Math.min(first, part.ref);
+        last = Math.max(last, part.ref + part.len);
+      }
+    }
+    for (const gap of room.gaps) {
+      if (!(gap.ref > first && gap.ref < last)) continue;
+      if (deleted.some(([from, to]) => from < gap.ref && to > gap.ref)) continue;
+      const used = Math.min(gap.len, filled.get(gap.ref) ?? 0);
+      const left = pxEnd(gap.ref) + used * gapped.scale;
+      const right = px(gap.ref);
+      if (right - left > 1e-6) gapLines.push({ left, right, ref: gap.ref, len: gap.len - used });
+    }
+  }
+  const pair = gapped
+    ? pairRow(
+        parts,
+        whites,
+        room.gaps.map((gap) => ({ left: pxEnd(gap.ref), right: px(gap.ref) })),
+      )
+    : null;
+  return { key, width: w, part: partAt, base: baseAt, parts, runs, marks, whites, caps, gapLines, gapped: !!gapped, pair, own };
 }
 
 /** A size in bases, short, for a label: as it is under a thousand ("582"),

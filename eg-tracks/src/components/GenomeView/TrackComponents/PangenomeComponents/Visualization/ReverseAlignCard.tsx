@@ -50,7 +50,8 @@ const LABEL_EVERY = 20;
 const LABEL_HALF = 34;
 const CHIP_INK = "#000000";
 const LETTER_INK = "#1d2430";
-const MARK_INK = "#c2410c";
+/* An insertion's green, as the bar's mark (BarCanvas.tsx MARK_INK). */
+const MARK_INK = "#16a34a";
 const HATCH_INK = "#fffff0";
 const AXIS_INK = "#4b5563";
 const TICK_INK = "#6b7280";

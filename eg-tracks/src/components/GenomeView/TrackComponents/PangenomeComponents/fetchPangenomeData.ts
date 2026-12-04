@@ -15,6 +15,9 @@ import {
 } from "../../../../getRemoteData/gbz/worker/gbzClient";
 import { buildModel, columnarModel, modelOf, referenceTicks } from "./Visualization/pangenomeModel";
 import { linearModelOf } from "./Visualization/linearModel";
+import { trackRegion, trackRuns } from "./Visualization/trackRuns";
+import { gapsOf } from "./Visualization/gapAxis";
+import type { AxisGap } from "./Visualization/gapAxis";
 import { awaitTally } from "./Visualization/siteTally";
 import type { LinearModel } from "./Visualization/linearModel";
 import { GRAPH_PART } from "./Visualization/VisualizationContainer";
@@ -194,6 +197,8 @@ function withGaps(
   viewWindowRegion: DisplayedRegionModel,
   viewWindow: OpenInterval,
   gaps: Gap[],
+  /** The band a whole number of pixels wide (see below). */
+  wholePixels = false,
 ) {
   const builder = new NavContextBuilder(visRegion.getNavigationContext());
   builder.setGaps(gaps);
@@ -214,7 +219,13 @@ function withGaps(
      holding a long insertion ran a screen past it and the next band landed
      the insertion's width away. */
   const pixelsPerBase = viewWindow.getLength() / newViewWindowRegion.getWidth();
-  const visWidth = newVisRegion.getWidth() * pixelsPerBase;
+  /* Linear view with its gaps shown asks for a whole number of pixels, as
+     a band without gaps has: a value track draws a column a pixel of its
+     canvas, and on a band 15,999.6 px wide its bars came out a pixel to
+     the right of the rows they belong to (gapsView.mjs). The window is
+     then within a ten-thousandth of its width. */
+  const exact = newVisRegion.getWidth() * pixelsPerBase;
+  const visWidth = wholePixels ? Math.round(exact) : exact;
   return {
     primaryVisData: {
       visRegion: newVisRegion,
@@ -389,9 +400,10 @@ function haplotypeCoord(
 /**
  * A haplotype as a query genome of the band in linear view: the loci its
  * tracks are fetched over, and the region they are drawn across - its own
- * bases wherever its bar gives them room, in reference order, and gaps
- * everywhere else. Bases with no room, the bar's marks, are left out: a
- * track along the haplotype has nowhere to draw them.
+ * bases under the rows the view draws by default, wherever a bar gives them
+ * room, and gaps everywhere else (trackRuns.ts, which has the rule). Bases
+ * with no room, the bar's marks, are left out: a track along the haplotype
+ * has nowhere to draw them.
  */
 function haplotypeCoordLinear(
   model: LinearModel | null,
@@ -399,80 +411,29 @@ function haplotypeCoordLinear(
   key: string,
   visRegion: DisplayedRegionModel,
   chr: string | undefined,
+  /** The gaps let into the band, when they are shown: `visRegion` holds
+      them, and the track runs through them (trackRuns.ts). */
+  gaps: ReadonlyArray<AxisGap> = [],
 ) {
   const total = Math.round(visRegion.getWidth());
-  const empty = () =>
-    new DisplayedRegionModel(
-      new NavigationContext(key, [NavigationContext.makeGap(total, "gap 1")]),
-      0,
-      total,
-    );
   const coord = (queryRegion: DisplayedRegionModel) => ({
     queryGenomicCoord: haplotypeLoci(graph, key).map((locus) => locus.serialize()),
     queryRegion,
     id: key,
   });
   const lane = model?.lanes.find((candidate) => !candidate.isReference && candidate.label === key);
-  if (!model || !chr || !lane) return coord(empty());
+  if (!model || !chr || !lane) return coord(trackRegion(key, [], total));
   const navContext = visRegion.getNavigationContext();
   const regionStart = visRegion.getContextCoordinates().start;
   /* From a reference coordinate to a place in the region drawn across the band. */
   const at = (bp: number) => {
-    const [found] = navContext.convertGenomeIntervalToBases(
-      new ChromosomeInterval(chr, bp, bp + 1),
-    );
+    const [found] = navContext.convertGenomeIntervalToBases(new ChromosomeInterval(chr, bp, bp + 1));
     return found ? Math.round(found.start - regionStart) : null;
   };
   const [sample, haplotype] = key.split("#");
-  type Run = { start: number; end: number; contig: string } | { gap: number };
-  const runs: Run[] = [];
-  let cursor = 0;
-  let last: { start: number; end: number; contig: string } | null = null;
-  /* Along the haplotype's first row: its rows are its walks through the
-     band (PLAN-rows.md), and a track along the haplotype is laid along
-     one of them. */
-  const row = lane.rows[0];
-  if (!row) return coord(empty());
-  const contig = altContig(sample, haplotype, row.contig);
-  for (const part of row.parts) {
-    if (part.len <= 0 || !part.own || part.kind === "white" || part.kind === "mark") continue;
-    const from = at(part.ref);
-    if (from === null) continue;
-    const length = Math.min(part.len, part.own.to - part.own.from);
-    if (from + length <= cursor) continue;
-    if (from >= total) break;
-    if (from > cursor) {
-      runs.push({ gap: from - cursor });
-      cursor = from;
-      last = null;
-    }
-    const skip = cursor - from;
-    const keep = Math.min(length - skip, total - cursor);
-    if (keep <= 0) continue;
-    /* Its own bases, lowest first: a stretch read backwards is drawn on the
-       reference's strand with its coordinates counting down, and a track
-       along it is laid the same way. */
-    const start = part.own.reverse ? part.own.to - skip - keep : part.own.from + skip;
-    if (last && last.end === start && last.contig === contig) {
-      last.end = start + keep;
-    } else {
-      last = { start, end: start + keep, contig };
-      runs.push(last);
-    }
-    cursor += keep;
-  }
-  if (total > cursor) runs.push({ gap: total - cursor });
-  if (!runs.some((run) => !("gap" in run))) return coord(empty());
-  let gapCount = 0;
-  const features = runs.map((run) =>
-    "gap" in run
-      ? NavigationContext.makeGap(run.gap, `gap ${++gapCount}`)
-      : new Feature(
-          `${run.contig}:${run.start}-${run.end}`,
-          new ChromosomeInterval(run.contig, run.start, run.end),
-        ),
+  return coord(
+    trackRegion(key, trackRuns(lane, at, total, gaps), total, (contig) => altContig(sample, haplotype, contig)),
   );
-  return coord(new DisplayedRegionModel(new NavigationContext(key, features), 0, total));
 }
 
 /** How the graph is being drawn, which says what room the band holds. */
@@ -485,6 +446,9 @@ export interface PangenomeLayoutSettings {
       variants view is drawn on the linear layout - but it sets how tall
       the picture is. */
   variantGrouping?: number;
+  /** Linear view, "Show gaps": room is let into the reference where a
+      drawn row has an insertion (gapAxis.ts). Off by default. */
+  gaps?: boolean;
 }
 
 /**
@@ -583,8 +547,21 @@ export function layoutPangenomeBand(
      every track under the graph is drawn to the reference. The other views
      still draw the column layout, with its room. */
   const linear = settings.mode === "linear" && records && locus ? linearModelOf(records) : null;
+  /* Linear view with the gaps shown: a gap before each place a drawn row
+     has an insertion, in reference positions, and as the band's own gaps. */
+  const linearGaps: AxisGap[] = settings.gaps && linear && locus ? gapsOf(linear.lanes, locus.start, locus.end) : [];
+  const placedGaps: AxisGap[] = [];
   let gaps: Gap[] =
-    settings.mode === "linear" ? [] : model && locus ? graphGaps(model, navContext, locus.chr) : [];
+    settings.mode === "linear"
+      ? linearGaps.flatMap((gap) => {
+          const [at] = navContext.convertGenomeIntervalToBases(new ChromosomeInterval(locus!.chr, gap.ref, gap.ref + 1));
+          if (!at) return [];
+          placedGaps.push(gap);
+          return [{ contextBase: at.start, length: gap.len }];
+        })
+      : model && locus
+        ? graphGaps(model, navContext, locus.chr)
+        : [];
 
   /* Tube view: the tubes' room ahead of each column as well, placed before
      the reference base the column reaches - the next one at or after it -
@@ -646,7 +623,16 @@ export function layoutPangenomeBand(
     viewWindowRegion,
     viewWindow,
     gaps,
+    placedGaps.length > 0,
   );
+
+  /* Linear view's gaps, in reference positions, for the bars' axis
+     (PangenomeTrackView bandFrame): the band's own gaps say where they are
+     in the band, these where they are on the reference. */
+  if (placedGaps.length) (primaryVisData as { pangenomeGaps?: AxisGap[] }).pangenomeGaps = placedGaps;
+  /* And that the gaps are shown, whether or not this band has any: each
+     row is then drawn as a pair (pairRow.ts). */
+  if (settings.gaps && settings.mode === "linear" && linear) (primaryVisData as { pangenomeGapsShown?: boolean }).pangenomeGapsShown = true;
 
   /* Each haplotype as a query genome, the way genomealign gives each query
      its coordinates: a track whose genome is `sample#haplotype` is fetched
@@ -661,7 +647,7 @@ export function layoutPangenomeBand(
   for (const key of haplotypes) {
     coords[key] =
       settings.mode === "linear"
-        ? haplotypeCoordLinear(linear, records, key, primaryVisData.visRegion, locus?.chr)
+        ? haplotypeCoordLinear(linear, records, key, primaryVisData.visRegion, locus?.chr, placedGaps)
         : haplotypeCoord(model, records, key, primaryVisData.visRegion, locus?.chr, roomBefore);
   }
   coords[primaryGenName] = {

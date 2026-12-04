@@ -3,12 +3,14 @@ import { RULER } from "./copyRuler";
 import type { CopyRuler, LaneRulers } from "./copyRuler";
 import { RULER_H } from "./laneLayout";
 
+import "./CopyRulerView.css";
+
 /* ══════════════════════════════════════════════════════════════════════════
-   The rulers over a lane with every row shown, drawn in its track's header
-   (TrackHeader.tsx): PLAN-ruler-view.md, in eg3/claude-memory; the picture
-   is diagrams/rows-mock. Where everything sits is copyRuler.ts's; the room
-   for it in the lane is laneLayout.ts's, and the drawing under the header
-   leaves that room empty.
+   The rulers over a lane with every row shown, drawn over the lane's data
+   at the legend column's right: PLAN-ruler-view.md, in eg3/claude-memory;
+   the picture is diagrams/rows-mock. Where everything sits is
+   copyRuler.ts's; the room for it in the lane is laneLayout.ts's, and the
+   drawing under it leaves that room empty.
 
    Two lines on one scale. The reference's on top, with the view as a blue
    mark; the haplotype's own below, with a blue mark where each row is on

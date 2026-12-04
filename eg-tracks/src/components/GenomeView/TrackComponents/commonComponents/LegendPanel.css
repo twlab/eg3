@@ -1,0 +1,213 @@
+/* ── A track's legend: one glass panel in the legend column ──────────────
+   PLAN-tracks-gaps.md stage 2 in eg3/claude-memory; the mock is
+   diagrams/tracks-mock. The column is solid, beside the data. A panel is
+   the whole of a track's cell: one soft fade from top to foot (never a
+   white upper half over a tinted lower half), a thin light edge, monospace
+   words sized to fill it (legendFit.ts).
+
+   The edge is an outline drawn inside the box, not a border, so the cell
+   is the legend's width exactly. */
+
+.LegendPanel {
+  --legend-top: #ffffff;
+  --legend-foot: #e8f2fb;
+  --legend-edge: rgb(140, 175, 210);
+  --legend-ink: #13394f;
+  --legend-dim: #6b7686;
+  position: relative;
+  box-sizing: border-box;
+  flex: none;
+  overflow: hidden;
+  border-radius: 4px;
+  background: linear-gradient(var(--legend-top), var(--legend-foot));
+  color: var(--legend-ink);
+  font-family: Consolas, "Cascadia Mono", Menlo, ui-monospace, monospace;
+  pointer-events: auto;
+}
+/* The edge: light. The mock's is half a pixel at 40% of its colour; a
+     whole pixel at 22% reads the same on a screen of one pixel a point. */
+.LegendPanel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  outline: 1px solid var(--legend-edge);
+  outline-offset: -1px;
+  opacity: 0.22;
+  pointer-events: none;
+}
+[data-theme="dark"] .LegendPanel:not(.LegendPanel-toned):not(.LegendPanel-selected) {
+  --legend-top: #24323d;
+  --legend-foot: #16212a;
+  --legend-edge: rgb(120, 160, 190);
+  --legend-ink: #e6f4fb;
+  --legend-dim: #9cc0d3;
+}
+/* A haplotype's glass is its bar's colour (set inline): light in both
+   themes, as the pangenome's drawing is. */
+.LegendPanel-toned {
+  --legend-ink: #13394f;
+  --legend-dim: #55606e;
+}
+.LegendPanel-toned .svg-text-bg {
+  fill: #000;
+}
+.LegendPanel-toned .svg-line-bg {
+  stroke: #000;
+}
+.LegendPanel-selected {
+  --legend-top: #fffbd6;
+  --legend-foot: #ffe95c;
+  --legend-edge: rgb(190, 160, 20);
+  --legend-ink: #000;
+  --legend-dim: #4a4a2a;
+}
+.LegendPanel-selected .svg-text-bg {
+  fill: #000;
+}
+.LegendPanel-selected .svg-line-bg {
+  stroke: #000;
+}
+/* A row under the pointer, in a lane with its rulers shown. */
+.LegendPanel-hot::after {
+  outline: 1.8px solid #2563eb;
+  outline-offset: -1.8px;
+  opacity: 1;
+}
+
+/* The words: a line each, placed by legendFit. */
+.LegendPanel-line {
+  position: absolute;
+  white-space: pre;
+  font-weight: 400;
+}
+.LegendPanel-bold {
+  font-weight: 700;
+}
+.LegendPanel-dim {
+  color: var(--legend-dim);
+}
+/* The reference's name in a haplotype's label: blue, on a round white
+   ground. */
+.LegendPanel-chip {
+  border-radius: 999px;
+  background: #fff;
+  color: #2563eb;
+  font-weight: 700;
+}
+.LegendPanel-dimmed .LegendPanel-line {
+  opacity: 0.45;
+}
+
+/* The orb before a name: the track's colour with a point of light. */
+.LegendPanel-orb {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff 0 16%, var(--orb, #5cc4ff) 58%);
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.3);
+}
+/* A row's number, as on its pin on the ruler. */
+.LegendPanel-pin {
+  position: absolute;
+  box-sizing: border-box;
+  min-width: 11px;
+  height: 11px;
+  margin: 0;
+  padding: 0 2px;
+  border: 1px solid;
+  border-radius: 5.5px;
+  color: #13394f;
+  font: 700 8.5px/9px "Segoe UI", system-ui, sans-serif;
+  text-align: center;
+}
+
+/* The axis, in the panel's last 32 px, its line 1 px inside the edge. */
+.LegendPanel-axis {
+  position: absolute;
+  right: 0;
+  top: 0;
+  overflow: visible;
+}
+
+/* The control that shows or hides a haplotype's other rows. */
+.LegendPanel-more {
+  position: absolute;
+  box-sizing: border-box;
+  height: 13px;
+  margin: 0;
+  padding: 0 7px;
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  border-radius: 6.5px;
+  background: linear-gradient(rgba(255, 255, 255, 0.92), rgba(226, 240, 252, 0.9));
+  box-shadow: 0 1px 1px rgba(20, 90, 140, 0.3);
+  color: #1c2433;
+  font: 600 10px/11px "Segoe UI", system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  appearance: none;
+}
+.LegendPanel-more:hover,
+.LegendPanel-more:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 1.5px #2563eb,
+    0 1px 2px rgba(20, 90, 140, 0.3);
+}
+
+/* A short note at a panel's foot: "23 deletions too small to see". One
+   line, cut where it does not fit; whole in the hover. */
+.LegendPanel-note {
+  position: absolute;
+  left: 9px;
+  right: 6px;
+  margin: 0;
+  overflow: hidden;
+  color: var(--legend-dim);
+  font: 9px/11px "Segoe UI", system-ui, sans-serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 1;
+}
+
+/* The ruler's key: the bases' colours, once a base is wide enough to be
+   drawn as a letter. */
+.LegendPanel-bases {
+  position: absolute;
+  left: 9px;
+  bottom: 2px;
+  display: flex;
+  font: 700 9px/11px "Segoe UI", system-ui, sans-serif;
+}
+.LegendPanel-bases > span {
+  width: 10px;
+  color: #fff;
+  text-align: center;
+}
+
+/* Read, not seen: a track's whole name, the ruler's chromosome, a matplot's
+   tracks. The screenshot and the test tools read them here, however the
+   panel wrapped or cut the words on show. */
+.LegendPanel-read {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A haplotype's lane in the column (LaneLegend.tsx): a panel a row on the
+   column's solid ground, and its rulers over the data at its right. */
+.LaneLegend {
+  position: relative;
+  flex: none;
+  background: var(--bg-color);
+  pointer-events: auto;
+}
+.LaneLegend-rulers {
+  position: absolute;
+  top: 0;
+  pointer-events: none;
+}

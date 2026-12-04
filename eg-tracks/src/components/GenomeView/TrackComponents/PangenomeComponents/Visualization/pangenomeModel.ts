@@ -283,6 +283,14 @@ export interface DrawFrame {
      the part that has to show the region that was asked for. */
   viewFromPx: number;
   viewToPx: number;
+  /** Linear view with the gaps shown (gapAxis.ts): room let into the
+      reference before the base at `ref`, `len` bases of it. `startBp` and
+      `endBp` are then the band's first reference base and one past its
+      last, and the band's width holds its bases and its gaps. */
+  gaps?: ReadonlyArray<{ ref: number; len: number }>;
+  /** Linear view: the gaps are shown, whether or not the band has any.
+      Each row is then drawn as a pair (pairRow.ts). */
+  gapsShown?: boolean;
 }
 
 export interface PangenomeModel {

@@ -68,8 +68,12 @@ export function pangenomeTrackHeight(
 ): number {
   /* Linear or tube view, past the size limit: nothing was fetched, and
      each row keeps the height it has with a band (fetchPangenomeData). */
+  /* Linear view with the gaps shown: each row is a pair, taller by the
+     reference's stretch and the ticks, and the graph's own row, the one
+     reference bar for all, is not drawn (pairRow.ts). */
+  const paired = view === "linear" && !!primaryVisData?.pangenomeGapsShown;
   if (view !== "variants" && tooWideOf(queryResult)) {
-    return part === GRAPH_PART ? GRAPH_ROW_H : laneHeightOf(0);
+    return part === GRAPH_PART ? (paired ? 0 : GRAPH_ROW_H) : laneHeightOf(0, paired);
   }
   if (view !== "linear") {
     /* The tube map is drawn from the linear view's rows (tubeModel.ts). */
@@ -100,13 +104,13 @@ export function pangenomeTrackHeight(
      GRAPH_ROW_H tall. */
   const linear = linearModelOf(queryResult);
   if (!linear) return 40;
-  if (part === GRAPH_PART) return GRAPH_ROW_H;
+  if (part === GRAPH_PART) return paired ? 0 : GRAPH_ROW_H;
   /* The haplotype's lane as the view draws it: its default rows, or every
      row and the rulers (rowsShown.ts). */
   const lanes = linear.lanes.filter((lane) => lane.isReference || lane.label === part).map(laneInView);
   /* A haplotype with nothing in this band still holds a row's worth. */
-  if (lanes.length < 2) return laneHeightOf(0);
-  return linearHeight({ ...linear, lanes });
+  if (lanes.length < 2) return laneHeightOf(0, paired);
+  return linearHeight({ ...linear, lanes, paired });
 }
 
 /** Each haplotype's hidden-deletion count by its lane, for each axis and
@@ -134,7 +138,7 @@ export function pangenomeLegendOf(
   primaryVisData: any,
   viewWindow: { start: number; end: number } | null | undefined,
   textWidth: number,
-): { note?: string; rows?: LegendRow[]; rulers?: LaneRulers; more?: { key: string; hidden: number; open: boolean } } {
+): { note?: string; rows?: LegendRow[]; rulers?: LaneRulers; more?: { key: string; hidden: number; open: boolean }; pair?: { name: string } } {
   if (part === GRAPH_PART || tooWideOf(queryResult)) return {};
   const linear = linearModelOf(queryResult);
   if (!linear) return {};
@@ -154,7 +158,8 @@ export function pangenomeLegendOf(
      sit where its slots put the rows, and the rulers are the header's to
      draw (copyRuler.ts), from each row's stretch on screen and the stretch
      of the reference on screen. */
-  const slots = laneSlots(lane);
+  const paired = !!frame?.gapsShown;
+  const slots = laneSlots(lane, paired);
   const ruled = new Set(slots.rulers.map((ruler) => ruler.contig));
   const rows = legendRowsOf(lane.rows, axis.px, fromPx, toPx, textWidth, lane.label, slots.rowTops, ruled);
   const rulers = laneRulersOf(
@@ -168,11 +173,11 @@ export function pangenomeLegendOf(
   let known = hiddenByLane.get(lane);
   if (!known) hiddenByLane.set(lane, (known = new Map()));
   if (!known.has(key)) {
-    const windowAxis: TierAxis = { scale: axis.scale, px: axis.px, startBp: axis.startBp, endBp: axis.endBp, viewFromPx: fromPx, viewToPx: toPx };
+    const windowAxis: TierAxis = { scale: axis.scale, px: axis.px, pxEnd: axis.pxEnd, gaps: axis.gaps, startBp: axis.startBp, endBp: axis.endBp, viewFromPx: fromPx, viewToPx: toPx };
     known.set(key, hiddenDeletions(cut, windowAxis));
   }
   const n = known.get(key)!;
-  return { rows, ...(rulers ? { rulers } : {}), ...(more ? { more } : {}), ...(n > 0 ? { note: `${n.toLocaleString()} deletion${n === 1 ? "" : "s"} too small to see` } : {}) };
+  return { rows, ...(paired ? { pair: { name: linear.reference.sample } } : {}), ...(rulers ? { rulers } : {}), ...(more ? { more } : {}), ...(n > 0 ? { note: `${n.toLocaleString()} deletion${n === 1 ? "" : "s"} too small to see` } : {}) };
 }
 
 /**
@@ -210,6 +215,27 @@ export function bandFrame(primaryVisData: any): DrawFrame | undefined {
   const toPx = pxOf(last);
   if (fromPx === null || toPx === null || !(toPx > fromPx)) return undefined;
 
+  /* Linear view with its gaps shown (gapAxis.ts): the band's bases do not
+     run evenly, so the frame is not fitted on two of them. It is the band's
+     own first reference base and one past its last, with the gaps between;
+     the axis lets them in (linearAxis.ts). */
+  const gaps: Array<{ ref: number; len: number }> | undefined = primaryVisData.pangenomeGaps;
+  const shown = primaryVisData.pangenomeGapsShown ? { gapsShown: true } : {};
+  if (gaps?.length) {
+    const band = visRegion.getGenomeIntervals().filter((locus: ChromosomeInterval) => locus.chr === chr);
+    if (band.length) {
+      return {
+        startBp: Math.min(...band.map((locus: ChromosomeInterval) => locus.start)),
+        endBp: Math.max(...band.map((locus: ChromosomeInterval) => locus.end)),
+        width: visWidth,
+        viewFromPx: fromPx,
+        viewToPx: toPx,
+        gaps,
+        ...shown,
+      };
+    }
+  }
+
   const basesPerPx = (last - first) / (toPx - fromPx);
   const startBp = first - fromPx * basesPerPx;
   return {
@@ -218,6 +244,7 @@ export function bandFrame(primaryVisData: any): DrawFrame | undefined {
     width: visWidth,
     viewFromPx: fromPx,
     viewToPx: toPx,
+    ...shown,
   };
 }
 
@@ -262,7 +289,7 @@ export default function PangenomeTrackView({
   const held = usePangenomeView();
   const tubes = held?.mode === "tube";
   const drawing = tooWide ? (
-    <div style={{ position: "relative", width: frame?.width ?? windowWidth * 3, height: graphRow ? GRAPH_ROW_H : laneHeightOf(0) }}>
+    <div style={{ position: "relative", width: frame?.width ?? windowWidth * 3, height: graphRow ? (frame?.gapsShown ? 0 : GRAPH_ROW_H) : laneHeightOf(0, !!frame?.gapsShown) }}>
       <div
         className={`pgv-zoom-in${graphRow ? " pgv-zoom-in-ref" : ""}`}
         title={`${tubes ? "The tubes" : graphRow ? "The reference's nodes" : "Haplotypes"} are drawn for views of ${kb(tooWide.maxBp)} or less; this view is ${kb(tooWide.viewBp)}`}

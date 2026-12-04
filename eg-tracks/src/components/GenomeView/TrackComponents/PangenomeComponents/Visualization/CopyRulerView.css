@@ -1,0 +1,157 @@
+/* ── The rulers over a lane with every row shown (CopyRulerView.tsx) ─────
+   PLAN-ruler-view.md, in eg3/claude-memory. These rules were the glass
+   header's (TrackHeader.css, deleted) until the legend became a column again
+   (PLAN-tracks-gaps.md stage 2, 2026-12-02); the ruler is drawn over the
+   data, at the legend column's right. The names' glass reads these. */
+.pgv-ruler-name {
+  --th-glass-base: rgba(255, 255, 255, 0.4);
+  --th-glass-top: rgba(255, 255, 255, 0.86);
+  --th-glass-mid: rgba(255, 255, 255, 0.6);
+  --th-glass-low: rgba(214, 238, 252, 0.5);
+  --th-glass-bot: rgba(236, 248, 255, 0.7);
+  --th-glass-edge: rgba(255, 255, 255, 0.95);
+  --th-glass-rim: rgba(120, 200, 255, 0.28);
+  --th-glass-shadow: rgba(20, 90, 140, 0.24);
+  --th-ink: #13394f;
+}
+
+/* The glass panel behind a ruler's band: the whole header part of the
+   lane, edge to edge, from its top under the card's edge down to the
+   ruler's foot; no corners or sides of its own, the card's
+   frame them (the user, 2026-11-15: "it should the whole header part ...
+   fill the gap on the left and right too"). Glass ("it doesnt look glassy
+   enough"): a gloss on the upper half that fades out over the middle, with
+   no edge to draw a line ("the middle part is where it dont blend"), a soft
+   diagonal streak of light, a bright top edge and a pale inner rim, over a
+   sky blue that is light at half height and deepens a little to the foot
+   ("a bit dark at the bottom and light in the middle", for the bottom
+   half): not deep ("the bottom is just too dark"), not white ("the bottom
+   of the panel should not be white"); blue all the way up ("top half of
+   the panel is still white"). Its foot is a grey line. */
+.pgv-ruler-panel {
+  position: absolute;
+  box-sizing: border-box;
+  border: 0;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.55) 0%,
+      rgba(255, 255, 255, 0.25) 35%,
+      rgba(255, 255, 255, 0) 58%
+    ),
+    linear-gradient(
+      115deg,
+      rgba(255, 255, 255, 0) 0 24%,
+      rgba(255, 255, 255, 0.35) 31%,
+      rgba(255, 255, 255, 0) 39%
+    ),
+    linear-gradient(180deg, #c8e0f5 0%, #d6e9f8 50%, #aecdeb 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.35),
+    inset 0 -1px 0 #b4bcc9;
+  pointer-events: none;
+}
+.pgv-rulers {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.pgv-rulers rect,
+.pgv-rulers .pgv-ruler-pin {
+  pointer-events: auto;
+}
+/* The ruler's two lines: the reference's, and the haplotype's own. */
+.pgv-ruler-ref,
+.pgv-ruler-own {
+  stroke: #334155;
+  stroke-width: 1.4;
+}
+/* From the view's mark to a row's. Under the pointer one row's stays and
+   the others' go out. */
+.pgv-ruler-link {
+  stroke-width: 1.3;
+  transition: opacity 0.12s;
+}
+.pgv-ruler-link-hot {
+  stroke-width: 1.8;
+}
+.pgv-ruler-link-off {
+  opacity: 0;
+}
+.pgv-ruler-view-word {
+  font: 700 10px "Segoe UI", system-ui, sans-serif;
+  pointer-events: none;
+}
+/* A mark or a pin of a row other than the one under the pointer. */
+.pgv-ruler-mark,
+.pgv-ruler-pin,
+.pgv-ruler-pin-small {
+  transition: opacity 0.12s;
+}
+.pgv-ruler-faded {
+  opacity: 0.35;
+}
+/* A pale edge, so two rows' marks side by side are told apart. */
+.pgv-ruler-mark {
+  stroke: rgba(255, 255, 255, 0.85);
+  stroke-width: 1;
+}
+.pgv-ruler-tick {
+  stroke: #94a3b8;
+  stroke-width: 1;
+}
+.pgv-ruler-tick-label {
+  fill: #4f6a7c;
+  font: 9px ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+}
+.pgv-ruler-pin line {
+  stroke-width: 1;
+}
+.pgv-ruler-pin circle {
+  stroke-width: 1.2;
+}
+.pgv-ruler-pin text {
+  fill: #13394f;
+  font: 700 8.5px "Segoe UI", system-ui, sans-serif;
+  pointer-events: none;
+}
+.pgv-ruler-pin-hot circle {
+  stroke: #2563eb;
+  stroke-width: 2.2;
+}
+/* A line's words at its left: the same white glass as the rows' labels
+   (the user, 2026-11-15; it was slate). Cut with dots where they do not
+   fit. */
+.pgv-ruler-name {
+  position: absolute;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 0 8px;
+  border: 1px solid var(--th-glass-edge);
+  border-radius: 8.5px;
+  text-overflow: ellipsis;
+  background:
+    linear-gradient(
+      180deg,
+      var(--th-glass-top) 0%,
+      var(--th-glass-mid) 48%,
+      var(--th-glass-low) 52%,
+      var(--th-glass-bot) 100%
+    ),
+    var(--th-glass-base);
+  box-shadow:
+    0 1px 2px var(--th-glass-shadow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    inset 0 0 0 1px var(--th-glass-rim);
+  color: var(--th-ink);
+  font: 500 11px/15px "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+.pgv-ruler-name b {
+  font-weight: 700;
+}

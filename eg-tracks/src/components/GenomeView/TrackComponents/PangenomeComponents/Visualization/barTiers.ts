@@ -1,5 +1,6 @@
 import type { BinGrid, BinVariant, Bins, ModelBins, VariantKind } from "./bins";
 import type { LinearAxis } from "./linearAxis";
+import { piecesOf } from "./gapAxis";
 import type { LinearModel, OutOfBand, PlacedPart, Row } from "./linearModel";
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -110,7 +111,10 @@ export function stripeClass(perKb: number): number {
 
 /** The axis a row is drawn on (linearAxis.ts). Only these are read: the
     pixels a base, where a base is placed, the band's ends, and the view. */
-export type TierAxis = Pick<LinearAxis, "scale" | "px" | "startBp" | "endBp" | "viewFromPx" | "viewToPx">;
+export type TierAxis = Pick<LinearAxis, "scale" | "px" | "startBp" | "endBp" | "viewFromPx" | "viewToPx"> &
+  /* With the gaps shown (gapAxis.ts): where a stretch ends, before a gap
+     at its end, and the gaps. Left out, there are none. */
+  Partial<Pick<LinearAxis, "pxEnd" | "gaps">>;
 
 /** One row as barRaster.ts reads it: its parts and its whites out of the
     band. */
@@ -264,6 +268,7 @@ function variantIds(list: BinVariant[]): Map<string, number> {
  */
 export function rowWhites(grid: Pick<BinGrid, "origin" | "end">, row: TierRow, axis: TierAxis, ids?: Map<string, number>): TierWhite[] {
   const { px, startBp, endBp, viewFromPx, viewToPx } = axis;
+  const pxEnd = axis.pxEnd ?? px;
   const whites: TierWhite[] = [];
   const add = (left: number, right: number, from: number, to: number, part: number | null, out: number | null, id: string | null) => {
     if (!(right > left)) return;
@@ -281,12 +286,12 @@ export function rowWhites(grid: Pick<BinGrid, "origin" | "end">, row: TierRow, a
   };
   row.parts.forEach((part, index) => {
     if (part.kind !== "white") return;
-    add(px(part.ref), px(part.ref + part.len), part.ref, part.ref + part.len, index, null, partKey(part, index));
+    add(px(part.ref), pxEnd(part.ref + part.len), part.ref, part.ref + part.len, index, null, partKey(part, index));
   });
   row.outOfBand.forEach((white, index) => {
     const id = `out:${white.side}`;
-    if (white.side === "right") add(px(white.ref), px(endBp), white.ref, grid.end, null, index, id);
-    else add(px(startBp), px(white.ref), grid.origin, white.ref, null, index, id);
+    if (white.side === "right") add(px(white.ref), pxEnd(endBp), white.ref, grid.end, null, index, id);
+    else add(px(startBp), pxEnd(white.ref), grid.origin, white.ref, null, index, id);
   });
   /* As barRaster.ts lists them: by left edge, parts first where two meet. */
   return whites.sort((a, b) => a.left - b.left);
@@ -355,6 +360,8 @@ function addOver(into: Float64Array, grid: BinGrid, from: number, to: number): v
  */
 export function barTiers(grid: BinGrid, bins: Bins, row: TierRow, axis: TierAxis): BarTiers {
   const { scale, px } = axis;
+  const pxEnd = axis.pxEnd ?? px;
+  const axisGaps = axis.gaps ?? [];
   const B = grid.binBp;
   const list = bins.list;
   const ids = variantIds(list);
@@ -385,13 +392,13 @@ export function barTiers(grid: BinGrid, bins: Bins, row: TierRow, axis: TierAxis
     for (const index of parts) {
       const part = row.parts[index];
       left = Math.min(left, px(part.ref));
-      right = Math.max(right, px(part.ref + roomOf(part)));
+      right = Math.max(right, pxEnd(part.ref + roomOf(part)));
     }
     if (out) {
       left = Math.min(left, out.left);
       right = Math.max(right, out.right);
     }
-    if (!(right >= left)) left = right = px(variant.kind === "insertion" ? variant.home + 1 : variant.home);
+    if (!(right >= left)) left = right = variant.kind === "insertion" ? pxEnd(variant.home + 1) : px(variant.home);
     const itself: BigVariant = { variant: i, kind: variant.kind, left, right, parts, out: out ? out.out : null };
     if (variant.kind === "deletion-insertion" && parts.some((index) => row.parts[index].kind === "replaced")) {
       itself.fill = "hatch";
@@ -452,14 +459,18 @@ export function barTiers(grid: BinGrid, bins: Bins, row: TierRow, axis: TierAxis
     const cell = cellOf[i];
     if (!small[i] || (B < CELL_BP && cells[cell].rate < DENSE_PER_KB)) continue;
     const k = grid.first + i;
-    stripes.push({
-      bin: i,
-      left: px(Math.max(grid.origin, k * B)),
-      right: px(Math.min(grid.end, (k + 1) * B)),
-      small: small[i],
-      cell,
-      cls: cells[cell].cls,
-    });
+    /* One stripe a bin; with the gaps shown, one for each stretch a gap
+       cuts the bin into, so no stripe runs across a gap. */
+    for (const [from, to] of piecesOf(Math.max(grid.origin, k * B), Math.min(grid.end, (k + 1) * B), axisGaps)) {
+      stripes.push({
+        bin: i,
+        left: px(from),
+        right: pxEnd(to),
+        small: small[i],
+        cell,
+        cls: cells[cell].cls,
+      });
+    }
     striped[i] = 1;
   }
 
@@ -468,7 +479,9 @@ export function barTiers(grid: BinGrid, bins: Bins, row: TierRow, axis: TierAxis
   const ticks: Tick[] = [];
   list.forEach((variant, i) => {
     if (variant.bin === null || big[i] || !TICKED.has(variant.kind) || striped[variant.bin]) return;
-    ticks.push({ variant: i, x: px(variant.kind === "insertion" ? variant.home + 1 : variant.home) });
+    /* An insertion's tick is where its bases start: at the left of the gap
+       at its place, when the gaps are shown. */
+    ticks.push({ variant: i, x: variant.kind === "insertion" ? pxEnd(variant.home + 1) : px(variant.home) });
   });
 
   /* The marks kept as glyphs: a variant's where it is big; one that is no
@@ -494,12 +507,15 @@ export function barTiers(grid: BinGrid, bins: Bins, row: TierRow, axis: TierAxis
     }
   }
   const runs: PxSpan[] = [];
-  for (const [from, to] of without(joined(turned), joined(insideWhites))) {
-    const left = px(from);
-    const right = px(to);
-    const last = runs[runs.length - 1];
-    if (last && left - last.right < GAP_MIN_PX) last.right = Math.max(last.right, right);
-    else runs.push({ left, right });
+  for (const [start, end] of without(joined(turned), joined(insideWhites))) {
+    /* With the gaps shown a block stops at a gap and goes on after it. */
+    for (const [from, to] of piecesOf(start, end, axisGaps)) {
+      const left = px(from);
+      const right = pxEnd(to);
+      const last = runs[runs.length - 1];
+      if (last && left - last.right < GAP_MIN_PX) last.right = Math.max(last.right, right);
+      else runs.push({ left, right });
+    }
   }
 
   return {

@@ -16,6 +16,8 @@ import {
 import LinearView, { linearHeight } from "./LinearView";
 import RefBar from "./RefBar";
 import { linearModelOf } from "./linearModel";
+import type { LinearLane } from "./linearModel";
+import { publishGapScale, splitRow } from "./gapAxis";
 import { linearAxis, toBandAxis } from "./linearAxis";
 import { GRAPH_ROW_H } from "./laneLayout";
 import type { BandAxis, PangenomeModel } from "./pangenomeModel";
@@ -456,11 +458,23 @@ export default function VisualizationContainer({
   /* Drawn again when the haplotype's legend shows every row, or the
      default rows again (rowsShown.ts). */
   const allRows = useAllRows(part);
+  /* With the gaps shown, each row's parts are cut where a gap falls inside
+     one (gapAxis.ts splitRow), so nothing drawn base for base has room in
+     its middle. A lane's `whole`, which the counts and rulers read, is
+     left as it is. */
+  const frameGaps = frame?.gaps;
+  const paired = !!frame?.gapsShown;
   const linearModel = useMemo(() => {
     if (!linearWhole) return null;
     if (!part) return linearWhole;
+    const cut = (lane: LinearLane): LinearLane => {
+      if (!frameGaps?.length || lane.isReference) return lane;
+      const rows = lane.rows.map((row) => splitRow(row, frameGaps));
+      return rows.some((row, n) => row !== lane.rows[n]) ? { ...lane, rows } : lane;
+    };
     return {
       ...linearWhole,
+      paired,
       laneCount: linearWhole.lanes.length - 1,
       /* Every lane on screen, for the cards that speak of other lanes. */
       allLanes: linearWhole.lanes,
@@ -470,9 +484,10 @@ export default function VisualizationContainer({
         .filter(
           (lane) => lane.isReference || (part !== GRAPH_PART && lane.label === part),
         )
-        .map(laneInView),
+        .map(laneInView)
+        .map(cut),
     };
-  }, [linearWhole, part, allRows]);
+  }, [linearWhole, part, allRows, frameGaps, paired]);
   const linAxis = useMemo(
     () => (linearModel ? linearAxis(linearModel, frame, pxPerBase) : null),
     [linearModel, frame, pxPerBase],
@@ -497,6 +512,12 @@ export default function VisualizationContainer({
     };
   }, [drawsWhole, tubeBase, tubeModel, tubeStack, tubeGrouped]);
   const linearBand = useMemo(() => (linAxis ? toBandAxis(linAxis) : null), [linAxis]);
+  /* A haplotype's rows say the scale they are drawn at with the gaps
+     shown, for the toolbar's readout (gapAxis.ts). */
+  useEffect(() => {
+    if (!linAxis || !part || part === GRAPH_PART || view?.mode !== "linear") return;
+    publishGapScale(linAxis.gapsShown ? linAxis.scale : null);
+  }, [linAxis, part, view?.mode]);
 
   /* The box is the height of what is in it. Each view can say in advance -
      a bar or a tube is a known height each, and the variants view's layout
@@ -516,7 +537,9 @@ export default function VisualizationContainer({
     : view?.mode === "linear"
       ? linearModel
         ? part === GRAPH_PART
-          ? GRAPH_ROW_H
+          ? paired
+            ? 0
+            : GRAPH_ROW_H
           : linearHeight(linearModel)
         : 40
       : view?.mode === "variants"
@@ -644,7 +667,9 @@ export default function VisualizationContainer({
              state; the tube map and the variants view cannot. */
           part === GRAPH_PART ? (
             linearWhole &&
-            linAxis && <RefBar model={linearWhole} axis={linAxis} onZoomTo={view.commitRegion ?? undefined} />
+            /* With the gaps shown each row has the reference's stretch
+               above it (pairRow.ts), and this bar for all is not drawn. */
+            linAxis && !paired && <RefBar model={linearWhole} axis={linAxis} onZoomTo={view.commitRegion ?? undefined} />
           ) : (
             linearModel &&
             linAxis && (

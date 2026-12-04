@@ -1,4 +1,6 @@
+import { useSyncExternalStore } from "react";
 import type { ViewMode } from "./Visualization/pangenomeViewState";
+import { gapScale, subscribeGapScale } from "./Visualization/gapAxis";
 import { usePangenomeView } from "./Visualization/pangenomeViewState";
 import { STRIPE_INKS } from "./Visualization/BarCanvas";
 import { binBpAt } from "./Visualization/bins";
@@ -100,12 +102,19 @@ export default function PangenomeViewSwitch({
   variantGrouping,
   onVariantGrouping,
   basePerPixel,
+  gaps,
+  onGaps,
 }: {
   mode: ViewMode;
   onChange: (mode: ViewMode) => void;
   fontSize: number;
   /** Bases per pixel in the view, for the scale readout. */
   basePerPixel?: number;
+  /** Linear view, "Show gaps": room is let into the reference wherever a
+      drawn row has an insertion, and each row is drawn as a pair with the
+      reference (PLAN-tracks-gaps.md stage 3). */
+  gaps?: boolean;
+  onGaps?: (gaps: boolean) => void;
   tubeGrouping: number;
   onTubeGrouping: (grouping: number) => void;
   variantGrouping: number;
@@ -129,13 +138,18 @@ export default function PangenomeViewSwitch({
               "Which bubbles count as one site. Bubbles closer together than this are one site, and their combinations are its walks. Auto picks what fits the window.",
           }
         : null;
-  const scale = scaleText(basePerPixel ?? 0);
+  /* With the gaps shown the view is squeezed to hold them: the scale is
+     the one the rows are drawn at (gapAxis.ts), and the reference's own
+     bar, with its stripes, is not drawn. */
+  const drawnScale = useSyncExternalStore(subscribeGapScale, gapScale, gapScale);
+  const perPixel = gaps && mode === "linear" && drawnScale ? 1 / drawnScale : (basePerPixel ?? 0);
+  const scale = scaleText(perPixel);
   /* The key to the greys: in the linear view below a pixel a base, where
      its bars are drawn. Past the size limit nothing is fetched, and the
      view has no model to show. */
   const view = usePangenomeView();
-  const key = mode === "linear" && view?.model ? greyKey(basePerPixel ?? 0) : null;
-  const refShades = mode === "linear" && view?.model ? refKey(basePerPixel ?? 0) : null;
+  const key = mode === "linear" && view?.model ? greyKey(perPixel) : null;
+  const refShades = mode === "linear" && view?.model && !gaps ? refKey(perPixel) : null;
   /* Each item on one line, the row wrapping where the toolbar is too
      narrow for it: the key's five greys come only in a narrow window. */
   return (
@@ -171,6 +185,28 @@ export default function PangenomeViewSwitch({
         );
       })}
     </div>
+      {mode === "linear" && onGaps && (
+        <button
+          type="button"
+          role="switch"
+          aria-checked={!!gaps}
+          className="pgv-gaps-toggle rounded-xs px-2 py-0.5 cursor-pointer transition-colors"
+          title={
+            gaps
+              ? "The gaps are shown: room is let into the reference wherever a drawn row has an insertion, so its bases are drawn, and each row has its own stretch of the reference above it. Click to hide them."
+              : "Show the gaps: let room into the reference wherever a drawn row has an insertion, so its bases are drawn and a track of that haplotype runs through them. The view is squeezed to hold them."
+          }
+          onClick={() => onGaps(!gaps)}
+          style={{
+            fontSize: `${Math.max(12, fontSize - 1)}px`,
+            border: gaps ? "1px solid #1d4ed8" : "1px solid #d1d5db",
+            backgroundColor: gaps ? "#eff6ff" : "transparent",
+            color: gaps ? "#1d4ed8" : "var(--font-color)",
+          }}
+        >
+          Show gaps
+        </button>
+      )}
       {scale.text && (
         <span
           title={

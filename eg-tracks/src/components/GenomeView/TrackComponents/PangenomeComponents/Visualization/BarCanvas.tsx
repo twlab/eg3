@@ -5,6 +5,8 @@ import { GAP_MIN_PX } from "./barTiers";
 import type { BarTiers } from "./barTiers";
 import type { NodeLetters } from "./letters";
 import { sequenceSize } from "./nodeDetail";
+import { PAIR_H, PAIR_REF_H } from "./pairRow";
+import type { PairRow } from "./pairRow";
 import { backingSize, fitCanvas, useScreenSize } from "./canvasScreen";
 import type { FittedCanvas } from "./canvasScreen";
 import { blockRing, blockTone } from "./blockColor";
@@ -86,6 +88,10 @@ export interface BarCanvasProps {
   /** The band's pixels in view when it was laid out, for a label that
       should sit where it can be seen. */
   view?: [number, number];
+  /** With the gaps shown: the row is a pair, the reference's stretch and
+      the ticks drawn above the bar (pairRow.ts). The canvas is PAIR_H
+      taller for it. */
+  paired?: boolean;
 }
 
 /** How many bases of the haplotype the card shows either side of what
@@ -111,17 +117,23 @@ const STRAND_HALO_WIDTH = 3;
 const ARROW_WIDTH = 5;
 const ARROW_SEPARATION = 16;
 const ARROW_HEIGHT = 13;
-/* A mark: a small triangle pointing into the bar, and its size. A site
-   mark (rule D, nestedMarks.ts) is violet where the site is multiallelic
-   and teal where the row differs inside a smaller sealed site, nested
-   (PLAN-site-marks.md, 2026-11-15); its label in the monospace face so its
-   chips line up with its letters. */
-export const MARK_INK = "#c2410c";
+/* A mark: a small triangle pointing into the bar, and its size. Its colour
+   says what it is (the user, 2026-12-02; PLAN-tracks-gaps.md stage 1):
+   green an insertion; a site mark (rule D, nestedMarks.ts) dusty rose
+   where the site is multiallelic and lavender where the row differs inside
+   a smaller sealed site, nested (PLAN-site-marks.md). The two pale colours
+   are too faint for small letters, so a mark's label is written in a
+   deeper shade of its glyph's colour (the *_WORDS inks). A site mark's
+   label is in the monospace face. */
+export const MARK_INK = "#16a34a";
+export const MARK_WORDS = "#15803d";
 const MARK_HALF = 4;
 const MARK_TALL = 7;
 const MARK_FONT = 9;
-export const MULTIALLELIC_INK = "#7c3aed";
-export const NESTED_INK = "#0f766e";
+export const MULTIALLELIC_INK = "#d4a5a5";
+export const MULTIALLELIC_WORDS = "#9c5c5c";
+export const NESTED_INK = "#c9b5e0";
+export const NESTED_WORDS = "#7653a6";
 const NESTED_FONT = 10;
 /** The most of the bar's height a letter may take. */
 const LETTER_OF_BAR = 0.7;
@@ -134,13 +146,41 @@ const DIM_ALPHA = 0.3;
 const CHIP_MARGIN = 0.14;
 const LETTER_SAMPLE = "ACGTN";
 const INK_PROBE_SIZE = 100;
-/* A deletion's size, in the white it leaves: small and grey, it says what
-   the white is and is not a mark of the haplotype's own. */
+/* A deletion's size, in the white it leaves: small and red, the deletion's
+   colour (the user, 2026-12-02). "missing data" past a bar's end is no
+   deletion and stays grey. */
 const DELETION_FONT = 11;
+export const DELETION_WORDS = "#b91c1c";
 const DELETION_INK = "#6b7280";
 const DELETION_PAD = 4;
-/* A block's outline, in CSS pixels. */
+/* With the gaps shown (gapAxis.ts; PLAN-tracks-gaps.md stage 3): the thin
+   line across a gap the row has no bases in, near black so it does not
+   read as a thin piece of a bar, and its width in CSS pixels; and the
+   border round an insertion's bases drawn in their gap, in the marker's
+   colour, at a pixel a base or more. */
+const GAP_LINE_INK = "#111827";
+const GAP_LINE_WIDTH = 1;
+const INSERTED_BORDER = 1;
+/* Its size written in an insertion's bases, "+705 insertion", where they
+   are this wide and too narrow for their letters; in the marker's colour
+   for words. */
+const INSERTED_LABEL_MIN = 110;
+/* The pair (pairRow.ts): the reference's stretch in the ref bar's slate,
+   and the ticks where the row's base is the reference's. A tick a base
+   from two pixels a base; closer than that they would run together, so the
+   stretch is shaded as dark as its ticks would make it. */
+const PAIR_REF_INK = "#5d6d8e";
+const PAIR_TICK_INK = "#000000";
+const PAIR_TICK_ALPHA = 0.7;
+const PAIR_TICK_EACH_FROM = 2;
+const INSERTED_LABEL_FONT = 10.5;
+/* A block's outline, in CSS pixels, and in screen pixels. The canvas's scale
+   is its backing width over a CSS width that is a product of floats (bases
+   times pixels a base), so at 100% it can be one rounding step under 1, and
+   1.5 times it would round down to 1 where 1.5 rounds up to 2: the small
+   allowance keeps the outline the same width either way. */
 const BLOCK_RING_WIDTH = 1.5;
+const blockRingWidth = (sx: number) => Math.max(1, Math.round(BLOCK_RING_WIDTH * sx + 1e-6));
 /* A bar's end where the walk leaves the reference for good: a dark cap,
    and "missing data" past it in the deletion's grey, set in italics. */
 const END_INK = "#374151";
@@ -172,6 +212,7 @@ function BarCanvas({
   tiers,
   binAt,
   view,
+  paired,
 }: BarCanvasProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   const nudge = useRef(0);
@@ -183,8 +224,8 @@ function BarCanvas({
 
   const repaint = useCallback(() => {
     if (!fitted.current) return;
-    paintBar(fitted.current, { raster, width, height, color, tiers, view });
-  }, [raster, width, height, color, tiers, view]);
+    paintBar(fitted.current, { raster, width, height, color, tiers, view, pair: paired ? raster.pair : null });
+  }, [raster, width, height, color, tiers, view, paired]);
 
   /* Painted again only for a new size or something new to draw: the
      observer's exact size usually matches the first paint's guess. */
@@ -220,6 +261,8 @@ function BarCanvas({
       const into = Math.floor(((at - run.left) / (run.right - run.left)) * run.len);
       return { kind: "block", part: run, bp: run.ref + Math.min(run.len - 1, Math.max(0, into)), x, y: clientY, at };
     }
+    const inserted = roomedAt(raster, at);
+    if (inserted) return { kind: "mark", glyph: inserted, x, y: clientY, at };
     const hit = hitAt(raster, at);
     if (hit) {
       return {
@@ -291,6 +334,8 @@ function zoomedOutTarget(
   }
   const cap = capAt(raster, at);
   if (cap) return { kind: "end", cap, x, y: clientY, at };
+  const inserted = roomedAt(raster, at);
+  if (inserted) return { kind: "mark", glyph: inserted, x, y: clientY, at };
   const block = raster.runs.find((part) => pointedAt(part, at));
   if (block) {
     const into = Math.floor(((at - block.left) / (block.right - block.left)) * block.len);
@@ -305,6 +350,14 @@ function zoomedOutTarget(
   }
   const bin = binAt?.(at);
   return bin ? { kind: "bin", from: bin.from, to: bin.to, x, y: clientY, at } : null;
+}
+
+/** With the gaps shown: the mark whose inserted bases, drawn in their
+    gap, are under the pointer. */
+function roomedAt(raster: BarRaster, at: number): MarkGlyph | null {
+  if (!raster.gapped) return null;
+  const part = raster.parts.find((one) => one.roomed && at >= one.left && at < one.right);
+  return part ? (raster.marks.find((glyph) => glyph.parts.includes(part.index)) ?? null) : null;
 }
 
 /** Whether the pointer is on a stretch of the bar: inside it, or within
@@ -353,6 +406,7 @@ interface BarPaint {
   color: string;
   tiers?: BarTiers;
   view?: [number, number];
+  pair?: PairRow | null;
 }
 
 /** The kinds that take room on the bar, and so are painted in its colour. */
@@ -366,26 +420,33 @@ interface BarBox {
   sy: number;
   top: number;
   tall: number;
+  /** Where a mark's glyph points: the top of the row under the marks'
+      band, which is the bar's top, or the pair's. */
+  tip: number;
 }
 
 /** One row's bar: its runs, the hatching, the arrows, the letters, the
     whites' sizes and the marks; zoomed out, from its tiers. */
 function paintBar({ ctx, pw, ph, sx, sy }: FittedCanvas, paint: BarPaint) {
-  const { raster, width, height, color, tiers, view } = paint;
+  const { raster, width, height, color, tiers, view, pair } = paint;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, pw, ph);
   const toScreen = (x: number) => Math.round(x * sx);
-  /* The bar under the marks' band, over the rule at the row's foot. */
-  const top = Math.round(MARK_BAND * sy);
-  const tall = Math.max(1, Math.round((height - MARK_BAND - 1) * sy));
+  /* The bar under the marks' band, and under the pair's upper half where
+     the row is one, over the rule at the row's foot. */
+  const tip = Math.round(MARK_BAND * sy);
+  const over = MARK_BAND + (pair ? PAIR_H : 0);
+  const top = Math.round(over * sy);
+  const tall = Math.max(1, Math.round((height - over - 1) * sy));
   const clip = (a: number, b: number): [number, number] => [Math.max(0, a), Math.min(pw, b)];
-  const box: BarBox = { pw, sx, sy, top, tall };
+  const box: BarBox = { pw, sx, sy, top, tall, tip };
+  if (pair) paintPair(ctx, pair, box);
 
   /* Zoomed out, below a pixel a base, from its tiers; everything after
      this is a bar at a pixel a base or more. */
   if (tiers) {
     paintBins(ctx, raster, tiers, color, box);
-    paintOver(ctx, raster, view, box);
+    paintOver(ctx, raster, view, box, color);
     return;
   }
 
@@ -488,7 +549,7 @@ function paintBar({ ctx, pw, ph, sx, sy }: FittedCanvas, paint: BarPaint) {
 
   /* Each block's outline, over what is drawn inside it. */
   if (raster.runs.length) {
-    const ring = Math.max(1, Math.round(BLOCK_RING_WIDTH * sx));
+    const ring = blockRingWidth(sx);
     ctx.strokeStyle = blockRing(color);
     ctx.lineWidth = ring;
     eachRun(raster.parts, isRun, sx, pw, (from, to) => {
@@ -496,7 +557,47 @@ function paintBar({ ctx, pw, ph, sx, sy }: FittedCanvas, paint: BarPaint) {
     });
   }
 
-  paintOver(ctx, raster, view, box);
+  paintOver(ctx, raster, view, box, color);
+}
+
+/** The pair's upper half (pairRow.ts), under the marks' band: the thin
+    line from end to end of the reference's stretch, a block wherever the
+    reference has bases, and under it the ticks where the row's base is
+    the reference's. */
+function paintPair(ctx: CanvasRenderingContext2D, pair: PairRow, { pw, sx, sy, tip }: BarBox) {
+  const clip = (a: number, b: number): [number, number] => [Math.max(0, a), Math.min(pw, b)];
+  const refTall = Math.max(1, Math.round(PAIR_REF_H * sy));
+  if (pair.line) {
+    const thick = Math.max(1, Math.round(GAP_LINE_WIDTH * sy));
+    const [from, to] = clip(Math.round(pair.line.left * sx), Math.round(pair.line.right * sx));
+    ctx.fillStyle = GAP_LINE_INK;
+    if (to > from) ctx.fillRect(from, Math.round(tip + refTall / 2 - thick / 2), to - from, thick);
+  }
+  ctx.fillStyle = PAIR_REF_INK;
+  for (const block of pair.blocks) {
+    const a = Math.round(block.left * sx);
+    const [from, to] = clip(a, Math.max(a + 1, Math.round(block.right * sx)));
+    if (to > from) ctx.fillRect(from, tip, to - from, refTall);
+  }
+  const ticksTop = tip + refTall + Math.round(sy);
+  const ticksTall = Math.max(1, Math.round((PAIR_H - PAIR_REF_H - 2) * sy));
+  ctx.fillStyle = PAIR_TICK_INK;
+  for (const run of pair.agree) {
+    const perBase = (run.right - run.left) / run.len;
+    if (perBase >= PAIR_TICK_EACH_FROM) {
+      ctx.globalAlpha = PAIR_TICK_ALPHA;
+      const wide = Math.max(1, Math.round(sx));
+      const first = Math.max(0, Math.floor(-run.left / perBase));
+      const last = Math.min(run.len, Math.ceil((pw / sx - run.left) / perBase));
+      for (let i = first; i < last; i++) ctx.fillRect(Math.round((run.left + (i + 0.5) * perBase) * sx - wide / 2), ticksTop, wide, ticksTall);
+    } else {
+      /* As dark as ticks half a pixel to a pixel wide would make it. */
+      ctx.globalAlpha = PAIR_TICK_ALPHA * Math.min(1, Math.max(0.5, perBase * 0.6) / perBase);
+      const [from, to] = clip(Math.round(run.left * sx), Math.round(run.right * sx));
+      if (to > from) ctx.fillRect(from, ticksTop, to - from, ticksTall);
+    }
+  }
+  ctx.globalAlpha = 1;
 }
 
 /** Whether a label, in screen pixels from where it starts to where it
@@ -515,41 +616,131 @@ function paintOver(
   ctx: CanvasRenderingContext2D,
   raster: BarRaster,
   view: [number, number] | undefined,
-  { pw, sx, sy, top, tall }: BarBox,
+  { pw, sx, sy, top, tall, tip }: BarBox,
+  color: string,
 ) {
   const clip = (a: number, b: number): [number, number] => [Math.max(0, a), Math.min(pw, b)];
   const uncut = uncutBy(view, sx);
+
+  /* With the gaps shown. The thin line across each stretch of a gap the
+     row has no bases in; then each insertion's bases in their gap: the
+     bar's colour, inside a border of the marker's colour where a base is a
+     pixel or more. */
+  if (raster.gapLines.length) {
+    ctx.fillStyle = GAP_LINE_INK;
+    const thick = Math.max(1, Math.round(GAP_LINE_WIDTH * sy));
+    const y = Math.round(top + tall / 2 - thick / 2);
+    for (const line of raster.gapLines) {
+      const [from, to] = clip(Math.round(line.left * sx), Math.round(line.right * sx));
+      if (to > from) ctx.fillRect(from, y, to - from, thick);
+    }
+  }
+  for (const part of raster.parts) {
+    if (!part.roomed || !(part.right > part.left)) continue;
+    const a = Math.round(part.left * sx);
+    const [from, to] = clip(a, Math.max(a + 1, Math.round(part.right * sx)));
+    if (to <= from) continue;
+    ctx.fillStyle = color;
+    ctx.fillRect(from, top, to - from, tall);
+    const perBase = (part.right - part.left) / part.roomed;
+    const edge = Math.max(1, Math.round(INSERTED_BORDER * sx));
+    if (perBase >= 1 && to - from > 2 * edge && tall > 2 * edge) {
+      ctx.strokeStyle = part.nested ? (part.nested.kind === "nested" ? NESTED_INK : MULTIALLELIC_INK) : MARK_INK;
+      ctx.lineWidth = edge;
+      ctx.strokeRect(from + edge / 2, top + edge / 2, to - from - edge, tall - edge);
+    }
+    /* Its letters where a base is wide enough for one, as a replacement's
+       are; else its size, where the bases are wide enough for the words. */
+    const size = Math.min(sequenceSize(perBase), (tall / sy) * LETTER_OF_BAR);
+    if (part.seq && !part.inverted && size >= SEQUENCE_MIN_SIZE) {
+      const fontPx = Math.floor(size * sy);
+      ctx.font = `${fontPx}px ${MONO_STACK}`;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "alphabetic";
+      const probe = ctx.measureText(LETTER_SAMPLE);
+      const advance = probe.width / LETTER_SAMPLE.length;
+      const baseline = Math.round(top + tall / 2 + (probe.actualBoundingBoxAscent - probe.actualBoundingBoxDescent) / 2);
+      ctx.fillStyle = REPLACED_LETTER;
+      for (let i = 0; i < part.roomed; i++) {
+        const letter = part.seq.charAt(i);
+        const x = (part.left + (i + 0.5) * perBase) * sx;
+        if (letter && x >= 0 && x <= pw) ctx.fillText(letter, Math.round(x - advance / 2), baseline);
+      }
+    } else if (part.right - part.left >= INSERTED_LABEL_MIN) {
+      const text = `+${part.len.toLocaleString()} insertion`;
+      ctx.font = `600 ${Math.round(INSERTED_LABEL_FONT * sy)}px ${SANS_STACK}`;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      const w = ctx.measureText(text).width;
+      /* In what of the bases is in view, as a deletion's size is. */
+      let [a0, b0] = [from, to];
+      if (view) {
+        const p = Math.max(a0, view[0] * sx);
+        const q = Math.min(b0, view[1] * sx);
+        if (q - p >= w + 2 * DELETION_PAD * sx) [a0, b0] = [p, q];
+      }
+      const at = Math.round((a0 + b0 - w) / 2);
+      if (w + 2 * DELETION_PAD * sx <= b0 - a0 && uncut(at, at + w)) {
+        ctx.fillStyle = part.nested ? (part.nested.kind === "nested" ? NESTED_WORDS : MULTIALLELIC_WORDS) : MARK_WORDS;
+        ctx.fillText(text, at, Math.round(top + tall / 2));
+      }
+    }
+  }
 
   /* Each white's size, where it fits in the white: a deletion inside the
      band in the middle of it, one running out of the band at the end that
      is here, with an arrow the way it goes. */
   if (raster.whites.length) {
     ctx.font = `${Math.round(DELETION_FONT * sy)}px ${SANS_STACK}`;
-    ctx.fillStyle = DELETION_INK;
+    ctx.fillStyle = DELETION_WORDS;
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
     const pad = DELETION_PAD * sx;
+    const thick = Math.max(1, Math.round(GAP_LINE_WIDTH * sy));
+    const lineY = Math.round(top + tall / 2 - thick / 2);
     for (const white of raster.whites) {
-      let [from, to] = clip(white.left * sx, white.right * sx);
+      const [whole0, whole1] = clip(white.left * sx, white.right * sx);
+      let [from, to] = [whole0, whole1];
       const textWidth = ctx.measureText(white.text).width;
-      if (textWidth + pad * 2 > to - from) continue;
-      /* A white carries its size in what of it is in view, not in the
-         whole of it, where it could be off screen: a white across the band
-         in the middle of that, one running out of the band from where its
-         junction is or, off screen, from the edge of the view. */
-      if (view) {
-        const a = Math.max(from, view[0] * sx);
-        const b = Math.min(to, view[1] * sx);
-        if (b - a >= textWidth + pad * 2) [from, to] = [a, b];
+      /* Where its size is written, or null where it does not fit. */
+      let said: [number, number] | null = null;
+      if (textWidth + pad * 2 <= to - from) {
+        /* A white carries its size in what of it is in view, not in the
+           whole of it, where it could be off screen: a white across the band
+           in the middle of that, one running out of the band from where its
+           junction is or, off screen, from the edge of the view. */
+        if (view) {
+          const a = Math.max(from, view[0] * sx);
+          const b = Math.min(to, view[1] * sx);
+          if (b - a >= textWidth + pad * 2) [from, to] = [a, b];
+        }
+        const x =
+          white.open === null || white.open === "span"
+            ? (from + to - textWidth) / 2
+            : white.open === "right"
+              ? from + pad
+              : to - pad - textWidth;
+        const at = Math.round(x);
+        if (uncut(at, at + textWidth)) {
+          ctx.fillText(white.text, at, Math.round(top + tall / 2));
+          said = [at - pad, at + textWidth + pad];
+        }
       }
-      const x =
-        white.open === null || white.open === "span"
-          ? (from + to - textWidth) / 2
-          : white.open === "right"
-            ? from + pad
-            : to - pad - textWidth;
-      const at = Math.round(x);
-      if (uncut(at, at + textWidth)) ctx.fillText(white.text, at, Math.round(top + tall / 2));
+      /* With the gaps shown, the thin line that stands for no bases runs
+         across a deletion as it does across a gap, broken for its size. */
+      if (!raster.gapped) continue;
+      const a = Math.round(whole0);
+      const b = Math.round(whole1);
+      ctx.fillStyle = GAP_LINE_INK;
+      if (!said) {
+        if (b > a) ctx.fillRect(a, lineY, b - a, thick);
+      } else {
+        const p = Math.round(said[0]);
+        const q = Math.round(said[1]);
+        if (p > a) ctx.fillRect(a, lineY, p - a, thick);
+        if (b > q) ctx.fillRect(q, lineY, b - q, thick);
+      }
+      ctx.fillStyle = DELETION_WORDS;
     }
   }
 
@@ -561,8 +752,7 @@ function paintOver(
     ctx.textBaseline = "alphabetic";
     ctx.textAlign = "left";
     const half = MARK_HALF * sx;
-    const tip = top;
-    const base = top - MARK_TALL * sy;
+    const base = tip - MARK_TALL * sy;
     raster.marks.forEach((glyph, k) => {
       const x = glyph.x * sx;
       if (x < -half || x > pw + half) return;
@@ -575,6 +765,7 @@ function paintOver(
       ctx.closePath();
       ctx.fill();
       if (!glyph.label) return;
+      ctx.fillStyle = glyph.nested ? (glyph.kind === "nested" ? NESTED_WORDS : MULTIALLELIC_WORDS) : MARK_WORDS;
       ctx.font = glyph.nested ? nestedFont : plainFont;
       const next = raster.marks[k + 1];
       const room = (next ? next.x * sx - half : pw) - (x + half + 2 * sx);
@@ -772,7 +963,7 @@ function paintBins(ctx: CanvasRenderingContext2D, raster: BarRaster, tiers: BarT
   /* Each block's outline, over what is drawn inside it; a block too
      narrow for one has its darker shade alone. */
   if (raster.runs.length) {
-    const ring = Math.max(1, Math.round(BLOCK_RING_WIDTH * sx));
+    const ring = blockRingWidth(sx);
     ctx.strokeStyle = blockRing(color);
     ctx.lineWidth = ring;
     for (const run of raster.runs) {

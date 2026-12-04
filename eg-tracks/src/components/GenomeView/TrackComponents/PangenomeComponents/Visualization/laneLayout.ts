@@ -1,3 +1,5 @@
+import { PAIR_H } from "./pairRow";
+
 /** What the layout reads of a row: its contig (linearModel.ts). */
 export interface LayoutRow {
   contig?: string;
@@ -14,6 +16,8 @@ export interface LayoutLane {
 /** What the layout reads of a model: its lanes, each with its rows
     (linearModel.ts). */
 export interface LayoutModel {
+  /** With the gaps shown each row is a pair, taller by PAIR_H (pairRow.ts). */
+  paired?: boolean;
   lanes: ReadonlyArray<
     LayoutLane & {
       key: string;
@@ -34,9 +38,9 @@ export interface LayoutModel {
 
    Everything here is in the drawing's own coordinates, measured down from
    the top of it. The legend sits at the same top, so the numbers mean the
-   same thing on both sides. Since 2026-11-14 the pangenome view has no
-   legend column: the names are glass labels over the drawing's left edge
-   (TrackHeader.tsx), and the drawing is the view's full width.
+   same thing on both sides. Since 2026-12-02 the names are in the legend
+   column again, a glass panel a row (LaneLegend.tsx, PLAN-tracks-gaps.md
+   stage 2), so a row has nothing above it: no strip for a label.
    ══════════════════════════════════════════════════════════════════════════ */
 
 /** The tube map sizes its tubes from this: what a haplotype's bar was. */
@@ -44,21 +48,22 @@ export const LANE_H = 17;
 /** One row of a haplotype: the band above the bar for the insertion marks
     (BarCanvas.tsx's MARK_BAND), the bar, and the rule under it. */
 export const ROW_H = 44;
-/** The room above each row, empty in the drawing: the row's region, the
-    walk's own coordinates, sits here in a glass pill of the track's legend
-    (legendRows.ts, TrackHeader.tsx); a lane's first strip also holds the
-    haplotype's name. */
-export const ROW_LABEL_H = 14;
-/** Under a lane's last row. */
-export const LANE_FOOT = 4;
 /** A lane's height: its rows, one at least (a haplotype with no row still
-    holds a row's worth, where its words go). For a lane without rulers. */
-export function laneHeightOf(rows: number): number {
-  return Math.max(1, rows) * (ROW_LABEL_H + ROW_H) + LANE_FOOT;
+    holds a row's worth, where its words go). For a lane without rulers.
+    Nothing above a row and nothing under the last: the row's label is in
+    the legend column, level with it, and the column's cell leaves the 2 px
+    between two tracks that every track has (TrackLegend.tsx). */
+export function laneHeightOf(rows: number, paired = false): number {
+  return Math.max(1, rows) * rowHeightOf(paired);
 }
-/** The top of a lane's n-th row's bar, from the lane's top, in a lane
-    without rulers. A lane with rulers has more in it: `laneSlots`. */
-export const rowTop = (n: number) => n * (ROW_LABEL_H + ROW_H) + ROW_LABEL_H;
+/** A row's height: with the gaps shown it is a pair, the reference's
+    stretch and the ticks above the bar (pairRow.ts). */
+export function rowHeightOf(paired = false): number {
+  return ROW_H + (paired ? PAIR_H : 0);
+}
+/** The top of a lane's n-th row, from the lane's top, in a lane without
+    rulers. A lane with rulers has more in it: `laneSlots`. */
+export const rowTop = (n: number, paired = false) => n * rowHeightOf(paired);
 
 /* ── A lane with every row shown (PLAN-copies-simple.md section 3) ───────
    A haplotype that reads a stretch of the reference more than once has a
@@ -66,12 +71,13 @@ export const rowTop = (n: number) => n * (ROW_LABEL_H + ROW_H) + ROW_LABEL_H;
    its legend's control shows them all (rowsShown.ts). Then, before the
    first row of each contig with such a row and more than one row, the lane
    has a band for the ruler (PLAN-ruler-view.md). The drawing leaves the room; the ruler and
-   its words are the header's (TrackHeader.tsx, CopyRulerView.tsx), which
+   its words are the legend's (LaneLegend.tsx, CopyRulerView.tsx), which
    does not pan. Both read this. */
 
-/** The ruler's band: the title's strip (ROW_LABEL_H), the reference's
-    line with the view's mark, the haplotype's own line with the rows'
-    marks and pins, the ticks' numbers (copyRuler.ts RULER). */
+/** The ruler's band: the reference's line with the view's mark, the
+    haplotype's own line with the rows' marks and pins, the ticks' numbers
+    (copyRuler.ts RULER). Its title is a panel as tall in the legend
+    column. */
 export const RULER_H = 150;
 
 export interface RulerSlot {
@@ -93,11 +99,11 @@ export interface LaneSlots {
  * `laneHeightOf` say. With them: a ruler band before the first row of each
  * contig named in `lane.ruled`.
  */
-export function laneSlots(lane: LayoutLane): LaneSlots {
+export function laneSlots(lane: LayoutLane, paired = false): LaneSlots {
   const rows = lane.rows;
   const ruled = new Set(lane.ruled ?? []);
   if (!rows.length || !rows.some((row) => ruled.has(row.contig ?? ""))) {
-    return { height: laneHeightOf(rows.length), rowTops: rows.map((_, n) => rowTop(n)), rulers: [] };
+    return { height: laneHeightOf(rows.length, paired), rowTops: rows.map((_, n) => rowTop(n, paired)), rulers: [] };
   }
   const rowTops: number[] = [];
   const rulers: RulerSlot[] = [];
@@ -110,11 +116,10 @@ export function laneSlots(lane: LayoutLane): LaneSlots {
       rulers.push({ top: y, row: n, contig });
       y += RULER_H;
     }
-    y += ROW_LABEL_H;
     rowTops.push(y);
-    y += ROW_H;
+    y += rowHeightOf(paired);
   });
-  return { height: y + LANE_FOOT, rowTops, rulers };
+  return { height: y, rowTops, rulers };
 }
 /** The graph's own track row in linear view: the ref bar (RefBar.tsx),
     the reference walk every row is drawn against, as tall as eg3's chrome
@@ -155,7 +160,7 @@ export function laneLayout(model: LayoutModel): LaneLayout {
   let running = 0;
   model.lanes.forEach((lane) => {
     if (lane.isReference) return;
-    const slots = laneSlots(lane);
+    const slots = laneSlots(lane, model.paired);
     rows.push({ key: lane.key, label: lane.label, color: lane.color, top: running, height: slots.height, rows: lane.rows.length, slots });
     running += slots.height;
   });

@@ -21,31 +21,14 @@ import HiddenIndicator from "./commonComponents/HiddenIndicator";
 import { groupTracksArrMatPlot } from "./CommonTrackStateChangeFunctions.tsx/cacheFetchedData";
 import VerticalDivider from "./commonComponents/VerticalDivider";
 import TrackLegend from "./commonComponents/TrackLegend";
-import TrackHeader from "./commonComponents/TrackHeader";
+import LaneLegend from "./PangenomeComponents/Visualization/LaneLegend";
+import { blockRing, blockTone } from "./PangenomeComponents/Visualization/blockColor";
 import { pangenomeLegendColor } from "./PangenomeComponents/fetchPangenomeData";
 import { pangenomeLegendOf } from "./PangenomeComponents/PangenomeTrackView";
 import { useAllRows } from "./PangenomeComponents/Visualization/rowsShown";
 import { GRAPH_PART } from "./PangenomeComponents/Visualization/VisualizationContainer";
 import { PILL_WIDTH } from "./PangenomeComponents/Visualization/legendRows";
 import { pastelColor } from "./PangenomeComponents/Visualization/pangenomeModel";
-
-/** How tall the legend column's box for a track is (TrackLegend.tsx):
-    nothing at a height of 0 or less; else the height, half of it beside a
-    second axis, plus 2 except on a methylc track. Each row is as tall as
-    its drawing or this, whichever is more, so the pangenome view, which
-    has no column, keeps an empty box this tall and no track moves. */
-function legendBoxHeight(props: {
-  height?: number;
-  trackModel?: any;
-  axisScaleReverse?: any;
-}): number {
-  const height = props?.height;
-  if (typeof height !== "number" || !Number.isFinite(height) || height <= 0) {
-    return 0;
-  }
-  const axisHeight = props.axisScaleReverse ? height * 0.5 : height;
-  return axisHeight + (props.trackModel?.type === "methylc" ? 0 : 2);
-}
 
 const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
   basePerPixel,
@@ -76,21 +59,17 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
   selectedRegionSet,
   legendWidth,
   columnWidth,
-  legendHeader = false,
+  pangenomeView = false,
+  pangenomeGaps = false,
   onConfigChange,
 }) {
-  /* The legend column's width on screen: the user's legendWidth, or none
-     in the pangenome view, where the legend is a glass header over the
-     track (TrackHeader.tsx, PLAN-remastered-2.md section 3). */
+  /* The legend column's width on screen: the user's legendWidth, in every
+     view (the pangenome view's too, since 2026-12-02: PLAN-tracks-gaps.md
+     stage 2, in eg3/claude-memory). */
   const colWidth = columnWidth ?? legendWidth;
-  /* The room a pangenome row's region has: its glass pill's in the
-     pangenome view. Never the column's 0: the ?: fallbacks of legendWidth
-     here and in the draws turn a 0 into 120. */
-  const pillWidth = legendHeader
-    ? PILL_WIDTH
-    : legendWidth
-      ? legendWidth
-      : 120;
+  /* The width a pangenome row's region is split into lines for: wide
+     enough for one line. The panel wraps the words itself (legendFit.ts). */
+  const pillWidth = PILL_WIDTH;
   function getConfigOptions() {
     try {
       const globalCfg = trackManagerState.current.globalConfig;
@@ -185,9 +164,8 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
       legendWidth: legendWidth ? legendWidth : 120,
       pillWidth,
       /* Where the data starts in the track block, which the heatmap's beams
-         are placed from (HoverToolTip.tsx): after the column, or at the
-         left edge in the pangenome view. */
-      beamOffset: legendHeader ? 0 : legendWidth ? legendWidth : 120,
+         are placed from (HoverToolTip.tsx): after the column. */
+      beamOffset: legendWidth ? legendWidth : 120,
     };
 
     // try {
@@ -556,9 +534,9 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
             pillWidth,
           );
           if (updatedLegend.current) {
-            updatedLegend.current = { ...updatedLegend.current, rows: words.rows, note: words.note, rulers: words.rulers, more: words.more };
+            updatedLegend.current = { ...updatedLegend.current, rows: words.rows, note: words.note, rulers: words.rulers, more: words.more, pair: words.pair };
           }
-          setLegend((prev) => (prev ? { ...prev, rows: words.rows, note: words.note, rulers: words.rulers, more: words.more } : prev));
+          setLegend((prev) => (prev ? { ...prev, rows: words.rows, note: words.note, rulers: words.rulers, more: words.more, pair: words.pair } : prev));
         }
         return;
       }
@@ -780,6 +758,26 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
     trackModel.type === "pangenome"
       ? (trackModel.options?.part ?? GRAPH_PART)
       : null;
+  /* A haplotype's lane: its legend is a panel a row (LaneLegend.tsx). */
+  const lanePart =
+    pangenomePart !== null && pangenomePart !== GRAPH_PART
+      ? pangenomePart
+      : null;
+  /* In the pangenome view, the haplotype a track of another kind belongs
+     to (its methylation, say): its legend is glass in that haplotype's
+     bar's colour, with its orb, as the haplotype's own is. */
+  const primaryName = genomeConfig?.genome?.getName?.();
+  const ownerName = caches?.[`${id}`]?.queryGenome;
+  const hapOfTrack =
+    pangenomeView &&
+    pangenomePart === null &&
+    trackModel.type !== "ruler" &&
+    ownerName &&
+    ownerName !== primaryName
+      ? ownerName
+      : null;
+  const hapColor = hapOfTrack ? pastelColor(hapOfTrack) : undefined;
+  const columnWide = legendWidth ? legendWidth : 120;
 
   return (
     <div
@@ -788,148 +786,53 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
         position: "relative",
       }}
     >
-      {legendHeader ? (
-        /* The pangenome view: no column. The slot takes no width and holds
-           the glass header over the track's top-left corner; it stays still
-           on a pan as the column did. */
-        <div
-          ref={legendRef}
-          style={
-            scrollPanEnabled
-              ? {
-                  position: "sticky",
-                  left: 0,
-                  alignSelf: "stretch",
-                  flexShrink: 0,
-                  width: 0,
-                  willChange: "transform",
-                  zIndex: 2,
-                  pointerEvents: "none",
-                }
-              : {
-                  position: "absolute",
-                  left: 0,
-                  top: 0,
-                  width: 0,
-                  willChange: "transform",
-                  zIndex: 2,
-                  pointerEvents: "none",
-                }
-          }
-        >
-          {/* The column's box set each row's height: kept, empty, so no
-              track moves. */}
-          <div
-            style={{
-              width: 0,
-              height:
-                legendBoxHeight({ height: legendHeight, trackModel }) +
-                (legend?.reverseStrandLegendProps
-                  ? legendBoxHeight(legend.reverseStrandLegendProps)
-                  : 0),
-            }}
-          />
-          <TrackHeader
-            trackModel={trackModel}
-            legend={legend}
-            height={legendHeight}
-            label={trackModel.options?.label ?? legend?.label ?? ""}
-            fontColor={trackModel.options?.legendFontColor}
-            orbColor={
-              /* A haplotype's dot is its bar's own colour (linearModel.ts). */
-              pangenomePart !== null && pangenomePart !== GRAPH_PART
-                ? pastelColor(pangenomePart)
-                : pangenomeLegendColor(trackModel)
-            }
-            light={pangenomePart !== null}
-            lane={pangenomePart !== null && pangenomePart !== GRAPH_PART}
-            passThrough={pangenomePart === GRAPH_PART}
-            chips={
-              <>
-                <Loading
-                  chip
-                  buttonLabel={loadingLabel}
-                  height={0}
-                  color={trackModel.isSelected ? "black" : "var(--font-color)"}
-                  isVisible={isLoading}
-                  legendWidth={legendWidth}
-                >
-                  {loadingLoci}
-                </Loading>
-                <HiddenIndicator
-                  chip
-                  numHidden={
-                    viewComponent && viewComponent.numHidden
-                      ? viewComponent.numHidden
-                      : ""
-                  }
-                  color={trackModel.isSelected ? "black" : "var(--font-color)"}
-                  height={0}
-                  isVisible={
-                    viewComponent && viewComponent.numHidden && !isLoading
-                  }
-                  legendWidth={legendWidth}
-                />
-              </>
-            }
-          />
-          {metadataBoxes}
-        </div>
-      ) : (
-        <div
-          ref={legendRef}
-          style={
-            scrollPanEnabled
-              ? {
-                  position: "sticky",
-                  left: 0,
-                  alignSelf: "stretch",
-                  flexShrink: 0,
-                  willChange: "transform",
-                  zIndex: 2,
-                  pointerEvents: "none",
-                }
-              : {
-                  position: "absolute",
-                  left: 0,
-                  top: 0,
+      <div
+        ref={legendRef}
+        style={
+          scrollPanEnabled
+            ? {
+                position: "sticky",
+                left: 0,
+                alignSelf: "stretch",
+                flexShrink: 0,
+                willChange: "transform",
+                zIndex: 2,
+                pointerEvents: "none",
+              }
+            : {
+                position: "absolute",
+                left: 0,
+                top: 0,
 
-                  willChange: "transform",
-                  zIndex: 2,
-                  pointerEvents: "none",
-                }
-          }
-        >
+                willChange: "transform",
+                zIndex: 2,
+                pointerEvents: "none",
+              }
+        }
+      >
+        {lanePart !== null ? (
+          /* A haplotype's lane: a panel a row, and its rulers over the
+             data. This element's parent's parent is the track, as the test
+             tools find it. */
+          <LaneLegend
+            name={lanePart}
+            width={columnWide}
+            height={legendHeight}
+            color={pastelColor(lanePart)}
+            legend={legend}
+            selected={trackModel.isSelected}
+            fontColor={trackModel.options?.legendFontColor}
+          />
+        ) : (
           <div
             style={{
               width: legendWidth,
               display: "flex",
               flexDirection: "column",
-              backgroundColor: trackModel.isSelected
-                ? "yellow"
-                : "var(--bg-color)",
-              color: trackModel.options?.legendFontColor
-                ? trackModel.options.legendFontColor
-                : trackModel.isSelected
-                  ? "black"
-                  : /* The graph's rows: the reference blue, alt paths green. */
-                    (pangenomeLegendColor(trackModel) ?? "var(--font-color)"),
-
+              backgroundColor: "var(--bg-color)",
               pointerEvents: "auto",
             }}
           >
-            {/* <p
-              className="TrackLegend-label"
-              style={{
-                position: "absolute",
-                wordWrap: "break-word",
-                whiteSpace: "normal",
-                margin: 0,
-                zIndex: 1,
-              }}
-            >
-              {trackModel.options?.label ?? legend?.label ?? ""}
-            </p> */}
             <TrackLegend
               trackModel={trackModel}
               height={legendHeight}
@@ -943,79 +846,83 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
               noShiftFirstAxisLabel={legend?.noShiftFirstAxisLabel}
               legendWidth={legendWidth}
               note={legend?.note}
-              rows={legend?.rows}
+              /* The pangenome view with the gaps shown: no reference bar
+                 is drawn for all rows, so the ruler's panel names the
+                 reference over the contig. */
+              over={
+                /* The pangenome's name is "CHM13 · <its file>" (the
+                   picker): the reference's sample is the first of it. */
+                pangenomeGaps && trackModel.type === "ruler"
+                  ? String(primaryName ?? "").split(" · ")[0] || undefined
+                  : undefined
+              }
+              reverseStrandLegendProps={legend?.reverseStrandLegendProps}
+              /* The pangenome view: a haplotype's track is glass in the
+                 haplotype's colour with its orb; the graph's own row has
+                 the reference's blue orb and name. */
+              tone={hapColor}
+              ring={hapColor ? blockRing(hapColor) : undefined}
+              orb={
+                hapColor
+                  ? blockTone(hapColor)
+                  : pangenomePart === GRAPH_PART
+                    ? pangenomeLegendColor(trackModel)
+                    : undefined
+              }
+              ink={
+                pangenomePart === GRAPH_PART
+                  ? pangenomeLegendColor(trackModel)
+                  : undefined
+              }
             />
-            {legend?.reverseStrandLegendProps && (
-              <TrackLegend
-                {...legend.reverseStrandLegendProps}
-                legendWidth={legendWidth}
-              />
-            )}
           </div>
-          {/* Show Loading component when loading, or HiddenIndicator when data is loaded and items are hidden */}
-          <Loading
-            buttonLabel={
-              (viewComponent && dataIdx !== viewComponent.dataIdx) ||
-              !viewComponent
-                ? "Loading View"
-                : "Getting Data"
-            }
-            height={
-              !viewComponent
-                ? 40
-                : getConfigOptions().displayMode === "full"
-                  ? !fetchError.current
-                    ? svgHeight.current
-                    : 40
-                  : !fetchError.current
-                    ? getConfigOptions().height
-                    : 40
-            }
-            color={trackModel.isSelected ? "black" : "var(--font-color)"}
-            isVisible={
-              trackModel.id in messageData ||
-              !viewComponent ||
-              (viewComponent && dataIdx !== viewComponent.dataIdx)
-            }
-            legendWidth={legendWidth}
-          >
-            {loadingLoci}
-          </Loading>
-
-          <HiddenIndicator
-            numHidden={
-              viewComponent && viewComponent.numHidden
-                ? viewComponent.numHidden
-                : ""
-            }
-            color={trackModel.isSelected ? "black" : "var(--font-color)"}
-            height={
-              getConfigOptions().displayMode === "full"
+        )}
+        {/* Show Loading component when loading, or HiddenIndicator when data is loaded and items are hidden */}
+        <Loading
+          buttonLabel={loadingLabel}
+          height={
+            !viewComponent
+              ? 40
+              : getConfigOptions().displayMode === "full"
                 ? !fetchError.current
                   ? svgHeight.current
                   : 40
                 : !fetchError.current
                   ? getConfigOptions().height
                   : 40
-            }
-            xOffset={
-              windowWidth / 2 + colWidth - (15 * metaSets.terms.length - 1)
-            }
-            isVisible={
-              viewComponent &&
-              viewComponent.numHidden &&
-              !(
-                trackModel.id in messageData ||
-                !viewComponent ||
-                (viewComponent && dataIdx !== viewComponent.dataIdx)
-              )
-            }
-            legendWidth={legendWidth}
-          />
+          }
+          color={trackModel.isSelected ? "black" : "var(--font-color)"}
+          isVisible={isLoading}
+          legendWidth={legendWidth}
+        >
+          {loadingLoci}
+        </Loading>
 
-          {metadataBoxes}
-        </div>
-      )}
+        <HiddenIndicator
+          numHidden={
+            viewComponent && viewComponent.numHidden
+              ? viewComponent.numHidden
+              : ""
+          }
+          color={trackModel.isSelected ? "black" : "var(--font-color)"}
+          height={
+            getConfigOptions().displayMode === "full"
+              ? !fetchError.current
+                ? svgHeight.current
+                : 40
+              : !fetchError.current
+                ? getConfigOptions().height
+                : 40
+          }
+          xOffset={
+            windowWidth / 2 + colWidth - (15 * metaSets.terms.length - 1)
+          }
+          isVisible={viewComponent && viewComponent.numHidden && !isLoading}
+          legendWidth={legendWidth}
+        />
+
+        {metadataBoxes}
+      </div>
 
       <div
         style={{

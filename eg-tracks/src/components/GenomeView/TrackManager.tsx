@@ -63,7 +63,6 @@ import { ChevronRightIcon } from "@primer/octicons-react";
 import EscapeHandlerContext from "../../lib/EscapeHandlerContext";
 import { fetchGenomicData } from "../../getRemoteData/fetchFunctions";
 import { LinearDrawingModel } from "../../models";
-import "./TrackCards.css";
 
 /**
  * Filters trackModels of type "genomealign" from the first array where their IDs
@@ -274,17 +273,14 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   const lastSelectedTool = useRef<string | null>("Drag");
   const dragOn = useRef(true);
   const prevWindowWidth = useRef<number>(0);
-  /* The pangenome view has no legend column (PLAN-remastered-2.md section
-     3): each track's name is a glass label over its top-left corner
-     (TrackHeader.tsx), and the drawing takes the column's width, so the
-     region typed is exactly the region shown, from the left edge. Every
-     other view keeps its column at the user's legendWidth. The same test
-     switches the toolbar to the pangenome's. */
+  /* Every view has the legend column, at the user's legendWidth; the
+     pangenome view too, since 2026-12-02 (PLAN-tracks-gaps.md stage 2, in
+     eg3/claude-memory): each track's legend is a glass panel in it.
+     `isPangenome` switches the toolbar to the pangenome's. */
   const isPangenome = tracks.some(
     (track: any) => track.type === PANGENOME_TRACK_TYPE,
   );
-  const legendHeader = isPangenome;
-  const columnWidth = legendHeader ? 0 : legendWidth;
+  const columnWidth = legendWidth;
   /* GenomeRoot gives the width less the user's column; the view gets back
      whatever its own column does not take. */
   const windowWidthRef = useRef<number>(
@@ -379,10 +375,18 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
      sets its columns, and so the room each band holds. */
   const [tubeGrouping, setTubeGrouping] = useState(0);
   const [variantGrouping, setVariantGrouping] = useState(0);
+  /* Linear view, "Show gaps": room is let into the reference where a drawn
+     row has an insertion, and each band is laid out with it (gapAxis.ts;
+     PLAN-tracks-gaps.md stage 3 in eg3/claude-memory). Off by default. A
+     test turns it on from the start with window.__pgvShowGaps. */
+  const [showGaps, setShowGaps] = useState<boolean>(
+    () => (globalThis as { __pgvShowGaps?: boolean }).__pgvShowGaps === true,
+  );
   const pangenomeSettings = {
     mode: pangenomeView,
     tubeGrouping,
     variantGrouping,
+    gaps: showGaps,
   };
   const pangenomeViewRef = useRef(pangenomeSettings);
   pangenomeViewRef.current = pangenomeSettings;
@@ -418,7 +422,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     }
     relayoutPangenome();
     /* eslint-disable-next-line react-hooks/exhaustive-deps */
-  }, [pangenomeView, tubeGrouping, variantGrouping]);
+  }, [pangenomeView, tubeGrouping, variantGrouping, showGaps]);
   // TESTING no-sync (start): the toolbar's "No sync" button turns
   // syncScrollState off, so a pan updates neither the region nor the band.
   // A ref too, as a pan's settle runs from a timer an earlier render set.
@@ -839,7 +843,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     const legendCounter = -(anchor + dragXBase.current);
     trackWrapperRef.current.style.transform = `translate3d(${anchor + dragXBase.current}px, 0, 0)`;
     trackWrapperRef.current
-      .querySelectorAll(".Track-border-container, .Track-card-frame")
+      .querySelectorAll(".Track-border-container")
       .forEach((border) => {
         (border as HTMLElement).style.transform =
           `translate3d(${counter}px, 0, 0)`;
@@ -1425,7 +1429,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       if (trackWrapperRef.current) {
         trackWrapperRef.current.style.transform = `translate3d(${dragX.current}px, 0, 0)`;
         trackWrapperRef.current
-          .querySelectorAll(".Track-border-container, .Track-card-frame")
+          .querySelectorAll(".Track-border-container")
           .forEach((border) => {
             (border as HTMLElement).style.transform =
               `translate3d(${-dragX.current}px, 0, 0)`;
@@ -4533,7 +4537,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       if (trackWrapperRef.current) {
         trackWrapperRef.current.style.transform = `translate3d(${dragX.current}px, 0, 0)`;
         trackWrapperRef.current
-          .querySelectorAll(".Track-border-container, .Track-card-frame")
+          .querySelectorAll(".Track-border-container")
           .forEach((border) => {
             (border as HTMLElement).style.transform =
               `translate3d(${-dragX.current}px, 0, 0)`;
@@ -5234,7 +5238,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
           if (trackWrapperRef.current) {
             trackWrapperRef.current.style.transform = `translate3d(${dragX.current}px, 0, 0)`;
             trackWrapperRef.current
-              .querySelectorAll(".Track-border-container, .Track-card-frame")
+              .querySelectorAll(".Track-border-container")
               .forEach((border) => {
                 (border as HTMLElement).style.transform =
                   `translate3d(${-dragX.current}px, 0, 0)`;
@@ -5567,6 +5571,8 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                   onChange={setPangenomeView}
                   fontSize={fontSize}
                   basePerPixel={basePerPixel.current}
+                  gaps={showGaps}
+                  onGaps={setShowGaps}
                   tubeGrouping={tubeGrouping}
                   onTubeGrouping={setTubeGrouping}
                   variantGrouping={variantGrouping}
@@ -5763,7 +5769,6 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                 <div
                   ref={trackWrapperRef}
                   onClick={handleOutsideConfigClick}
-                  className={legendHeader ? "Track-cards" : undefined}
                 >
                   <SortableList
                     items={trackComponents}
@@ -5784,19 +5789,6 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                               ? `${(scrollRunwayWindows * 2 + 1) * windowWidthRef.current + columnWidth}px`
                               : `${windowWidthRef.current + columnWidth}px`,
                             position: "relative",
-                            ...(cardOf.has(item.id)
-                              ? {
-                                  marginTop:
-                                    cardOf.get(item.id)!.start &&
-                                    !cardOf.get(item.id)!.first
-                                      ? CARD_WELL_PX
-                                      : 0,
-                                  paddingTop: cardOf.get(item.id)!.start
-                                    ? CARD_EDGE_PX
-                                    : 0,
-                                  background: "var(--bg-color, #fff)",
-                                }
-                              : {}),
                             ...(pangenomeView !== "linear" &&
                             item.trackModel.type === PANGENOME_TRACK_TYPE &&
                             item.trackModel.options?.part &&
@@ -5834,43 +5826,6 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                             ></div>
                           )}
 
-                          {cardOf.has(item.id) && (
-                            <div
-                              className={[
-                                "Track-card-frame",
-                                cardOf.get(item.id)!.start
-                                  ? "Track-card-start"
-                                  : "",
-                                cardOf.get(item.id)!.end
-                                  ? "Track-card-end"
-                                  : "",
-                              ]
-                                .filter(Boolean)
-                                .join(" ")}
-                              style={
-                                scrollPanEnabled
-                                  ? {
-                                      width: `${windowWidthRef.current + columnWidth}px`,
-                                      right: "auto",
-                                    }
-                                  : undefined
-                              }
-                            >
-                              {cardOf.get(item.id)!.start && (
-                                <>
-                                  <i className="Track-card-corner Track-card-tl" />
-                                  <i className="Track-card-corner Track-card-tr" />
-                                </>
-                              )}
-                              {cardOf.get(item.id)!.end && (
-                                <>
-                                  <i className="Track-card-corner Track-card-bl" />
-                                  <i className="Track-card-corner Track-card-br" />
-                                </>
-                              )}
-                            </div>
-                          )}
-
                           <item.component
                             id={item.trackModel.id}
                             trackModel={item.trackModel}
@@ -5904,7 +5859,10 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                             selectedRegionSet={selectedRegionSet}
                             legendWidth={legendWidth}
                             columnWidth={columnWidth}
-                            legendHeader={legendHeader}
+                            pangenomeView={isPangenome}
+                            pangenomeGaps={
+                              isPangenome && showGaps && pangenomeView === "linear"
+                            }
                             onConfigChange={onConfigChange}
                           />
                         </div>
@@ -6042,44 +6000,6 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     },
     [],
   );
-  /* The pangenome view's cards (PLAN-remastered-2.md section 3, "The cards";
-     TrackCards.css): every shown row a card on a grey well, the ruler and
-     the graph's own row one card, each haplotype one, any other track one.
-     Which row opens and which closes a card, by the rows' order on screen;
-     the rows the view hides (the haplotypes' outside linear view) have none.
-     The cards' coloured top edges were taken out on 2026-11-18; the room
-     above a card's first row stays, its 1 px top edge in it. */
-  const CARD_WELL_PX = 10;
-  const CARD_EDGE_PX = 3;
-  const cardOf = new Map<
-    string,
-    { first: boolean; start: boolean; end: boolean }
-  >();
-  if (legendHeader && trackComponents) {
-    const isRow = (item: any) => item.trackModel.type === PANGENOME_TRACK_TYPE;
-    const isHap = (item: any) =>
-      isRow(item) &&
-      !!item.trackModel.options?.part &&
-      item.trackModel.options.part !== GRAPH_PART;
-    const isGraph = (item: any) => isRow(item) && !isHap(item);
-    const shown = trackComponents.filter(
-      (item: any) => !(pangenomeView !== "linear" && isHap(item)),
-    );
-    shown.forEach((item: any, k: number) => {
-      const before = shown[k - 1];
-      const after = shown[k + 1];
-      const joinsBefore =
-        isGraph(item) && !!before && before.trackModel.type === "ruler";
-      const joinsAfter =
-        item.trackModel.type === "ruler" && !!after && isGraph(after);
-      cardOf.set(item.id, {
-        first: k === 0,
-        start: !joinsBefore,
-        end: !joinsAfter,
-      });
-    });
-  }
-
   return isPangenome ? (
     <PangenomeViewProvider
       windowWidth={windowWidthRef.current}

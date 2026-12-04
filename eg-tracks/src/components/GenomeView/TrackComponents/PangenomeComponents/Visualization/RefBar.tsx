@@ -73,6 +73,9 @@ const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n ==
 const refCoord = (text: string) => <span className="pgv-coord-ref">{text}</span>;
 const coordLabel = (text: string) => <span className="pgv-coord-label">{text}</span>;
 
+/* The thin line through a gap, as the rows draw theirs (BarCanvas.tsx). */
+const GAP_LINE_INK = "#111827";
+
 /** The bar painted at the screen's pixels. */
 function paintRefBar(fitted: FittedCanvas, drawing: RefBarDrawing, model: LinearModel, axis: LinearAxis, width: number) {
   const { ctx, pw, ph, sx, sy } = fitted;
@@ -102,6 +105,20 @@ function paintRefBar(fitted: FittedCanvas, drawing: RefBarDrawing, model: Linear
     const x = X(at);
     if (x < 0 || x >= pw) continue;
     ctx.fillRect(x, 0, lineW, ph);
+  }
+
+  /* With the gaps shown (gapAxis.ts): the reference has no bases in a gap,
+     so its bar is blank there, with a thin line through, as a row's is. */
+  if (axis.gaps.length) {
+    const thick = Math.max(1, Math.round(sy));
+    for (const gap of axis.gaps) {
+      const a = Math.max(0, Math.round(axis.pxEnd(gap.ref) * sx));
+      const b = Math.min(pw, Math.round(axis.px(gap.ref) * sx));
+      if (b <= a) continue;
+      ctx.clearRect(a, 0, b - a, ph);
+      ctx.fillStyle = GAP_LINE_INK;
+      ctx.fillRect(a, Math.round(ph / 2 - thick / 2), b - a, thick);
+    }
   }
 
   /* The letters, each centred on its base, as the bars draw theirs. */
@@ -359,20 +376,22 @@ function RefBar({ model, axis, onZoomTo }: RefBarProps) {
 
   /** What is under the pointer: a node, or the hover bin. */
   const targetAt = (at: number): { key: string; build: () => CardContent; box: Box } | null => {
+    /* In a gap the reference has no bases: nothing to point at. */
+    if (axis.gapAt(at)) return null;
     const bp = axis.bpAt(at);
     if (scale >= 1) {
       const k = refStepAt(model, Math.floor(bp));
       if (k < 0) return null;
       const start = model.origin + model.refOffset[k];
       const end = model.origin + model.refOffset[k + 1];
-      return { key: `node:${model.refSteps[k].id}`, build: () => describeNode(k), box: { x: px(start), width: px(end) - px(start) } };
+      return { key: `node:${model.refSteps[k].id}`, build: () => describeNode(k), box: { x: px(start), width: axis.pxEnd(end) - px(start) } };
     }
     const binBp = binBpAt(scale, HOVER_BIN_PX);
     const bin = Math.floor(bp / binBp);
     const from = Math.max(model.origin, bin * binBp);
     const to = Math.min(model.end, (bin + 1) * binBp);
     if (to <= from) return null;
-    return { key: `bin:${bin}`, build: () => describeBin(from, to), box: { x: px(from), width: px(to) - px(from) } };
+    return { key: `bin:${bin}`, build: () => describeBin(from, to), box: { x: px(from), width: axis.pxEnd(to) - px(from) } };
   };
   const onMove = (event: React.MouseEvent<HTMLCanvasElement>) => {
     if (cardKeptOpen()) {
