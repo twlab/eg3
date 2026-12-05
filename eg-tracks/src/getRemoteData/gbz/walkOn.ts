@@ -1,5 +1,5 @@
 import { encodeNode, ENDMARKER, isReverse, nodeId } from "./codec";
-import type { PathAnchor, Pos } from "./codec";
+import type { Pos } from "./codec";
 import type { GbzRecord } from "./record";
 import type { GbzPath, GbzSource, RecordCache } from "./store";
 import type { PathInfo } from "./subgraph";
@@ -19,25 +19,17 @@ import type { PathInfo } from "./subgraph";
    that finds no reference node within the limits is left as the context
    cut it.
 
-   Which nodes the reference reads: those on its walk through the window;
-   those on a short stretch of its path either side, enumerated from the
-   reference index; and, for a rejoin farther off, any node whose record
-   carries one of the reference's own sampled anchors, which names its
-   position outright. An anchor is met only on one visit in a hundred, so
-   by then the walk has overshot the rejoin; the reference is enumerated
-   back over what was walked, and the end cut at the first node it reads.
-   Wherever a walk stops on the reference - a node known, a node an anchor
-   places, the window's walk - the reference is then read round that
-   place, on both sides, as far as was walked and the anchor's slack more,
-   and the end cut at the first node it reads, the end node itself counted
-   first. When that is the end node, the end was on the reference all
-   along, only not known because that stretch had not been enumerated, and
-   the walk keeps nothing there, as when it was known from the start
-   (`settle`). Until 2026-11-15 a walk could run on past nodes the
-   reference reads that were not enumerated yet, keeping one node more or
-   a dozen, and only on a fetch that had not read that stretch before, so
-   a second fetch of the same band answered otherwise
-   (PLAN-remastered-2.md section 3).
+   Which nodes the reference reads: those on its walk through the window,
+   and any other the reference's path reads anywhere, exactly
+   (referenceRead: every visit at the node followed to its sampled anchor,
+   the cover of enumerated stretches answering first where it has the
+   node). The end node itself is asked first: a node the reference reads
+   is the end, and nothing is kept. Since 2026-12-04; until then only the
+   cover and the anchors met on the way were asked, with a reading round
+   where they stopped the walk (`settle`, after 2026-11-15, when a walk
+   could run on past nodes not enumerated yet, PLAN-remastered-2.md
+   section 3), so a node the reference reads elsewhere could be walked
+   past, and whether it was depended on what earlier fetches had read.
 
    Fragments of one path are then made one where they meet: the GBWT holds
    every path both ways round, and an inverted repeat's turn reads the
@@ -55,6 +47,14 @@ const REFERENCE_REACH_BP = 5_000;
     cut it. */
 export const MAX_WALK_ON_BP = 100_000;
 export const MAX_WALK_ON_NODES = 3_000;
+
+/** The longest site, in reference bases, a pass still owns where another
+    pass of its haplotype reads the bases it skips (rowsShown.ts rule 1). A
+    fixed size, not the band's, so the zoom does not change which pass is
+    drawn: 5,091 bp counts (chr17:38,984,162-38,989,253), 54,016 bp does not
+    (chr17:38,977,794-39,031,810). A fetch is never narrower (subgraph.ts
+    queryInterval), so it holds an anchor of every such site that meets it. */
+export const OWN_SITE_BP = 10_000;
 
 /** Two fragments of one path at most this far apart are joined by walking
     the gap between them. Nothing (the user, 2026-11-03: "I like to see the
@@ -165,7 +165,7 @@ export function makeContext(
  * With `visit`, every node of the stretch is read, covered or not, and
  * handed over with its record and position; a visit returning true stops
  * the walk. With `keep` false nothing read is kept in the cover: the
- * stretch is read for the caller alone (the walk-on's `settle`), so it
+ * stretch is read for the caller alone (subgraph.ts referenceBeyond), so it
  * changes nothing that later reads of the cover decide.
  */
 export function enumerateReference(
@@ -207,22 +207,139 @@ export function enumerateReference(
   }
 }
 
-/** Where the reference reads a node, if enumerated: of several visits, the
-    one nearest the window. */
+/** Where the reference reads a node, if enumerated. The reference reads a
+    node once (checked by tracing, below: never twice in the regions tried),
+    so this is where it reads it; were there several visits, the lowest,
+    the same whatever the window (until 2026-12-04 the one nearest it). */
 export function readAt(ctx: Context, id: number): number | undefined {
   const visits = ctx.cover.at.get(id);
   if (!visits) return undefined;
-  const [from, to] = ctx.window;
-  let best = visits[0];
-  let nearest = Infinity;
-  for (const at of visits) {
-    const distance = at < from ? from - at : at >= to ? at - to : 0;
-    if (distance < nearest) {
-      best = at;
-      nearest = distance;
+  return Math.min(...visits);
+}
+
+/* ── Whether the reference reads a node, exactly ─────────────────────── */
+
+/* The answer for a node off the window's walk must be the same in every band
+   and whatever was fetched before (2026-12-04, the user: passes are split at
+   reference the pass has passed, and only nodes the reference does not read
+   are a site's own side). The cover answers only for what has been
+   enumerated, which depends on the band and the pans before it, and gbz-base
+   indexes the reference by position only, not by node. So the node's record
+   is asked: every visit there is followed along its own sequence to its first
+   sampled anchor - one visit in ANCHOR_INTERVAL (100) along every sequence
+   carries one, so at most that many steps - which names its path and its
+   place. The reference reads the node where one of them is the reference's.
+   A visit followed once is known for the query (`traced`, by record and
+   offset), so the visits of a run of nodes are followed about once; the
+   answers are facts of the graph and are kept for the source (`known`). */
+
+/** Per source and reference path: node -> where the reference reads it
+    (contig coordinates of its first base), or null where it does not. */
+const known = new WeakMap<GbzSource, Map<number, Map<number, number | null>>>();
+/** Per query: by record handle and offset, the visit's sequence id and the
+    place along that sequence's forward path of the node's first base. */
+const traced = new WeakMap<RecordCache, Map<number, Map<number, { seq: number; at: number }>>>();
+const visitsKept = new WeakMap<RecordCache, Map<number, { edge: Int32Array; offset: Int32Array }>>();
+/** The most steps a visit is followed to its anchor: the sampling interval. */
+const TRACE_LIMIT = 100;
+
+function tracedOf(cache: RecordCache): Map<number, Map<number, { seq: number; at: number }>> {
+  let memo = traced.get(cache);
+  if (!memo) traced.set(cache, (memo = new Map()));
+  return memo;
+}
+function visitsOf(cache: RecordCache, handle: number, record: GbzRecord): { edge: Int32Array; offset: Int32Array } {
+  let byHandle = visitsKept.get(cache);
+  if (!byHandle) visitsKept.set(cache, (byHandle = new Map()));
+  let visits = byHandle.get(handle);
+  if (!visits) byHandle.set(handle, (visits = record.visits()));
+  return visits;
+}
+
+/** The sequence of the visit at `offset` of `handle`'s record, and where along
+    its forward path the node's first base is; null where its sequence ends
+    before an anchor (a walk gbz-base leaves anonymous). */
+function traceVisit(cache: RecordCache, handle: number, offset: number): { seq: number; at: number } | null {
+  const memo = tracedOf(cache);
+  const chain: Array<{ handle: number; offset: number; len: number }> = [];
+  let h = handle;
+  let o = offset;
+  let found: { seq: number; at: number } | null = null;
+  let foundLen = 0;
+  for (let step = 0; step <= TRACE_LIMIT; step++) {
+    const record = cache.get(h);
+    if (!record) break;
+    const hit = memo.get(h)?.get(o);
+    if (hit) {
+      found = hit;
+      foundLen = record.sequenceLength;
+      break;
+    }
+    const anchor = record.anchorAt(o);
+    if (anchor) {
+      found = { seq: anchor.seqId, at: anchor.bpOffset };
+      foundLen = record.sequenceLength;
+      let byOffset = memo.get(h);
+      if (!byOffset) memo.set(h, (byOffset = new Map()));
+      byOffset.set(o, found);
+      break;
+    }
+    chain.push({ handle: h, offset: o, len: record.sequenceLength });
+    const visits = visitsOf(cache, h, record);
+    if (o >= visits.edge.length) break;
+    const next = record.edges[visits.edge[o]].node;
+    if (next === ENDMARKER) break;
+    o = visits.offset[o];
+    h = next;
+  }
+  if (!found) return null;
+  /* Back along the chain: a forward sequence reads each node just before the
+     next one along its path, a reverse one just after it. */
+  const forward = found.seq % 2 === 0;
+  let at = found.at;
+  let nextLen = foundLen;
+  for (let j = chain.length - 1; j >= 0; j--) {
+    const one = chain[j];
+    at = forward ? at - one.len : at + nextLen;
+    nextLen = one.len;
+    let byOffset = memo.get(one.handle);
+    if (!byOffset) memo.set(one.handle, (byOffset = new Map()));
+    byOffset.set(one.offset, { seq: found.seq, at });
+  }
+  return chain.length ? memo.get(handle)!.get(offset)! : found;
+}
+
+/**
+ * Where the reference path reads node `id`, contig coordinates of its first
+ * base, or undefined where it does not read it: exactly, the same answer in
+ * every band and after any pans (see above). The cover answers first where it
+ * has the node, as it holds only places the reference was read at.
+ */
+export function referenceRead(ctx: Context, id: number): number | undefined {
+  const seen = readAt(ctx, id);
+  if (seen !== undefined) return seen;
+  let perPath = known.get(ctx.source);
+  if (!perPath) known.set(ctx.source, (perPath = new Map()));
+  let answers = perPath.get(ctx.reference.handle);
+  if (!answers) perPath.set(ctx.reference.handle, (answers = new Map()));
+  const kept = answers.get(id);
+  if (kept !== undefined) return kept ?? undefined;
+  const handle = encodeNode(id, false);
+  const record = ctx.cache.get(handle);
+  let at: number | null = null;
+  if (record) {
+    /* The reference reads every node on its forward strand, so its forward
+       sequence is among the visits of the node's forward record; its reverse
+       one would be there were it read on the other. */
+    const own = ctx.reference.handle;
+    const count = visitsOf(ctx.cache, handle, record).edge.length;
+    for (let i = 0; i < count && at === null; i++) {
+      const visit = traceVisit(ctx.cache, handle, i);
+      if (visit && Math.floor(visit.seq / 2) === own) at = ctx.reference.fragment + visit.at;
     }
   }
-  return best;
+  answers.set(id, at);
+  return at ?? undefined;
 }
 
 /* ── Along a sequence, either way ──────────────────────────────────── */
@@ -254,7 +371,7 @@ export function before(cache: RecordCache, pos: Pos): Pos | null {
 
 /** One end followed on: the handles in the order walked, their positions,
     and why the walk stopped. */
-interface Tail {
+export interface Tail {
   handles: number[];
   positions: Pos[];
   bp: number;
@@ -264,7 +381,9 @@ interface Tail {
   at?: number;
 }
 
-function follow(ctx: Context, from: Pos | null, forward: boolean): Tail {
+/** An end followed on, forward through LF or back through its inverse, to
+    the first node the window's walk or the reference reads (or the cap). */
+export function follow(ctx: Context, from: Pos | null, forward: boolean): Tail {
   const handles: number[] = [];
   const positions: Pos[] = [];
   let bp = 0;
@@ -277,103 +396,18 @@ function follow(ctx: Context, from: Pos | null, forward: boolean): Tail {
     bp += record.sequenceLength;
     const id = nodeId(pos.node);
     if (ctx.onWalk.has(id)) return { handles, positions, bp, stop: "walk" };
-    const at = readAt(ctx, id);
+    /* The first node the reference reads, exactly (referenceRead): since
+       2026-12-04, in place of the cover, the reference's sampled anchors on
+       the way and a reading round where they placed the walk (`settle`),
+       which missed a node the reference reads where neither looked. */
+    const at = referenceRead(ctx, id);
     if (at !== undefined) return { handles, positions, bp, stop: "reference", at };
-    const anchor = record.pathAnchors.find(
-      (a) => Math.floor(a.seqId / 2) === ctx.reference.handle,
-    );
-    if (anchor) {
-      return placeByAnchor(ctx, { handles, positions, bp, stop: "reference" }, anchor, forward);
-    }
     if (bp >= MAX_WALK_ON_BP || handles.length >= MAX_WALK_ON_NODES) {
       return { handles, positions, bp, stop: "cap" };
     }
     pos = forward ? after(ctx.cache, pos) : before(ctx.cache, pos);
   }
   return { handles, positions, bp, stop: "end" };
-}
-
-/**
- * The walk has reached a node that one of the reference's own anchors
- * places, at `anchor.bpOffset` along the reference: a reference node beyond
- * the stretch enumerated. The walk may have been on the reference for a
- * while, so the reference is enumerated back over what was walked, and the
- * tail cut at the first node it reads.
- */
-function placeByAnchor(ctx: Context, tail: Tail, anchor: PathAnchor, forward: boolean): Tail {
-  const at = ctx.reference.fragment + anchor.bpOffset;
-  const last = tail.handles[tail.handles.length - 1];
-  const len = ctx.cache.get(last)?.sequenceLength ?? 0;
-  /* The reference's forward sequence anchors in the record of the
-     orientation it reads the node in, so an even sequence id says the
-     reference runs the way this walk's sequence does here. The walk runs
-     that way forward and the other way backward; where it runs the
-     reference's way, the rejoin lies below the anchor, else above. */
-  const referenceWay = anchor.seqId % 2 === 0;
-  const up = referenceWay === forward;
-  const slack = tail.bp + ANCHOR_SLACK_BP;
-  enumerateReference(ctx, up ? at - slack : at, up ? at + len : at + len + slack);
-  for (let k = 0; k < tail.handles.length; k++) {
-    const read = readAt(ctx, nodeId(tail.handles[k]));
-    if (read === undefined) continue;
-    const handles = tail.handles.slice(0, k + 1);
-    const positions = tail.positions.slice(0, k + 1);
-    const bp = handles.reduce((n, h) => n + (ctx.cache.get(h)?.sequenceLength ?? 0), 0);
-    return { handles, positions, bp, stop: "reference", at: read };
-  }
-  /* The reference could not be enumerated here (unindexed): the anchored
-     node itself, placed by its anchor. */
-  return { ...tail, at };
-}
-
-/** A followed end, settled: what of the walk to keep; or, when the end
-    node itself is one the reference reads, where it reads it. */
-type Settled = { kept: Tail } | { endAt: number };
-
-/**
- * A followed end that stopped on the reference, settled. The reference is
- * read round where the walk stopped, on both sides, as far as was walked
- * and ANCHOR_SLACK_BP more, and the end cut at the first node the
- * reference reads, the end node itself counted first: when that is the
- * end node, the end was on the reference all along, and nothing is kept.
- * A walk that stops on a node it already knew has read no reference on
- * its way, and one an anchor stopped has read one side of it only, so
- * either may have run past nodes the reference reads that were not
- * enumerated yet - and a later fetch of the band, the reference read
- * further by then, would cut it elsewhere (2026-11-15: inv-edge's HG002#1
- * ran 12 nodes along the inverted reference past an end node the
- * reference reads, 5 kb from the window). The reading here is not kept in
- * the cover: it decides this end's cut and changes nothing else.
- */
-function settle(ctx: Context, endId: number, tail: Tail): Settled {
-  if ((tail.stop !== "reference" && tail.stop !== "walk") || !tail.handles.length) return { kept: tail };
-  const last = tail.handles[tail.handles.length - 1];
-  const at = tail.at ?? readAt(ctx, nodeId(last));
-  if (at === undefined) return { kept: tail };
-  const len = ctx.cache.get(last)?.sequenceLength ?? 0;
-  const slack = tail.bp + ANCHOR_SLACK_BP;
-  const read = new Map<number, number>();
-  enumerateReference(
-    ctx,
-    at - slack,
-    at + len + slack,
-    (id, _record, where) => {
-      if (!read.has(id)) read.set(id, where);
-    },
-    false,
-  );
-  const placed = (id: number) => readAt(ctx, id) ?? read.get(id);
-  const end = placed(endId);
-  if (end !== undefined) return { endAt: end };
-  for (let k = 0; k < tail.handles.length - 1; k++) {
-    const where = placed(nodeId(tail.handles[k]));
-    if (where === undefined) continue;
-    const handles = tail.handles.slice(0, k + 1);
-    const positions = tail.positions.slice(0, k + 1);
-    const bp = handles.reduce((n, h) => n + (ctx.cache.get(h)?.sequenceLength ?? 0), 0);
-    return { kept: { handles, positions, bp, stop: "reference", at: where } };
-  }
-  return { kept: tail };
 }
 
 /**
@@ -557,27 +591,24 @@ export function walkOn(
     /* The end the walk leaves by. */
     const lastId = nodeId(info.path[info.path.length - 1]);
     if (!ctx.onWalk.has(lastId)) {
-      const at = readAt(ctx, lastId);
+      /* The end node itself first: a node the reference reads ends the walk
+         there, nothing kept (referenceRead, exact). */
+      const at = referenceRead(ctx, lastId);
       if (at !== undefined) referenceAt.set(lastId, at);
       else if (info.exit) {
-        /* Cut at the first node the reference reads, the end node counted
-           first; when that is the end node, nothing is kept. */
-        const settled = settle(ctx, lastId, follow(ctx, info.exit, true));
-        if ("endAt" in settled) referenceAt.set(lastId, settled.endAt);
-        else {
-          const tail = settled.kept;
-          if (tail.stop !== "cap" && tail.handles.length) {
-            for (const handle of tail.handles) addNode(nodeId(handle));
-            info.path.push(...tail.handles);
-            info.len += tail.bp;
-            if (info.backward && info.fragmentStart !== null) info.fragmentStart -= tail.bp;
-            info.exit = after(cache, tail.positions[tail.positions.length - 1]);
-            if (tail.at !== undefined) {
-              referenceAt.set(nodeId(tail.handles[tail.handles.length - 1]), tail.at);
-            }
+        /* On to the first node the reference reads. */
+        const tail = follow(ctx, info.exit, true);
+        if (tail.stop !== "cap" && tail.handles.length) {
+          for (const handle of tail.handles) addNode(nodeId(handle));
+          info.path.push(...tail.handles);
+          info.len += tail.bp;
+          if (info.backward && info.fragmentStart !== null) info.fragmentStart -= tail.bp;
+          info.exit = after(cache, tail.positions[tail.positions.length - 1]);
+          if (tail.at !== undefined) {
+            referenceAt.set(nodeId(tail.handles[tail.handles.length - 1]), tail.at);
           }
-          noteStop(info, "exit", tail);
         }
+        noteStop(info, "exit", tail);
       } else {
         /* Its sequence ends at the walk's last node. */
         noteStop(info, "exit", { stop: "end", bp: 0 });
@@ -587,26 +618,22 @@ export function walkOn(
     /* The end it comes in by. */
     const firstId = nodeId(info.path[0]);
     if (!ctx.onWalk.has(firstId)) {
-      const at = readAt(ctx, firstId);
+      const at = referenceRead(ctx, firstId);
       if (at !== undefined) referenceAt.set(firstId, at);
       else {
         /* As at the other end. */
-        const settled = settle(ctx, firstId, follow(ctx, before(cache, info.start), false));
-        if ("endAt" in settled) referenceAt.set(firstId, settled.endAt);
-        else {
-          const head = settled.kept;
-          if (head.stop !== "cap" && head.handles.length) {
-            for (const handle of head.handles) addNode(nodeId(handle));
-            info.path.unshift(...[...head.handles].reverse());
-            info.len += head.bp;
-            if (!info.backward && info.fragmentStart !== null) info.fragmentStart -= head.bp;
-            info.start = head.positions[head.positions.length - 1];
-            if (head.at !== undefined) {
-              referenceAt.set(nodeId(head.handles[head.handles.length - 1]), head.at);
-            }
+        const head = follow(ctx, before(cache, info.start), false);
+        if (head.stop !== "cap" && head.handles.length) {
+          for (const handle of head.handles) addNode(nodeId(handle));
+          info.path.unshift(...[...head.handles].reverse());
+          info.len += head.bp;
+          if (!info.backward && info.fragmentStart !== null) info.fragmentStart -= head.bp;
+          info.start = head.positions[head.positions.length - 1];
+          if (head.at !== undefined) {
+            referenceAt.set(nodeId(head.handles[head.handles.length - 1]), head.at);
           }
-          noteStop(info, "start", head);
         }
+        noteStop(info, "start", head);
       }
     }
   }

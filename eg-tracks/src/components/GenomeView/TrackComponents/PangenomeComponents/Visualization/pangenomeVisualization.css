@@ -732,6 +732,45 @@
   cursor: default;
 }
 
+/* Where a pass on a haplotype's line ends because its path goes on as a
+   further pass (LinearView.tsx, rowsShown.ts passEnds): a small mark in the
+   copies' blue (the ruler view's, CopyRulerView.tsx), its card on hover. */
+.pgv-pass-end {
+  position: absolute;
+  z-index: 2;
+  cursor: default;
+}
+.pgv-pass-end svg {
+  display: block;
+  overflow: visible;
+}
+.pgv-pass-end path {
+  fill: #2563eb;
+}
+.pgv-pass-end line {
+  stroke: #2563eb;
+  stroke-width: 1.6;
+}
+
+/* A stretch of a haplotype's line no pass covers: blank, its card on hover
+   (LinearView.tsx describeBlank). */
+.pgv-blank {
+  position: absolute;
+  z-index: 1;
+  cursor: default;
+}
+/* A blank over the whole view says so, at the view's left, in the faint
+   words of .pgv-absent (2026-12-04). */
+.pgv-blank-words {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 11px;
+  color: #64748b;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
 /* A haplotype's row past the size limit, where nothing was fetched: a box
    the band's width, so a pan shows no blank stretch, in the colours of
    eg3's own "Please zoom in" box (displayModeComponentMap.tsx), which is

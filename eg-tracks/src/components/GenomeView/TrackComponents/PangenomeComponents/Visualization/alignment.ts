@@ -20,7 +20,9 @@
    Placement (rule C of the browser's own): the bubble's reference span is
    filled from its left end; bases beyond it are shown after the bases
    they replace, as a mark that takes no room on the reference axis;
-   reference the haplotype lacks is white. `Part` is that placement, in
+   reference the haplotype lacks is white. A replacement pairs nothing, so
+   it is one mark with all its own bases and one white over all the
+   reference it skips (since 2026-12-04). `Part` is that placement, in
    bases along the reference, and is the only placement anything draws.
 
    Where the bubbles are - which steps anchor and which are a bubble's
@@ -193,10 +195,23 @@ export function alignDiverging(hapSeq: string, refSeq: string): Aligned {
   let suffix = suffixMatches(hapSeq, refSeq);
   if (prefix + suffix > hapLen) suffix = hapLen - prefix;
   if (prefix + suffix > refLen) suffix = refLen - prefix;
+  return classed(prefix, suffix, hapLen - prefix - suffix, refLen - prefix - suffix);
+}
+
+/**
+ * Rule C on two sides known by their lengths alone, nothing trimmed: a site
+ * whose anchor after (or before) lies past the band's edge, so that only part
+ * of its reference side was fetched (rowAlign.ts, the head and the tail). Its
+ * class comes from the walk's nodes and the reference's positions, not from
+ * comparing bases; where the band holding both anchors trims nothing, the two
+ * agree.
+ */
+export const alignLengths = (hapLen: number, refLen: number): Aligned => classed(0, 0, hapLen, refLen);
+
+/** What is left between the trimmed ends, classed by its two lengths. */
+function classed(prefix: number, suffix: number, h: number, r: number): Aligned {
   const ops: Op[] = [];
   pushOp(ops, "M", prefix);
-  const h = hapLen - prefix - suffix;
-  const r = refLen - prefix - suffix;
   let cls: BubbleClass;
   let paired = 0;
   let score: Aligned["score"] = null;
@@ -276,10 +291,14 @@ export function placeClosed(aligned: Aligned, refAt: number, hapSeq: string): Pa
     if (h > paired) parts.push({ kind: "mark", ref: ref0 + paired, len: h - paired, seq: middle.slice(paired), hap: [prefix + paired, prefix + h] });
     if (r > paired) parts.push({ kind: "white", ref: ref0 + paired, len: r - paired });
   } else if (cls === "replacement") {
-    const over = Math.min(h, r);
-    parts.push({ kind: "replaced", ref: ref0, len: over, seq: middle.slice(0, over), hap: [prefix, prefix + over] });
-    if (h > over) parts.push({ kind: "mark", ref: ref0 + over, len: h - over, seq: middle.slice(over), hap: [prefix + over, prefix + h] });
-    if (r > over) parts.push({ kind: "white", ref: ref0 + over, len: r - over });
+    /* What its ops say, I(h) and D(r): all its own bases one insertion at
+       the site's first base, all the reference it skips one deletion. No
+       base of either is laid over the other, as none is paired (the user,
+       2026-12-04: "go back to showing deletion and insertion"; until then
+       the first min(h, r) own bases were drawn hatched over the reference
+       and the rest marked). */
+    parts.push({ kind: "mark", ref: ref0, len: h, seq: middle, hap: [prefix, prefix + h] });
+    parts.push({ kind: "white", ref: ref0, len: r });
   }
   if (suffix) parts.push({ kind: "match", ref: refAt + prefix + r, len: suffix, hap: [hapSeq.length - suffix, hapSeq.length] });
   return parts;

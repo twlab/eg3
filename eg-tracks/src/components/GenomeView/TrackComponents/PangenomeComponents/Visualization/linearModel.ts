@@ -81,11 +81,18 @@ export interface Row {
   /** The row is the tail of the row above: the same walk going on after it
       turned back over reference that row covers (rowAlign.ts `tail`). */
   continued: boolean;
+  /** A pass of the walk with nothing in the band lies between this row and
+      the row above: the row above's further pass is not this one. */
+  undrawnBefore?: true;
   parts: PlacedPart[];
   bubbles: RowBubble[];
   outOfBand: OutOfBand[];
   openEnds: OpenEnd[];
   jumps: Jump[];
+  /** On a lane as the linear view draws it by default (rowsShown.ts
+      laneInView): the stretches of the reference this pass is drawn over,
+      [from, to), each a piece of the haplotype's one line. */
+  pieces?: Array<[number, number]>;
 }
 
 /** The stretch of own coordinates a row's placed parts cover; the given
@@ -134,6 +141,9 @@ export interface LinearLane {
   /** On such a lane with every row shown: the contigs with a ruler of the
       haplotype's own coordinates above their first row (copyRuler.ts). */
   ruled?: string[];
+  /** On such a lane drawn by default: its rows are pieces of one line
+      (rowsShown.ts), all at the line's top. */
+  oneLine?: boolean;
   /** Walks of the haplotype through the band's nodes that draw no row:
       they read none of the band's reference walk and do not span it. */
   undrawn: number;
@@ -272,6 +282,14 @@ export function buildLinearModel(queryResult: any): LinearModel | null {
     lengths?: Record<string, number>;
   } = result?.around ?? {};
   const seq = new Map<string, string>(Object.entries(rawNodes));
+  /* The reference past the band's walk, where a site the band's edge cuts
+     needs it whole (subgraph.ts referenceBeyond): its nodes' bases too. */
+  const beyond: {
+    before?: { from: number; path: Array<{ id: string; is_reverse?: boolean }> };
+    after?: { from: number; path: Array<{ id: string; is_reverse?: boolean }> };
+    nodes?: Record<string, string>;
+  } = result?.beyond ?? {};
+  for (const [id, bases] of Object.entries(beyond.nodes ?? {})) if (!seq.has(id)) seq.set(id, bases);
   const lengths = new Map<string, number>();
   for (const [id, bases] of seq) lengths.set(id, bases.length);
   for (const [id, len] of Object.entries(around.lengths ?? {}))
@@ -309,11 +327,14 @@ export function buildLinearModel(queryResult: any): LinearModel | null {
     if (list) list.push(k);
     else indexes.set(s.id, [k]);
   });
+  const past = (side?: { from: number; path: Array<{ id: string; is_reverse?: boolean }> }) =>
+    side ? { from: side.from, steps: side.path.map((s) => ({ id: String(s.id), reverse: !!s.is_reverse })) } : undefined;
   const axis: RefAxis = {
     steps: refSteps,
     pos: refOffset.map((offset) => origin + offset),
     indexes,
     elsewhere: referenceAt,
+    ...(beyond.before || beyond.after ? { beyond: { before: past(beyond.before), after: past(beyond.after) } } : {}),
   };
 
   /* ── Every other walk, by haplotype ────────────────────────────────── */
@@ -376,26 +397,76 @@ export function buildLinearModel(queryResult: any): LinearModel | null {
         a.start - b.start ||
         a.firstSeen - b.firstSeen,
     );
-    const rows: Row[] = [];
-    let undrawn = 0;
+    /* One path cut by the fetch is still one walk (2026-12-04): two walks of
+       one contig next to each other in its own coordinates, the first ending
+       and the second starting on a node the reference reads - where the
+       walk-on stops, or a node of the band's walk at its edge, whose length
+       past the edge ends the fetch's context - are one stretch of the path,
+       cut where it went outside the band, and are laid out as one list of
+       steps, each keeping its own coordinates: the gap between them in those
+       coordinates marks the cut, and nothing is read across it (rowAlign.ts
+       endRun). The pointer then carries where the pass
+       had reached across the cut, as a band holding the stretch between does
+       (an inverted copy leaving the band and coming back into it was a fresh
+       pass in one band and the same run in the next). Passes are still never
+       stitched: the pointer splits them as ever. An end the walk-on left open
+       (capped, or the sequence's end) is not joined: what lies past it is not
+       known to be reference. The stretch between the two lies outside the
+       band, as any band node the path reads is in a walk. */
+    const readByReference = (id: string) => indexes.has(id) || referenceAt[id] !== undefined;
+    const joined: RawWalk[] = [];
     for (const walk of ordered) {
-      let steps = walk.steps;
-      let placed = placeRow(graph, axis, steps, origin, end, walk.ends);
-      if (!placed.anchored && !placed.spanning) {
-        undrawn += 1;
+      const before = joined[joined.length - 1];
+      const lastStep = before?.steps[before.steps.length - 1];
+      if (
+        before &&
+        before.contig === walk.contig &&
+        lastStep.end <= walk.steps[0].start &&
+        !before.ends?.tail &&
+        !walk.ends?.head &&
+        readByReference(lastStep.node) &&
+        readByReference(walk.steps[0].node)
+      ) {
+        const head = before.ends?.head;
+        const tail = walk.ends?.tail;
+        joined[joined.length - 1] = {
+          ...before,
+          end: walk.end,
+          steps: [...before.steps, ...walk.steps],
+          ends: head || tail ? { ...(head ? { head } : {}), ...(tail ? { tail } : {}) } : undefined,
+        };
         continue;
       }
-      /* The walk's first pass is the row the pointer placed; where the tail
-         turns back over reference of the expanded region view, the tail is
+      joined.push(walk);
+    }
+    const rows: Row[] = [];
+    let undrawn = 0;
+    for (const walk of joined) {
+      let steps = walk.steps;
+      let ends = walk.ends;
+      /* The walk's first pass is the row the pointer placed; where a step
+         reads reference the pass has passed, on either strand, the rest is
          laid out by the same pointer as a further row of the haplotype, and
-         so on while a tail remains (PLAN-rows.md 7). A copy inside one array
-         gets its own row this way only when it reads back over the view's
-         reference; one that comes back ahead of the pointer is a bubble, drawn
-         as a mark (predict.ts: "a tandem duplication: the second pass is a
-         mark"). */
+         so on while a rest remains (PLAN-rows.md 7). Since 2026-12-04 every
+         copy is a pass this way, wherever it closes (pointer.ts): until then
+         one coming back ahead of the pointer was a bubble, drawn as a mark,
+         and one closing past the band's edge a row, so a pan turned the one
+         into the other. A pass with nothing in the band draws no row, and
+         the walk's further passes are laid out all the same. */
       let continued = false;
+      let drawn = false;
+      let skipped = false;
       for (;;) {
+        const placed = placeRow(graph, axis, steps, origin, end, ends);
         const { tail, ...placement } = placed;
+        if (!placement.anchored && !placement.spanning) {
+          if (!tail) break;
+          skipped = drawn;
+          steps = tail;
+          ends = walk.ends?.tail ? { tail: walk.ends.tail } : undefined;
+          continue;
+        }
+        drawn = true;
         const inverted = placement.parts.filter(
           (part) => part.kind === "inverted",
         );
@@ -413,6 +484,7 @@ export function buildLinearModel(queryResult: any): LinearModel | null {
             inverted[0].ref + inverted[0].len === placement.anchored[1],
           pass: { n: rows.length + 1, of: 0 },
           continued,
+          ...(skipped ? { undrawnBefore: true as const } : {}),
           extent: extentOf(
             placement.parts,
             steps[0].start,
@@ -420,19 +492,13 @@ export function buildLinearModel(queryResult: any): LinearModel | null {
           ),
           ...placement,
         });
+        skipped = false;
         if (!tail) break;
         steps = tail;
         continued = true;
-        placed = placeRow(
-          graph,
-          axis,
-          steps,
-          origin,
-          end,
-          walk.ends?.tail ? { tail: walk.ends.tail } : undefined,
-        );
-        if (!placed.anchored && !placed.spanning) break;
+        ends = walk.ends?.tail ? { tail: walk.ends.tail } : undefined;
       }
+      if (!drawn) undrawn += 1;
     }
     /* The passes (PLAN-rows.md 7): each row's number among the lane's rows. */
     rows.forEach((row, i) => {

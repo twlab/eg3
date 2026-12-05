@@ -134,7 +134,10 @@ function openDeletions(model: PangenomeModel, rows: Row[]) {
     const row = rows[k];
     if (!row || !lane.row) return;
     const open: LaneDeletion[] = [];
-    for (const out of row.outOfBand) {
+    /* A site cut by the band's edge with bases of its own (a bubble, rowAlign.ts
+       `cut`) leaves the band's reference the same way: the tube draws its
+       reference side as before, out to the band's edge. */
+    for (const out of [...row.outOfBand, ...row.bubbles.flatMap((bubble) => (bubble.cut ? [bubble.cut] : []))]) {
       /* The row's reference node furthest that way: where its tube ends. */
       let at = -1;
       let edge: GraphNode | null = null;

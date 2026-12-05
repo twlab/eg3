@@ -43,6 +43,10 @@ export interface LinearAxis {
   /** Whether the gaps are shown, though the band may have none: each row
       is then drawn as a pair (pairRow.ts). */
   gapsShown: boolean;
+  /** With the gaps shown: the most bases an insertion has and still gets a
+      gap, the view's width in bases (gapAxis.ts gapsOf). Infinity where
+      there is no such limit. */
+  gapMost: number;
 }
 
 export function linearAxis(
@@ -93,6 +97,7 @@ export function linearAxis(
           return k >= 0 && u < starts[k] + room.gaps[k].len ? room.gaps[k] : null;
         },
         gapsShown: true,
+        gapMost: frame.gapMost ?? Infinity,
       };
     }
     const scale = width / (endBp - startBp);
@@ -109,6 +114,7 @@ export function linearAxis(
       gaps: [],
       gapAt: () => null,
       gapsShown: !!frame.gapsShown,
+      gapMost: frame.gapMost ?? Infinity,
     };
   }
   const scale = pxPerBase > 0 ? pxPerBase : 1;
@@ -126,6 +132,7 @@ export function linearAxis(
     gaps: [],
     gapAt: () => null,
     gapsShown: false,
+    gapMost: Infinity,
   };
 }
 

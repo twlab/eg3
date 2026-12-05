@@ -15,7 +15,7 @@ import type { Located } from "./locate";
 import { GbzRecord } from "./record";
 import { RecordCache } from "./store";
 import type { GbzPath, GbzSource } from "./store";
-import { makeContext, mergeFragments, referenceReads, walkOn } from "./walkOn";
+import { MAX_WALK_ON_BP, OWN_SITE_BP, before, enumerateReference, follow, makeContext, mergeFragments, readAt, referenceRead, walkOn } from "./walkOn";
 
 /* ══════════════════════════════════════════════════════════════════════════
    Interval query against a GBZ-base database, ported from gbz-base's
@@ -126,6 +126,18 @@ export interface SubgraphJson {
       nodes' lengths, so a card can list every fetched neighbour of a node;
       see aroundKept. Their carriers are counted with the rest. */
   around?: { edges: Record<string, JsonLink[]>; lengths: Record<string, number> };
+  /** The reference's own steps past the walk's two ends, as far as the
+      farthest node a kept walk ends on there, and those nodes' sequences:
+      a site the band's edge cuts is then held whole, the reference's side
+      of it as well as the walk's, and placed as a band holding both its
+      anchors places it (rowAlign.ts). `before` ends where the walk starts,
+      `after` starts where it ends; `from` is the first step's position.
+      See referenceBeyond. */
+  beyond?: {
+    before?: { from: number; path: Array<{ id: string; is_reverse: boolean }> };
+    after?: { from: number; path: Array<{ id: string; is_reverse: boolean }> };
+    nodes: Record<string, string>;
+  };
   /** With `tally: "later"` asked for: there are no `carriers` yet, and this
       number asks for them (`tallyOf`; the worker's "tally" request). */
   tally?: number;
@@ -467,9 +479,13 @@ export function queryInterval(
    for the alt paths without anchors, we walk their 
   path until we find one to identify it and calculate its actual bp interval location*/
   nameWalksPastEdge(extracted.paths, cache);
+  /* The nodes whose every visit the extraction followed and named: where the
+     reference reads one of these, a walk of its own path through it says so
+     (referenceElsewhere), exactly. A walk left anonymous names no path. */
+  const named = new Set<number>([...records.keys()].map(nodeId));
+  for (const info of extracted.paths) if (info.pathHandle === null) for (const handle of info.path) named.delete(nodeId(handle));
 
   /* ── On past the cut, to the reference ───────────────────────────── */
-  let walkedTo = new Map<number, number>();
   let located: Record<string, Located> | undefined;
   if (query.walkOn) {
     const keep = query.haplotypes ? new Set(query.haplotypes) : null;
@@ -494,7 +510,7 @@ export function queryInterval(
       }
       return !keep || keep.has(`${own.sample}#${own.haplotype}`);
     };
-    walkedTo = walkOn(
+    walkOn(
       extracted,
       records,
       cache,
@@ -528,7 +544,6 @@ export function queryInterval(
       if (shown.length) {
         const ctx = makeContext(cache, source, path, walk, [query.start, query.end]);
         const found = locateHaplotypes(ctx, shown, addNode, query.locateCapBp);
-        for (const [id, at] of found.referenceAt) walkedTo.set(id, at);
         located = Object.fromEntries(found.located);
         if (found.fragments.length) {
           /* A fragment of a haplotype already here is the same walk seen
@@ -547,24 +562,44 @@ export function queryInterval(
           extracted.refId = extracted.paths.indexOf(walk);
         }
       }
-      /* Every node the fetch now holds that the reference reads off the
-         window's walk, placed: the nodes walked to, the joins, the ends. */
-      const placed = referenceReads(
-        makeContext(cache, source, path, extracted.paths[extracted.refId], [query.start, query.end]),
-        new Set([...records.keys()].map(nodeId)),
-      );
-      for (const [id, at] of placed) walkedTo.set(id, at);
+      /* The fetch's floor: the shown haplotypes' walks over the whole of a
+         narrow band, by a site of at most OWN_SITE_BP (floorWalks). */
+      if (length < OWN_SITE_BP) {
+        const walk = extracted.paths[extracted.refId];
+        const over = floorWalks(cache, source, path, walk, [query.start, query.end], extend);
+        if (over.length) {
+          for (const info of over) for (const handle of info.path) addNode(nodeId(handle));
+          const lenOf = (handle: number) => records.get(handle)?.sequenceLength ?? cache.get(handle)?.sequenceLength ?? 0;
+          extracted.paths = mergeFragments([...extracted.paths, ...over], walk, lenOf, false, undefined, extend);
+          extracted.refId = extracted.paths.indexOf(walk);
+        }
+      }
     }
   }
 
   const json = writeJson(source, records, extracted, path, refStart);
   const kept = query.haplotypes ? keepHaplotypes(json, query.haplotypes) : json;
   const around = query.haplotypes ? aroundKept(json, kept) : undefined;
+  /* Where the reference reads each kept node off the window's walk (the
+     pointer places every step by it, pointer.ts): a node the extraction
+     named, by the reference's own walks through it; any other - walked on,
+     found by the search, the floor's - by its record (walkOn.ts
+     referenceRead). Both exact, so the same in every band and after any
+     pans (2026-12-04; until then the walk-on's cover of enumerated
+     stretches placed the others, and what it held depended on the band and
+     on what earlier fetches had read). */
   const referenceAt = referenceElsewhere(json, kept);
-  for (const [id, at] of walkedTo) {
-    if (String(id) in kept.nodes) referenceAt[String(id)] = at;
+  if (query.walkOn && extracted.refId !== null) {
+    const ctx = makeContext(cache, source, path, extracted.paths[extracted.refId], [query.start, query.end]);
+    for (const id of Object.keys(kept.nodes)) {
+      const n = Number(id);
+      if (ctx.onWalk.has(n) || id in referenceAt || named.has(n)) continue;
+      const at = referenceRead(ctx, n);
+      if (at !== undefined) referenceAt[id] = at;
+    }
   }
-  const tally = () => countCarriers(json, kept, around ? Object.keys(around.lengths) : [], cache, Number(source.tags?.().chains ?? 0) > 0);
+  const beyond = query.walkOn && extracted.refId !== null ? referenceBeyond(cache, source, path, extracted.paths[extracted.refId], [query.start, query.end], kept, referenceAt) : undefined;
+  const tally = () => countCarriers(json, kept, around ? Object.keys(around.lengths) : [], cache, Number(source.tags?.().chains ?? 0) > 0, referenceAt);
   if (query.tally === "later") {
     /* The rows do not wait for the tally (PLAN-rows-first.md): it is kept
        to be run when asked for, on exactly what it would have run on. */
@@ -574,6 +609,7 @@ export function queryInterval(
       referenceAt,
       ...(located ? { located } : {}),
       ...(around ? { around } : {}),
+      ...(beyond ? { beyond } : {}),
     };
   }
   return {
@@ -582,7 +618,210 @@ export function queryInterval(
     referenceAt,
     ...(located ? { located } : {}),
     ...(around ? { around } : {}),
+    ...(beyond ? { beyond } : {}),
   };
+}
+
+/**
+ * The reference past the walk's ends, for the sites the band's edge cuts
+ * (2026-12-04, claude-memory TACKLED.md). A kept walk that leaves the
+ * reference inside the band and comes back past its edge ends, after the
+ * walk-on, on the node it comes back at (referenceAt). The band holds the
+ * walk's side of that site whole but only part of the reference's, so the
+ * site was classed by the two lengths alone, untrimmed, while a band holding
+ * both its anchors trims its matching ends: one site, two stretches. Here
+ * the reference is read on, on each side, up to the farthest such node, so
+ * the model can class and place the site as the band holding both anchors
+ * does. Not past the band's own width, or OWN_SITE_BP where that is more
+ * (every site the line's pieces count, rowsShown.ts), or the walk-on's reach.
+ */
+function referenceBeyond(
+  cache: RecordCache,
+  source: GbzSource,
+  path: GbzPath,
+  walk: PathInfo,
+  window: [number, number],
+  kept: SubgraphJson,
+  referenceAt: Record<string, number>,
+): SubgraphJson["beyond"] {
+  const ref = kept.paths.find((p) => p.is_reference);
+  const named = ref ? /\[(\d+)-(\d+)\]$/.exec(ref.name) : null;
+  if (!ref || !named) return undefined;
+  const start = Number(named[1]);
+  const end = start + ref.length;
+  const reach = Math.min(Math.max(end - start, OWN_SITE_BP), MAX_WALK_ON_BP);
+  let right = -1;
+  let left = Infinity;
+  for (const p of kept.paths) {
+    if (p.is_reference || !p.path.length) continue;
+    for (const step of [p.path[0], p.path[p.path.length - 1]]) {
+      const at = referenceAt[step.id];
+      if (at === undefined) continue;
+      const len = (kept.nodes[step.id] ?? "").length;
+      if (at >= end && at - end <= reach) right = Math.max(right, at);
+      if (at + len <= start && start - (at + len) <= reach) left = Math.min(left, at + len);
+    }
+  }
+  if (right < 0 && left === Infinity) return undefined;
+  const ctx = makeContext(cache, source, path, walk, window);
+  const nodes: Record<string, string> = {};
+  /* The reference's steps over [from, to), whole nodes from `from` on, or
+     null where they do not run there without a break. */
+  const read = (from: number, to: number) => {
+    const steps: Array<{ id: string; is_reverse: boolean; at: number; len: number; seq: string }> = [];
+    enumerateReference(
+      ctx,
+      from,
+      to,
+      (id, record, at, pos) => {
+        if (at >= from && at < to) {
+          const reverse = isReverse(pos.node);
+          steps.push({ id: String(id), is_reverse: reverse, at, len: record.sequenceLength, seq: reverse ? reverseComplementOf(record.sequence) : record.sequence });
+        }
+      },
+      false,
+    );
+    steps.sort((a, b) => a.at - b.at);
+    let at = from;
+    for (const step of steps) {
+      if (step.at !== at) return null;
+      at += step.len;
+    }
+    if (!steps.length || at < to) return null;
+    for (const step of steps) nodes[step.id] = step.seq;
+    return { from, path: steps.map((step) => ({ id: step.id, is_reverse: step.is_reverse })) };
+  };
+  const after = right >= 0 && right > end ? read(end, right) : null;
+  const before = left < start ? read(left, start) : null;
+  if (!after && !before) return undefined;
+  return { ...(before ? { before } : {}), ...(after ? { after } : {}), nodes };
+}
+
+/**
+ * The fetch's floor (2026-12-04, claude-memory TACKLED.md): the shown
+ * haplotypes' walks that pass over the whole of a band narrower than
+ * OWN_SITE_BP by a site of at most that size - both anchors outside the
+ * band, no node in it, so the band's own fetch never meets them (a 120 bp
+ * view inside NA18508#1's 5,091 bp deletion at chr17:38,984,162-38,989,253,
+ * where the band holds only its copies). The reference OWN_SITE_BP wide
+ * about the band's middle holds an anchor of every such site: its nodes are
+ * read (the walk-on's reach has enumerated their places already), the walks
+ * through them stitched apart from the band's, and only these looked at: a
+ * walk stepping from one side of the band straight to the other, or leaving
+ * the reference on the left (coming to it on the right) for nodes the
+ * reference does not read there. Those are named, the shown haplotypes'
+ * followed on, and kept where they come to the reference on the far side
+ * within OWN_SITE_BP: cut to the two anchors and the site between, which the
+ * linear view places as a band holding an anchor does (rowAlign.ts). No
+ * context is fetched there and no other haplotype's walk is followed.
+ */
+function floorWalks(
+  cache: RecordCache,
+  source: GbzSource,
+  path: GbzPath,
+  walk: PathInfo,
+  window: [number, number],
+  extend: (info: PathInfo) => boolean,
+): PathInfo[] {
+  const [start, end] = window;
+  const ctx = makeContext(cache, source, path, walk, window);
+  const from = Math.floor((start + end) / 2 - OWN_SITE_BP / 2);
+  const to = from + OWN_SITE_BP;
+  enumerateReference(ctx, from, to);
+  const sideOf = (id: number): "left" | "right" | null => {
+    if (ctx.onWalk.has(id)) return null;
+    const at = readAt(ctx, id);
+    if (at === undefined) return null;
+    return at < start && at >= from ? "left" : at >= end && at < to ? "right" : null;
+  };
+  const flank = new Map<number, GbzRecord>();
+  for (const id of ctx.cover.at.keys()) {
+    if (!sideOf(id)) continue;
+    const fw = cache.get(encodeNode(id, false));
+    const rv = cache.get(encodeNode(id, true));
+    if (!fw || !rv) continue;
+    flank.set(fw.handle, fw);
+    flank.set(rv.handle, rv);
+  }
+  if (!flank.size) return [];
+  const lenOf = (handle: number) => cache.get(handle)?.sequenceLength ?? 0;
+  const sum = (list: number[]) => list.reduce((n, h) => n + lenOf(h), 0);
+  /* The walks through the two flanks, forward readings only: a site at the
+     walk's own level. */
+  const { paths } = extractPaths(flank, { pos: { node: -1, offset: -1 }, nodeOffset: 0, seqOffset: 0 });
+  /* A node the walk leaves the reference for, whose every next node (every
+     node before, coming the other way) is the reference on the same side:
+     the site closes there, short of the band - most sites. Read once per
+     node, whatever haplotypes take it. */
+  const closesShort = new Map<number, boolean>();
+  const shortOf = (handle: number, side: "left" | "right"): boolean => {
+    let known = closesShort.get(handle);
+    if (known === undefined) {
+      const record = cache.get(side === "left" ? handle : encodeNode(nodeId(handle), !isReverse(handle)));
+      const next = record ? record.successors() : [];
+      known = next.length > 0 && next.every((h) => flank.has(h) && sideOf(nodeId(h)) === side);
+      closesShort.set(handle, known);
+    }
+    return known;
+  };
+  const candidates = paths.filter((info) => {
+    if (info.backward || info.path.some(isReverse)) return false;
+    const sides = info.path.map((h) => sideOf(nodeId(h)));
+    if (sides.includes("left") && sides.includes("right")) return true;
+    if (sides[sides.length - 1] === "left" && info.exit && !ctx.onWalk.has(nodeId(info.exit.node))) return !shortOf(info.exit.node, "left");
+    if (sides[0] === "right") {
+      const prev = before(cache, info.start);
+      return !!prev && !ctx.onWalk.has(nodeId(prev.node)) && !flank.has(prev.node) && !shortOf(prev.node, "right");
+    }
+    return false;
+  });
+  nameWalksPastEdge(candidates, cache);
+  const out: PathInfo[] = [];
+  /* A walk cut to `list`, its steps from the k-th on, own coordinates kept. */
+  const cut = (info: PathInfo, k: number, list: number[]): PathInfo => ({
+    ...info,
+    path: list,
+    len: sum(list),
+    fragmentStart: info.fragmentStart === null ? null : info.fragmentStart + sum(info.path.slice(0, k)),
+    exit: null,
+    tail: undefined,
+    stops: undefined,
+  });
+  for (const info of candidates) {
+    if (info.pathHandle === null || info.fragmentStart === null || !extend(info)) continue;
+    const sides = info.path.map((h) => sideOf(nodeId(h)));
+    const atOf = (h: number) => readAt(ctx, nodeId(h))!;
+    const lastLeft = sides.lastIndexOf("left");
+    const firstRight = sides.indexOf("right", Math.max(0, lastLeft));
+    if (lastLeft >= 0 && firstRight > lastLeft) {
+      /* Straight over: both anchors are steps of this walk. */
+      const a = info.path[lastLeft];
+      const b = info.path[firstRight];
+      if (atOf(b) - (atOf(a) + lenOf(a)) <= OWN_SITE_BP) out.push(cut(info, lastLeft, info.path.slice(lastLeft, firstRight + 1)));
+      continue;
+    }
+    if (sides[sides.length - 1] === "left" && info.exit) {
+      /* Leaves the reference on the left: on to where it comes back. */
+      const a = info.path[info.path.length - 1];
+      const tail = follow(ctx, info.exit, true);
+      if (tail.stop !== "reference" || tail.at === undefined || tail.at < end) continue;
+      if (tail.at - (atOf(a) + lenOf(a)) > OWN_SITE_BP) continue;
+      const k = info.path.length - 1;
+      out.push(cut({ ...info, path: [...info.path, ...tail.handles] }, k, [a, ...tail.handles]));
+      continue;
+    }
+    if (sides[0] === "right") {
+      /* Comes to the reference on the right: back to where it left. */
+      const b = info.path[0];
+      const head = follow(ctx, before(cache, info.start), false);
+      if (head.stop !== "reference" || head.at === undefined || !head.handles.length) continue;
+      const last = head.handles[head.handles.length - 1];
+      if (head.at + lenOf(last) > start || atOf(b) - (head.at + lenOf(last)) > OWN_SITE_BP) continue;
+      const list = [...[...head.handles].reverse(), b];
+      out.push({ ...cut(info, 0, list), fragmentStart: info.fragmentStart - (head.bp - lenOf(last)) - lenOf(last) });
+    }
+  }
+  return out;
 }
 
 /* The tallies asked for later, by source: each a band's walks of every
@@ -669,6 +908,7 @@ function countCarriers(
   alsoNodes: Iterable<string> = [],
   cache?: RecordCache,
   chains = false,
+  placedAt: Record<string, number> = {},
 ): Carriers {
   const reference = all.paths.find((path) => path.is_reference);
   const refIndex = new Map<string, number>();
@@ -732,7 +972,16 @@ function countCarriers(
      bubbles the rows are drawn from. A bubble whose bases equal the
      reference's between the anchors (the same bases through other nodes)
      is no site. */
-  const axis = axisOf((reference?.path ?? []).map((step) => ({ id: step.id, reverse: !!step.is_reverse })));
+  /* The pointer as the rows have it (pointer.ts): the band's walk with its
+     coordinates, and where the reference reads a node off it - by its own
+     walks through the subgraph, or as the reply places a kept node - so a
+     walk is cut into the same passes as its rows. */
+  const refSteps = (reference?.path ?? []).map((step) => ({ id: step.id, reverse: !!step.is_reverse }));
+  const refStartAt = Number(/\[(\d+)-\d+\]$/.exec(reference?.name ?? "")?.[1] ?? 0);
+  const refPos = [refStartAt];
+  for (const step of refSteps) refPos.push(refPos[refPos.length - 1] + (all.nodes[step.id] ?? "").length);
+  const elsewhere = { ...referenceElsewhere(all, all), ...placedAt };
+  const axis = axisOf(refSteps, refPos, (id) => elsewhere[id]);
   const refSample = reference ? haplotypeKey(reference).split("#")[0] : null;
   const toStep = (step: JsonPath["path"][number]) => ({ node: step.id, reverse: !!step.is_reverse });
   const stepsOf = (path: JsonPath) => path.path.map(toStep);

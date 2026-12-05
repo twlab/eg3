@@ -548,8 +548,12 @@ export function layoutPangenomeBand(
      still draw the column layout, with its room. */
   const linear = settings.mode === "linear" && records && locus ? linearModelOf(records) : null;
   /* Linear view with the gaps shown: a gap before each place a drawn row
-     has an insertion, in reference positions, and as the band's own gaps. */
-  const linearGaps: AxisGap[] = settings.gaps && linear && locus ? gapsOf(linear.lanes, locus.start, locus.end) : [];
+     has an insertion, in reference positions, and as the band's own gaps.
+     An insertion with more bases than the view holds opens none (the user,
+     2026-12-05; gapAxis.ts): it stays a mark, and the view is not squeezed
+     to nothing for it. */
+  const gapMost = viewWindowRegion.getWidth();
+  const linearGaps: AxisGap[] = settings.gaps && linear && locus ? gapsOf(linear.lanes, locus.start, locus.end, gapMost) : [];
   const placedGaps: AxisGap[] = [];
   let gaps: Gap[] =
     settings.mode === "linear"
@@ -632,7 +636,10 @@ export function layoutPangenomeBand(
   if (placedGaps.length) (primaryVisData as { pangenomeGaps?: AxisGap[] }).pangenomeGaps = placedGaps;
   /* And that the gaps are shown, whether or not this band has any: each
      row is then drawn as a pair (pairRow.ts). */
-  if (settings.gaps && settings.mode === "linear" && linear) (primaryVisData as { pangenomeGapsShown?: boolean }).pangenomeGapsShown = true;
+  if (settings.gaps && settings.mode === "linear" && linear) {
+    (primaryVisData as { pangenomeGapsShown?: boolean }).pangenomeGapsShown = true;
+    (primaryVisData as { pangenomeGapMost?: number }).pangenomeGapMost = gapMost;
+  }
 
   /* Each haplotype as a query genome, the way genomealign gives each query
      its coordinates: a track whose genome is `sample#haplotype` is fetched

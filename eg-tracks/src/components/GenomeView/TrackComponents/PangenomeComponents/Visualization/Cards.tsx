@@ -39,6 +39,10 @@ export interface CardItem {
 /** What a card says, apart from where it is. */
 export interface CardContent {
   title: string;
+  /** A short card: the hover card as tall as its lines, never taller than
+      the kept size (2026-12-04: a pass-end mark's four lines, and a blank
+      stretch's seven, stood in a box of 460 x 300). */
+  fit?: boolean;
   zoom?: CardZoom;
   lines: ReactNode[];
   /** What the card can do, as a button under its lines: "Zoom in here",
@@ -215,14 +219,16 @@ export const HoverCard = forwardRef<HoverCardHandle>(function HoverCard(_props, 
   );
   useLayoutEffect(() => {
     if (!shown) return;
-    size.current = boxOf(shown.card);
+    const sized = boxOf(shown.card);
+    /* A short card is placed by the height it takes. */
+    size.current = shown.card.fit && box.current ? { width: sized.width, height: Math.min(sized.height, box.current.offsetHeight) } : sized;
     place();
     /* eslint-disable-next-line react-hooks/exhaustive-deps */
   }, [shown, kept]);
   if (!shown) return null;
   const sized = boxOf(shown.card);
   return createPortal(
-    <div ref={box} className="pgv-section-card pgv-hover-card" style={{ width: sized.width, height: sized.height }}>
+    <div ref={box} className="pgv-section-card pgv-hover-card" style={shown.card.fit ? { width: sized.width, maxHeight: sized.height } : { width: sized.width, height: sized.height }}>
       <CardBody card={shown.card} />
     </div>,
     document.body,

@@ -40,8 +40,9 @@ export interface RasterPart extends PlacedPart {
   arrowed: boolean;
   /** With the gaps shown (gapAxis.ts): a mark whose inserted bases are
       drawn in the gap at its place, from `left` to `right`; how many of
-      them (all, unless the gap is shorter: a row shown with "+N copies"
-      opens no gap of its own). */
+      them, which is all of them. Absent on a mark the room there does not
+      hold whole (an insertion longer than the view opens no gap, nor does a
+      row shown with "+N copies"): that one is a mark at a point. */
   roomed?: number;
 }
 
@@ -187,8 +188,9 @@ export interface RasterRow {
  * whites out of the glyphs and the whites; by default nothing is left out.
  * With `gapped` (the gaps shown) a part ends where the base before its end
  * does, before any gap there; an insertion's bases are given their room in
- * the gap at its place, from the gap's left; and the gaps the row passes
- * with no bases are listed as lines.
+ * the gap at its place, from the gap's left, when the room left there
+ * holds all of them, and it is a mark at a point when it does not; and the
+ * gaps the row passes with no bases are listed as lines.
  */
 export function rasteriseBar(
   key: string,
@@ -212,12 +214,14 @@ export function rasteriseBar(
     if (part.kind === "mark") {
       const gap = gapped && takesRoom(part) ? room.at(part.ref) : null;
       if (gap && gapped) {
+        /* All of it or none: part of an insertion in a gap would read as
+           an insertion of that size (2026-12-05; until then what fitted was
+           drawn as a block). */
         const done = filled.get(part.ref) ?? 0;
-        const count = Math.min(part.len, gap.len - done);
-        if (count > 0) {
-          filled.set(part.ref, done + count);
+        if (part.len <= gap.len - done) {
+          filled.set(part.ref, done + part.len);
           const left = pxEnd(part.ref) + done * gapped.scale;
-          return { ...part, index, left, right: left + count * gapped.scale, arrowed, roomed: count };
+          return { ...part, index, left, right: left + part.len * gapped.scale, arrowed, roomed: part.len };
         }
       }
       /* A mark sits at a point: its len is the bases it inserts. */

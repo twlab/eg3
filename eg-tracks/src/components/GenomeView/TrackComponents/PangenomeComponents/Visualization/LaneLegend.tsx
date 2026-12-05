@@ -141,7 +141,13 @@ function layoutOf(props: LaneLegendProps, fit: FitOptions, shared = Infinity) {
     const row = rows[n];
     const head: LegendLine[] =
       !titled && n === 0 ? [[{ text: name, bold: true, ...(beside ? { room: 4 + moreW } : {}) }], ...(legend?.pair ? [[{ text: `to ${legend.pair.name}` }]] : [])] : [];
-    return [...head, ...rangeLines(row.contig, row.own[0], row.own[1], size, fit, head.length), ...(row.reverse ? [[{ text: "reverse", dim: true }]] : [])];
+    return [
+      ...head,
+      ...rangeLines(row.contig, row.own[0], row.own[1], size, fit, head.length),
+      ...(row.reverse ? [[{ text: "reverse", dim: true }]] : []),
+      /* A line of pieces: how many more are on screen (rowsShown.ts). */
+      ...(row.pieces ? [[{ text: `and ${row.pieces} more piece${row.pieces === 1 ? "" : "s"}`, dim: true }]] : []),
+    ];
   };
 
   const last = rows.length - 1;
@@ -231,7 +237,7 @@ export default function LaneLegend(props: LaneLegendProps) {
             className="TrackHeader-title"
             height={RULER_H}
             top={one.top}
-            title={`${name} reads some of this reference more than once here${rulers!.nameContigs ? `, on ${one.contig}` : ""}: ${one.count}. The ruler shows where each row on screen lies in its own sequence.`}
+            title={`${name} reads some of this reference more than once here${rulers!.nameContigs ? `, on ${one.contig}` : ""}: ${one.count}. The ruler shows where each row on screen lies on its linear path (its own sequence along its contig).`}
           >
             <span aria-hidden="true">
               <LegendWords placed={placed} orb={orb} />

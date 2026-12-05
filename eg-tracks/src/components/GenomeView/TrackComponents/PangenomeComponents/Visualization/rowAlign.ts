@@ -1,8 +1,13 @@
-import { alignDiverging, placeClosed, stepSeq } from "./alignment";
+import { alignDiverging, alignLengths, placeClosed, stepSeq } from "./alignment";
 import type { Aligned, BrowserClass, Graph, Part, Step } from "./alignment";
 import type { JsonStop } from "../../../../../getRemoteData/gbz/subgraph";
 import { flipRun, layOut } from "../../../../../getRemoteData/gbz/pointer";
+import { OWN_SITE_BP } from "../../../../../getRemoteData/gbz/walkOn";
 import type { NestedMark } from "./nestedMarks";
+
+/* OWN_SITE_BP (walkOn.ts, where the fetch's floor reads it too): the
+   longest site, in reference bases, a pass still owns. */
+export { OWN_SITE_BP };
 
 export { layOut };
 
@@ -33,9 +38,19 @@ export { layOut };
       forward walk over that reference, placed by rules 1 and 3 (no run
       inside a run: such a step is pending). Then `p` moves past the run's
       first node.
-   3. Every other step is pending: a node the reference does not read, or
-      one it reads only before `p` (the walk has turned back: a second
-      pass, a tandem or inverted repeat) or only outside the band. Its
+   3. A step that reads a reference node at or behind where the pass has
+      reached (the first base of the node it last anchored, or of its last
+      run's first node), on either strand, in the band or off it, ends the
+      pass: it and the steps after it are a further pass, a row of their
+      own (`tail`), and the end is a jump (2026-12-04, the user's "Pass +
+      small mark": copies are always passes, never insertion marks; until
+      then such a step was pending, and a copy closing ahead was a mark
+      while one closing past the band's edge was a row). A step of an
+      inverted run that goes on down behind it ends the run, and the pass,
+      the same way. A node the reference reads off the band ahead is passed
+      over: the pass has reached it, and rule 4 closes the site there.
+      Every other step is pending: a node the reference does not read (so
+      only such nodes are ever a site's own side). Its
       bases, as the haplotype reads them, are the haplotype's own at the
       next anchor, where gbz-base's rule (alignment.ts: alignDiverging,
       placeClosed) says what the bubble is: a deletion (white), an
@@ -45,11 +60,22 @@ export { layOut };
       reference reads elsewhere, where.
    4. The head and the tail, pending steps with no anchor to close on,
       from the junction outward: the first node the reference reads beyond
-      the band on that side makes a deletion running out of the band
-      (OutOfBand: white to the band's edge, the steps before it a mark);
-      the first it reads behind the junction a jump (the walk turns back:
-      the steps before it a mark, and the card says where it goes on; the
-      rest is not drawn, being another pass over reference drawn already);
+      the band on that side closes a site the band's edge cuts, and the row
+      covers the reference to that edge: with no steps before it a deletion
+      running out of the band (OutOfBand: white to the band's edge), with
+      steps a bubble whose reference side runs out of the band (`cut`),
+      classed by rule C on the two sides' lengths (until 2026-12-04 the
+      steps were a mark beside that white: an insertion and a deletion where
+      the band holding both anchors draws one deletion-insertion);
+      a node past the band read on the other strand from a forward anchor
+      starts an inverted run there, and closes the site at the run's lowest
+      node (on the left, highest), followed as far as the walk holds it, as
+      rule 2 does in a band holding the run (2026-12-04; until then a "turn"
+      that covered nothing); at the end of a pass a further pass follows
+      (rule 3), a jump (the steps before it a mark, and the card says where
+      it goes on). Where linearModel.ts joined two walks of a path the fetch
+      cut, nothing past the cut is read as this end's, but a run is followed
+      across it as the pointer follows it;
       none an open end (OpenEnd: missing data, a cap at the junction).
    5. A walk with no anchor and no inverted run spans the band when it has
       a node the reference reads before the band at one end and one after
@@ -80,6 +106,10 @@ export interface RefAxis {
   indexes: Map<string, number[]>;
   /** Node id -> where the reference reads it outside the band. */
   elsewhere: Record<string, number>;
+  /** The reference's steps past the walk's ends, where the fetch read them
+      (subgraph.ts referenceBeyond): `before` ends at the first step's
+      place, `after` starts at the end; `from` is the first step's place. */
+  beyond?: { before?: { from: number; steps: Step[] }; after?: { from: number; steps: Step[] } };
 }
 
 export type PartKind = Part["kind"];
@@ -129,6 +159,15 @@ export interface RowBubble {
   inverted: boolean;
   /** An inverted run: the bubbles inside it, as indexes. */
   inside?: number[];
+  /** A site cut by the band's edge (rule 4): its anchor after, or before,
+      is a node the reference reads past the band. Its reference side runs
+      out of the band as this says, and `refSeq` holds only what the band
+      fetched of it. */
+  cut?: OutOfBand;
+  /** A site over the whole band with no anchor in it (a walk the fetch's
+      floor found, subgraph.ts floorWalks): the walk's own coordinate at its
+      anchor after, which a band holding that anchor reads off it. */
+  ownAfter?: number;
 }
 
 /** Where a walk's end turns back along the reference: the walk goes on
@@ -157,6 +196,10 @@ export interface OutOfBand {
   node: string;
   /** The haplotype's own coordinate at the junction. */
   own: number;
+  /** The walk comes to that node on the other strand, or not from an
+      anchor: the stretch is where a reverse reading starts past the band,
+      not a site of the walk's own level, and covers nothing (rowsShown.ts). */
+  turns?: true;
 }
 
 /** Where a row stops short of the reference with nothing after it: the
@@ -181,11 +224,9 @@ export interface OpenEnd {
 export interface RowPlacement {
   /** The reference the row covers, lowest first; null for a span. */
   anchored: [number, number] | null;
-  /** The tail's steps from the first reference node of the expanded region
-      view that the walk turns back to (rule 4's jump): the walk goes on
-      over reference this row already covers, so the model lays these out
-      as a further row of the haplotype (PLAN-rows.md 7). Absent when the
-      tail holds no such node: then the jump stays a note. */
+  /** The walk's steps from the first that reads reference the pass has
+      passed (rule 3, pointer.ts `rest`): the model lays these out as a
+      further row of the haplotype (PLAN-rows.md 7). */
   tail?: RowStep[];
   spanning: boolean;
   parts: PlacedPart[];
@@ -200,6 +241,19 @@ export interface RowPlacement {
 /* The pointer's pass itself is getRemoteData/gbz/pointer.ts (layOut),
    shared with the worker, which tallies rule D's versions from the same
    bubbles the rows are drawn from. */
+
+/**
+ * Rule C on a site: its two sides' matching ends trimmed (alignDiverging)
+ * for a site of at most OWN_SITE_BP, whose reference side every band holding
+ * an anchor of it reads whole (subgraph.ts referenceBeyond); a longer one, or
+ * one whose reference side was not read, classed by its two lengths, nothing
+ * trimmed. So a size the user reads is the same at every zoom (2026-12-04:
+ * NA18508#1's 54 kb site at 38,977,794 was +37,290 from a 2.5 kb view, whose
+ * fetch did not read its far end, and +37,289 from a 25 kb view, which
+ * trimmed one matching base there).
+ */
+const ruleC = (hapSeq: string, refSeq: string | null, refLen: number): Aligned =>
+  refSeq !== null && refLen <= OWN_SITE_BP ? alignDiverging(hapSeq, refSeq) : alignLengths(hapSeq.length, refLen);
 
 const reachedAt = (at: number, s: RowStep) => (s.reverse ? at + (s.end - s.start) : at);
 const leftAt = (at: number, s: RowStep) => (s.reverse ? at : at + (s.end - s.start));
@@ -225,48 +279,26 @@ export function placeRow(
   let tail: RowStep[] | undefined;
   const lenOf = (s: RowStep) => s.end - s.start;
   const seqOf = (s: RowStep) => stepSeq(graph, { id: s.node, reverse: s.reverse });
+  /* Where a list joins two walks of one path the fetch cut (linearModel.ts),
+     the second's first step does not start where the step before ends in
+     the haplotype's own coordinates: the stretch between was not fetched. */
+  const placeOf = new Map<RowStep, number>(steps.map((s, i) => [s, i]));
+  const cutBefore = (s: RowStep): boolean => {
+    const i = placeOf.get(s) ?? 0;
+    return i > 0 && steps[i - 1].end !== s.start;
+  };
   /** Where the reference reads a node, anywhere: on the band's walk (its
       first base there) or outside the band. */
   const positionOf = (id: string): number | undefined => {
     const here = axis.indexes.get(id);
     return here ? axis.pos[here[0]] : axis.elsewhere[id];
   };
-  const laid = layOut(axis, steps, 0, axis.steps.length, true);
+  /* The pointer reads the nodes off the band by where the reference reads
+     them (referenceAt, exact: walkOn.ts referenceRead), so a step back onto
+     reference the pass has passed ends it (pointer.ts, 2026-12-04). */
+  const pointerAxis = { ...axis, outside: (id: string) => axis.elsewhere[id] };
+  const laid = layOut(pointerAxis, steps, 0, axis.steps.length, true);
 
-  if (!laid.pieces.length) {
-    /* Spanning: nodes the reference reads before and after the band,
-       none placed in it. */
-    let left = -1;
-    let leftEnd = -Infinity;
-    let right = -1;
-    let rightAt = Infinity;
-    steps.forEach((s, k) => {
-      const at = axis.elsewhere[s.node];
-      if (at === undefined) return;
-      if (at + lenOf(s) <= origin && at + lenOf(s) > leftEnd) {
-        leftEnd = at + lenOf(s);
-        left = k;
-      } else if (at >= end && at < rightAt) {
-        rightAt = at;
-        right = k;
-      }
-    });
-    if (left < 0 || right < 0) return { anchored: null, spanning: false, parts, bubbles, outOfBand, openEnds, jumps };
-    const lo = Math.min(left, right);
-    const hi = Math.max(left, right);
-    let instead = 0;
-    for (let k = lo + 1; k < hi; k++) instead += lenOf(steps[k]);
-    parts.push({
-      kind: "white",
-      ref: origin,
-      len: end - origin,
-      own: { from: steps[lo].end, to: steps[hi].start, reverse: false },
-      nodes: [],
-      bubble: null,
-      span: { refFrom: leftEnd, refTo: rightAt, instead },
-    });
-    return { anchored: null, spanning: true, parts, bubbles, outOfBand, openEnds, jumps };
-  }
 
   /* The own coordinates of a range [a, b) of bases along a list of steps
      read in order, or, inside an inverted run, back to front. */
@@ -301,20 +333,24 @@ export function placeRow(
     let refSeq = "";
     for (let k = refIdx[0]; k < refIdx[1]; k++) refSeq += stepSeq(graph, axis.steps[k]);
     if (!hapSeq.length && !refSeq.length) return;
-    const aligned = alignDiverging(hapSeq, refSeq);
-    const refAt = axis.pos[refIdx[0]];
+    placeBubble(list, hapSeq, axis.pos[refIdx[0]], refSeq.length, refSeq, ruleC(hapSeq, refSeq, refSeq.length), flipped);
+  };
+  /* A bubble, its sides and their alignment known: recorded, and placed by
+     rule C. */
+  const placeBubble = (list: RowStep[], hapSeq: string, refAt: number, refLen: number, refSeq: string, aligned: Aligned, flipped: boolean, cut?: OutOfBand): void => {
     const index = bubbles.length;
     /* The steps' indexes in the walk, lowest first. */
     const idx = list.map(indexOf).filter((i) => i >= 0);
     bubbles.push({
       cls: aligned.cls,
       refAt,
-      refLen: refSeq.length,
+      refLen,
       hapSeq,
       refSeq,
       aligned,
       steps: idx.length ? [Math.min(...idx), Math.max(...idx) + 1] : [0, 0],
       inverted: flipped,
+      ...(cut ? { cut } : {}),
     });
     for (const part of placeClosed(aligned, 0, hapSeq)) {
       const placed: PlacedPart = {
@@ -373,7 +409,7 @@ export function placeRow(
         nodes: run.map((s) => s.node),
         bubble: index,
       });
-      const inner = layOut(axis, flipped, piece.ref[0], piece.ref[1], false);
+      const inner = layOut(pointerAxis, flipped, piece.ref[0], piece.ref[1], false);
       const before = bubbles.length;
       for (const one of inner.pieces) {
         if (one.kind === "anchor") anchor(one.step, one.k, true);
@@ -390,6 +426,86 @@ export function placeRow(
     }
   }
 
+  /* The reference's bases over [from, to): the band's walk and what the
+     fetch read past its ends, whole nodes, or null where they do not cover
+     it all. */
+  const referenceOver = (from: number, to: number): string | null => {
+    const runs: Array<{ from: number; steps: Step[] }> = [
+      ...(axis.beyond?.before ? [axis.beyond.before] : []),
+      { from: axis.pos[0], steps: axis.steps },
+      ...(axis.beyond?.after ? [axis.beyond.after] : []),
+    ];
+    let out = "";
+    let at = from;
+    for (const run of runs) {
+      let place = run.from;
+      for (const step of run.steps) {
+        const len = (graph.seq.get(step.id) ?? "").length;
+        if (place === at && at < to) {
+          out += stepSeq(graph, step);
+          at += len;
+        }
+        place += len;
+      }
+    }
+    return at === to ? out : null;
+  };
+
+  if (!laid.pieces.length) {
+    /* Spanning: nodes the reference reads before and after the band,
+       none placed in it. */
+    let left = -1;
+    let leftEnd = -Infinity;
+    let right = -1;
+    let rightAt = Infinity;
+    /* Of this pass's steps only: a further pass is laid out on its own. */
+    const passSteps = laid.rest ? steps.slice(0, steps.length - laid.rest.length) : steps;
+    const further = laid.rest ? { tail: laid.rest } : {};
+    /* Not across a cut of the fetch: what lies between was not read. */
+    if (passSteps.some((s, k) => k > 0 && cutBefore(s))) return { anchored: null, spanning: false, parts, bubbles, outOfBand, openEnds, jumps, ...further };
+    passSteps.forEach((s, k) => {
+      const at = axis.elsewhere[s.node];
+      if (at === undefined) return;
+      if (at + lenOf(s) <= origin && at + lenOf(s) > leftEnd) {
+        leftEnd = at + lenOf(s);
+        left = k;
+      } else if (at >= end && at < rightAt) {
+        rightAt = at;
+        right = k;
+      }
+    });
+    if (left < 0 || right < 0) return { anchored: null, spanning: false, parts, bubbles, outOfBand, openEnds, jumps, ...further };
+    /* A site of at most OWN_SITE_BP over the whole band, read forward: placed
+       as the band holding one of its anchors places it (rule 4 and rule C on
+       the whole reference side, read past the band by the fetch), not as a
+       white across the band - so every band draws it alike, the narrow one
+       inside it too (subgraph.ts floorWalks, 2026-12-04). */
+    if (left < right && rightAt - leftEnd <= OWN_SITE_BP && !steps[left].reverse && !steps[right].reverse) {
+      const whole = referenceOver(leftEnd, rightAt);
+      if (whole !== null) {
+        const between = steps.slice(left + 1, right);
+        const hapSeq = between.map(seqOf).join("");
+        placeBubble(between, hapSeq, leftEnd, rightAt - leftEnd, whole, ruleC(hapSeq, whole, rightAt - leftEnd), false);
+        bubbles[bubbles.length - 1].ownAfter = steps[right].start;
+        return { anchored: null, spanning: true, parts, bubbles, outOfBand, openEnds, jumps, ...further };
+      }
+    }
+    const lo = Math.min(left, right);
+    const hi = Math.max(left, right);
+    let instead = 0;
+    for (let k = lo + 1; k < hi; k++) instead += lenOf(steps[k]);
+    parts.push({
+      kind: "white",
+      ref: origin,
+      len: end - origin,
+      own: { from: steps[lo].end, to: steps[hi].start, reverse: false },
+      nodes: [],
+      bubble: null,
+      span: { refFrom: leftEnd, refTo: rightAt, instead },
+    });
+    return { anchored: null, spanning: true, parts, bubbles, outOfBand, openEnds, jumps, ...further };
+  }
+
   /* The head and the tail: pending steps with no anchor to close on. */
   const lows = laid.pieces.flatMap((piece) => (piece.kind === "anchor" ? [piece.k] : piece.kind === "inverted" ? [piece.ref[0]] : []));
   const highs = laid.pieces.flatMap((piece) => (piece.kind === "anchor" ? [piece.k + 1] : piece.kind === "inverted" ? [piece.ref[1]] : []));
@@ -397,10 +513,29 @@ export function placeRow(
   const highK = Math.max(...highs);
   const anchoredFrom = axis.pos[lowK];
   const anchoredTo = axis.pos[highK];
-  const endRun = (run: RowStep[], side: "left" | "right") => {
-    if (!run.length) return;
+  /* The reference the row covers: from its first anchor to its last, and on
+     to the band's edge where a site cut by it closes past the band. */
+  let reachFrom = anchoredFrom;
+  let reachTo = anchoredTo;
+  const endRun = (whole: RowStep[], side: "left" | "right") => {
+    /* From the junction outward as far as the walk was fetched in one
+       piece: where two walks of the path were joined (linearModel.ts), the
+       stretch between was not fetched, and nothing past it is read as this
+       end's - it is the other walk's, as when the two were apart. */
+    let away = side === "right" ? whole : [...whole].reverse();
+    if (away.length) {
+      const neighbour = side === "right" ? null : steps[(placeOf.get(away[0]) ?? -2) + 1];
+      if (side === "right" ? cutBefore(away[0]) : neighbour && cutBefore(neighbour)) away = [];
+      for (let j = 1; j < away.length; j++) {
+        if (side === "right" ? cutBefore(away[j]) : cutBefore(away[j - 1])) {
+          away = away.slice(0, j);
+          break;
+        }
+      }
+    }
+    if (!away.length) return;
+    const run = side === "right" ? away : [...away].reverse();
     const junction = side === "left" ? anchoredFrom : anchoredTo;
-    const away = side === "right" ? run : [...run].reverse();
     const mark = (count: number, jump?: Jump) => {
       const taken = away.slice(0, count);
       const bases = taken.reduce((n, s) => n + lenOf(s), 0);
@@ -421,28 +556,87 @@ export function placeRow(
     if (out >= 0) {
       const s = away[out];
       const at = positionOf(s.node)!;
-      const far = side === "right" ? at : at + lenOf(s);
+      let far = side === "right" ? at : at + lenOf(s);
       const ahead = side === "right" ? far >= junction : far <= junction;
       if (ahead) {
-        const bp = Math.abs(far - junction);
-        if (bp > 0) {
-          outOfBand.push({
-            side,
-            ref: junction,
-            bp,
-            refFrom: side === "right" ? junction : far,
-            refTo: side === "right" ? far : junction,
-            node: s.node,
-            own: side === "right" ? away[0].start : away[0].end,
-          });
+        const edge = side === "right" ? laid.pieces[laid.pieces.length - 1] : laid.pieces[0];
+        let level = edge.kind === "anchor" && s.reverse === edge.step.reverse;
+        /* The node past the band read on the other strand from a forward
+           anchor starts an inverted run there (pointer.ts): a band holding the
+           run closes the steps before it as a site whose anchor after is the
+           run's lowest node (rule 2), so this does too - the run's reads past
+           the band followed down (on the left, up) as far as the walk holds
+           them - and the site is at the walk's own level (2026-12-04: a band
+           whose edge fell short of the run's lowest node drew the same bases
+           as a mark with no site, the next band as a site). */
+        if (!level && edge.kind === "anchor") {
+          /* The run is followed across a cut of the fetch, as the pointer
+             follows it; only the site's own bases stop there. */
+          const runAway = side === "right" ? whole : [...whole].reverse();
+          let edgeAt = at;
+          for (let j = runAway.indexOf(s) + 1; j < runAway.length; j++) {
+            const next = positionOf(runAway[j].node);
+            if (next === undefined) continue;
+            /* Down the run, and not behind the junction: a step there starts a further pass. */
+            if (runAway[j].reverse !== s.reverse || (side === "right" ? next >= edgeAt || next < junction : next <= edgeAt || next + lenOf(runAway[j]) > junction)) break;
+            edgeAt = next;
+            far = side === "right" ? next : next + lenOf(runAway[j]);
+          }
+          level = true;
         }
+        const bp = Math.abs(far - junction);
+        const white: OutOfBand | null =
+          bp > 0
+            ? {
+                side,
+                ref: junction,
+                bp,
+                refFrom: side === "right" ? junction : far,
+                refTo: side === "right" ? far : junction,
+                node: s.node,
+                own: side === "right" ? away[0].start : away[0].end,
+                ...(level ? {} : { turns: true as const }),
+              }
+            : null;
+        /* The band's edge cuts a site here: its anchor before (after, on the
+           left) is the row's anchor at the junction, its anchor after the
+           node `s`, which the reference reads past the band - on the strand
+           it reads that anchor's node, as CHM13 reads every node. The walk's
+           steps between are the site's haplotype side, the reference between
+           its reference side. With bases between, the site is one bubble,
+           classed by rule C on the two sides' lengths (the reference's bases
+           past the band were not fetched): a deletion-insertion, drawn as a
+           band holding both anchors draws it, not a mark and a white beside
+           it. With none, it is the deletion running out of the band. */
+        const closed = !!white && level;
+        /* The row's span runs to the band's edge for a site of at most
+           OWN_SITE_BP, the size the line's pieces count a site to (rowsShown.ts):
+           the same in every band and at every zoom. */
+        if (closed && bp <= OWN_SITE_BP) {
+          if (side === "right") reachTo = end;
+          else reachFrom = origin;
+        }
+        const between = side === "right" ? away.slice(0, out) : away.slice(0, out).reverse();
+        const hapSeq = between.map(seqOf).join("");
+        if (closed && white && hapSeq.length) {
+          /* The reference side whole where the fetch read it past the band
+             (subgraph.ts referenceBeyond): then the site is classed and
+             placed by rule C exactly as the band holding both its anchors
+             does it. Else what the band holds of it, and the class by the
+             two lengths: no band holds such a site whole. */
+          const whole = referenceOver(white.refFrom, white.refTo);
+          let refSeq = whole ?? "";
+          if (whole === null) for (let k = side === "right" ? highK : 0; k < (side === "right" ? axis.steps.length : lowK); k++) refSeq += stepSeq(graph, axis.steps[k]);
+          placeBubble(between, hapSeq, white.refFrom, bp, refSeq, ruleC(hapSeq, whole, bp), false, white);
+          return;
+        }
+        if (white) outOfBand.push(white);
         mark(out);
         return;
       }
       const jump: Jump = { side, ref: junction, to: side === "right" ? reachedAt(at, s) : leftAt(at, s), reverse: s.reverse, before: side === "left" };
       jumps.push(jump);
       mark(out, jump);
-      if (side === "right" && axis.indexes.has(s.node)) tail = run.slice(out);
       return;
     }
     const bases = run.reduce((n, s) => n + lenOf(s), 0);
@@ -462,7 +656,16 @@ export function placeRow(
     });
   };
   endRun(laid.head, "left");
-  endRun(laid.tail, "right");
+  if (laid.rest) {
+    /* The walk goes on as a further pass (pointer.ts): the tail and the step
+       that starts it are the end, a jump there and the tail's bases a mark
+       with it. Where the tail first reads a node off the band ahead, that
+       node closes the site as rule 4 says and there is no jump here: the pass
+       goes on past the band and ends there, where a band holding it draws
+       its end. Across a cut of the fetch (below) nothing is said either. */
+    endRun([...laid.tail, laid.rest[0]], "right");
+    tail = laid.rest;
+  } else endRun(laid.tail, "right");
   parts.sort((a, b) => a.ref - b.ref || a.len - b.len);
-  return { anchored: [anchoredFrom, anchoredTo], spanning: false, parts, bubbles, outOfBand, openEnds, jumps, ...(tail ? { tail } : {}) };
+  return { anchored: [reachFrom, reachTo], spanning: false, parts, bubbles, outOfBand, openEnds, jumps, ...(tail ? { tail } : {}) };
 }

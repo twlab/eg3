@@ -17,6 +17,9 @@ import { cardSize } from "./cardSize";
 import { laneLayout, rowHeightOf, rowTop } from "./laneLayout";
 import { PAIR_H } from "./pairRow";
 import { visibleOwn } from "./legendRows";
+import { OWN_SITE_BP } from "./rowAlign";
+import { hiddenRows, passEnds } from "./rowsShown";
+import type { PassEnd } from "./rowsShown";
 import { AeroDefs, AeroOutline, placeOutline } from "./AeroOutline";
 import { deletionSize } from "./pangenomeModel";
 import type { NodeLetters } from "./letters";
@@ -118,7 +121,32 @@ interface BarRow {
   bins: Bins | null;
   tiers: BarTiers | null;
   raster: BarRaster;
+  /** A piece of a haplotype's one line (rowsShown.ts): the band's pixels
+      this pass is drawn over, [left, right); the rest of its canvas is cut
+      away, so the pointer reaches it only there. */
+  clip?: [number, number];
 }
+
+/** Two pieces of a line closer than this, in pixels, meet: they share the
+    pixels between them halfway. A piece is drawn half of this past its
+    stretch, so what its pass draws at the piece's edge (a cap, a mark) still
+    shows. Nothing is drawn where two pieces of different passes meet: until
+    2026-12-05 two slanted grey strokes stood there, a break, with a pixel
+    and a half cut from each piece (the user: "what are the slanted grey
+    lines suppose to show? remove it"). Where a pass ends because its path
+    goes on as a further pass, its small blue mark says so (passEnds). */
+const PIECE_NEAR_PX = 8;
+/** Where a pass on a haplotype's line ends because its path goes on as a
+    further pass (rowsShown.ts passEnds): a small mark in the copies' blue. */
+interface PassEndMark {
+  key: string;
+  lane: LinearLane;
+  end: PassEnd;
+  x: number;
+  top: number;
+}
+/** The pass-end mark's width, the pointer's reach included. */
+const PASS_END_PX = 7;
 
 interface LinearViewProps {
   model: LinearModel;
@@ -227,17 +255,18 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
      ticks above its bar (pairRow.ts), so the bar starts lower in its row. */
   const paired = !!model.paired && axis.gapsShown;
   const barTop = MARK_BAND + (paired ? PAIR_H : 0);
-  const rows = useMemo<BarRow[]>(() => {
+  const { rows, passMarks } = useMemo(() => {
     const out: BarRow[] = [];
+    const passMarks: PassEndMark[] = [];
     for (const slot of layout.rows) {
       const lane = model.lanes.find((candidate) => candidate.key === slot.key);
       if (!lane) continue;
       const laneBins = binned?.lanes.find((candidate) => candidate.key === lane.key);
-      lane.rows.forEach((row, n) => {
+      const drawn = lane.rows.map((row, n) => {
         const bins = laneBins?.rows.find((one) => one.index === row.index)?.bins ?? null;
         const tiers = binned && bins ? barTiers(binned, bins, rowOf(row), axis) : null;
         const key = `${lane.key} row ${row.index}`;
-        out.push({
+        return {
           key,
           lane,
           row,
@@ -246,11 +275,80 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
           bins,
           tiers,
           raster: rasteriseBar(key, row, model.graph, px, width, axis.startBp, axis.endBp, tiers ? keepOf(tiers) : {}, gapped),
-        });
+        };
       });
+      if (!drawn.some((bar) => bar.row.pieces)) {
+        out.push(...drawn);
+        continue;
+      }
+      /* The line's pieces (rowsShown.ts): each piece its pass's bar cut to
+         its stretch and half of PIECE_NEAR_PX past it, so what a pass draws
+         at its piece's edge (a cap, a mark) still shows, but nothing it draws
+         where no pass covers the reference. Two pieces nearer than that
+         share the pixels between them halfway, with nothing drawn between
+         them. With the gaps shown the piece holding a place owns the gap
+         before it (gapAxis.ts): a piece starts at the gap before its first
+         place, and ends before the gap at its end unless no piece starts
+         there; so two pieces meet at the gap's left edge, never inside it. */
+      const pieces = drawn
+        .flatMap((bar) => (bar.row.pieces ?? []).map(([from, to]) => ({ bar, from, to })))
+        .sort((p, q) => p.from - q.from);
+      const leftOf = (piece: { from: number }) => axis.pxEnd(piece.from);
+      const rightOf = (piece: { to: number }) => (pieces.some((other) => other.from === piece.to) ? axis.pxEnd(piece.to) : px(piece.to));
+      const edges = pieces.map((piece) => [Math.max(0, leftOf(piece) - PIECE_NEAR_PX / 2), Math.min(width, rightOf(piece) + PIECE_NEAR_PX / 2)] as [number, number]);
+      for (let k = 0; k + 1 < pieces.length; k++) {
+        const a = pieces[k];
+        const b = pieces[k + 1];
+        const xa = rightOf(a);
+        const xb = leftOf(b);
+        if (xb - xa >= PIECE_NEAR_PX) continue;
+        const mid = (xa + xb) / 2;
+        edges[k][1] = mid;
+        edges[k + 1][0] = mid;
+      }
+      pieces.forEach((piece, k) => out.push({ ...piece.bar, key: `${piece.bar.key} piece ${k}`, clip: edges[k] }));
+      for (const end of passEnds(lane)) {
+        const bar = drawn.find((one) => one.row.pass.n === end.pass);
+        const x = px(end.at);
+        if (bar && x >= 0 && x <= width) passMarks.push({ key: `${lane.key} pass end ${end.pass}`, lane, end, x, top: bar.top });
+      }
+    }
+    return { rows: out, passMarks };
+  }, [model, axis, px, width, layout, binned, gapped, paired]);
+  /* The stretches of the band no pass of a haplotype covers (rowsShown.ts
+     rule 3): blank, as a deletion reads, with a card saying what the fetch
+     knows of the place (2026-12-04). */
+  const blanks = useMemo(() => {
+    /* `words`: the blank covers the whole view, so the lane shows nothing on
+       screen; it says so in a faint line at the view's left (2026-12-04:
+       until then only a lane with no piece in the whole band had words, and
+       those stood at the band's left, off screen). */
+    const out: Array<{ key: string; lane: LinearLane; from: number; to: number; left: number; right: number; top: number; words: number | null }> = [];
+    const first = Math.max(model.origin, axis.startBp);
+    const last = Math.min(model.end, axis.endBp);
+    for (const slot of layout.rows) {
+      const lane = model.lanes.find((one) => one.key === slot.key);
+      if (!lane || lane.isReference || slot.rows === 0) continue;
+      const pieces = lane.rows.flatMap((row) => row.pieces ?? []).sort((p, q) => p[0] - q[0]);
+      if (!pieces.length) continue;
+      const gaps: Array<[number, number]> = [];
+      let at = first;
+      for (const [a, b] of pieces) {
+        if (a > at) gaps.push([at, Math.min(a, last)]);
+        at = Math.max(at, b);
+      }
+      if (at < last) gaps.push([at, last]);
+      for (const [a, b] of gaps) {
+        const left = Math.max(0, px(a) + (a > first ? PIECE_NEAR_PX / 2 : 0));
+        /* The piece after owns the gap before its first place. */
+        const right = Math.min(width, axis.pxEnd(b) - (b < last ? PIECE_NEAR_PX / 2 : 0));
+        if (right - left < 2) continue;
+        const words = left <= axis.viewFromPx + 1 && right >= axis.viewToPx - 1 ? Math.max(0, axis.viewFromPx + 8 - left) : null;
+        out.push({ key: `${lane.key} blank ${a}`, lane, from: a, to: b, left, right, top: slot.top + rowTop(0, paired), words });
+      }
     }
     return out;
-  }, [model, axis, px, width, layout, binned, gapped, paired]);
+  }, [model, axis, px, width, layout]);
   const rowByKey = useMemo(() => new Map(rows.map((row) => [row.key, row])), [rows]);
   const height = layout.height;
   /** Where the reference walk first reads a node, for the cards. */
@@ -425,8 +523,12 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
   };
   /** Where a row's walk turns back along the reference at one of its ends,
       in words. */
-  const jumpLine = (jump: Jump, continues: boolean | "hidden" = false): string =>
-    `${jump.before ? "the walk comes from" : "the walk goes on at"} ${where(jump.to)}${jump.reverse ? ", read on the other strand" : ""}: ${continues === "hidden" ? "reference this row already covers, so the rest of the walk is a further row, hidden now: the legend's control shows every row" : continues ? "reference this row already covers, so the rest of the walk is the next row" : "reference already drawn, so the rest of the walk is not"}`;
+  const jumpLine = (jump: Jump, continues: boolean | "hidden" = false): string => {
+    /* Since 2026-12-04 a pass also ends where its walk goes on past the band
+       and comes back over reference it has passed (rowAlign.ts rule 3). */
+    const there = !jump.before && jump.to > jump.ref ? "reference past this region, then comes back over reference this row has passed" : "reference this row already covers";
+    return `${jump.before ? "the walk comes from" : "the walk goes on at"} ${where(jump.to)}${jump.reverse ? ", read on the other strand" : ""}: ${continues === "hidden" ? `${there}, so the rest of the walk is a further row, hidden now: the legend's control shows every row` : continues ? `${there}, so the rest of the walk is the next row` : "reference already drawn, so the rest of the walk is not"}`;
+  };
   /** Whether the row's tail is a further row: the haplotype's next pass is
       the same walk going on after it turned back (the model's `continued`).
       "hidden" where the view does not draw that row now (rowsShown.ts): the
@@ -497,14 +599,18 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
         <>{cardSequence(instead)} → {cardSequence(reads)} at {refCoord(span(refFrom, refTo))}</>
       ) : cls === "mismatch+gap" ? (
         <>
-          {reads.length.toLocaleString()} bp for {instead.length.toLocaleString()} bp at {refCoord(span(refFrom, refTo))}:{" "}
-          {a.paired.toLocaleString()} paired, then {Math.abs(reads.length - instead.length).toLocaleString()} bp{" "}
-          {reads.length > instead.length ? "inserted" : "deleted"}
+          {reads.length.toLocaleString()} bp for {a.refMiddle.toLocaleString()} bp at {refCoord(span(refFrom, refTo))}:{" "}
+          {a.paired.toLocaleString()} paired, then {Math.abs(reads.length - a.refMiddle).toLocaleString()} bp{" "}
+          {reads.length > a.refMiddle ? "inserted" : "deleted"}
         </>
-      ) : (
+      ) : null;
+    /* A replacement pairs nothing: it is drawn as its deletion and its
+       insertion (alignment.ts placeClosed), and said so. */
+    if (!what)
+      return (
         <>
-          {reads.length.toLocaleString()} bp {cardSequence(reads)} for {instead.length.toLocaleString()} bp {cardSequence(instead)} at{" "}
-          {refCoord(span(refFrom, refTo))}, no base pairing claimed
+          <span className={VARIANT_CLASS.deletion}>deletion</span> · −{a.refMiddle.toLocaleString()} bp at {refCoord(span(refFrom, refTo))}, and{" "}
+          <span className={VARIANT_CLASS.insertion}>insertion</span> · +{reads.length.toLocaleString()} bp {cardSequence(reads)} at the same site
         </>
       );
     return (
@@ -769,7 +875,7 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
             : bubble.cls === "mismatch+gap"
               ? "the surplus after the paired bases"
               : bubble.cls === "replacement"
-                ? "the surplus of a replacement"
+                ? `an insertion: at the same site ${(bubble.aligned?.refMiddle ?? bubble.refLen).toLocaleString()} bp of the reference are deleted (the white beside it)`
                 : "inserted bases";
       /* Each node it holds, and where the reference reads it, if it does:
          a second pass over the reference shows here as its own bases. */
@@ -814,7 +920,9 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
       lines: [
         parts.some((part) => part.roomed)
           ? "bases the haplotype has here that the reference does not: drawn in the gap opened for them"
-          : "bases the haplotype has here that the reference does not: shown after the bases they follow, taking no room",
+          : axis.gapsShown && parts.some((part) => part.len > axis.gapMost)
+            ? `bases the haplotype has here that the reference does not: more than the view holds (${Math.round(axis.gapMost).toLocaleString()} bp), so no gap is opened for them; they are listed here`
+            : "bases the haplotype has here that the reference does not: shown after the bases they follow, taking no room",
         ...(parts.length > 1 ? [`${parts.length} insertions close together, ${glyph.bp.toLocaleString()} bp in all, drawn as one mark`] : []),
         ...nested.lines,
         rowLine(lane, row),
@@ -927,12 +1035,17 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
     /* Rule D at a deletion: the site's versions, where the band reads it
        more than one way. */
     const versions = white.part !== null ? versionsCard([bar.raster.parts[white.part]], bar) : { lines: [] };
+    /* A replacement is drawn as its deletion and its insertion: the white
+       says the insertion is at the same site (alignment.ts placeClosed). */
+    const bubble = white.part !== null ? row.bubbles[bar.raster.parts[white.part]?.bubble ?? -1] : undefined;
+    const inserted = bubble?.cls === "replacement" && bubble.aligned ? bubble.aligned.hapMiddle : 0;
     return {
       title: `${lane.label} · deletion`,
       lines: [
         <>
           <span className={VARIANT_CLASS.deletion}>deletion</span> · −{deletionSize(white.bp)} of reference {refCoord(span(white.refFrom, white.refTo))}
         </>,
+        ...(inserted ? [<>+{inserted.toLocaleString()} bp inserted at the same site: the mark at {refCoord(where(white.refFrom))}</>] : []),
         white.open === "span"
           ? `the haplotype reads none of this: it goes from ${where(white.refFrom)} to ${where(white.refTo)}, both past what is drawn, with ${
               white.instead ? `${white.instead.toLocaleString()} bp of its own` : "nothing"
@@ -981,6 +1094,8 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
   const lostWhy = (reason: string | undefined) =>
     reason === "contig ends" ? "its contig ends" : reason === "turns back" ? "its path turns back before crossing" : "too much of its own sequence";
   const absentText = (lane: LinearLane): string => {
+    const hidden = lane.whole ? hiddenRows(lane.whole) : 0;
+    if ((lane.whole?.rows.length ?? 0) > 0) return `no pass of ${lane.label} reads this stretch${hidden ? ` · "+${hidden} cop${hidden === 1 ? "y" : "ies"}" shows every pass` : ""}`;
     const found = lane.located;
     if (!found) {
       return lane.undrawn ? `${plural(lane.undrawn, "walk")} through the band's nodes, none reading its reference` : "nothing here";
@@ -993,7 +1108,130 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
     if (found.state === "lost") return `seen${off}, not followed across: ${lostWhy(found.reason)}`;
     return `seen${off}`;
   };
+  /** The faint line in a lane whose line has nothing in the view. */
+  const blankWords = (lane: LinearLane): string => {
+    const hidden = hiddenRows(lane.whole ?? lane);
+    return `no pass of ${lane.label} reads this stretch${hidden ? ` · "+${hidden} cop${hidden === 1 ? "y" : "ies"}" shows every pass` : ""}`;
+  };
+  /** A row's own coordinates over the reference [a, b) as its parts place
+      them, lowest first: what a piece of it draws. Null where none of its
+      parts with own bases lies there. */
+  const ownOver = (row: Row, a: number, b: number): [number, number] | null => {
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const part of row.parts) {
+      if (!part.own || part.kind === "mark" || part.kind === "inverted") continue;
+      const p0 = Math.max(a, part.ref);
+      const p1 = Math.min(b, part.ref + part.len);
+      if (p1 <= p0) continue;
+      if (part.own.to - part.own.from !== part.len) {
+        lo = Math.min(lo, part.own.from);
+        hi = Math.max(hi, part.own.to);
+      } else if (!part.own.reverse) {
+        lo = Math.min(lo, part.own.from + (p0 - part.ref));
+        hi = Math.max(hi, part.own.from + (p1 - part.ref));
+      } else {
+        lo = Math.min(lo, part.own.to - (p1 - part.ref));
+        hi = Math.max(hi, part.own.to - (p0 - part.ref));
+      }
+    }
+    return lo < hi ? [lo, hi] : null;
+  };
+  /** A pass by what it draws, its own placed stretch (`extent`), not its
+      walk's whole range: two passes of one walk are never named by ranges
+      that nest. */
+  const passName = (row: Row) => `${row.contig}:${row.extent[0].toLocaleString()}–${row.extent[1].toLocaleString()}${row.flipped ? " (read on the other strand)" : ""}`;
+  /** A piece by its contig and the own coordinates of its ends. */
+  const pieceName = (row: Row, a: number, b: number) => {
+    const own = ownOver(row, a, b);
+    return own ? `${row.contig}:${own[0].toLocaleString()}–${own[1].toLocaleString()}${row.flipped ? " (read on the other strand)" : ""}` : passName(row);
+  };
+  /**
+   * A stretch no pass of the haplotype covers: only what the graph and the
+   * fetch state. No pass reads these bases; the passes either side, where
+   * they stop; the longer sites seen spanning it (a site longer than
+   * OWN_SITE_BP covers nothing, as a band elsewhere may not hold its walk);
+   * and "+N copies".
+   */
+  const describeBlank = (lane: LinearLane, from: number, to: number): CardContent => {
+    const whole = lane.whole ?? lane;
+    const lines: ReactNode[] = [
+      <>
+        {coordLabel(`Reference (${referenceName})`)} {refCoord(span(from, to))} · {deletionSize(to - from)}
+      </>,
+      `No pass of ${lane.label} reads these ${(to - from).toLocaleString()} bp, so the line is blank here.`,
+    ];
+    const pieces = lane.rows.flatMap((row) => (row.pieces ?? []).map(([a, b]) => ({ row, a, b })));
+    const left = pieces.filter((one) => one.b <= from).sort((p, q) => q.b - p.b)[0];
+    const right = pieces.filter((one) => one.a >= to).sort((p, q) => p.a - q.a)[0];
+    /* Each neighbour by the piece drawn, not its walk's whole range. */
+    if (left) lines.push(<>On the left, the line draws {altCoord(pieceName(left.row, left.a, left.b))} up to {refCoord(where(left.b))}.</>);
+    if (right) lines.push(<>On the right, the line draws {altCoord(pieceName(right.row, right.a, right.b))} from {refCoord(where(right.a))}.</>);
+    /* Sites longer than OWN_SITE_BP over it, seen from this region. */
+    const seen: ReactNode[] = [];
+    for (const row of whole.rows) {
+      for (const bubble of row.bubbles) {
+        if (bubble.inverted || bubble.cls === "inversion" || bubble.refLen <= OWN_SITE_BP) continue;
+        if (bubble.refAt > from || bubble.refAt + bubble.refLen < to) continue;
+        seen.push(
+          <>
+            In the pass {altCoord(passName(row))}, a site of {deletionSize(bubble.refLen)} spans it: {refCoord(span(bubble.refAt, bubble.refAt + bubble.refLen))}
+            {bubble.hapSeq.length ? `, with ${bubble.hapSeq.length.toLocaleString()} bp of its own in their place` : ""}. Seen from this region; a band elsewhere may not hold this walk.
+          </>,
+        );
+      }
+      for (const out of row.outOfBand) {
+        if (out.refFrom > from || out.refTo < to) continue;
+        seen.push(
+          <>
+            In the pass {altCoord(passName(row))}, the walk {out.side === "right" ? "leaves" : "comes to"} the reference at {refCoord(where(out.ref))}
+            {out.turns ? " for the other strand" : ""}, {out.side === "right" ? "coming back" : "having left it"} at {refCoord(where(out.side === "right" ? out.refTo : out.refFrom))} ({deletionSize(out.bp)}). Seen from this region.
+          </>,
+        );
+      }
+      for (const part of row.parts) {
+        if (!part.span || part.span.refFrom > from || part.span.refTo < to) continue;
+        seen.push(
+          <>
+            The walk {altCoord(passName(row))} passes over the band from {refCoord(where(part.span.refFrom))} to {refCoord(where(part.span.refTo))} ({deletionSize(part.span.refTo - part.span.refFrom)}). Seen from this region.
+          </>,
+        );
+      }
+    }
+    if (seen.length) lines.push(...seen);
+    else lines.push("No walk of it seen from this region leaves the reference before this stretch and comes back after it.");
+    const hidden = hiddenRows(whole);
+    if (hidden) lines.push(`"+${hidden} cop${hidden === 1 ? "y" : "ies"}" shows every pass of ${lane.label} whole.`);
+    return { title: `${lane.label} · no pass reads this stretch`, fit: true, lines, groups: [] };
+  };
+  /* A pass's end on the line (rowsShown.ts passEnds): only what the graph
+     states - where the path goes on, and the further pass's stretch. */
+  const describePassEnd = (lane: LinearLane, end: PassEnd): CardContent => {
+    const whole = lane.whole ?? lane;
+    const next = end.next !== null ? whole.rows.find((row) => row.pass.n === end.next) : undefined;
+    const stretch = next?.anchored ? refCoord(span(next.anchored[0], next.anchored[1])) : null;
+    const hidden = hiddenRows(whole);
+    /* Where the pass ends, first: on the reference, and in the haplotype's
+       own coordinates, the highest its parts place (own coordinates rise
+       along the path, on either strand), its bases before the turn
+       included. */
+    const ending = whole.rows.find((row) => row.pass.n === end.pass);
+    const ownEnd = ending ? Math.max(ending.extent[1], ...ending.parts.filter((part) => part.own).map((part) => part.own!.to)) : null;
+    const lines: ReactNode[] = [
+      <>
+        The pass ends at {refCoord(where(end.at))} of the reference
+        {ending && ownEnd !== null ? <>, at {altCoord(`${ending.contig}:${ownEnd.toLocaleString()}`)} of its own</> : null}.
+      </>,
+      <>
+        Its path goes on at {refCoord(where(end.jump.to))} on {end.jump.reverse ? "the other strand" : "the reference's strand"}
+        {stretch ? <>, a further pass of this haplotype over {stretch}.</> : ", a further pass of this haplotype, outside the region fetched."}
+      </>,
+    ];
+    if (hidden) lines.push(`"+${hidden} cop${hidden === 1 ? "y" : "ies"}" shows it.`);
+    return { title: `${lane.label} · a pass ends here`, fit: true, lines, groups: [] };
+  };
   const describeAbsent = (lane: LinearLane): CardContent => {
+    if ((lane.whole?.rows.length ?? 0) > 0) return describeBlank(lane, Math.max(model.origin, axis.startBp), Math.min(model.end, axis.endBp));
     const found = lane.located;
     if (!found) {
       return {
@@ -1099,7 +1337,9 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
       }
       const known = byKind.get(variant.kind) ?? { n: 0, names: new Set<string>() };
       known.n += 1;
-      const name = variant.kind === "deletion-insertion" ? variantBubble(row, variant)?.cls : EG3_NAME[variant.kind];
+      /* A replacement is drawn as a deletion and an insertion: no class name for it. */
+      const cls = variant.kind === "deletion-insertion" ? variantBubble(row, variant)?.cls : undefined;
+      const name = variant.kind === "deletion-insertion" ? (cls === "replacement" ? undefined : cls) : EG3_NAME[variant.kind];
       if (name) known.names.add(name);
       byKind.set(variant.kind, known);
     }
@@ -1359,13 +1599,20 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
     <div className="pgv-linear" style={{ width, height }} onMouseLeave={hideHover}>
       {/* ── The rows ────────────────────────────────────────────────── */}
       {rows.map((bar) => (
-        <div key={bar.key} className="pgv-lane-slot" style={{ top: bar.top, height: bar.height }}>
+        <div
+          key={bar.key}
+          className={`pgv-lane-slot${bar.clip ? " pgv-lane-piece" : ""}`}
+          style={{ top: bar.top, height: bar.height, ...(bar.clip ? { width, clipPath: `inset(0px ${Math.max(0, width - bar.clip[1])}px 0px ${Math.max(0, bar.clip[0])}px)` } : {}) }}
+          {...(bar.clip ? { "data-from": Math.round(bar.clip[0]), "data-to": Math.round(bar.clip[1]), "data-row": bar.row.index } : {})}
+        >
           <BarCanvas
             raster={bar.raster}
             width={width}
             height={bar.height}
             color={bar.lane.color}
-            view={[axis.viewFromPx, axis.viewToPx]}
+            /* A piece's words (a white's size, "missing data") sit inside
+               the piece. */
+            view={bar.clip ? [Math.max(axis.viewFromPx, bar.clip[0]), Math.min(axis.viewToPx, bar.clip[1])] : [axis.viewFromPx, axis.viewToPx]}
             paired={paired}
             dim={dim(bar.lane)}
             /* Zoomed out, the row's tiers: it is drawn from them, and a
@@ -1378,14 +1625,51 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
         </div>
       ))}
       {emptyLanes.map(({ slot, lane }) => (
-        <div key={slot.key} className="pgv-lane-slot" style={{ top: slot.top + rowTop(0), height: rowHeightOf(paired) }}>
+        <div key={slot.key} className="pgv-lane-slot" style={{ top: slot.top + rowTop(0, paired), height: rowHeightOf(paired) }}>
           <div
             className="pgv-absent"
+            style={{ left: axis.viewFromPx + 8 }}
             onMouseMove={(event) => showHover(`absent:${lane.key}`, () => describeAbsent(lane), event.clientX, event.clientY)}
             onMouseLeave={hideHover}
           >
             {absentText(lane)}
           </div>
+        </div>
+      ))}
+
+      {blanks.map((one) => (
+        <div
+          key={one.key}
+          className="pgv-blank"
+          style={{ top: one.top, height: rowHeightOf(paired), left: one.left, width: one.right - one.left }}
+          onMouseMove={(event) => showHover(`blank:${one.key}`, () => describeBlank(one.lane, one.from, one.to), event.clientX, event.clientY)}
+          onMouseLeave={hideHover}
+        >
+          {one.words !== null ? (
+            <span className="pgv-blank-words" style={{ left: one.words }}>
+              {blankWords(one.lane)}
+            </span>
+          ) : null}
+        </div>
+      ))}
+
+      {/* Where a pass on the line ends because its path goes on as a
+          further pass: a small mark in the copies' blue, not an insertion's
+          "+N" (2026-12-04). Also where the further pass's piece starts at the
+          same place: until 2026-12-05 a break stood there in its stead. */}
+      {passMarks.map((one) => (
+        <div
+          key={one.key}
+          className="pgv-pass-end"
+          data-at={one.end.at}
+          style={{ top: one.top, height: rowHeightOf(paired), left: one.x - PASS_END_PX / 2, width: PASS_END_PX }}
+          onMouseMove={(event) => showHover(`pass-end:${one.key}`, () => describePassEnd(one.lane, one.end), event.clientX, event.clientY)}
+          onMouseLeave={hideHover}
+        >
+          <svg width={PASS_END_PX} height={rowHeightOf(paired)}>
+            <path d={`M 0.5 ${barTop - 6} L ${PASS_END_PX - 0.5} ${barTop - 6} L ${PASS_END_PX / 2} ${barTop - 1.5} Z`} />
+            <line x1={PASS_END_PX / 2} x2={PASS_END_PX / 2} y1={barTop - 2} y2={rowHeightOf(paired) - 1} />
+          </svg>
         </div>
       ))}
 

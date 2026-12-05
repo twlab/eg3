@@ -12,6 +12,8 @@ export interface LayoutLane {
       some by default (rowsShown.ts laneInView). None, or absent, for any
       other lane. */
   ruled?: ReadonlyArray<string>;
+  /** Its rows are pieces of one line, all at the line's top (rowsShown.ts). */
+  oneLine?: boolean;
 }
 /** What the layout reads of a model: its lanes, each with its rows
     (linearModel.ts). */
@@ -101,6 +103,9 @@ export interface LaneSlots {
  */
 export function laneSlots(lane: LayoutLane, paired = false): LaneSlots {
   const rows = lane.rows;
+  /* Pieces of one line share its top (rowsShown.ts); with the gaps shown
+     the line is one pair. */
+  if (lane.oneLine) return { height: laneHeightOf(1, paired), rowTops: rows.map(() => rowTop(0, paired)), rulers: [] };
   const ruled = new Set(lane.ruled ?? []);
   if (!rows.length || !rows.some((row) => ruled.has(row.contig ?? ""))) {
     return { height: laneHeightOf(rows.length, paired), rowTops: rows.map((_, n) => rowTop(n, paired)), rulers: [] };

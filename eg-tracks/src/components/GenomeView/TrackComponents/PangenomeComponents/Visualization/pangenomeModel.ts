@@ -291,6 +291,9 @@ export interface DrawFrame {
   /** Linear view: the gaps are shown, whether or not the band has any.
       Each row is then drawn as a pair (pairRow.ts). */
   gapsShown?: boolean;
+  /** With the gaps shown: the view's width in bases. An insertion with more
+      bases opens no gap (gapAxis.ts gapsOf). */
+  gapMost?: number;
 }
 
 export interface PangenomeModel {

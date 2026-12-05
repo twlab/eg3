@@ -46,6 +46,9 @@ export interface LegendRow {
       chr17:39,133,235–39,133,757" (the user, 2026-11-15: "put the contig
       back into the glass legend"). */
   contig: string;
+  /** On a haplotype's one line of pieces (rowsShown.ts): how many pieces on
+      screen besides the one these words are of. */
+  pieces?: number;
 }
 
 /** The stretch of a row's own coordinates on screen, lowest first: every
@@ -143,4 +146,50 @@ export function legendRowsOf(
       contig: row.contig,
     };
   });
+}
+
+/**
+ * The legend of a haplotype's one line of pieces (rowsShown.ts): one panel,
+ * the words of the piece with the most of it on screen - its pass's own
+ * range on screen within the piece - and how many more pieces are on
+ * screen; the hover lists every piece on screen. Where no piece is on
+ * screen, the first pass's whole region, dimmed.
+ */
+export function pieceLegendOf(
+  rows: ReadonlyArray<Pick<Row, "parts" | "contig" | "ownFrom" | "ownTo" | "pieces"> & { flipped?: boolean }>,
+  px: (bp: number) => number,
+  fromPx: number,
+  toPx: number,
+  textWidth: number,
+  name?: string,
+  /** With the gaps shown, where the base before a place ends: before the
+      gap at it (linearAxis.ts). The same as `px` without gaps. */
+  pxEnd: (bp: number) => number = px,
+): LegendRow {
+  const seen = rows.flatMap((row) =>
+    (row.pieces ?? []).flatMap(([from, to]) => {
+      const a = Math.max(fromPx, px(from));
+      const b = Math.min(toPx, pxEnd(to));
+      const own = b > a ? visibleOwn(row, px, a, b) : null;
+      return own ? [{ row, own, wide: b - a }] : [];
+    }),
+  );
+  const main = [...seen].sort((p, q) => q.wide - p.wide)[0];
+  const row = main?.row ?? rows[0];
+  const [from, to] = main?.own ?? [row.ownFrom, row.ownTo];
+  const others = Math.max(0, seen.length - 1);
+  return {
+    top: rowTop(0),
+    lines: regionLines(row.contig, from, to, textWidth),
+    title: main
+      ? `on screen, ${seen.length === 1 ? "one piece" : `${seen.length} pieces, each a pass of its own`}: ${seen.map((one) => regionText(one.row.contig, one.own[0], one.own[1])).join("; ")}`
+      : `${regionText(row.contig, row.ownFrom, row.ownTo)}: nothing of it is on screen`,
+    dim: !main,
+    ...(name ? { name } : {}),
+    range: `${from.toLocaleString()}–${to.toLocaleString()}`,
+    own: [from, to],
+    reverse: !!row.flipped,
+    contig: row.contig,
+    ...(others ? { pieces: others } : {}),
+  };
 }

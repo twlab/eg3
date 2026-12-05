@@ -39,6 +39,10 @@ import type { ViewMode } from "./TrackComponents/PangenomeComponents/Visualizati
 import { GRAPH_PART } from "./TrackComponents/PangenomeComponents/Visualization/VisualizationContainer";
 import PangenomeViewSwitch from "./TrackComponents/PangenomeComponents/PangenomeViewSwitch";
 import { trackGlobalState } from "./TrackComponents/CommonTrackStateChangeFunctions.tsx/trackGlobalState";
+import {
+  panRemainder,
+  panViewWindow,
+} from "./TrackComponents/CommonTrackStateChangeFunctions.tsx/panWindow";
 import { GenomeConfig } from "../../models/genomes/GenomeConfig";
 import { niceBpCount } from "../../models/util";
 import { GenomeCoordinate, ITrackModel, Tool } from "../../types";
@@ -378,7 +382,8 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   /* Linear view, "Show gaps": room is let into the reference where a drawn
      row has an insertion, and each band is laid out with it (gapAxis.ts;
      PLAN-tracks-gaps.md stage 3 in eg3/claude-memory). Off by default. A
-     test turns it on from the start with window.__pgvShowGaps. */
+     test turns it on from the start with window.__pgvShowGaps. Removed and
+     brought back on 2026-12-04, a gap capped at a twelfth of the band. */
   const [showGaps, setShowGaps] = useState<boolean>(
     () => (globalThis as { __pgvShowGaps?: boolean }).__pgvShowGaps === true,
   );
@@ -931,8 +936,66 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     if (!curGenomeConfig.current) {
       return;
     }
-    const curDragXVal =
+    let curDragXVal =
       overrideDragX !== undefined ? overrideDragX : getDragX();
+    /* Fine mode (an alignment zoomed in, or a pangenome; its linear view
+       with "Show gaps", and its tube and variants views, let room in for
+       longer alleles): only the band of
+       dataIdx is laid out, and a band need not be a window each side of
+       the view - squeezed to hold its gaps it can be a few pixels; a band
+       at the genome's start or end is cut there. A release past the band's ends is taken back to the end it
+       passed (the furthest place there is data for), and the band moved to
+       is the next one that way, found from that place: past it, the place
+       read off this band was not in it, and the view landed off the next
+       band, blank. Not mid-pan: only when the pan is committed.
+       A regular band - a window each side of the view, neither end of the
+       genome in it (no gaps, or none that squeeze it) - is left as it was:
+       there a window's pixels are a window's bases, the place a long pan
+       reaches is right however far it went, and it travels its whole
+       distance (the user, 2026-12-04). */
+    let bandStep: number | null = null;
+    const heldBand = useFineModeNav.current
+      ? globalTrackState.current.trackStates?.[dataIdx.current]?.trackState
+          ?.genomicFetchCoord?.[genomeConfig.genome.getName()]?.primaryVisData
+      : null;
+    const w = windowWidthRef.current;
+    const heldRegion = heldBand?.visRegion;
+    const regularBand =
+      !!heldBand &&
+      Math.abs(heldBand.viewWindow?.start - w) <= 1 &&
+      Math.abs(heldBand.visWidth - 3 * w) <= 1 &&
+      heldRegion?._startBase > 0 &&
+      heldRegion?._endBase < heldRegion?._navContext?._totalBases;
+    if (
+      commitRegion &&
+      !regularBand &&
+      heldBand?.viewWindow &&
+      heldBand.visWidth > 0
+    ) {
+      // The view's left edge in the held band's pixels (dragX = dataIdx * w
+      // with the view at the band's own window: see checkDrawData).
+      const bandX = heldBand.viewWindow.start + dataIdx.current * w;
+      const x = bandX - curDragXVal;
+      const lastX = Math.max(0, heldBand.visWidth - w);
+      const placed = Math.min(lastX, Math.max(0, x));
+      if (placed !== x) {
+        curDragXVal = bandX - placed;
+        clampScrollTo(curDragXVal);
+      }
+      const reached = Math.ceil(curDragXVal / w);
+      if (reached !== dataIdx.current || placed !== x) {
+        bandStep = x > heldBand.viewWindow.start ? -1 : 1;
+        /* None past the genome's ends: a band holding its first (or last)
+           base already is the furthest one that way. */
+        if (
+          (bandStep > 0 && heldRegion?._startBase <= 0) ||
+          (bandStep < 0 &&
+            heldRegion?._endBase >= heldRegion?._navContext?._totalBases)
+        ) {
+          bandStep = 0;
+        }
+      }
+    }
     const shouldCommit =
       commitRegion &&
       Math.abs(curDragXVal - lastDragX.current) > DRAG_EPSILON_PX;
@@ -958,19 +1021,26 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     let curBpInterval;
     const finePrimaryVisData =
       globalTrackState.current.trackStates?.[curDataIdx]?.trackState
-        ?.genomicFetchCoord[genomeConfig.genome.getName()]?.primaryVisData;
+        ?.genomicFetchCoord?.[genomeConfig.genome.getName()]?.primaryVisData;
+    /* How far into its window the pan is, for the band it is in: on a
+       window's edge to the left that is the window's whole width, not the 0
+       of the plain remainder, which named the view, and handed it to the
+       tracks, a window to the right of where it is drawn (panWindow.ts). */
+    const panRem = panRemainder(curDragXVal, windowWidthRef.current);
     if (useFineModeNav.current && finePrimaryVisData?.viewWindowRegion) {
       curBpInterval = getRegionOffsetByX(
         objToInstanceAlign(finePrimaryVisData.viewWindowRegion),
-        (curDragXVal % windowWidthRef.current) -
-          (side.current === "left" ? windowWidthRef.current : 0),
+        panRem - (side.current === "left" ? windowWidthRef.current : 0),
       );
       curBp = curBpInterval.start;
     } else {
       curBp = leftStartCoord.current + -curDragXVal * basePerPixel.current;
+      /* Base 0 is the genome's first: a pan stopped there by processScroll's
+         clamp is a view like any other (it was dropped, the region left as
+         it was before the pan). */
       if (
         curBp > curGenomeConfig.current.navContext._totalBases ||
-        curBp <= 0
+        curBp < 0
       ) {
         return;
       }
@@ -988,16 +1058,12 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     const curViewWindow =
       side.current === "right"
         ? new OpenInterval(
-            -((curDragXVal % windowWidthRef.current) + -windowWidthRef.current),
-            -(
-              (curDragXVal % windowWidthRef.current) +
-              -windowWidthRef.current
-            ) + windowWidthRef.current,
+            -(panRem + -windowWidthRef.current),
+            -(panRem + -windowWidthRef.current) + windowWidthRef.current,
           )
         : new OpenInterval(
-            windowWidthRef.current * 3 -
-              ((curDragXVal % windowWidthRef.current) + windowWidthRef.current),
-            windowWidthRef.current * 3 - (curDragXVal % windowWidthRef.current),
+            windowWidthRef.current * 3 - (panRem + windowWidthRef.current),
+            windowWidthRef.current * 3 - panRem,
           );
 
     if (windowWidthRef.current > 0) {
@@ -1012,13 +1078,39 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
         curDragXVal > 0
       ) {
         leftSectionSize.current.push(windowWidthRef.current);
-        createRegionTrackState(0, "left", curViewWindow);
+        /* The band being made is the next one to the left: on a window's
+           edge it holds the view a window further in than the band the pan
+           is in does, which is what the plain remainder gives. */
+        createRegionTrackState(
+          0,
+          "left",
+          new OpenInterval(
+            ...panViewWindow(
+              curDragXVal,
+              windowWidthRef.current,
+              curDragXVal % windowWidthRef.current,
+            ),
+          ),
+        );
       }
     }
 
     globalTrackState.current.viewWindow = curViewWindow;
 
-    if (dataIdx.current === curDataIdx) {
+    /* The band to move to: in fine mode the next one past the held band,
+       which holds the place found above, or the held band itself at the
+       genome's ends (see bandStep); made if the pan never reached it. */
+    const toIdx =
+      bandStep === null ? curDataIdx : dataIdx.current + bandStep;
+    if (bandStep && !globalTrackState.current.trackStates[toIdx]) {
+      extendScrollRunway(
+        bandStep < 0
+          ? -sumArray(rightSectionSize.current)
+          : Math.max(1, sumArray(leftSectionSize.current)),
+      );
+    }
+
+    if (dataIdx.current === toIdx) {
       viewWindowConfigData.current = {
         viewWindow: curViewWindow,
         groupScale: null,
@@ -1040,12 +1132,21 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
           const drawModel = new LinearDrawingModel(curViewRegion, visWidth);
           let segment;
 
-          const newRegionXoffset =
-            dataIdx.current > curDataIdx
-              ? viewWindowStart + curViewWindow.start
-              : curViewWindow.start +
-                viewWindowStart -
-                windowWidthRef.current * 2;
+          /* The view's left edge in this band's pixels. The same as reading
+             it off the window moved into, as this did, when that window is
+             the next one; right also when the pan went further. Kept in the
+             band, as the old reading was, so a base is found there: a
+             regular band's long pan lands by its pixels (checkDrawData), not
+             by this place. */
+          const newRegionXoffset = Math.min(
+            visWidth - 1,
+            Math.max(
+              0,
+              viewWindowStart +
+                dataIdx.current * windowWidthRef.current -
+                curDragXVal,
+            ),
+          );
 
           const newRegionBpStart = drawModel.xToBase(newRegionXoffset);
 
@@ -1114,12 +1215,10 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
         }
       }
 
-      dataIdx.current = curDataIdx;
+      dataIdx.current = toIdx;
 
-      if (
-        globalTrackState.current.trackStates[curDataIdx]?.trackState.visData
-      ) {
-        queueRegionToFetch(curDataIdx);
+      if (globalTrackState.current.trackStates[toIdx]?.trackState.visData) {
+        queueRegionToFetch(toIdx);
       }
     }
   }
@@ -3422,8 +3521,12 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
             landedContextBase !== undefined ? landedContextBase : prevBpStart,
           );
           /* The landed base, as far from the edge as it was in the band
-             left behind: on it, unless the edge was in a gap. */
-          const start = stripX - (landedLocus?.pxFromEdge ?? 0);
+             left behind: on it, unless the edge was in a gap. Kept on this
+             band: a window from that place can run past its end. */
+          const start = Math.min(
+            Math.max(0, primaryVisData.visWidth - windowWidthRef.current),
+            Math.max(0, stripX - (landedLocus?.pxFromEdge ?? 0)),
+          );
           const end = start + windowWidthRef.current;
           curViewWindow = new OpenInterval(start, end);
 
@@ -3494,7 +3597,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
 
           curBpInterval = getRegionOffsetByX(
             viewWindowRegion,
-            (getDragX() % windowWidthRef.current) -
+            panRemainder(getDragX(), windowWidthRef.current) -
               (side.current === "left" ? windowWidthRef.current : 0),
           );
           onNewRegion(curBpInterval.start, curBpInterval.end);
@@ -4775,24 +4878,16 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
         leftSectionSize.current[i] = windowWidthRef.current;
       }
 
+      const widthRem = panRemainder(dragX.current, windowWidthRef.current);
       const newViewWindow =
         side.current === "right"
           ? new OpenInterval(
-              -(
-                (dragX.current % windowWidthRef.current) +
-                -windowWidthRef.current
-              ),
-              -(
-                (dragX.current % windowWidthRef.current) +
-                -windowWidthRef.current
-              ) + windowWidthRef.current,
+              -(widthRem + -windowWidthRef.current),
+              -(widthRem + -windowWidthRef.current) + windowWidthRef.current,
             )
           : new OpenInterval(
-              windowWidthRef.current * 3 -
-                ((dragX.current % windowWidthRef.current) +
-                  windowWidthRef.current),
-              windowWidthRef.current * 3 -
-                (dragX.current % windowWidthRef.current),
+              windowWidthRef.current * 3 - (widthRem + windowWidthRef.current),
+              windowWidthRef.current * 3 - widthRem,
             );
 
       globalTrackState.current.viewWindow = newViewWindow;
@@ -5931,7 +6026,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                     }
                     xOffset={
                       -(
-                        (getDragX() % windowWidthRef.current) -
+                        panRemainder(getDragX(), windowWidthRef.current) -
                         (side.current === "left" ? windowWidthRef.current : 0)
                       )
                     }

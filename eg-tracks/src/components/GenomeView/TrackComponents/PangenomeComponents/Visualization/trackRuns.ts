@@ -3,7 +3,7 @@ import DisplayedRegionModel from "../../../../../models/DisplayedRegionModel";
 import Feature, { REVERSE_STRAND_CHAR } from "../../../../../models/Feature";
 import NavigationContext from "../../../../../models/NavigationContext";
 import type { LinearLane, PlacedPart } from "./linearModel";
-import { shownRows } from "./rowsShown";
+import { lanePieces } from "./rowsShown";
 import { gapRoom, piecesOf, takesRoom } from "./gapAxis";
 import type { AxisGap } from "./gapAxis";
 
@@ -19,10 +19,12 @@ import type { AxisGap } from "./gapAxis";
    (rowsShown.ts). The track is laid along the rows that are drawn, so the
    values under a bar are that bar's own:
 
-   1. the drawn rows are taken in their order;
-   2. a row claims the reference it spans (`row.anchored`) that no earlier
-      drawn row has claimed. Its white inside its span stays empty: another
-      copy's values are not put where this copy has a deletion;
+   1. the haplotype's line by default is pieces, each a stretch of one pass
+      (rowsShown.ts, since 2026-12-04); each piece is taken in turn;
+   2. a piece claims its stretch of the reference for its pass (until
+      2026-12-04 a drawn row claimed its whole span, `row.anchored`). A white
+      inside it stays empty: another copy's values are not put where this
+      copy has a deletion;
    3. inside its claim, each part with room on the bar (not a white, not a
       mark) gives a run: the haplotype's own bases, where the bar draws
       them. A stretch read on the other strand is a run read backwards: its
@@ -35,14 +37,18 @@ import type { AxisGap } from "./gapAxis";
 
    With the gaps shown (gapAxis.ts; the user: "For show gap, the tracks
    should follow the gaps of the hap its following like adding tracks to a
-   a genomealign track"):
+   a genomealign track"; removed and brought back on 2026-12-04):
 
    5. a part with a gap inside it is laid in the stretches the gap cuts it
       into, each where the bar draws it, so the track is empty across the
       gap as the bar is;
    6. an insertion's bases are part of the track: they are laid in their
-      gap, from its left, as the bar draws them. A row with a shorter
-      insertion there, or none, has nothing in the rest of the gap.
+      gap, from its left, as the bar draws them, by the piece that owns the
+      gap (the piece holding the place after it; at the line's end, the
+      piece ending there). A row with a shorter insertion there, or none,
+      has nothing in the rest of the gap; an insertion not drawn in a gap
+      (longer than the view, so it opens none: gapAxis.ts) has none of its
+      values on the track.
 
    Before 2026-12-02 the track was laid along the haplotype's first row,
    drawn or not: under a drawn third row the values were the first's.
@@ -118,16 +124,19 @@ export function trackRuns(
   const room = gapRoom(gaps);
   const pieces: TrackRun[] = [];
   let taken: Range[] = [];
-  for (const n of shownRows(lane)) {
+  const linePieces = lanePieces(lane);
+  for (const piece of linePieces) {
+    const n = piece.row;
     const row = lane.rows[n];
-    if (!row?.anchored) continue;
-    const spanFrom = at(row.anchored[0]);
-    const spanTo = at(row.anchored[1]);
+    if (!row) continue;
+    const spanFrom = at(piece.from);
+    const spanTo = at(piece.to);
     if (spanFrom === null || spanTo === null) continue;
-    /* The gap before its first base is the row's too: an insertion there
-       is laid in it. */
-    const lead = room.at(row.anchored[0])?.len ?? 0;
-    const span: Range = [Math.max(0, spanFrom - lead), Math.min(total, spanTo + 1)];
+    /* The piece owns the gap before its first place, and the gap at its
+       end only where no piece starts there. */
+    const lead = room.at(piece.from)?.len ?? 0;
+    const tail = linePieces.some((other) => other.from === piece.to) ? (room.at(piece.to)?.len ?? 0) : 0;
+    const span: Range = [Math.max(0, spanFrom - lead), Math.min(total, spanTo - tail)];
     if (span[1] <= span[0]) continue;
     const mine = free(span[0], span[1], taken);
     taken = claim(taken, span);
@@ -159,7 +168,7 @@ export function trackRuns(
         if (!gap || after === null) continue;
         const done = filled.get(part.ref) ?? 0;
         const count = Math.min(part.len, part.own.to - part.own.from, gap.len - done);
-        if (count <= 0) continue;
+        if (count <= 0 || count < part.len) continue;
         filled.set(part.ref, done + count);
         lay(after - gap.len + done, count, part.own, 0);
         continue;

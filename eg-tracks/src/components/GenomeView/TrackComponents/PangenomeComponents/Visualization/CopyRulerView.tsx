@@ -99,7 +99,7 @@ function Ruler({ ruler, color, hot, onHot }: { ruler: CopyRuler; color: string; 
             <text x={pin.x} y={RULER.pinY + 3.1} textAnchor="middle">
               {pin.n}
             </text>
-            <title>{`Row ${pin.n}: where it is on screen lies here in its own sequence`}</title>
+            <title>{`Row ${pin.n}: where it is on screen lies here on its linear path`}</title>
           </g>
         ),
       )}
@@ -151,7 +151,7 @@ export function CopyRulers({ rulers, color, name, hot, onHot }: { rulers: LaneRu
           top={ruler.top + RULER.ownY}
           name={name}
           label={ruler.own.label}
-          title="The haplotype's own sequence, from the lowest to the highest coordinate on screen. Blue: where each row is on screen."
+          title="The haplotype's linear path: its own sequence along its contig, from the lowest to the highest coordinate on screen. Blue: where each row is on screen."
         />,
       ])}
     </>

@@ -95,8 +95,10 @@ export interface RulerRef {
 }
 /** The haplotype's own line. */
 export interface RulerOwn {
-  /** "its own chr17 · 39.15–39.31 Mb"; "its own chr17" where no row is on
-      screen. */
+  /** "linear path chr17 · 39.15–39.31 Mb"; "linear path chr17" where no
+      row is on screen. The haplotype's own sequence along its contig; the
+      words were "its own" until 2026-12-05 (the user: 'rename " its own" to
+      linear path'). */
   label: string;
   /** What the line spans; null where no row is on screen. */
   from: number | null;
@@ -248,7 +250,7 @@ export function copyRulerOf(contig: string, rows: ReadonlyArray<RulerRow>, view:
     x1,
     scale,
     ref,
-    own: { label: from !== null && to !== null ? `its own ${contig} · ${mb(from)}–${mb(to)} Mb` : `its own ${contig}`, from, to },
+    own: { label: from !== null && to !== null ? `linear path ${contig} · ${mb(from)}–${mb(to)} Mb` : `linear path ${contig}`, from, to },
     marks,
     pins,
     crowded,

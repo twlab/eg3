@@ -30,7 +30,7 @@ import {
 import type { DrawFrame } from "./Visualization/pangenomeModel";
 import { hiddenDeletions, linearHeight } from "./Visualization/LinearView";
 import type { TierAxis } from "./Visualization/barTiers";
-import { legendRowsOf } from "./Visualization/legendRows";
+import { legendRowsOf, pieceLegendOf } from "./Visualization/legendRows";
 import type { LegendRow } from "./Visualization/legendRows";
 import { laneRulersOf } from "./Visualization/copyRuler";
 import type { LaneRulers } from "./Visualization/copyRuler";
@@ -161,7 +161,8 @@ export function pangenomeLegendOf(
   const paired = !!frame?.gapsShown;
   const slots = laneSlots(lane, paired);
   const ruled = new Set(slots.rulers.map((ruler) => ruler.contig));
-  const rows = legendRowsOf(lane.rows, axis.px, fromPx, toPx, textWidth, lane.label, slots.rowTops, ruled);
+  /* A line of pieces has one panel (rowsShown.ts). */
+  const rows = lane.oneLine ? [pieceLegendOf(lane.rows, axis.px, fromPx, toPx, textWidth, lane.label, axis.pxEnd)] : legendRowsOf(lane.rows, axis.px, fromPx, toPx, textWidth, lane.label, slots.rowTops, ruled);
   const rulers = laneRulersOf(
     lane,
     slots,
@@ -220,7 +221,7 @@ export function bandFrame(primaryVisData: any): DrawFrame | undefined {
      own first reference base and one past its last, with the gaps between;
      the axis lets them in (linearAxis.ts). */
   const gaps: Array<{ ref: number; len: number }> | undefined = primaryVisData.pangenomeGaps;
-  const shown = primaryVisData.pangenomeGapsShown ? { gapsShown: true } : {};
+  const shown = primaryVisData.pangenomeGapsShown ? { gapsShown: true, ...(primaryVisData.pangenomeGapMost > 0 ? { gapMost: primaryVisData.pangenomeGapMost as number } : {}) } : {};
   if (gaps?.length) {
     const band = visRegion.getGenomeIntervals().filter((locus: ChromosomeInterval) => locus.chr === chr);
     if (band.length) {

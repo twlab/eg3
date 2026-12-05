@@ -1,5 +1,5 @@
 import type { LinearLane, PlacedPart, Row } from "./linearModel";
-import { shownRows } from "./rowsShown";
+import { lanePieces } from "./rowsShown";
 
 /* ══════════════════════════════════════════════════════════════════════════
    "Show gaps" in the linear view (PLAN-tracks-gaps.md stage 3, in
@@ -13,6 +13,26 @@ import { shownRows } from "./rowsShown";
 
    With no gaps this file changes nothing: every function here gives back
    what it was given.
+
+   Removed on 2026-12-04 (the user: "I want to remove show gap, it causes
+   too many bugs, especially when insertion are large") and brought back the
+   same day ("bring back show gaps"), with two changes:
+   - a gap is opened only for a mark that is drawn: one of a pass's marks
+     inside the piece of the haplotype's line it is drawn in (rowsShown.ts);
+     a pass left out of the line, or a mark outside its pass's pieces, opens
+     nothing. The piece holding a place owns the gap before it;
+   - a gap was never more than a twelfth of the band. Dropped the next day
+     (the user, 2026-12-05: "can you not limit insertion size? just create
+     it like how you would a genomealign gap").
+
+   Since 2026-12-05 an insertion with more bases than the view holds opens
+   no gap (the user: "if theres a insertion or delins that has a bp bigger
+   then the view bp, we don't include it in the ref gap"). It stays what it
+   is with the gaps off: a mark at its place, its size beside it, its bases
+   in its card. A deletion-insertion's own bases are such a mark (rule C,
+   alignment.ts), so the same holds for it. A gap is otherwise as long as
+   its insertion, and the view is squeezed to hold it, as a genome-align
+   track's is.
    ══════════════════════════════════════════════════════════════════════════ */
 
 /** Room let into the reference before the base at `ref`, in bases. */
@@ -27,28 +47,38 @@ export interface AxisGap {
 export const takesRoom = (part: PlacedPart): boolean => part.kind === "mark" && part.len > 0 && !part.jump;
 
 /** A row's insertions by place: reference position -> its bases there
-    (marks at one place are laid one after the other, so they add up). */
-export function rowInsertions(row: Pick<Row, "parts">): Map<number, number> {
+    (marks at one place are laid one after the other, so they add up). An
+    insertion of more than `most` bases is left out: it gets no room. */
+export function rowInsertions(row: Pick<Row, "parts">, most = Infinity): Map<number, number> {
   const out = new Map<number, number>();
-  for (const part of row.parts) if (takesRoom(part)) out.set(part.ref, (out.get(part.ref) ?? 0) + part.len);
+  for (const part of row.parts) if (takesRoom(part) && part.len <= most) out.set(part.ref, (out.get(part.ref) ?? 0) + part.len);
   return out;
 }
 
 /**
  * The gaps a band's drawn rows ask for: one per place, as long as the
- * longest insertion a drawn row has there, in reference order. Only rows the
- * view draws by default count (rowsShown.ts), and only places strictly
- * inside `from`-`to`, so the band starts and ends at a base of the
- * reference.
+ * longest insertion drawn there, in reference order. `most` is the view's
+ * width in bases: an insertion with more bases than that opens no gap and
+ * adds to none (each insertion is judged on its own; two at one place in a
+ * row still add up). Only marks the view draws by default count:
+ * a pass's marks inside its pieces of the haplotype's line (rowsShown.ts
+ * lanePieces); a mark at a piece's end counts where no piece starts there
+ * (the piece holding a place owns the gap before it). Rows shown with
+ * "+N copies" add none: the band is laid out before that choice. Only
+ * places strictly inside `from`-`to`, so the band starts and ends at a
+ * base of the reference.
  */
-export function gapsOf(lanes: ReadonlyArray<LinearLane>, from = -Infinity, to = Infinity): AxisGap[] {
+export function gapsOf(lanes: ReadonlyArray<LinearLane>, from = -Infinity, to = Infinity, most = Infinity): AxisGap[] {
   const longest = new Map<number, number>();
   for (const lane of lanes) {
     if (lane.isReference) continue;
-    for (const n of shownRows(lane)) {
-      const row = lane.rows[n];
+    const pieces = lanePieces(lane);
+    for (const piece of pieces) {
+      const row = lane.rows[piece.row];
       if (!row) continue;
-      for (const [ref, len] of rowInsertions(row)) {
+      const nextHere = pieces.some((other) => other.from === piece.to);
+      for (const [ref, len] of rowInsertions(row, most)) {
+        if (!(ref >= piece.from && (ref < piece.to || (ref === piece.to && !nextHere)))) continue;
         if (!(ref > from && ref < to)) continue;
         if (len > (longest.get(ref) ?? 0)) longest.set(ref, len);
       }

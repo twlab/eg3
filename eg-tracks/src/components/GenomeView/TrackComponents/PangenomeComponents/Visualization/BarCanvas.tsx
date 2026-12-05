@@ -635,7 +635,11 @@ function paintOver(
       if (to > from) ctx.fillRect(from, y, to - from, thick);
     }
   }
-  for (const part of raster.parts) {
+  /* The parts whose block in the gap was written with its size: their
+     glyph's label would say the size a second time (2026-12-04). */
+  const sizedInGap = new Set<number>();
+  for (let index = 0; index < raster.parts.length; index++) {
+    const part = raster.parts[index];
     if (!part.roomed || !(part.right > part.left)) continue;
     const a = Math.round(part.left * sx);
     const [from, to] = clip(a, Math.max(a + 1, Math.round(part.right * sx)));
@@ -650,9 +654,11 @@ function paintOver(
       ctx.strokeRect(from + edge / 2, top + edge / 2, to - from - edge, tall - edge);
     }
     /* Its letters where a base is wide enough for one, as a replacement's
-       are; else its size, where the bases are wide enough for the words. */
+       are (the gap holds every base: barRaster.ts gives room to all of an
+       insertion or none); else its size, where its bases are wide enough
+       for the words. */
     const size = Math.min(sequenceSize(perBase), (tall / sy) * LETTER_OF_BAR);
-    if (part.seq && !part.inverted && size >= SEQUENCE_MIN_SIZE) {
+    if (part.seq && !part.inverted && size >= SEQUENCE_MIN_SIZE && part.roomed >= part.len) {
       const fontPx = Math.floor(size * sy);
       ctx.font = `${fontPx}px ${MONO_STACK}`;
       ctx.textAlign = "left";
@@ -683,6 +689,7 @@ function paintOver(
       if (w + 2 * DELETION_PAD * sx <= b0 - a0 && uncut(at, at + w)) {
         ctx.fillStyle = part.nested ? (part.nested.kind === "nested" ? NESTED_WORDS : MULTIALLELIC_WORDS) : MARK_WORDS;
         ctx.fillText(text, at, Math.round(top + tall / 2));
+        sizedInGap.add(index);
       }
     }
   }
@@ -764,7 +771,9 @@ function paintOver(
       ctx.lineTo(x, tip);
       ctx.closePath();
       ctx.fill();
-      if (!glyph.label) return;
+      /* No label where the glyph is one insertion whose block in the gap
+         carries its size; the triangle stays. */
+      if (!glyph.label || (glyph.parts.length === 1 && sizedInGap.has(glyph.parts[0]))) return;
       ctx.fillStyle = glyph.nested ? (glyph.kind === "nested" ? NESTED_WORDS : MULTIALLELIC_WORDS) : MARK_WORDS;
       ctx.font = glyph.nested ? nestedFont : plainFont;
       const next = raster.marks[k + 1];

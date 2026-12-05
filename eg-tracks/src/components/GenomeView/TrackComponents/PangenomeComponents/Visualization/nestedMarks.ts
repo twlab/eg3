@@ -162,7 +162,7 @@ export function addNestedMarks(lanes: LinearLane[], axis: RefAxis, seqOf: (s: St
   axis.pos.forEach((at, k) => kAt.set(at, k));
   const siteKey = (k0: number, k1: number) => `${axis.steps[k0].id}>${axis.steps[k1].id}`;
   const onScreen = lanes.filter((lane) => !lane.isReference && lane.sample !== refSample && lane.rows.length);
-  const pointerAxis = axisOf(axis.steps);
+  const pointerAxis = axisOf(axis.steps, axis.pos, (id) => axis.elsewhere[id]);
 
   /* What each lane on screen reads, row by row, by the same pass the
      worker tallies the band with. */
