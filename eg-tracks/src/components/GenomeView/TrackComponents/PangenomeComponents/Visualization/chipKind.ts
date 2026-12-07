@@ -28,22 +28,24 @@ import type { PlacedPart, RowBubble } from "./rowAlign";
 
 export type ChipKind = "SNV" | "MNV" | "delins";
 
-/** A chip's ground, by kind. Solid colours. The user, 2026-12-07: "use
-    pastel green for subsitution bg and a darker green for delins/mnv".
-    SNV (written substitution): a pastel green; black until then. MNV and
-    delins (both written delins: one name, one colour): a dark green, a
-    strong blue until then. The two hexes are my picks: the pastel more
-    saturated than any haplotype's bar (pangenomeModel.ts pastelColor
-    stops at 65%), the dark one darker than an insertion's mark
-    (BarCanvas.tsx MARK_INK). */
+/** A chip's ground, by kind. Solid colours. The user, 2026-12-07, late:
+    "pastel blue for snv and darker blue for ... delins/mnvs" (greens for
+    some hours before, on the user's word too; then insertion went back
+    to its green and the chips to blue). SNV (written substitution): a
+    pastel blue, made "a bit darker" the same night (#93C5FD at first).
+    MNV and delins (both written delins: one name, one
+    colour): a dark blue. The two hexes are my picks. The pastel's hue,
+    213, is in the stretch no haplotype's bar takes (pastelColor leaves
+    188-213 to the reference), so a bar is seldom near it, where the
+    pastel green had 13 in 100 of the possible bars near it. */
 export const CHIP_FILL: Record<ChipKind, string> = {
-  SNV: "#86EFAC",
-  MNV: "#166534",
-  delins: "#166534",
+  SNV: "#60A5FA",
+  MNV: "#1E40AF",
+  delins: "#1E40AF",
 };
-/** The letter on a chip: dark on the pastel, white on the dark green. */
+/** The letter on a chip: dark on the pastel, white on the dark blue. */
 export const CHIP_LETTER: Record<ChipKind, string> = {
-  SNV: "#052E16",
+  SNV: "#172554",
   MNV: "#ffffff",
   delins: "#ffffff",
 };

@@ -11,7 +11,7 @@ import { CHIP_FILL, CHIP_LETTER } from "./chipKind";
    One view: nodes with their bases inside, as the reference bar draws its
    own. The reference's row is the bar's slate; the haplotype's is its own
    colour, a mismatch a chip with its letter (a substitution's pastel
-   green, a delins' dark green: chipKind.ts), a deletion white, an
+   blue, a delins' dark blue: chipKind.ts), a deletion white, an
    insertion marked in the marks' orange, a replacement hatched. The
    reference's coordinates rise above; the haplotype's own fall below,
    because the stretch is read backward. The segment the card is about is

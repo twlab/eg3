@@ -3,6 +3,8 @@ import type { BarHit, BarRaster, EndCap, MarkGlyph, MarkTone, RasterPart, WhiteR
 import { capAt, hitAt, lettersAround, markAt, ownOf, whiteAt } from "./barRaster";
 import { GAP_MIN_PX } from "./barTiers";
 import { markCutter, wordsOnLines } from "./siteLines";
+import { chipShown } from "./variantShow";
+import type { VariantShow } from "./variantShow";
 import { clickWasDrag, hoverHeld } from "./dragGuard";
 import type { SiteLine, WordBox } from "./siteLines";
 import type { BarTiers } from "./barTiers";
@@ -51,8 +53,12 @@ import { CHIP_FILL, CHIP_LETTER } from "./chipKind";
    pointer means the bin round it (zoomedOutTarget).
    ══════════════════════════════════════════════════════════════════════════ */
 
-/** The band at the top of a row where the marks sit, above the bar. */
-export const MARK_BAND = 12;
+/** The band at the top of a row where the marks sit, above the bar. 14 px
+    since 2026-12-07 (12 before; the user: "increase the top white part of
+    the bar a bit so the insertion +N doesnt get clipped"): 8 px of room
+    above a small triangle for its "+N". The row grew by the same 2 px
+    (laneLayout.ts ROW_H), so the bar is as tall as it was. */
+export const MARK_BAND = 14;
 /** What the pointer is on. Zoomed out, `bin`: the bin round the pointer,
     from `from` to before `to` in reference bases, where it is on no
     variant drawn as itself. */
@@ -98,6 +104,11 @@ export interface BarCanvasProps {
   paired?: boolean;
   /** The band's site lines (siteLines.ts): a mark is cut at them. */
   siteLines?: SiteLine[];
+  /** The toolbar's "Show" switches (variantShow.ts): a hidden kind's
+      chips are not painted.
+      None given, everything is. The markers and the tiers come already
+      without the hidden kinds. */
+  show?: VariantShow;
   /** Told after each paint: the words a site's line would run through, in
       the canvas's pixels (siteLines.ts wordsOnLines): the lines' drawing
       leaves them clear. */
@@ -113,11 +124,11 @@ const HATCH_INK = "#fffff0";
 const HATCH_PITCH = 6;
 const HATCH_WIDTH = 1.5;
 /* A mismatch is a chip with its letter, its colour saying what it is: a
-   substitution's pastel green, a delins' dark green (chipKind.ts
+   substitution's pastel blue, a delins' dark blue (chipKind.ts
    CHIP_FILL; the user, 2026-12-07). A replacement's letter is ink on the
    hatching, no chip, since no pairing is claimed. Zoomed out, a small
-   variant's tick is black but an MNV's, which is its chip's colour: a
-   pixel of pastel green would not be seen on a pastel bar. */
+   variant's tick takes its kind's colour (tickInk below); this black is
+   left for an inversion found from bases. */
 const TICK_INK = "#000000";
 const REPLACED_LETTER = "#1d2430";
 /* What is read on the reverse strand: arrows pointing left, as
@@ -141,23 +152,24 @@ const ARROW_HEIGHT = 13;
    at a nested one, where an allele holds a smaller sealed site (rule D,
    nestedMarks.ts siteKind). Until
    then triangles, a site's in dusty rose or lavender with "+6" or "−4". */
+/* An insertion's green. Blue for some hours of 2026-12-07, then the user:
+   "change insertion color back to its previous". */
 export const MARK_INK = "#16a34a";
 export const MARK_WORDS = "#15803d";
 /** A mark at a pixel a base or more: a small triangle over the bar, its
     tip on the bar's top line (the user, 2026-12-06, after a day of round
     bullets: "Switch the bullet for variants back to the markers, but keep
-    them small"). 6 px wide, 5 tall; zoomed out the triangle is the larger
-    one below. */
+    them small"). 6 px wide, 5 tall, at every zoom since 2026-12-07 (a
+    larger one zoomed out until then). */
 export const MARK_SMALL_HALF = 3;
 export const MARK_SMALL_TALL = 5;
 /** Two sizes written above their marks may overlap by this much (the
     user: "it doesn't matter if they overlap slightly"). */
 const LABEL_OVERLAP_PX = 3;
-const MARK_FONT = 9;
-/** Zoomed out: a larger triangle, its site label's font. */
-const MARK_HALF = 4;
-const MARK_TALL = 7;
-const NESTED_FONT = 10;
+/** The "+N" above a small triangle: 8 px, 9 before (the user, 2026-12-07:
+    "decrease the font size +N a bit to fit"). The room over the triangle
+    is the band's height less the triangle's 5 and a pixel between. */
+const MARK_SMALL_FONT = 8;
 /** The user, 2026-12-06 night: "try FFF2A5 but darker and easier to see on
     white for the multi": that yellow's hue, deep enough to hold as a 1 px
     line and a 6 px marker on white (salmon FF8882 that afternoon, teal
@@ -169,10 +181,6 @@ export const NESTED_INK = "#6A3DB8";
 /** A copies stretch (copyStretch.ts): its lines, and the marker of changed
     bases inside one. Cyan, solid; the lines' own rule is in the css. */
 export const COPIES_INK = "#0891B2";
-/** A site mark's label zoomed out. Yellow letters do not read on white and
-    a deeper yellow is a brown, so these are near black. */
-const MULTIALLELIC_WORDS = "#3A3000";
-const NESTED_WORDS = NESTED_INK;
 /** The most of the bar's height a letter may take. */
 const LETTER_OF_BAR = 0.7;
 /** Below this a letter is a smudge, so none is drawn. */
@@ -234,6 +242,12 @@ const END_TEXT = "missing data";
     be given by at least ΔE 5 in OKLab (× 100), classes 4 and 5 by at least
     12 (claude-memory/testing/tools/drawCheck.mjs checks all of this). */
 export const STRIPE_INKS: readonly string[] = ["#b7b7b7", "#a4a4a4", "#919191", "#7f7f7f", "#6d6d6d"];
+/** Zoomed out, a dense bin's stripe in the colour of its commonest kind of
+    small variant, and not in its cell's grey (PLAN-zoomed-out.md section
+    14). Off, the stripes are the greys again, which say how many small
+    variants a kb and not what they are. One or the other: my switch for
+    the user to judge by, 2026-12-07. */
+export const STRIPES_BY_KIND = true;
 /** Places closer than this, in screen pixels, are one: the axis's own
     arithmetic (a band 4,032 px wide comes out 4,031.9999999999986) must
     not move a label at the view's edge by a pixel, nor cut it. */
@@ -252,6 +266,7 @@ function BarCanvas({
   view,
   paired,
   siteLines,
+  show,
   onWords,
 }: BarCanvasProps) {
   const wordsOut = useRef(onWords);
@@ -266,9 +281,9 @@ function BarCanvas({
 
   const repaint = useCallback(() => {
     if (!fitted.current) return;
-    const words = paintBar(fitted.current, { raster, width, height, color, tiers, view, pair: paired ? raster.pair : null, lines: siteLines });
+    const words = paintBar(fitted.current, { raster, width, height, color, tiers, view, pair: paired ? raster.pair : null, lines: siteLines, show });
     wordsOut.current?.(wordsOnLines(words, siteLines ?? []));
-  }, [raster, width, height, color, tiers, view, paired, siteLines]);
+  }, [raster, width, height, color, tiers, view, paired, siteLines, show]);
 
   /* Painted again only for a new size or something new to draw: the
      observer's exact size usually matches the first paint's guess. */
@@ -470,7 +485,16 @@ interface BarPaint {
   view?: [number, number];
   pair?: PairRow | null;
   lines?: SiteLine[];
+  show?: VariantShow;
 }
+
+/** A small variant's tick zoomed out, by its kind (the user, 2026-12-07:
+    "instead every variant being black or shades of it ... shade the
+    variants the colors that we give each of them"): a substitution's and
+    a delins' are their chips' colours, an insertion's the marks' green. An
+    inversion found from bases keeps the black. */
+export const tickInk = (kind: BarTiers["ticks"][number]["kind"]): string =>
+  kind === "SNV" ? CHIP_FILL.SNV : kind === "MNV" || kind === "deletion-insertion" ? CHIP_FILL.MNV : kind === "insertion" ? MARK_INK : TICK_INK;
 
 /** A mark's colour by what it says. */
 export const TONE_INK: Record<MarkTone, string> = {
@@ -500,7 +524,7 @@ interface BarBox {
 /** One row's bar: its runs, the hatching, the arrows, the letters, the
     whites' sizes and the marks; zoomed out, from its tiers. */
 function paintBar({ ctx, pw, ph, sx, sy }: FittedCanvas, paint: BarPaint): WordBox[] {
-  const { raster, width, height, color, tiers, view, pair, lines } = paint;
+  const { raster, width, height, color, tiers, view, pair, lines, show } = paint;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, pw, ph);
   const toScreen = (x: number) => Math.round(x * sx);
@@ -518,7 +542,7 @@ function paintBar({ ctx, pw, ph, sx, sy }: FittedCanvas, paint: BarPaint): WordB
   /* Zoomed out, below a pixel a base, from its tiers; everything after
      this is a bar at a pixel a base or more. */
   if (tiers) {
-    paintBins(ctx, raster, tiers, color, box);
+    paintBins(ctx, raster, tiers, color, box, show);
     return paintOver(ctx, raster, view, box, color, lines);
   }
 
@@ -585,6 +609,8 @@ function paintBar({ ctx, pw, ph, sx, sy }: FittedCanvas, paint: BarPaint): WordB
        chip alone, as one too narrow for its letter does. */
     const spell = !part.inverted && size >= SEQUENCE_MIN_SIZE;
     if (!spell && part.kind !== "mismatch") continue;
+    /* A kind switched off in the toolbar: no chip, no letter. */
+    if (part.kind === "mismatch" && show && !chipShown(show, part.chip ?? "SNV")) continue;
     let advance = 0;
     let baseline = 0;
     let chipTop = Math.round(top + tall * 0.25);
@@ -688,7 +714,7 @@ function paintOver(
   ctx: CanvasRenderingContext2D,
   raster: BarRaster,
   view: [number, number] | undefined,
-  { pw, sx, sy, top, tall, tip }: BarBox,
+  { pw, sx, sy, top, tall }: BarBox,
   color: string,
   lines?: SiteLine[],
 ): WordBox[] {
@@ -846,41 +872,14 @@ function paintOver(
      first) or be cut by the view's edge. Zoomed out: a larger triangle in
      the band, its label beside it ("change zoomed out back to default"). */
   if (raster.marks.length) {
-    const plainFont = `${Math.round(MARK_FONT * sy)}px ${SANS_STACK}`;
     ctx.textBaseline = "alphabetic";
     ctx.textAlign = "left";
-    const triangles = raster.marks.filter((glyph) => glyph.triangle);
-    if (triangles.length) {
-      const nestedFont = `600 ${Math.round(NESTED_FONT * sy)}px ${MONO_STACK}`;
-      const half = MARK_HALF * sx;
-      const base = tip - MARK_TALL * sy;
-      triangles.forEach((glyph, k) => {
-        const x = glyph.x * sx;
-        if (x < -half || x > pw + half) return;
-        ctx.fillStyle = glyph.nested ? (glyph.kind === "nested" ? NESTED_INK : MULTIALLELIC_INK) : MARK_INK;
-        ctx.beginPath();
-        ctx.moveTo(x - half, base);
-        ctx.lineTo(x + half, base);
-        ctx.lineTo(x, tip);
-        ctx.closePath();
-        ctx.fill();
-        if (!glyph.label || (glyph.parts.length === 1 && sizedInGap.has(glyph.parts[0]))) return;
-        ctx.fillStyle = glyph.nested ? (glyph.kind === "nested" ? NESTED_WORDS : MULTIALLELIC_WORDS) : MARK_WORDS;
-        ctx.font = glyph.nested ? nestedFont : plainFont;
-        const next = triangles[k + 1];
-        const room = (next ? next.x * sx - half : pw) - (x + half + 2 * sx);
-        /* Beside the glyph, its foot on the bar. Only where it fits the
-           room before the next glyph and is not cut by the view's edge. */
-        const at = Math.round(x + half + 2 * sx);
-        const baseline = Math.round(tip - 1 * sy);
-        const wide = ctx.measureText(glyph.label).width;
-        if (wide <= room && uncut(at, at + wide)) {
-          ctx.fillText(glyph.label, at, baseline);
-          wroteOn(at, at + wide, baseline, Math.round((glyph.nested ? NESTED_FONT : MARK_FONT) * sy));
-        }
-      });
-    }
-    const bullets = raster.marks.filter((glyph) => !glyph.triangle);
+    /* Zoomed out too (the user, 2026-12-07: "why isnt the number on top of
+       the marker in zoomed out? and the font weight different
+       sometimes"): the same small triangle, its size above it, one font.
+       Until then a larger triangle with its label beside it, and a
+       site's label in a bolder font. */
+    const bullets = raster.marks;
     if (bullets.length) {
       const half = MARK_SMALL_HALF * sx;
       const high = Math.round(MARK_SMALL_TALL * sy);
@@ -890,7 +889,9 @@ function paintOver(
         const x = glyph.x * sx;
         if (x < -half || x > pw + half) continue;
         ctx.fillStyle = TONE_INK[glyph.tone];
-        const room = cutOf(glyph.x, MARK_SMALL_HALF, glyph.site ?? glyph.copies);
+        /* Zoomed out the only lines are a copies stretch's, and a mark
+           does not say which stretch it is in: drawn whole. */
+        const room = glyph.triangle ? { tick: false, at: glyph.x, from: glyph.x - MARK_SMALL_HALF, to: glyph.x + MARK_SMALL_HALF } : cutOf(glyph.x, MARK_SMALL_HALF, glyph.site ?? glyph.copies);
         if (room.tick) {
           ctx.fillRect(Math.round(room.at * sx - tickWide / 2), top - high, tickWide, high);
           continue;
@@ -916,7 +917,7 @@ function paintOver(
       /* The sizes, above their marks. No size where the glyph is one
          insertion whose block in the gap carries it. */
       ctx.fillStyle = MARK_WORDS;
-      ctx.font = plainFont;
+      ctx.font = `${Math.round(MARK_SMALL_FONT * sy)}px ${SANS_STACK}`;
       ctx.textAlign = "center";
       const baseline = Math.round(top - high - 1 * sy);
       const written: Array<[number, number]> = [];
@@ -929,7 +930,7 @@ function paintOver(
         if (!uncut(from, to)) continue;
         if (written.some(([a, b]) => Math.min(to, b) - Math.max(from, a) > LABEL_OVERLAP_PX * sx)) continue;
         ctx.fillText(glyph.label, x, baseline);
-        wroteOn(from, to, baseline, Math.round(MARK_FONT * sy));
+        wroteOn(from, to, baseline, Math.round(MARK_SMALL_FONT * sy));
         written.push([from, to]);
       }
       ctx.textAlign = "left";
@@ -974,7 +975,7 @@ function paintOver(
  * Then, as at every zoom, the whites' sizes, the marks kept and the caps
  * (paintOver). Each is one pass over the parts or over the tiers.
  */
-function paintBins(ctx: CanvasRenderingContext2D, raster: BarRaster, tiers: BarTiers, color: string, box: BarBox) {
+function paintBins(ctx: CanvasRenderingContext2D, raster: BarRaster, tiers: BarTiers, color: string, box: BarBox, show?: VariantShow) {
   const { pw, sx, top, tall } = box;
   const clip = (a: number, b: number): [number, number] => [Math.max(0, a), Math.min(pw, b)];
   /* The bar's middle half, where mid zoom draws its chips. */
@@ -1000,32 +1001,32 @@ function paintBins(ctx: CanvasRenderingContext2D, raster: BarRaster, tiers: BarT
     Math.max(1, GAP_MIN_PX * sx),
   );
 
-  /* A stretch read on the other strand: one block, the colour a shade
-     darker, where the bar is filled. */
-  if (raster.runs.length) {
-    ctx.fillStyle = blockTone(color);
-    for (const run of raster.runs) {
-      const [a, b] = clip(Math.round(run.left * sx), Math.round(run.right * sx));
-      for (const [from, to] of filled) {
-        const x0 = Math.max(a, from);
-        const x1 = Math.min(b, to);
-        if (x1 > x0) ctx.fillRect(x0, top, x1 - x0, tall);
-      }
-    }
-  }
+  /* A stretch read on the other strand has no darker shade zoomed out
+     (the user, 2026-12-07: "you don't need to shade reverse zoomed out"):
+     its arrows and its outline, drawn below, say it. Zoomed in the block
+     keeps its shade. */
+
+  /* No band for a site or a copies stretch (tried on 2026-12-07 and taken
+     out the same night: "dupe in zoomedout dont need shade", "multi and
+     nested should go back to looking like nested and no shade"): their
+     lines down the rows say where they are (siteLines.ts). */
 
   /* The grey stripes, in the middle half and only where the bar is
      filled: one rect per run of bins of one class, its edges rounded once
      from the axis every bar shares, so they line up from lane to lane. */
   const stripes = tiers.stripes;
+  /* A stripe's colour: its bin's commonest kind's (the user, 2026-12-07:
+     "instead every variant being black or shades of it ... shade the
+     variants the colors that we give each of them"), or its cell's grey
+     where the bin's variants are mostly none of the coloured kinds. */
+  const stripeInk = (stripe: BarTiers["stripes"][number]) => (STRIPES_BY_KIND && stripe.kind ? tickInk(stripe.kind) : STRIPE_INKS[stripe.cls - 1]);
   let f = 0;
   for (let i = 0; i < stripes.length; ) {
-    const cls = stripes[i].cls;
+    const ink = stripeInk(stripes[i]);
     let j = i + 1;
-    while (j < stripes.length && stripes[j].cls === cls && stripes[j].left === stripes[j - 1].right) j++;
+    while (j < stripes.length && stripeInk(stripes[j]) === ink && stripes[j].left === stripes[j - 1].right) j++;
     const [a, b] = clip(Math.round(stripes[i].left * sx), Math.round(stripes[j - 1].right * sx));
     i = j;
-    const ink = STRIPE_INKS[cls - 1];
     if (!ink || b <= a) continue;
     ctx.fillStyle = ink;
     while (f < filled.length && filled[f][1] <= a) f++;
@@ -1082,14 +1083,18 @@ function paintBins(ctx: CanvasRenderingContext2D, raster: BarRaster, tiers: BarT
     );
   }
 
-  /* A small variant's tick: a CSS pixel of black (an MNV's: of its
-     chip's colour) at its own base, in the middle half, as mid zoom draws a mismatch. A big MNV's or
-     deletion-insertion's mismatched bases keep their chips, each at least
-     as wide. On top of the whites, so a small variant beside a gap stays
-     seen, and of the hatching, as mid zoom paints its chips over it. */
+  /* A small variant's tick: a CSS pixel of its kind's colour (tickInk) at
+     its own base, in the middle half, as mid zoom draws a mismatch. A big
+     MNV's or deletion-insertion's mismatched bases keep their chips, each
+     at least as wide. On top of the whites, so a small variant beside a
+     gap stays seen, and of the hatching, as mid zoom paints its chips
+     over it. An insertion has no tick and no line in the bar: it is its
+     marker above the bar (barTiers.ts; a line of the bar's height for
+     some hours of 2026-12-07, then the user: "they should just get
+     markers"). */
   const tickWide = Math.max(1, Math.round(sx));
   for (const tick of tiers.ticks) {
-    ctx.fillStyle = tick.kind === "MNV" ? CHIP_FILL.MNV : TICK_INK;
+    ctx.fillStyle = tickInk(tick.kind);
     const x = Math.round(tick.x * sx);
     const [a, b] = clip(x, x + tickWide);
     if (b > a) ctx.fillRect(a, midTop, b - a, midTall);
@@ -1098,7 +1103,7 @@ function paintBins(ctx: CanvasRenderingContext2D, raster: BarRaster, tiers: BarT
     if (big.kind !== "MNV" && big.kind !== "deletion-insertion") continue;
     for (const index of big.parts) {
       const part = raster.parts[index];
-      if (part?.kind !== "mismatch") continue;
+      if (part?.kind !== "mismatch" || (show && !chipShown(show, part.chip ?? "SNV"))) continue;
       ctx.fillStyle = CHIP_FILL[part.chip ?? "SNV"];
       const x = Math.round(part.left * sx);
       const [a, b] = clip(x, Math.max(x + tickWide, Math.round(part.right * sx)));

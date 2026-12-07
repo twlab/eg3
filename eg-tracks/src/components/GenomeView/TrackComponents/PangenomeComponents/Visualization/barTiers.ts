@@ -207,6 +207,14 @@ export interface Stripe extends PxSpan {
       in. */
   cell: number;
   cls: number;
+  /** The kind most of the bin's small variants are, as a tick's kind:
+      "SNV" (a substitution) or "MNV" (a delins of either kind); null
+      where most are neither (deletions, an inversion found from bases).
+      On a tie the rarer kind is kept in sight: delins, then
+      substitution. The stripe takes this kind's colour (BarCanvas.tsx;
+      the user, 2026-12-07: "instead every variant being black or shades
+      of it"). An insertion is no part of a stripe: it is its marker. */
+  kind: "SNV" | "MNV" | null;
 }
 
 /** What a row draws zoomed out, at one zoom. */
@@ -361,7 +369,19 @@ function addOver(into: Float64Array, grid: BinGrid, from: number, to: number): v
  * read off the row's variant list and its bins; the parts say where each
  * thing is drawn.
  */
-export function barTiers(grid: BinGrid, bins: Bins, row: TierRow, axis: TierAxis): BarTiers {
+export function barTiers(grid: BinGrid, bins: Bins, row: TierRow, axis: TierAxis, kindShown?: (kind: VariantKind) => boolean): BarTiers {
+  /* The kinds the toolbar's switches leave out (variantShow.ts) are no
+     small variants here: no tick, and no part in a stripe or its cell's
+     rate. A big variant keeps its place; what of it is painted is the
+     canvas's to say. */
+  const seen = (kind: VariantKind) => kind !== "insertion" && (kindShown?.(kind) ?? true);
+  /* An insertion is never drawn in the bar zoomed out: no tick, no part
+     in a stripe. It is its marker above the bar, whatever its size, at a
+     site or not, as at a pixel a base or more (the user, 2026-12-07: "why
+     do shade insertion inside of nested and multi, they should just get
+     markers"; "sometime you shade insertions, but don't"). Until then a
+     small one was a tick or a part of a stripe and only a big one had a
+     marker. */
   const { scale, px } = axis;
   const pxEnd = axis.pxEnd ?? px;
   const axisGaps = axis.gaps ?? [];
@@ -413,7 +433,7 @@ export function barTiers(grid: BinGrid, bins: Bins, row: TierRow, axis: TierAxis
      not big. */
   const small = new Int32Array(grid.count);
   list.forEach((variant, i) => {
-    if (variant.bin === null || !variant.counted || big[i]) return;
+    if (variant.bin === null || !variant.counted || big[i] || !seen(variant.kind)) return;
     small[variant.bin] += 1;
   });
 
@@ -454,6 +474,20 @@ export function barTiers(grid: BinGrid, bins: Bins, row: TierRow, axis: TierAxis
     i = j;
   }
 
+  /* What most of each bin's small variants are, for its stripe's colour:
+     substitution, delins, or neither. */
+  const kinds = new Int32Array(grid.count * 3);
+  list.forEach((variant, i) => {
+    if (variant.bin === null || !variant.counted || big[i] || !seen(variant.kind)) return;
+    const k = variant.kind === "SNV" ? 0 : variant.kind === "MNV" || variant.kind === "deletion-insertion" ? 1 : 2;
+    kinds[variant.bin * 3 + k] += 1;
+  });
+  const kindOf = (bin: number): Stripe["kind"] => {
+    const [sub, delins, other] = kinds.subarray(bin * 3, bin * 3 + 3);
+    const most = Math.max(sub, delins, other);
+    return delins === most ? "MNV" : sub === most ? "SNV" : null;
+  };
+
   /* The grey stripes: each bin with a small variant, in its cell's class,
      where bins are a cell or wider or the cell is dense. */
   const striped = new Uint8Array(grid.count);
@@ -472,6 +506,7 @@ export function barTiers(grid: BinGrid, bins: Bins, row: TierRow, axis: TierAxis
         small: small[i],
         cell,
         cls: cells[cell].cls,
+        kind: kindOf(i),
       });
     }
     striped[i] = 1;
@@ -482,7 +517,7 @@ export function barTiers(grid: BinGrid, bins: Bins, row: TierRow, axis: TierAxis
   const ticks: Tick[] = [];
   list.forEach((variant, i) => {
     /* An inversion found from bases is a small variant like the others. */
-    if (variant.bin === null || big[i] || !(TICKED.has(variant.kind) || variant.byBases) || striped[variant.bin]) return;
+    if (variant.bin === null || big[i] || !(TICKED.has(variant.kind) || variant.byBases) || striped[variant.bin] || !seen(variant.kind)) return;
     /* An insertion's tick is where its bases start: at the left of the gap
        at its place, when the gaps are shown. */
     ticks.push({ variant: i, kind: variant.kind, x: variant.kind === "insertion" ? pxEnd(variant.home + 1) : px(variant.home) });
@@ -496,7 +531,9 @@ export function barTiers(grid: BinGrid, bins: Bins, row: TierRow, axis: TierAxis
     if (part.kind !== "mark") return;
     const key = partKey(part, index);
     const id = key === null ? undefined : ids.get(key);
-    if (id !== undefined ? big[id] : bigInsertion(part.len, scale)) keptMarks.push(index);
+    /* Every insertion's, big or small; another variant's inserted bases
+       (a delins') where it is big, as before. */
+    if (id !== undefined ? big[id] || list[id].kind === "insertion" : true) keptMarks.push(index);
   });
 
   /* Bases read on the other strand: those an inverted run covers, less the

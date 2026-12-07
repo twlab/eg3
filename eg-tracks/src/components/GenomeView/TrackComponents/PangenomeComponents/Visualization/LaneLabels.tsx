@@ -20,7 +20,7 @@ import "./LaneLabels.css";
    itself"; then, the same day: "For hap bar and ref walk it can be top left
    at the white space". So a label is at the top-left of the white band
    above its bar, where the insertions' marks are (BarCanvas.tsx MARK_BAND,
-   12 px), not over the bar; no strip is added, so a row stays 44 px. With
+   14 px), not over the bar; no strip is added, so a row stays 46 px. With
    the gaps shown the band is above the row's stretch of CHM13 (its "ref
    walk"), and the label names both: "HG002#1 to CHM13".
 

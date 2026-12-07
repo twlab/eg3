@@ -12,6 +12,7 @@ import { GRAPH_BAR_H, REF_STRIP_H } from "./laneLayout";
 import SiteLines, { setSiteHot } from "./SiteLinesLayer";
 import { clickWasDrag, hoverHeld, onPress, pressId } from "./dragGuard";
 import { sectionsOf, siteLinesOf } from "./siteLines";
+import { siteShown, useVariantShow } from "./variantShow";
 import type { SiteLine } from "./siteLines";
 import { baseChecks } from "./baseChecks";
 import { limitWords, readingOf, readingText, unitWords } from "./copyStretch";
@@ -179,7 +180,11 @@ function RefBar({ model, axis, onZoomTo }: RefBarProps) {
   const contig = model.contig;
   /* The strip above the bar: each site's two lines joined, and its count
      of alleles where there is room (siteLines.ts). */
-  const siteLines = useMemo(() => siteLinesOf(sectionsOf(model.sites ?? [], model.copies), axis.px, axis.pxEnd, scale, width), [model.sites, model.copies, axis, scale, width]);
+  const show = useVariantShow();
+  const siteLines = useMemo(
+    () => siteLinesOf(sectionsOf((model.sites ?? []).filter((site) => siteShown(show, site.kind)), model.copies), axis.px, axis.pxEnd, scale, width),
+    [model.sites, model.copies, axis, scale, width, show],
+  );
   const referenceName = model.reference.sample;
   const where = (bp: number) => `${contig}:${bp.toLocaleString()}`;
   const span = (from: number, to: number) =>

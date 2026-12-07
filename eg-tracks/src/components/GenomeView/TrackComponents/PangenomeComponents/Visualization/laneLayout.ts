@@ -50,7 +50,7 @@ export const LANE_H = 17;
 /** One row of a haplotype: the band above the bar for the insertion marks
     (BarCanvas.tsx's MARK_BAND) and the bar, down to the row's foot: nothing
     under it since 2026-12-06. */
-export const ROW_H = 44;
+export const ROW_H = 46;
 /** A lane's height: its rows, one at least (a haplotype with no row still
     holds a row's worth, where its words go). For a lane without rulers.
     Nothing above a row and nothing under the last. With the legend inside

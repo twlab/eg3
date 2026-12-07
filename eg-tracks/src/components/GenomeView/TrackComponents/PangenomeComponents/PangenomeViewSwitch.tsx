@@ -1,13 +1,8 @@
 import { useSyncExternalStore } from "react";
 import type { ViewMode } from "./Visualization/pangenomeViewState";
 import { gapScale, subscribeGapScale } from "./Visualization/gapAxis";
-import { usePangenomeView } from "./Visualization/pangenomeViewState";
-import { STRIPE_INKS } from "./Visualization/BarCanvas";
-import { binBpAt } from "./Visualization/bins";
-import { CELL_BP, DENSE_PER_KB, STRIPE_PER_KB, stripeClass } from "./Visualization/barTiers";
-import { LINE_GAP_PX, REF_INK, STRIPE_INKS as REF_STRIPE_INKS } from "./Visualization/refBarRule";
-import { SHADE_WORDS } from "./Visualization/RefBar";
 import BaseChecksBox from "./BaseChecksBox";
+import VariantShowSwitches from "./VariantShowSwitches";
 
 /* ══════════════════════════════════════════════════════════════════════════
    Which view the pangenome graph is drawn in, in TrackManager's toolbar
@@ -15,7 +10,10 @@ import BaseChecksBox from "./BaseChecksBox";
    follows it: the band is laid out for the view chosen (see
    fetchPangenomeData), so the ruler and the HPRC tracks stay under the
    graph in each. Beside it, the view's scale, and in the linear view
-   zoomed out a key to the greys its bars are drawn with.
+   the switches of what is marked (VariantShowSwitches.tsx). The keys to
+   the bars' greys and the reference bar's stripes stood here until
+   2026-12-07 (the user: "remove node break and small var in the toolbar
+   the whole thing").
    ══════════════════════════════════════════════════════════════════════════ */
 
 const VIEWS: Array<[ViewMode, string, string]> = [
@@ -52,46 +50,6 @@ function scaleText(basePerPixel: number): { text: string; narrow: boolean } {
         ? `${Math.round(basePerPixel)} bp`
         : `${basePerPixel.toFixed(1)} bp`;
   return { text: `1 px = ${bp}`, narrow: true };
-}
-
-/** A grey's words in the key: the small variants a kb its class stands
-    for, between barTiers.ts's lines. */
-function classWords(cls: number): string {
-  const lines = STRIPE_PER_KB;
-  if (cls === 1) return `under ${lines[0]}`;
-  if (cls > lines.length) return `${lines[lines.length - 1]}+`;
-  return `${lines[cls - 2]}–${lines[cls - 1]}`;
-}
-
-/** The key to a zoomed-out bar's greys: the greys that can show at this
-    zoom, each in the stripes' own ink, and what grey means. While bins are
-    under a cell (1 kb), only a cell with DENSE_PER_KB small variants a kb
-    or more has its bins striped, so only the classes from there up show;
-    once bins are a cell or wider, every bin with a small variant is, in
-    any of the five. Null at a pixel a base or more, where nothing is
-    binned. */
-function greyKey(basePerPixel: number): { greys: Array<{ ink: string; words: string }>; title: string } | null {
-  if (!(basePerPixel > 1)) return null;
-  const every = binBpAt(1 / basePerPixel) >= CELL_BP;
-  const from = every ? 1 : stripeClass(DENSE_PER_KB);
-  const what = "Grey in a bar: a bin holding small variants (substitutions, and small insertions, deletions and delins)";
-  return {
-    greys: STRIPE_INKS.map((ink, k) => ({ ink, words: classWords(k + 1) })).slice(from - 1),
-    title: every
-      ? `${what}. The darker the grey, the more of them per kb.`
-      : `${what}, where its kilobase has ${DENSE_PER_KB} or more of them. The darker the grey, the more per kb; sparser ones are ticks.`,
-  };
-}
-
-/** The key to the ref bar's stripes (refBarRule.ts): shown while a stripe can
-    show, under LINE_GAP_PX pixels a base, where two breaks a base apart
-    are too close for a line each. Null at a pixel a base or more than
-    that. */
-const REF_KEY_TITLE =
-  "The stripe in the ref bar (the reference's own row): where its nodes are too small for a line at each node break, the stripe is shaded by node breaks per kb over the kilobase - the lighter, the more. A break is where any haplotype in the pangenome leaves or rejoins the reference, shown here or not.";
-function refKey(basePerPixel: number): Array<{ ink: string; words: string }> | null {
-  if (!(basePerPixel > 1 / LINE_GAP_PX)) return null;
-  return REF_STRIPE_INKS.map((ink, k) => ({ ink, words: SHADE_WORDS[k] }));
 }
 
 export default function PangenomeViewSwitch({
@@ -145,14 +103,8 @@ export default function PangenomeViewSwitch({
   const drawnScale = useSyncExternalStore(subscribeGapScale, gapScale, gapScale);
   const perPixel = gaps && mode === "linear" && drawnScale ? 1 / drawnScale : (basePerPixel ?? 0);
   const scale = scaleText(perPixel);
-  /* The key to the greys: in the linear view below a pixel a base, where
-     its bars are drawn. Past the size limit nothing is fetched, and the
-     view has no model to show. */
-  const view = usePangenomeView();
-  const key = mode === "linear" && view?.model ? greyKey(perPixel) : null;
-  const refShades = mode === "linear" && view?.model && !gaps ? refKey(perPixel) : null;
   /* Each item on one line, the row wrapping where the toolbar is too
-     narrow for it: the key's five greys come only in a narrow window. */
+     narrow for it. */
   return (
     <div
       className="flex items-center gap-1 px-2"
@@ -229,46 +181,8 @@ export default function PangenomeViewSwitch({
           {scale.text}
         </span>
       )}
-      {key && (
-        <span
-          className="pgv-grey-key flex items-center gap-1 px-1"
-          title={key.title}
-          style={{
-            fontSize: `${Math.max(12, fontSize - 1)}px`,
-            fontVariantNumeric: "tabular-nums",
-            color: "var(--font-color)",
-          }}
-        >
-          {key.greys.map(({ ink, words }) => (
-            <span key={words} className="pgv-grey-key-class flex items-center gap-1 pr-1">
-              <span className="pgv-grey-key-swatch" style={{ width: 12, height: 9, borderRadius: 1, backgroundColor: ink }} />
-              {words}
-            </span>
-          ))}
-          <span>small variants per kb</span>
-        </span>
-      )}
-      {refShades && (
-        <span
-          className="pgv-grey-key pgv-ref-key flex items-center gap-1 px-1"
-          title={REF_KEY_TITLE}
-          style={{
-            fontSize: `${Math.max(12, fontSize - 1)}px`,
-            fontVariantNumeric: "tabular-nums",
-            color: "var(--font-color)",
-          }}
-        >
-          {refShades.map(({ ink, words }) => (
-            <span key={words} className="pgv-grey-key-class flex items-center gap-1 pr-1">
-              <span className="pgv-ref-key-swatch" style={{ backgroundColor: REF_INK }}>
-                <span style={{ backgroundColor: ink }} />
-              </span>
-              {words}
-            </span>
-          ))}
-          <span>node breaks per kb</span>
-        </span>
-      )}
+      {/* What the linear view marks: all, and kind by kind. */}
+      {mode === "linear" && <VariantShowSwitches fontSize={fontSize} />}
       {grouping && (
         <label
           className="flex items-center gap-1 pl-1"

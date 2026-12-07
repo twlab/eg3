@@ -12,7 +12,8 @@ import BarCanvas, { MARK_BAND, MARK_SMALL_HALF, MARK_SMALL_TALL, MULTIALLELIC_IN
 import SiteLines, { setSiteHot } from "./SiteLinesLayer";
 import { heldAt, onPress, pressId } from "./dragGuard";
 import { sectionsOf, siteLinesOf } from "./siteLines";
-import type { WordBox } from "./siteLines";
+import { allShown, kindShown, markShown, siteShown, useVariantShow } from "./variantShow";
+import type { SiteLine, WordBox } from "./siteLines";
 import { baseChecks } from "./baseChecks";
 import { limitWords, readingOf, readingText, unitWords } from "./copyStretch";
 import { kindCount, kindWord } from "./baseNames";
@@ -42,6 +43,7 @@ import { REVERSE_ALIGN_CARD_WIDTH } from "./ReverseAlignCard";
 
 /** No words to leave clear: one value, so the lines are not drawn again. */
 const NO_WORDS: WordBox[] = [];
+const NO_LINES: SiteLine[] = [];
 
 /* ══════════════════════════════════════════════════════════════════════════
    The linear view: a row per walk of each haplotype, on the reference's
@@ -263,8 +265,18 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
     hoverCard.current?.hide();
     setSiteHot(null);
   };
-  /* The sites' lines down the rows (siteLines.ts): none below a pixel a base. */
-  const siteLines = useMemo(() => siteLinesOf(sectionsOf(model.sites ?? [], model.copies), axis.px, axis.pxEnd, axis.scale, axis.width), [model.sites, model.copies, axis]);
+  /* The sites' and the copies stretches' lines down the rows
+     (siteLines.ts), at every zoom: zoomed out a site is drawn as zoomed
+     in, by its lines and no band (the user, 2026-12-07: "multi and nested
+     should go back to looking like nested and no shade"). */
+  /* The toolbar's "Show" switches (variantShow.ts): a site switched off
+     has no lines; further down, a kind switched off has no tick, no part
+     in a stripe, no marker and no chip. */
+  const show = useVariantShow();
+  const siteLines = useMemo(() => {
+    const lines = siteLinesOf(sectionsOf((model.sites ?? []).filter((site) => siteShown(show, site.kind)), model.copies), axis.px, axis.pxEnd, axis.scale, axis.width);
+    return lines.length ? lines : NO_LINES;
+  }, [model.sites, model.copies, axis, show]);
   const hoverBoxRef = useRef<SVGGElement>(null);
   /* A press takes the hover card and its outline down: a pan may follow,
      and no move reaches the rows during one (dragGuard.ts). */
@@ -293,15 +305,19 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
   const paired = !!model.paired && axis.gapsShown;
   const barTop = MARK_BAND + (paired ? PAIR_H : 0);
   const { rows, passMarks } = useMemo(() => {
+    const every = allShown(show);
+    const seen = every ? undefined : (kind: Parameters<typeof kindShown>[1]) => kindShown(show, kind);
     const out: BarRow[] = [];
     const passMarks: PassEndMark[] = [];
+    /* A marker of a kind switched off is not there: not drawn, not pointed at. */
+    const shownMarks = (raster: BarRaster): BarRaster => (every ? raster : { ...raster, marks: raster.marks.filter((glyph) => markShown(show, glyph)) });
     for (const slot of layout.rows) {
       const lane = model.lanes.find((candidate) => candidate.key === slot.key);
       if (!lane) continue;
       const laneBins = binned?.lanes.find((candidate) => candidate.key === lane.key);
       const drawn = lane.rows.map((row, n) => {
         const bins = laneBins?.rows.find((one) => one.index === row.index)?.bins ?? null;
-        const tiers = binned && bins ? barTiers(binned, bins, rowOf(row), axis) : null;
+        const tiers = binned && bins ? barTiers(binned, bins, rowOf(row), axis, seen) : null;
         const key = `${lane.key} row ${row.index}`;
         return {
           key,
@@ -311,7 +327,7 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
           height: rowHeightOf(paired),
           bins,
           tiers,
-          raster: rasteriseBar(key, row, model.graph, px, width, axis.startBp, axis.endBp, tiers ? keepOf(tiers) : {}, gapped),
+          raster: shownMarks(rasteriseBar(key, row, model.graph, px, width, axis.startBp, axis.endBp, tiers ? keepOf(tiers) : {}, gapped)),
         };
       });
       if (!drawn.some((bar) => bar.row.pieces)) {
@@ -351,7 +367,7 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
       }
     }
     return { rows: out, passMarks };
-  }, [model, axis, px, width, layout, binned, gapped, paired]);
+  }, [model, axis, px, width, layout, binned, gapped, paired, show]);
 
   /* The words each row wrote where a site's line would run through them
      (BarCanvas onWords): the lines' drawing leaves them clear, so a number
@@ -379,14 +395,6 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
     }
     return out.length ? out : NO_WORDS;
   }, [rows, wordsTold]);
-  /* Where a site's tick is drawn on each row: the top half of its bar
-     (SiteLinesLayer.tsx; the user, 2026-12-07: "just a ticker half way the
-     top |"). Pieces of one row share its stretch. */
-  const siteTicks = useMemo(() => {
-    const at = new Map<number, [number, number]>();
-    for (const bar of rows) at.set(bar.top, [bar.top + barTop, Math.round(bar.top + barTop + (bar.height - barTop) / 2)]);
-    return [...at.values()];
-  }, [rows, barTop]);
   /* The stretches of the band no pass of a haplotype covers (rowsShown.ts
      rule 3): blank, as a deletion reads, with a card saying what the fetch
      knows of the place (2026-12-04). */
@@ -1894,6 +1902,7 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
             view={bar.clip ? [Math.max(axis.viewFromPx, bar.clip[0]), Math.min(axis.viewToPx, bar.clip[1])] : [axis.viewFromPx, axis.viewToPx]}
             paired={paired}
             siteLines={siteLines}
+            show={show}
             dim={dim(bar.lane)}
             /* Zoomed out, the row's tiers: it is drawn from them, and a
                hover or a click reads the bin round the pointer. */
@@ -1905,7 +1914,7 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
           />
         </div>
       ))}
-      <SiteLines lines={siteLines} width={width} height={height} breaks={lineBreaks} ticks={siteTicks} />
+      <SiteLines lines={siteLines} width={width} height={height} breaks={lineBreaks} />
       {emptyLanes.map(({ slot, lane }) => (
         <div key={slot.key} className="pgv-lane-slot" style={{ top: slot.top + rowTop(0, paired), height: rowHeightOf(paired) }}>
           <div

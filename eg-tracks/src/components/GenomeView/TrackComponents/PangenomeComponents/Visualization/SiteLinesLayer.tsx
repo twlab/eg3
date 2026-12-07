@@ -69,28 +69,24 @@ interface SiteLinesProps {
       goes on after (the user, 2026-12-06: "make the number of insertion,
       etc appear above the nested and multi lines"). */
   breaks?: WordBox[];
-  /** Down the rows: where a tick is drawn, top to bottom, one stretch a
-      row - the top half of its bar. A site with no base of the reference
-      has no room for two lines and is this tick alone (the user,
-      2026-12-07: "just a ticker half way the top |"). */
-  ticks?: Array<[number, number]>;
 }
 
-function SiteLines({ lines, width, height, apex, breaks, ticks }: SiteLinesProps) {
+function SiteLines({ lines, width, height, apex, breaks }: SiteLinesProps) {
   const hotKey = useSiteHot();
   const widths = useLineWidths();
   /* The straight lines down the rows; a roof's slants are smoothed, at their CSS width. */
   const thin = apex === undefined ? { strokeWidth: widths.thin } : undefined;
   const thick = apex === undefined ? { strokeWidth: widths.hot } : undefined;
-  /* Down the rows: straight lines, each place once. A tick is drawn on
-     the rows' stretches only. */
-  const down = (places: Array<{ x: number; tick?: true }>) =>
-    places
-      .map(({ x, tick }) => {
-        const whole: Array<[number, number]> = breaks?.length ? lineStretches(x, height, breaks) : [[0, height]];
-        const drawn = tick && ticks ? whole.flatMap(([from, to]) => ticks.map(([a, b]): [number, number] => [Math.max(from, a), Math.min(to, b)]).filter(([a, b]) => b > a)) : whole;
-        return drawn.map(([from, to]) => `M${crisp(x)} ${from}V${to}`).join("");
-      })
+  /* Down the rows: straight lines, each place once. */
+  const down = (xs: number[]) =>
+    xs
+      .map((x) =>
+        breaks?.length
+          ? lineStretches(x, height, breaks)
+              .map(([from, to]) => `M${crisp(x)} ${from}V${to}`)
+              .join("")
+          : `M${crisp(x)} 0V${height}`,
+      )
       .join("");
   /* In the strip: a roof a site. */
   const roof = (line: SiteLine) => {
@@ -112,11 +108,11 @@ function SiteLines({ lines, width, height, apex, breaks, ticks }: SiteLinesProps
     }
     const places = siteLineXs(lines);
     return {
-      copies: down(places.filter((place) => place.kind === "copies")),
-      multiallelic: down(places.filter((place) => place.kind === "multiallelic")),
-      nested: down(places.filter((place) => place.kind === "nested")),
+      copies: down(places.filter((place) => place.kind === "copies").map((place) => place.x)),
+      multiallelic: down(places.filter((place) => place.kind === "multiallelic").map((place) => place.x)),
+      nested: down(places.filter((place) => place.kind === "nested").map((place) => place.x)),
     };
-  }, [lines, height, apex, breaks, ticks]);
+  }, [lines, height, apex, breaks]);
   const hotLine = hotKey ? lines.find((line) => line.key === hotKey) : undefined;
   if (!lines.length) return null;
   const look = apex !== undefined ? "pgv-site-line pgv-site-roof" : "pgv-site-line";
@@ -125,7 +121,7 @@ function SiteLines({ lines, width, height, apex, breaks, ticks }: SiteLinesProps
       {paths.copies && <path className={`${look} pgv-site-line-copies`} style={thin} d={paths.copies} />}
       {paths.multiallelic && <path className={`${look} pgv-site-line-multiallelic`} style={thin} d={paths.multiallelic} />}
       {paths.nested && <path className={`${look} pgv-site-line-nested`} style={thin} d={paths.nested} />}
-      {hotLine && <path className={`${look} pgv-site-line-${hotLine.kind} pgv-site-line-hot`} style={thick} d={apex !== undefined ? roof(hotLine) : down(hotLine.xs.map((x) => ({ x, ...(hotLine.tick ? { tick: true as const } : {}) })))} />}
+      {hotLine && <path className={`${look} pgv-site-line-${hotLine.kind} pgv-site-line-hot`} style={thick} d={apex !== undefined ? roof(hotLine) : down(hotLine.xs)} />}
     </svg>
   );
 }
