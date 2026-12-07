@@ -112,11 +112,12 @@ const LETTER_HALF = 48;
 const HATCH_INK = "#fffff0";
 const HATCH_PITCH = 6;
 const HATCH_WIDTH = 1.5;
-/* A mismatch is a chip with a white letter, its colour saying what it is:
-   an SNV's black, an MNV's blue (chipKind.ts CHIP_FILL; the user,
-   2026-12-06). A replacement's letter is ink on the hatching, no chip,
-   since no pairing is claimed. Zoomed out, a small variant's tick is
-   black but an MNV's, which is its chip's colour. */
+/* A mismatch is a chip with its letter, its colour saying what it is: a
+   substitution's pastel green, a delins' dark green (chipKind.ts
+   CHIP_FILL; the user, 2026-12-07). A replacement's letter is ink on the
+   hatching, no chip, since no pairing is claimed. Zoomed out, a small
+   variant's tick is black but an MNV's, which is its chip's colour: a
+   pixel of pastel green would not be seen on a pastel bar. */
 const TICK_INK = "#000000";
 const REPLACED_LETTER = "#1d2430";
 /* What is read on the reverse strand: arrows pointing left, as
@@ -610,7 +611,7 @@ function paintBar({ ctx, pw, ph, sx, sy }: FittedCanvas, paint: BarPaint): WordB
       if (part.kind === "mismatch") {
         ctx.fillStyle = CHIP_FILL[part.chip ?? "SNV"];
         ctx.fillRect(a, chipTop, b - a, chipBottom - chipTop);
-        ctx.fillStyle = CHIP_LETTER;
+        ctx.fillStyle = CHIP_LETTER[part.chip ?? "SNV"];
       } else {
         ctx.fillStyle = REPLACED_LETTER;
       }

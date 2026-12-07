@@ -10,8 +10,8 @@ import { CHIP_FILL, CHIP_LETTER } from "./chipKind";
 
    One view: nodes with their bases inside, as the reference bar draws its
    own. The reference's row is the bar's slate; the haplotype's is its own
-   colour, a mismatch a chip with its letter (an SNV's black, an MNV's
-   blue: chipKind.ts), a deletion white, an
+   colour, a mismatch a chip with its letter (a substitution's pastel
+   green, a delins' dark green: chipKind.ts), a deletion white, an
    insertion marked in the marks' orange, a replacement hatched. The
    reference's coordinates rise above; the haplotype's own fall below,
    because the stretch is read backward. The segment the card is about is
@@ -155,7 +155,7 @@ function paint(canvas: HTMLCanvasElement, { data, focus, color, at }: ReverseAli
           ctx.strokeRect(left + 0.75, Y_HAP + 0.75, COLUMN - 1.5, ROW - 1.5);
           ctx.lineWidth = 1;
         }
-        ctx.fillStyle = seg.kind === "mismatch" ? CHIP_LETTER : LETTER_INK;
+        ctx.fillStyle = seg.kind === "mismatch" ? CHIP_LETTER[seg.chip ?? "SNV"] : LETTER_INK;
         ctx.font = MONO;
         ctx.fillText(hapBase, middle, Y_HAP + ROW / 2 + 0.5);
       } else if (seg.kind === "white") {
