@@ -174,6 +174,9 @@ export interface TierWhite extends PxSpan {
 export interface Tick {
   /** An index into the row's list. */
   variant: number;
+  /** The variant's kind: an MNV's tick is in its chip's colour
+      (chipKind.ts), every other one black. */
+  kind: VariantKind;
   /** The left edge of the variant's first changed base; for an insertion,
       the point its bases go in, where its mark would be. */
   x: number;
@@ -481,7 +484,7 @@ export function barTiers(grid: BinGrid, bins: Bins, row: TierRow, axis: TierAxis
     if (variant.bin === null || big[i] || !TICKED.has(variant.kind) || striped[variant.bin]) return;
     /* An insertion's tick is where its bases start: at the left of the gap
        at its place, when the gaps are shown. */
-    ticks.push({ variant: i, x: variant.kind === "insertion" ? pxEnd(variant.home + 1) : px(variant.home) });
+    ticks.push({ variant: i, kind: variant.kind, x: variant.kind === "insertion" ? pxEnd(variant.home + 1) : px(variant.home) });
   });
 
   /* The marks kept as glyphs: a variant's where it is big; one that is no

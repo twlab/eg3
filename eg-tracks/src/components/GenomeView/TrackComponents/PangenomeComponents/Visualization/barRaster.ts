@@ -9,6 +9,9 @@ import { gapRoom, takesRoom } from "./gapAxis";
 import type { AxisGap } from "./gapAxis";
 import { pairRow } from "./pairRow";
 import type { PairRow } from "./pairRow";
+import { chipKindOf } from "./chipKind";
+import type { ChipKind } from "./chipKind";
+import type { RowBubble } from "./rowAlign";
 
 /* ══════════════════════════════════════════════════════════════════════════
    One row's bar as an array with one entry per pixel.
@@ -44,6 +47,10 @@ export interface RasterPart extends PlacedPart {
       hold whole (an insertion longer than the view opens no gap, nor does a
       row shown with "+N copies"): that one is a mark at a point. */
   roomed?: number;
+  /** A changed base's kind, which its chip says by its colour
+      (chipKind.ts): an SNV, an MNV, or the paired bases of a
+      deletion-insertion. Absent on every other part. */
+  chip?: ChipKind;
 }
 
 /** With the gaps shown: a stretch of a gap the row has no bases in, though
@@ -66,12 +73,43 @@ export interface RasterGaps {
 
 /** A mark's glyph: one or more marks within a glyph's width of each other,
     drawn as one. Its label names the largest of them (markLabel). */
+/** What a mark's bullet says by its colour (PLAN-site-bullets.md, the
+    user, 2026-12-06): green an insertion, red a deletion, and at a site
+    where the row's allele has as many bases as the reference's, the
+    site mark's own colour: multiallelic or nested. */
+export type MarkTone = "insertion" | "deletion" | "multiallelic" | "nested";
+
+/** A mark's tone by what the part is: an insertion green, at a site or
+    not; inside a site (its kind given) a deletion red, and an SNV, an MNV
+    or any other letters in the site's own colour, as its lines and its
+    count say it. */
+export const toneOf = (kind: PlacedPart["kind"], site: SiteMarkKind | null | undefined): MarkTone =>
+  kind === "mark" || !site ? "insertion" : kind === "white" ? "deletion" : site;
+
+/** The parts that get a bullet inside a site. */
+const SITE_KINDS = new Set<PlacedPart["kind"]>(["mark", "white", "mismatch", "replaced"]);
+
 export interface MarkGlyph {
+  /** An insertion's place; any other bullet's, over its part: the middle
+      of what is on screen. */
   x: number;
-  /** All its marks' bases, for the card. */
+  /** The site it is inside, by its key (nestedMarks.ts SiteSpan), if any. */
+  site?: string;
+  /** Zoomed out: drawn as a triangle with its label beside it, as before
+      the bullets. */
+  triangle?: boolean;
+  /** Its plain insertions' bases: those at no multiallelic or nested
+      site. Only they are sized in the label. */
   bp: number;
-  /** Its largest mark's bases. */
+  /** Its largest plain insertion's bases. */
   largest: number;
+  /** How many of its marks are plain insertions. A mark at a site says by
+      its colour what the row has there and carries no number (the site's
+      lines say which site it is), so it is not counted in the label. */
+  sized: number;
+  /** The bullet's colour. Several marks sharing it: green with any plain
+      insertion; else what they all are; else their site mark's kind. */
+  tone: MarkTone;
   /** The parts it stands for, as indices into `parts`. */
   parts: number[];
   /** Rule D: any of its marks is at an insertion site with two or more versions
@@ -81,10 +119,8 @@ export interface MarkGlyph {
   /** What its site mark says, where it has one (PLAN-site-marks.md): teal when any of its marks
       is nested, else violet. */
   kind?: SiteMarkKind;
-  /** What the label says: a nested mark's bases against the reference's
-      between the anchors ("+6", "−4", nothing when as many); a plain
-      insertion's "+6"; several insertions drawn as one, the largest and
-      how many more (markLabel). */
+  /** What the label says: a plain insertion's "+6"; several drawn as one,
+      the largest and how many more (markLabel); nothing at a site. */
   label: string;
   /** A site glyph on a deletion-insertion's or a substitution's letters
       (PLAN-bubble-sites.md): the reference between the site's anchors, in
@@ -148,8 +184,11 @@ export interface BarRaster {
   own: () => { seq: string; from: number };
 }
 
-/** Marks closer than this, in pixels, are drawn as one glyph. */
-export const MARK_MERGE_PX = 8;
+/** Marks closer than this, in pixels, are one glyph: the same pixel.
+    Every other mark is drawn on its own (8 px until 2026-12-06;
+    the user: 'remove the "+12 and one more" just draw both it doesnt
+    matter if they overlap slightly'). */
+export const MARK_MERGE_PX = 1;
 /** How far from a glyph's centre the pointer still means it. */
 export const MARK_HIT_PX = 6;
 /** How far past a bar's end its "missing data" reaches, at most, and how
@@ -179,6 +218,9 @@ export interface RasterRow {
   outOfBand: OutOfBand[];
   openEnds: OpenEnd[];
   steps: RowStep[];
+  /** Its bubbles, which say what kind a changed base is (chipKind.ts).
+      Without them the base's length alone decides. */
+  bubbles?: ReadonlyArray<Pick<RowBubble, "cls">>;
 }
 
 /**
@@ -228,7 +270,8 @@ export function rasteriseBar(
       const left = px(part.ref);
       return { ...part, index, left, right: left, arrowed };
     }
-    return { ...part, index, left: px(part.ref), right: pxEnd(part.ref + part.len), arrowed };
+    const chip = chipKindOf(part, row.bubbles);
+    return { ...part, index, left: px(part.ref), right: pxEnd(part.ref + part.len), arrowed, ...(chip ? { chip } : {}) };
   });
   const partAt = new Int32Array(w).fill(-1);
   const baseAt = new Int32Array(w).fill(-1);
@@ -257,45 +300,71 @@ export function rasteriseBar(
      plain surplus mark, zoomed in and at mid zoom; a deletion's white gets
      none, its card listing the versions. */
   const zoomedOut = !!keep.keepMark;
-  /* A white gets a site glyph only where the row's version at a merged
-     site has bases: a deletion of part of the site. A deletion of the
-     whole site, or of a plain site, keeps its white alone. */
-  const siteParts = zoomedOut
-    ? []
-    : parts.filter((part) => {
-        const info = part.nested;
-        if (!info || part.kind === "mark") return false;
-        return part.kind !== "white" || info.seq.length > 0;
-      });
-  const folded = new Set(siteParts.map((part) => part.bubble));
-  const surplusOf = (bubble: number | null) => parts.filter((p) => p.kind === "mark" && p.bubble !== null && p.bubble === bubble).reduce((n, p) => n + p.len, 0);
-  const markParts = [
-    ...parts.filter((part) => part.kind === "mark" && (keep.keepMark?.(part.index) ?? true) && !(part.bubble !== null && folded.has(part.bubble))),
-    ...siteParts,
-  ].sort((a, b) => a.left - b.left);
+  /* A site's bullets (round 3; the user, 2026-12-06: "if its an snv or mnv
+     still have a bullet the color of the multi or nested"): every part of
+     the row that differs inside a multiallelic or nested site has its own
+     bullet, over itself: an insertion's green, a deletion's red, an SNV's
+     or MNV's in the site's colour. None carries a number; a plain
+     insertion, at no site, keeps its size. Zoomed out none of this is
+     drawn: only the kept insertions, as before the bullets (the user: "the
+     bullets shouldnt show for zoomed out, change zoomed out back to
+     default"). */
+  const siteOf = (part: RasterPart): { key: string; kind: SiteMarkKind } | null =>
+    zoomedOut ? null : (part.inSite ?? (part.nested ? { key: part.nested.site, kind: part.nested.siteKind } : null));
+  const siteParts = zoomedOut ? [] : parts.filter((part) => part.kind !== "mark" && SITE_KINDS.has(part.kind) && !!siteOf(part));
+  /* A bullet's place: an insertion's own; any other's over the part, the
+     middle of what is on screen (a wide deletion's middle may be far off
+     it). */
+  const placeOf = (part: RasterPart): number => {
+    if (part.kind === "mark" || !(part.right > part.left)) return part.left;
+    const from = Math.max(part.left, 0);
+    const to = Math.min(part.right, w);
+    return to > from ? (from + to) / 2 : (part.left + part.right) / 2;
+  };
+  const markParts = [...parts.filter((part) => part.kind === "mark" && (keep.keepMark?.(part.index) ?? true)), ...siteParts]
+    .map((part) => ({ part, x: placeOf(part) }))
+    .sort((a, b) => a.x - b.x || a.part.index - b.part.index);
   const marks: MarkGlyph[] = [];
-  for (const part of markParts) {
-    const info: NestedMark | null = part.nested ?? null;
-    const bp = part.kind === "mark" ? part.len : surplusOf(part.bubble);
+  for (const { part, x } of markParts) {
+    const at = siteOf(part);
+    /* Zoomed out, as before the bullets: a kept insertion that carries a
+       site's mark is drawn in the site's colour with the mark's label. */
+    const info = zoomedOut ? (part.nested ?? null) : null;
+    /* Only a plain insertion is sized. */
+    const plain = !at;
+    const bp = plain ? part.len : 0;
+    const tone = toneOf(part.kind, at?.kind ?? null);
+    const kind = at?.kind ?? info?.siteKind;
     const last = marks[marks.length - 1];
-    if (last && part.left - last.x <= MARK_MERGE_PX) {
+    /* Marks on the same pixel share a glyph: they would be one dot, and
+       the second could not be pointed at. Its card lists them all. */
+    if (last && x - last.x < MARK_MERGE_PX) {
       last.bp += bp;
       last.largest = Math.max(last.largest, bp);
       last.parts.push(part.index);
-      last.nested = last.nested || !!info;
-      if (info && (info.kind === "nested" || !last.kind)) last.kind = info.kind;
+      last.nested = last.nested || !!kind;
+      if (kind && (kind === "nested" || !last.kind)) last.kind = kind;
+      if (at && !last.site) last.site = at.key;
+      if (plain) {
+        last.sized += 1;
+        last.tone = "insertion";
+      } else if (!last.sized && last.tone !== tone) last.tone = last.kind ?? "insertion";
       last.label = markLabel(last);
       continue;
     }
     marks.push({
-      x: part.left,
+      x,
       bp,
       largest: bp,
+      sized: plain ? 1 : 0,
+      tone,
       parts: [part.index],
-      nested: !!info,
-      ...(info ? { kind: info.kind } : {}),
-      label: info ? info.label : `+${bp.toLocaleString()}`,
-      ...(info && info.refLen > 0 ? { refLen: info.refLen } : {}),
+      nested: !!kind,
+      ...(kind ? { kind } : {}),
+      ...(at ? { site: at.key } : {}),
+      label: info ? info.label : plain ? `+${bp.toLocaleString()}` : "",
+      ...(part.nested && part.nested.refLen > 0 ? { refLen: part.nested.refLen } : {}),
+      ...(zoomedOut ? { triangle: true } : {}),
     });
   }
 
@@ -406,12 +475,15 @@ export function markSize(bp: number): string {
   return `${(Math.round(bp / 100_000) / 10).toFixed(1)} Mb`;
 }
 
-/** What a mark's glyph says beside it. One mark: its bases, "+2,040".
-    Several: the largest and how many more, "+32.2 Kb & 2 more", since
-    their sum would match no insertion the haplotype has. */
-export function markLabel(glyph: Pick<MarkGlyph, "bp" | "largest" | "parts">): string {
-  const more = glyph.parts.length - 1;
-  return more > 0 ? `+${markSize(glyph.largest)} & ${more} more` : `+${glyph.bp.toLocaleString()}`;
+/** What a mark's glyph says. One mark: its bases, "+2,040". Several on
+    the same pixel: the largest's, since their sum would match no insertion
+    the haplotype has; the card lists them all ("& 2 more" until
+    2026-12-06, when the user had it removed). Only plain insertions count:
+    a mark at a site says nothing. */
+export function markLabel(glyph: Pick<MarkGlyph, "bp" | "largest" | "parts"> & { sized?: number }): string {
+  const sized = glyph.sized ?? glyph.parts.length;
+  if (sized === 0) return "";
+  return `+${(sized > 1 ? glyph.largest : glyph.bp).toLocaleString()}`;
 }
 
 /** What the pointer is on, in a part of the bar. */

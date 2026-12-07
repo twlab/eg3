@@ -137,6 +137,12 @@ export interface SubgraphJson {
     before?: { from: number; path: Array<{ id: string; is_reverse: boolean }> };
     after?: { from: number; path: Array<{ id: string; is_reverse: boolean }> };
     nodes: Record<string, string>;
+    /** The links between these nodes and the kept ones, and among
+        themselves, under the node each leaves: the reference's nodes here
+        are not the band's, so `edges` has none of theirs, and the linear
+        view cuts a site by its edges (alignment.ts edgeCuts) the same
+        whichever band holds it. */
+    edges?: Record<string, JsonLink[]>;
   };
   /** With `tally: "later"` asked for: there are no `carriers` yet, and this
       number asks for them (`tallyOf`; the worker's "tally" request). */
@@ -171,7 +177,18 @@ export interface Carriers {
   /** Node id -> its sequence, for the versions' nodes the kept walks do
       not read (up to VERSION_BASES_CAP bases a version). */
   versionNodes?: Record<string, string>;
+  /** The haplotypes' names ("sample#haplotype"), by the index the sites'
+      `who` and `straightWho` lists use: a site's card lists who reads
+      an allele when its count is clicked (the user, 2026-12-06: "when
+      clicking the number ... expands to show all the haps of the one you
+      clicked"). Not sent on a band with more sites than WHO_SITES_MAX. */
+  versionWho?: string[];
 }
+
+/** A band with more sites than this sends no list of who reads each
+    allele: zoomed far out a band has thousands of sites, and a list a site
+    for every haplotype would be most of the reply. The counts stay. */
+export const WHO_SITES_MAX = 2000;
 
 /**
  * A site is a pair of anchors, the anchor before and the anchor after,
@@ -187,8 +204,12 @@ export interface Carriers {
  * anchors in bases.
  */
 export interface JunctionVersions {
-  versions: Array<{ nodes: Array<{ id: string; reverse: boolean }>; bases: number; count: number }>;
+  versions: Array<{ nodes: Array<{ id: string; reverse: boolean }>; bases: number; count: number; who?: number[] }>;
   straight: number;
+  /** The haplotypes reading straight across, and (each version's `who`)
+      those reading each version: indexes into Carriers.versionWho. Left
+      out on a band with more sites than WHO_SITES_MAX. */
+  straightWho?: number[];
   others: number;
   refLen: number;
   /** The stretch between the two anchors is sealed in the graph (a snarl
@@ -229,8 +250,9 @@ export interface MergedSite {
       boundaries read from the reference steps' records. */
   source: "band" | "chains";
   refLen: number;
-  versions: Array<{ nodes: Array<{ id: string; reverse: boolean }>; bases: number; count: number }>;
+  versions: Array<{ nodes: Array<{ id: string; reverse: boolean }>; bases: number; count: number; who?: number[] }>;
   straight: number;
+  straightWho?: number[];
   partial: number;
   /** The sealed sites inside the alleles (PLAN-site-marks.md, step 2). */
   inner?: InnerSite[];
@@ -694,7 +716,21 @@ function referenceBeyond(
   const after = right >= 0 && right > end ? read(end, right) : null;
   const before = left < start ? read(left, start) : null;
   if (!after && !before) return undefined;
-  return { ...(before ? { before } : {}), ...(after ? { after } : {}), nodes };
+  /* Every link of these nodes to a kept node or to one another, read off
+     their own records, both strands. */
+  const edges: Record<string, JsonLink[]> = {};
+  for (const id of Object.keys(nodes)) {
+    for (const reverse of [false, true]) {
+      const record = cache.get(encodeNode(Number(id), reverse));
+      if (!record) continue;
+      for (const successor of record.successors()) {
+        const to = String(nodeId(successor));
+        if (!(to in kept.nodes) && !(to in nodes)) continue;
+        (edges[id] ??= []).push({ to, from_is_reverse: reverse, to_is_reverse: isReverse(successor) });
+      }
+    }
+  }
+  return { ...(before ? { before } : {}), ...(after ? { after } : {}), nodes, ...(Object.keys(edges).length ? { edges } : {}) };
 }
 
 /**
@@ -949,7 +985,7 @@ function countCarriers(
   /* What is counted: the kept nodes, and the alleles the kept walks take -
      with the nodes those start or end at, the only places a walk can
      leave from to take one. */
-  type Tally = { count: number; last: number };
+  type Tally = { count: number; last: number; who?: number[] };
   const nodeTallies = new Map<string, Tally>();
   for (const id in kept.nodes) nodeTallies.set(id, { count: 0, last: -1 });
   for (const id of alsoNodes) nodeTallies.set(id, { count: 0, last: -1 });
@@ -1156,7 +1192,17 @@ function countCarriers(
     if (!entry || entry.last === haplotype) return;
     entry.last = haplotype;
     entry.count += 1;
+    entry.who?.push(haplotype);
   };
+  /* Who reads each allele, where the band has few enough sites: every
+     version's tally and every site's straight one keeps its haplotypes'
+     indexes. */
+  const listWho = sites.length + mergedSites.length <= WHO_SITES_MAX;
+  if (listWho) {
+    for (const site of sites) site.straight.who = [];
+    for (const site of mergedSites) site.straight.who = [];
+  }
+  const fresh = (): Tally => (listWho ? { count: 0, last: -1, who: [] } : { count: 0, last: -1 });
   let versionTotal = 0;
   /* Each site's key, once: the walks are asked for their bubbles by it. */
   const keyOfSite = new Map<object, string>();
@@ -1204,7 +1250,7 @@ function countCarriers(
           let version = site.versions.get(versionKey);
           if (!version) {
             const nodes = read.version.map((step) => ({ id: step.node, reverse: step.reverse }));
-            version = { count: 0, last: -1, nodes, bases: nodes.reduce((n, node) => n + (all.nodes[node.id] ?? "").length, 0) };
+            version = { ...fresh(), nodes, bases: nodes.reduce((n, node) => n + (all.nodes[node.id] ?? "").length, 0) };
             site.versions.set(versionKey, version);
           }
           tally(version);
@@ -1227,7 +1273,7 @@ function countCarriers(
         let version = site.versions.get(versionKey);
         if (!version) {
           const nodes = between.map((step) => ({ id: step.node, reverse: step.reverse }));
-          version = { count: 0, last: -1, nodes, bases: nodes.reduce((n, node) => n + (all.nodes[node.id] ?? "").length, 0) };
+          version = { ...fresh(), nodes, bases: nodes.reduce((n, node) => n + (all.nodes[node.id] ?? "").length, 0) };
           site.versions.set(versionKey, version);
         }
         tally(version);
@@ -1434,13 +1480,15 @@ function countCarriers(
     return inner.length ? { inner } : {};
   };
 
+  /** A version as sent: its readers' indexes where they were kept. */
+  const sent = ({ nodes, bases, count, who }: VersionTally) => ({ nodes, bases, count, ...(who ? { who } : {}) });
   const versions: Record<string, JunctionVersions> = {};
   const versionNodes: Record<string, string> = {};
   const merged: Record<string, MergedSite> = {};
   for (const site of mergedSites) {
     const key = `${axis.steps[site.k0].id}>${axis.steps[site.k1].id}`;
     const list = [...site.versions.values()].sort((a, b) => b.count - a.count || a.nodes.length - b.nodes.length);
-    merged[key] = { pairs: site.pairs, source: site.source, refLen: site.refLen, versions: list.map(({ nodes, bases, count }) => ({ nodes, bases, count })), straight: site.straight.count, partial: site.partial.count, ...innerField(site) };
+    merged[key] = { pairs: site.pairs, source: site.source, refLen: site.refLen, versions: list.map(sent), straight: site.straight.count, ...(site.straight.who ? { straightWho: site.straight.who } : {}), partial: site.partial.count, ...innerField(site) };
     for (const version of list) {
       if (version.bases > VERSION_BASES_CAP) continue;
       for (const node of version.nodes) {
@@ -1451,7 +1499,7 @@ function countCarriers(
   for (const entry of sites) {
     const key = `${axis.steps[entry.k0].id}>${axis.steps[entry.k1].id}`;
     const list = [...entry.versions.values()].sort((a, b) => b.count - a.count || a.nodes.length - b.nodes.length);
-    versions[key] = { versions: list.map(({ nodes, bases, count }) => ({ nodes, bases, count })), straight: entry.straight.count, others: entry.others.count, refLen: entry.refLen, sealed: entry.sealed, ...innerField(entry) };
+    versions[key] = { versions: list.map(sent), straight: entry.straight.count, ...(entry.straight.who ? { straightWho: entry.straight.who } : {}), others: entry.others.count, refLen: entry.refLen, sealed: entry.sealed, ...innerField(entry) };
     for (const version of list) {
       if (version.bases > VERSION_BASES_CAP) continue;
       for (const node of version.nodes) {
@@ -1469,7 +1517,7 @@ function countCarriers(
     total: byHaplotype.size,
     nodes: counts(nodeTallies),
     alleles: counts(alleleTallies),
-    ...(junctions.size ? { versions, versionTotal, versionNodes } : {}),
+    ...(junctions.size ? { versions, versionTotal, versionNodes, ...(listWho ? { versionWho: [...byHaplotype.keys()] } : {}) } : {}),
     ...(mergedSites.length ? { merged } : {}),
   };
 }

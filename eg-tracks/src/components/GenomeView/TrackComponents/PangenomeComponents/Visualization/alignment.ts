@@ -28,6 +28,14 @@
    Where the bubbles are - which steps anchor and which are a bubble's
    haplotype side - is rowAlign.ts's pointer rule, not gbz-base's
    weighted longest common subsequence (PLAN-rows.md, 2026-11-03).
+
+   Since 2026-12-06 a bubble is first cut where the graph's edges pin its
+   two sides to each other (`edgeCuts`; PLAN-rule-c-edges.md in
+   eg3/claude-memory), and gbz-base's rule runs on each piece. gbz-base's
+   rule sees bases only, so where one bubble holds an insertion next to an
+   SNV it called the wrong base inserted; the edges say which node is.
+   The browser's CIGAR differs from gbz-base's at a cut bubble, and only
+   there.
    ══════════════════════════════════════════════════════════════════════════ */
 
 /** One step of a walk: a node, and whether it is read on the other strand. */
@@ -58,6 +66,10 @@ export interface Graph {
   seq: Map<string, string>;
   walks: Walk[];
   reference: Walk | null;
+  /** Handle (`12+`, `12-`) -> the handles an edge leads to from it, every
+      edge both ways it can be read (`edgeMap`). Absent where the edges are
+      not known: no bubble is cut then (`edgeCuts`). */
+  next?: Map<string, Set<string>>;
   /** Carried through from a fixture, for the check. */
   note?: string;
   expect?: Record<string, { cigar?: string; classes?: string[] }>;
@@ -96,6 +108,7 @@ export function loadGraph(json: any): Graph {
     seq,
     walks,
     reference: walks.find((w) => w.isReference) ?? null,
+    next: edgeMap(json.edges, json.around?.edges),
     note: json.note,
     expect: json.expect,
   };
@@ -127,6 +140,163 @@ export const handle = (s: Step) => `${s.id}${s.reverse ? "-" : "+"}`;
     strand. What the reference sees of an inverted stretch. */
 export const flip = (steps: Step[]): Step[] =>
   [...steps].reverse().map((s) => ({ id: s.id, reverse: !s.reverse }));
+
+/* ── The graph's edges, and where they cut a bubble ─────────────────── */
+
+/** An edge as the worker writes it (under the node it leaves) or as
+    gbz-base lists it. */
+interface AnyLink {
+  from?: string | number;
+  to: string | number;
+  from_is_reverse?: boolean;
+  to_is_reverse?: boolean;
+}
+export type EdgeSet = Record<string, AnyLink[]> | AnyLink[];
+
+/** The edges by handle: for F(fr) -> T(tr), F as read leads to T as read,
+    and T read the other way leads to F read the other way (the same edge,
+    walked backwards). */
+export function edgeMap(...sets: Array<EdgeSet | undefined | null>): Map<string, Set<string>> {
+  const next = new Map<string, Set<string>>();
+  const add = (a: string, b: string) => {
+    let list = next.get(a);
+    if (!list) next.set(a, (list = new Set()));
+    list.add(b);
+  };
+  const one = (from: string, link: AnyLink) => {
+    const fr = !!link.from_is_reverse;
+    const tr = !!link.to_is_reverse;
+    const to = String(link.to);
+    add(`${from}${fr ? "-" : "+"}`, `${to}${tr ? "-" : "+"}`);
+    add(`${to}${tr ? "+" : "-"}`, `${from}${fr ? "+" : "-"}`);
+  };
+  for (const set of sets) {
+    if (!set) continue;
+    if (Array.isArray(set)) for (const link of set) one(String(link.from), link);
+    else for (const [from, links] of Object.entries(set)) for (const link of links) one(from, link);
+  }
+  return next;
+}
+
+/**
+ * Where the graph's edges place a bubble's own nodes against its reference
+ * nodes (PLAN-rule-c-edges.md; the user, 2026-12-06: "implement the fix
+ * with graph's edges and update rule C").
+ *
+ * `hap` is the walk's own steps between two anchors and `ref` the
+ * reference's between the same two, both as read on the reference's strand.
+ * A place is a boundary of the reference's steps: 0 before ref[0], m after
+ * the last. Each own node lies over a stretch of places, from where it
+ * starts to where it ends, each at or after the one before it.
+ *
+ * An edge is an order: where one leads from u to v, u ends at or before
+ * the place v starts (it abuts v, or what lies between was skipped). So
+ *   - an edge hap[k] -> ref[j] says hap[k] ends at or before place j;
+ *   - an edge ref[j-1] -> hap[k] says hap[k] starts at or after place j.
+ * From these, the latest place each own node can end (`ends`, which no
+ * node after it can end before) and the earliest it can start (`starts`,
+ * which no node before it can start after). Between two own nodes in a row
+ * (and before the first, after the last):
+ *   - the one before surely ends where the one after surely starts: the
+ *     bubble is cut there, on both sides;
+ *   - it surely ends before the other starts: the reference between the
+ *     two places is skipped outright (the walk's own edge passes over it),
+ *     a piece with no own node, cut out on both sides;
+ *   - else the edges do not say, and the two stay in one piece.
+ * Returned as [i, j] pairs in order (own nodes before i with reference
+ * steps before j), the bubble's two ends left out. None where nothing is
+ * known, where a node would have to start after it ends (the edges run in a
+ * circle), or where a side reads a node twice (one edge, two places). Only
+ * the edges among the site's own nodes are read, so that every band cuts a
+ * site alike: a circle through a node outside the site (a tandem repeat's,
+ * another haplotype's node) is not seen, and the direct edges are followed.
+ *
+ * Insertions in a row are one: a cut with no reference between it and the
+ * cuts either side is dropped. And an insertion beside a deletion is one
+ * deletion-insertion, left whole to rule C.
+ */
+export function edgeCuts(next: Map<string, Set<string>> | undefined, hap: Step[], ref: Step[]): Array<[number, number]> {
+  const n = hap.length;
+  const m = ref.length;
+  if (!next || n < 1 || m < 1) return [];
+  const hapAt = new Map<string, number>();
+  const refAt = new Map<string, number>();
+  for (let i = 0; i < n; i++) {
+    const key = handle(hap[i]);
+    if (hapAt.has(key)) return [];
+    hapAt.set(key, i);
+  }
+  for (let j = 0; j < m; j++) {
+    const key = handle(ref[j]);
+    if (refAt.has(key) || hapAt.has(key)) return [];
+    refAt.set(key, j);
+  }
+  /* starts[k]: the earliest place hap[k] can start; ends[k]: the latest it
+     can end. */
+  const starts = new Array<number>(n).fill(0);
+  const ends = new Array<number>(n).fill(m);
+  for (let k = 0; k < n; k++) {
+    for (const to of next.get(handle(hap[k])) ?? []) {
+      const j = refAt.get(to);
+      if (j !== undefined && j < ends[k]) ends[k] = j;
+    }
+  }
+  for (let j = 1; j <= m; j++) {
+    for (const to of next.get(handle(ref[j - 1])) ?? []) {
+      const k = hapAt.get(to);
+      if (k !== undefined && j > starts[k]) starts[k] = j;
+    }
+  }
+  /* In order along the walk. */
+  for (let k = 1; k < n; k++) starts[k] = Math.max(starts[k], starts[k - 1]);
+  for (let k = n - 2; k >= 0; k--) ends[k] = Math.min(ends[k], ends[k + 1]);
+  for (let k = 0; k < n; k++) if (starts[k] > ends[k]) return [];
+  const cuts: Array<[number, number]> = [];
+  for (let i = 0; i <= n; i++) {
+    /* Between hap[i-1] and hap[i]; the anchor before ends at place 0, the
+       anchor after starts at place m. */
+    const ended = i === 0 ? 0 : ends[i - 1];
+    const started = i === n ? m : starts[i];
+    if (ended > started) continue;
+    if (!(i === 0 && ended === 0) && !(i === n && ended === m)) cuts.push([i, ended]);
+    if (started > ended && !(i === n && started === m)) cuts.push([i, started]);
+  }
+  /* Insertions in a row are one. */
+  const kept: Array<[number, number]> = [];
+  cuts.forEach((cut, k) => {
+    const before = kept.length ? kept[kept.length - 1][1] : 0;
+    const after = k + 1 < cuts.length ? cuts[k + 1][1] : m;
+    if (before === cut[1] && after === cut[1]) return;
+    kept.push(cut);
+  });
+  /* An insertion and a deletion side by side are one deletion-insertion:
+     pieces in a row that each have one side only (no reference, or no own
+     node), some of each, stay one piece, and rule C classes it by its
+     bases as before (an SNV where they are a base each). The graph has
+     those nodes one after the other, not side by side, so it pairs none
+     of them with anything. The whole run goes together (not two by two
+     from one end), so a site read the other way round is cut the same
+     (the review, 2026-12-06). */
+  const bounds: Array<[number, number]> = [[0, 0], ...kept, [n, m]];
+  const oneSided = (p: number): "ins" | "del" | null => (bounds[p + 1][0] === bounds[p][0] ? "del" : bounds[p + 1][1] === bounds[p][1] ? "ins" : null);
+  const out: Array<[number, number]> = [];
+  for (let p = 0; p < bounds.length - 1; ) {
+    /* The pieces p..last: a run of one-sided ones, or one piece alone. */
+    let last = p;
+    const kinds = new Set<string>();
+    if (oneSided(p)) {
+      kinds.add(oneSided(p)!);
+      while (last + 1 < bounds.length - 1 && oneSided(last + 1)) {
+        last += 1;
+        kinds.add(oneSided(last)!);
+      }
+    }
+    if (kinds.size < 2) for (let b = p + 1; b <= last; b++) out.push(bounds[b]);
+    if (last + 1 < bounds.length - 1) out.push(bounds[last + 1]);
+    p = last + 1;
+  }
+  return out;
+}
 
 /* ── gbz-base's bubble rule ───────────────────────────────────────── */
 
@@ -187,15 +357,36 @@ export interface Aligned {
   ops: Op[];
 }
 
-/** gbz-base's `align` on the bases of two diverging stretches. */
+/**
+ * Rule C on the bases of two diverging stretches: gbz-base's `align`, with
+ * one change of the browser's own. The equal bases at the two ends are
+ * trimmed, and what is left is classed by its two lengths (`classed`).
+ *
+ * The change (the user, 2026-12-06: "same length is always an mnv"): two
+ * sides of the same length are always paired base for base, an SNV or an
+ * MNV, whatever their length. gbz-base's score pairs them up to five bases
+ * and writes six or more as an insertion and a deletion; nothing in the
+ * graph tells five from six, and neither HGVS nor the Sequence Ontology
+ * draws a line there.
+ */
 export function alignDiverging(hapSeq: string, refSeq: string): Aligned {
+  return trimmed(hapSeq, refSeq, true);
+}
+
+/** gbz-base's `align` unchanged, for comparing with its CIGARs
+    (testing/tools/checkBrowser.ts): the score alone decides. */
+export function alignGbzBase(hapSeq: string, refSeq: string): Aligned {
+  return trimmed(hapSeq, refSeq, false);
+}
+
+function trimmed(hapSeq: string, refSeq: string, sameLengthPaired: boolean): Aligned {
   const hapLen = hapSeq.length;
   const refLen = refSeq.length;
   const prefix = prefixMatches(hapSeq, refSeq);
   let suffix = suffixMatches(hapSeq, refSeq);
   if (prefix + suffix > hapLen) suffix = hapLen - prefix;
   if (prefix + suffix > refLen) suffix = refLen - prefix;
-  return classed(prefix, suffix, hapLen - prefix - suffix, refLen - prefix - suffix);
+  return classed(prefix, suffix, hapLen - prefix - suffix, refLen - prefix - suffix, sameLengthPaired);
 }
 
 /**
@@ -206,10 +397,12 @@ export function alignDiverging(hapSeq: string, refSeq: string): Aligned {
  * comparing bases; where the band holding both anchors trims nothing, the two
  * agree.
  */
-export const alignLengths = (hapLen: number, refLen: number): Aligned => classed(0, 0, hapLen, refLen);
+export const alignLengths = (hapLen: number, refLen: number): Aligned => classed(0, 0, hapLen, refLen, true);
 
-/** What is left between the trimmed ends, classed by its two lengths. */
-function classed(prefix: number, suffix: number, h: number, r: number): Aligned {
+/** What is left between the trimmed ends, classed by its two lengths.
+    With `sameLengthPaired`, two sides of the same length are paired
+    whatever the score says (alignDiverging). */
+function classed(prefix: number, suffix: number, h: number, r: number, sameLengthPaired: boolean): Aligned {
   const ops: Op[] = [];
   pushOp(ops, "M", prefix);
   let cls: BubbleClass;
@@ -227,7 +420,7 @@ function classed(prefix: number, suffix: number, h: number, r: number): Aligned 
     const mismatchIndel = mismatchPenalty(mm) + gapPenalty(h - mm) + gapPenalty(r - mm);
     const insertionDeletion = gapPenalty(h) + gapPenalty(r);
     score = { mismatchIndel, insertionDeletion };
-    if (mismatchIndel <= insertionDeletion) {
+    if ((sameLengthPaired && h === r) || mismatchIndel <= insertionDeletion) {
       cls = h === r ? "substitution" : "mismatch+gap";
       paired = mm;
       pushOp(ops, "M", mm);

@@ -20,8 +20,10 @@ import { geneClickToolTipMap } from "./renderClickTooltipMap";
 import HiddenIndicator from "./commonComponents/HiddenIndicator";
 import { groupTracksArrMatPlot } from "./CommonTrackStateChangeFunctions.tsx/cacheFetchedData";
 import VerticalDivider from "./commonComponents/VerticalDivider";
-import TrackLegend from "./commonComponents/TrackLegend";
+import TrackLegend, { legendCellHeight } from "./commonComponents/TrackLegend";
+import TrackHeader from "./commonComponents/TrackHeader";
 import LaneLegend from "./PangenomeComponents/Visualization/LaneLegend";
+import LaneLabels from "./PangenomeComponents/Visualization/LaneLabels";
 import { blockRing, blockTone } from "./PangenomeComponents/Visualization/blockColor";
 import { pangenomeLegendColor } from "./PangenomeComponents/fetchPangenomeData";
 import { pangenomeLegendOf } from "./PangenomeComponents/PangenomeTrackView";
@@ -61,11 +63,15 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
   columnWidth,
   pangenomeView = false,
   pangenomeGaps = false,
+  /* The pangenome view with its legend inside the drawing: no column
+     (TrackManager LEGEND_INSIDE; PLAN-legend-inside.md, in
+     eg3/claude-memory). */
+  legendInside = false,
   onConfigChange,
 }) {
-  /* The legend column's width on screen: the user's legendWidth, in every
-     view (the pangenome view's too, since 2026-12-02: PLAN-tracks-gaps.md
-     stage 2, in eg3/claude-memory). */
+  /* The legend column's width on screen: the user's legendWidth, or none in
+     the pangenome view with its legend inside the drawing (since
+     2026-12-06; from 2026-12-02 to then it had the column too). */
   const colWidth = columnWidth ?? legendWidth;
   /* The width a pangenome row's region is split into lines for: wide
      enough for one line. The panel wraps the words itself (legendFit.ts). */
@@ -164,8 +170,9 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
       legendWidth: legendWidth ? legendWidth : 120,
       pillWidth,
       /* Where the data starts in the track block, which the heatmap's beams
-         are placed from (HoverToolTip.tsx): after the column. */
-      beamOffset: legendWidth ? legendWidth : 120,
+         are placed from (HoverToolTip.tsx): after the column, or at the
+         block's left with no column. */
+      beamOffset: legendInside ? 0 : legendWidth ? legendWidth : 120,
     };
 
     // try {
@@ -779,6 +786,32 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
   const hapColor = hapOfTrack ? pastelColor(hapOfTrack) : undefined;
   const columnWide = legendWidth ? legendWidth : 120;
 
+  /* The loading and hidden chips after a label inside the drawing. */
+  const insideChips = (
+    <>
+      <Loading
+        chip
+        buttonLabel={loadingLabel}
+        height={0}
+        color={trackModel.isSelected ? "black" : "var(--font-color)"}
+        isVisible={isLoading}
+        legendWidth={legendWidth}
+      >
+        {loadingLoci}
+      </Loading>
+      <HiddenIndicator
+        chip
+        numHidden={
+          viewComponent && viewComponent.numHidden ? viewComponent.numHidden : ""
+        }
+        color={trackModel.isSelected ? "black" : "var(--font-color)"}
+        height={0}
+        isVisible={viewComponent && viewComponent.numHidden && !isLoading}
+        legendWidth={legendWidth}
+      />
+    </>
+  );
+
   return (
     <div
       style={{
@@ -786,6 +819,107 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
         position: "relative",
       }}
     >
+      {legendInside ? (
+        /* The pangenome view with its legend inside the drawing: no column.
+           The slot takes no width and holds the labels over the track's
+           left; it stays still on a pan as the column did. A haplotype's
+           labels are on its bars (LaneLabels.tsx), every other track's name
+           over its top-left corner (TrackHeader.tsx). */
+        <div
+          ref={legendRef}
+          style={
+            scrollPanEnabled
+              ? {
+                  position: "sticky",
+                  left: 0,
+                  alignSelf: "stretch",
+                  flexShrink: 0,
+                  width: 0,
+                  willChange: "transform",
+                  zIndex: 2,
+                  pointerEvents: "none",
+                }
+              : {
+                  position: "absolute",
+                  left: 0,
+                  top: 0,
+                  width: 0,
+                  willChange: "transform",
+                  zIndex: 2,
+                  pointerEvents: "none",
+                }
+          }
+        >
+          {/* The column's cell set each track's height: kept, empty, so no
+              track moves. The pangenome's own tracks (the reference's row
+              and each haplotype's) take their drawing's height and no
+              more: no 2 px under them (the user, 2026-12-06: "remove the
+              slight bottom padding below each track"). */}
+          <div
+            style={{
+              width: 0,
+              height:
+                pangenomePart !== null
+                  ? legendHeight > 0
+                    ? legendHeight
+                    : 0
+                  : legendCellHeight({
+                      height: legendHeight,
+                      trackModel,
+                      reverseStrandLegendProps:
+                        legend?.reverseStrandLegendProps?.axisScale &&
+                        legend.reverseStrandLegendProps.height > 0
+                          ? legend.reverseStrandLegendProps
+                          : undefined,
+                    }),
+            }}
+          />
+          {lanePart !== null ? (
+            <LaneLabels
+              name={lanePart}
+              height={legendHeight}
+              color={pastelColor(lanePart)}
+              legend={legend}
+              selected={trackModel.isSelected}
+              fontColor={trackModel.options?.legendFontColor}
+              chips={insideChips}
+            />
+          ) : (
+            <TrackHeader
+              trackModel={trackModel}
+              legend={legend}
+              height={legendHeight}
+              label={trackModel.options?.label ?? legend?.label ?? ""}
+              fontColor={trackModel.options?.legendFontColor}
+              /* A haplotype's own track: glass in its bar's colour with its
+                 orb; CHM13's own row: the reference's blue orb and name. */
+              tone={hapColor}
+              ring={hapColor ? blockRing(hapColor) : undefined}
+              orb={
+                hapColor
+                  ? blockTone(hapColor)
+                  : pangenomePart === GRAPH_PART
+                    ? pangenomeLegendColor(trackModel)
+                    : undefined
+              }
+              ink={
+                pangenomePart === GRAPH_PART
+                  ? pangenomeLegendColor(trackModel)
+                  : undefined
+              }
+              over={
+                pangenomeGaps && trackModel.type === "ruler"
+                  ? String(primaryName ?? "").split(" · ")[0] || undefined
+                  : undefined
+              }
+              light={pangenomePart !== null}
+              passThrough={pangenomePart === GRAPH_PART}
+              chips={insideChips}
+            />
+          )}
+          {metadataBoxes}
+        </div>
+      ) : (
       <div
         ref={legendRef}
         style={
@@ -923,6 +1057,7 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
 
         {metadataBoxes}
       </div>
+      )}
 
       <div
         style={{

@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useMemo, useRef } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type { MouseEvent } from "react";
 import type { DrawFrame, GraphNode, PangenomeModel } from "./pangenomeModel";
 import { deletionSize } from "./pangenomeModel";
@@ -13,6 +13,7 @@ import {
 import { nodeLetters } from "./letters";
 import { fitCanvas, useScreenSize } from "./canvasScreen";
 import type { FittedCanvas } from "./canvasScreen";
+import { clickWasDrag, hoverHeld, onPress } from "./dragGuard";
 import {
   TUBE_LABEL_H,
   boxAt,
@@ -147,6 +148,11 @@ function TubeMapView({
 }: TubeMapViewProps) {
   const width = frame ? frame.width : axis.width;
   const height = stacks.height;
+  /* A press takes the hover card down: a pan may follow, and no move
+     reaches the canvas during one (dragGuard.ts). */
+  const hoverOut = useRef(onHover);
+  hoverOut.current = onHover;
+  useEffect(() => onPress(() => hoverOut.current(null)), []);
   const geometry = useMemo(
     () => buildTubeGeometry(model, axis, stacks),
     [model, axis, stacks],
@@ -253,7 +259,7 @@ function TubeMapView({
           /* Nothing is asked while the button is down: the pan that
              follows stops the events reaching here, and the moment before
              it does is not a question either. */
-          if (event.buttons !== 0) {
+          if (hoverHeld(event)) {
             onHover(null);
             return;
           }
@@ -296,6 +302,8 @@ function TubeMapView({
           }
         }}
         onClick={(event) => {
+          /* The release of a pan picks nothing (dragGuard.ts). */
+          if (clickWasDrag()) return;
           const { tube, box } = pointAt(event);
           if (box && onBoxPick) {
             onBoxPick(box.node.id, event.clientX, event.clientY);

@@ -99,7 +99,21 @@ export function coversOf(row: Pick<Row, "contig" | "ownFrom" | "parts" | "bubble
   }
   /* The sites at the walk's own level: inside an inverted run the block
      covers all. */
-  for (const bubble of row.bubbles) if (!bubble.inverted && bubble.cls !== "inversion") site(bubble.refAt, bubble.refAt + bubble.refLen, bubble.hapSeq.length, bubble.ownAfter);
+  /* A site the graph's edges cut into pieces (rowAlign.ts `within`) is one
+     site here, whole: its pieces have no anchor between them to rank by. */
+  const cutSites = new Map<string, { from: number; to: number; bases: number; own?: number }>();
+  for (const bubble of row.bubbles) {
+    if (bubble.inverted || bubble.cls === "inversion") continue;
+    if (!bubble.within) {
+      site(bubble.refAt, bubble.refAt + bubble.refLen, bubble.hapSeq.length, bubble.ownAfter);
+      continue;
+    }
+    const key = `${bubble.within.refAt}:${bubble.within.refLen}:${bubble.within.steps[0]}:${bubble.within.steps[1]}`;
+    const whole = cutSites.get(key) ?? { from: bubble.within.refAt, to: bubble.within.refAt + bubble.within.refLen, bases: 0, own: bubble.ownAfter };
+    whole.bases += bubble.hapSeq.length;
+    cutSites.set(key, whole);
+  }
+  for (const whole of cutSites.values()) site(whole.from, whole.to, whole.bases, whole.own);
   for (const out of row.outOfBand) if (!out.turns) site(out.refFrom, out.refTo, 0);
   return covers;
 }

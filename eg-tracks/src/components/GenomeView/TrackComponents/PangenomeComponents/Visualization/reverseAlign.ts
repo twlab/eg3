@@ -1,4 +1,6 @@
 import type { PlacedPart, RowBubble } from "./rowAlign";
+import { chipKindOf } from "./chipKind";
+import type { ChipKind } from "./chipKind";
 
 /* ══════════════════════════════════════════════════════════════════════════
    A stretch read on the other strand, as the card shows it: the reference
@@ -40,6 +42,8 @@ export interface AlignSeg {
   nodes: string[];
   /** Its bubble among the row's, null for a node both read. */
   bubble: number | null;
+  /** A mismatch's kind, which its chip says by its colour (chipKind.ts). */
+  chip?: ChipKind;
 }
 
 /** What differs inside the stretch, by bubble. */
@@ -101,6 +105,7 @@ export function reverseAlignment(
     }
     unplaced(part.ref);
     const bases = refSeq(part.ref, part.ref + part.len);
+    const chip = chipKindOf(part, row.bubbles);
     push({
       kind: part.kind as AlignKind,
       ref: part.ref,
@@ -110,6 +115,7 @@ export function reverseAlignment(
       own,
       nodes: part.nodes,
       bubble: part.bubble,
+      ...(chip ? { chip } : {}),
     });
     at = Math.max(at, part.ref + part.len);
   }

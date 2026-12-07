@@ -1,0 +1,231 @@
+/* ── A track's legend inside its drawing, in the pangenome view ───────────
+   PLAN-legend-inside.md in eg3/claude-memory (2026-12-06). No legend
+   column: each track's name is a small label over its top-left corner
+   (TrackHeader.tsx); a haplotype's are on its bars (LaneLabels.css).
+
+   SOLID, not glass the data shows through (the user, 2026-12-02: "i don't
+   want the legend to be transparent"): the column's panel look
+   (LegendPanel.css), one soft fade from top to foot, a thin light edge, and
+   a small shadow so it stands off the drawing under it. The pangenome's own
+   tracks sit on the view's light ground in both themes, so their labels
+   stay light; every other track's follows the theme. */
+
+.TrackHeader {
+  --th-top: #ffffff;
+  --th-foot: #e8f2fb;
+  --th-edge: rgb(140, 175, 210);
+  --th-ink: #13394f;
+  --th-ink-dim: #55606e;
+}
+[data-theme="dark"] .TrackHeader:not(.TrackHeader-light) {
+  --th-top: #24323d;
+  --th-foot: #16212a;
+  --th-edge: rgb(120, 160, 190);
+  --th-ink: #e6f4fb;
+  --th-ink-dim: #9cc0d3;
+}
+
+/* The header's box: none of its own. It sits at the track's top-left
+   corner, in the legend's slot, which takes no width and stays still on a
+   pan (TrackFactory.tsx); everything in it is placed from there. Only the
+   label takes the pointer, so the data around it keeps its hovers. */
+.TrackHeader.TrackLegend-wrap {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  width: 0;
+  height: 0;
+  overflow: visible;
+  pointer-events: none;
+  font-family: "Segoe UI", "Segoe UI Variable", system-ui, -apple-system,
+    Roboto, Arial, sans-serif;
+}
+
+/* The line at the top: the track's label, then the loading and hidden
+   chips. As wide as they are. */
+.TrackHeader-line {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.TrackHeader-line > * {
+  flex: none;
+}
+
+/* The label. */
+.TrackHeader-glass {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 14px;
+  padding: 0 6px;
+  border-radius: 7px;
+  background: linear-gradient(var(--th-top), var(--th-foot));
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--th-edge) 45%, transparent),
+    0 1px 2px rgba(20, 60, 90, 0.22);
+  color: var(--th-ink);
+  font: 700 10px/12px Consolas, "Cascadia Mono", Menlo, ui-monospace, monospace;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+/* A haplotype's own track: glass in its bar's colour (set inline), light in
+   both themes. */
+.TrackHeader-glass.TrackHeader-toned {
+  --th-ink: #13394f;
+  --th-ink-dim: #55606e;
+}
+/* CHM13's own row: the label lets the pointer through to the bar under it. */
+.TrackHeader-glass.TrackHeader-pass {
+  pointer-events: none;
+}
+/* A selected track, as the column's yellow panel shows it. */
+.TrackHeader-glass.TrackHeader-selected {
+  --th-top: #fffbd6;
+  --th-foot: #ffe95c;
+  --th-edge: rgb(190, 160, 20);
+  --th-ink: #000;
+  --th-ink-dim: #4a4a2a;
+}
+
+/* The label's words. The column's styles for these classes (TrackLegend.css)
+   are for its box: one line here. */
+.TrackHeader .TrackLegend-label,
+.TrackHeader .TrackLegend-chrLabel {
+  margin: 0;
+  min-height: 0;
+  max-width: 320px;
+  overflow: hidden;
+  font-size: inherit;
+  font-weight: 700;
+  line-height: inherit;
+  text-overflow: ellipsis;
+  word-break: normal;
+  white-space: nowrap;
+}
+.TrackHeader .TrackLegend-chrLabel {
+  font-weight: 400;
+}
+/* "CHM13" before the ruler's chromosome, with the gaps shown. */
+.TrackHeader-over {
+  color: #2563eb;
+  font-weight: 700;
+}
+.TrackHeader .TrackLegend-note {
+  margin: 0;
+  color: var(--th-ink-dim);
+  font: 400 9px/11px "Segoe UI", system-ui, sans-serif;
+  white-space: nowrap;
+  opacity: 1;
+}
+/* The orb: the track's colour where it carries meaning. */
+.TrackHeader-orb {
+  flex: none;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 35% 30%,
+    #fff 0 16%,
+    var(--orb, #5cc4ff) 58%
+  );
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.3);
+}
+/* The ruler's key: the bases' colours once a base is wide enough to be
+   drawn as a letter. */
+.TrackHeader-bases {
+  display: inline-flex;
+  gap: 1px;
+}
+.TrackHeader-bases > span {
+  box-sizing: border-box;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  color: #fff;
+  font: 700 7.5px/9px "Segoe UI", system-ui, sans-serif;
+  text-align: center;
+}
+.TrackHeader .TrackLegend-subLabels {
+  display: inline-flex;
+  gap: 5px;
+  font-size: 9.5px;
+}
+
+/* A value track's y-axis, at the data's left edge, taking no width: a white
+   ground behind each number and one behind the axis line (the user,
+   2026-12-06: "it should have the white background for the range and
+   axis"). Dark words and lines on them, in either theme. */
+.TrackHeader-axis {
+  position: absolute;
+  left: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.TrackHeader-axis .TrackHeader-num-ground {
+  fill: #ffffff;
+}
+.TrackHeader-axis .TrackHeader-line-ground {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 7px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.TrackHeader .TrackHeader-axis text {
+  fill: #13394f;
+}
+.TrackHeader .TrackHeader-axis path:not(.TrackHeader-line-ground),
+.TrackHeader .TrackHeader-axis line {
+  stroke: #13394f;
+}
+
+/* The loading and hidden chips (Loading.tsx, HiddenIndicator.tsx `chip`). */
+.TrackHeader-chip {
+  height: 13px;
+  padding: 0 6px;
+  font: italic 500 9.5px/11px "Segoe UI", system-ui, sans-serif;
+  cursor: pointer;
+}
+.TrackHeader-chipRoot {
+  position: relative;
+  display: inline-flex;
+  pointer-events: auto;
+}
+.TrackHeader-chipLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #007acc;
+  font: inherit;
+  font-style: normal;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.TrackHeader-spinner {
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: TrackHeader-spin 0.8s linear infinite;
+}
+@keyframes TrackHeader-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .TrackHeader-spinner {
+    animation: none;
+  }
+}

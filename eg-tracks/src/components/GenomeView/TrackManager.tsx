@@ -125,6 +125,10 @@ export const zoomFactors: { [key: string]: { [key: string]: any } } = {
   [Tool.ZoomInFiveFold]: { factor: 0.2, text: "5×", title: "Zoom in 5-fold" },
 };
 
+/* The pangenome view's legend inside the drawing, no column (see where
+   columnWidth is worked out). */
+const LEGEND_INSIDE = true;
+
 function sumArray(numbers: Array<any>) {
   let total = 0;
   for (let i = 0; i < numbers.length; i++) {
@@ -277,14 +281,20 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   const lastSelectedTool = useRef<string | null>("Drag");
   const dragOn = useRef(true);
   const prevWindowWidth = useRef<number>(0);
-  /* Every view has the legend column, at the user's legendWidth; the
-     pangenome view too, since 2026-12-02 (PLAN-tracks-gaps.md stage 2, in
-     eg3/claude-memory): each track's legend is a glass panel in it.
+  /* Every view has the legend column, at the user's legendWidth, but the
+     pangenome view: there the legend is inside the drawing, each track's
+     name over its top-left and a haplotype's on its bars, and the view
+     takes the column's width (the user, 2026-12-06: "back to where the
+     legend is inside the bar, and doesn't take 120 or legend width space";
+     PLAN-legend-inside.md, in eg3/claude-memory). From 2026-12-02 to then
+     the pangenome view had the column too, a glass panel a track
+     (PLAN-tracks-gaps.md stage 2): LEGEND_INSIDE false brings it back.
      `isPangenome` switches the toolbar to the pangenome's. */
   const isPangenome = tracks.some(
     (track: any) => track.type === PANGENOME_TRACK_TYPE,
   );
-  const columnWidth = legendWidth;
+  const legendInside = isPangenome && LEGEND_INSIDE;
+  const columnWidth = legendInside ? 0 : legendWidth;
   /* GenomeRoot gives the width less the user's column; the view gets back
      whatever its own column does not take. */
   const windowWidthRef = useRef<number>(
@@ -5954,6 +5964,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                             selectedRegionSet={selectedRegionSet}
                             legendWidth={legendWidth}
                             columnWidth={columnWidth}
+                            legendInside={legendInside}
                             pangenomeView={isPangenome}
                             pangenomeGaps={
                               isPangenome && showGaps && pangenomeView === "linear"

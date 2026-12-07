@@ -85,7 +85,8 @@ export function CardBody({
 }) {
   return (
     <>
-      <div className="pgv-tooltip-title">{card.title}</div>
+      {/* A site's card has no words above its drawing (siteDrawing.tsx). */}
+      {card.title && <div className="pgv-tooltip-title">{card.title}</div>}
       {card.zoom && (
         <div className="pgv-zoom pgv-card-zoom">
           <div className="pgv-zoom-seq">

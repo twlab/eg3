@@ -20,6 +20,7 @@ import type { LinearLane } from "./linearModel";
 import { publishGapScale, splitRow } from "./gapAxis";
 import { linearAxis, toBandAxis } from "./linearAxis";
 import { GRAPH_ROW_H } from "./laneLayout";
+import { PAIR_ROWS } from "./pairRow";
 import type { BandAxis, PangenomeModel } from "./pangenomeModel";
 import type { DrawFrame } from "./pangenomeModel";
 import type { HoverTarget } from "./hoverTarget";
@@ -462,7 +463,7 @@ export default function VisualizationContainer({
      its middle. A lane's `whole`, which the counts and rulers read, is
      left as it is. */
   const frameGaps = frame?.gaps;
-  const paired = !!frame?.gapsShown;
+  const paired = PAIR_ROWS && !!frame?.gapsShown;
   const linearModel = useMemo(() => {
     if (!linearWhole) return null;
     if (!part) return linearWhole;

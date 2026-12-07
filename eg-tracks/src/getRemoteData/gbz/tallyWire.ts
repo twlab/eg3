@@ -14,7 +14,7 @@ import type { Carriers, InnerSite } from "./subgraph";
    ══════════════════════════════════════════════════════════════════════════ */
 
 type Hand = { id: string; reverse: boolean };
-type Allele = { nodes: Hand[]; bases: number; count: number };
+type Allele = { nodes: Hand[]; bases: number; count: number; who?: number[] };
 
 /** A node list as one string, handles on the listed strand: "12+ 13- 14+";
     "" for no node. */
@@ -24,9 +24,35 @@ export const packNodes = (nodes: Hand[]): string => nodes.map((n) => `${n.id}${n
 export const unpackNodes = (packed: string): Hand[] =>
   packed === "" ? [] : packed.split(" ").map((handle) => ({ id: handle.slice(0, -1), reverse: handle.endsWith("-") }));
 
-type PackedAllele = { nodes: string; bases: number; count: number };
+/* Who reads an allele (subgraph.ts versionWho): a list of ascending
+   indexes, as one string, whichever is shorter of the two forms: "l" and
+   the indexes in base 36 with dots between ("l3.a.1f"), or "b" and a set of
+   bits, six a letter of BITS, the first letter the indexes 0 to 5. A common
+   allele's hundreds of readers are then some 80 letters, a rare one's a
+   few. */
+const BITS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+export function packWho(who: number[]): string {
+  const list = `l${who.map((n) => n.toString(36)).join(".")}`;
+  if (!who.length) return list;
+  const letters = Math.floor(who[who.length - 1] / 6) + 1;
+  if (letters + 1 >= list.length) return list;
+  const sets = new Array<number>(letters).fill(0);
+  for (const n of who) sets[Math.floor(n / 6)] |= 1 << (n % 6);
+  return `b${sets.map((set) => BITS[set]).join("")}`;
+}
+export function unpackWho(packed: string): number[] {
+  if (packed[0] === "l") return packed.length === 1 ? [] : packed.slice(1).split(".").map((n) => parseInt(n, 36));
+  const out: number[] = [];
+  for (let i = 1; i < packed.length; i++) {
+    const set = BITS.indexOf(packed[i]);
+    for (let bit = 0; bit < 6; bit++) if (set & (1 << bit)) out.push((i - 1) * 6 + bit);
+  }
+  return out;
+}
+
+type PackedAllele = { nodes: string; bases: number; count: number; who?: string };
 type PackedInner = Omit<InnerSite, "readings"> & { readings: PackedAllele[] };
-type Packed<T> = Omit<T, "versions" | "inner"> & { versions: PackedAllele[]; inner?: PackedInner[] };
+type Packed<T> = Omit<T, "versions" | "inner" | "straightWho"> & { versions: PackedAllele[]; inner?: PackedInner[]; straightWho?: string };
 /** The tally as the worker sends it: every allele's nodes one string. */
 export type PackedCarriers = Omit<Carriers, "versions" | "merged"> & {
   versions?: Record<string, Packed<NonNullable<Carriers["versions"]>[string]>>;
@@ -44,9 +70,10 @@ export const packedOf = (allele: object): { key: string; size: number } | undefi
 let listsMade = 0;
 export const nodeListsMade = (): number => listsMade;
 
-const packAlleles = (list: Allele[]): PackedAllele[] => list.map(({ nodes, bases, count }) => ({ nodes: packNodes(nodes), bases, count }));
-const packSite = <T extends { versions: Allele[]; inner?: InnerSite[] }>(site: T): Packed<T> => ({
+const packAlleles = (list: Allele[]): PackedAllele[] => list.map(({ nodes, bases, count, who }) => ({ nodes: packNodes(nodes), bases, count, ...(who ? { who: packWho(who) } : {}) }));
+const packSite = <T extends { versions: Allele[]; inner?: InnerSite[]; straightWho?: number[] }>(site: T): Packed<T> => ({
   ...site,
+  ...(site.straightWho ? { straightWho: packWho(site.straightWho) } : {}),
   versions: packAlleles(site.versions),
   ...(site.inner ? { inner: site.inner.map((one) => ({ ...one, readings: packAlleles(one.readings) })) } : {}),
 });
@@ -65,7 +92,7 @@ export function packCarriers(carriers: Carriers): PackedCarriers {
 }
 
 /** One allele whose nodes are made from the packed string when first read. */
-function lazyAllele({ nodes: packed, bases, count }: PackedAllele): Allele {
+function lazyAllele({ nodes: packed, bases, count, who }: PackedAllele): Allele {
   let made: Hand[] | null = null;
   const allele: Allele = {
     get nodes() {
@@ -77,6 +104,7 @@ function lazyAllele({ nodes: packed, bases, count }: PackedAllele): Allele {
     },
     bases,
     count,
+    ...(who !== undefined ? { who: unpackWho(who) } : {}),
   };
   let size = 0;
   if (packed !== "") {
@@ -86,9 +114,10 @@ function lazyAllele({ nodes: packed, bases, count }: PackedAllele): Allele {
   packedForm.set(allele, { key: packed, size });
   return allele;
 }
-const unpackSite = <T extends { versions: Allele[]; inner?: InnerSite[] }>(site: Packed<T>): T =>
+const unpackSite = <T extends { versions: Allele[]; inner?: InnerSite[]; straightWho?: number[] }>(site: Packed<T>): T =>
   ({
     ...site,
+    ...(site.straightWho !== undefined ? { straightWho: unpackWho(site.straightWho) } : {}),
     versions: site.versions.map(lazyAllele),
     ...(site.inner ? { inner: site.inner.map((one) => ({ ...one, readings: one.readings.map(lazyAllele) })) } : {}),
   }) as unknown as T;

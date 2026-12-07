@@ -1,9 +1,9 @@
-import { alignDiverging, alignLengths, placeClosed, stepSeq } from "./alignment";
+import { alignDiverging, alignLengths, edgeCuts, placeClosed, stepSeq } from "./alignment";
 import type { Aligned, BrowserClass, Graph, Part, Step } from "./alignment";
 import type { JsonStop } from "../../../../../getRemoteData/gbz/subgraph";
 import { flipRun, layOut } from "../../../../../getRemoteData/gbz/pointer";
 import { OWN_SITE_BP } from "../../../../../getRemoteData/gbz/walkOn";
-import type { NestedMark } from "./nestedMarks";
+import type { NestedMark, SiteMarkKind } from "./nestedMarks";
 
 /* OWN_SITE_BP (walkOn.ts, where the fetch's floor reads it too): the
    longest site, in reference bases, a pass still owns. */
@@ -141,6 +141,10 @@ export interface PlacedPart {
   /** A mark at an insertion site with two or more versions among the
       haplotypes in the band: rule D (nestedMarks.ts). */
   nested?: NestedMark;
+  /** The multiallelic or nested site the part is inside, where it differs
+      from the reference there: the site's key and kind (nestedMarks.ts
+      addSiteParts). The bar gives it a bullet with no number. */
+  inSite?: { key: string; kind: SiteMarkKind };
 }
 
 /** A bubble as the cards read it: what gbz-base's rule made of it. */
@@ -159,6 +163,11 @@ export interface RowBubble {
   inverted: boolean;
   /** An inverted run: the bubbles inside it, as indexes. */
   inside?: number[];
+  /** A piece of a site the graph's edges cut (alignment.ts edgeCuts): the
+      whole site between its two anchors, which rule D's sites are (its
+      place, its length, and the walk's steps in it as `steps` gives
+      them). The bubble itself is the piece. */
+  within?: { refAt: number; refLen: number; steps: [number, number] };
   /** A site cut by the band's edge (rule 4): its anchor after, or before,
       is a node the reference reads past the band. Its reference side runs
       out of the band as this says, and `refSeq` holds only what the band
@@ -333,11 +342,55 @@ export function placeRow(
     let refSeq = "";
     for (let k = refIdx[0]; k < refIdx[1]; k++) refSeq += stepSeq(graph, axis.steps[k]);
     if (!hapSeq.length && !refSeq.length) return;
+    /* Cut first where the graph's edges place its own nodes (placePieces),
+       then gbz-base's rule on each piece. */
+    if (placePieces(list, axis.steps.slice(refIdx[0], refIdx[1]), axis.pos[refIdx[0]], flipped)) return;
     placeBubble(list, hapSeq, axis.pos[refIdx[0]], refSeq.length, refSeq, ruleC(hapSeq, refSeq, refSeq.length), flipped);
+  };
+  /* A site whose reference side is held whole (`refSteps`, from `refAt`),
+     cut where the graph's edges place the walk's own nodes against the
+     reference's (alignment.ts edgeCuts; PLAN-rule-c-edges.md): each piece a
+     bubble of its own, by rule C, all naming the whole site (`within`).
+     False where the edges cut nothing, and for a site rule C classes by its
+     lengths alone (over OWN_SITE_BP): the caller places it as one bubble.
+     The same for a site inside the band, one the band's edge cuts and one
+     over the whole band, so every band draws a site alike. `first` is
+     given to the first piece placed (the band's edge, for the tube). */
+  const placePieces = (list: RowStep[], refSteps: Step[], refAt: number, flipped: boolean, first?: OutOfBand, ownAfter?: number): boolean => {
+    const lens = refSteps.map((s) => (graph.seq.get(s.id) ?? "").length);
+    const refLen = lens.reduce((sum, len) => sum + len, 0);
+    if (refLen > OWN_SITE_BP) return false;
+    const cuts = edgeCuts(
+      graph.next,
+      list.map((s) => ({ id: s.node, reverse: s.reverse })),
+      refSteps,
+    );
+    if (!cuts.length) return false;
+    const idx = list.map(indexOf).filter((i) => i >= 0);
+    const within: RowBubble["within"] = { refAt, refLen, steps: idx.length ? [Math.min(...idx), Math.max(...idx) + 1] : [0, 0] };
+    let i0 = 0;
+    let j0 = 0;
+    let at = refAt;
+    let placed = 0;
+    for (const [i, j] of [...cuts, [list.length, refSteps.length] as [number, number]]) {
+      const piece = list.slice(i0, i);
+      const pieceHap = piece.map(seqOf).join("");
+      let pieceRef = "";
+      for (let k = j0; k < j; k++) pieceRef += stepSeq(graph, refSteps[k]);
+      if (pieceHap.length || pieceRef.length) {
+        placeBubble(piece, pieceHap, at, pieceRef.length, pieceRef, ruleC(pieceHap, pieceRef, pieceRef.length), flipped, placed === 0 ? first : undefined, within);
+        if (ownAfter !== undefined) bubbles[bubbles.length - 1].ownAfter = ownAfter;
+        placed += 1;
+      }
+      at += pieceRef.length;
+      i0 = i;
+      j0 = j;
+    }
+    return true;
   };
   /* A bubble, its sides and their alignment known: recorded, and placed by
      rule C. */
-  const placeBubble = (list: RowStep[], hapSeq: string, refAt: number, refLen: number, refSeq: string, aligned: Aligned, flipped: boolean, cut?: OutOfBand): void => {
+  const placeBubble = (list: RowStep[], hapSeq: string, refAt: number, refLen: number, refSeq: string, aligned: Aligned, flipped: boolean, cut?: OutOfBand, within?: RowBubble["within"]): void => {
     const index = bubbles.length;
     /* The steps' indexes in the walk, lowest first. */
     const idx = list.map(indexOf).filter((i) => i >= 0);
@@ -351,6 +404,7 @@ export function placeRow(
       steps: idx.length ? [Math.min(...idx), Math.max(...idx) + 1] : [0, 0],
       inverted: flipped,
       ...(cut ? { cut } : {}),
+      ...(within ? { within } : {}),
     });
     for (const part of placeClosed(aligned, 0, hapSeq)) {
       const placed: PlacedPart = {
@@ -429,26 +483,30 @@ export function placeRow(
   /* The reference's bases over [from, to): the band's walk and what the
      fetch read past its ends, whole nodes, or null where they do not cover
      it all. */
-  const referenceOver = (from: number, to: number): string | null => {
+  const referenceStepsOver = (from: number, to: number): Step[] | null => {
     const runs: Array<{ from: number; steps: Step[] }> = [
       ...(axis.beyond?.before ? [axis.beyond.before] : []),
       { from: axis.pos[0], steps: axis.steps },
       ...(axis.beyond?.after ? [axis.beyond.after] : []),
     ];
-    let out = "";
+    const out: Step[] = [];
     let at = from;
     for (const run of runs) {
       let place = run.from;
       for (const step of run.steps) {
         const len = (graph.seq.get(step.id) ?? "").length;
         if (place === at && at < to) {
-          out += stepSeq(graph, step);
+          out.push(step);
           at += len;
         }
         place += len;
       }
     }
     return at === to ? out : null;
+  };
+  const referenceOver = (from: number, to: number): string | null => {
+    const over = referenceStepsOver(from, to);
+    return over ? over.map((step) => stepSeq(graph, step)).join("") : null;
   };
 
   if (!laid.pieces.length) {
@@ -485,8 +543,11 @@ export function placeRow(
       if (whole !== null) {
         const between = steps.slice(left + 1, right);
         const hapSeq = between.map(seqOf).join("");
-        placeBubble(between, hapSeq, leftEnd, rightAt - leftEnd, whole, ruleC(hapSeq, whole, rightAt - leftEnd), false);
-        bubbles[bubbles.length - 1].ownAfter = steps[right].start;
+        /* Cut by the graph's edges as a band holding its anchors cuts it. */
+        if (!placePieces(between, referenceStepsOver(leftEnd, rightAt) ?? [], leftEnd, false, undefined, steps[right].start)) {
+          placeBubble(between, hapSeq, leftEnd, rightAt - leftEnd, whole, ruleC(hapSeq, whole, rightAt - leftEnd), false);
+          bubbles[bubbles.length - 1].ownAfter = steps[right].start;
+        }
         return { anchored: null, spanning: true, parts, bubbles, outOfBand, openEnds, jumps, ...further };
       }
     }
@@ -625,6 +686,9 @@ export function placeRow(
              does it. Else what the band holds of it, and the class by the
              two lengths: no band holds such a site whole. */
           const whole = referenceOver(white.refFrom, white.refTo);
+          /* Held whole, it is cut by the graph's edges as the band holding
+             both its anchors cuts it. */
+          if (whole !== null && placePieces(between, referenceStepsOver(white.refFrom, white.refTo) ?? [], white.refFrom, false, white)) return;
           let refSeq = whole ?? "";
           if (whole === null) for (let k = side === "right" ? highK : 0; k < (side === "right" ? axis.steps.length : lowK); k++) refSeq += stepSeq(graph, axis.steps[k]);
           placeBubble(between, hapSeq, white.refFrom, bp, refSeq, ruleC(hapSeq, whole, bp), false, white);

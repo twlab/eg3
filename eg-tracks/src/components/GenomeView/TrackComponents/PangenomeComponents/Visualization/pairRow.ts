@@ -21,6 +21,17 @@
    pair cannot be drawn anywhere but over the bar.
    ══════════════════════════════════════════════════════════════════════════ */
 
+/** Whether the rows are pairs with the gaps shown. Off since 2026-12-06
+    night: the user, "is the ref walk in show gap all the same for the hap?
+    if they are then just have one ref walk like in no gap and the visual
+    shouldnt change, just now we expand the insertion and delins". They
+    are: each row's stretch was the same reference on the same axis, cut to
+    the row's ends, with its ticks. So with the gaps shown the view is the
+    plain one, its one reference bar at the top (RefBar.tsx draws the gaps
+    as a thin line), and the rows as without gaps but for the room an
+    insertion's or delins's own bases are drawn in. The pair's code stays:
+    true brings it back. */
+export const PAIR_ROWS = false;
 /** How much taller a row is with its pair: the reference's stretch, then
     the ticks. */
 export const PAIR_H = 24;

@@ -1,0 +1,191 @@
+/* ── A haplotype's labels (LaneLabels.tsx) ────────────────────────────────
+   PLAN-legend-inside.md in eg3/claude-memory (2026-12-06): no legend
+   column; each label at the top-left of the white band above its bar, at
+   the view's left edge, 11 px to fit the 12 px band. SOLID glass in the
+   haplotype's bar's colour (set inline), with its tone's ring and a small
+   shadow. A ruler band's title is larger: the band has the room. */
+
+/* The lane's box: none of its own. It sits at the track's top-left corner,
+   in the legend's slot, which takes no width and stays still on a pan
+   (TrackFactory.tsx). Only the labels take the pointer. */
+.LaneLabels.TrackLegend-wrap {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  width: 0;
+  height: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.LaneLabels-rulers {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+.LaneLabel {
+  --lane-edge: rgb(140, 175, 210);
+  position: absolute;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  height: 11px;
+  padding: 0 5px 0 4px;
+  border-radius: 5.5px;
+  background: linear-gradient(#ffffff, #e8f2fb);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--lane-edge) 55%, transparent),
+    0 1px 2px rgba(20, 60, 90, 0.28);
+  color: #13394f;
+  font: 700 9px/11px Consolas, "Cascadia Mono", Menlo, ui-monospace, monospace;
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: default;
+}
+/* A ruler band's title: the band has room for the larger label. */
+.LaneLabel.TrackHeader-title {
+  gap: 5px;
+  height: 17px;
+  padding: 0 6px 0 5px;
+  border-radius: 8.5px;
+  font-size: 10.5px;
+  line-height: 15px;
+}
+.LaneLabel > * {
+  flex: none;
+}
+/* A selected track, as the column's yellow panel shows it. */
+.LaneLabel-selected {
+  --lane-edge: rgb(190, 160, 20);
+  background: linear-gradient(#fffbd6, #ffe95c);
+  color: #000;
+}
+/* A row with nothing of it on screen, with every row shown: duller, not
+   see-through. The haplotype's own label stays as it is (nothing of its
+   line on screen: the lane's words say so). */
+.LaneLabel.TrackLegend-row-dim:not(.TrackLegend-row-head) {
+  filter: saturate(0.3);
+  color: #6b7686;
+}
+/* The row under the pointer, its pin lit on the ruler too. */
+.LaneLabel-hot {
+  box-shadow:
+    0 0 0 1.8px #2563eb,
+    0 1px 2px rgba(20, 60, 90, 0.28);
+}
+
+.LaneLabel-orb {
+  box-sizing: border-box;
+  width: 6px;
+  height: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff 0 16%, var(--orb, #5cc4ff) 58%);
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.3);
+}
+.TrackHeader-title .LaneLabel-orb {
+  width: 8px;
+  height: 8px;
+}
+.LaneLabel-name {
+  font-weight: 700;
+}
+.LaneLabel-to {
+  font-weight: 400;
+}
+/* The reference's name: blue, on a round white ground, as in the column. */
+.LaneLabel-ref {
+  padding: 0 2px;
+  border-radius: 999px;
+  background: #fff;
+  color: #2563eb;
+  font-weight: 700;
+}
+.LaneLabel-count,
+.LaneLabel-tag {
+  color: #55606e;
+  font-weight: 400;
+}
+/* A row's number, as on its pin on the ruler. */
+.LaneLabel-pin {
+  box-sizing: border-box;
+  min-width: 9px;
+  height: 9px;
+  padding: 0 1.5px;
+  border: 1px solid;
+  border-radius: 4.5px;
+  color: #13394f;
+  font: 700 7px/7px "Segoe UI", system-ui, sans-serif;
+  text-align: center;
+}
+
+/* The control that shows or hides the haplotype's other rows. */
+.LaneLabel-more {
+  box-sizing: border-box;
+  height: 9px;
+  margin: 0;
+  padding: 0 4px;
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  border-radius: 4.5px;
+  background: linear-gradient(rgba(255, 255, 255, 0.95), rgba(226, 240, 252, 0.95));
+  box-shadow: 0 1px 1px rgba(20, 90, 140, 0.3);
+  color: #1c2433;
+  font: 600 8px/7px "Segoe UI", system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  appearance: none;
+  pointer-events: auto;
+}
+.TrackHeader-title .LaneLabel-more {
+  height: 13px;
+  padding: 0 6px;
+  border-radius: 6.5px;
+  font-size: 9.5px;
+  line-height: 11px;
+}
+.LaneLabel-more:hover,
+.LaneLabel-more:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 1.5px #2563eb,
+    0 1px 2px rgba(20, 90, 140, 0.3);
+}
+
+/* A label with the loading and hidden chips beside it (not inside it: the
+   user, 2026-12-06, "disconnect them to make it consistent"): the line is
+   where the label alone would be, the chips follow it as on other tracks
+   (TrackHeader.css .TrackHeader-line). */
+.LaneLabel-line {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  white-space: nowrap;
+  pointer-events: none;
+  /* A chip's colours, as TrackHeader.css gives them on the view's light
+     ground: without them a chip had no ground of its own. */
+  --th-top: #ffffff;
+  --th-foot: #e8f2fb;
+  --th-edge: rgb(140, 175, 210);
+  --th-ink: #13394f;
+  --th-ink-dim: #55606e;
+}
+.LaneLabel-line > * {
+  flex: none;
+}
+.LaneLabel-line > .LaneLabel {
+  position: static;
+}
+/* In a row's 12 px band a chip is the label's height. */
+.LaneLabel-line > .LaneLabel:not(.TrackHeader-title) ~ * .TrackHeader-chip,
+.LaneLabel-line > .LaneLabel:not(.TrackHeader-title) ~ .TrackHeader-chip {
+  height: 11px;
+  padding: 0 5px;
+  font-size: 9px;
+  line-height: 9px;
+}

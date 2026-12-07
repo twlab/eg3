@@ -17,6 +17,7 @@ import {
 import { linearModelOf } from "./Visualization/linearModel";
 import type { LinearLane } from "./Visualization/linearModel";
 import { linearAxis } from "./Visualization/linearAxis";
+import { PAIR_ROWS } from "./Visualization/pairRow";
 import type { ViewMode } from "./Visualization/pangenomeViewState";
 import { TUBE_H } from "./Visualization/TubeMapView";
 import { tubeStacks } from "./Visualization/tubeLayout";
@@ -71,7 +72,7 @@ export function pangenomeTrackHeight(
   /* Linear view with the gaps shown: each row is a pair, taller by the
      reference's stretch and the ticks, and the graph's own row, the one
      reference bar for all, is not drawn (pairRow.ts). */
-  const paired = view === "linear" && !!primaryVisData?.pangenomeGapsShown;
+  const paired = PAIR_ROWS && view === "linear" && !!primaryVisData?.pangenomeGapsShown;
   if (view !== "variants" && tooWideOf(queryResult)) {
     return part === GRAPH_PART ? (paired ? 0 : GRAPH_ROW_H) : laneHeightOf(0, paired);
   }
@@ -158,7 +159,7 @@ export function pangenomeLegendOf(
      sit where its slots put the rows, and the rulers are the header's to
      draw (copyRuler.ts), from each row's stretch on screen and the stretch
      of the reference on screen. */
-  const paired = !!frame?.gapsShown;
+  const paired = PAIR_ROWS && !!frame?.gapsShown;
   const slots = laneSlots(lane, paired);
   const ruled = new Set(slots.rulers.map((ruler) => ruler.contig));
   /* A line of pieces has one panel (rowsShown.ts). */
@@ -290,7 +291,7 @@ export default function PangenomeTrackView({
   const held = usePangenomeView();
   const tubes = held?.mode === "tube";
   const drawing = tooWide ? (
-    <div style={{ position: "relative", width: frame?.width ?? windowWidth * 3, height: graphRow ? (frame?.gapsShown ? 0 : GRAPH_ROW_H) : laneHeightOf(0, !!frame?.gapsShown) }}>
+    <div style={{ position: "relative", width: frame?.width ?? windowWidth * 3, height: graphRow ? (PAIR_ROWS && frame?.gapsShown ? 0 : GRAPH_ROW_H) : laneHeightOf(0, PAIR_ROWS && !!frame?.gapsShown) }}>
       <div
         className={`pgv-zoom-in${graphRow ? " pgv-zoom-in-ref" : ""}`}
         title={`${tubes ? "The tubes" : graphRow ? "The reference's nodes" : "Haplotypes"} are drawn for views of ${kb(tooWide.maxBp)} or less; this view is ${kb(tooWide.viewBp)}`}

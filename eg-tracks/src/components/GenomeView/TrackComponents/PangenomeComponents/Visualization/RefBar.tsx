@@ -8,7 +8,23 @@ import type { FittedCanvas } from "./canvasScreen";
 import { CardBody, HoverCard, cardKeptOpen, cardSequence } from "./Cards";
 import type { CardContent, CardItem, HoverCardHandle } from "./Cards";
 import KeptPanel from "./KeptPanel";
-import { GRAPH_ROW_H } from "./laneLayout";
+import { GRAPH_BAR_H, REF_STRIP_H } from "./laneLayout";
+import SiteLines, { setSiteHot } from "./SiteLinesLayer";
+import { clickWasDrag, hoverHeld, onPress, pressId } from "./dragGuard";
+import { siteLinesOf } from "./siteLines";
+import type { SiteLine } from "./siteLines";
+import { siteReadingOf, versionSeqOf } from "./nestedMarks";
+import type { SiteDrawingData, SiteRow } from "./siteDrawing";
+import { cardSize } from "./cardSize";
+import type { Step } from "./alignment";
+
+/** How far down the strip a site's two lines meet: the point of its "/\".
+    No number is written over it (the user, 2026-12-06: "Remove the number
+    above the nested and multi section"; the count of alleles stood there
+    that morning). The site's card, on the pointer, lists its alleles. */
+const STRIP_APEX = 4;
+/** The least width of a site's stretch of the strip that takes the pointer. */
+const STRIP_SITE_MIN_PX = 10;
 import { binBpAt } from "./bins";
 import { RATE_MIN_BP } from "./barTiers";
 import { reverseComplement } from "./alignment";
@@ -30,7 +46,8 @@ import type { RefBarDrawing } from "./refBarRule";
 /* ══════════════════════════════════════════════════════════════════════════
    The ref bar: the reference's own row in the linear view, painted from
    refBarRule.ts's rule (PLAN-zoomed-out.md, section 7). One canvas the band's
-   width, GRAPH_ROW_H tall, in the graph's own track row: the slate bar,
+   width, GRAPH_BAR_H tall, in the graph's own track row, under the strip
+   where the sites' lines are joined and counted (siteLines.ts): the slate bar,
    the stripes, the lines, the letters, in that order. A hover shows a
    card and a click keeps it: a node's at a pixel a base or more, the
    hover bin's under it, as the bars' cards go (LinearView.tsx).
@@ -67,6 +84,8 @@ interface KeptCard extends CardContent {
   x: number;
   y: number;
   box: Box;
+  /** What it is about: a second click there closes it. */
+  key: string;
 }
 
 const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
@@ -154,8 +173,11 @@ function paintRefBar(fitted: FittedCanvas, drawing: RefBarDrawing, model: Linear
 
 function RefBar({ model, axis, onZoomTo }: RefBarProps) {
   const { px, width, scale } = axis;
-  const height = GRAPH_ROW_H;
+  const height = GRAPH_BAR_H;
   const contig = model.contig;
+  /* The strip above the bar: each site's two lines joined, and its count
+     of alleles where there is room (siteLines.ts). */
+  const siteLines = useMemo(() => siteLinesOf(model.sites ?? [], axis.px, axis.pxEnd, scale, width), [model.sites, axis, scale, width]);
   const referenceName = model.reference.sample;
   const where = (bp: number) => `${contig}:${bp.toLocaleString()}`;
   const span = (from: number, to: number) =>
@@ -209,6 +231,17 @@ function RefBar({ model, axis, onZoomTo }: RefBarProps) {
   const hoverBoxRef = useRef<SVGGElement>(null);
   /* The outline runs the row's full height (AeroOutline.tsx). */
   const outline = (box: Box | null) => placeOutline(hoverBoxRef.current, box ? { x: box.x, y: 0, width: box.width, height } : null, 0);
+  /* A press takes the hover card and its outline down: a pan may follow,
+     and no move reaches the bar during one (dragGuard.ts). */
+  useEffect(
+    () =>
+      onPress(() => {
+        hoverCard.current?.hide();
+        setSiteHot(null);
+        placeOutline(hoverBoxRef.current, null, 0);
+      }),
+    [],
+  );
 
   /* Which rows read each node, for the node card. */
   const lanesOf = useMemo(() => {
@@ -386,7 +419,7 @@ function RefBar({ model, axis, onZoomTo }: RefBarProps) {
     return { key: `bin:${bin}`, build: () => describeBin(from, to), box: { x: px(from), width: axis.pxEnd(to) - px(from) } };
   };
   const onMove = (event: React.MouseEvent<HTMLCanvasElement>) => {
-    if (cardKeptOpen()) {
+    if (cardKeptOpen() || hoverHeld(event)) {
       hideHover();
       outline(null);
       return;
@@ -407,13 +440,130 @@ function RefBar({ model, axis, onZoomTo }: RefBarProps) {
   };
   const onClick = (event: React.MouseEvent<HTMLCanvasElement>) => {
     event.stopPropagation();
+    /* The release of a pan picks nothing (dragGuard.ts). */
+    if (clickWasDrag()) return;
     const box = event.currentTarget.getBoundingClientRect();
     const target = targetAt(event.clientX - box.left);
     hideHover();
-    if (target) setCard({ ...target.build(), x: event.clientX, y: event.clientY, box: target.box });
+    /* A second click on what the card is about closes it (the user,
+       2026-12-06: "clicking the same area make the popup close"). */
+    if (target && (card?.key === target.key || shutBy(target.key))) setCard(null);
+    else if (target) setCard({ ...target.build(), x: event.clientX, y: event.clientY, box: target.box, key: target.key });
+  };
+
+  /* A site's card from its count or its roof in the strip (the user,
+     2026-12-06: "hovering the top part of multi or nested show the popup
+     too"): the same drawing a row's bullet shows, with no row marked as
+     this walk's. From the band's tally (nestedMarks.ts siteReadingOf). */
+  const siteCard = (key: string): CardContent | null => {
+    const reading = siteReadingOf(model.carriers, key);
+    const site = model.sites.find((one) => one.key === key);
+    if (!reading || !site) return null;
+    const [left, right] = key.split(">");
+    const k0 = model.refSteps.findIndex((s) => s.id === left);
+    const k1 = k0 < 0 ? -1 : model.refSteps.findIndex((s, k) => k > k0 && s.id === right);
+    if (k0 < 0 || k1 < 0) return null;
+    const versionSeq = versionSeqOf(model.graph.seq, model.carriers?.versionNodes);
+    const seqOf = (s: Step): string | null => versionSeq(s) || null;
+    /* The walks on screen that read each allele, as a row's card names
+       them (LinearView.tsx versionsCard). */
+    const handles = (steps: Step[]) => steps.map((s) => `${s.id}${s.reverse ? "-" : "+"}`).join(" ");
+    const readBy = new Map<string, string[]>();
+    for (const lane of model.allLanes ?? model.lanes) {
+      if (lane.isReference) continue;
+      const keys = new Set<string>();
+      for (const r of lane.rows) {
+        const a = r.steps.findIndex((s) => s.node === left);
+        const b = a < 0 ? -1 : r.steps.findIndex((s, i) => i > a && s.node === right);
+        if (b > a && a >= 0) {
+          keys.add(handles(r.steps.slice(a + 1, b).map((s) => ({ id: s.node, reverse: !!s.reverse }))));
+          continue;
+        }
+        const c = r.steps.findIndex((s) => s.node === right);
+        const d = c < 0 ? -1 : r.steps.findIndex((s, i) => i > c && s.node === left);
+        if (d > c && c >= 0) keys.add(handles(r.steps.slice(c + 1, d).reverse().map((s) => ({ id: s.node, reverse: !s.reverse }))));
+      }
+      for (const one of keys) readBy.set(one, [...(readBy.get(one) ?? []), lane.label]);
+    }
+    const refNodes = model.refSteps.slice(k0 + 1, k1);
+    const rows: SiteRow[] = [
+      { key: "ref", nodes: refNodes, count: reading.straight, mine: false, commonest: false, ref: true, names: readBy.get(handles(refNodes)) ?? [], ...(reading.straightWho ? { readers: reading.straightWho } : {}) },
+      ...reading.alleles.map((v, i) => ({ key: `v${i}`, nodes: v.nodes, count: v.count, mine: false, commonest: i === 0, ref: false, names: readBy.get(handles(v.nodes)) ?? [], ...(v.who ? { readers: v.who } : {}) })),
+    ];
+    const drawing: SiteDrawingData = {
+      refNodes,
+      anchors: [model.refSteps[k0], model.refSteps[k1]],
+      rows,
+      total: reading.total,
+      partial: reading.partial,
+      seqOf,
+      maxWidth: Math.max(220, cardSize().width - 40),
+      refName: referenceName,
+      at: [where(site.refAt), (site.refAt + site.refLen).toLocaleString()],
+      nested: reading.nested,
+    };
+    return { title: "", fit: true, lines: [], groups: [], drawing };
+  };
+  /* What the card that a press closed was about, and which press: the
+     click of that same press on the same thing leaves it closed. */
+  const closedOn = useRef<{ key: string; press: number } | null>(null);
+  const closeCard = () => {
+    closedOn.current = card ? { key: card.key, press: pressId() } : null;
+    setCard(null);
+  };
+  const shutBy = (key: string): boolean => {
+    const shut = closedOn.current;
+    closedOn.current = null;
+    return !!shut && shut.key === key && shut.press === pressId();
+  };
+  const onSiteMove = (line: SiteLine) => (event: React.MouseEvent<HTMLDivElement>) => {
+    if (hoverHeld(event)) {
+      setSiteHot(null);
+      hideHover();
+      return;
+    }
+    setSiteHot(line.key);
+    if (cardKeptOpen()) {
+      hideHover();
+      return;
+    }
+    hoverCard.current?.show(`site:${line.key}`, () => siteCard(line.key), event.clientX, event.clientY);
+  };
+  const onSiteLeave = () => {
+    setSiteHot(null);
+    hideHover();
+  };
+  const onSiteClick = (line: SiteLine) => (event: React.MouseEvent<HTMLDivElement>) => {
+    event.stopPropagation();
+    if (clickWasDrag()) return;
+    hideHover();
+    if (card?.key === `site:${line.key}` || shutBy(`site:${line.key}`)) {
+      setCard(null);
+      return;
+    }
+    const built = siteCard(line.key);
+    if (built) setCard({ ...built, x: event.clientX, y: event.clientY, box: { x: line.left, width: Math.max(1, line.right - line.left) }, key: `site:${line.key}` });
   };
 
   return (
+    <>
+    <div className="pgv-refstrip" style={{ width, height: REF_STRIP_H }}>
+      <SiteLines lines={siteLines} width={width} height={REF_STRIP_H} apex={STRIP_APEX} />
+      {/* A site's stretch of the strip and its roof: the pointer on it lights the site and shows its card. The widest first, so a site inside another, or one that starts where a longer one does, is on top and can be reached. */}
+      {[...siteLines].sort((a, b) => b.right - b.left - (a.right - a.left)).map((line) => {
+        const wide = Math.max(STRIP_SITE_MIN_PX, line.right - line.left);
+        return (
+          <div
+            key={`area ${line.key}`}
+            className="pgv-strip-site"
+            style={{ left: (line.left + line.right) / 2 - wide / 2, width: wide, height: REF_STRIP_H }}
+            onMouseMove={onSiteMove(line)}
+            onMouseLeave={onSiteLeave}
+            onClick={onSiteClick(line)}
+          />
+        );
+      })}
+    </div>
     <div className="pgv-refbar" style={{ width, height }} onMouseLeave={onLeave}>
       <canvas
         ref={ref}
@@ -430,12 +580,13 @@ function RefBar({ model, axis, onZoomTo }: RefBarProps) {
         {card && <AeroOutline kind="kept" box={{ x: card.box.x, y: 0, width: Math.max(1, card.box.width), height }} />}
       </svg>
       {card && (
-        <KeptPanel x={card.x} y={card.y} onClose={() => setCard(null)}>
+        <KeptPanel x={card.x} y={card.y} onClose={closeCard}>
           <CardBody card={card} openItems={openItems} onToggle={toggleItem} kept />
         </KeptPanel>
       )}
       <HoverCard ref={hoverCard} />
     </div>
+    </>
   );
 }
 

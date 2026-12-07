@@ -4,9 +4,11 @@ import type {
   JsonStop,
 } from "../../../../../getRemoteData/gbz/subgraph";
 import { REF_COLOR, pastelColor } from "./pangenomeModel";
+import { edgeMap } from "./alignment";
 import type { Graph, Step, Walk } from "./alignment";
 import { placeRow } from "./rowAlign";
-import { addNestedMarks, versionSeqOf } from "./nestedMarks";
+import { addNestedMarks, addSiteParts, siteSpansOf, versionSeqOf } from "./nestedMarks";
+import type { SiteSpan } from "./nestedMarks";
 import type {
   Jump,
   OpenEnd,
@@ -203,6 +205,10 @@ export interface LinearModel {
       cards that speak of the other lanes (VisualizationContainer). */
   allLanes?: LinearLane[];
   carriers?: Carriers;
+  /** The band's sites with more than one allele or a nested one, for the
+      lines down the rows and the counts above the reference bar
+      (nestedMarks.ts siteSpansOf). */
+  sites: SiteSpan[];
   /** Node id -> where the reference reads it outside the band. */
   referenceAt: Record<string, number>;
   /** Node id -> its neighbours among the fetched edges, those to nodes no
@@ -288,6 +294,7 @@ export function buildLinearModel(queryResult: any): LinearModel | null {
     before?: { from: number; path: Array<{ id: string; is_reverse?: boolean }> };
     after?: { from: number; path: Array<{ id: string; is_reverse?: boolean }> };
     nodes?: Record<string, string>;
+    edges?: Parameters<typeof edgeMap>[0];
   } = result?.beyond ?? {};
   for (const [id, bases] of Object.entries(beyond.nodes ?? {})) if (!seq.has(id)) seq.set(id, bases);
   const lengths = new Map<string, number>();
@@ -320,7 +327,9 @@ export function buildLinearModel(queryResult: any): LinearModel | null {
     steps: refSteps,
     isReference: true,
   };
-  const graph: Graph = { seq, walks: [refWalk], reference: refWalk };
+  /* The fetched edges by handle: a bubble is cut where they pin its two
+     sides to each other (alignment.ts edgeCuts). */
+  const graph: Graph = { seq, walks: [refWalk], reference: refWalk, next: edgeMap(rawEdges, around.edges, beyond.edges) };
   const indexes = new Map<string, number[]>();
   refSteps.forEach((s, k) => {
     const list = indexes.get(s.id);
@@ -560,6 +569,10 @@ export function buildLinearModel(queryResult: any): LinearModel | null {
     carriers,
     refName.sample,
   );
+  /* The sites the lines are drawn at, and which of them each changed part
+     of a row is inside. */
+  const sites = siteSpansOf(axis, carriers);
+  addSiteParts(lanes, sites);
 
   return {
     contig,
@@ -571,6 +584,7 @@ export function buildLinearModel(queryResult: any): LinearModel | null {
     nodes: nodesDrawn(refSteps, lanes),
     lanes,
     carriers,
+    sites,
     referenceAt,
     links: linksOf(rawEdges, around.edges ?? {}),
     lengths,

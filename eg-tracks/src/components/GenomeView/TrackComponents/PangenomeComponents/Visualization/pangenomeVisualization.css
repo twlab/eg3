@@ -93,6 +93,82 @@
   position: relative;
 }
 
+/* The strip above the ref bar: the sites' lines joined, and their counts
+   of alleles (siteLines.ts, PLAN-site-bullets.md). */
+.pgv-refstrip {
+  position: relative;
+  background: #ffffff;
+}
+/* The sites' thin lines, down the rows and in the strip: pale, the site
+   under the pointer in full colour. The pointer goes through them. */
+.pgv-site-lines {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+.pgv-site-line {
+  fill: none;
+  stroke-width: 1px;
+  stroke-opacity: 0.4;
+  shape-rendering: crispEdges;
+}
+/* Multiallelic: a darker FFF2A5 (the user, 2026-12-06 night: "try FFF2A5
+   but darker and easier to see on white"; BarCanvas.tsx MULTIALLELIC_INK),
+   a clear bright yellow, not a mustard ("a different shade of yellow that
+   dont look like poop"). A light hue, so its lines are drawn in full. */
+.pgv-site-line-multiallelic {
+  stroke: #ffc400;
+  stroke-opacity: 1;
+}
+.pgv-site-line-nested {
+  stroke: #6a3db8;
+}
+/* In the strip above the reference bar a site's lines slant to a point
+   under its count: drawn smooth, not snapped to pixels. */
+.pgv-site-roof {
+  shape-rendering: geometricPrecision;
+  stroke-linejoin: round;
+}
+.pgv-site-line-hot {
+  stroke-width: 1.5px;
+  stroke-opacity: 1;
+}
+/* A site's count of alleles: solid letters in the site's colour, above
+   the join. */
+/* A site's stretch of the strip: it takes the pointer for the site's card;
+   the count over it lets the pointer through. */
+.pgv-refstrip .pgv-strip-site {
+  position: absolute;
+  top: 0;
+  cursor: pointer;
+}
+.pgv-refstrip .pgv-strip-count {
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  height: 11px;
+  box-sizing: border-box;
+  font: 600 9px/11px ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  text-align: center;
+  white-space: nowrap;
+  cursor: default;
+  border-radius: 3px;
+}
+/* Multiallelic: yellow letters on white are too pale to read at 9 px and a
+   deeper yellow is a brown, so the count is near black on a yellow ground. */
+.pgv-refstrip .pgv-strip-count-multiallelic {
+  background: #ffd84a;
+  color: #3a3000;
+}
+.pgv-refstrip .pgv-strip-count-nested {
+  color: #6a3db8;
+}
+.pgv-refstrip .pgv-strip-count-hot {
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
 .pgv-refbar-canvas {
   display: block;
   cursor: pointer;
@@ -724,7 +800,9 @@
   position: absolute;
   left: 8px;
   top: 50%;
-  transform: translateY(-50%);
+  /* In the middle of the view (LinearView.tsx): the view's left is where the
+     haplotype's label on its bar is (LaneLabels.tsx, 2026-12-06). */
+  transform: translate(-50%, -50%);
   z-index: 1;
   font-size: 11px;
   color: #64748b;
@@ -759,12 +837,13 @@
   z-index: 1;
   cursor: default;
 }
-/* A blank over the whole view says so, at the view's left, in the faint
-   words of .pgv-absent (2026-12-04). */
+/* A blank over the whole view says so, in the middle of the view, in the
+   faint words of .pgv-absent (2026-12-04; at the view's left until
+   2026-12-06, where the haplotype's label on its bar now is). */
 .pgv-blank-words {
   position: absolute;
   top: 50%;
-  transform: translateY(-50%);
+  transform: translate(-50%, -50%);
   font-size: 11px;
   color: #64748b;
   white-space: nowrap;
@@ -852,24 +931,27 @@
   font-family: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   font-size: 10px;
 }
+/* The site card's drawing (siteDrawing.tsx; PLAN-site-bullets.md,
+   2026-12-06). Nodes: the reference's blue-grey, an allele's other nodes
+   the multiallelic teal, the nodes of a smaller site inside an allele the
+   nested violet, as the bullets on the rows; the anchors dark. */
 .pgv-site-refnode {
   fill: #5b6b8c;
 }
-.pgv-site-refink {
+.pgv-site-ownnode {
+  fill: #ffd84a;
+}
+/* Dark letters on it: white ones do not read on so light a colour. */
+.pgv-site-boxink.pgv-site-boxink-own {
+  fill: #2e2200;
+}
+.pgv-site-nestednode {
+  fill: #6a3db8;
+}
+.pgv-site-boxink {
   fill: #ffffff;
   text-anchor: middle;
   font-weight: 600;
-}
-.pgv-site-ownnode {
-  fill: #d9a77c;
-}
-.pgv-site-ink {
-  fill: #1d2430;
-  text-anchor: middle;
-  font-weight: 600;
-}
-.pgv-site-white {
-  fill: #f4f4f4;
 }
 .pgv-site-anchor {
   fill: #3a4048;
@@ -878,12 +960,40 @@
   fill: #e8ebf0;
   text-anchor: middle;
 }
+/* Where the site starts and ends, beside the anchors. */
+/* The reference's places, in the reference's blue (.pgv-coord-ref). */
+.pgv-site-place {
+  fill: #8ab8ff;
+  text-anchor: start;
+}
+.pgv-site-place-left {
+  text-anchor: end;
+}
+/* The lines: down from each anchor, and through each row, joining its
+   nodes. */
+.pgv-site-wire {
+  fill: none;
+  stroke: #9aa3b0;
+  stroke-width: 1.4;
+}
+/* The walks that read a row, before it. */
 .pgv-site-who {
   fill: #f2f3f4;
   font-weight: 600;
+  text-anchor: end;
+}
+/* The reference blue, this walk's haplotype green, as a card's
+   coordinates are (.pgv-coord-ref, .pgv-coord-alt; the user, 2026-12-06:
+   "make it green, make the ref blue"). */
+.pgv-site-who-ref {
+  fill: #8ab8ff;
 }
 .pgv-site-who-mine {
-  fill: #60a5fa;
+  fill: #6fdc96;
+}
+.pgv-site-who-more {
+  fill: #8a8f97;
+  font-weight: 400;
 }
 .pgv-site-count {
   fill: #f2f3f4;
@@ -892,22 +1002,49 @@
 .pgv-site-count-strong {
   font-weight: 600;
 }
-.pgv-site-count-head {
-  fill: #8a8f97;
-  text-anchor: end;
-}
-.pgv-site-star {
-  fill: #b08cff;
-  text-anchor: end;
-  font-size: 11px;
-}
 .pgv-site-mine-fill {
-  fill: rgba(96, 165, 250, 0.1);
+  fill: rgba(111, 220, 150, 0.1);
+}
+/* The key: a node shape in each colour the drawing uses. */
+.pgv-site-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #f2f3f4;
+  font-size: 11px;
+  font-weight: 600;
+}
+.pgv-site-key-node {
+  display: inline-block;
+  width: 16px;
+  height: 10px;
+  border-radius: 3px;
+}
+.pgv-site-key-multiallelic {
+  background: #ffd84a;
+}
+.pgv-site-key-nested {
+  background: #6a3db8;
+}
+.pgv-site-bar-gap {
+  flex: 1;
 }
 .pgv-site-mine-edge {
   fill: none;
-  stroke: #60a5fa;
+  stroke: #6fdc96;
   stroke-width: 1.4;
+}
+/* This walk's own contig and range, under the drawing: green. */
+.pgv-site-own {
+  margin: 3px 0 2px;
+  color: #6fdc96;
+  font-size: 11px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pgv-site-own span {
+  font-family: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-weight: 400;
 }
 
 /* A block's alignment in a card (ReverseAlignCard.tsx): the rows' names beside
@@ -962,4 +1099,57 @@
   display: block;
   position: sticky;
   left: 0;
+}
+
+/* A row's count on a site's card, where its haplotypes can be listed: a
+   small button with an arrow (siteDrawing.tsx; the user, 2026-12-06: "some
+   ui that show it can be click to expand"). Live on a kept card. */
+.pgv-site-chip-box {
+  fill: rgba(255, 255, 255, 0.08);
+  stroke: rgba(255, 255, 255, 0.28);
+  stroke-width: 1;
+}
+.pgv-site-chip-arrow {
+  fill: #b8bcc4;
+}
+.pgv-site-chip-live {
+  cursor: pointer;
+}
+.pgv-site-chip-live:hover .pgv-site-chip-box,
+.pgv-site-chip-open .pgv-site-chip-box {
+  fill: rgba(96, 165, 250, 0.28);
+  stroke: #60a5fa;
+}
+.pgv-site-chip-open .pgv-site-chip-arrow,
+.pgv-site-chip-live:hover .pgv-site-chip-arrow {
+  fill: #ffffff;
+}
+/* The haplotypes that read the row whose count was clicked. */
+.pgv-site-readers {
+  margin-top: 4px;
+  padding: 5px 7px;
+  border: 1px solid rgba(96, 165, 250, 0.45);
+  border-radius: 5px;
+  background: rgba(96, 165, 250, 0.08);
+}
+.pgv-site-readers-head {
+  margin-bottom: 4px;
+  color: #dbe7f7;
+  font-size: 11px;
+  font-weight: 600;
+}
+.pgv-site-readers-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 4px;
+  max-height: 132px;
+  overflow-y: auto;
+}
+.pgv-site-readers-list > span {
+  padding: 0 5px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #f2f3f4;
+  font: 10px/15px Consolas, "Cascadia Mono", Menlo, ui-monospace, monospace;
+  white-space: nowrap;
 }

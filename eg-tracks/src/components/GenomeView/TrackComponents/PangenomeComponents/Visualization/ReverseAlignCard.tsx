@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef } from "react";
 import type { ReverseAlignment } from "./reverseAlign";
 import { ownAtColumn, segAtColumn } from "./reverseAlign";
 import { REF_INK, LINE_INK } from "./refBarRule";
+import { CHIP_FILL, CHIP_LETTER } from "./chipKind";
 
 /* ══════════════════════════════════════════════════════════════════════════
    The alignment a block's card shows: the reference forward, the stretch
@@ -9,7 +10,8 @@ import { REF_INK, LINE_INK } from "./refBarRule";
 
    One view: nodes with their bases inside, as the reference bar draws its
    own. The reference's row is the bar's slate; the haplotype's is its own
-   colour, a mismatch a black chip with its letter, a deletion white, an
+   colour, a mismatch a chip with its letter (an SNV's black, an MNV's
+   blue: chipKind.ts), a deletion white, an
    insertion marked in the marks' orange, a replacement hatched. The
    reference's coordinates rise above; the haplotype's own fall below,
    because the stretch is read backward. The segment the card is about is
@@ -48,7 +50,6 @@ const Y_OWN = 96;
 /** A coordinate is written every this many bases, where it fits whole. */
 const LABEL_EVERY = 20;
 const LABEL_HALF = 34;
-const CHIP_INK = "#000000";
 const LETTER_INK = "#1d2430";
 /* An insertion's green, as the bar's mark (BarCanvas.tsx MARK_INK). */
 const MARK_INK = "#16a34a";
@@ -128,7 +129,7 @@ function paint(canvas: HTMLCanvasElement, { data, focus, color, at }: ReverseAli
 
       /* The haplotype's row, flipped. */
       if (hapBase) {
-        ctx.fillStyle = seg.kind === "mismatch" ? CHIP_INK : color;
+        ctx.fillStyle = seg.kind === "mismatch" ? CHIP_FILL[seg.chip ?? "SNV"] : color;
         ctx.fillRect(left, Y_HAP, COLUMN, ROW);
         if (seg.kind === "replaced") {
           ctx.save();
@@ -154,7 +155,7 @@ function paint(canvas: HTMLCanvasElement, { data, focus, color, at }: ReverseAli
           ctx.strokeRect(left + 0.75, Y_HAP + 0.75, COLUMN - 1.5, ROW - 1.5);
           ctx.lineWidth = 1;
         }
-        ctx.fillStyle = seg.kind === "mismatch" ? "#ffffff" : LETTER_INK;
+        ctx.fillStyle = seg.kind === "mismatch" ? CHIP_LETTER : LETTER_INK;
         ctx.font = MONO;
         ctx.fillText(hapBase, middle, Y_HAP + ROW / 2 + 0.5);
       } else if (seg.kind === "white") {

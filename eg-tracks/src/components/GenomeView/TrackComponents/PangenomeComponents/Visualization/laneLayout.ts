@@ -48,13 +48,16 @@ export interface LayoutModel {
 /** The tube map sizes its tubes from this: what a haplotype's bar was. */
 export const LANE_H = 17;
 /** One row of a haplotype: the band above the bar for the insertion marks
-    (BarCanvas.tsx's MARK_BAND), the bar, and the rule under it. */
+    (BarCanvas.tsx's MARK_BAND) and the bar, down to the row's foot: nothing
+    under it since 2026-12-06. */
 export const ROW_H = 44;
 /** A lane's height: its rows, one at least (a haplotype with no row still
     holds a row's worth, where its words go). For a lane without rulers.
-    Nothing above a row and nothing under the last: the row's label is in
-    the legend column, level with it, and the column's cell leaves the 2 px
-    between two tracks that every track has (TrackLegend.tsx). */
+    Nothing above a row and nothing under the last. With the legend inside
+    the drawing the track is exactly this tall (TrackFactory.tsx: no 2 px
+    under the pangenome's own tracks since 2026-12-06); with the legend
+    column its cell still leaves the 2 px every track has
+    (TrackLegend.tsx). */
 export function laneHeightOf(rows: number, paired = false): number {
   return Math.max(1, rows) * rowHeightOf(paired);
 }
@@ -132,7 +135,15 @@ export function laneSlots(lane: LayoutLane, paired = false): LaneSlots {
     and the loading button that sat at the foot of a track's legend while
     a band loads (16 px). The user's choice of 2026-11-03, so no track
     moves. */
-export const GRAPH_ROW_H = 16;
+export const GRAPH_BAR_H = 16;
+/** The white strip above the ref bar, between it and the ruler: where a
+    site's two lines slant up to one point, "/\\" (siteLines.ts; the user,
+    2026-12-06: "make some space between the ruler and ref walk for it").
+    20 px while a count of alleles stood over each point; 14 again since
+    the user had the numbers removed the same day. The reference's name is
+    in it too, so the bar under it is all in view. */
+export const REF_STRIP_H = 14;
+export const GRAPH_ROW_H = REF_STRIP_H + GRAPH_BAR_H;
 
 /** One lane of the drawing, and the haplotype it belongs to. */
 export interface LaneRow {

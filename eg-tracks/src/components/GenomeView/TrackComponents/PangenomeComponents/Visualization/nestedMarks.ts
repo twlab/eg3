@@ -62,6 +62,10 @@ export interface NestedVersion {
   commonest: boolean;
   /** The row's own. */
   mine: boolean;
+  /** The row's own allele where the band's tally does not hold it: a
+      haplotype is tallied once, and this row is a further pass of one whose
+      counted pass reads another allele. Listed last, its count 0. */
+  untallied?: boolean;
 }
 
 /** A sealed pair inside a merged site, as the card lists it. */
@@ -86,8 +90,19 @@ export type SiteMarkKind = "nested" | "multiallelic";
 export interface NestedMark {
   /** "left>right" by the two anchors' node ids. */
   site: string;
-  /** Nested or multiallelic (SiteMarkKind). */
+  /** The site's first reference base (the base after the left anchor); at
+      an insertion site, where the insertion goes in. With refLen, the
+      stretch the site's lines bracket and its bullet is centred over. */
+  refAt: number;
+  /** Nested or multiallelic (SiteMarkKind), by what this row reads. */
   kind: SiteMarkKind;
+  /** The site's own kind, the same for every row and as its lines and its
+      count say it (SiteSpan.kind): nested where any allele holds a smaller
+      sealed site. The bullet's colour (PLAN-site-bullets.md, round 2). */
+  siteKind: SiteMarkKind;
+  /** Every smaller sealed site the site's alleles hold, by its two nodes'
+      ids: the card's violet nodes, whichever allele the row reads. */
+  innerSites: Array<{ from: string; to: string }>;
   /** The row's own smaller sealed sites inside the merged site, where it differs: each pair's
       key and reference stretch. Empty unless nested. */
   nestedPairs: Array<{ key: string; refAt: number; refLen: number }>;
@@ -275,6 +290,11 @@ export function addNestedMarks(lanes: LinearLane[], axis: RefAxis, seqOf: (s: St
     return out.sort((a, b) => a.refAt - b.refAt || a.refLen - b.refLen);
   };
 
+  /** A merged site's own kind, as siteSpansOf says it. */
+  const mergedKind = (key: string, site: NonNullable<Carriers["merged"]>[string]): SiteMarkKind =>
+    site.inner?.length || site.pairs.some((pair) => pair !== key && !!carriers?.versions?.[pair]?.sealed) ? "nested" : "multiallelic";
+  const innerSitesOf = (list: InnerSite[] | undefined): NestedMark["innerSites"] => (list ?? []).map((site) => ({ from: site.from.id, to: site.to.id }));
+
   const mark = (
     k0: number,
     k1: number,
@@ -284,7 +304,9 @@ export function addNestedMarks(lanes: LinearLane[], axis: RefAxis, seqOf: (s: St
     straight: number,
     others: number,
     total: number,
-    how: { kind: SiteMarkKind; nestedPairs: NestedMark["nestedPairs"]; sealed: boolean; inner: NestedMark["inner"] },
+    how: { kind: SiteMarkKind; siteKind: SiteMarkKind; nestedPairs: NestedMark["nestedPairs"]; sealed: boolean; inner: NestedMark["inner"]; innerSites: NestedMark["innerSites"] },
+    /* The row's own steps between the anchors, on the reference's strand. */
+    mineNodes: Step[],
     merged?: NestedMark["merged"],
   ): NestedMark | null => {
     /* Two or more alleles make the mark; a nested difference makes it too, its own being the
@@ -309,18 +331,32 @@ export function addNestedMarks(lanes: LinearLane[], axis: RefAxis, seqOf: (s: St
         mine: v.key === mine,
       };
     });
+    const inTally = list.length;
+    const rank = list.findIndex((v) => v.mine) + 1;
+    /* The row's allele is not in the tally (a haplotype is tallied once;
+       this row is a further pass reading another allele): its bases are
+       counted from its own steps, never taken as none, and it is listed
+       last so the card can draw it (the review, 2026-12-06: an SNV drawn
+       as a deletion). */
+    if (!rank) {
+      const seq = seqOfVersion(mineNodes);
+      list.push({ key: mine, nodes: mineNodes, bases: mineNodes.reduce((n, s) => n + seqOf(s).length, 0), seq, count: 0, commonest: false, mine: true, untallied: true });
+    }
     const own = list.find((v) => v.mine);
     const seq = own?.seq ?? "";
     const label = labelOf(own?.bases ?? 0, refLen);
     return {
       site: siteKey(k0, k1),
+      refAt: axis.pos[k0 + 1],
       kind: how.kind,
+      siteKind: how.siteKind,
+      innerSites: how.innerSites,
       nestedPairs: how.nestedPairs,
       sealed: how.sealed,
       inner: how.inner,
       refLen,
-      versions: list.length,
-      rank: list.findIndex((v) => v.mine) + 1,
+      versions: inTally,
+      rank,
       count: own?.count ?? 0,
       total,
       straight,
@@ -336,6 +372,7 @@ export function addNestedMarks(lanes: LinearLane[], axis: RefAxis, seqOf: (s: St
     lane.rows.forEach((row, n) => {
       const reads = laneReads.get(lane.key)![n];
       const mergedDone = new Set<string>();
+      const piecesDone = new Set<string>();
       /* Each bubble's first changed part - the lowest on the reference, the
          earlier in the row of two at one place - found for all the row's
          bubbles in one pass over its parts, not one pass per bubble. */
@@ -347,13 +384,22 @@ export function addNestedMarks(lanes: LinearLane[], axis: RefAxis, seqOf: (s: St
       }
       row.bubbles.forEach((bubble, b) => {
         if (bubble.cls === "inversion" || bubble.cls === "match") return;
-        const k0 = (kAt.get(bubble.refAt) ?? 0) - 1;
-        const k1 = kAt.get(bubble.refAt + bubble.refLen);
+        /* A piece of a site the graph's edges cut (rowAlign.ts `within`):
+           the site is the whole stretch between its two anchors, and one
+           piece of it carries its reading, the first with a changed part. */
+        const whole = bubble.within ?? bubble;
+        const k0 = (kAt.get(whole.refAt) ?? 0) - 1;
+        const k1 = kAt.get(whole.refAt + whole.refLen);
         if (k0 < 0 || k1 === undefined || k1 >= axis.steps.length) return;
         /* The bubble's first changed part carries the reading. */
         const first = firstChanged.get(b);
         if (!first) return;
         const key = siteKey(k0, k1);
+        if (bubble.within) {
+          const id = `${key}@${bubble.within.steps[0]}:${bubble.within.steps[1]}:${bubble.inverted}`;
+          if (piecesDone.has(id)) return;
+          piecesDone.add(id);
+        }
 
         /* Inside a merged site: the row's first bubble there carries the
            merged reading, its steps between the outer anchors. */
@@ -373,17 +419,25 @@ export function addNestedMarks(lanes: LinearLane[], axis: RefAxis, seqOf: (s: St
           const nestedPairs: NestedMark["nestedPairs"] = [];
           for (const other of row.bubbles) {
             if (other.cls === "inversion" || other.cls === "match") continue;
-            const a = (kAt.get(other.refAt) ?? 0) - 1;
-            const z = kAt.get(other.refAt + other.refLen);
+            const span = other.within ?? other;
+            const a = (kAt.get(span.refAt) ?? 0) - 1;
+            const z = kAt.get(span.refAt + span.refLen);
             if (a < 0 || z === undefined || z >= axis.steps.length) continue;
             const pair = siteKey(a, z);
             if (pair === mg.key || !mg.site.pairs.includes(pair) || !carriers?.versions?.[pair]?.sealed) continue;
-            if (!nestedPairs.some((q) => q.key === pair)) nestedPairs.push({ key: pair, refAt: other.refAt, refLen: other.refLen });
+            if (!nestedPairs.some((q) => q.key === pair)) nestedPairs.push({ key: pair, refAt: span.refAt, refLen: span.refLen });
           }
           /* Step 2: the sealed sites inside the merged site's alleles that this row's allele holds. */
           const held = heldInner(between, mg.site.inner);
-          const how = { kind: (nestedPairs.length || held.length ? "nested" : "multiallelic") as SiteMarkKind, nestedPairs, sealed: true, inner: held };
-          const all = mark(mg.k0, mg.k1, mg.site.refLen, mine, bandList, mg.site.straight, 0, carriers?.versionTotal ?? carriers?.total ?? 0, how, {
+          const how = {
+            kind: (nestedPairs.length || held.length ? "nested" : "multiallelic") as SiteMarkKind,
+            siteKind: mergedKind(mg.key, mg.site),
+            nestedPairs,
+            sealed: true,
+            inner: held,
+            innerSites: innerSitesOf(mg.site.inner),
+          };
+          const all = mark(mg.k0, mg.k1, mg.site.refLen, mine, bandList, mg.site.straight, 0, carriers?.versionTotal ?? carriers?.total ?? 0, how, between, {
             pairs: mg.site.pairs.length,
             partial: mg.site.partial,
             inside,
@@ -393,29 +447,219 @@ export function addNestedMarks(lanes: LinearLane[], axis: RefAxis, seqOf: (s: St
           return;
         }
 
-        let steps: Step[] = row.steps.slice(bubble.steps[0], bubble.steps[1]).map((s) => ({ id: s.node, reverse: s.reverse }));
-        if (bubble.inverted) steps = [...steps].reverse().map((s) => ({ id: s.id, reverse: !s.reverse }));
+        /* The row's steps between the two anchors, on the reference's
+           strand, by the pointer's own reading, as the tally and the
+           merged sites take them. A bubble read on the other strand (a
+           whole reverse pass, or one inside an inverted run) has no steps
+           of its own recorded (rowAlign.ts placeBubble gives [0, 0]), so
+           its allele was taken as nothing and never matched the tally: an
+           SNV drawn as a deletion (the review, 2026-12-06: 56 of the 59
+           marks whose allele seemed missing from the tally). */
+        const between = stepsBetween(reads, row.steps, k0, k1);
+        let steps: Step[] = between
+          ? between.map((s) => ({ id: s.node, reverse: s.reverse }))
+          : row.steps.slice(whole.steps[0], whole.steps[1]).map((s) => ({ id: s.node, reverse: s.reverse }));
+        if (!between && bubble.inverted) steps = [...steps].reverse().map((s) => ({ id: s.id, reverse: !s.reverse }));
         const mine = versionKey(steps);
 
         /* Every haplotype in the band: the worker's tally. */
         const band = carriers?.versions?.[key];
         const bandList: Tallied[] = tallied(band?.versions ?? []);
-        const refLen = band?.refLen ?? bubble.refLen;
+        const refLen = band?.refLen ?? whole.refLen;
         /* Step 2: the sealed sites inside this site's alleles that this row's allele holds. */
         const held = heldInner(steps, band?.inner);
         const all = band
-          ? mark(k0, k1, refLen, mine, bandList, band.straight, band.others ?? 0, carriers?.versionTotal ?? carriers?.total ?? 0, {
-              /* A single pair is nested only by step 2: no parent is known for it. */
-              kind: held.length ? "nested" : "multiallelic",
-              nestedPairs: [],
-              sealed: !!band.sealed,
-              inner: held,
-            })
+          ? mark(
+              k0,
+              k1,
+              refLen,
+              mine,
+              bandList,
+              band.straight,
+              band.others ?? 0,
+              carriers?.versionTotal ?? carriers?.total ?? 0,
+              {
+                /* A single pair is nested only by step 2: no parent is known for it. */
+                kind: held.length ? "nested" : "multiallelic",
+                siteKind: band.inner?.length ? "nested" : "multiallelic",
+                nestedPairs: [],
+                sealed: !!band.sealed,
+                inner: held,
+                innerSites: innerSitesOf(band.inner),
+              },
+              steps,
+            )
           : null;
         if (all) first.nested = all;
-
       });
     });
+  }
+}
+
+/** How many of an anchor's bases a site's section takes in, at most. */
+export const ANCHOR_SHOWN_BP = 5;
+
+/** A site with more than one allele besides the reference's, or a smaller
+    sealed site inside one of its alleles, as the view marks it whatever
+    the rows read (PLAN-site-bullets.md, 2026-12-06): its reference
+    stretch, for the thin lines down the rows and the count above the
+    reference bar. */
+export interface SiteSpan {
+  /** "left>right" by the two anchors' node ids: a NestedMark's `site`. */
+  key: string;
+  refAt: number;
+  /** 0 at an insertion site. */
+  refLen: number;
+  /** The anchors' bases the site's section takes in (the user, 2026-12-06:
+      "I want the nested and multi to include the anchor sites"; asked how
+      much, "a few bases at most"): the left anchor's last bases and the
+      right anchor's first, at most ANCHOR_SHOWN_BP of each. */
+  before: number;
+  after: number;
+  /** Nested where an allele holds a smaller sealed site, or a pair inside
+      the merged site is sealed on its own; else multiallelic. */
+  kind: SiteMarkKind;
+  /** The alleles there, the reference's among them. */
+  alleles: number;
+}
+
+/** Every site of the band the rows could carry a site mark at, by the
+    same rule as addNestedMarks' `mark`: two or more alleles besides the
+    reference's, or a nested difference. From the worker's tally alone, so
+    it is the same list for every lane. */
+export function siteSpansOf(axis: RefAxis, carriers: Carriers | undefined): SiteSpan[] {
+  const out: SiteSpan[] = [];
+  /* The first place the reference reads the left node, and the first it
+     reads the right one after it. */
+  const place = (key: string): [number, number] | null => {
+    const [left, right] = key.split(">");
+    const k0 = axis.indexes.get(left)?.[0] ?? -1;
+    const k1 = k0 < 0 ? -1 : ((axis.indexes.get(right) ?? []).find((k) => k > k0) ?? -1);
+    return k0 < 0 || k1 < 0 ? null : [k0, k1];
+  };
+  /* The anchors' bases next to the site, as its section shows them. */
+  const shown = (k: number) => Math.min(ANCHOR_SHOWN_BP, Math.max(0, (axis.pos[k + 1] ?? axis.pos[k]) - axis.pos[k]));
+  const inMerged = new Set<string>();
+  for (const [key, site] of Object.entries(carriers?.merged ?? {})) {
+    const at = place(key);
+    /* A merged site whose anchors are not both on the axis marks nothing
+       (addNestedMarks): its pairs are then marked one by one, and keep
+       their own lines. */
+    if (!at) continue;
+    for (const pair of site.pairs) inMerged.add(pair);
+    inMerged.add(key);
+    const nested = !!site.inner?.length || site.pairs.some((pair) => pair !== key && !!carriers?.versions?.[pair]?.sealed);
+    if (site.versions.length < 2 && !nested) continue;
+    out.push({ key, refAt: axis.pos[at[0] + 1], refLen: site.refLen, before: shown(at[0]), after: shown(at[1]), kind: nested ? "nested" : "multiallelic", alleles: site.versions.length + 1 });
+  }
+  for (const [key, band] of Object.entries(carriers?.versions ?? {})) {
+    if (inMerged.has(key)) continue;
+    const at = place(key);
+    if (!at) continue;
+    const nested = !!band.inner?.length;
+    if (band.versions.length < 2 && !nested) continue;
+    out.push({ key, refAt: axis.pos[at[0] + 1], refLen: band.refLen, before: shown(at[0]), after: shown(at[1]), kind: nested ? "nested" : "multiallelic", alleles: band.versions.length + 1 });
+  }
+  return out.sort((a, b) => a.refAt - b.refAt || a.refLen - b.refLen);
+}
+
+/** A site's alleles as its card draws them with no row in mind: the card
+    of the count above the reference bar (the user, 2026-12-06: "hovering
+    the top part of multi or nested show the popup too"). From the band's
+    tally alone, in the order the rows' cards list them: by haplotypes
+    reading, then fewer nodes, then the nodes. */
+export interface SiteReading {
+  refLen: number;
+  /** Haplotypes reading straight across: the reference's allele. */
+  straight: number;
+  /** A merged site's haplotypes that reach one anchor only. */
+  partial: number;
+  total: number;
+  /** `who`: the haplotypes reading the allele, by name, where the band's
+      tally lists them (subgraph.ts versionWho); `straightWho` those
+      reading the reference's. */
+  alleles: Array<{ readonly nodes: Step[]; count: number; who?: string[] }>;
+  straightWho?: string[];
+  /** The smaller sealed sites inside, by their two nodes' ids. */
+  nested: Array<{ from: string; to: string }>;
+}
+
+export function siteReadingOf(carriers: Carriers | undefined, key: string): SiteReading | null {
+  const merged = carriers?.merged?.[key];
+  const band = merged ?? carriers?.versions?.[key];
+  if (!band) return null;
+  const names = carriers?.versionWho;
+  const named = (who: number[] | undefined) => (who && names ? who.map((n) => names[n] ?? `#${n}`) : undefined);
+  const alleles = band.versions
+    .map((v) => {
+      const packed = packedOf(v);
+      const who = named(v.who);
+      return {
+        key: packed ? packed.key : versionKey(v.nodes),
+        size: packed ? packed.size : v.nodes.length,
+        count: v.count,
+        ...(who ? { who } : {}),
+        get nodes() {
+          return v.nodes;
+        },
+      };
+    })
+    .sort((a, b) => b.count - a.count || a.size - b.size || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  const nested = [
+    ...(band.inner ?? []).map((site) => ({ from: site.from.id, to: site.to.id })),
+    ...(merged?.pairs ?? [])
+      .filter((pair) => pair !== key && !!carriers?.versions?.[pair]?.sealed)
+      .map((pair) => {
+        const [from, to] = pair.split(">");
+        return { from, to };
+      }),
+  ];
+  const straightWho = named(band.straightWho);
+  return { refLen: band.refLen, straight: band.straight, partial: merged?.partial ?? 0, total: carriers?.versionTotal ?? carriers?.total ?? 0, alleles, ...(straightWho ? { straightWho } : {}), nested };
+}
+
+/** Which site each changed part of a row is inside (PlacedPart.inSite):
+    every part that differs from the reference within a site's stretch, an
+    insertion at its edges included (it goes in after the left anchor or
+    before the right one). The bar gives each a bullet (barRaster.ts; the
+    user, 2026-12-06: "if its an snv or mnv still have a bullet the color
+    of the multi or nested"). By place alone, from the same list the lines
+    are drawn from, so a bullet and the lines round it always agree. Where
+    sites overlap, a nested one is taken. */
+export function addSiteParts(lanes: LinearLane[], sites: SiteSpan[]): void {
+  if (!sites.length) return;
+  const longest = sites.reduce((most, site) => Math.max(most, site.refLen), 0);
+  for (const lane of lanes) {
+    if (lane.isReference) continue;
+    for (const row of lane.rows) {
+      for (const part of row.parts) {
+        /* A mark where the walk turns back is no allele of a site: it
+           keeps its size. */
+        if (part.kind === "match" || part.kind === "inverted" || part.jump) continue;
+        if (part.nested) {
+          part.inSite = { key: part.nested.site, kind: part.nested.siteKind };
+          continue;
+        }
+        const from = part.ref;
+        const to = part.kind === "mark" ? part.ref : part.ref + part.len;
+        /* The last site starting at or before the part, then back while one could still reach it. */
+        let lo = 0;
+        let hi = sites.length;
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1;
+          if (sites[mid].refAt <= from) lo = mid + 1;
+          else hi = mid;
+        }
+        let found: SiteSpan | null = null;
+        for (let i = lo - 1; i >= 0 && sites[i].refAt + longest >= to; i--) {
+          const site = sites[i];
+          if (to > site.refAt + site.refLen) continue;
+          if (!found || (site.kind === "nested" && found.kind !== "nested")) found = site;
+          if (found.kind === "nested") break;
+        }
+        if (found) part.inSite = { key: found.key, kind: found.kind };
+      }
+    }
   }
 }
 

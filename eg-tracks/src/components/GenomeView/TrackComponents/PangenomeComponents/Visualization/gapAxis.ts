@@ -186,7 +186,11 @@ export function splitRow<R extends Pick<Row, "parts">>(row: R, gaps: ReadonlyArr
           ? { from: part.own.to - off - len, to: part.own.to - off, reverse: true }
           : { from: part.own.from + off, to: part.own.from + off + len, reverse: false };
       }
-      if (k > 0) delete piece.nested;
+      /* One site mark and one bullet a part, on its first piece. */
+      if (k > 0) {
+        delete piece.nested;
+        delete piece.inSite;
+      }
       parts.push(piece);
     });
   }

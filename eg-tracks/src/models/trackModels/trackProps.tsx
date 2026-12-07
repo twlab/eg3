@@ -53,8 +53,13 @@ export interface TrackProps {
   /** The user's legend width (Settings): what the column's text, a
       screenshot's legend and the menus are sized by. Never 0. */
   legendWidth: number;
-  /** How wide the legend column is on screen: legendWidth. */
+  /** How wide the legend column is on screen: legendWidth, or 0 in the
+      pangenome view with its legend inside the drawing. */
   columnWidth?: number;
+  /** The pangenome view with its legend inside the drawing: no column, each
+      track's name over its top-left, a haplotype's on its bars
+      (PLAN-legend-inside.md). */
+  legendInside?: boolean;
   /** True in the pangenome view: a haplotype's own tracks get that
       haplotype's colour in their legend (PLAN-tracks-gaps.md stage 2). */
   pangenomeView?: boolean;
