@@ -118,8 +118,13 @@ export interface BinVariant {
   cls: number;
   /** The bin of its home, or null where the home is outside the band. */
   bin: number | null;
-  /** In its bin's numbers: every variant but an inversion. */
+  /** In its bin's numbers: every variant but an inversion the graph has (a
+      stretch the walk reads on the other strand). */
   counted: boolean;
+  /** An inversion found from bases (baseNames.ts): the walk reads its own
+      nodes forward, so it is a small variant like any other, counted and
+      ticked, and its bases are not read on the other strand. */
+  byBases?: true;
   /** The bases it adds that take no room on the reference. */
   inserted: number;
   /** Which of the row's: its bubble's index as a string, "mark:<part>"
@@ -275,7 +280,9 @@ function readRow(bins: Bins, grid: BinGrid, parts: PlacedPart[], outs: Stretch[]
     if (part.kind === "white") cover(part.ref, part.ref + part.len, part.inverted ? INSIDE_WHITE : WHITE);
     if (!ROOMY.has(part.kind)) continue;
     cover(part.ref, part.ref + part.len, COVERED);
-    if (part.inverted || part.kind === "inverted") cover(part.ref, part.ref + part.len, ARROWED);
+    /* Not an inversion found from bases: the walk reads its own nodes
+       forward there. */
+    if ((part.inverted || part.kind === "inverted") && !part.byBases) cover(part.ref, part.ref + part.len, ARROWED);
   }
   for (const [from, to] of outs) cover(from, to, WHITE);
 
@@ -313,7 +320,7 @@ type Found = Omit<BinVariant, "cls" | "bin" | "counted">;
  */
 function bubbleVariant(bubble: RowBubble, key: string): Found | null {
   const found = (kind: VariantKind, home: number, size: number, inserted: number): Found => ({ kind, home, size, inserted, key });
-  if (bubble.cls === "inversion") return found("inversion", bubble.refAt, Math.max(bubble.refLen, bubble.hapSeq.length), 0);
+  if (bubble.cls === "inversion") return { ...found("inversion", bubble.refAt, Math.max(bubble.refLen, bubble.hapSeq.length), 0), ...(bubble.byBases ? { byBases: true as const } : {}) };
   if (!bubble.aligned) return null;
   const { prefix, hapMiddle, refMiddle } = bubble.aligned;
   const at = bubble.refAt + prefix;
@@ -406,7 +413,7 @@ function rowVariants(_model: LinearModel, row: Row, pass: Pass): Found[] {
 function addVariants(bins: Bins, grid: BinGrid, found: Found[]): void {
   found.sort((a, b) => a.home - b.home || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   for (const one of found) {
-    const variant: BinVariant = { ...one, cls: sizeClassOf(one.size), bin: binOf(grid, one.home), counted: one.kind !== "inversion" };
+    const variant: BinVariant = { ...one, cls: sizeClassOf(one.size), bin: binOf(grid, one.home), counted: one.kind !== "inversion" || !!one.byBases };
     bins.list.push(variant);
     const i = variant.bin;
     if (!variant.counted || i === null) continue;

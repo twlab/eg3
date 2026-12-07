@@ -7,6 +7,7 @@ import { binBpAt } from "./Visualization/bins";
 import { CELL_BP, DENSE_PER_KB, STRIPE_PER_KB, stripeClass } from "./Visualization/barTiers";
 import { LINE_GAP_PX, REF_INK, STRIPE_INKS as REF_STRIPE_INKS } from "./Visualization/refBarRule";
 import { SHADE_WORDS } from "./Visualization/RefBar";
+import BaseChecksBox from "./BaseChecksBox";
 
 /* ══════════════════════════════════════════════════════════════════════════
    Which view the pangenome graph is drawn in, in TrackManager's toolbar
@@ -73,7 +74,7 @@ function greyKey(basePerPixel: number): { greys: Array<{ ink: string; words: str
   if (!(basePerPixel > 1)) return null;
   const every = binBpAt(1 / basePerPixel) >= CELL_BP;
   const from = every ? 1 : stripeClass(DENSE_PER_KB);
-  const what = "Grey in a bar: a bin holding small variants (SNVs, MNVs, and small insertions, deletions and deletion-insertions)";
+  const what = "Grey in a bar: a bin holding small variants (substitutions, and small insertions, deletions and delins)";
   return {
     greys: STRIPE_INKS.map((ink, k) => ({ ink, words: classWords(k + 1) })).slice(from - 1),
     title: every
@@ -207,6 +208,9 @@ export default function PangenomeViewSwitch({
           Show gaps
         </button>
       )}
+      {/* The base checks (BaseChecksBox.tsx): what the linear view works out
+          by reading bases, on top of the graph. */}
+      {mode === "linear" && <BaseChecksBox fontSize={fontSize} />}
       {scale.text && (
         <span
           title={

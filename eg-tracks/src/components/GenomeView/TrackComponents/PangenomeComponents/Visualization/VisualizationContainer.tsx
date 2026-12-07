@@ -49,6 +49,9 @@ import type { PublishedModel } from "./pangenomeViewState";
 import { laneInView, useAllRows } from "./rowsShown";
 import { slideTop } from "./cardPlace";
 import { tallyPending, useTallies } from "./siteTally";
+import { useBaseChecks } from "./baseChecks";
+import { copiesOver } from "./copyStretch";
+import { namesOver } from "./baseNames";
 import "./pangenomeVisualization.css";
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -454,7 +457,14 @@ export default function VisualizationContainer({
      haplotype's row says the sites are being counted. */
   useTallies();
   const counting = view?.mode === "linear" && tallyPending(queryResult);
-  const linearWhole = linearModelOf(queryResult);
+  /* The tool's base checks (baseChecks.ts): the pieces of the same-length
+     sites (baseNames.ts), then the copies stretches (copyStretch.ts), are
+     worked out over the fetch's model, which is left as it is, and again
+     when the tool changes. Linear view only. */
+  const checks = useBaseChecks();
+  const linearFetched = linearModelOf(queryResult);
+  const inLinear = view?.mode === "linear";
+  const linearWhole = useMemo(() => (linearFetched && inLinear ? copiesOver(namesOver(linearFetched, checks), checks.copies) : linearFetched), [linearFetched, inLinear, checks]);
   /* Drawn again when the haplotype's legend shows every row, or the
      default rows again (rowsShown.ts). */
   const allRows = useAllRows(part);

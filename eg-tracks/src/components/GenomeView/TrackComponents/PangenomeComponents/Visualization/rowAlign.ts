@@ -145,6 +145,17 @@ export interface PlacedPart {
       from the reference there: the site's key and kind (nestedMarks.ts
       addSiteParts). The bar gives it a bullet with no number. */
   inSite?: { key: string; kind: SiteMarkKind };
+  /** The copies stretch the part is inside, by its key (copyStretch.ts
+      CopySpan), where the tool's check is on and the part is a change
+      there. Set on the model as drawn (copiesOver), never on the fetch's. */
+  inCopies?: string;
+  /** An inversion found from bases, not from the walk's strand: the block
+      of a same-length change whose bases are the reference's reverse
+      complement, and the plain part inside it (baseNames.ts, HGVS). The
+      walk reads its own nodes forward here: zoomed out its bases are not
+      counted as read on the other strand. Set on the model as drawn
+      (namesOver), never on the fetch's. */
+  byBases?: true;
 }
 
 /** A bubble as the cards read it: what gbz-base's rule made of it. */
@@ -163,6 +174,10 @@ export interface RowBubble {
   inverted: boolean;
   /** An inverted run: the bubbles inside it, as indexes. */
   inside?: number[];
+  /** An inversion found from bases (baseNames.ts): the walk reads its own
+      nodes forward here, and their bases are the reference's reverse
+      complement. A piece of the site `within` gives. */
+  byBases?: true;
   /** A piece of a site the graph's edges cut (alignment.ts edgeCuts): the
       whole site between its two anchors, which rule D's sites are (its
       place, its length, and the walk's steps in it as `steps` gives

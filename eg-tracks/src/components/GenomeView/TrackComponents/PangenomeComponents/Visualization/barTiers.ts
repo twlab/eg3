@@ -481,7 +481,8 @@ export function barTiers(grid: BinGrid, bins: Bins, row: TierRow, axis: TierAxis
      no stripe. */
   const ticks: Tick[] = [];
   list.forEach((variant, i) => {
-    if (variant.bin === null || big[i] || !TICKED.has(variant.kind) || striped[variant.bin]) return;
+    /* An inversion found from bases is a small variant like the others. */
+    if (variant.bin === null || big[i] || !(TICKED.has(variant.kind) || variant.byBases) || striped[variant.bin]) return;
     /* An insertion's tick is where its bases start: at the left of the gap
        at its place, when the gaps are shown. */
     ticks.push({ variant: i, kind: variant.kind, x: variant.kind === "insertion" ? pxEnd(variant.home + 1) : px(variant.home) });
@@ -505,7 +506,7 @@ export function barTiers(grid: BinGrid, bins: Bins, row: TierRow, axis: TierAxis
   for (const part of row.parts) {
     if (part.kind === "white") {
       if (part.inverted) insideWhites.push([part.ref, part.ref + part.len]);
-    } else if (ROOMY.has(part.kind) && (part.kind === "inverted" || part.inverted)) {
+    } else if (ROOMY.has(part.kind) && (part.kind === "inverted" || part.inverted) && !part.byBases) {
       turned.push([part.ref, part.ref + part.len]);
     }
   }

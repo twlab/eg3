@@ -9,13 +9,18 @@ import type { PlacedPart, RowBubble } from "./rowAlign";
    ground under its letter. Three kinds, told apart for sure by the class of
    the part's bubble and the part's length, never by reading bases:
 
-     SNV     one base for one base (class substitution, one base).
+     SNV     one base for one base (class substitution, one base). Written
+             "substitution" since 2026-12-07 (baseNames.ts kindWord).
      MNV     two or more bases for as many, whatever the length (class
              substitution, more than one base; the user, 2026-12-06:
-             "same length is always an mnv").
+             "same length is always an mnv"). Written "delins" since
+             2026-12-07, as HGVS names it.
      delins  the paired bases of a deletion-insertion whose two sides
              differ in length (class mismatch+gap): the bases rule C pairs
              from the left, before the gap.
+
+   The names here are the code's. With the tool's same-base check on, a
+   chip never stands on an unchanged base (baseNames.ts).
 
    The same kinds as the zoomed-out list's (bins.ts bubbleVariant: SNV,
    MNV, deletion-insertion), which chipKindCheck.ts holds this to.
@@ -27,11 +32,12 @@ export type ChipKind = "SNV" | "MNV" | "delins";
     SNV: black, as every chip was until 2026-12-06. MNV: a strong blue, a
     hue no haplotype's bar has (pangenomeModel.ts pastelColor leaves the
     blues out) and no mark above the bars uses (green, red, yellow,
-    violet). delins: as it was, black; the user has not ruled on it. */
+    violet). delins: the same blue since 2026-12-07, when MNV came to be
+    written delins: one name, one colour (my pick; black until then). */
 export const CHIP_FILL: Record<ChipKind, string> = {
   SNV: "#000000",
   MNV: "#1D4ED8",
-  delins: "#000000",
+  delins: "#1D4ED8",
 };
 export const CHIP_LETTER = "#ffffff";
 

@@ -166,3 +166,64 @@ export function segAtColumn(alignment: ReverseAlignment, column: number): number
 /** The own coordinate of the haplotype's base in a segment's k-th column:
     the stretch is read backward, so they fall. */
 export const ownAtColumn = (seg: AlignSeg, k: number): number | null => (seg.own && k < seg.hapSeq.length ? seg.own.to - 1 - k : null);
+
+/* ── The hover outline inside a block ─────────────────────────────────── */
+
+/**
+ * The stretch of the reference a pointer on a base of the run is about:
+ * the segment standing on that base - a node both read, a change, a
+ * deletion, or reference the run was not placed on. Null outside the run.
+ *
+ * The block is one block still, and the pointer reads it whole for its
+ * card; only the outline is this piece (the user, 2026-12-07: "highlight
+ * just the correct area of the is_reversed instead of hovering the whole
+ * is_reversed stretch ... We are not messing with the data, just the hover
+ * area"). It is the piece the card's alignment marks as under the pointer.
+ */
+export function segSpan(alignment: ReverseAlignment, bp: number): [number, number] | null {
+  const index = segAt(alignment, bp);
+  if (index < 0) return null;
+  const seg = alignment.segs[index];
+  return [seg.ref, seg.ref + seg.refLen];
+}
+
+/**
+ * Zoomed out, what a pointer on a base of the run is about: as on a
+ * stretch read forward (the user, 2026-12-07: "it should follow the same
+ * rule as hovering for forward"), a deletion's white gap under the pointer
+ * is that gap, and anywhere else it is the chunk of the bar round the
+ * pointer - `chunkBp` bases on the one grid from base 0, the forward
+ * stretches' own (LinearView.tsx binAt). The chunk is cut at the run's
+ * ends, the card being the run's.
+ */
+export function chunkSpan(alignment: ReverseAlignment | null, run: { ref: number; len: number }, bp: number, chunkBp: number): [number, number] {
+  const index = alignment ? segAt(alignment, bp) : -1;
+  const seg = index < 0 ? null : alignment!.segs[index];
+  if (seg && seg.kind === "white" && seg.refLen > 0) return [seg.ref, seg.ref + seg.refLen];
+  const k = Math.floor(bp / chunkBp);
+  return [Math.max(run.ref, k * chunkBp), Math.min(run.ref + run.len, (k + 1) * chunkBp)];
+}
+
+/**
+ * A piece of a block as its outline's sides, in the bar's pixels: never
+ * past the block's ends (with the gaps shown a block is cut at a gap, and a
+ * piece may go on past it), and at least `minPx` wide where the block has
+ * the room, round the piece's middle, so a piece under a pixel can be seen.
+ */
+export function spanInBlock(block: { left: number; right: number }, left: number, right: number, minPx: number): { x: number; width: number } {
+  let a = Math.max(block.left, Math.min(left, right));
+  let b = Math.min(block.right, Math.max(left, right));
+  if (b - a < minPx) {
+    a = Math.round((a + b) / 2 - minPx / 2);
+    b = a + minPx;
+    if (a < block.left) {
+      a = block.left;
+      b = a + minPx;
+    }
+    if (b > block.right) {
+      b = block.right;
+      a = Math.max(block.left, b - minPx);
+    }
+  }
+  return { x: a, width: b - a };
+}

@@ -9,6 +9,7 @@ import type { Graph, Step, Walk } from "./alignment";
 import { placeRow } from "./rowAlign";
 import { addNestedMarks, addSiteParts, siteSpansOf, versionSeqOf } from "./nestedMarks";
 import type { SiteSpan } from "./nestedMarks";
+import type { CopySpan } from "./copyStretch";
 import type {
   Jump,
   OpenEnd,
@@ -209,6 +210,9 @@ export interface LinearModel {
       lines down the rows and the counts above the reference bar
       (nestedMarks.ts siteSpansOf). */
   sites: SiteSpan[];
+  /** The copies stretches some row has a change inside, where the tool's
+      check is on: only on a model as drawn (copyStretch.ts copiesOver). */
+  copies?: CopySpan[];
   /** Node id -> where the reference reads it outside the band. */
   referenceAt: Record<string, number>;
   /** Node id -> its neighbours among the fetched edges, those to nodes no

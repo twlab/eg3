@@ -124,6 +124,12 @@
 .pgv-site-line-nested {
   stroke: #6a3db8;
 }
+/* A copies stretch (copyStretch.ts): the reference repeats one unit here
+   and a row differs inside. Cyan (BarCanvas.tsx COPIES_INK). */
+.pgv-site-line-copies {
+  stroke: #0891b2;
+  stroke-opacity: 0.6;
+}
 /* In the strip above the reference bar a site's lines slant to a point
    under its count: drawn smooth, not snapped to pixels. */
 .pgv-site-roof {

@@ -95,7 +95,10 @@ export function coversOf(row: Pick<Row, "contig" | "ownFrom" | "parts" | "bubble
   };
   for (const part of anchors) covers.push({ from: part.ref, to: part.ref + part.len, reverse: false, own: part.own!.from, slope: 1, contig });
   for (const part of row.parts) {
-    if (part.kind === "inverted") covers.push({ from: part.ref, to: part.ref + part.len, reverse: true, own: part.own ? part.own.to : row.ownFrom, slope: -1, contig });
+    /* An inversion found from bases (baseNames.ts) is a piece of a site of
+       the walk's own nodes, not a stretch the walk reads on the other
+       strand: the rows are chosen as with the check off. */
+    if (part.kind === "inverted" && !part.byBases) covers.push({ from: part.ref, to: part.ref + part.len, reverse: true, own: part.own ? part.own.to : row.ownFrom, slope: -1, contig });
   }
   /* The sites at the walk's own level: inside an inverted run the block
      covers all. */
@@ -103,7 +106,7 @@ export function coversOf(row: Pick<Row, "contig" | "ownFrom" | "parts" | "bubble
      site here, whole: its pieces have no anchor between them to rank by. */
   const cutSites = new Map<string, { from: number; to: number; bases: number; own?: number }>();
   for (const bubble of row.bubbles) {
-    if (bubble.inverted || bubble.cls === "inversion") continue;
+    if (bubble.inverted || (bubble.cls === "inversion" && !bubble.byBases)) continue;
     if (!bubble.within) {
       site(bubble.refAt, bubble.refAt + bubble.refLen, bubble.hapSeq.length, bubble.ownAfter);
       continue;

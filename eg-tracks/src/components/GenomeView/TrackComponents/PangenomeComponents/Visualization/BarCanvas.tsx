@@ -165,6 +165,9 @@ const NESTED_FONT = 10;
     poop". So a clear, bright yellow: a dark yellow is always a brown. */
 export const MULTIALLELIC_INK = "#FFC400";
 export const NESTED_INK = "#6A3DB8";
+/** A copies stretch (copyStretch.ts): its lines, and the marker of changed
+    bases inside one. Cyan, solid; the lines' own rule is in the css. */
+export const COPIES_INK = "#0891B2";
 /** A site mark's label zoomed out. Yellow letters do not read on white and
     a deeper yellow is a brown, so these are near black. */
 const MULTIALLELIC_WORDS = "#3A3000";
@@ -474,6 +477,7 @@ export const TONE_INK: Record<MarkTone, string> = {
   deletion: DELETION_WORDS,
   multiallelic: MULTIALLELIC_INK,
   nested: NESTED_INK,
+  copies: COPIES_INK,
 };
 
 /** The kinds that take room on the bar, and so are painted in its colour. */
@@ -885,7 +889,7 @@ function paintOver(
         const x = glyph.x * sx;
         if (x < -half || x > pw + half) continue;
         ctx.fillStyle = TONE_INK[glyph.tone];
-        const room = cutOf(glyph.x, MARK_SMALL_HALF, glyph.site);
+        const room = cutOf(glyph.x, MARK_SMALL_HALF, glyph.site ?? glyph.copies);
         if (room.tick) {
           ctx.fillRect(Math.round(room.at * sx - tickWide / 2), top - high, tickWide, high);
           continue;

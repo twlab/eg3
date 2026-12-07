@@ -190,6 +190,7 @@ export function splitRow<R extends Pick<Row, "parts">>(row: R, gaps: ReadonlyArr
       if (k > 0) {
         delete piece.nested;
         delete piece.inSite;
+        delete piece.inCopies;
       }
       parts.push(piece);
     });

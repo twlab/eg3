@@ -11,8 +11,10 @@ import KeptPanel from "./KeptPanel";
 import { GRAPH_BAR_H, REF_STRIP_H } from "./laneLayout";
 import SiteLines, { setSiteHot } from "./SiteLinesLayer";
 import { clickWasDrag, hoverHeld, onPress, pressId } from "./dragGuard";
-import { siteLinesOf } from "./siteLines";
+import { sectionsOf, siteLinesOf } from "./siteLines";
 import type { SiteLine } from "./siteLines";
+import { baseChecks } from "./baseChecks";
+import { limitWords, readingOf, readingText, unitWords } from "./copyStretch";
 import { siteReadingOf, versionSeqOf } from "./nestedMarks";
 import type { SiteDrawingData, SiteRow } from "./siteDrawing";
 import { cardSize } from "./cardSize";
@@ -177,7 +179,7 @@ function RefBar({ model, axis, onZoomTo }: RefBarProps) {
   const contig = model.contig;
   /* The strip above the bar: each site's two lines joined, and its count
      of alleles where there is room (siteLines.ts). */
-  const siteLines = useMemo(() => siteLinesOf(model.sites ?? [], axis.px, axis.pxEnd, scale, width), [model.sites, axis, scale, width]);
+  const siteLines = useMemo(() => siteLinesOf(sectionsOf(model.sites ?? [], model.copies), axis.px, axis.pxEnd, scale, width), [model.sites, model.copies, axis, scale, width]);
   const referenceName = model.reference.sample;
   const where = (bp: number) => `${contig}:${bp.toLocaleString()}`;
   const span = (from: number, to: number) =>
@@ -504,6 +506,44 @@ function RefBar({ model, axis, onZoomTo }: RefBarProps) {
     };
     return { title: "", fit: true, lines: [], groups: [], drawing };
   };
+  /* A copies stretch's card from its roof (copyStretch.ts): what repeats
+     and where, then what each haplotype on screen reads there, the readings
+     that differ from the reference's first. A row is listed only where its
+     reading is exact (the user, 2026-12-07: "otherwise don't try to count
+     them"); the rest are counted under one line. */
+  const copiesCard = (key: string): CardContent | null => {
+    const stretch = model.copies?.find((one) => one.key === key);
+    if (!stretch) return null;
+    const by = new Map<string, Set<string>>();
+    const unread = new Set<string>();
+    for (const lane of model.allLanes ?? model.lanes) {
+      if (lane.isReference) continue;
+      for (const row of lane.rows) {
+        const reading = readingOf(stretch, row);
+        if (reading) {
+          const words = readingText(reading, stretch, referenceName);
+          by.set(words, (by.get(words) ?? new Set()).add(lane.label));
+        } else if (row.parts.some((part) => part.inCopies === key)) unread.add(lane.label);
+      }
+    }
+    const same = `the same as ${referenceName}`;
+    const groups = [...by]
+      .sort((a, b) => Number(a[0] === same) - Number(b[0] === same) || b[1].size - a[1].size || (a[0] < b[0] ? -1 : 1))
+      .map(([words, who]) => ({ head: `${words} · ${who.size.toLocaleString()}`, items: [...who].map((label): CardItem => ({ key: label, line: label, details: [] })) }));
+    if (unread.size) groups.push({ head: `changed, not counted · ${unread.size.toLocaleString()}`, items: [...unread].map((label): CardItem => ({ key: label, line: label, details: [] })) });
+    return {
+      title: `Copies stretch · ${span(stretch.refAt, stretch.refAt + stretch.refLen)}`,
+      fit: true,
+      lines: [
+        `${referenceName} reads ${unitWords(stretch.unit)} ${stretch.copies.toLocaleString()} times here (${stretch.refLen.toLocaleString()} bp)${stretch.cut ? "; it runs on past what is loaded, so no haplotype is counted" : ""}`,
+        limitWords(baseChecks().copies),
+        ...(groups.length ? ["the haplotypes on screen, by what they read here:"] : []),
+      ],
+      groups,
+    };
+  };
+  /* A section's card: a site's alleles, or a copies stretch's readings. */
+  const sectionCard = (line: SiteLine): CardContent | null => (line.kind === "copies" ? copiesCard(line.key) : siteCard(line.key));
   /* What the card that a press closed was about, and which press: the
      click of that same press on the same thing leaves it closed. */
   const closedOn = useRef<{ key: string; press: number } | null>(null);
@@ -527,7 +567,7 @@ function RefBar({ model, axis, onZoomTo }: RefBarProps) {
       hideHover();
       return;
     }
-    hoverCard.current?.show(`site:${line.key}`, () => siteCard(line.key), event.clientX, event.clientY);
+    hoverCard.current?.show(`site:${line.key}`, () => sectionCard(line), event.clientX, event.clientY);
   };
   const onSiteLeave = () => {
     setSiteHot(null);
@@ -541,7 +581,7 @@ function RefBar({ model, axis, onZoomTo }: RefBarProps) {
       setCard(null);
       return;
     }
-    const built = siteCard(line.key);
+    const built = sectionCard(line);
     if (built) setCard({ ...built, x: event.clientX, y: event.clientY, box: { x: line.left, width: Math.max(1, line.right - line.left) }, key: `site:${line.key}` });
   };
 

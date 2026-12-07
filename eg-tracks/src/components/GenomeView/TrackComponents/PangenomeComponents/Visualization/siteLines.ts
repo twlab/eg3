@@ -1,3 +1,4 @@
+import type { CopySpan } from "./copyStretch";
 import type { SiteMarkKind, SiteSpan } from "./nestedMarks";
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -27,6 +28,41 @@ import type { SiteMarkKind, SiteSpan } from "./nestedMarks";
    the rows there either (barRaster.ts).
    ══════════════════════════════════════════════════════════════════════════ */
 
+/** What a section is: a multiallelic or nested site, or a copies stretch
+    (copyStretch.ts; the user, 2026-12-07: "draw the section like
+    multi/nested ... we basically kind of treat it like a multi or nested
+    site"). */
+export type SectionKind = SiteMarkKind | "copies";
+
+/** A stretch of the reference the lines bracket: a site with its anchors'
+    bases, or a copies stretch, which has no anchors and ends where the
+    repeat ends. */
+export interface SectionSpan {
+  key: string;
+  refAt: number;
+  refLen: number;
+  before?: number;
+  after?: number;
+  kind: SectionKind;
+  alleles: number;
+  /** A copies stretch the band's edge cuts: no line on that side. */
+  cut?: CopySpan["cut"];
+}
+
+/** The band's sections: its sites, and the copies stretches shown. */
+export function sectionsOf(sites: SiteSpan[], copies: CopySpan[] | undefined): SectionSpan[] {
+  if (!copies?.length) return sites;
+  return [...sites, ...copies.map((span): SectionSpan => ({ key: span.key, refAt: span.refAt, refLen: span.refLen, kind: "copies", alleles: 0, cut: span.cut }))];
+}
+
+/** Which kind's colour a line shared by several sections takes. */
+const KIND_RANK: Record<SectionKind, number> = { copies: 0, multiallelic: 1, nested: 2 };
+
+/** How far along the strip half a roof runs, where a copies stretch is cut
+    by the band's edge (the user, 2026-12-07: "if it continue off view you
+    can draw like half or something of the triangle /"). */
+export const HALF_ROOF_PX = 24;
+
 /** A section narrower than this has one line, at its middle. */
 export const SITE_EDGE_MIN_PX = 4;
 /** Lines of different sites this near, or nearer, are one line. */
@@ -43,8 +79,11 @@ const COUNT_APART_PX = 2;
 
 export interface SiteLine {
   key: string;
-  kind: SiteMarkKind;
+  kind: SectionKind;
   alleles: number;
+  /** A copies stretch cut by the band's edge: the side with no line. Its
+      one line is its other end; cut on both sides it has none. */
+  open?: "left" | "right" | "both";
   /** The section on the band, in pixels: the site and its anchors' bases. */
   left: number;
   right: number;
@@ -55,7 +94,7 @@ export interface SiteLine {
 /** The lines of every site that reaches the band's pixels, left to right.
     `px` is where a base starts and `pxEnd` where the base before a place
     ends (linearAxis.ts: they differ where a gap is shown). */
-export function siteLinesOf(sites: SiteSpan[], px: (bp: number) => number, pxEnd: (bp: number) => number, scale: number, width: number): SiteLine[] {
+export function siteLinesOf(sites: SectionSpan[], px: (bp: number) => number, pxEnd: (bp: number) => number, scale: number, width: number): SiteLine[] {
   if (!(scale >= 1)) return [];
   const ordered = [...sites].sort((a, b) => a.refAt - b.refAt || a.refLen - b.refLen);
   /* Each section's edges: before its left anchor's bases, after its right
@@ -69,11 +108,14 @@ export function siteLinesOf(sites: SiteSpan[], px: (bp: number) => number, pxEnd
      two, through the middle of the stretch between the two sites. */
   const mostBefore = ordered.reduce((most, site) => Math.max(most, site.before ?? 0), 0);
   ordered.forEach((site, i) => {
+    /* A copies stretch has no anchor to share: its lines stay at its ends. */
+    if (site.kind === "copies") return;
     const end = site.refAt + site.refLen;
     for (let j = i + 1; j < ordered.length; j++) {
       const next = ordered[j];
       /* Past this no later site's section can reach this one's. */
       if (next.refAt > end + (site.after ?? 0) + mostBefore) break;
+      if (next.kind === "copies") continue;
       if (next.refAt < end || next.refAt - (next.before ?? 0) >= end + (site.after ?? 0)) continue;
       const middle = (px(end) + pxEnd(next.refAt)) / 2;
       edges[i].right = middle;
@@ -96,6 +138,10 @@ export function siteLinesOf(sites: SiteSpan[], px: (bp: number) => number, pxEnd
   ordered.forEach((site, i) => {
     const { left, right } = edges[i];
     if (right < 0 || left > width) return;
+    if (site.cut) {
+      out.push({ key: site.key, kind: site.kind, alleles: site.alleles, left, right, xs: site.cut === "left" ? [right] : site.cut === "right" ? [left] : [], open: site.cut });
+      return;
+    }
     out.push({ key: site.key, kind: site.kind, alleles: site.alleles, left, right, xs: right - left < SITE_EDGE_MIN_PX ? [(left + right) / 2] : [left, right] });
   });
   return out.sort((a, b) => a.left - b.left || a.right - b.right);
@@ -103,12 +149,13 @@ export function siteLinesOf(sites: SiteSpan[], px: (bp: number) => number, pxEnd
 
 /** Each place a line is drawn at, once, with its colour: nested's where
     sites of both kinds share it. Pixels, rounded. */
-export function siteLineXs(lines: SiteLine[]): Array<{ x: number; kind: SiteMarkKind }> {
-  const at = new Map<number, SiteMarkKind>();
+export function siteLineXs(lines: SiteLine[]): Array<{ x: number; kind: SectionKind }> {
+  const at = new Map<number, SectionKind>();
   for (const line of lines) {
     for (const x of line.xs) {
       const place = Math.round(x);
-      if (line.kind === "nested" || !at.has(place)) at.set(place, line.kind);
+      const there = at.get(place);
+      if (there === undefined || KIND_RANK[line.kind] > KIND_RANK[there]) at.set(place, line.kind);
     }
   }
   return [...at].map(([x, kind]) => ({ x, kind })).sort((a, b) => a.x - b.x);
@@ -116,7 +163,7 @@ export function siteLineXs(lines: SiteLine[]): Array<{ x: number; kind: SiteMark
 
 export interface SiteCount {
   key: string;
-  kind: SiteMarkKind;
+  kind: SectionKind;
   /** Its middle, and its words' width. */
   x: number;
   width: number;

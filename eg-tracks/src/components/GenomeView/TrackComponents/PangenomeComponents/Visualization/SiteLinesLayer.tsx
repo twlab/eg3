@@ -1,6 +1,6 @@
 import { memo, useMemo, useSyncExternalStore } from "react";
 
-import { lineStretches, siteLineXs } from "./siteLines";
+import { HALF_ROOF_PX, lineStretches, siteLineXs } from "./siteLines";
 import type { SiteLine, WordBox } from "./siteLines";
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -91,18 +91,24 @@ function SiteLines({ lines, width, height, apex, breaks }: SiteLinesProps) {
   /* In the strip: a roof a site. */
   const roof = (line: SiteLine) => {
     const top = apex ?? 0;
+    if (!line.xs.length) return "";
+    /* A copies stretch the band's edge cuts: half a roof, from its known
+       end up towards the side it goes on to. */
+    if (line.open) return `M${crisp(line.xs[0])} ${height}L${line.xs[0] + (line.open === "left" ? -HALF_ROOF_PX : HALF_ROOF_PX) + 0.5} ${top}`;
     if (line.xs.length < 2) return `M${crisp(line.xs[0])} ${height}V${top}`;
     return `M${crisp(line.xs[0])} ${height}L${(line.xs[0] + line.xs[1]) / 2 + 0.5} ${top}L${crisp(line.xs[1])} ${height}`;
   };
   const paths = useMemo(() => {
     if (apex !== undefined) {
       return {
+        copies: lines.filter((line) => line.kind === "copies").map(roof).join(""),
         multiallelic: lines.filter((line) => line.kind === "multiallelic").map(roof).join(""),
         nested: lines.filter((line) => line.kind === "nested").map(roof).join(""),
       };
     }
     const places = siteLineXs(lines);
     return {
+      copies: down(places.filter((place) => place.kind === "copies").map((place) => place.x)),
       multiallelic: down(places.filter((place) => place.kind === "multiallelic").map((place) => place.x)),
       nested: down(places.filter((place) => place.kind === "nested").map((place) => place.x)),
     };
@@ -112,6 +118,7 @@ function SiteLines({ lines, width, height, apex, breaks }: SiteLinesProps) {
   const look = apex !== undefined ? "pgv-site-line pgv-site-roof" : "pgv-site-line";
   return (
     <svg className="pgv-site-lines" width={width} height={height} aria-hidden="true">
+      {paths.copies && <path className={`${look} pgv-site-line-copies`} style={thin} d={paths.copies} />}
       {paths.multiallelic && <path className={`${look} pgv-site-line-multiallelic`} style={thin} d={paths.multiallelic} />}
       {paths.nested && <path className={`${look} pgv-site-line-nested`} style={thin} d={paths.nested} />}
       {hotLine && <path className={`${look} pgv-site-line-${hotLine.kind} pgv-site-line-hot`} style={thick} d={apex !== undefined ? roof(hotLine) : down(hotLine.xs)} />}

@@ -11,8 +11,11 @@ import type { BarTiers, TierAxis, TierWhite } from "./barTiers";
 import BarCanvas, { MARK_BAND, MARK_SMALL_HALF, MARK_SMALL_TALL, MULTIALLELIC_INK, NESTED_INK } from "./BarCanvas";
 import SiteLines, { setSiteHot } from "./SiteLinesLayer";
 import { heldAt, onPress, pressId } from "./dragGuard";
-import { siteLinesOf } from "./siteLines";
+import { sectionsOf, siteLinesOf } from "./siteLines";
 import type { WordBox } from "./siteLines";
+import { baseChecks } from "./baseChecks";
+import { limitWords, readingOf, readingText, unitWords } from "./copyStretch";
+import { kindCount, kindWord } from "./baseNames";
 import type { BarTarget } from "./BarCanvas";
 import { CardBody, HoverCard, cardFloor, cardKeptOpen, cardSequence } from "./Cards";
 import type { CardContent, CardItem, CardZoom, HoverCardHandle } from "./Cards";
@@ -33,7 +36,7 @@ import { siteReadingOf, versionSeqOf } from "./nestedMarks";
 import type { SiteDrawingData, SiteRow } from "./siteDrawing";
 import type { Step } from "./alignment";
 import { stepSeq } from "./alignment";
-import { reverseAlignment, segAt } from "./reverseAlign";
+import { chunkSpan, reverseAlignment, segAt, segSpan, spanInBlock } from "./reverseAlign";
 import type { AlignSeg, ReverseAlignment } from "./reverseAlign";
 import { REVERSE_ALIGN_CARD_WIDTH } from "./ReverseAlignCard";
 
@@ -105,7 +108,9 @@ export function hiddenDeletions(model: LinearModel, axis: TierAxis): number {
 
 /** What a kept card is about, outlined in the drawing. */
 type CardTarget =
-  | { kind: "base"; row: string; part: number }
+  /* `span`: in a stretch read on the other strand, the reference bases the
+     card is about (blockSpan: a piece, or zoomed out a chunk). */
+  | { kind: "base"; row: string; part: number; span?: [number, number] }
   | { kind: "mark"; row: string; glyph: number }
   | { kind: "white"; row: string; white: number }
   | { kind: "end"; row: string; cap: number }
@@ -179,13 +184,15 @@ const VARIANT_CLASS: Record<string, string> = {
   open: "",
   match: "",
 };
-const className = (cls: BrowserClass) =>
-  cls === "mismatch+gap" ? "mismatches, then a gap" : cls === "replacement" ? "replacement" : cls;
-/** A bin card's variants, by kind (bins.ts): the colour of each, the
-    order they are counted in (inversions apart, as they are not counted),
-    and what eg3's alignment calls the kind where its name differs. A
-    deletion-insertion is named by its bubble's class instead, a
-    replacement or a mismatch+gap. */
+/** A bubble's class as written, by HGVS's names (baseNames.ts; the user,
+    2026-12-07): one base for one base a substitution; two or more for as
+    many, and unlike lengths with bases on both sides, a delins. */
+const className = (cls: BrowserClass, bases = 1) =>
+  cls === "mismatch+gap" || cls === "replacement" || (cls === "substitution" && bases > 1) ? "delins" : cls;
+/** A bin card's variants, by kind (bins.ts): the colour of each and the
+    order they are counted in (inversions apart, as they are not counted).
+    The kinds are written by HGVS's names (baseNames.ts kindWord): MNV and
+    deletion-insertion are both "delins", counted together. */
 const KIND_CLASS: Record<VariantKind, string> = {
   SNV: "pgv-var-sub",
   MNV: "pgv-var-sub",
@@ -194,13 +201,20 @@ const KIND_CLASS: Record<VariantKind, string> = {
   "deletion-insertion": "pgv-var-multi",
   inversion: "pgv-var-inv",
 };
-const KIND_ORDER: VariantKind[] = ["SNV", "MNV", "insertion", "deletion", "deletion-insertion"];
-const EG3_NAME: Partial<Record<VariantKind, string>> = { SNV: "mismatch", MNV: "substitution" };
+const KIND_ORDER: VariantKind[] = ["SNV", "MNV", "insertion", "deletion", "deletion-insertion", "inversion"];
+/** What a card says of an inversion found from bases (baseNames.ts): the
+    rule's source, and that the graph has no stretch on the other strand
+    here. */
+/** The least width of the outline of a piece of a block, so a piece under
+    a pixel can be seen. */
+const BLOCK_PIECE_MIN_PX = 3;
+const BY_BASES_LINE = "an inversion by its bases: they are the reference's bases read on the other strand (HGVS; Base checks). The walk reads its own nodes here";
+
 /** The part under the pointer, in a bin card's words. */
 const PART_WORDS: Partial<Record<RasterPart["kind"], string>> = {
   match: "bases as the reference has them",
   mismatch: "a changed base",
-  replaced: "a deletion-insertion's bases",
+  replaced: "a delins' bases",
   inverted: "bases read on the other strand",
 };
 
@@ -250,7 +264,7 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
     setSiteHot(null);
   };
   /* The sites' lines down the rows (siteLines.ts): none below a pixel a base. */
-  const siteLines = useMemo(() => siteLinesOf(model.sites ?? [], axis.px, axis.pxEnd, axis.scale, axis.width), [model.sites, axis]);
+  const siteLines = useMemo(() => siteLinesOf(sectionsOf(model.sites ?? [], model.copies), axis.px, axis.pxEnd, axis.scale, axis.width), [model.sites, model.copies, axis]);
   const hoverBoxRef = useRef<SVGGElement>(null);
   /* A press takes the hover card and its outline down: a pan may follow,
      and no move reaches the rows during one (dragGuard.ts). */
@@ -623,12 +637,13 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
   /** What a bubble is, as a card line: its class and both sides. */
   const bubbleLine = (bubble: RowBubble, row: Row): ReactNode => {
     const cls = bubble.cls;
-    const kind = <span className={VARIANT_CLASS[cls] ?? ""}>{className(cls)}</span>;
+    const kind = <span className={VARIANT_CLASS[cls] ?? ""}>{className(cls, bubble.aligned?.hapMiddle)}</span>;
     if (cls === "inversion") {
       const changes = (bubble.inside ?? []).filter((b) => row.bubbles[b].cls !== "match").length;
       return (
         <>
-          {kind} · {refCoord(span(bubble.refAt, bubble.refAt + bubble.refLen))} · {bubble.refLen.toLocaleString()} bp read on the other strand
+          {kind} · {refCoord(span(bubble.refAt, bubble.refAt + bubble.refLen))} · {bubble.refLen.toLocaleString()} bp{" "}
+          {bubble.byBases ? "that are the reference's read on the other strand: found from bases (HGVS; Base checks)" : "read on the other strand"}
           {changes ? `, ${plural(changes, "change")} inside it` : ""}
         </>
       );
@@ -754,7 +769,7 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
         {coordLabel(`Reference (${referenceName})`)} {refCoord(where(refAt))}
       </>,
       ...(bubble ? [bubbleLine(bubble, row)] : []),
-      ...(part.inverted || part.kind === "inverted" ? flippedLines(lane, row) : []),
+      ...(part.byBases ? [BY_BASES_LINE] : part.inverted || part.kind === "inverted" ? flippedLines(lane, row) : []),
       ...(step ? [<>node {step.node} · {(step.end - step.start).toLocaleString()} bp · reads {cardSequence(model.graph.seq.get(step.node) ?? "")}</>] : []),
       ...(step && part.kind !== "match" ? [referenceReads(step.node) ?? "a node of the haplotype's own: the reference does not read it"] : []),
       ...(step ? carriersLine(step.node) : []),
@@ -953,9 +968,35 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
     return { lines, drawing };
   };
 
+  /** A copies stretch in a card's words (copyStretch.ts): what repeats and
+      where, what this row reads there where that is exact (the user,
+      2026-12-07: "otherwise don't try to count them"), and the limit the
+      stretch was found by, with its source. */
+  const copiesLines = (key: string, row: Row): string[] => {
+    const stretch = model.copies?.find((one) => one.key === key);
+    if (!stretch) return [];
+    const reading = readingOf(stretch, row);
+    return [
+      `inside a copies stretch: ${referenceName} reads ${unitWords(stretch.unit)} ${stretch.copies.toLocaleString()} times here (${stretch.refLen.toLocaleString()} bp, ${span(stretch.refAt, stretch.refAt + stretch.refLen)})${stretch.cut ? "; it runs on past what is loaded" : ""}`,
+      ...(reading ? [`this walk: ${readingText(reading, stretch, referenceName)}`] : []),
+      limitWords(baseChecks().copies),
+    ];
+  };
+
   const describeMark = (bar: BarRow, glyph: MarkGlyph): CardContent => {
     const { lane, row, raster } = bar;
     const parts = glyph.parts.map((index) => raster.parts[index]);
+    /* Changed bases or a deletion inside a copies stretch, at no site: the
+       stretch is the card. */
+    if (glyph.site === undefined && glyph.copies !== undefined && !parts.some((part) => part.kind === "mark")) {
+      const stretch = model.copies?.find((one) => one.key === glyph.copies);
+      return {
+        title: `${lane.label} · copies stretch${stretch ? ` · ${span(stretch.refAt, stretch.refAt + stretch.refLen)}` : ""}`,
+        fit: true,
+        lines: [...copiesLines(glyph.copies, row), rowLine(lane, row)],
+        groups: [],
+      };
+    }
     /* A site glyph on letters or on a deletion's white: the site's
        readings are the card. An insertion at a site goes on below: its
        card keeps one title line with its size, which its bullet does not
@@ -985,6 +1026,8 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
     const seenSites = new Set<string>();
     const sites = parts.filter((part) => {
       if (part.kind === "mark") return false;
+      /* A change in a copies stretch alone is at no site. */
+      if (!part.nested && !part.inSite) return false;
       const key = part.nested?.site ?? part.inSite?.key ?? `part ${part.index}`;
       if (seenSites.has(key)) return false;
       seenSites.add(key);
@@ -1093,6 +1136,8 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
             ? `bases the haplotype has here that the reference does not: more than the view holds (${Math.round(axis.gapMost).toLocaleString()} bp), so no gap is opened for them; they are listed here`
             : "bases the haplotype has here that the reference does not: shown after the bases they follow, taking no room",
         ...(inserts.length > 1 ? [`${inserts.length} insertions close together, ${insertedBp.toLocaleString()} bp in all, drawn as one mark`] : []),
+        /* The copies stretch the insertions are inside, each stretch once. */
+        ...[...new Set(inserts.map((part) => part.inCopies).filter((key): key is string => key !== undefined))].flatMap((key) => copiesLines(key, row)),
         /* A site's words only where it could not be drawn. */
         ...(nested.drawing ? [] : nested.lines),
         rowLine(lane, row),
@@ -1138,11 +1183,11 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
       seg.kind === "match"
         ? `${(seg.c1 - seg.c0).toLocaleString()} bp the same on both`
         : seg.kind === "mismatch"
-          ? `${seg.chip === "delins" ? "deletion-insertion, the bases paired" : seg.hapSeq.length === 1 ? "SNV" : "MNV"}: ${referenceName} ${seg.refSeq}, ${lane.label} ${seg.hapSeq}`
+          ? `${seg.chip === "delins" ? "delins, the bases paired" : seg.hapSeq.length === 1 ? "substitution" : "delins"}: ${referenceName} ${seg.refSeq}, ${lane.label} ${seg.hapSeq}`
           : seg.kind === "white"
             ? `deletion of ${seg.refLen.toLocaleString()} bp`
             : seg.kind === "replaced"
-              ? `deletion-insertion: ${seg.refLen.toLocaleString()} bp of ${referenceName} replaced`
+              ? `delins: ${seg.refLen.toLocaleString()} bp of ${referenceName} replaced`
               : "reference this stretch was not placed on";
     return (
       <>
@@ -1169,11 +1214,10 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
     const bin = binned ? binAt(row, axis.px(bp)) : null;
     const { counts } = data;
     const differs = [
-      counts.snv ? plural(counts.snv, "SNV") : "",
-      counts.mnv ? plural(counts.mnv, "MNV") : "",
+      counts.snv ? kindCount(counts.snv, "SNV") : "",
+      counts.mnv + counts.delins ? kindCount(counts.mnv + counts.delins, "MNV") : "",
       counts.deletion ? plural(counts.deletion, "deletion") : "",
       counts.insertion ? plural(counts.insertion, "insertion") : "",
-      counts.delins ? plural(counts.delins, "deletion-insertion") : "",
     ].filter(Boolean);
     const lines: ReactNode[] = [
       <>
@@ -1188,7 +1232,11 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
           ]
         : []),
       differs.length ? `inside it: ${differs.join(", ")}` : "inside it: nothing differs from the reference",
-      ...(row.flipped ? flippedLines(lane, row) : ["an inverted run: this stretch of the pass reads the reference on the other strand"]),
+      ...(row.flipped
+        ? flippedLines(lane, row)
+        : row.parts[part.index]?.byBases
+          ? [BY_BASES_LINE]
+          : ["an inverted run: this stretch of the pass reads the reference on the other strand"]),
       ...(seg ? [segLine(seg, lane)] : []),
       rowLine(lane, row),
     ];
@@ -1500,7 +1548,7 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
     const crossing = tiers.big.filter((big) => !homedHere(bins.list[big.variant]) && big.left < right && big.right > left).map((big) => big.variant);
 
     /* By kind: those counted, and the inversions apart. */
-    const byKind = new Map<VariantKind, { n: number; names: Set<string> }>();
+    const byKind = new Map<string, number>();
     let inversions = 0;
     for (const index of homed) {
       const variant = bins.list[index];
@@ -1508,18 +1556,15 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
         if (variant.kind === "inversion") inversions += 1;
         continue;
       }
-      const known = byKind.get(variant.kind) ?? { n: 0, names: new Set<string>() };
-      known.n += 1;
-      /* A replacement is drawn as a deletion and an insertion: no class name for it. */
-      const cls = variant.kind === "deletion-insertion" ? variantBubble(row, variant)?.cls : undefined;
-      const name = variant.kind === "deletion-insertion" ? (cls === "replacement" ? undefined : cls) : EG3_NAME[variant.kind];
-      if (name) known.names.add(name);
-      byKind.set(variant.kind, known);
+      /* By the name as written: the two kinds of delins are one count. */
+      const word = kindWord(variant.kind);
+      byKind.set(word, (byKind.get(word) ?? 0) + 1);
     }
-    const counts = KIND_ORDER.filter((kind) => byKind.has(kind)).map((kind) => {
-      const { n, names } = byKind.get(kind)!;
-      return `${plural(n, kind)}${names.size ? ` (${[...names].join(" or ")})` : ""}`;
-    });
+    /* An inversion counted here is one found from bases (bins.ts): said, so
+       it is not taken for the graph's, which are listed apart below. */
+    const counts = [...new Set(KIND_ORDER.map(kindWord))]
+      .filter((word) => byKind.has(word))
+      .map((word) => `${kindCount(byKind.get(word)!, KIND_ORDER.find((kind) => kindWord(kind) === word)!)}${word === "inversion" ? " found from bases" : ""}`);
     const variants = sum(bins.variants);
     const reverse = sum(bins.reverse);
     const notRead = sum(bins.notRead);
@@ -1534,7 +1579,7 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
     const whiteOf = new Map<number, TierWhite>();
     for (const white of tiers.whites) if (white.variant !== null) whiteOf.set(white.variant, white);
     const drawnAs = (index: number, variant: BinVariant): string | null => {
-      if (variant.kind === "inversion") return "drawn as one block: its bases are read on the other strand";
+      if (variant.kind === "inversion" && !variant.byBases) return "drawn as one block: its bases are read on the other strand";
       if (variant.kind === "deletion") {
         const white = whiteOf.get(index);
         if (white) return white.drawn ? "drawn as a white gap at its true width" : "too small to see: counted in the track's legend";
@@ -1567,7 +1612,7 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
         line: (
           <>
             {info ? <><span className={info.kind === "nested" ? "pgv-var-nested" : "pgv-var-multiallelic"}>{info.kind === "nested" ? "nested" : "multiallelic"}</span> · </> : null}
-            <span className={KIND_CLASS[variant.kind]}>{variant.kind}</span> · {variant.kind === "insertion" ? `+${size}` : variant.kind === "deletion" ? `−${size}` : size} bp at{" "}
+            <span className={KIND_CLASS[variant.kind]}>{kindWord(variant.kind)}</span> · {variant.kind === "insertion" ? `+${size}` : variant.kind === "deletion" ? `−${size}` : size} bp at{" "}
             {refCoord(where(place))}
           </>
         ),
@@ -1612,7 +1657,7 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
       rowLine(lane, row),
       hit ? (
         <>
-          under the pointer: {PART_WORDS[hit.part.kind] ?? hit.part.kind}, at {refCoord(where(hit.part.ref + hit.offset))}
+          under the pointer: {hit.part.byBases ? "an inversion found from bases" : (PART_WORDS[hit.part.kind] ?? hit.part.kind)}, at {refCoord(where(hit.part.ref + hit.offset))}
         </>
       ) : (
         <>under the pointer: {refCoord(where(Math.floor(axis.bpAt(at))))}, where this walk has no bases</>
@@ -1705,8 +1750,30 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
       band. */
   const markBox = (bar: BarRow, glyph: MarkGlyph) =>
     glyph.triangle ? { x: glyph.x - 5, y: bar.top, width: 10, height: MARK_BAND + 2 } : { x: glyph.x - MARK_SMALL_HALF - 1, y: bar.top + barTop - MARK_SMALL_TALL - 1, width: 2 * MARK_SMALL_HALF + 2, height: MARK_SMALL_TALL + 2 };
+  /** The outline inside a stretch read on the other strand: the piece of
+      the block the pointer's base is in - a node both read, a change, a
+      deletion - not the whole stretch (the user, 2026-12-07: "highlight
+      just the correct area of the is_reversed instead of hovering the
+      whole is_reversed stretch"). The piece the card's alignment marks.
+      The block and its card are as they were; only the outline is this.
+
+      It follows the rule of a stretch read forward (the user, 2026-12-07:
+      "it should follow the same rule as hovering for forward"): at a pixel
+      a base or more the part of the row under the pointer; zoomed out a
+      deletion's white gap, or else the chunk of the bar round the pointer
+      (binAt's chunk, cut at the block's ends). */
+  const blockSpan = (bar: BarRow, part: RasterPart, bp: number): [number, number] | null => {
+    const data = alignmentOf(bar.row, part.index);
+    if (binned && hoverBp > 0) return chunkSpan(data, part, bp, hoverBp);
+    return data ? segSpan(data, bp) : null;
+  };
+  const blockBox = (bar: BarRow, part: RasterPart, span: [number, number] | null) => {
+    const sides = span ? spanInBlock(part, axis.px(span[0]), axis.pxEnd(span[1]), BLOCK_PIECE_MIN_PX) : { x: part.left, width: part.right - part.left };
+    return { ...sides, y: bar.top + barTop, height: barHeight(bar) };
+  };
   const boxOf = (bar: BarRow, target: BarTarget) => {
-    if (target.kind === "base" || target.kind === "block") return { x: target.part.left, y: bar.top + barTop, width: target.part.right - target.part.left, height: barHeight(bar) };
+    if (target.kind === "block") return blockBox(bar, target.part, blockSpan(bar, target.part, target.bp));
+    if (target.kind === "base") return { x: target.part.left, y: bar.top + barTop, width: target.part.right - target.part.left, height: barHeight(bar) };
     if (target.kind === "mark") return markBox(bar, target.glyph);
     if (target.kind === "end") return capBox(bar, target.cap);
     if (target.kind === "bin") return binBox(bar, target.from, target.to);
@@ -1731,7 +1798,7 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
     } else if (target.kind === "mark") {
       showHover(`mark:${bar.key}:${target.glyph.x}`, () => describeMark(bar, target.glyph), target.x, target.y);
       /* The bullet's site, its lines lit in every lane. */
-      setSiteHot(target.glyph.site ?? target.glyph.parts.map((index) => bar.raster.parts[index].nested?.site ?? bar.raster.parts[index].inSite?.key).find(Boolean) ?? null);
+      setSiteHot(target.glyph.site ?? target.glyph.parts.map((index) => bar.raster.parts[index].nested?.site ?? bar.raster.parts[index].inSite?.key).find(Boolean) ?? target.glyph.copies ?? null);
     } else if (target.kind === "end") {
       showHover(`end:${bar.key}:${target.cap.x}`, () => describeEnd(bar, target.cap), target.x, target.y);
     } else if (target.kind === "bin") {
@@ -1748,7 +1815,11 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
     if (target.kind === "base") {
       keep(describeBase(bar, target.part, target.offset, target.bp, target.zoom), { kind: "base", row: bar.key, part: target.part.index }, target.x, target.y);
     } else if (target.kind === "block") {
-      keep(describeBlock(bar, target.part, target.bp), { kind: "base", row: bar.key, part: target.part.index }, target.x, target.y);
+      /* Kept on the piece clicked (zoomed out, the chunk): a click on
+         another piece of the block opens that piece's card, one on the
+         same piece closes it. */
+      const span = blockSpan(bar, target.part, target.bp);
+      keep(describeBlock(bar, target.part, target.bp), { kind: "base", row: bar.key, part: target.part.index, ...(span ? { span } : {}) }, target.x, target.y);
     } else if (target.kind === "mark") {
       keep(describeMark(bar, target.glyph), { kind: "mark", row: bar.key, glyph: bar.raster.marks.indexOf(target.glyph) }, target.x, target.y);
     } else if (target.kind === "end") {
@@ -1771,6 +1842,7 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
     if (!bar) return null;
     if (kept.kind === "base") {
       const part = bar.raster.parts[kept.part];
+      if (part && kept.span) return blockBox(bar, part, kept.span);
       return part ? { x: part.left, y: bar.top + barTop, width: part.right - part.left, height: barHeight(bar) } : null;
     }
     if (kept.kind === "mark") {

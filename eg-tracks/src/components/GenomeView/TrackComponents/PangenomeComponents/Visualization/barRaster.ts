@@ -4,7 +4,8 @@ import type { Graph } from "./alignment";
 import { deletionText } from "./pangenomeModel";
 import { coveredBases } from "./letters";
 import type { NodeLetters } from "./letters";
-import type { NestedMark, SiteMarkKind } from "./nestedMarks";
+import type { SiteMarkKind } from "./nestedMarks";
+import type { SectionKind } from "./siteLines";
 import { gapRoom, takesRoom } from "./gapAxis";
 import type { AxisGap } from "./gapAxis";
 import { pairRow } from "./pairRow";
@@ -77,13 +78,13 @@ export interface RasterGaps {
     user, 2026-12-06): green an insertion, red a deletion, and at a site
     where the row's allele has as many bases as the reference's, the
     site mark's own colour: multiallelic or nested. */
-export type MarkTone = "insertion" | "deletion" | "multiallelic" | "nested";
+export type MarkTone = "insertion" | "deletion" | "multiallelic" | "nested" | "copies";
 
 /** A mark's tone by what the part is: an insertion green, at a site or
     not; inside a site (its kind given) a deletion red, and an SNV, an MNV
     or any other letters in the site's own colour, as its lines and its
     count say it. */
-export const toneOf = (kind: PlacedPart["kind"], site: SiteMarkKind | null | undefined): MarkTone =>
+export const toneOf = (kind: PlacedPart["kind"], site: SectionKind | null | undefined): MarkTone =>
   kind === "mark" || !site ? "insertion" : kind === "white" ? "deletion" : site;
 
 /** The parts that get a bullet inside a site. */
@@ -95,6 +96,12 @@ export interface MarkGlyph {
   x: number;
   /** The site it is inside, by its key (nestedMarks.ts SiteSpan), if any. */
   site?: string;
+  /** The copies stretch it is inside, by its key (copyStretch.ts CopySpan),
+      where it is at no site: its changes are marked as a site's are (the
+      user, 2026-12-07: "label everything accordingly in the hap in the
+      copy stretch, like insertion, delins, subs"), an insertion keeping
+      its size. */
+  copies?: string;
   /** Zoomed out: drawn as a triangle with its label beside it, as before
       the bullets. */
   triangle?: boolean;
@@ -311,7 +318,11 @@ export function rasteriseBar(
      default"). */
   const siteOf = (part: RasterPart): { key: string; kind: SiteMarkKind } | null =>
     zoomedOut ? null : (part.inSite ?? (part.nested ? { key: part.nested.site, kind: part.nested.siteKind } : null));
-  const siteParts = zoomedOut ? [] : parts.filter((part) => part.kind !== "mark" && SITE_KINDS.has(part.kind) && !!siteOf(part));
+  /* An inversion found from bases (baseNames.ts) is a change of the row's
+     like its letters: its block has the marker. */
+  const siteParts = zoomedOut
+    ? []
+    : parts.filter((part) => part.kind !== "mark" && (SITE_KINDS.has(part.kind) || (part.kind === "inverted" && !!part.byBases)) && (!!siteOf(part) || part.inCopies !== undefined));
   /* A bullet's place: an insertion's own; any other's over the part, the
      middle of what is on screen (a wide deletion's middle may be far off
      it). */
@@ -330,10 +341,13 @@ export function rasteriseBar(
     /* Zoomed out, as before the bullets: a kept insertion that carries a
        site's mark is drawn in the site's colour with the mark's label. */
     const info = zoomedOut ? (part.nested ?? null) : null;
-    /* Only a plain insertion is sized. */
-    const plain = !at;
+    /* At no site, the copies stretch it is inside, if any. */
+    const inCopies = at || zoomedOut ? undefined : part.inCopies;
+    /* Only a plain insertion is sized: one at no site, in a copies
+       stretch or not. */
+    const plain = !at && part.kind === "mark";
     const bp = plain ? part.len : 0;
-    const tone = toneOf(part.kind, at?.kind ?? null);
+    const tone = toneOf(part.kind, at?.kind ?? (inCopies !== undefined ? "copies" : null));
     const kind = at?.kind ?? info?.siteKind;
     const last = marks[marks.length - 1];
     /* Marks on the same pixel share a glyph: they would be one dot, and
@@ -345,10 +359,11 @@ export function rasteriseBar(
       last.nested = last.nested || !!kind;
       if (kind && (kind === "nested" || !last.kind)) last.kind = kind;
       if (at && !last.site) last.site = at.key;
+      if (inCopies !== undefined && last.copies === undefined) last.copies = inCopies;
       if (plain) {
         last.sized += 1;
         last.tone = "insertion";
-      } else if (!last.sized && last.tone !== tone) last.tone = last.kind ?? "insertion";
+      } else if (!last.sized && last.tone !== tone) last.tone = last.kind ?? (last.copies !== undefined ? "copies" : "insertion");
       last.label = markLabel(last);
       continue;
     }
@@ -362,6 +377,7 @@ export function rasteriseBar(
       nested: !!kind,
       ...(kind ? { kind } : {}),
       ...(at ? { site: at.key } : {}),
+      ...(inCopies !== undefined ? { copies: inCopies } : {}),
       label: info ? info.label : plain ? `+${bp.toLocaleString()}` : "",
       ...(part.nested && part.nested.refLen > 0 ? { refLen: part.nested.refLen } : {}),
       ...(zoomedOut ? { triangle: true } : {}),
