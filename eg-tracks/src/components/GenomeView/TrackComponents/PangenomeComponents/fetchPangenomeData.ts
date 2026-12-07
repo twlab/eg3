@@ -737,10 +737,18 @@ export async function fetchPangenomeData(
                  coordinates, so each is wanted whole, to the node it
                  rejoins at; the tube map is drawn from the bars' own rows
                  (tubeModel.ts), so it asks the same and a switch between
-                 the two fetches nothing. The variants view still lays the
-                 band out with room for whatever arrives, so there the
-                 walks stay cut at the context. */
-              walkOn: settings.mode !== "variants",
+                 the two fetches nothing. The variants view asks the same
+                 since 2026-12-07, in a view the other two fetch: cut at
+                 the context, 32 bases from the reference, an insertion
+                 longer than twice that arrived without its middle, and
+                 the view counted what was left (a 305-base Alu insertion
+                 at chr6:32,373,860 read "+99"). An insertion then arrives
+                 whole and is given its room in the band, as in the tube
+                 map: one of 15,429 bases in a 1,200-base view fills the
+                 view in both (chr12:10,315,636 on HG01106#2). Wider than
+                 the other views go, its walks stay cut at the context:
+                 following every walk on is what their limit is for. */
+              walkOn: settings.mode !== "variants" || !pastLimit,
               /* The rows are drawn before the site tally (how every
                  haplotype of the band reads each site: about half of a
                  wide band's query), which the worker runs when asked
@@ -772,8 +780,9 @@ export async function fetchPangenomeData(
      base or so past the round number asked for (a typed region holds both
      its ends, and a zoom rounds its edges), and eg3's own zoom in from a
      300 kb view, 150,001 bases, is a 150 kb view. */
+  const pastLimit = Math.round(viewBp / 100) * 100 > PANGENOME_MAX_VIEW_BP;
   const tooWide: TooWide | null =
-    settings.mode !== "variants" && Math.round(viewBp / 100) * 100 > PANGENOME_MAX_VIEW_BP
+    settings.mode !== "variants" && pastLimit
       ? { viewBp, maxBp: PANGENOME_MAX_VIEW_BP }
       : null;
   const unfetched = tooWide ? { nodes: {}, edges: {}, paths: [], tooWide } : null;

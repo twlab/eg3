@@ -67,8 +67,12 @@ import {
 
 /** Room at the top for the ruler. */
 export const TUBE_RULER_H = 0;
-/** Between the ruler and the top of the stacks. */
-export const TUBE_TOP_PAD = 6;
+/** Between the ruler and the top of the stacks: room for the line of
+    names over the drawing's top-left corner, "CHM13" and each haplotype's
+    (TubeNames.tsx; a label is 14 px tall from 1 px down), so no name lies
+    on a box. 6 until 2026-12-07, when only "CHM13" stood there, on the
+    first box's bases. */
+export const TUBE_TOP_PAD = 20;
 /** The strip across the top of a box that carries its sequence. */
 export const TUBE_LABEL_H = 16;
 /** Between the last tube in a box and the foot of the box. */

@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useRef, useState } from "react";
 
 import TrackModel from "../../../../models/TrackModel";
 import LinearDrawingModel from "../../../../models/LinearDrawingModel";
+import NavigationContext from "../../../../models/NavigationContext";
 import { BASE_COLORS, Sequence } from "../GenomeAlignComponents/Sequence";
 import { TranslatableG } from "../geneAnnotationTrackComponents/TranslatableG";
 import { AXIS_WIDTH, drawLegendAxis } from "./TrackLegend";
@@ -107,7 +108,10 @@ function rulerKeyOf(legend: any): { chrom: string; bases: boolean } | null {
     Sequence.MIN_X_WIDTH_PER_BASE;
   const names: string[] = selected
     .getFeatureSegments()
-    .filter((s: any) => s && s.feature.getName() !== "Gap")
+    /* A gap by what it is, not by its name: the pangenome's own gaps are
+       named for their size ("1 bp gap"), and one at the view's left edge
+       was written as the chromosome, "1 bp gap–chr6". */
+    .filter((s: any) => s && !NavigationContext.isGapFeature(s.feature))
     .map((s: any) => s.feature.getName());
   const ends = [names[0], names[names.length - 1]].filter(
     (name, i, all) => name && all.indexOf(name) === i,

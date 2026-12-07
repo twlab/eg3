@@ -428,9 +428,11 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     pangenomeViewShown.current = shown;
     /* The linear and the tube view fetch each walk followed on to the next
        node the reference reads - the tube map is drawn from the linear
-       view's rows - and the variants view the walks cut at the context
-       (fetchPangenomeData), so a change to or from the variants view
-       fetches again; otherwise what is cached is laid out again. */
+       view's rows - with the site tally asked for afterwards; the variants
+       view asks for the walks with the tally in one reply, and past the
+       other views' limit for walks cut at the context (fetchPangenomeData),
+       so a change to or from the variants view fetches again; otherwise
+       what is cached is laid out again. */
     if (wasVariants !== (pangenomeViewRef.current.mode === "variants")) {
       refetchPangenomeFromView();
       return;

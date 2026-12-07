@@ -13,7 +13,15 @@ import type { PangenomeModel } from "./pangenomeModel";
     (the toolbar's key), and its lanes and nodes, asked for only to tell
     whether a highlighted lane or a selected node is still there. The linear
     view hands these over unbuilt (VisualizationContainer). */
-export type PublishedModel = Pick<PangenomeModel, "lanes" | "nodeById">;
+export type PublishedModel = Pick<PangenomeModel, "lanes" | "nodeById"> & {
+  /** The linear view's: `lanes` and `nodeById` are built only when read
+      (VisualizationContainer), so nothing reads them for a name or a
+      count. The tube map's names wait for the tube's own model
+      (TubeNames.tsx): on the switch to the tube view this one is still
+      published for a render, and reading it built the whole column model
+      for nothing. */
+  deferred?: boolean;
+};
 
 /* ══════════════════════════════════════════════════════════════════════════
    The toolbar, the legend and the detail bar are chrome for the whole view,

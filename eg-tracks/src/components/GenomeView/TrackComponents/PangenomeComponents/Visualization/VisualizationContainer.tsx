@@ -521,6 +521,13 @@ export default function VisualizationContainer({
       grouped: !!tubeGrouped,
     };
   }, [drawsWhole, tubeBase, tubeModel, tubeStack, tubeGrouped]);
+  /* And what the variants view draws: the placed model and its sites, as
+     last worked out (testing/tools/browser/showcase.mjs reads it with
+     `probe`). */
+  useEffect(() => {
+    if (!import.meta.env.DEV || typeof window === "undefined" || !variants) return;
+    (window as unknown as { __pgvVariants?: unknown }).__pgvVariants = variants;
+  }, [variants]);
   const linearBand = useMemo(() => (linAxis ? toBandAxis(linAxis) : null), [linAxis]);
   /* A haplotype's rows say the scale they are drawn at with the gaps
      shown, for the toolbar's readout (gapAxis.ts). */
@@ -610,6 +617,7 @@ export default function VisualizationContainer({
     if (view?.mode !== "linear") return model;
     if (!linearWhole) return null;
     return {
+      deferred: true,
       get lanes() {
         return modelOf(queryResult)?.lanes ?? [];
       },

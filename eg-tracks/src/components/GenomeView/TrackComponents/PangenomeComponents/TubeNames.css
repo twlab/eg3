@@ -1,0 +1,13 @@
+/* The tube map's names (TubeNames.tsx): a label a haplotype after "CHM13",
+   solid as the track's own label is (TrackHeader.css), with a short stroke
+   of the tube's colour before the name. */
+.TrackHeader-glass.TubeNames-name {
+  pointer-events: none;
+  font-weight: 600;
+}
+.TubeNames-stroke {
+  flex: none;
+  width: 12px;
+  height: 3px;
+  border-radius: 2px;
+}

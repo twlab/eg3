@@ -16,6 +16,7 @@ import { backingSize, fitCanvas, useScreenSize } from "./canvasScreen";
 import type { FittedCanvas } from "./canvasScreen";
 import { blockRing, blockTone } from "./blockColor";
 import { CHIP_FILL, CHIP_LETTER } from "./chipKind";
+import { fillDashed, gapDash } from "./gapDash";
 
 /* ══════════════════════════════════════════════════════════════════════════
    One haplotype's bar, painted from its raster (barRaster.ts).
@@ -206,6 +207,17 @@ const DELETION_PAD = 4;
    colour, at a pixel a base or more. */
 const GAP_LINE_INK = "#111827";
 const GAP_LINE_WIDTH = 1;
+/** Pixels a base in this row, for the thin line's dashes (gapDash.ts):
+    from a gap's own stretch, or else from a part with bases. */
+const rowScale = (raster: BarRaster): number => {
+  for (const line of raster.gapLines) {
+    if (line.len > 0 && line.right > line.left) return (line.right - line.left) / line.len;
+  }
+  for (const part of raster.parts) {
+    if (part.kind !== "white" && part.len > 0 && part.right > part.left) return (part.right - part.left) / part.len;
+  }
+  return 0;
+};
 const INSERTED_BORDER = 1;
 /* Its size written in an insertion's bases, "+705 insertion", where they
    are this wide and too narrow for their letters; in the marker's colour
@@ -669,7 +681,9 @@ function paintPair(ctx: CanvasRenderingContext2D, pair: PairRow, { pw, sx, sy, t
     const thick = Math.max(1, Math.round(GAP_LINE_WIDTH * sy));
     const [from, to] = clip(Math.round(pair.line.left * sx), Math.round(pair.line.right * sx));
     ctx.fillStyle = GAP_LINE_INK;
-    if (to > from) ctx.fillRect(from, Math.round(tip + refTall / 2 - thick / 2), to - from, thick);
+    /* Dashed, as every thin line for no bases is (gapDash.ts); the shortest
+       dash, the pair knowing no scale of its own. */
+    if (to > from) fillDashed(ctx, from, to, Math.round(tip + refTall / 2 - thick / 2), thick, gapDash(0) * sx, Math.round(pair.line.left * sx));
   }
   ctx.fillStyle = PAIR_REF_INK;
   for (const block of pair.blocks) {
@@ -729,16 +743,19 @@ function paintOver(
   const wroteOn = (from: number, to: number, baseline: number, fontPx: number) => wrote(from, to, baseline - 0.36 * fontPx, fontPx);
 
   /* With the gaps shown. The thin line across each stretch of a gap the
-     row has no bases in; then each insertion's bases in their gap: the
+     row has no bases in, dashed as the genomealign track draws its own
+     (gapDash.ts); then each insertion's bases in their gap: the
      bar's colour, inside a border of the marker's colour where a base is a
      pixel or more. */
+  const dash = gapDash(rowScale(raster)) * sx;
   if (raster.gapLines.length) {
     ctx.fillStyle = GAP_LINE_INK;
     const thick = Math.max(1, Math.round(GAP_LINE_WIDTH * sy));
     const y = Math.round(top + tall / 2 - thick / 2);
     for (const line of raster.gapLines) {
-      const [from, to] = clip(Math.round(line.left * sx), Math.round(line.right * sx));
-      if (to > from) ctx.fillRect(from, y, to - from, thick);
+      const start = Math.round(line.left * sx);
+      const [from, to] = clip(start, Math.round(line.right * sx));
+      if (to > from) fillDashed(ctx, from, to, y, thick, dash, start);
     }
   }
   /* The parts whose block in the gap was written with its size: their
@@ -842,18 +859,20 @@ function paintOver(
         }
       }
       /* With the gaps shown, the thin line that stands for no bases runs
-         across a deletion as it does across a gap, broken for its size. */
+         across a deletion as it does across a gap, dashed the same and
+         broken for its size. */
       if (!raster.gapped) continue;
       const a = Math.round(whole0);
       const b = Math.round(whole1);
+      const start = Math.round(white.left * sx);
       ctx.fillStyle = GAP_LINE_INK;
       if (!said) {
-        if (b > a) ctx.fillRect(a, lineY, b - a, thick);
+        if (b > a) fillDashed(ctx, a, b, lineY, thick, dash, start);
       } else {
         const p = Math.round(said[0]);
         const q = Math.round(said[1]);
-        if (p > a) ctx.fillRect(a, lineY, p - a, thick);
-        if (b > q) ctx.fillRect(q, lineY, b - q, thick);
+        if (p > a) fillDashed(ctx, a, p, lineY, thick, dash, start);
+        if (b > q) fillDashed(ctx, q, b, lineY, thick, dash, start);
       }
       ctx.fillStyle = DELETION_WORDS;
     }

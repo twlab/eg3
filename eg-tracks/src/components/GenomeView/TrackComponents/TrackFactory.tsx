@@ -29,6 +29,7 @@ import { pangenomeLegendColor } from "./PangenomeComponents/fetchPangenomeData";
 import { pangenomeLegendOf } from "./PangenomeComponents/PangenomeTrackView";
 import { useAllRows } from "./PangenomeComponents/Visualization/rowsShown";
 import { GRAPH_PART } from "./PangenomeComponents/Visualization/VisualizationContainer";
+import TubeNames from "./PangenomeComponents/TubeNames";
 import { PILL_WIDTH } from "./PangenomeComponents/Visualization/legendRows";
 import { pastelColor } from "./PangenomeComponents/Visualization/pangenomeModel";
 
@@ -914,7 +915,18 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
               }
               light={pangenomePart !== null}
               passThrough={pangenomePart === GRAPH_PART}
-              chips={insideChips}
+              /* The graph's row in the tube view: each haplotype's name
+                 after "CHM13" (TubeNames.tsx). */
+              chips={
+                pangenomePart === GRAPH_PART ? (
+                  <>
+                    <TubeNames />
+                    {insideChips}
+                  </>
+                ) : (
+                  insideChips
+                )
+              }
             />
           )}
           {metadataBoxes}

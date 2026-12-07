@@ -15,6 +15,7 @@ import { sectionsOf, siteLinesOf } from "./siteLines";
 import { siteShown, useVariantShow } from "./variantShow";
 import type { SiteLine } from "./siteLines";
 import { baseChecks } from "./baseChecks";
+import { fillDashed, gapDash } from "./gapDash";
 import { limitWords, readingOf, readingText, unitWords } from "./copyStretch";
 import { siteReadingOf, versionSeqOf } from "./nestedMarks";
 import type { SiteDrawingData, SiteRow } from "./siteDrawing";
@@ -130,16 +131,18 @@ function paintRefBar(fitted: FittedCanvas, drawing: RefBarDrawing, model: Linear
   }
 
   /* With the gaps shown (gapAxis.ts): the reference has no bases in a gap,
-     so its bar is blank there, with a thin line through, as a row's is. */
+     so its bar is blank there, with a thin line through, dashed as a
+     row's is (gapDash.ts). */
   if (axis.gaps.length) {
     const thick = Math.max(1, Math.round(sy));
+    const dash = gapDash(axis.scale) * sx;
     for (const gap of axis.gaps) {
       const a = Math.max(0, Math.round(axis.pxEnd(gap.ref) * sx));
       const b = Math.min(pw, Math.round(axis.px(gap.ref) * sx));
       if (b <= a) continue;
       ctx.clearRect(a, 0, b - a, ph);
       ctx.fillStyle = GAP_LINE_INK;
-      ctx.fillRect(a, Math.round(ph / 2 - thick / 2), b - a, thick);
+      fillDashed(ctx, a, b, Math.round(ph / 2 - thick / 2), thick, dash, Math.round(axis.pxEnd(gap.ref) * sx));
     }
   }
 

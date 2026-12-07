@@ -3,6 +3,7 @@ import type { MouseEvent } from "react";
 import type { DrawFrame, GraphNode, PangenomeModel } from "./pangenomeModel";
 import { deletionSize } from "./pangenomeModel";
 import { LANE_H } from "./laneLayout";
+import { blockTone } from "./blockColor";
 import type { HoverTarget } from "./hoverTarget";
 import {
   laneDetailLines,
@@ -72,8 +73,16 @@ const DIM_ALPHA = 0.18;
     dashed. */
 const CARRIED_DASH = [4, 3];
 /** The thin solid line for a link between two alternative alleles. */
-/** How thick a haplotype is drawn, wherever it goes. */
-const PATH_WIDTH = 2;
+/** How thick a haplotype is drawn, wherever it goes: 3 px since
+    2026-12-07 (2 before), with round ends and bends, so a tube reads as a
+    line of its own on the boxes. Still thin: the bases behind stay read. */
+const PATH_WIDTH = 3;
+/** A haplotype's line: its bar's colour a shade deeper (the colour of its
+    blocks in the linear view, blockColor.ts), since the bar's own pastel
+    is faint as a thin line on a box's pale fill. The reference keeps its
+    blue. */
+const lineInk = (lane: { color: string; isReference?: boolean }) =>
+  lane.isReference ? lane.color : blockTone(lane.color);
 /** The chevrons along a stretch read on the other strand: how far apart,
     half their size, and their ink. */
 const CHEVRON_GAP = 14;
@@ -597,13 +606,19 @@ function paint(
       : [];
 
   ctx.lineWidth = PATH_WIDTH;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
   for (const run of geometry.runs) {
     if (!inView(run.x0, run.x1)) continue;
     const { x0, x1 } = trimmed(run);
     if (x1 <= x0) continue;
     ctx.globalAlpha = dimPiece(run) ? DIM_ALPHA : 1;
-    ctx.strokeStyle = model.lanes[run.lane].color;
-    ctx.setLineDash(dashFor(run));
+    ctx.strokeStyle = lineInk(model.lanes[run.lane]);
+    const dashes = dashFor(run);
+    /* A dashed line keeps square ends: a round end adds half the line's
+       width to each end of every dash, and at 3 px the dashes met. */
+    ctx.lineCap = dashes.length ? "butt" : "round";
+    ctx.setLineDash(dashes);
     ctx.beginPath();
     ctx.moveTo(x0, run.y0);
     ctx.lineTo(x1, run.y1);
@@ -616,16 +631,20 @@ function paint(
       /* ...and where it bends, in its turn among the lines around it: the
          weave still decides which crosses over which. */
       ctx.globalAlpha = dimPiece(piece) ? DIM_ALPHA : 1;
-      ctx.strokeStyle = model.lanes[piece.lane].color;
+      ctx.strokeStyle = lineInk(model.lanes[piece.lane]);
       ctx.lineWidth = PATH_WIDTH;
       const { x0, x1 } = trimmed(piece);
       if (x1 <= x0) continue;
-      ctx.setLineDash(dashFor(piece));
+      const dashes = dashFor(piece);
+      ctx.lineCap = dashes.length ? "butt" : "round";
+      ctx.setLineDash(dashes);
       centreLine(ctx, { ...piece, x0: Math.max(piece.x0, x0), x1: Math.min(piece.x1, x1) });
       ctx.stroke();
     }
   }
   ctx.setLineDash([]);
+  ctx.lineCap = "butt";
+  ctx.lineJoin = "miter";
 
   /* Each line's pass number on the end it starts from - where the
      haplotype first appears, and where it picks up again after a seam - and
@@ -665,7 +684,7 @@ function paint(
     const x = start.x + MARK_INSET + half;
     if (!inView(x - half, x + half)) continue;
     ctx.globalAlpha = dimPass(start.lane, start.pass) ? DIM_ALPHA : 1;
-    passNumber(ctx, number, x, start.y, model.lanes[start.lane].color, reversePass(model, start.lane));
+    passNumber(ctx, number, x, start.y, lineInk(model.lanes[start.lane]), reversePass(model, start.lane));
   }
   for (const end of ends) {
     const number = markNumber(model, end.lane, end.pass);
@@ -673,7 +692,7 @@ function paint(
     const x = end.x - MARK_INSET - half;
     if (!inView(x - half, x + half)) continue;
     ctx.globalAlpha = dimPass(end.lane, end.pass) ? DIM_ALPHA : 1;
-    passNumber(ctx, number, x, end.y, model.lanes[end.lane].color, !reversePass(model, end.lane));
+    passNumber(ctx, number, x, end.y, lineInk(model.lanes[end.lane]), !reversePass(model, end.lane));
   }
 
   /* Each deletion's size on its stretch of tube, where it fits there: at

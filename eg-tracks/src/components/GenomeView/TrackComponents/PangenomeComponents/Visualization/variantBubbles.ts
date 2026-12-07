@@ -91,10 +91,20 @@ const SITE_PX = 28;
  * walk that leaves the window and comes back is two pieces, and the columns
  * it is away for are not jumped: it says nothing about them.
  */
-/** The longest deletion that is a site of its own, in bases jumped. A
-    longer one would make one site of everything it passes over - in the
-    MHC a single haplotype's long deletion swallowed the whole window - so
-    its haplotypes' lines are drawn over the sites it skips instead. */
+/** The longest deletion that is a site of its own, in bases of the
+    reference jumped. A longer one would make one site of everything it
+    passes over - in the MHC a single haplotype's long deletion swallowed
+    the whole window - so its haplotypes' lines are drawn over the sites it
+    skips instead.
+
+    Counted in the reference's bases, not along the layout, since
+    2026-12-07: the layout also holds the room of what other haplotypes
+    insert there, so a walk stepping past an insertion longer than this -
+    the reference's own walk among them, which skips none of its bases -
+    was not a jump, the insertion's columns had one node carrying anyone,
+    and they were drawn as a stretch everyone shares with every tube
+    through it (two Alu insertions of 311 and 305 bases at
+    chr6:32,373,154 and chr6:32,373,860 on NA18952#2). */
 const SITE_JUMP_BP = 50;
 
 function eachJump(
@@ -110,9 +120,9 @@ function eachJump(
       const from = node?.column;
       const to = next?.column;
       if (!node || !next || from === undefined || to === undefined || to - from < 2) continue;
-      /* From where the one node ends to where the next starts: nodes start
-         where each is led to, not at their column's start. */
-      const bp = next.x - (node.x + node.length);
+      /* The reference's bases between the two: from the end of the stretch
+         the one node's site covers to the start of the next one's. */
+      const bp = next.refStart - node.refEnd;
       if (bp > SITE_JUMP_BP) continue;
       visit(lane.key, from, to);
     }
