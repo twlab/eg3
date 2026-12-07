@@ -379,6 +379,14 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
     }
     return out.length ? out : NO_WORDS;
   }, [rows, wordsTold]);
+  /* Where a site's tick is drawn on each row: the top half of its bar
+     (SiteLinesLayer.tsx; the user, 2026-12-07: "just a ticker half way the
+     top |"). Pieces of one row share its stretch. */
+  const siteTicks = useMemo(() => {
+    const at = new Map<number, [number, number]>();
+    for (const bar of rows) at.set(bar.top, [bar.top + barTop, Math.round(bar.top + barTop + (bar.height - barTop) / 2)]);
+    return [...at.values()];
+  }, [rows, barTop]);
   /* The stretches of the band no pass of a haplotype covers (rowsShown.ts
      rule 3): blank, as a deletion reads, with a card saying what the fetch
      knows of the place (2026-12-04). */
@@ -1897,7 +1905,7 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
           />
         </div>
       ))}
-      <SiteLines lines={siteLines} width={width} height={height} breaks={lineBreaks} />
+      <SiteLines lines={siteLines} width={width} height={height} breaks={lineBreaks} ticks={siteTicks} />
       {emptyLanes.map(({ slot, lane }) => (
         <div key={slot.key} className="pgv-lane-slot" style={{ top: slot.top + rowTop(0, paired), height: rowHeightOf(paired) }}>
           <div

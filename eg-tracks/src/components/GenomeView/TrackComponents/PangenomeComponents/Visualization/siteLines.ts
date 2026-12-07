@@ -8,18 +8,25 @@ import type { SiteMarkKind, SiteSpan } from "./nestedMarks";
    somewhat thin not too distracting").
 
    A site (nestedMarks.ts SiteSpan) is a stretch of the reference between
-   two anchor nodes, the same for every haplotype. Its section takes in the
-   anchors too, a few bases of each (the user, the same day: "I want the
-   nested and multi to include the anchor sites"; SiteSpan before/after):
-   a thin line runs down through every row before the left anchor's bases
-   and one after the right anchor's.
+   two anchor nodes, the same for every haplotype. Its section is that
+   stretch alone, without the anchors (the user, 2026-12-07: "can you make
+   nest, multi drawing boundry not include the anchor?"; for a day before
+   it took in a few bases of each anchor): a thin line runs down through
+   every row where the left anchor ends and one where the right anchor
+   starts. With the gaps shown, the room of an insertion at either end of
+   the site is inside the lines.
 
-   Where the next site's left anchor is this site's right anchor and the
-   two sections would overlap, both use ONE line through the anchor's
-   middle (the user: "Both anchors, one shared line"). And lines of
-   different sites that land on the same or the neighbouring pixel are
-   drawn once ("if overlap draw only 1 at that position because right now
-   some spots it looks thick"): the later takes the earlier's place.
+   A site with no base of the reference between its anchors - its alleles
+   differ by inserted bases alone - has no room for two lines: it is one
+   tick, on the top half of each row's bar (the user: "There are cases
+   where its an insertion and theres no room to draw a boundry, you can
+   make those just a ticker half way the top |"). A site with bases but
+   under SITE_EDGE_MIN_PX wide keeps one whole line at its middle.
+
+   Lines of different sites that land on the same or the neighbouring
+   pixel are drawn once (the user, 2026-12-06: "if overlap draw only 1 at
+   that position because right now some spots it looks thick"): the later
+   takes the earlier's place.
 
    Above the reference bar a site's two lines slant up to one point under
    its number of alleles ("I want the top to do a /\ to the number";
@@ -34,9 +41,9 @@ import type { SiteMarkKind, SiteSpan } from "./nestedMarks";
     site"). */
 export type SectionKind = SiteMarkKind | "copies";
 
-/** A stretch of the reference the lines bracket: a site with its anchors'
-    bases, or a copies stretch, which has no anchors and ends where the
-    repeat ends. */
+/** A stretch of the reference the lines bracket: a site, between its
+    anchors (`before` and `after`, the anchors' bases, are no longer inside
+    the lines), or a copies stretch, which ends where the repeat ends. */
 export interface SectionSpan {
   key: string;
   refAt: number;
@@ -84,11 +91,14 @@ export interface SiteLine {
   /** A copies stretch cut by the band's edge: the side with no line. Its
       one line is its other end; cut on both sides it has none. */
   open?: "left" | "right" | "both";
-  /** The section on the band, in pixels: the site and its anchors' bases. */
+  /** The section on the band, in pixels: the site, without its anchors. */
   left: number;
   right: number;
   /** Where its lines are: its two edges, or its middle alone. */
   xs: number[];
+  /** Its one line is a tick: a site with no base of the reference, and no
+      room for two lines. */
+  tick?: true;
 }
 
 /** The lines of every site that reaches the band's pixels, left to right.
@@ -97,31 +107,15 @@ export interface SiteLine {
 export function siteLinesOf(sites: SectionSpan[], px: (bp: number) => number, pxEnd: (bp: number) => number, scale: number, width: number): SiteLine[] {
   if (!(scale >= 1)) return [];
   const ordered = [...sites].sort((a, b) => a.refAt - b.refAt || a.refLen - b.refLen);
-  /* Each section's edges: before its left anchor's bases, after its right
-     anchor's. */
-  const edges = ordered.map((site) => ({
-    left: px(site.refAt - (site.before ?? 0)),
-    right: pxEnd(site.refAt + site.refLen + (site.after ?? 0)),
-  }));
-  /* A shared anchor: the next site starts where this one's right anchor
-     ends, or inside the bases this section takes of it. One line for the
-     two, through the middle of the stretch between the two sites. */
-  const mostBefore = ordered.reduce((most, site) => Math.max(most, site.before ?? 0), 0);
-  ordered.forEach((site, i) => {
-    /* A copies stretch has no anchor to share: its lines stay at its ends. */
-    if (site.kind === "copies") return;
-    const end = site.refAt + site.refLen;
-    for (let j = i + 1; j < ordered.length; j++) {
-      const next = ordered[j];
-      /* Past this no later site's section can reach this one's. */
-      if (next.refAt > end + (site.after ?? 0) + mostBefore) break;
-      if (next.kind === "copies") continue;
-      if (next.refAt < end || next.refAt - (next.before ?? 0) >= end + (site.after ?? 0)) continue;
-      const middle = (px(end) + pxEnd(next.refAt)) / 2;
-      edges[i].right = middle;
-      edges[j].left = middle;
-    }
-  });
+  /* Each section's edges. A site's: where its left anchor ends and where
+     its right anchor starts, so the room of an insertion at either end of
+     the site (the gaps shown) is inside. A copies stretch's: its own first
+     base's start and its last base's end. */
+  const edges = ordered.map((site) =>
+    site.kind === "copies"
+      ? { left: px(site.refAt), right: pxEnd(site.refAt + site.refLen) }
+      : { left: pxEnd(site.refAt), right: px(site.refAt + site.refLen) },
+  );
   /* One line where several land together: each takes the place of the
      first within a pixel of it. */
   const all = edges.flatMap((edge, i) => [
@@ -142,23 +136,34 @@ export function siteLinesOf(sites: SectionSpan[], px: (bp: number) => number, px
       out.push({ key: site.key, kind: site.kind, alleles: site.alleles, left, right, xs: site.cut === "left" ? [right] : site.cut === "right" ? [left] : [], open: site.cut });
       return;
     }
-    out.push({ key: site.key, kind: site.kind, alleles: site.alleles, left, right, xs: right - left < SITE_EDGE_MIN_PX ? [(left + right) / 2] : [left, right] });
+    if (right - left >= SITE_EDGE_MIN_PX) {
+      out.push({ key: site.key, kind: site.kind, alleles: site.alleles, left, right, xs: [left, right] });
+      return;
+    }
+    /* No room for two lines: one at the middle; a tick where the site has
+       no base of the reference at all. */
+    out.push({ key: site.key, kind: site.kind, alleles: site.alleles, left, right, xs: [(left + right) / 2], ...(site.kind !== "copies" && site.refLen === 0 ? { tick: true as const } : {}) });
   });
   return out.sort((a, b) => a.left - b.left || a.right - b.right);
 }
 
 /** Each place a line is drawn at, once, with its colour: nested's where
-    sites of both kinds share it. Pixels, rounded. */
-export function siteLineXs(lines: SiteLine[]): Array<{ x: number; kind: SectionKind }> {
-  const at = new Map<number, SectionKind>();
+    sites of both kinds share it. Pixels, rounded. A place is a tick only
+    where every line there is one: a whole line covers a tick. */
+export function siteLineXs(lines: SiteLine[]): Array<{ x: number; kind: SectionKind; tick?: true }> {
+  const at = new Map<number, { kind: SectionKind; tick: boolean }>();
   for (const line of lines) {
     for (const x of line.xs) {
       const place = Math.round(x);
       const there = at.get(place);
-      if (there === undefined || KIND_RANK[line.kind] > KIND_RANK[there]) at.set(place, line.kind);
+      if (there === undefined) at.set(place, { kind: line.kind, tick: !!line.tick });
+      else {
+        if (KIND_RANK[line.kind] > KIND_RANK[there.kind]) there.kind = line.kind;
+        there.tick &&= !!line.tick;
+      }
     }
   }
-  return [...at].map(([x, kind]) => ({ x, kind })).sort((a, b) => a.x - b.x);
+  return [...at].map(([x, { kind, tick }]) => ({ x, kind, ...(tick ? { tick: true as const } : {}) })).sort((a, b) => a.x - b.x);
 }
 
 export interface SiteCount {
