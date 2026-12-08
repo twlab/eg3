@@ -9,7 +9,7 @@ import {
   leadOf,
   lineOf,
 } from "./legendFit";
-import type { LegendLine, Placed } from "./legendFit";
+import type { FitOptions, LegendLine, Placed } from "./legendFit";
 
 import "./LegendPanel.css";
 
@@ -19,7 +19,9 @@ import "./LegendPanel.css";
 
    The legend column is solid and beside the data, never over it. Each
    track's cell of it is one panel: a soft fade from top to foot, a thin
-   light edge, monospace words that fill it (legendFit.ts). White glass for
+   light edge, the words from its top in the page's own font at x-small, as
+   the original legend's (legendFit.ts; monospace words filling the panel
+   from 2026-12-02 to 2026-12-08). White glass for
    a track; in the pangenome view a haplotype's panel, and its tracks'
    panels, are glass in the haplotype's bar's colour, a little lighter than
    the bar.
@@ -29,9 +31,42 @@ import "./LegendPanel.css";
    not move (the user, 2026-12-02).
    ══════════════════════════════════════════════════════════════════════════ */
 
-/** The words' face: the mock's, a monospace every letter of which is one
-    width, so a line's width is its letters times one number. */
-export const LEGEND_FACE = 'Consolas, "Cascadia Mono", Menlo, ui-monospace, monospace';
+/** The words' face: the page's own (eg-browser index.css), which the
+    original legend's label took (the user, 2026-12-08: "change the font and
+    font size back to the original"). LegendPanel.css says the same. Until
+    then the mock's monospace, Consolas. Not monospace: a line's width is
+    measured (legendMeasure). */
+export const LEGEND_FACE = "-apple-system, BlinkMacSystemFont, sans-serif";
+
+let measuring: CanvasRenderingContext2D | null | undefined;
+const widths = new Map<string, number>();
+/** How wide words are in the legend's face at a size, bold or not, as this
+    page draws them; nothing off a page (the tests), where legendFit counts
+    monospace letters. */
+export function legendMeasure(): FitOptions["measure"] {
+  if (typeof document === "undefined") return undefined;
+  if (measuring === undefined) {
+    try {
+      measuring = document.createElement("canvas").getContext("2d");
+    } catch {
+      measuring = null;
+    }
+  }
+  const ctx = measuring;
+  if (!ctx) return undefined;
+  return (text, size, bold) => {
+    const key = `${bold ? "b" : "n"}${size}|${text}`;
+    let width = widths.get(key);
+    if (width === undefined) {
+      ctx.font = `${bold ? "700 " : "400 "}${size}px ${LEGEND_FACE}`;
+      width = ctx.measureText(text).width;
+      /* A pan writes new ranges: the list is let go of now and then. */
+      if (widths.size > 4000) widths.clear();
+      widths.set(key, width);
+    }
+    return width;
+  };
+}
 
 let measured: number | null = null;
 /** How wide a letter of the legend's face is, per pixel of font size, on

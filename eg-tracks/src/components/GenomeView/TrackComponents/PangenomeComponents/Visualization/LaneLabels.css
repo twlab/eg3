@@ -60,8 +60,9 @@
 }
 /* A selected track, as the column's yellow panel shows it. */
 .LaneLabel-selected {
-  --lane-edge: rgb(190, 160, 20);
-  background: linear-gradient(#fffbd6, #ffe95c);
+  /* One solid pastel yellow, as the column's (LegendPanel.css). */
+  --lane-edge: rgb(214, 188, 80);
+  background: #fff6c7;
   color: #000;
 }
 /* A row with nothing of it on screen, with every row shown: duller, not

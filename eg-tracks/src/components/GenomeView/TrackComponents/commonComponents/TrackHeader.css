@@ -1,7 +1,8 @@
-/* ── A track's legend inside its drawing, in the pangenome view ───────────
-   PLAN-legend-inside.md in eg3/claude-memory (2026-12-06). No legend
-   column: each track's name is a small label over its top-left corner
-   (TrackHeader.tsx); a haplotype's are on its bars (LaneLabels.css).
+/* ── A track's legend inside its drawing ──────────────────────────────────
+   PLAN-legend-inside.md in eg3/claude-memory (2026-12-06, the pangenome
+   view; every view since 2026-12-08). No legend column: each track's name
+   is a small label over its top-left corner (TrackHeader.tsx); a
+   haplotype's are on its bars (LaneLabels.css).
 
    SOLID, not glass the data shows through (the user, 2026-12-02: "i don't
    want the legend to be transparent"): the column's panel look
@@ -57,21 +58,25 @@
   flex: none;
 }
 
-/* The label. */
+/* The label: the size of a haplotype's on its bar (LaneLabels.css
+   .LaneLabel: 11 px tall, 9 px letters, a 6 px orb). Until 2026-12-08 it
+   was 14 px with 10 px letters, and read larger and bolder than the
+   haplotype it belongs to (the user: "make it have the same size as the
+   hap"). */
 .TrackHeader-glass {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 14px;
-  padding: 0 6px;
-  border-radius: 7px;
+  height: 11px;
+  padding: 0 5px 0 4px;
+  border-radius: 5.5px;
   background: linear-gradient(var(--th-top), var(--th-foot));
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--th-edge) 45%, transparent),
     0 1px 2px rgba(20, 60, 90, 0.22);
   color: var(--th-ink);
-  font: 700 10px/12px Consolas, "Cascadia Mono", Menlo, ui-monospace, monospace;
+  font: 700 9px/11px Consolas, "Cascadia Mono", Menlo, ui-monospace, monospace;
   white-space: nowrap;
   pointer-events: auto;
 }
@@ -87,9 +92,10 @@
 }
 /* A selected track, as the column's yellow panel shows it. */
 .TrackHeader-glass.TrackHeader-selected {
-  --th-top: #fffbd6;
-  --th-foot: #ffe95c;
-  --th-edge: rgb(190, 160, 20);
+  /* One solid pastel yellow, as the column's (LegendPanel.css). */
+  --th-top: #fff6c7;
+  --th-foot: #fff6c7;
+  --th-edge: rgb(214, 188, 80);
   --th-ink: #000;
   --th-ink-dim: #4a4a2a;
 }
@@ -120,7 +126,7 @@
 .TrackHeader .TrackLegend-note {
   margin: 0;
   color: var(--th-ink-dim);
-  font: 400 9px/11px "Segoe UI", system-ui, sans-serif;
+  font: 400 8.5px/11px "Segoe UI", system-ui, sans-serif;
   white-space: nowrap;
   opacity: 1;
 }
@@ -128,8 +134,8 @@
 .TrackHeader-orb {
   flex: none;
   box-sizing: border-box;
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
   border: 1px solid rgba(255, 255, 255, 0.9);
   border-radius: 50%;
   background: radial-gradient(
@@ -147,23 +153,25 @@
 }
 .TrackHeader-bases > span {
   box-sizing: border-box;
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   border-radius: 2px;
   color: #fff;
-  font: 700 7.5px/9px "Segoe UI", system-ui, sans-serif;
+  font: 700 7px/8px "Segoe UI", system-ui, sans-serif;
   text-align: center;
 }
 .TrackHeader .TrackLegend-subLabels {
   display: inline-flex;
   gap: 5px;
-  font-size: 9.5px;
+  font-size: inherit;
 }
 
 /* A value track's y-axis, at the data's left edge, taking no width: a white
    ground behind each number and one behind the axis line (the user,
    2026-12-06: "it should have the white background for the range and
-   axis"). Dark words and lines on them, in either theme. */
+   axis"). Dark words and lines on them on the pangenome's own light
+   ground in either theme; on any other track in the dark theme the
+   grounds are dark and the words light, as its label is. */
 .TrackHeader-axis {
   position: absolute;
   left: 0;
@@ -187,12 +195,25 @@
 .TrackHeader .TrackHeader-axis line {
   stroke: #13394f;
 }
+[data-theme="dark"] .TrackHeader:not(.TrackHeader-light) .TrackHeader-axis .TrackHeader-num-ground {
+  fill: #16212a;
+}
+[data-theme="dark"] .TrackHeader:not(.TrackHeader-light) .TrackHeader-axis .TrackHeader-line-ground {
+  stroke: #16212a;
+}
+[data-theme="dark"] .TrackHeader:not(.TrackHeader-light) .TrackHeader-axis text {
+  fill: #e6f4fb;
+}
+[data-theme="dark"] .TrackHeader:not(.TrackHeader-light) .TrackHeader-axis path:not(.TrackHeader-line-ground),
+[data-theme="dark"] .TrackHeader:not(.TrackHeader-light) .TrackHeader-axis line {
+  stroke: #e6f4fb;
+}
 
 /* The loading and hidden chips (Loading.tsx, HiddenIndicator.tsx `chip`). */
 .TrackHeader-chip {
-  height: 13px;
-  padding: 0 6px;
-  font: italic 500 9.5px/11px "Segoe UI", system-ui, sans-serif;
+  height: 11px;
+  padding: 0 5px;
+  font: italic 500 9px/9px "Segoe UI", system-ui, sans-serif;
   cursor: pointer;
 }
 .TrackHeader-chipRoot {

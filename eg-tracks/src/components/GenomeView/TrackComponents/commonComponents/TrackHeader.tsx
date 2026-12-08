@@ -5,7 +5,7 @@ import LinearDrawingModel from "../../../../models/LinearDrawingModel";
 import NavigationContext from "../../../../models/NavigationContext";
 import { BASE_COLORS, Sequence } from "../GenomeAlignComponents/Sequence";
 import { TranslatableG } from "../geneAnnotationTrackComponents/TranslatableG";
-import { AXIS_WIDTH, drawLegendAxis } from "./TrackLegend";
+import { drawLegendAxis } from "./TrackLegend";
 import type { LegendAxisProps } from "./TrackLegend";
 import { toneGlass } from "./LegendPanel";
 
@@ -61,7 +61,16 @@ const NUM_ROUND = 5;
 const LINE_GROUND = 7;
 /** The axis's leftmost ground, from the track's left edge. */
 const AXIS_LEFT = 2;
-/** The label's top: 1 px down, so it fits a 16 px CHM13 bar. */
+/** Where the axis line stands, from the track's left edge: one place for
+    every track, with room at its left for a number of five characters
+    ("-55.5", "1.23k"). Until 2026-12-08 the line stood as far left as its
+    own numbers let it, so the name after it moved from track to track, and
+    again whenever a pan changed a number's width (the user: "i want the
+    axis shifted enough so it doesn't keep pushing the legend"). Only a
+    wider number still moves its own line, and its name, right. */
+const AXIS_LINE = 40;
+/** The label's top: 1 px down, so it fits a 16 px CHM13 bar. The label is
+    11 px tall, as a haplotype's is (TrackHeader.css). */
 const LINE_TOP = 1;
 
 interface TrackHeaderProps {
@@ -122,8 +131,9 @@ function rulerKeyOf(legend: any): { chrom: string; bases: boolean } | null {
 /** A y-axis at the data's left edge, taking no width: the column's axis
     (drawLegendAxis), drawn the same, with a white ground behind each number
     and one behind the axis line, the bracket drawn wide under it; the data
-    shows between them. Placed as far left as its widest number lets it:
-    `onRight` is told where its line's ground ends, for the name. */
+    shows between them. Its line at AXIS_LINE, further right only for a
+    number too wide for that: `onRight` is told where its line's ground
+    ends, for the name. */
 function HeaderAxis({
   top,
   axis,
@@ -135,7 +145,7 @@ function HeaderAxis({
 }) {
   const gRef = useRef<SVGGElement | null>(null);
   /* Where the axis line is, from the track's left edge. */
-  const [lineX, setLineX] = useState(AXIS_WIDTH - 1);
+  const [lineX, setLineX] = useState(AXIS_LINE);
   useLayoutEffect(() => {
     const g = gRef.current;
     drawLegendAxis(g, axis);
@@ -166,7 +176,7 @@ function HeaderAxis({
       path.parentNode?.insertBefore(ground, path);
       left = Math.min(left, (path as SVGPathElement).getBBox().x - LINE_GROUND / 2);
     }
-    setLineX(AXIS_LEFT - left);
+    setLineX(Math.max(AXIS_LINE, AXIS_LEFT - left));
   }, [
     axis.axisScale,
     axis.axisScaleReverse,
@@ -260,7 +270,9 @@ export default function TrackHeader({
       },
     });
   }
-  const left = axes.length ? (axisRight ?? AXIS_WIDTH) + 2 : EDGE;
+  const left = axes.length
+    ? (axisRight ?? AXIS_LINE + LINE_GROUND / 2) + 2
+    : EDGE;
   const hasLabel = !!(name || over || ruler?.chrom || subTracks.length || note);
   /* A track drawn 0 px tall has no label: CHM13's own row with the gaps
      shown, which each row's pair stands in for (its label would lie over

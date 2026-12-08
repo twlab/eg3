@@ -125,9 +125,13 @@ export const zoomFactors: { [key: string]: { [key: string]: any } } = {
   [Tool.ZoomInFiveFold]: { factor: 0.2, text: "5×", title: "Zoom in 5-fold" },
 };
 
-/* The pangenome view's legend inside the drawing, no column (see where
-   columnWidth is worked out). */
-const LEGEND_INSIDE = true;
+/* The legend inside the drawing, no column (see where columnWidth is
+   worked out). Off since 2026-12-08, evening: the glass column in every
+   view. LEGEND_INSIDE true brings the inside legend back, in every view
+   with LEGEND_INSIDE_EVERY_VIEW true, in the pangenome view alone with it
+   false. */
+const LEGEND_INSIDE = false;
+const LEGEND_INSIDE_EVERY_VIEW = true;
 
 function sumArray(numbers: Array<any>) {
   let total = 0;
@@ -281,19 +285,26 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   const lastSelectedTool = useRef<string | null>("Drag");
   const dragOn = useRef(true);
   const prevWindowWidth = useRef<number>(0);
-  /* Every view has the legend column, at the user's legendWidth, but the
-     pangenome view: there the legend is inside the drawing, each track's
-     name over its top-left and a haplotype's on its bars, and the view
-     takes the column's width (the user, 2026-12-06: "back to where the
-     legend is inside the bar, and doesn't take 120 or legend width space";
-     PLAN-legend-inside.md, in eg3/claude-memory). From 2026-12-02 to then
-     the pangenome view had the column too, a glass panel a track
-     (PLAN-tracks-gaps.md stage 2): LEGEND_INSIDE false brings it back.
+  /* Every view has the legend column, at the user's legendWidth (120 px by
+     default), a glass panel a track (PLAN-tracks-gaps.md stage 2, in
+     eg3/claude-memory), the pangenome view too (the user, 2026-12-08,
+     evening: "change the legends back to the glass 120 width in pb and
+     eg"). The column is beside the data, never over it; the view is the
+     window less the column.
+     The legend inside the drawing is still in the code (LEGEND_INSIDE):
+     each track's name over its top-left (TrackHeader.tsx), a haplotype's
+     on its bars (LaneLabels.tsx), and the view takes the column's width.
+     It was the pangenome view's from 2026-12-06 (the user: "back to where
+     the legend is inside the bar, and doesn't take 120 or legend width
+     space"; PLAN-legend-inside.md) and every view's for some hours of
+     2026-12-08 ("update eg browser with the new tracklegend"; asked,
+     "Legend inside, every view").
      `isPangenome` switches the toolbar to the pangenome's. */
   const isPangenome = tracks.some(
     (track: any) => track.type === PANGENOME_TRACK_TYPE,
   );
-  const legendInside = isPangenome && LEGEND_INSIDE;
+  const legendInside =
+    LEGEND_INSIDE && (isPangenome || LEGEND_INSIDE_EVERY_VIEW);
   const columnWidth = legendInside ? 0 : legendWidth;
   /* GenomeRoot gives the width less the user's column; the view gets back
      whatever its own column does not take. */
@@ -2272,9 +2283,20 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
 
   const onTrackUnSelect = useCallback(() => {
     if (Object.keys(selectedTracks.current).length !== 0) {
-      trackManagerState.current.tracks.forEach((trackModel) => {
-        trackModel.isSelected = false;
-      });
+      /* New track objects, not the old ones changed in place: a track's
+         component and its legend compare their trackModel by reference
+         (TrackFactory's memo, TrackLegend a PureComponent), so a change in
+         place was never drawn and the legend stayed yellow after a click
+         outside or on another track (the user, 2026-12-08: "clicking
+         outside to deselects, the tracklegend still stays yellow"). The
+         tracks the callers give back (onTracksChange) then differ from the
+         components' in isSelected, and the components take them up. */
+      trackManagerState.current.tracks = trackManagerState.current.tracks.map(
+        (trackModel: TrackModel) =>
+          trackModel.isSelected
+            ? new TrackModel({ ...trackModel, isSelected: false })
+            : trackModel,
+      );
 
       selectedTracks.current = {};
     }

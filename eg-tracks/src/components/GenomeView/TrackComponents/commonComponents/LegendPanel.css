@@ -21,7 +21,11 @@
   border-radius: 4px;
   background: linear-gradient(var(--legend-top), var(--legend-foot));
   color: var(--legend-ink);
-  font-family: Consolas, "Cascadia Mono", Menlo, ui-monospace, monospace;
+  /* The page's own font, as the original legend's label (the user,
+     2026-12-08: "change the font and font size back to the original"); the
+     size is legendFit.ts's, 10 px. LegendPanel.tsx LEGEND_FACE says the
+     same, for the measure. Consolas until then. */
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
   pointer-events: auto;
 }
 /* The edge: light. The mock's is half a pixel at 40% of its colour; a
@@ -55,10 +59,14 @@
 .LegendPanel-toned .svg-line-bg {
   stroke: #000;
 }
+/* A selected track: one solid pastel yellow, no glass fade (the user,
+   2026-12-08: "use a more pastel lighter yellow for the select";
+   "selected doesnt need the glass effect, it justs one solid color"). A
+   fade from #fffbd6 to #ffe95c until then. */
 .LegendPanel-selected {
-  --legend-top: #fffbd6;
-  --legend-foot: #ffe95c;
-  --legend-edge: rgb(190, 160, 20);
+  --legend-top: #fff6c7;
+  --legend-foot: #fff6c7;
+  --legend-edge: rgb(214, 188, 80);
   --legend-ink: #000;
   --legend-dim: #4a4a2a;
 }

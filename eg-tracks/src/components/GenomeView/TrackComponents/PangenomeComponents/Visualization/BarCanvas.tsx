@@ -3,7 +3,7 @@ import type { BarHit, BarRaster, EndCap, MarkGlyph, MarkTone, RasterPart, WhiteR
 import { capAt, hitAt, lettersAround, markAt, ownOf, whiteAt } from "./barRaster";
 import { GAP_MIN_PX } from "./barTiers";
 import { markCutter, wordsOnLines } from "./siteLines";
-import { chipShown } from "./variantShow";
+import { blockShown, chipShown } from "./variantShow";
 import type { VariantShow } from "./variantShow";
 import { clickWasDrag, hoverHeld } from "./dragGuard";
 import type { SiteLine, WordBox } from "./siteLines";
@@ -14,7 +14,7 @@ import { PAIR_H, PAIR_REF_H } from "./pairRow";
 import type { PairRow } from "./pairRow";
 import { backingSize, fitCanvas, useScreenSize } from "./canvasScreen";
 import type { FittedCanvas } from "./canvasScreen";
-import { blockRing, blockTone } from "./blockColor";
+import { blockRing } from "./blockColor";
 import { CHIP_FILL, CHIP_LETTER } from "./chipKind";
 import { fillDashed, gapDash } from "./gapDash";
 
@@ -27,10 +27,16 @@ import { fillDashed, gapDash } from "./gapDash";
    stretch with no base pairing claimed (its letters still spelled, in the
    hatched style), white with the size written in it where it skips
    reference. Where it reads the reference on the other strand it is one
-   block (PLAN-remastered-2.md section 4): a shade darker, outlined and
-   arrowed, with nothing lettered inside - a mismatch there is its
-   chip alone, a deletion its white, an insertion its mark - and the
-   pointer reads the whole block, whose card shows the stretch flipped.
+   block (PLAN-remastered-2.md section 4): outlined and arrowed, in the
+   haplotype's own colour (a shade darker until 2026-12-08; the user: "is
+   reversed stretch should not have a darker bg color, it should be the
+   same"). A mismatch there is its chip with its letter (no letter until
+   2026-12-08: "substitute is blank on is_reversed stretch, show them"),
+   the base as the reference's strand reads it, under the reference base
+   it changes, as the card shows it; a deletion its white, an insertion
+   its mark. The pointer reads the whole block, whose card shows the
+   stretch flipped. A block found from bases (baseNames.ts) is plain bar
+   when its switch is off (variantShow.ts blockShown).
    Bases with no room on the reference are marks: a glyph above the bar at
    the point they go in, with "+n" when it fits, taking no room. Marks
    closer than a glyph's width share one, which names the largest and how
@@ -563,13 +569,11 @@ function paintBar({ ctx, pw, ph, sx, sy }: FittedCanvas, paint: BarPaint): WordB
   ctx.fillStyle = color;
   eachRun(raster.parts, roomy, sx, pw, (from, to) => ctx.fillRect(from, top, to - from, tall));
 
-  /* A stretch read on the other strand: one block, the colour a shade
-     darker. */
-  const isRun = (part: RasterPart) => part.kind === "inverted";
-  if (raster.runs.length) {
-    ctx.fillStyle = blockTone(color);
-    eachRun(raster.parts, isRun, sx, pw, (from, to) => ctx.fillRect(from, top, to - from, tall));
-  }
+  /* A stretch read on the other strand: one block, in the bar's own
+     colour (no darker shade since 2026-12-08, as zoomed out since
+     2026-12-07): its arrows and its outline say it. One found from bases
+     and switched off in the toolbar has neither. */
+  const isRun = (part: RasterPart) => part.kind === "inverted" && blockShown(show, part);
 
   /* White where the haplotype skips reference, at least a screen pixel
      wide, cleared after the runs so a deletion inside an inverted span
@@ -598,7 +602,7 @@ function paintBar({ ctx, pw, ph, sx, sy }: FittedCanvas, paint: BarPaint): WordB
      arrows of their own. */
   ctx.strokeStyle = STRAND_INK;
   ctx.lineWidth = Math.max(1, Math.round(sx));
-  eachRun(raster.parts, (part) => part.arrowed && !part.inverted && roomy(part), sx, pw, (from, to) =>
+  eachRun(raster.parts, (part) => part.arrowed && !part.inverted && roomy(part) && blockShown(show, part), sx, pw, (from, to) =>
     arrows(ctx, from, to, top, tall, sx),
   );
 
@@ -617,9 +621,10 @@ function paintBar({ ctx, pw, ph, sx, sy }: FittedCanvas, paint: BarPaint): WordB
     if (part.right <= 0 || part.left >= width) continue;
     const perBase = (part.right - part.left) / part.len;
     const size = Math.min(sequenceSize(perBase), (tall / sy) * LETTER_OF_BAR);
-    /* Nothing is lettered inside a block: a mismatch there keeps its
-       chip alone, as one too narrow for its letter does. */
-    const spell = !part.inverted && size >= SEQUENCE_MIN_SIZE;
+    /* Lettered inside a block too (since 2026-12-08): the part's bases are
+       the flipped reading's (rowAlign.ts), so the letter is the base on
+       the reference's strand, under the reference base it changes. */
+    const spell = size >= SEQUENCE_MIN_SIZE;
     if (!spell && part.kind !== "mismatch") continue;
     /* A kind switched off in the toolbar: no chip, no letter. */
     if (part.kind === "mismatch" && show && !chipShown(show, part.chip ?? "SNV")) continue;
@@ -1144,13 +1149,13 @@ function paintBins(ctx: CanvasRenderingContext2D, raster: BarRaster, tiers: BarT
   for (const run of tiers.arrowRuns) strand(() => arrows(ctx, run.left * sx, run.right * sx, top, tall, sx));
   for (const glyph of tiers.arrowGlyphs) strand(() => arrow(ctx, glyph.x * sx, top, tall, sx));
 
-  /* Each block's outline, over what is drawn inside it; a block too
-     narrow for one has its darker shade alone. */
+  /* Each block's outline, over what is drawn inside it. */
   if (raster.runs.length) {
     const ring = blockRingWidth(sx);
     ctx.strokeStyle = blockRing(color);
     ctx.lineWidth = ring;
     for (const run of raster.runs) {
+      if (!blockShown(show, run)) continue;
       const [a, b] = clip(Math.round(run.left * sx), Math.round(run.right * sx));
       if (b - a > ring && tall > ring) ctx.strokeRect(a + ring / 2, top + ring / 2, b - a - ring, tall - ring);
     }

@@ -968,6 +968,9 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
             legend={legend}
             selected={trackModel.isSelected}
             fontColor={trackModel.options?.legendFontColor}
+            /* No room under a pangenome track (the user, 2026-12-06:
+               "remove the slight bottom padding below each track"). */
+            flush
           />
         ) : (
           <div
@@ -1020,9 +1023,23 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
                   ? pangenomeLegendColor(trackModel)
                   : undefined
               }
+              /* The pangenome's own tracks: no room under them, as a lane. */
+              flush={pangenomePart !== null}
             />
           </div>
         )}
+        {pangenomePart === GRAPH_PART ? (
+          /* The tube map's names (TubeNames.tsx, nothing in the other
+             views): over the map's top-left, just right of the column, as
+             they were after "CHM13" with the legend inside; solid, on the
+             pangenome's light ground. */
+          <div
+            className="TrackHeader TrackHeader-light TubeNames-column"
+            style={{ left: columnWide + 4 }}
+          >
+            <TubeNames />
+          </div>
+        ) : null}
         {/* Show Loading component when loading, or HiddenIndicator when data is loaded and items are hidden */}
         <Loading
           buttonLabel={loadingLabel}

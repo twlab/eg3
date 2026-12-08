@@ -3,13 +3,19 @@
    stage 2, in eg3/claude-memory; the mock diagrams/tracks-mock).
 
    A track's legend is one glass panel, the whole of its cell in the legend
-   column (TrackLegend.tsx). Its words are monospace and fill the panel: the
-   largest letters that fit, from 9.5 to 13 px, the lines wrapped again at
-   each size, the lines centred top to foot. A letter's width, a line's
-   height and the room the orb takes all grow with the size.
+   column (TrackLegend.tsx). Since 2026-12-08 its words are as the original
+   legend's label was (the user: "change the font and font size back to the
+   original"; "dont vertically center it, make it start at top like
+   before"): the page's own font, x-small (10 px) on every panel, the lines
+   from the panel's top. That font is not monospace, so a line is wrapped by
+   its measured width. From 2026-12-02 until then the words were monospace
+   and filled the panel, the largest letters that fit from 9.5 to 13 px,
+   the lines centred top to foot; the sizing still runs, between two equal
+   sizes.
 
-   Pure: no DOM. The one thing read off the page is how wide a monospace
-   letter is per pixel of font size (`unit`), which the caller measures.
+   Pure: no DOM. How wide words are is the caller's (`measure`, measured
+   on the page by LegendPanel.tsx legendMeasure); without one, as in the
+   tests, a letter is `unit` of its size wide, as a monospace one.
    ══════════════════════════════════════════════════════════════════════════ */
 
 /** One run of letters on a line: bold (a name), dim ("reverse"), or a chip
@@ -26,9 +32,13 @@ export interface LegendPiece {
 }
 export type LegendLine = LegendPiece[];
 
-/** The smallest and the largest letters, in px. */
-export const LEGEND_MIN_SIZE = 9.5;
-export const LEGEND_MAX_SIZE = 13;
+/** The words' size, in px: the original legend's x-small (TrackLegend.css
+    before 2026-12-02), on every panel. */
+export const LEGEND_SIZE = 10;
+/** The smallest and the largest letters: one size since 2026-12-08 (9.5 and
+    13 until then). */
+export const LEGEND_MIN_SIZE = LEGEND_SIZE;
+export const LEGEND_MAX_SIZE = LEGEND_SIZE;
 /** A monospace letter's width per pixel of font size: Consolas'. The page
     measures its own (TrackLegend.tsx `monoUnit`). */
 export const MONO_UNIT = 0.55;
@@ -47,7 +57,11 @@ export interface FitOptions {
   maxW: number;
   /** Whether an orb or a pin leads the first line. */
   led?: boolean;
+  /** A monospace letter's width per pixel of size, where there is no
+      `measure`. */
   unit?: number;
+  /** How wide words are at a size, bold or not, in the panel's face. */
+  measure?: (text: string, size: number, bold: boolean) => number;
 }
 
 export const stepOf = (size: number, unit = MONO_UNIT) => unit * size;
@@ -58,18 +72,27 @@ export const leadOf = (n: number, led: boolean, size: number) =>
 /** How tall `count` lines are. */
 export const tallOf = (count: number, size: number) => count * lineOf(size) + 2;
 
-/** How many letters fit on line `n`. */
-export function fitsOn(n: number, size: number, { maxW, led = true, unit = MONO_UNIT }: FitOptions): number {
-  return Math.floor((maxW - leadOf(n, led, size) - LEGEND_PAD + 1e-9) / stepOf(size, unit));
+/** How wide words are: measured when the caller can, else a monospace
+    letter's width each. */
+export function textWidth(text: string, size: number, bold: boolean, { unit = MONO_UNIT, measure }: Pick<FitOptions, "unit" | "measure">): number {
+  return measure ? measure(text, size, bold) : text.length * stepOf(size, unit);
 }
 
+/** The room on line `n` for its words. */
+const roomOn = (n: number, size: number, { maxW, led = true }: FitOptions) => maxW - leadOf(n, led, size) - LEGEND_PAD;
+
+/** Whether words fit line `n`: the first line measured bold, as its first
+    word is. */
+const fitsLine = (words: string, n: number, size: number, options: FitOptions) =>
+  textWidth(words, size, n === 0, options) <= roomOn(n, size, options) + 1e-9;
+
 /** A line's width, its lead and padding included. */
-export function widthOf(line: LegendLine, n: number, size: number, { led = true, unit = MONO_UNIT }: Omit<FitOptions, "maxW">): number {
+export function widthOf(line: LegendLine, n: number, size: number, options: Omit<FitOptions, "maxW">): number {
   const words = line.reduce(
-    (sum, piece) => sum + piece.text.length * stepOf(size, unit) + (piece.chip ? CHIP_PAD : 0) + (piece.room ?? 0),
+    (sum, piece) => sum + textWidth(piece.text, size, !!piece.bold, options) + (piece.chip ? CHIP_PAD : 0) + (piece.room ?? 0),
     0,
   );
-  return leadOf(n, led, size) + words + LEGEND_PAD;
+  return leadOf(n, options.led ?? true, size) + words + LEGEND_PAD;
 }
 
 /** Whether the lines fit a box `room` tall and `maxW` wide at this size. */
@@ -104,16 +127,18 @@ export function nameLines(title: string, size: number, options: FitOptions): Leg
   const lines: string[] = [];
   for (let word of words) {
     const last = lines.length - 1;
-    if (last >= 0 && `${lines[last]} ${word}`.length <= fitsOn(last, size, options)) {
+    if (last >= 0 && fitsLine(`${lines[last]} ${word}`, last, size, options)) {
       lines[last] += ` ${word}`;
       continue;
     }
-    /* On a line of its own, broken while it is longer than the line. */
-    for (;;) {
-      const most = Math.max(1, fitsOn(lines.length, size, options));
-      if (word.length <= most) break;
-      lines.push(word.slice(0, most));
-      word = word.slice(most);
+    /* On a line of its own, broken while it is wider than the line: the
+       longest start of it that fits, a letter at the least. */
+    while (!fitsLine(word, lines.length, size, options)) {
+      let cut = 1;
+      while (cut < word.length - 1 && fitsLine(word.slice(0, cut + 1), lines.length, size, options)) cut++;
+      if (cut >= word.length) break;
+      lines.push(word.slice(0, cut));
+      word = word.slice(cut);
     }
     lines.push(word);
   }
@@ -135,7 +160,7 @@ export function rangeLines(contig: string, from: number, to: number, size: numbe
   const lo = from.toLocaleString("en-US");
   const hi = to.toLocaleString("en-US");
   const head = `${contig}:${lo}–`;
-  return head.length <= fitsOn(n0, size, options)
+  return textWidth(head, size, false, options) <= roomOn(n0, size, options) + 1e-9
     ? [[{ text: head }], [{ text: hi }]]
     : [[{ text: `${contig}:` }], [{ text: `${lo}–` }], [{ text: hi }]];
 }
@@ -159,13 +184,16 @@ export interface Placed {
   height: number;
 }
 
+/** Where the words start: the panel's top, the first line 2 px down
+    (LegendWords adds 1), as the original legend's label sat at its cell's
+    top (the user, 2026-12-08: "dont vertically center it, make it start at
+    top like before"; centred from 2026-12-02 until then). */
+export const WORDS_TOP = 1;
+
 /**
- * Words that fill their panel: the largest letters that fit it (or the
- * `size` given, when several panels share one), the lines centred between
- * the panel's top and its foot. `under` px are kept free below the words,
- * for a control. The size is chosen with 2 px of room over and under the
- * words; at the smallest letters they may come within 1 px of the edge
- * before a line is cut.
+ * A panel's words: at the one size (or the `size` given), from the panel's
+ * top. `under` px are kept free below the words, for a control. Lines that
+ * do not fit the panel are cut, the last kept one ending in "…".
  */
 export function placeWords(
   make: (size: number) => LegendLine[],
@@ -177,5 +205,5 @@ export function placeWords(
   const size = options.size ?? fillSize(make, room - 4, options);
   const lines = cutLines(make(size), size, room);
   const height = tallOf(lines.length, size);
-  return { size, lines, top: Math.max(1, (room - height) / 2), height };
+  return { size, lines, top: WORDS_TOP, height };
 }

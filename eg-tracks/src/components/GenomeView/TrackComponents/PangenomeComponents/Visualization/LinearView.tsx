@@ -170,6 +170,9 @@ interface LinearViewProps {
   /** Moves the view to [start, end) of the reference's contig: what a bin
       card's "Zoom in here" does. Without it the card has no such button. */
   onZoomTo?: (start: number, end: number, contig?: string) => void;
+  /** The room the lane's legend leaves under its rows (laneFoot.ts): its
+      last row is that much taller, its bars to the track's foot. */
+  foot?: number;
 }
 
 const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
@@ -237,7 +240,7 @@ function keepOf(tiers: BarTiers): RasterKeep {
   };
 }
 
-function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
+function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewProps) {
   const { px, width, scale } = axis;
   const contig = model.contig;
   const referenceName = model.reference.sample;
@@ -304,7 +307,7 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
      ticks above its bar (pairRow.ts), so the bar starts lower in its row. */
   const paired = !!model.paired && axis.gapsShown;
   const barTop = MARK_BAND + (paired ? PAIR_H : 0);
-  const { rows, passMarks } = useMemo(() => {
+  const { rows: laidRows, passMarks } = useMemo(() => {
     const every = allShown(show);
     const seen = every ? undefined : (kind: Parameters<typeof kindShown>[1]) => kindShown(show, kind);
     const out: BarRow[] = [];
@@ -368,6 +371,20 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
     }
     return { rows: out, passMarks };
   }, [model, axis, px, width, layout, binned, gapped, paired, show]);
+  /* The last lane's lowest row, as tall as the room its legend leaves
+     under the rows (`foot`, laneFoot.ts; the user, 2026-12-08: "in pb
+     increase the bar height till it reach the bottom"): its bars, a piece
+     of it, a blank and a pass's end mark reach the track's foot. Painted
+     again, not laid out again. */
+  const footTop = useMemo(() => {
+    const last = layout.rows[layout.rows.length - 1];
+    return last && last.slots.rowTops.length ? last.top + Math.max(...last.slots.rowTops) : null;
+  }, [layout]);
+  const tallAt = (top: number) => rowHeightOf(paired) + (top === footTop ? foot : 0);
+  const rows = useMemo(
+    () => (foot > 0 && footTop !== null ? laidRows.map((bar) => (bar.top === footTop ? { ...bar, height: bar.height + foot } : bar)) : laidRows),
+    [laidRows, foot, footTop],
+  );
 
   /* The words each row wrote where a site's line would run through them
      (BarCanvas onWords): the lines' drawing leaves them clear, so a number
@@ -431,7 +448,7 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
     return out;
   }, [model, axis, px, width, layout]);
   const rowByKey = useMemo(() => new Map(rows.map((row) => [row.key, row])), [rows]);
-  const height = layout.height;
+  const height = layout.height + foot;
   /** Where the reference walk first reads a node, for the cards. */
   const refNodeAt = useMemo(() => {
     const at = new Map<string, number>();
@@ -1932,7 +1949,7 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
         <div
           key={one.key}
           className="pgv-blank"
-          style={{ top: one.top, height: rowHeightOf(paired), left: one.left, width: one.right - one.left }}
+          style={{ top: one.top, height: tallAt(one.top), left: one.left, width: one.right - one.left }}
           onMouseMove={(event) => showHover(`blank:${one.key}`, () => describeBlank(one.lane, one.from, one.to), event.clientX, event.clientY)}
           onMouseLeave={hideHover}
         >
@@ -1953,13 +1970,13 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
           key={one.key}
           className="pgv-pass-end"
           data-at={one.end.at}
-          style={{ top: one.top, height: rowHeightOf(paired), left: one.x - PASS_END_PX / 2, width: PASS_END_PX }}
+          style={{ top: one.top, height: tallAt(one.top), left: one.x - PASS_END_PX / 2, width: PASS_END_PX }}
           onMouseMove={(event) => showHover(`pass-end:${one.key}`, () => describePassEnd(one.lane, one.end), event.clientX, event.clientY)}
           onMouseLeave={hideHover}
         >
-          <svg width={PASS_END_PX} height={rowHeightOf(paired)}>
+          <svg width={PASS_END_PX} height={tallAt(one.top)}>
             <path d={`M 0.5 ${barTop - 6} L ${PASS_END_PX - 0.5} ${barTop - 6} L ${PASS_END_PX / 2} ${barTop - 1.5} Z`} />
-            <line x1={PASS_END_PX / 2} x2={PASS_END_PX / 2} y1={barTop - 2} y2={rowHeightOf(paired)} />
+            <line x1={PASS_END_PX / 2} x2={PASS_END_PX / 2} y1={barTop - 2} y2={tallAt(one.top)} />
           </svg>
         </div>
       ))}
@@ -1967,7 +1984,7 @@ function LinearView({ model, axis, highlight, onZoomTo }: LinearViewProps) {
       <svg className="pgv-svg pgv-over" width={width} height={height}>
         {/* The foot of each lane: the line between one haplotype and the next. */}
         {layout.rows.map((slot) => (
-          <line key={`rule-${slot.key}`} className="pgv-row-rule" x1={0} x2={width} y1={slot.top + slot.height - 0.5} y2={slot.top + slot.height - 0.5} />
+          <line key={`rule-${slot.key}`} className="pgv-row-rule" x1={0} x2={width} y1={slot.top + slot.height + (slot === layout.rows[layout.rows.length - 1] ? foot : 0) - 0.5} y2={slot.top + slot.height + (slot === layout.rows[layout.rows.length - 1] ? foot : 0) - 0.5} />
         ))}
         <AeroDefs />
         <AeroOutline kind="hover" groupRef={hoverBoxRef} />

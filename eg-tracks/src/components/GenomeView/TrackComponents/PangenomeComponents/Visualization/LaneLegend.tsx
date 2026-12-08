@@ -1,12 +1,13 @@
-import React, { useEffect, useId, useState, useSyncExternalStore } from "react";
+import React, { useEffect, useId, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
-import { LegendPanel, LegendWords, monoUnit } from "../../commonComponents/LegendPanel";
-import { LEGEND_INSET, LEGEND_MAX_SIZE, LEGEND_MIN_SIZE, LEGEND_PAD, fillSize, leadOf, lineOf, placeWords, rangeLines, stepOf, tallOf } from "../../commonComponents/legendFit";
+import { LegendPanel, LegendWords, legendMeasure, monoUnit } from "../../commonComponents/LegendPanel";
+import { LEGEND_INSET, LEGEND_MAX_SIZE, LEGEND_MIN_SIZE, LEGEND_PAD, fillSize, leadOf, lineOf, placeWords, rangeLines, tallOf, textWidth } from "../../commonComponents/legendFit";
 import type { FitOptions, LegendLine, Placed } from "../../commonComponents/legendFit";
 import { blockRing, blockTone } from "./blockColor";
 import { CopyRulers } from "./CopyRulerView";
 import type { LaneRulers } from "./copyRuler";
 import { RULER_H, rowHeightOf } from "./laneLayout";
+import { setLaneFoot } from "./laneFoot";
 import type { LegendRow } from "./legendRows";
 import { toggleRows } from "./rowsShown";
 
@@ -32,9 +33,12 @@ import { toggleRows } from "./rowsShown";
      panel.
 
    The lane's cell is its drawing's height and 2 px, as every track's is
-   (TrackLegend.tsx legendCellHeight). When the last panel's words, the
-   control and the note need more, the cell is taller and the track with
-   it; the drawing stays where it is.
+   (TrackLegend.tsx legendCellHeight); `flush`, as TrackFactory gives it
+   since 2026-12-08, the drawing's height alone, the last panel running to
+   the drawing's foot (the user, 2026-12-06: "remove the slight bottom
+   padding below each track"). When the last panel's words, the control
+   and the note need more, the cell is taller and the track with it; the
+   drawing stays where it is.
 
    The test tools read: TrackLegend-wrap (this element, whose parent's
    parent is the track), TrackLegend-label (the name, whole, read and not
@@ -119,13 +123,21 @@ export interface LaneLegendProps {
   selected?: boolean;
   /** The user's colour for the words. */
   fontColor?: string;
+  /** No room under the lane: the cell is the drawing's height. */
+  flush?: boolean;
 }
+
+/** How tall the panels are together, at the least: the drawing's height and
+    1 px, the cell 1 px more; `flush`, the drawing's height and the cell
+    the same. */
+const spanOf = (props: LaneLegendProps) => (props.flush ? props.height : props.height + 1);
+const footOf = (props: LaneLegendProps) => (props.flush ? 0 : 1);
 
 /** How tall the lane's cell is: the drawing's height and 2 px, or what the
     last panel's words need with the control and the note under them.
     `shared` is the size every lane on the page uses, once known. */
 function layoutOf(props: LaneLegendProps, fit: FitOptions, shared = Infinity) {
-  const { name, height, legend } = props;
+  const { name, legend } = props;
   const rows = legend?.rows ?? [];
   const rulers = legend?.rulers;
   const more = legend?.more;
@@ -134,7 +146,7 @@ function layoutOf(props: LaneLegendProps, fit: FitOptions, shared = Infinity) {
   const moreText = more ? `${more.open ? "hide " : "+"}${more.hidden} ${more.hidden === 1 ? "copy" : "copies"}` : "";
   const moreW = more ? moreWidth(moreText) : 0;
   /* Beside the name when both fit the line at the smallest letters. */
-  const beside = !!more && !titled && leadOf(0, true, LEGEND_MIN_SIZE) + name.length * stepOf(LEGEND_MIN_SIZE, fit.unit) + 4 + moreW + 5 <= fit.maxW;
+  const beside = !!more && !titled && leadOf(0, true, LEGEND_MIN_SIZE) + textWidth(name, LEGEND_MIN_SIZE, true, fit) + 4 + moreW + 5 <= fit.maxW;
 
   /* A row's words at a size. The first default row carries the name. */
   const wordsOf = (n: number) => (size: number): LegendLine[] => {
@@ -155,15 +167,16 @@ function layoutOf(props: LaneLegendProps, fit: FitOptions, shared = Infinity) {
   const under = (more && !titled && !beside ? MORE_ROOM : 0) + (note ? NOTE_ROOM : 0);
   const topOf = (n: number) => rows[n].top;
   /* A row's panel is as tall as the row; the last runs to the cell's foot. */
-  const roomOf = (n: number) => (n === last ? height + 1 - topOf(n) : rowHeightOf(!!legend?.pair));
+  const span = spanOf(props);
+  const roomOf = (n: number) => (n === last ? span - topOf(n) : rowHeightOf(!!legend?.pair));
   /* One size for every row of the lane: the largest that fits them all. */
   const best = rows.length ? Math.min(...rows.map((_, n) => fillSize(wordsOf(n), roomOf(n) - (n === last ? under : 0) - 4, fit))) : LEGEND_MAX_SIZE;
   const size = Math.max(LEGEND_MIN_SIZE, Math.min(best, shared));
   /* The last panel, taller where its words, the control and the note
      need it: a pixel over the words and one under. */
   const need = rows.length ? tallOf(wordsOf(last)(size).length, size) + under + 2 : 0;
-  const lastTall = rows.length ? Math.max(roomOf(last), need) : height + 1;
-  const cell = (rows.length ? topOf(last) + lastTall : height + 1) + 1;
+  const lastTall = rows.length ? Math.max(roomOf(last), need) : span;
+  const cell = (rows.length ? topOf(last) + lastTall : span) + footOf(props);
   return { rows, rulers, more, note, titled, moreText, moreW, beside, wordsOf, last, under, topOf, roomOf, best, size, lastTall, cell };
 }
 
@@ -171,9 +184,17 @@ export default function LaneLegend(props: LaneLegendProps) {
   const { name, width, height, color, selected, fontColor } = props;
   /* The row whose panel, pin or mark is under the pointer. */
   const [hot, setHot] = useState<number | null>(null);
-  const fit: FitOptions = { maxW: width - 2 * LEGEND_INSET, led: true, unit: monoUnit() };
+  const fit: FitOptions = { maxW: width - 2 * LEGEND_INSET, led: true, unit: monoUnit(), measure: legendMeasure() };
   /* This lane's own best size, then the page's. */
   const shared = useSharedSize(layoutOf(props, fit).best);
+  /* The room the words need under the drawing, which the lane's bars take
+     so they reach the track's foot (laneFoot.ts; the user, 2026-12-08: "in
+     pb increase the bar height till it reach the bottom"). */
+  const room = props.flush && height > 0 ? layoutOf(props, fit, shared).cell - height : 0;
+  useLayoutEffect(() => {
+    setLaneFoot(name, room);
+  }, [name, room]);
+  useLayoutEffect(() => () => setLaneFoot(name, 0), [name]);
   if (!(height > 0)) return null;
   const { rows, rulers, more, note, titled, moreText, beside, wordsOf, last, under, topOf, roomOf, size, lastTall, cell } = layoutOf(props, fit, shared);
   const ring = blockRing(color);
@@ -210,11 +231,12 @@ export default function LaneLegend(props: LaneLegendProps) {
 
   /* A haplotype with no row here, or past the size limit: its name. */
   if (!rows.length) {
-    const placed = placeWords(() => [[{ text: name, bold: true }]], height + 1, { ...fit, size: Math.min(size, fillSize(() => [[{ text: name, bold: true }]], height + 1 - 4, fit)) });
+    const span = spanOf(props);
+    const placed = placeWords(() => [[{ text: name, bold: true }]], span, { ...fit, size: Math.min(size, fillSize(() => [[{ text: name, bold: true }]], span - 4, fit)) });
     return (
       <div className="TrackLegend-wrap LaneLegend" style={{ width, height: cell }}>
         <span className="TrackLegend-label LegendPanel-read">{name}</span>
-        <LegendPanel {...glass} height={height + 1} top={0} title={name}>
+        <LegendPanel {...glass} height={span} top={0} title={name}>
           <span aria-hidden="true">
             <LegendWords placed={placed} orb={orb} />
           </span>

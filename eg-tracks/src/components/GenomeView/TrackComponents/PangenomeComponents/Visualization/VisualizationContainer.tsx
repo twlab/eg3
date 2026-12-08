@@ -52,6 +52,7 @@ import { tallyPending, useTallies } from "./siteTally";
 import { useBaseChecks } from "./baseChecks";
 import { copiesOver } from "./copyStretch";
 import { namesOver } from "./baseNames";
+import { useLaneFoot } from "./laneFoot";
 import "./pangenomeVisualization.css";
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -549,6 +550,9 @@ export default function VisualizationContainer({
      the other two views, which share one fetch's result as they shared its
      column model. */
   const band: object | null = !present ? null : view?.mode === "tube" ? present : queryResult;
+  /* A haplotype's lane in linear view: the room its legend's words need
+     under its rows (laneFoot.ts), which its last row takes. */
+  const foot = useLaneFoot(view?.mode === "linear" && part !== GRAPH_PART ? part : null);
   const shellHeight = !present
     ? height
     : view?.mode === "linear"
@@ -557,7 +561,7 @@ export default function VisualizationContainer({
           ? paired
             ? 0
             : GRAPH_ROW_H
-          : linearHeight(linearModel)
+          : linearHeight(linearModel) + foot
         : 40
       : view?.mode === "variants"
         ? (variantShape?.height ?? height)
@@ -697,6 +701,7 @@ export default function VisualizationContainer({
                   axis={linAxis}
                   highlight={view.highlight}
                   onZoomTo={view.commitRegion ?? undefined}
+                  foot={foot}
                 />
                 {/* At the right of the window, while the band's site
                     tally is on its way: the violet and teal marks come

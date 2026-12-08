@@ -32,15 +32,22 @@ export interface VariantShow {
   multiallelic: boolean;
   /** A nested site: the same. */
   nested: boolean;
+  /** A delins whose bases are the reference's reverse complement, which
+      HGVS names an inversion (baseNames.ts, found from bases): its arrows
+      and outline, its tick zoomed out (the user, 2026-12-08: "another
+      option to show/hide delins reversed"). Not a stretch the graph
+      itself reads on the other strand: that is what the row is, and is
+      always drawn. */
+  inversion: boolean;
 }
 
 export type ShowKey = Exclude<keyof VariantShow, "all">;
-export const SHOW_KEYS: ShowKey[] = ["snv", "delins", "insertion", "multiallelic", "nested"];
+export const SHOW_KEYS: ShowKey[] = ["snv", "delins", "insertion", "multiallelic", "nested", "inversion"];
 
 const STORE_KEY = "pgv.variantShow.1";
 
 /** As the view starts: everything shown. */
-export const defaultVariantShow = (): VariantShow => ({ all: true, snv: true, delins: true, insertion: true, multiallelic: true, nested: true });
+export const defaultVariantShow = (): VariantShow => ({ all: true, snv: true, delins: true, insertion: true, multiallelic: true, nested: true, inversion: true });
 
 /** What was kept, made whole: anything not a switch is as it starts. */
 export function readVariantShow(kept: unknown): VariantShow {
@@ -107,9 +114,23 @@ export const allShown = (show: VariantShow): boolean => show.all && SHOW_KEYS.ev
 export const chipShown = (show: VariantShow, chip: ChipKind): boolean => shown(show, chip === "SNV" ? "snv" : "delins");
 
 /** A variant of the zoomed-out list (bins.ts): its tick, its part of a
-    stripe. A deletion and an inversion have no switch. */
+    stripe. A deletion has no switch. An inversion is asked about here
+    only when it was found from bases: the graph's own is a block, never
+    ticked or counted (bins.ts `counted`, barTiers.ts). */
 export const kindShown = (show: VariantShow, kind: VariantKind): boolean =>
-  kind === "SNV" ? shown(show, "snv") : kind === "MNV" || kind === "deletion-insertion" ? shown(show, "delins") : kind === "insertion" ? shown(show, "insertion") : true;
+  kind === "SNV"
+    ? shown(show, "snv")
+    : kind === "MNV" || kind === "deletion-insertion"
+      ? shown(show, "delins")
+      : kind === "insertion"
+        ? shown(show, "insertion")
+        : kind === "inversion"
+          ? shown(show, "inversion")
+          : true;
+
+/** A stretch drawn as a block (BarCanvas.tsx): one found from bases by its
+    switch; one the graph reads on the other strand always. */
+export const blockShown = (show: VariantShow | undefined, part: { byBases?: true }): boolean => !part.byBases || !show || shown(show, "inversion");
 
 /** A site's lines and roof; a copies stretch has its switch in the base
     checks. */

@@ -11,7 +11,7 @@ import LinearDrawingModel from "../../../../models/LinearDrawingModel";
 import DisplayedRegionModel from "../../../../models/DisplayedRegionModel";
 import { LEGEND_INSET, nameLines, placeWords } from "./legendFit";
 import type { LegendLine } from "./legendFit";
-import { LegendPanel, LegendWords, monoUnit } from "./LegendPanel";
+import { LegendPanel, LegendWords, legendMeasure, monoUnit } from "./LegendPanel";
 
 import "./TrackLegend.css";
 
@@ -55,6 +55,10 @@ interface TrackLegendProps {
   orb?: string;
   /** The words' colour on a toned panel. */
   ink?: string;
+  /** No room under the track: the cell is the drawing's height, not 2 px
+      more (the pangenome's own tracks; the user, 2026-12-06: "remove the
+      slight bottom padding below each track"). */
+  flush?: boolean;
 }
 
 // const NUM_TICKS_SUGGESTION = 2;
@@ -134,12 +138,14 @@ export function drawLegendAxis(gNode: any, props: LegendAxisProps) {
 /** How tall a track's cell of the legend column is: its height, the second
     strand's under it, and 2 px, except a one-strand methylC track, which
     takes its height and no more. No track moved when the legend became a
-    panel: these are the heights the column's boxes had. */
+    panel: these are the heights the column's boxes had. A `flush` cell
+    (the pangenome's own tracks) takes no 2 px either. */
 export function legendCellHeight(props: {
   height?: number;
   trackModel?: any;
   axisScaleReverse?: any;
   reverseStrandLegendProps?: { height?: number };
+  flush?: boolean;
 }): number {
   const height = props?.height;
   if (typeof height !== "number" || !Number.isFinite(height) || height <= 0) {
@@ -148,9 +154,9 @@ export function legendCellHeight(props: {
   const first = props.axisScaleReverse ? height * 0.5 : height;
   const second = props.reverseStrandLegendProps?.height;
   if (typeof second === "number" && second > 0) {
-    return secondAxisTop(props) + second + 2;
+    return secondAxisTop(props) + second + (props.flush ? 0 : 2);
   }
-  return first + (props.trackModel?.type === "methylc" ? 0 : 2);
+  return first + (props.flush || props.trackModel?.type === "methylc" ? 0 : 2);
 }
 /** Where the second strand's axis starts. */
 const secondAxisTop = (props: {
@@ -290,6 +296,7 @@ class TrackLegend extends React.PureComponent<TrackLegendProps> {
       maxW: width - (axisScale ? AXIS_WIDTH : 0) - 2 * LEGEND_INSET,
       led: !!orb,
       unit: monoUnit(),
+      measure: legendMeasure(),
     };
     const over = this.props.over;
     const make = (size: number): LegendLine[] => [
