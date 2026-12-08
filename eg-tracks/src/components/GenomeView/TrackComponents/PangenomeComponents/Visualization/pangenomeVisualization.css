@@ -204,20 +204,6 @@
    pixels off it would move every one of those by a base or so. */
 /* "counting sites…": on a haplotype's row at the right of the window, while
    the band's site tally is on its way (VisualizationContainer). */
-.pgv-counting {
-  position: absolute;
-  top: 2px;
-  transform: translateX(-100%);
-  z-index: 3;
-  padding: 0 7px;
-  border: 1px solid rgba(28, 38, 48, 0.16);
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.86);
-  color: #5b6b7f;
-  font: 11px/16px system-ui, -apple-system, "Segoe UI", sans-serif;
-  white-space: nowrap;
-  pointer-events: none;
-}
 
 .pgv-canvas {
   position: relative;
@@ -801,21 +787,33 @@
 /* Where a pass on a haplotype's line ends because its path goes on as a
    further pass (LinearView.tsx, rowsShown.ts passEnds): a small mark in the
    copies' blue (the ruler view's, CopyRulerView.tsx), its card on hover. */
-.pgv-pass-end {
+/* Where a fragment of a haplotype's line starts (a blue circle) or ends (a
+   red cross), each a marker's size, with its ticker down the row
+   (LinearView.tsx FragMark; 2026-12-08). */
+.pgv-frag-mark {
   position: absolute;
   z-index: 2;
   cursor: default;
 }
-.pgv-pass-end svg {
+.pgv-frag-mark svg {
   display: block;
   overflow: visible;
 }
-.pgv-pass-end path {
+.pgv-frag-start circle {
   fill: #2563eb;
 }
-.pgv-pass-end line {
+.pgv-frag-start line {
   stroke: #2563eb;
+}
+.pgv-frag-end line {
+  stroke: #dc2626;
+}
+.pgv-frag-end .pgv-frag-glyph {
   stroke-width: 1.6;
+  stroke-linecap: round;
+}
+.pgv-frag-mark .pgv-frag-ticker {
+  stroke-width: 1.2;
 }
 
 /* A stretch of a haplotype's line no pass covers: blank, its card on hover

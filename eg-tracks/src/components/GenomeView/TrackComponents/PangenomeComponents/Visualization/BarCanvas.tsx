@@ -139,12 +139,11 @@ const HATCH_WIDTH = 1.5;
 const TICK_INK = "#000000";
 const REPLACED_LETTER = "#1d2430";
 /* What is read on the reverse strand: arrows pointing left, as
-   AnnotationArrows draws a minus-strand query in genomealign. Zoomed out,
-   each is stroked over a wider white one, so it shows on the darker greys
-   too. */
+   AnnotationArrows draws a minus-strand query in genomealign. Dark only at
+   every zoom: zoomed out each was stroked over a wider white one until
+   2026-12-08 (the user: "You do a weird double shade for inversions?
+   remove the inner shade for them"). */
 const STRAND_INK = "rgba(0, 0, 0, 0.55)";
-const STRAND_HALO = "#ffffff";
-const STRAND_HALO_WIDTH = 3;
 const ARROW_WIDTH = 5;
 const ARROW_SEPARATION = 16;
 const ARROW_HEIGHT = 13;
@@ -431,11 +430,10 @@ function zoomedOutTarget(
   if (cap) return { kind: "end", cap, x, y: clientY, at };
   const inserted = roomedAt(raster, at);
   if (inserted) return { kind: "mark", glyph: inserted, x, y: clientY, at };
-  const block = raster.runs.find((part) => pointedAt(part, at));
-  if (block) {
-    const into = Math.floor(((at - block.left) / (block.right - block.left)) * block.len);
-    return { kind: "block", part: block, bp: block.ref + Math.min(block.len - 1, Math.max(0, into)), x, y: clientY, at };
-  }
+  /* No card for what is read on the other strand zoomed out: the pointer
+     there means the bin round it, as anywhere else (the user, 2026-12-08:
+     "Remove the hover for zoomed out view for inversion"). Its card, the
+     stretch flipped, is the block's at a pixel a base or more. */
   const white = raster.whites.find((run) => pointedAt(run, at));
   if (white) return { kind: "white", white, x, y: clientY, at };
   const hit = ownPartAt(raster, tiers, at);
@@ -475,14 +473,9 @@ function ownPartAt(raster: BarRaster, tiers: BarTiers, at: number): BarHit | nul
       if (part?.kind === "replaced" && pointedAt(part, at)) return hitIn(part, at);
     }
   }
-  for (const glyph of tiers.arrowGlyphs) {
-    if (Math.abs(at - glyph.x) > ARROW_WIDTH / 2) continue;
-    const under = raster.parts.filter(
-      (part) => part.arrowed && roomy(part) && part.right >= glyph.left && part.left <= glyph.right,
-    );
-    const part = under.find((candidate) => candidate.kind === "inverted") ?? under[0];
-    if (part) return hitIn(part, at);
-  }
+  /* An inversion's arrow glyph has no card of its own zoomed out (the
+     user, 2026-12-08: "Remove the hover for zoomed out view for
+     inversion"): the bin's. */
   return null;
 }
 
@@ -512,7 +505,13 @@ interface BarPaint {
     a delins' are their chips' colours, an insertion's the marks' green. An
     inversion found from bases keeps the black. */
 export const tickInk = (kind: BarTiers["ticks"][number]["kind"]): string =>
-  kind === "SNV" ? CHIP_FILL.SNV : kind === "MNV" || kind === "deletion-insertion" ? CHIP_FILL.MNV : kind === "insertion" ? MARK_INK : TICK_INK;
+  /* The only inversion ticked or striped zoomed out is one found from bases
+     (barTiers.ts): a delins HGVS names an inversion, which keeps the delins
+     colour (the user, 2026-12-08: "if its an inversion, but its a
+     substitute or delins, use their colors before inversion for shading in
+     the zoomed out view"; asked, "Delins colour, switch hides"). Black
+     until then. */
+  kind === "SNV" ? CHIP_FILL.SNV : kind === "MNV" || kind === "deletion-insertion" || kind === "inversion" ? CHIP_FILL.MNV : kind === "insertion" ? MARK_INK : TICK_INK;
 
 /** A mark's colour by what it says. */
 export const TONE_INK: Record<MarkTone, string> = {
@@ -1061,34 +1060,20 @@ function paintBins(ctx: CanvasRenderingContext2D, raster: BarRaster, tiers: BarT
     }
   }
 
-  /* White where the haplotype skips reference, at its true width and never
-     widened. A screen pixel wide or more, it is cleared from its left edge
-     to its right, each rounded once to the screen. Under a screen pixel,
-     the one at its middle is taken toward white by as much of it as the
-     white covers. A white too small to see is not drawn: the track's
-     legend counts it. Cleared after the runs and the stripes, so a
-     deletion inside an inverted span shows too. */
-  const thin: Array<{ left: number; right: number }> = [];
+  /* White where the haplotype skips reference, at its true width and at
+     least a screen pixel, so every deletion shows (the user, 2026-12-08:
+     "try to show deletion even when its too small show as much as you can
+     relative to their size", then "why is deletion still hidden?": one
+     under a screen pixel was taken toward white only by as much of it as it
+     covered, and could not be seen). A screen pixel wide or more, it is
+     cleared from its left edge to its right, each rounded once to the
+     screen; narrower, the screen pixel at its middle. Cleared after the
+     runs and the stripes, so a deletion inside an inverted span shows too. */
   for (const white of tiers.whites) {
-    if (!white.drawn) continue;
-    if ((white.right - white.left) * sx < 1) {
-      thin.push(white);
-      continue;
-    }
-    const [a, b] = clip(Math.round(white.left * sx), Math.round(white.right * sx));
-    if (b > a) ctx.clearRect(a, top, b - a, tall);
-  }
-  if (thin.length) {
-    ctx.save();
-    ctx.globalCompositeOperation = "destination-out";
-    ctx.fillStyle = TICK_INK;
-    for (const white of thin) {
-      const x = Math.floor(((white.left + white.right) / 2) * sx);
-      if (x < 0 || x >= pw) continue;
-      ctx.globalAlpha = (white.right - white.left) * sx;
-      ctx.fillRect(x, top, 1, tall);
-    }
-    ctx.restore();
+    const wide = (white.right - white.left) * sx;
+    const a = wide < 1 ? Math.floor(((white.left + white.right) / 2) * sx) : Math.round(white.left * sx);
+    const [from, to] = clip(a, wide < 1 ? a + 1 : Math.round(white.right * sx));
+    if (to > from) ctx.clearRect(from, top, to - from, tall);
   }
 
   /* The big deletion-insertions' replaced bases: hatched at any width, as
@@ -1107,8 +1092,11 @@ function paintBins(ctx: CanvasRenderingContext2D, raster: BarRaster, tiers: BarT
     );
   }
 
-  /* A small variant's tick: a CSS pixel of its kind's colour (tickInk) at
-     its own base, in the middle half, as mid zoom draws a mismatch. A big
+  /* A small variant's tick: its kind's colour (tickInk) over its own bases
+     at their true width, at least a screen pixel (the user, 2026-12-08:
+     "try to show their true pixel width for subs when zoomed out you keep
+     them as always one bp"; a CSS pixel until then), in the middle half,
+     as mid zoom draws a mismatch. A big
      MNV's or deletion-insertion's mismatched bases keep their chips, each
      at least as wide. On top of the whites, so a small variant beside a
      gap stays seen, and of the hatching, as mid zoom paints its chips
@@ -1120,7 +1108,7 @@ function paintBins(ctx: CanvasRenderingContext2D, raster: BarRaster, tiers: BarT
   for (const tick of tiers.ticks) {
     ctx.fillStyle = tickInk(tick.kind);
     const x = Math.round(tick.x * sx);
-    const [a, b] = clip(x, x + tickWide);
+    const [a, b] = clip(x, Math.max(x + 1, Math.round(tick.right * sx)));
     if (b > a) ctx.fillRect(a, midTop, b - a, midTall);
   }
   for (const big of tiers.big) {
@@ -1136,12 +1124,9 @@ function paintBins(ctx: CanvasRenderingContext2D, raster: BarRaster, tiers: BarT
   }
 
   /* Arrows pointing left over what is read on the other strand: along each
-     run 5 px or wider, and one arrow at the middle of a narrower run. Each
-     is stroked white, then dark over it. */
+     run 5 px or wider, and one arrow at the middle of a narrower run. Dark
+     only, as at a pixel a base or more. */
   const strand = (draw: () => void) => {
-    ctx.strokeStyle = STRAND_HALO;
-    ctx.lineWidth = STRAND_HALO_WIDTH * Math.max(1, Math.round(sx));
-    draw();
     ctx.strokeStyle = STRAND_INK;
     ctx.lineWidth = Math.max(1, Math.round(sx));
     draw();

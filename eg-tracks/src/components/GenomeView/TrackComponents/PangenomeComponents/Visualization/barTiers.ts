@@ -22,12 +22,19 @@ import type { LinearModel, OutOfBand, PlacedPart, Row } from "./linearModel";
    - White gaps, reference the haplotype skips (white parts, spans, and
      deletions running out of the band), measured where barRaster.ts
      places them: drawn at their true width when at least 0.5 px wide, and
-     never widened. A narrower one is not drawn, whatever its size in
-     bases, and is counted for the haplotype's track legend ("N deletions
-     too small to see"). There is no 1 px notch for anything.
+     never widened. Since 2026-12-08 a narrower one is drawn too, a white
+     line a screen pixel wide (BarCanvas.tsx; the user: "try to show
+     deletion even when its too small show as much as you can relative to
+     their size", then, when painted in proportion it could not be seen,
+     "why is deletion still hidden?"), so none is hidden and the track's
+     legend has no "N deletions too small to see". Until then it was not
+     drawn and was counted there.
    - Small variants (SNVs; MNVs, eg3's substitutions; small insertions,
-     deletions and deletion-insertions): a 1 px tick at the variant's own
-     base, or a grey stripe across its bin, never both. How dense they are
+     deletions and deletion-insertions): a tick over the variant's own
+     bases, at their true width and at least a screen pixel (since
+     2026-12-08, the user: "try to show their true pixel width for subs
+     when zoomed out"; a CSS pixel at its first base until then), or a grey
+     stripe across its bin, never both. How dense they are
      is measured over a fixed 1 kb window: cells of 1,024 bp on the bins'
      own grid, or each bin where bins are 1 kb or more. While bins are
      under 1 kb, a bin with small variants gets the stripe where its cell
@@ -180,6 +187,9 @@ export interface Tick {
   /** The left edge of the variant's first changed base; for an insertion,
       the point its bases go in, where its mark would be. */
   x: number;
+  /** The right edge of its last changed base on the reference: the tick
+      is as wide as its bases (BarCanvas draws at least a screen pixel). */
+  right: number;
 }
 
 /** A cell (CELL_BP) that holds small variants: what its grey is measured
@@ -288,7 +298,8 @@ export function rowWhites(grid: Pick<BinGrid, "origin" | "end">, row: TierRow, a
       right,
       from,
       to,
-      drawn: right - left >= GAP_MIN_PX,
+      /* Every white is drawn (BarCanvas.tsx: at least a screen pixel). */
+      drawn: true,
       inView: left >= viewFromPx && left < viewToPx,
       part,
       out,
@@ -520,7 +531,11 @@ export function barTiers(grid: BinGrid, bins: Bins, row: TierRow, axis: TierAxis
     if (variant.bin === null || big[i] || !(TICKED.has(variant.kind) || variant.byBases) || striped[variant.bin] || !seen(variant.kind)) return;
     /* An insertion's tick is where its bases start: at the left of the gap
        at its place, when the gaps are shown. */
-    ticks.push({ variant: i, kind: variant.kind, x: variant.kind === "insertion" ? pxEnd(variant.home + 1) : px(variant.home) });
+    /* Its bases on the reference: a delins' its replaced ones, not its
+       inserted ones. */
+    const span = Math.max(1, variant.size - variant.inserted);
+    const x = variant.kind === "insertion" ? pxEnd(variant.home + 1) : px(variant.home);
+    ticks.push({ variant: i, kind: variant.kind, x, right: variant.kind === "insertion" ? x : pxEnd(variant.home + span) });
   });
 
   /* The marks kept as glyphs: a variant's where it is big; one that is no

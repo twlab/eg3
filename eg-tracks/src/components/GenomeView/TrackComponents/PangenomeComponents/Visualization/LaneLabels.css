@@ -60,9 +60,9 @@
 }
 /* A selected track, as the column's yellow panel shows it. */
 .LaneLabel-selected {
-  /* One solid pastel yellow, as the column's (LegendPanel.css). */
-  --lane-edge: rgb(214, 188, 80);
-  background: #fff6c7;
+  /* One solid bright yellow, as the column's (LegendPanel.css). */
+  --lane-edge: rgb(190, 170, 0);
+  background: #ffff00;
   color: #000;
 }
 /* A row with nothing of it on screen, with every row shown: duller, not
@@ -189,4 +189,51 @@
   padding: 0 5px;
   font-size: 9px;
   line-height: 9px;
+}
+
+/* A row's region beside the legend column (LaneRegions.tsx; 2026-12-08):
+   the label's look, its words not bold. Duller where nothing of the row is
+   on screen. */
+.LaneLabel.LaneRegion {
+  /* Black and bold, to be read easily (the user, 2026-12-08: "can you make
+     the hap region font darker easier to read?", then "make hap region font
+     darker, still too hard to read"): #13394f, then #0f172a, not bold, for
+     some hours. */
+  font-weight: 700;
+  color: #000;
+}
+/* The control "+N copies" after the region (LaneRegions.tsx): a chip of
+   the line's height, white glass as the loading chip's, not italic. */
+.LaneRegion-more {
+  box-sizing: border-box;
+  height: 11px;
+  margin: 0;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 5.5px;
+  background: linear-gradient(#ffffff, #e8f2fb);
+  box-shadow:
+    0 0 0 1px rgba(140, 175, 210, 0.6),
+    0 1px 2px rgba(20, 60, 90, 0.22);
+  color: #0f172a;
+  font: 600 9px/11px "Segoe UI", system-ui, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  appearance: none;
+  pointer-events: auto;
+}
+.LaneRegion-more:hover,
+.LaneRegion-more:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 1.5px #2563eb,
+    0 1px 2px rgba(20, 60, 90, 0.22);
+}
+/* "+N fragments" in the region's words: a little lighter than the region. */
+.LaneRegion-fragments {
+  color: #334155;
+}
+.LaneLabel.LaneRegion-dim {
+  filter: saturate(0.3);
+  color: #6b7686;
 }

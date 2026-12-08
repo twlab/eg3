@@ -92,10 +92,10 @@
 }
 /* A selected track, as the column's yellow panel shows it. */
 .TrackHeader-glass.TrackHeader-selected {
-  /* One solid pastel yellow, as the column's (LegendPanel.css). */
-  --th-top: #fff6c7;
-  --th-foot: #fff6c7;
-  --th-edge: rgb(214, 188, 80);
+  /* One solid bright yellow, as the column's (LegendPanel.css). */
+  --th-top: #ffff00;
+  --th-foot: #ffff00;
+  --th-edge: rgb(190, 170, 0);
   --th-ink: #000;
   --th-ink-dim: #4a4a2a;
 }
@@ -207,6 +207,25 @@
 [data-theme="dark"] .TrackHeader:not(.TrackHeader-light) .TrackHeader-axis path:not(.TrackHeader-line-ground),
 [data-theme="dark"] .TrackHeader:not(.TrackHeader-light) .TrackHeader-axis line {
   stroke: #e6f4fb;
+}
+
+/* With the legend column (TrackFactory.tsx): a line just right of the
+   column at the track's top, the tube map's names and the loading chip
+   (2026-12-08), 1 px down as the label inside the drawing was. A
+   haplotype's lane has its region labels there instead (LaneRegions.tsx,
+   LaneLabels.css .LaneLabel-line). */
+.LegendTopLine {
+  position: absolute;
+  top: 1px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.LegendTopLine > * {
+  flex: none;
 }
 
 /* The loading and hidden chips (Loading.tsx, HiddenIndicator.tsx `chip`). */

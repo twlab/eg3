@@ -59,14 +59,16 @@
 .LegendPanel-toned .svg-line-bg {
   stroke: #000;
 }
-/* A selected track: one solid pastel yellow, no glass fade (the user,
-   2026-12-08: "use a more pastel lighter yellow for the select";
-   "selected doesnt need the glass effect, it justs one solid color"). A
+/* A selected track: one solid bright yellow, CSS yellow, as the legend's
+   cell was before the glass panels (TrackFactory, 2026-12-01) - the user,
+   2026-12-08: "change the selected color back to original bright highlight
+   yellow"; earlier that day "selected doesnt need the glass effect, it
+   justs one solid color" (and #fff6c7, then #ffe78a, for some hours). A
    fade from #fffbd6 to #ffe95c until then. */
 .LegendPanel-selected {
-  --legend-top: #fff6c7;
-  --legend-foot: #fff6c7;
-  --legend-edge: rgb(214, 188, 80);
+  --legend-top: #ffff00;
+  --legend-foot: #ffff00;
+  --legend-edge: rgb(190, 170, 0);
   --legend-ink: #000;
   --legend-dim: #4a4a2a;
 }

@@ -150,17 +150,34 @@ interface BarRow {
     lines suppose to show? remove it"). Where a pass ends because its path
     goes on as a further pass, its small blue mark says so (passEnds). */
 const PIECE_NEAR_PX = 8;
-/** Where a pass on a haplotype's line ends because its path goes on as a
-    further pass (rowsShown.ts passEnds): a small mark in the copies' blue. */
-interface PassEndMark {
+/** Where a fragment of a haplotype's line starts or ends inside the band
+    (rowsShown.ts: the line's pieces, "fragments" in its header): a blue
+    circle at a start, a red cross at an end, each a marker's size, with its
+    ticker down the row (the user, 2026-12-08). Until then only a pass's end
+    had a mark, a small blue triangle with a line (rowsShown.ts passEnds). */
+interface FragMark {
   key: string;
   lane: LinearLane;
-  end: PassEnd;
+  kind: "start" | "end";
+  /** Its reference base: a start's first, an end's past its last. */
+  at: number;
+  /** Its place on the band, and its glyph's offset from it: where an end
+      and a start meet, the cross is left of the place and the circle right
+      of it. */
   x: number;
+  dx: number;
   top: number;
+  /** The pass whose fragment it is, and the fragment's reference. */
+  pass: number;
+  from: number;
+  to: number;
+  /** An end where the pass's path goes on as a further pass (passEnds). */
+  passEnd?: PassEnd;
 }
-/** The pass-end mark's width, the pointer's reach included. */
-const PASS_END_PX = 7;
+/** A fragment mark's box, room for its glyph either side of its place. */
+const FRAG_PX = 14;
+/** Its glyph's size: a site marker's (BarCanvas.tsx, 6 px by 5). */
+const FRAG_GLYPH = 6;
 
 interface LinearViewProps {
   model: LinearModel;
@@ -307,11 +324,11 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
      ticks above its bar (pairRow.ts), so the bar starts lower in its row. */
   const paired = !!model.paired && axis.gapsShown;
   const barTop = MARK_BAND + (paired ? PAIR_H : 0);
-  const { rows: laidRows, passMarks } = useMemo(() => {
+  const { rows: laidRows, fragMarks } = useMemo(() => {
     const every = allShown(show);
     const seen = every ? undefined : (kind: Parameters<typeof kindShown>[1]) => kindShown(show, kind);
     const out: BarRow[] = [];
-    const passMarks: PassEndMark[] = [];
+    const fragMarks: FragMark[] = [];
     /* A marker of a kind switched off is not there: not drawn, not pointed at. */
     const shownMarks = (raster: BarRaster): BarRaster => (every ? raster : { ...raster, marks: raster.marks.filter((glyph) => markShown(show, glyph)) });
     for (const slot of layout.rows) {
@@ -363,13 +380,29 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
         edges[k + 1][0] = mid;
       }
       pieces.forEach((piece, k) => out.push({ ...piece.bar, key: `${piece.bar.key} piece ${k}`, clip: edges[k] }));
-      for (const end of passEnds(lane)) {
-        const bar = drawn.find((one) => one.row.pass.n === end.pass);
-        const x = px(end.at);
-        if (bar && x >= 0 && x <= width) passMarks.push({ key: `${lane.key} pass end ${end.pass}`, lane, end, x, top: bar.top });
+      /* Each fragment's start and end inside the band: a fragment cut by the
+         band's edge goes on past it, and has no mark there. */
+      const ends = passEnds(lane);
+      const made: FragMark[] = [];
+      pieces.forEach((piece, k) => {
+        const pass = piece.bar.row.pass.n;
+        const top = piece.bar.top;
+        if (piece.from > axis.startBp) {
+          const x = leftOf(piece);
+          if (x >= 0 && x <= width) made.push({ key: `${lane.key} fragment ${k} start`, lane, kind: "start", at: piece.from, x, dx: 0, top, pass, from: piece.from, to: piece.to });
+        }
+        if (piece.to < axis.endBp) {
+          const x = rightOf(piece);
+          const passEnd = ends.find((one) => one.pass === pass && one.at === piece.to);
+          if (x >= 0 && x <= width) made.push({ key: `${lane.key} fragment ${k} end`, lane, kind: "end", at: piece.to, x, dx: 0, top, pass, from: piece.from, to: piece.to, ...(passEnd ? { passEnd } : {}) });
+        }
+      });
+      for (const one of made) {
+        if (made.some((other) => other.kind !== one.kind && other.top === one.top && Math.abs(other.x - one.x) < FRAG_GLYPH + 1)) one.dx = one.kind === "end" ? -FRAG_GLYPH / 2 - 0.5 : FRAG_GLYPH / 2 + 0.5;
       }
+      fragMarks.push(...made);
     }
-    return { rows: out, passMarks };
+    return { rows: out, fragMarks };
   }, [model, axis, px, width, layout, binned, gapped, paired, show]);
   /* The last lane's lowest row, as tall as the room its legend leaves
      under the rows (`foot`, laneFoot.ts; the user, 2026-12-08: "in pb
@@ -1484,6 +1517,23 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
     if (hidden) lines.push(`"+${hidden} cop${hidden === 1 ? "y" : "ies"}" shows it.`);
     return { title: `${lane.label} · a pass ends here`, fit: true, lines, groups: [] };
   };
+  /* A fragment's start or end: a pass's end where its path goes on as a
+     further pass says so; any other, what the fragment covers. */
+  const describeFragment = (one: FragMark): CardContent => {
+    if (one.passEnd) return describePassEnd(one.lane, one.passEnd);
+    const start = one.kind === "start";
+    return {
+      title: `${one.lane.label} · a fragment ${start ? "starts" : "ends"} here`,
+      fit: true,
+      lines: [
+        <>
+          The line's fragment of pass {one.pass} {start ? "starts at" : "ends at"} {refCoord(where(start ? one.at : one.at - 1))} of the reference; it covers {refCoord(span(one.from, one.to))}.
+        </>,
+        start ? "Before it the line reads another pass, or none." : "Past it the line reads another pass, or none.",
+      ],
+      groups: [],
+    };
+  };
   const describeAbsent = (lane: LinearLane): CardContent => {
     if ((lane.whole?.rows.length ?? 0) > 0) return describeBlank(lane, Math.max(model.origin, axis.startBp), Math.min(model.end, axis.endBp));
     const found = lane.located;
@@ -1615,7 +1665,7 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
       if (variant.kind === "inversion" && !variant.byBases) return "drawn as one block: its bases are read on the other strand";
       if (variant.kind === "deletion") {
         const white = whiteOf.get(index);
-        if (white) return white.drawn ? "drawn as a white gap at its true width" : "too small to see: counted in the track's legend";
+        if (white) return "drawn as a white gap at its true width, at least a screen pixel";
       }
       if (big.has(index)) return "drawn as itself";
       if (ticked.has(index)) return "drawn as a tick at its base";
@@ -1961,25 +2011,44 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
         </div>
       ))}
 
-      {/* Where a pass on the line ends because its path goes on as a
-          further pass: a small mark in the copies' blue, not an insertion's
-          "+N" (2026-12-04). Also where the further pass's piece starts at the
-          same place: until 2026-12-05 a break stood there in its stead. */}
-      {passMarks.map((one) => (
-        <div
-          key={one.key}
-          className="pgv-pass-end"
-          data-at={one.end.at}
-          style={{ top: one.top, height: tallAt(one.top), left: one.x - PASS_END_PX / 2, width: PASS_END_PX }}
-          onMouseMove={(event) => showHover(`pass-end:${one.key}`, () => describePassEnd(one.lane, one.end), event.clientX, event.clientY)}
-          onMouseLeave={hideHover}
-        >
-          <svg width={PASS_END_PX} height={tallAt(one.top)}>
-            <path d={`M 0.5 ${barTop - 6} L ${PASS_END_PX - 0.5} ${barTop - 6} L ${PASS_END_PX / 2} ${barTop - 1.5} Z`} />
-            <line x1={PASS_END_PX / 2} x2={PASS_END_PX / 2} y1={barTop - 2} y2={tallAt(one.top)} />
-          </svg>
-        </div>
-      ))}
+      {/* Where a fragment of the line starts or ends inside the band: a blue
+          circle at a start, a red cross at an end, each a marker's size above
+          the bar, with its ticker down the row (the user, 2026-12-08: "Change
+          end of fragment design to a little x the size of marker, and a
+          ticker |, make this red, and start of fragment as circle same size
+          as marker, and blue with ticker"). Where an end and a start meet,
+          their tickers side by side on the place. Until then only where a
+          pass ends because its path goes on as a further pass, a small blue
+          triangle with its line (2026-12-04). */}
+      {fragMarks.map((one) => {
+        const tall = tallAt(one.top);
+        const mid = FRAG_PX / 2 + one.dx;
+        const tick = FRAG_PX / 2 + (one.dx === 0 ? 0 : one.kind === "end" ? -0.6 : 0.6);
+        const half = FRAG_GLYPH / 2 - 0.5;
+        return (
+          <div
+            key={one.key}
+            className={`pgv-frag-mark pgv-frag-${one.kind}`}
+            data-at={one.at}
+            data-pass={one.pass}
+            style={{ top: one.top, height: tall, left: one.x - FRAG_PX / 2, width: FRAG_PX }}
+            onMouseMove={(event) => showHover(`fragment:${one.key}`, () => describeFragment(one), event.clientX, event.clientY)}
+            onMouseLeave={hideHover}
+          >
+            <svg width={FRAG_PX} height={tall}>
+              {one.kind === "end" ? (
+                <>
+                  <line className="pgv-frag-glyph" x1={mid - half} y1={barTop - 6} x2={mid + half} y2={barTop - 1} />
+                  <line className="pgv-frag-glyph" x1={mid + half} y1={barTop - 6} x2={mid - half} y2={barTop - 1} />
+                </>
+              ) : (
+                <circle cx={mid} cy={barTop - 3.5} r={FRAG_GLYPH / 2} />
+              )}
+              <line className="pgv-frag-ticker" x1={tick} x2={tick} y1={barTop - 0.5} y2={tall} />
+            </svg>
+          </div>
+        );
+      })}
 
       <svg className="pgv-svg pgv-over" width={width} height={height}>
         {/* The foot of each lane: the line between one haplotype and the next. */}

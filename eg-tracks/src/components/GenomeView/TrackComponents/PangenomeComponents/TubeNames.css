@@ -12,21 +12,3 @@
   border-radius: 2px;
 }
 
-/* With the legend column (TrackFactory.tsx): the names in one line over the
-   map's top-left, just right of the column, in the room the map leaves at
-   its top (tubeLayout.ts TUBE_TOP_PAD), 1 px down as with the legend inside
-   (TrackHeader.tsx LINE_TOP). `.TrackHeader` round them gives the labels
-   their colours; without it their ground would be none. */
-.TubeNames-column {
-  position: absolute;
-  top: 1px;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  width: max-content;
-  white-space: nowrap;
-  pointer-events: none;
-}
-.TubeNames-column > * {
-  flex: none;
-}

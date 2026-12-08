@@ -23,8 +23,10 @@ import VerticalDivider from "./commonComponents/VerticalDivider";
 import TrackLegend, { legendCellHeight } from "./commonComponents/TrackLegend";
 import TrackHeader from "./commonComponents/TrackHeader";
 import LaneLegend from "./PangenomeComponents/Visualization/LaneLegend";
+import LaneRegions from "./PangenomeComponents/Visualization/LaneRegions";
+import { useLaneCounting } from "./PangenomeComponents/Visualization/laneCounting";
 import LaneLabels from "./PangenomeComponents/Visualization/LaneLabels";
-import { blockRing, blockTone } from "./PangenomeComponents/Visualization/blockColor";
+import { blockRing } from "./PangenomeComponents/Visualization/blockColor";
 import { pangenomeLegendColor } from "./PangenomeComponents/fetchPangenomeData";
 import { pangenomeLegendOf } from "./PangenomeComponents/PangenomeTrackView";
 import { useAllRows } from "./PangenomeComponents/Visualization/rowsShown";
@@ -787,19 +789,43 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
   const hapColor = hapOfTrack ? pastelColor(hapOfTrack) : undefined;
   const columnWide = legendWidth ? legendWidth : 120;
 
+  /* The loading chip: a small one with its spinner, as the legend inside
+     the drawing had it; with the column, just right of the column at the
+     track's top, after a haplotype's region (the user, 2026-12-08: "I like
+     how the loading looks when we have the previous non 120 width design
+     ... make it come after the view region like the last design else just
+     to the top right of the legend in eg"). */
+  const loadingChip = (
+    <Loading
+      chip
+      buttonLabel={loadingLabel}
+      height={0}
+      color={trackModel.isSelected ? "black" : "var(--font-color)"}
+      isVisible={isLoading}
+      legendWidth={legendWidth}
+    >
+      {loadingLoci}
+    </Loading>
+  );
+  /* While a haplotype's sites are counted, once it has loaded: a chip in
+     the loading chip's place, "counting sites" (laneCounting.ts; the user,
+     2026-12-08: "just after loading view change text to counting sites
+     instead and remove the counting sites draw"). */
+  const counting = useLaneCounting(lanePart);
+  const countingChip =
+    counting && !isLoading ? (
+      <span
+        className="TrackHeader-glass TrackHeader-chip TrackHeader-counting"
+        title="The sites of this view are being counted: the multiallelic and nested marks come when they are."
+      >
+        <span className="TrackHeader-spinner" aria-hidden="true" />
+        counting sites
+      </span>
+    ) : null;
   /* The loading and hidden chips after a label inside the drawing. */
   const insideChips = (
     <>
-      <Loading
-        chip
-        buttonLabel={loadingLabel}
-        height={0}
-        color={trackModel.isSelected ? "black" : "var(--font-color)"}
-        isVisible={isLoading}
-        legendWidth={legendWidth}
-      >
-        {loadingLoci}
-      </Loading>
+      {loadingChip}
       <HiddenIndicator
         chip
         numHidden={
@@ -896,12 +922,14 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
                  orb; CHM13's own row: the reference's blue orb and name. */
               tone={hapColor}
               ring={hapColor ? blockRing(hapColor) : undefined}
+              /* No orb on a haplotype's own track, its glass says whose it
+                 is (the user, 2026-12-08: "The tracks that follows the track
+                 don't need the bullet"); CHM13's own row has the
+                 reference's. */
               orb={
-                hapColor
-                  ? blockTone(hapColor)
-                  : pangenomePart === GRAPH_PART
-                    ? pangenomeLegendColor(trackModel)
-                    : undefined
+                pangenomePart === GRAPH_PART
+                  ? pangenomeLegendColor(trackModel)
+                  : undefined
               }
               ink={
                 pangenomePart === GRAPH_PART
@@ -1011,12 +1039,14 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
                  the reference's blue orb and name. */
               tone={hapColor}
               ring={hapColor ? blockRing(hapColor) : undefined}
+              /* No orb on a haplotype's own track, its glass says whose it
+                 is (the user, 2026-12-08: "The tracks that follows the track
+                 don't need the bullet"); CHM13's own row has the
+                 reference's. */
               orb={
-                hapColor
-                  ? blockTone(hapColor)
-                  : pangenomePart === GRAPH_PART
-                    ? pangenomeLegendColor(trackModel)
-                    : undefined
+                pangenomePart === GRAPH_PART
+                  ? pangenomeLegendColor(trackModel)
+                  : undefined
               }
               ink={
                 pangenomePart === GRAPH_PART
@@ -1028,38 +1058,40 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
             />
           </div>
         )}
-        {pangenomePart === GRAPH_PART ? (
-          /* The tube map's names (TubeNames.tsx, nothing in the other
-             views): over the map's top-left, just right of the column, as
-             they were after "CHM13" with the legend inside; solid, on the
-             pangenome's light ground. */
+        {lanePart !== null ? (
+          /* A haplotype's region on screen, a label a row just right of the
+             column, and the loading chip after the first (LaneRegions.tsx). */
+          <LaneRegions
+            name={lanePart}
+            rows={legend?.rows ?? []}
+            more={legend?.more}
+            color={pastelColor(lanePart)}
+            left={columnWide + 4}
+            selected={trackModel.isSelected}
+            fontColor={trackModel.options?.legendFontColor}
+            chip={
+              <>
+                {loadingChip}
+                {countingChip}
+              </>
+            }
+          />
+        ) : (
+          /* A line just right of the column at the track's top: the tube
+             map's names (TubeNames.tsx, nothing in the other views), as
+             they were after "CHM13" with the legend inside, and the loading
+             chip after them. Solid; on the pangenome's own tracks light in
+             both themes. */
           <div
-            className="TrackHeader TrackHeader-light TubeNames-column"
+            className={`TrackHeader${pangenomePart !== null ? " TrackHeader-light" : ""} LegendTopLine`}
             style={{ left: columnWide + 4 }}
           >
-            <TubeNames />
+            {pangenomePart === GRAPH_PART ? <TubeNames /> : null}
+            {loadingChip}
           </div>
-        ) : null}
-        {/* Show Loading component when loading, or HiddenIndicator when data is loaded and items are hidden */}
-        <Loading
-          buttonLabel={loadingLabel}
-          height={
-            !viewComponent
-              ? 40
-              : getConfigOptions().displayMode === "full"
-                ? !fetchError.current
-                  ? svgHeight.current
-                  : 40
-                : !fetchError.current
-                  ? getConfigOptions().height
-                  : 40
-          }
-          color={trackModel.isSelected ? "black" : "var(--font-color)"}
-          isVisible={isLoading}
-          legendWidth={legendWidth}
-        >
-          {loadingLoci}
-        </Loading>
+        )}
+        {/* HiddenIndicator when data is loaded and items are hidden (the
+            loading chip is beside the column since 2026-12-08). */}
 
         <HiddenIndicator
           numHidden={

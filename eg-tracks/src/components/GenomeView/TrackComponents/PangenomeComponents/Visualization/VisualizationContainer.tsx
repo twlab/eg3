@@ -53,6 +53,7 @@ import { useBaseChecks } from "./baseChecks";
 import { copiesOver } from "./copyStretch";
 import { namesOver } from "./baseNames";
 import { useLaneFoot } from "./laneFoot";
+import { setLaneCounting } from "./laneCounting";
 import "./pangenomeVisualization.css";
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -458,6 +459,19 @@ export default function VisualizationContainer({
      haplotype's row says the sites are being counted. */
   useTallies();
   const counting = view?.mode === "linear" && tallyPending(queryResult);
+  /* Said to the haplotype's header line, whose chip says it after the
+     loading chip's place (laneCounting.ts): no pill over the row since
+     2026-12-08. */
+  const countingLane = part !== GRAPH_PART ? part : null;
+  useLayoutEffect(() => {
+    if (countingLane) setLaneCounting(countingLane, !!counting);
+  }, [countingLane, counting]);
+  useLayoutEffect(
+    () => () => {
+      if (countingLane) setLaneCounting(countingLane, false);
+    },
+    [countingLane],
+  );
   /* The tool's base checks (baseChecks.ts): the pieces of the same-length
      sites (baseNames.ts), then the copies stretches (copyStretch.ts), are
      worked out over the fetch's model, which is left as it is, and again
@@ -703,14 +717,6 @@ export default function VisualizationContainer({
                   onZoomTo={view.commitRegion ?? undefined}
                   foot={foot}
                 />
-                {/* At the right of the window, while the band's site
-                    tally is on its way: the violet and teal marks come
-                    with it. */}
-                {counting && (
-                  <div className="pgv-counting" style={{ left: linAxis.viewToPx - 8 }}>
-                    counting sites…
-                  </div>
-                )}
               </>
             )
           )

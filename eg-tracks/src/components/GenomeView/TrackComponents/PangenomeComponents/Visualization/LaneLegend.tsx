@@ -1,7 +1,7 @@
-import React, { useEffect, useId, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 import { LegendPanel, LegendWords, legendMeasure, monoUnit } from "../../commonComponents/LegendPanel";
-import { LEGEND_INSET, LEGEND_MAX_SIZE, LEGEND_MIN_SIZE, LEGEND_PAD, fillSize, leadOf, lineOf, placeWords, rangeLines, tallOf, textWidth } from "../../commonComponents/legendFit";
+import { LEGEND_INSET, LEGEND_MAX_SIZE, LEGEND_MIN_SIZE, fillSize, placeWords, tallOf } from "../../commonComponents/legendFit";
 import type { FitOptions, LegendLine, Placed } from "../../commonComponents/legendFit";
 import { blockRing, blockTone } from "./blockColor";
 import { CopyRulers } from "./CopyRulerView";
@@ -9,7 +9,6 @@ import type { LaneRulers } from "./copyRuler";
 import { RULER_H, rowHeightOf } from "./laneLayout";
 import { setLaneFoot } from "./laneFoot";
 import type { LegendRow } from "./legendRows";
-import { toggleRows } from "./rowsShown";
 
 /* ══════════════════════════════════════════════════════════════════════════
    A haplotype's legend in the legend column (PLAN-tracks-gaps.md stage 2,
@@ -17,17 +16,17 @@ import { toggleRows } from "./rowsShown";
 
    One glass panel a row, level with the row and as tall, in the
    haplotype's bar's colour:
-   - the row drawn by default: the haplotype's name with its orb, and the
-     row's own range on screen (legendRows.ts); a further default row has
-     its range alone;
+   - the row drawn by default: the haplotype's name with its orb. Each
+     row's own range on screen (legendRows.ts) is not here since 2026-12-08
+     but a label beside the column (LaneRegions.tsx);
    - a haplotype that reads a stretch of the reference more than once
-     (PLAN-copies-simple.md): the control "+N copies", beside the name when
-     both fit the line, else under the words of the lane's last panel;
+     (PLAN-copies-simple.md): its control "+N copies" is not here since
+     2026-12-08 but after the first row's region beside the column
+     (LaneRegions.tsx; the user: "make the +n copies after the hap region");
    - every row shown (legend.rulers, PLAN-ruler-view.md): a title panel as
      tall as each ruler's band (the name, "5 rows", and on the first "hide
      N copies"), then a panel a row with the row's number as on its pin on
-     the ruler, its range, and "reverse" on a row read on the other
-     strand. The ruler itself is drawn over the data, at the column's
+     the ruler, and "reverse" on a row read on the other strand. The ruler itself is drawn over the data, at the column's
      right (CopyRulerView.tsx);
    - the note ("23 deletions too small to see") at the foot of the last
      panel.
@@ -48,12 +47,8 @@ import { toggleRows } from "./rowsShown";
    these were in (TrackHeader.tsx, deleted 2026-12-02); no style reads them.
    ══════════════════════════════════════════════════════════════════════════ */
 
-/** The control's height, and the room it and the note take under words. */
-const MORE_H = 13;
-const MORE_ROOM = 14;
+/** The room the note takes under the words. */
 const NOTE_ROOM = 12;
-/** A ruler's title keeps this under its words for the control. */
-const TITLE_ROOM = 17;
 
 let measure: CanvasRenderingContext2D | null | undefined;
 /** How wide words are in a face; `rough` px a letter where the page cannot
@@ -66,8 +61,6 @@ function wordsWidth(text: string, font: string, rough: number): number {
   const width = measure.measureText(text).width;
   return width > 0 ? Math.ceil(width) : text.length * rough;
 }
-/** The control's width: its words in its face, its padding and edge. */
-const moreWidth = (text: string) => wordsWidth(text, '600 10px "Segoe UI", system-ui, sans-serif', 5.6) + 16;
 /** The note's words as they fit the panel: "23 deletions too small to see",
     or "23 deletions hidden" in a column too narrow for that. The whole
     words are in the hover. */
@@ -140,31 +133,24 @@ function layoutOf(props: LaneLegendProps, fit: FitOptions, shared = Infinity) {
   const { name, legend } = props;
   const rows = legend?.rows ?? [];
   const rulers = legend?.rulers;
-  const more = legend?.more;
   const note = legend?.note;
   const titled = !!rulers && rows.length > 0;
-  const moreText = more ? `${more.open ? "hide " : "+"}${more.hidden} ${more.hidden === 1 ? "copy" : "copies"}` : "";
-  const moreW = more ? moreWidth(moreText) : 0;
-  /* Beside the name when both fit the line at the smallest letters. */
-  const beside = !!more && !titled && leadOf(0, true, LEGEND_MIN_SIZE) + textWidth(name, LEGEND_MIN_SIZE, true, fit) + 4 + moreW + 5 <= fit.maxW;
 
   /* A row's words at a size. The first default row carries the name. */
-  const wordsOf = (n: number) => (size: number): LegendLine[] => {
+  /* The same words at every size: nothing in them wraps by the size now. */
+  const wordsOf = (n: number) => (_size: number): LegendLine[] => {
     const row = rows[n];
     const head: LegendLine[] =
-      !titled && n === 0 ? [[{ text: name, bold: true, ...(beside ? { room: 4 + moreW } : {}) }], ...(legend?.pair ? [[{ text: `to ${legend.pair.name}` }]] : [])] : [];
-    return [
-      ...head,
-      ...rangeLines(row.contig, row.own[0], row.own[1], size, fit, head.length),
-      ...(row.reverse ? [[{ text: "reverse", dim: true }]] : []),
-      /* A line of pieces: how many more are on screen (rowsShown.ts). */
-      ...(row.pieces ? [[{ text: `and ${row.pieces} more piece${row.pieces === 1 ? "" : "s"}`, dim: true }]] : []),
-    ];
+      !titled && n === 0 ? [[{ text: name, bold: true }], ...(legend?.pair ? [[{ text: `to ${legend.pair.name}` }]] : [])] : [];
+    /* The row's region on screen, and how many more pieces its line has,
+       are beside the column (LaneRegions.tsx; the user, 2026-12-08: "move
+       the viewregion coordinate ... to the top right of the legend"). */
+    return [...head, ...(row.reverse ? [[{ text: "reverse", dim: true }]] : [])];
   };
 
   const last = rows.length - 1;
   /* What sits under the last panel's words. */
-  const under = (more && !titled && !beside ? MORE_ROOM : 0) + (note ? NOTE_ROOM : 0);
+  const under = note ? NOTE_ROOM : 0;
   const topOf = (n: number) => rows[n].top;
   /* A row's panel is as tall as the row; the last runs to the cell's foot. */
   const span = spanOf(props);
@@ -177,7 +163,7 @@ function layoutOf(props: LaneLegendProps, fit: FitOptions, shared = Infinity) {
   const need = rows.length ? tallOf(wordsOf(last)(size).length, size) + under + 2 : 0;
   const lastTall = rows.length ? Math.max(roomOf(last), need) : span;
   const cell = (rows.length ? topOf(last) + lastTall : span) + footOf(props);
-  return { rows, rulers, more, note, titled, moreText, moreW, beside, wordsOf, last, under, topOf, roomOf, best, size, lastTall, cell };
+  return { rows, rulers, note, titled, wordsOf, last, under, topOf, roomOf, best, size, lastTall, cell };
 }
 
 export default function LaneLegend(props: LaneLegendProps) {
@@ -196,33 +182,11 @@ export default function LaneLegend(props: LaneLegendProps) {
   }, [name, room]);
   useLayoutEffect(() => () => setLaneFoot(name, 0), [name]);
   if (!(height > 0)) return null;
-  const { rows, rulers, more, note, titled, moreText, beside, wordsOf, last, under, topOf, roomOf, size, lastTall, cell } = layoutOf(props, fit, shared);
+  const { rows, rulers, note, titled, wordsOf, last, under, topOf, roomOf, size, lastTall, cell } = layoutOf(props, fit, shared);
   const ring = blockRing(color);
   const orb = blockTone(color);
   const glass = { width, tone: color, ring, selected, color: fontColor };
 
-  const moreButton = (style: React.CSSProperties) =>
-    more ? (
-      <button
-        type="button"
-        className={`LegendPanel-more TrackHeader-more${more.open ? " TrackHeader-more-open" : ""}`}
-        data-hidden={more.hidden}
-        style={style}
-        title={
-          more.open
-            ? `Every row of ${name} is shown. Click to hide the ${more.hidden === 1 ? "copy: the row that spans" : `${more.hidden} copies: the rows that span`} only reference another row spans.`
-            : `${name} reads some of this reference more than once here. ${more.hidden === 1 ? "One copy is hidden: a row that spans" : `${more.hidden} copies are hidden: rows that each span`} only reference a drawn row spans. A copy may be partial, or lie on another contig. Click to show every row, and where each lies in its own sequence.`
-        }
-        onMouseDown={(event) => event.stopPropagation()}
-        onPointerDown={(event) => event.stopPropagation()}
-        onClick={(event) => {
-          event.stopPropagation();
-          toggleRows(more.key);
-        }}
-      >
-        {moreText}
-      </button>
-    ) : null;
   const noteLine = note ? (
     <span className="TrackLegend-note LegendPanel-note" style={{ bottom: 2 }} title={note}>
       {noteWords(note, width)}
@@ -248,10 +212,9 @@ export default function LaneLegend(props: LaneLegendProps) {
 
   /* Each ruler's title: a panel as tall as the ruler's band. */
   const titles = titled
-    ? rulers!.rulers.map((one, k) => {
+    ? rulers!.rulers.map((one) => {
         const lines = (): LegendLine[] => [[{ text: name, bold: true }], ...(rulers!.nameContigs ? [[{ text: one.contig }]] : []), [{ text: one.count }]];
-        const room = k === 0 && more ? TITLE_ROOM : 0;
-        const placed = placeWords(lines, RULER_H, { ...fit, under: room });
+        const placed = placeWords(lines, RULER_H, fit);
         return (
           <LegendPanel
             key={`title ${one.contig}`}
@@ -268,7 +231,6 @@ export default function LaneLegend(props: LaneLegendProps) {
             <span className="LegendPanel-read">
               {name} {rulers!.nameContigs ? `· ${one.contig} ` : ""}· {one.count}
             </span>
-            {k === 0 ? moreButton({ left: LEGEND_INSET + LEGEND_PAD - 2, top: placed.top + placed.height + 3 }) : null}
           </LegendPanel>
         );
       })
@@ -303,8 +265,6 @@ export default function LaneLegend(props: LaneLegendProps) {
             led={first || (titled && pinned)}
           />
         </span>
-        {first && beside ? moreButton({ right: 4, top: placed.top + 1 + (lineOf(placed.size) - MORE_H) / 2 }) : null}
-        {n === last && more && !titled && !beside ? moreButton({ left: LEGEND_INSET + LEGEND_PAD - 2, top: placed.top + placed.height }) : null}
         {n === last ? noteLine : null}
       </LegendPanel>
     );
