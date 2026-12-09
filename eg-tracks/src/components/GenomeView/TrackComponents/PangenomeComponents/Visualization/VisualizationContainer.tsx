@@ -680,7 +680,9 @@ export default function VisualizationContainer({
   if (view.mode !== "linear" && (!model || !shared || !drawsWhole)) return null;
 
   return (
-    <div className="pgv-shell" style={{ height: shellHeight }}>
+    /* In linear view the shell lets an outline reach out of the drawing
+       (AeroOutline.tsx: outside its box, into the row or track below). */
+    <div className={`pgv-shell${view.mode === "linear" ? " pgv-shell-linear" : ""}`} style={{ height: shellHeight }}>
       {/* ── The drawing ───────────────────────────────────────────────── */}
       {/* The views raise a tooltip on mouse *move*, so nothing tells them
           when the pointer leaves. `mouseout` bubbles from whichever element

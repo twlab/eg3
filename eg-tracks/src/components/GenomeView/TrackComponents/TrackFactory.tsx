@@ -1157,7 +1157,16 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
             ""
           )}
           {viewComponent ? (
-            <div style={{ position: "relative", overflow: "hidden" }}>
+            <div
+              style={{
+                position: "relative",
+                /* A pangenome track's own shell clips what it must
+                   (VisualizationContainer.tsx): in linear view an outline
+                   reaches past the drawing into the track below
+                   (AeroOutline.tsx). */
+                overflow: trackModel.type === "pangenome" ? "visible" : "hidden",
+              }}
+            >
               {viewComponent.component}
               {selectedRegionSet ? (
                 <VerticalDivider visData={viewComponent.visData} />

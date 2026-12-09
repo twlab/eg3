@@ -187,6 +187,17 @@
   top: 0;
   left: 0;
   pointer-events: none;
+  /* An outline is drawn outside its box (AeroOutline.tsx), past the
+     drawing's edge where the box is at it. */
+  overflow: visible;
+}
+/* In linear view neither the shell nor its scroll area clips: an outline
+   round a bar reaches past the drawing's foot into the track below
+   (AeroOutline.tsx; 2026-12-09). The drawing is the band's width and the
+   shell's height, so nothing else spills. */
+.pgv-shell.pgv-shell-linear,
+.pgv-shell.pgv-shell-linear > .pgv-canvas {
+  overflow: visible;
 }
 
 .pgv-svg {

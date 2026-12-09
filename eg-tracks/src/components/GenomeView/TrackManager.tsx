@@ -37,6 +37,7 @@ import {
 import { PangenomeViewProvider } from "./TrackComponents/PangenomeComponents/Visualization/pangenomeViewState";
 import type { ViewMode } from "./TrackComponents/PangenomeComponents/Visualization/pangenomeViewState";
 import { GRAPH_PART } from "./TrackComponents/PangenomeComponents/Visualization/VisualizationContainer";
+import { OUTLINE_ROOM } from "./TrackComponents/PangenomeComponents/Visualization/AeroOutline";
 import PangenomeViewSwitch from "./TrackComponents/PangenomeComponents/PangenomeViewSwitch";
 import { trackGlobalState } from "./TrackComponents/CommonTrackStateChangeFunctions.tsx/trackGlobalState";
 import {
@@ -5898,6 +5899,10 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                 <div
                   ref={trackWrapperRef}
                   onClick={handleOutsideConfigClick}
+                  /* In the pangenome view a little room under the last
+                     track, which the list's box would clip, for the outline
+                     round a bar there (AeroOutline.tsx). */
+                  style={isPangenome ? { paddingBottom: OUTLINE_ROOM } : undefined}
                 >
                   <SortableList
                     items={trackComponents}

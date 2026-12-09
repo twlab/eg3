@@ -3,7 +3,7 @@ import type { Sqlite3Static } from "@sqlite.org/sqlite-wasm";
 
 import { listHaplotypes, pathBounds } from "../bounds";
 import type { HaplotypeSummary } from "../bounds";
-import { fileReader, installFileVfs, urlInfo, urlReader } from "../fileVfs";
+import { fileReader, installFileVfs, takeReadFailure, urlInfo, urlReader } from "../fileVfs";
 import type { FileVfs, SliceReader } from "../fileVfs";
 import { browserListStore, keepHaplotypes, keptHaplotypes } from "../keptList";
 import { SqliteWasmGbzSource } from "../sqliteWasmSource";
@@ -139,6 +139,8 @@ async function openDatabase(
 
 async function handle(request: GbzRequest): Promise<GbzResponse> {
   const { token } = request;
+  /* A read failure left from an earlier request is not this one's. */
+  takeReadFailure();
   try {
     switch (request.type) {
       case "warm":
@@ -201,10 +203,14 @@ async function handle(request: GbzRequest): Promise<GbzResponse> {
         };
     }
   } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    /* SQLite reports a failed read as "disk I/O error"; what the reader saw
+       says what happened (fileVfs.ts takeReadFailure). */
+    const why = takeReadFailure();
     return {
       token,
       ok: false,
-      error: error instanceof Error ? error.message : String(error),
+      error: why && /SQLITE_IOERR/.test(message) ? `${why} (SQLite: ${message})` : message,
     };
   }
 }

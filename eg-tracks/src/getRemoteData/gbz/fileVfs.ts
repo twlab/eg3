@@ -126,6 +126,25 @@ export interface FileVfsStats {
   bytesHeld: number;
 }
 
+/**
+ * Why the last read failed, in words a person can act on, until it is taken.
+ *
+ * SQLite hears of a failed read only as SQLITE_IOERR_READ, which it reports
+ * as "disk I/O error" - for a hosted file, which has no disk, that says
+ * nothing (the user, 2026-12-09: "SQLITE_IOERR_READ: sqlite3 result code 266:
+ * disk I/O error ... it still works when i load a local file"). The reader's
+ * own words are kept here, and whoever reports SQLite's error takes them
+ * (gbzWorker.ts).
+ */
+let readFailure: string | null = null;
+
+/** Why the last read failed, or null; forgets it. */
+export function takeReadFailure(): string | null {
+  const why = readFailure;
+  readFailure = null;
+  return why;
+}
+
 /** An open file with nothing read from it yet. */
 export function newCache(reader: SliceReader): CachedFileData {
   return { reader, blocks: new Map(), bytesHeld: 0, reads: 0, bytesRead: 0 };
@@ -290,7 +309,8 @@ export function installFileVfs(
       let got: number;
       try {
         got = readThrough(cached, buffer, offset, n);
-      } catch {
+      } catch (error) {
+        readFailure = error instanceof Error ? error.message : String(error);
         return capi.SQLITE_IOERR_READ;
       }
       wasm.heap8u().set(buffer, pDest);
@@ -498,7 +518,7 @@ export async function urlInfo(
     response = await fetch(url, { headers: { Range: "bytes=0-99" } });
   } catch {
     throw new Error(
-      `Could not reach ${url}. The server has to allow requests from this page (CORS) and be online.`,
+      `Could not reach ${url}. The server has to allow requests from this page (CORS), be online, and let the page through: a bot check in front of it (such as Cloudflare's) blocks it otherwise.`,
     );
   }
   if (response.status !== 206) {
@@ -506,7 +526,7 @@ export async function urlInfo(
     throw new Error(
       response.ok
         ? `${url} ignores range requests, so every read would download the whole file.`
-        : `${url} answered HTTP ${response.status}.`,
+        : `${url} answered HTTP ${response.status}${response.status === 403 ? ": the server, or a bot check in front of it (such as Cloudflare's), refused it" : ""}.`,
     );
   }
   const head = new Uint8Array(await response.arrayBuffer());
@@ -557,9 +577,23 @@ export function urlReader(url: string, size: number): SliceReader {
       request.open("GET", url, false);
       request.responseType = "arraybuffer";
       request.setRequestHeader("Range", `bytes=${offset}-${end - 1}`);
-      request.send();
+      const bytes = `bytes ${offset.toLocaleString("en-US")}-${(end - 1).toLocaleString("en-US")}`;
+      /* A blocked answer is no answer at all: the request throws, or ends
+         with status 0. That is what a page sees of a bot check that answers
+         with a challenge and no cross-origin permission (Cloudflare's: 403,
+         "Cf-Mitigated: challenge"), of a missing CORS permission, and of a
+         lost connection alike. */
+      const blocked = `${url} did not answer the read of ${bytes}: the browser blocked the answer or the connection failed. A bot check in front of the server (such as Cloudflare's) or a missing cross-origin (CORS) permission does this; the file read until then.`;
+      try {
+        request.send();
+      } catch {
+        throw new Error(blocked);
+      }
+      if (request.status === 0) throw new Error(blocked);
       if (request.status !== 206) {
-        throw new Error(`${url} answered HTTP ${request.status} to a range request`);
+        throw new Error(
+          `${url} answered HTTP ${request.status} to the read of ${bytes}${request.status === 403 ? ": the server, or a bot check in front of it, refused it" : request.status === 200 ? ": it ignored the range and sent the whole file" : ""}.`,
+        );
       }
       return new Uint8Array(request.response as ArrayBuffer);
     },

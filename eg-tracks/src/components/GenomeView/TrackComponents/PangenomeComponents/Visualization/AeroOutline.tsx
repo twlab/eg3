@@ -6,15 +6,28 @@ import type { MutableRefObject, ReactNode } from "react";
    about, in the linear view and on the ref bar (the user, 2026-11-09: "an
    outline, a lot more stylized ... Frutiger Aero style").
 
-   Three rectangles on one box, all of it clipped to the box so nothing
-   stands outside the bar: a soft aqua glow fading inward from the edge,
-   blurred; the outline itself, a glassy stroke running from sky blue
-   through aqua to lime; and a thin white shine just inside it. Rounded
-   corners. (A glow outside the box read as the outline sitting high: the
-   white band above a bar shows it, the tinted band below hides it.) The hover
-   outline is placed by hand on every pointer move (placeOutline), since a
-   hover is a hundred events long and nothing React would need to work
-   out again changes; the kept outline is rendered from its box.
+   Outside the box, never over it (the user, 2026-12-09, with a drawing:
+   "instead of fitting the whole border into the area ... I want the white
+   part to surround the supposed hovered/clicked area ... the blue in the
+   diagram would be the blue/greenish outer border. the color stays the
+   same and design is the same"). From the box's edge outward: a white
+   shine hugging it, square on the inside; the outline itself, a glassy
+   stroke running from sky blue through aqua to lime, its corners rounded;
+   and a soft aqua glow fading outward from it, blurred, clipped to a ring
+   outside the stroke. Until then all three were inside the box, clipped
+   to it: the glow fading inward from its edge, the stroke a device pixel
+   in from it, the shine inside the stroke, so the outline covered the
+   edges of what it outlined.
+
+   An outline outside its box reaches into the row or the track below it,
+   since a bar runs to its row's foot: the pangenome's drawing does not
+   clip it (.pgv-over, .pgv-shell-linear; TrackFactory.tsx), the track it
+   is on is raised over the next one while it shows (raise below), and the
+   track list keeps OUTLINE_ROOM under its last track (TrackManager.tsx).
+
+   The hover outline is placed by hand on every pointer move (placeOutline),
+   since a hover is a hundred events long and nothing React would need to
+   work out again changes; the kept outline is rendered from its box.
 
    The gradient and the blur are SVG defs, rendered once per drawing
    (AeroDefs); their ids are shared by every view on the page.
@@ -51,8 +64,6 @@ export interface OutlineBox {
     so the top and the bottom of an outline are mirror images at any
     scale (the user, at 100 %, saw half a pixel less at the bottom). */
 const dpr = (): number => (typeof window !== "undefined" && window.devicePixelRatio) || 1;
-/** So many device pixels, in CSS pixels. */
-const devicePx = (n: number): number => n / dpr();
 /** A CSS length rounded to whole device pixels, at least one. */
 const wholeDevice = (css: number): number => Math.max(1, Math.round(css * dpr())) / dpr();
 
@@ -62,31 +73,15 @@ const STROKE_CSS = { hover: 1.2, kept: 2 } as const;
 /** The white shine's width before rounding ("make the white a bit
     thicker": two pixels at 100 %). */
 const SHINE_CSS = 1.8;
+/** How far the glow shows outside the stroke, in CSS pixels. */
+const GLOW_OUT = 3;
+/** The room the track list keeps under its last track for an outline's
+    shine and stroke (TrackManager.tsx): the kept outline's at 100 %. The
+    glow past them may be cut there. */
+export const OUTLINE_ROOM = 4;
 
-interface Layer {
-  className: string;
-  inset: number;
-  /** The stroke's width; the glow keeps the stylesheet's. */
-  width?: number;
-}
-
-/** The three rectangles, each inset from the box by its own amount, on
-    device pixels. The glow sits on the box, clipped to it, so it fades
-    inward. The stroke is a whole number of device pixels wide, one device
-    pixel in from the edge, its centre half a width further, so it fills
-    whole rows. The shine, also whole device pixels, two device pixels in
-    from the stroke. The stroke carries the class the checks read
-    (`pgv-hover-node` or `pgv-kept-node`). */
-const layersOf = (kind: "hover" | "kept"): Layer[] => {
-  const stroke = wholeDevice(STROKE_CSS[kind]);
-  const shine = wholeDevice(SHINE_CSS);
-  const gap = devicePx(1);
-  return [
-    { className: "pgv-aero-glow", inset: 0 },
-    { className: "", inset: gap + stroke / 2, width: stroke },
-    { className: "pgv-aero-shine", inset: gap + stroke + devicePx(2) + shine / 2, width: shine },
-  ];
-};
+/** The widths outward from the box's edge, on device pixels. */
+const ringOf = (kind: "hover" | "kept") => ({ shine: wholeDevice(SHINE_CSS), stroke: wholeDevice(STROKE_CSS[kind]), glow: GLOW_OUT });
 
 /** The box on the device rows the canvas under it is painted on. The
     browser places the canvas element and this svg, siblings in one
@@ -106,69 +101,108 @@ const snap = (box: OutlineBox, canvasTop: number): OutlineBox => {
   return { x: box.x, y: topDev / d, width: box.width, height: heightDev / d };
 };
 
-/** Places a hover outline group on a box, or hides it. Each rectangle's
+/** A rounded rectangle `out` outside the box, its corners `round`, as a
+    path drawn clockwise. */
+const roundedPath = (box: OutlineBox, out: number, round: number): string => {
+  const x = box.x - out;
+  const y = box.y - out;
+  const w = box.width + 2 * out;
+  const h = box.height + 2 * out;
+  const r = Math.max(0, Math.min(round, w / 2, h / 2));
+  return `M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 1 ${x + w} ${y + r}V${y + h - r}A${r} ${r} 0 0 1 ${x + w - r} ${y + h}H${x + r}A${r} ${r} 0 0 1 ${x} ${y + h - r}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`;
+};
+
+/** The tracks raised over the next one while an outline on them shows, by
+    how many outlines show on each. */
+const raised = new WeakMap<HTMLElement, number>();
+
+/** Raises the track the outline is on over the tracks after it, or lets
+    it down: an outline reaches into the track below, which would paint
+    over it. The track is the list's item (TrackManager's SortableList). */
+function raise(group: SVGGElement, on: boolean): void {
+  const was = group.dataset.raised === "1";
+  if (was === on) return;
+  const host = group.closest(".SortableItem") as HTMLElement | null;
+  if (!host) return;
+  group.dataset.raised = on ? "1" : "";
+  const count = Math.max(0, (raised.get(host) ?? 0) + (on ? 1 : -1));
+  raised.set(host, count);
+  host.style.position = count ? "relative" : "";
+  host.style.zIndex = count ? "3" : "";
+}
+
+/** Places a hover outline group on a box, or hides it. Each element's
     display is set too, so a check reading the stroke alone sees it. */
 export function placeOutline(group: SVGGElement | null, box: OutlineBox | null, canvasTop: number): void {
   if (!group) return;
-  const rects = group.querySelectorAll("rect");
+  const parts = group.querySelectorAll<SVGElement>("rect, path");
   if (!box) {
     group.style.display = "none";
-    rects.forEach((rect) => (rect.style.display = "none"));
+    parts.forEach((part) => (part.style.display = "none"));
+    raise(group, false);
     return;
   }
   group.style.display = "";
   const snapped = snap(box, canvasTop);
-  rects.forEach((rect) => {
-    const inset = Number(rect.dataset.inset ?? 0);
-    rect.setAttribute("x", String(snapped.x + inset));
-    rect.setAttribute("y", String(snapped.y + inset));
-    rect.setAttribute("width", String(Math.max(1, snapped.width - 2 * inset)));
-    rect.setAttribute("height", String(Math.max(1, snapped.height - 2 * inset)));
-    rect.style.display = "";
+  group.querySelectorAll<SVGRectElement>("rect[data-out]").forEach((rect) => {
+    const out = Number(rect.dataset.out ?? 0);
+    rect.setAttribute("x", String(snapped.x - out));
+    rect.setAttribute("y", String(snapped.y - out));
+    rect.setAttribute("width", String(Math.max(1, snapped.width + 2 * out)));
+    rect.setAttribute("height", String(Math.max(1, snapped.height + 2 * out)));
+    rect.setAttribute("rx", rect.dataset.round ?? "0");
   });
+  /* The glow's clip: the ring from the stroke's outer edge outward. */
+  group.querySelectorAll<SVGPathElement>("path[data-ring]").forEach((path) => {
+    const [inner, outer] = (path.dataset.ring ?? "0 0").split(" ").map(Number);
+    path.setAttribute("d", `${roundedPath(snapped, outer, outer)}${roundedPath(snapped, inner, inner)}`);
+  });
+  parts.forEach((part) => (part.style.display = ""));
+  raise(group, true);
 }
 
 /** An outline: `hover`, placed later by placeOutline through `groupRef`
-    and hidden at first; or `kept`, drawn on `box`, snapped the same way
-    once laid out. `canvasTop` is the top, in the svg's units, of the
-    canvas the box sits on. */
+    and hidden at first; or `kept`, placed on `box` once laid out, the same
+    way. `canvasTop` is the top, in the svg's units, of the canvas the box
+    sits on. */
 export function AeroOutline({ kind, box, canvasTop = 0, groupRef }: { kind: "hover" | "kept"; box?: OutlineBox; canvasTop?: number; groupRef?: React.Ref<SVGGElement> }): ReactNode {
   const main = kind === "hover" ? "pgv-hover-node" : "pgv-kept-node";
-  const at = box ?? { x: 0, y: 0, width: 0, height: 0 };
-  const hidden = kind === "hover";
   const own = useRef<SVGGElement | null>(null);
   const setRef = (element: SVGGElement | null) => {
     own.current = element;
     if (typeof groupRef === "function") groupRef(element);
     else if (groupRef) (groupRef as MutableRefObject<SVGGElement | null>).current = element;
   };
-  /* The kept outline is snapped once it is in the document, where its
-     screen position is known. */
+  /* The kept outline is placed once it is in the document, where its
+     screen position is known, and let down when it goes. */
   useLayoutEffect(() => {
-    if (kind === "kept" && box) placeOutline(own.current, box, canvasTop);
+    if (kind !== "kept" || !box) return;
+    const group = own.current;
+    placeOutline(group, box, canvasTop);
+    return () => placeOutline(group, null, 0);
   }, [kind, box?.x, box?.y, box?.width, box?.height, canvasTop]);
-  /* The clip is the box itself: a rectangle like the others, moved with
-     them (placeOutline reads every rect of the group). */
+  /* The hover outline is let down when its drawing goes. */
+  useLayoutEffect(() => {
+    const group = own.current;
+    return () => {
+      if (group) raise(group, false);
+    };
+  }, []);
+  const { shine, stroke, glow } = ringOf(kind);
   const clipId = useId();
   return (
-    <g ref={setRef} className={`pgv-aero pgv-aero-${kind}`} clipPath={`url(#${clipId})`} style={hidden ? { display: "none" } : undefined}>
+    <g ref={setRef} className={`pgv-aero pgv-aero-${kind}`} style={{ display: "none" }}>
       <clipPath id={clipId}>
-        <rect data-inset={0} x={at.x} y={at.y} width={Math.max(1, at.width)} height={Math.max(1, at.height)} rx={3} />
+        <path data-ring={`${shine + stroke} ${shine + stroke + glow}`} clipRule="evenodd" />
       </clipPath>
-      {layersOf(kind).map((layer) => (
-        <rect
-          key={layer.className || main}
-          className={layer.className || main}
-          data-inset={layer.inset}
-          x={at.x + layer.inset}
-          y={at.y + layer.inset}
-          width={Math.max(1, at.width - 2 * layer.inset)}
-          height={Math.max(1, at.height - 2 * layer.inset)}
-          rx={layer.inset ? 2 : 3}
-          {...(layer.width ? { strokeWidth: layer.width } : {})}
-          style={hidden ? { display: "none" } : undefined}
-        />
-      ))}
+      {/* The box itself, drawn as nothing: what the outline is round (the checks read it). */}
+      <rect className="pgv-aero-box" data-out={0} data-round={0} />
+      {/* The glow, fading outward from the stroke's outer edge. */}
+      <rect className="pgv-aero-glow" data-out={shine + stroke} data-round={shine + stroke} clipPath={`url(#${clipId})`} />
+      {/* The shine, hugging the box: its inner edge on the box's, square. */}
+      <rect className="pgv-aero-shine" data-out={shine / 2} data-round={shine / 2} strokeWidth={shine} />
+      {/* The stroke round the shine. Its class is the one the checks read. */}
+      <rect className={main} data-out={shine + stroke / 2} data-round={shine + stroke / 2} strokeWidth={stroke} />
     </g>
   );
 }
