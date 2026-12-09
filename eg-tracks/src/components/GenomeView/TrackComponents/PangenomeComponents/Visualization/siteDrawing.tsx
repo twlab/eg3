@@ -21,13 +21,21 @@ import type { Step } from "./alignment";
      under the drawing (the user, 2026-12-06: "dont show all the names of
      the hap in popup, show the ref name then the number, when clicking the
      number ... expands to show all the haps of the one you clicked").
-   - A line through each row joins its nodes and shows in the small gaps
-     between them; where an allele has no bases for the reference's (a
-     deletion) only the line runs.
+   - A line through each row joins its nodes. Two nodes side by side touch,
+     a thin light line between them (since 2026-12-08, the user: "nested /
+     multi popup. Make remove the space between each nodes"; 2 px apart
+     until then). Where a row has no bases another row has - an allele's
+     deletion, or the reference where an allele inserts - a thin red node
+     shape lies on its line across that stretch ("for deletion, make a thin
+     redish node shape across the area where that hap/ref don't have that
+     base or node"; until then the line ran alone there).
    - Bases mode is a grid: one cell a base, a node's box as wide as its
      bases, each letter in its cell, so rows line up base by base ("each
      letter needs to have a certain width instead of centering"). Nodes
-     mode: every node a box of one width with its short id.
+     mode: every node a box of one width with its short id. A card starts
+     in bases mode whenever its bases were sent ("default it to base
+     mode"), however wide: the drawing scrolls; until then it started in
+     nodes mode where bases would not fit the card.
 
    Columns are the reference's nodes between the anchors, with room before
    a column for nodes some allele inserts there. A row is laid out by the
@@ -76,7 +84,7 @@ export interface SiteDrawingData {
   /** A node's bases on the reference's strand; null where the band does
       not have them. */
   seqOf: (step: Step) => string | null;
-  /** The card's width, for the choice between bases and nodes. */
+  /** The card's width (the drawing scrolls past it). */
   maxWidth: number;
   /** The reference's name, for its row. */
   refName?: string;
@@ -136,9 +144,14 @@ const HEAD_H = 24;
 /** Bases mode: a base's cell. Nodes mode: a node's box. */
 export const CELL_W = 10;
 const NODE_W = 38;
-/** A box is drawn this much inside its cells on each side, so two nodes
-    side by side are 2 px apart and the row's line shows between them. */
-const INSET = 1;
+/** A box is drawn this much inside its cells on each side: none, so two
+    nodes side by side touch (1 until 2026-12-08, 2 px apart). A thin light
+    line marks where they meet. */
+const INSET = 0;
+/** A node's corners: small, so two that touch leave no notch to speak of. */
+const BOX_ROUND = 1.5;
+/** The thin red shape where a row has no bases another row has. */
+const GAP_H = 5;
 const FOLD_W = 28;
 /** Columns every reading passes alike fold when a run is this long. */
 const FOLD_MIN = 3;
@@ -336,6 +349,41 @@ export function siteLayout(data: SiteDrawingData, mode: Mode, x0 = 0): SiteLayou
   return { columns, x0, xEnd, boxes };
 }
 
+/** Where each row has no bases that another row has: the stretches of the
+    grid some row's boxes cover and the row's own do not, a pixel wide at
+    least. Over every row, shown or not, so a row's shape does not change
+    with "show all". */
+export function gapsOf(boxes: SiteBox[][]): Array<Array<{ x: number; w: number }>> {
+  const merged = (list: Array<[number, number]>) => {
+    const out: Array<[number, number]> = [];
+    for (const [a, b] of [...list].sort((p, q) => p[0] - q[0])) {
+      const last = out[out.length - 1];
+      if (last && a <= last[1] + 0.5) last[1] = Math.max(last[1], b);
+      else out.push([a, b]);
+    }
+    return out;
+  };
+  const all = merged(boxes.flat().map((b) => [b.x, b.x + b.w]));
+  return boxes.map((row) => {
+    const own = merged(row.map((b) => [b.x, b.x + b.w]));
+    const out: Array<{ x: number; w: number }> = [];
+    for (const [a, b] of all) {
+      let at = a;
+      for (const [p, q] of own) {
+        if (q <= at || p >= b) continue;
+        if (p > at) out.push({ x: at, w: p - at });
+        at = Math.max(at, q);
+      }
+      if (b > at) out.push({ x: at, w: b - at });
+    }
+    return out.filter((g) => g.w >= 1);
+  });
+}
+
+/** The mode a card starts in: bases whenever every node's bases were sent
+    (the user, 2026-12-08: "default it to base mode"), else nodes. */
+export const startMode = (canBases: boolean): Mode => (canBases ? "bases" : "nodes");
+
 /** A row's names, as written before it: the reference's on its row, this
     walk's on its own (its first name: LinearView lists it first). No other
     row is named: who reads it is behind its count. */
@@ -380,12 +428,14 @@ export function SiteDrawing({ data, kept }: { data: SiteDrawingData; kept: boole
   };
   const basesFrame = useMemo(() => framed("bases"), [data, nameW]);
   const nodesFrame = useMemo(() => framed("nodes"), [data, nameW]);
-  const [mode, setMode] = useState<Mode>(canBases && basesFrame.width <= data.maxWidth ? "bases" : "nodes");
+  const [mode, setMode] = useState<Mode>(startMode(canBases));
   const [showAll, setShowAll] = useState(false);
   /* The row whose count was clicked: its haplotypes are listed under the drawing. */
   const [open, setOpen] = useState<string | null>(null);
   const F = mode === "bases" ? basesFrame : nodesFrame;
   const L = F.layout;
+  /* Where each row has no bases another row has: a thin red shape there. */
+  const gaps = useMemo(() => gapsOf(L.boxes), [L]);
 
   /* The rows shown: the reference's, the first few readings, and this
      walk's. */
@@ -402,7 +452,7 @@ export function SiteDrawing({ data, kept }: { data: SiteDrawingData; kept: boole
     const ink = b.own && !b.nested ? "pgv-site-boxink pgv-site-boxink-own" : "pgv-site-boxink";
     return (
       <g key={`${b.x}:${b.step.id}`}>
-        <rect x={b.x + INSET} y={y} width={Math.max(1, b.w - 2 * INSET)} height={BOX_H} rx={3} className={classOf(b)}>
+        <rect x={b.x + INSET} y={y} width={Math.max(1, b.w - 2 * INSET)} height={BOX_H} rx={BOX_ROUND} className={classOf(b)}>
           <title>{b.folded ? `${b.folded.steps.length} nodes, ${b.folded.steps.reduce((n, s) => n + basesOf(s).length, 0)} bp, the same in every allele` : title(b.step)}</title>
         </rect>
         {b.folded ? (
@@ -511,7 +561,19 @@ export function SiteDrawing({ data, kept }: { data: SiteDrawingData; kept: boole
                 </text>
                 {/* The row's line, from the one anchor's line to the other's: its nodes sit on it. */}
                 <path className="pgv-site-wire" d={`M${F.trunkL} ${mid}H${F.trunkR}`} />
+                {/* Where it has no bases another row has: a thin red node shape on its line. */}
+                {gaps[r].map((g) => (
+                  <rect key={`gap ${g.x}`} className="pgv-site-gapnode" x={g.x} y={mid - GAP_H / 2} width={g.w} height={GAP_H} rx={GAP_H / 2}>
+                    <title>{row.ref ? "No bases of the reference here: another allele has bases here, an insertion" : "No bases here: another allele has bases here, so this one has a deletion"}</title>
+                  </rect>
+                ))}
                 {L.boxes[r].map((b) => box(b, y))}
+                {/* A thin light line where two of its nodes meet. */}
+                {L.boxes[r].map((b, k) =>
+                  k > 0 && Math.abs(L.boxes[r][k - 1].x + L.boxes[r][k - 1].w - b.x) < 0.5 ? (
+                    <line key={`join ${b.x}`} className="pgv-site-join" x1={b.x} x2={b.x} y1={y} y2={y + BOX_H} />
+                  ) : null,
+                )}
                 {/* The count: a button where its haplotypes can be listed. */}
                 <g
                   className={`pgv-site-chip${row.readers ? " pgv-site-chip-can" : ""}${kept && row.readers ? " pgv-site-chip-live" : ""}${opened === row ? " pgv-site-chip-open" : ""}`}

@@ -957,6 +957,19 @@
 }
 /* The lines: down from each anchor, and through each row, joining its
    nodes. */
+/* Where a row of a site's card has no bases another row has: a thin red
+   node shape on its line (siteDrawing.tsx; 2026-12-08). */
+.pgv-site-gapnode {
+  fill: #fca5a5;
+  stroke: #dc2626;
+  stroke-width: 0.8;
+}
+/* Where two nodes of a row meet: a thin light line, as the ref bar draws
+   one between two nodes. */
+.pgv-site-join {
+  stroke: rgba(255, 255, 255, 0.85);
+  stroke-width: 1;
+}
 .pgv-site-wire {
   fill: none;
   stroke: #9aa3b0;

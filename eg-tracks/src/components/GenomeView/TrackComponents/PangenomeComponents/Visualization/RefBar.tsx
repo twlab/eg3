@@ -29,21 +29,16 @@ import type { Step } from "./alignment";
 const STRIP_APEX = 4;
 /** The least width of a site's stretch of the strip that takes the pointer. */
 const STRIP_SITE_MIN_PX = 10;
-import { binBpAt } from "./bins";
-import { RATE_MIN_BP } from "./barTiers";
 import { reverseComplement } from "./alignment";
 import {
-  BREAKS_PER_KB,
   LINE_INK,
+  NODES_FROM_PX_PER_BASE,
   REF_INK,
-  STRIPE_INKS,
-  STRIPE_OF_BAR,
-  breakClass,
-  breaksOf,
   refBarOf,
   refBases,
   refStepAt,
   refStepsIn,
+  sectionBpAt,
 } from "./refBarRule";
 import type { RefBarDrawing } from "./refBarRule";
 
@@ -52,22 +47,18 @@ import type { RefBarDrawing } from "./refBarRule";
    refBarRule.ts's rule (PLAN-zoomed-out.md, section 7). One canvas the band's
    width, GRAPH_BAR_H tall, in the graph's own track row, under the strip
    where the sites' lines are joined and counted (siteLines.ts): the slate bar,
-   the stripes, the lines, the letters, in that order. A hover shows a
-   card and a click keeps it: a node's at a pixel a base or more, the
-   hover bin's under it, as the bars' cards go (LinearView.tsx).
+   the lines, the letters, in that order. A hover shows a card and a click
+   keeps it: a node's at a pixel a base or more, the section's under it
+   (the hover's bin, which the bar is drawn in since 2026-12-08), as the
+   bars' cards go (LinearView.tsx).
    ══════════════════════════════════════════════════════════════════════════ */
 
-/** Under a pixel a base a hover reads the bin round the pointer, the
-    smallest grid bin at least this wide (as the bars'). */
-const HOVER_BIN_PX = 16;
 /** A bin's card lists its nodes while there are this many or fewer. */
 const LIST_NODES = 20;
 const MONO_STACK = 'ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace';
 const LETTER_INK = "#ffffff";
 const LETTER_SAMPLE = "ACGTN";
 const INK_PROBE_SIZE = 100;
-/** The shades' words, by class (refBarRule.ts's BREAKS_PER_KB). */
-export const SHADE_WORDS: readonly string[] = [`under ${BREAKS_PER_KB[0]}`, `${BREAKS_PER_KB[0]}–${BREAKS_PER_KB[1]}`, `${BREAKS_PER_KB[1]}–${BREAKS_PER_KB[2]}`, `${BREAKS_PER_KB[2]} or more`];
 
 interface RefBarProps {
   /** The band's whole model: the reference walk the bar is drawn from,
@@ -110,18 +101,8 @@ function paintRefBar(fitted: FittedCanvas, drawing: RefBarDrawing, model: Linear
   ctx.fillStyle = REF_INK;
   ctx.fillRect(from, 0, to - from, ph);
 
-  /* The stripes, in the middle half. */
-  const top = Math.round(ph * STRIPE_OF_BAR[0]);
-  const bottom = Math.round(ph * STRIPE_OF_BAR[1]);
-  for (const stripe of drawing.stripes) {
-    const a = Math.max(0, X(stripe.from));
-    const b = Math.min(pw, Math.max(a + 1, X(stripe.to)));
-    if (b <= a) continue;
-    ctx.fillStyle = STRIPE_INKS[stripe.cls];
-    ctx.fillRect(a, top, b - a, bottom - top);
-  }
-
-  /* The lines, a CSS pixel wide. */
+  /* The lines, a CSS pixel wide: each node break, or each section's edge
+     zoomed out (refBarRule.ts). No shade of a node count since 2026-12-08. */
   ctx.fillStyle = LINE_INK;
   const lineW = Math.max(1, Math.round(sx));
   for (const at of drawing.lines) {
@@ -271,20 +252,6 @@ function RefBar({ model, axis, onZoomTo }: RefBarProps) {
     }
     return out;
   }, [model]);
-  /* Every break, in order, for a bin card's counts. */
-  const breaks = useMemo(() => breaksOf(model), [model]);
-  const breaksIn = (from: number, to: number) => {
-    let lo = 0;
-    let hi = breaks.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (breaks[mid] < from) lo = mid + 1;
-      else hi = mid;
-    }
-    let n = 0;
-    for (let i = lo; i < breaks.length && breaks[i] < to; i++) n++;
-    return n;
-  };
   const carriersLine = (id: string): string[] => {
     const count = model.carriers?.nodes[id];
     return model.carriers && count !== undefined
@@ -354,7 +321,8 @@ function RefBar({ model, axis, onZoomTo }: RefBarProps) {
     };
   };
 
-  /** The hover bin [from, to): the reference's nodes there. */
+  /** A section [from, to) of the bar zoomed out, the hover's bin: the
+      reference's nodes there. */
   const describeBin = (from: number, to: number): CardContent => {
     const steps = refStepsIn(model, from, to);
     const first = steps ? steps[0] : 0;
@@ -364,18 +332,6 @@ function RefBar({ model, axis, onZoomTo }: RefBarProps) {
       nodes.push({ k, start: model.origin + model.refOffset[k], end: model.origin + model.refOffset[k + 1] });
     }
     const starting = nodes.filter((node) => node.start >= from).length;
-    const here = breaksIn(from, to);
-    const perKb = (here * 1000) / Math.max(1, to - from);
-    /* The cells the bin touches: their rates and shades. */
-    const cellBp = drawing.cellBp;
-    const cells: string[] = [];
-    for (let c = Math.floor(from / cellBp); c * cellBp < to; c++) {
-      const a = Math.max(model.origin, c * cellBp);
-      const b = Math.min(model.end, (c + 1) * cellBp);
-      if (b <= a) continue;
-      const rate = (breaksIn(a, b) * 1000) / Math.max(RATE_MIN_BP, b - a);
-      cells.push(`${Math.round(rate).toLocaleString()} per kb (${SHADE_WORDS[breakClass(rate)]})`);
-    }
     const longest = nodes.reduce<{ k: number; start: number; end: number } | null>(
       (best, node) => (!best || node.end - node.start > best.end - best.start ? node : best),
       null,
@@ -400,7 +356,6 @@ function RefBar({ model, axis, onZoomTo }: RefBarProps) {
       title: `${referenceName} · ${span(from, to)}`,
       lines: [
         `${(to - from).toLocaleString()} bp of the reference in ${plural(nodes.length, "node")}, ${starting} of them starting here`,
-        `${Math.round(perKb).toLocaleString()} node breaks per kb here${cells.length ? `; its ${cells.length === 1 ? "cell" : "cells"} ${cells.join(" and ")}` : ""}`,
         ...(longest ? [`the longest: node ${model.refSteps[longest.k].id}, ${(longest.end - longest.start).toLocaleString()} bp`] : []),
         ...(nodes.length > LIST_NODES ? [`${nodes.length.toLocaleString()} nodes: too many to list here (${LIST_NODES} at most)`] : []),
       ],
@@ -414,14 +369,15 @@ function RefBar({ model, axis, onZoomTo }: RefBarProps) {
     /* In a gap the reference has no bases: nothing to point at. */
     if (axis.gapAt(at)) return null;
     const bp = axis.bpAt(at);
-    if (scale >= 1) {
+    if (scale >= NODES_FROM_PX_PER_BASE) {
       const k = refStepAt(model, Math.floor(bp));
       if (k < 0) return null;
       const start = model.origin + model.refOffset[k];
       const end = model.origin + model.refOffset[k + 1];
       return { key: `node:${model.refSteps[k].id}`, build: () => describeNode(k), box: { x: px(start), width: axis.pxEnd(end) - px(start) } };
     }
-    const binBp = binBpAt(scale, HOVER_BIN_PX);
+    /* The section round the pointer: what the bar draws as one. */
+    const binBp = sectionBpAt(scale);
     const bin = Math.floor(bp / binBp);
     const from = Math.max(model.origin, bin * binBp);
     const to = Math.min(model.end, (bin + 1) * binBp);

@@ -1,45 +1,39 @@
 import { binBpAt } from "./bins";
-import { CELL_BP, RATE_MIN_BP } from "./barTiers";
 import { sequenceSize } from "./nodeDetail";
 import { reverseComplement } from "./alignment";
 
 /* ══════════════════════════════════════════════════════════════════════════
    The ref bar: what the graph's own row draws in the linear view.
 
-   The reference's walk, node by node, as the bars under it are drawn to
-   it: a slate bar over the band, a light line where one node ends and the
-   next begins (a node break), the reference's letters while a base has
-   room for one. Where the nodes get too small for a line at every break -
-   a variant site makes two breaks a base apart, and near a pixel a base a
-   line at each turned the bar into a barcode - a break keeps its line
-   only where the breaks either side of it are LINE_GAP_PX or more away,
-   and the bins that hold the rest (the bars' own grid, bins.ts) get a
-   stripe in the middle half of the bar, shaded by how many breaks the
-   kilobase has: the same 1 kb cells the bars' greys are measured over
-   (barTiers.ts), lighter the busier, as if the lines had run together.
-   Every rule here reads the reference walk alone, which every band has,
-   so the bar says how much the whole pangenome varies here: a break is
-   where any haplotype in the graph leaves or rejoins the reference, not
-   only those shown. PLAN-zoomed-out.md, section 7; decided 2026-11-03.
+   The reference's walk as the bars under it are drawn to it: a slate bar
+   over the band, a light line where one node ends and the next begins,
+   the reference's letters while a base has room for one. At a pixel a
+   base or more, where the pointer reads a node, every node break has its
+   line, however close. Under a pixel a base, where the pointer reads the
+   stretch round it (RefBar.tsx: the hover's bin, the smallest grid bin at
+   least SECTION_MIN_PX wide, on the grid from base 0), the walk is drawn
+   in those sections, each like a node: a line at each section's edge, in
+   the same light ink, and none at a node break (the user, 2026-12-08:
+   "Remove node count view and logic, for ref walk zoomed out view,
+   separate the ref walk into the split sections using the same style as
+   separate nodes"). Until then a break kept its line only where the breaks
+   either side were 2 px away or more, and the bins holding the rest took a
+   stripe in the bar's middle half shaded by node breaks per kb
+   (PLAN-zoomed-out.md, section 7, decided 2026-11-03).
 
    This file is the rule; RefBar.tsx paints it. Kept apart so the test
    harness can run the rule in node on a saved band and compare it with an
    independent predictor (claude-memory/testing/tools/refBarPredict.ts).
    ══════════════════════════════════════════════════════════════════════════ */
 
-/** A break gets its own line only where the breaks either side of it are
-    this many CSS pixels away or more. */
-export const LINE_GAP_PX = 2;
-/** Where the stripe's shades start, in node breaks per kb: under 30,
-    30-100, 100-300, 300 or more. */
-export const BREAKS_PER_KB: readonly number[] = [30, 100, 300];
-/** The bar's own slate, a break's line, and the stripe's four shades,
-    lighter the busier. */
+/** From this many pixels a base the pointer reads a node, and every node
+    break has its line; under it the walk is drawn in sections. */
+export const NODES_FROM_PX_PER_BASE = 1;
+/** A section is the hover's bin: the smallest grid bin at least this wide. */
+export const SECTION_MIN_PX = 16;
+/** The bar's own slate, and a break's or a section edge's line. */
 export const REF_INK = "#5b6b8c";
 export const LINE_INK = "#c3cbdc";
-export const STRIPE_INKS: readonly string[] = ["#76839f", "#96a2bb", "#b8c1d3", "#dfe4ee"];
-/** The stripe takes the middle half of the bar. */
-export const STRIPE_OF_BAR: readonly [number, number] = [0.25, 0.75];
 /** Below this a letter is a smudge, so none is drawn (as BarCanvas.tsx). */
 export const SEQUENCE_MIN_SIZE = 4;
 /** The most of the bar's height a letter may take (as BarCanvas.tsx). */
@@ -56,52 +50,23 @@ export interface RefWalk {
   graph: { seq: ReadonlyMap<string, string> };
 }
 
-/** A stretch of the reference in a shade: a bin holding a break with no
-    line, cut to the band. */
-export interface RefStripe {
-  from: number;
-  to: number;
-  cls: number;
-}
-
-/** A cell the stripes' shades are measured over: CELL_BP of the
-    chromosome on the bins' grid, cut to the band, or one bin where bins
-    are wider than that. `breaks` are all its node breaks, lined or not;
-    its rate is breaks per kb over at least RATE_MIN_BP bases. */
-export interface RefCell {
-  from: number;
-  to: number;
-  breaks: number;
-  rate: number;
-  cls: number;
-}
-
 /** The ref bar at one zoom, in reference coordinates. */
 export interface RefBarDrawing {
   /** The band the bar covers. */
   origin: number;
   end: number;
-  binBp: number;
-  cellBp: number;
-  /** Each break that has its line: the first base of the node that
-      starts there. */
+  /** Under a pixel a base, the sections' size in bases; 0 at a pixel a base
+      or more, where the bar is drawn node by node. */
+  sectionBp: number;
+  /** Where a line is drawn: the first base of each node but the first at a
+      pixel a base or more; each section's first base inside the band
+      under it. */
   lines: number[];
-  /** The bins holding a break without a line, in order. */
-  stripes: RefStripe[];
-  /** The cells those stripes are shaded by, in order. */
-  cells: RefCell[];
   /** Whether the reference's letters are drawn: while a base is at least
       SEQUENCE_MIN_SIZE / 0.6 pixels wide, as the bars' letters are. */
   letters: boolean;
   /** How big a letter is drawn, in CSS pixels, when `letters`. */
   letterSize: number;
-}
-
-/** The shade a rate of node breaks per kb takes: 0 to 3. */
-export function breakClass(rate: number): number {
-  let cls = 0;
-  for (const line of BREAKS_PER_KB) if (rate >= line) cls += 1;
-  return cls;
 }
 
 /** Whether the reference's letters are drawn at `scale` pixels a base, and
@@ -122,54 +87,24 @@ export function breaksOf(walk: RefWalk): number[] {
   return out;
 }
 
+/** The sections' size at `scale` pixels a base: the hover's bin under a
+    pixel a base, 0 (node by node) from it. */
+export const sectionBpAt = (scale: number): number => (scale >= NODES_FROM_PX_PER_BASE ? 0 : binBpAt(scale, SECTION_MIN_PX));
+
 /**
  * The ref bar as the rule gives it at `scale` pixels a base, for a bar
- * `height` CSS pixels tall.
- *
- * Which breaks get a line depends only on how far apart they are, so the
+ * `height` CSS pixels tall. Sections sit on the grid from base 0, so the
  * drawing is the same wherever the band sits on the screen.
  */
 export function refBarOf(walk: RefWalk, scale: number, height: number): RefBarDrawing {
-  const breaks = breaksOf(walk);
-  const binBp = binBpAt(scale);
-  const cellBp = Math.max(CELL_BP, binBp);
-  const lines: number[] = [];
-  const crowded: number[] = [];
-  for (let i = 0; i < breaks.length; i++) {
-    const before = i === 0 || (breaks[i] - breaks[i - 1]) * scale >= LINE_GAP_PX;
-    const after = i === breaks.length - 1 || (breaks[i + 1] - breaks[i]) * scale >= LINE_GAP_PX;
-    (before && after ? lines : crowded).push(breaks[i]);
+  const sectionBp = sectionBpAt(scale);
+  let lines: number[];
+  if (!sectionBp) lines = breaksOf(walk);
+  else {
+    lines = [];
+    for (let at = (Math.floor(walk.origin / sectionBp) + 1) * sectionBp; at < walk.end; at += sectionBp) lines.push(at);
   }
-  /* The cells the shades are measured over: every break counts in its
-     cell, lined or not. */
-  const counts = new Map<number, number>();
-  for (const at of breaks) {
-    const cell = Math.floor(at / cellBp);
-    counts.set(cell, (counts.get(cell) ?? 0) + 1);
-  }
-  const cellOf = new Map<number, RefCell>();
-  const cellAt = (cell: number): RefCell => {
-    let known = cellOf.get(cell);
-    if (!known) {
-      const from = Math.max(walk.origin, cell * cellBp);
-      const to = Math.min(walk.end, (cell + 1) * cellBp);
-      const n = counts.get(cell) ?? 0;
-      const rate = (n * 1000) / Math.max(RATE_MIN_BP, to - from);
-      cellOf.set(cell, (known = { from, to, breaks: n, rate, cls: breakClass(rate) }));
-    }
-    return known;
-  };
-  const stripes: RefStripe[] = [];
-  let lastBin = -1;
-  for (const at of crowded) {
-    const bin = Math.floor(at / binBp);
-    if (bin === lastBin) continue;
-    lastBin = bin;
-    const cell = cellAt(Math.floor((bin * binBp) / cellBp));
-    stripes.push({ from: Math.max(walk.origin, bin * binBp), to: Math.min(walk.end, (bin + 1) * binBp), cls: cell.cls });
-  }
-  const cells = [...cellOf.values()].sort((a, b) => a.from - b.from);
-  return { origin: walk.origin, end: walk.end, binBp, cellBp, lines, stripes, cells, ...refLetters(scale, height) };
+  return { origin: walk.origin, end: walk.end, sectionBp, lines, ...refLetters(scale, height) };
 }
 
 /** The reference's bases over [from, to), as the bar shows them: each

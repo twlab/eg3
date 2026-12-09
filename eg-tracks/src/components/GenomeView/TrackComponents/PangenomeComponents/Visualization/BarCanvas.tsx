@@ -176,6 +176,13 @@ const LABEL_OVERLAP_PX = 3;
     "decrease the font size +N a bit to fit"). The room over the triangle
     is the band's height less the triangle's 5 and a pixel between. */
 const MARK_SMALL_FONT = 8;
+/** The "+" before the number, smaller than it and close to it, to save room
+    (the user, 2026-12-08: "Make the + above insertion marker smaller and
+    more compact to the number to save some space"): its font as a part of
+    the number's, and the room between the "+"'s ink and the number's, in
+    CSS pixels. Until then "+N" was one word in one font. */
+const PLUS_OF_FONT = 0.7;
+const PLUS_GAP_PX = 0.4;
 /** The user, 2026-12-06 night: "try FFF2A5 but darker and easier to see on
     white for the multi": that yellow's hue, deep enough to hold as a 1 px
     line and a 6 px marker on white (salmon FF8882 that afternoon, teal
@@ -237,12 +244,13 @@ const PAIR_TICK_INK = "#000000";
 const PAIR_TICK_ALPHA = 0.7;
 const PAIR_TICK_EACH_FROM = 2;
 const INSERTED_LABEL_FONT = 10.5;
-/* A block's outline, in CSS pixels, and in screen pixels. The canvas's scale
-   is its backing width over a CSS width that is a product of floats (bases
-   times pixels a base), so at 100% it can be one rounding step under 1, and
-   1.5 times it would round down to 1 where 1.5 rounds up to 2: the small
-   allowance keeps the outline the same width either way. */
-const BLOCK_RING_WIDTH = 1.5;
+/* A block's outline, in CSS pixels, and in screen pixels: a CSS pixel since
+   2026-12-08 (the user: "Make the reversed border thinner"; 1.5 until
+   then). The canvas's scale is its backing width over a CSS width that is a
+   product of floats (bases times pixels a base), so at 100% it can be one
+   rounding step under 1: the small allowance keeps the outline the same
+   width either way. */
+const BLOCK_RING_WIDTH = 1;
 const blockRingWidth = (sx: number) => Math.max(1, Math.round(BLOCK_RING_WIDTH * sx + 1e-6));
 /* A bar's end where the walk leaves the reference for good: a dark cap,
    and "missing data" past it in the deletion's grey, set in italics. */
@@ -938,22 +946,46 @@ function paintOver(
         if (!whole) ctx.restore();
       }
       /* The sizes, above their marks. No size where the glyph is one
-         insertion whose block in the gap carries it. */
+         insertion whose block in the gap carries it. A size is its "+",
+         smaller than its number and close to it, then the number: the two
+         together centred over the mark, the "+" on the number's middle. */
       ctx.fillStyle = MARK_WORDS;
-      ctx.font = `${Math.round(MARK_SMALL_FONT * sy)}px ${SANS_STACK}`;
-      ctx.textAlign = "center";
+      const numberPx = Math.round(MARK_SMALL_FONT * sy);
+      const numberFont = `${numberPx}px ${SANS_STACK}`;
+      const plusFont = `${Math.max(1, Math.round(MARK_SMALL_FONT * PLUS_OF_FONT * sy))}px ${SANS_STACK}`;
+      ctx.textAlign = "left";
+      ctx.font = plusFont;
+      const plus = ctx.measureText("+");
+      const plusLeft = plus.actualBoundingBoxLeft;
+      const plusInk = plus.actualBoundingBoxLeft + plus.actualBoundingBoxRight;
+      const plusMiddle = (plus.actualBoundingBoxAscent - plus.actualBoundingBoxDescent) / 2;
+      ctx.font = numberFont;
+      const digitsMiddle = ctx.measureText("0123456789").actualBoundingBoxAscent / 2;
       const baseline = Math.round(top - high - 1 * sy);
+      /* The "+" sits with its middle on the digits' middle. */
+      const plusBaseline = Math.round(baseline - digitsMiddle + plusMiddle);
+      const gap = PLUS_GAP_PX * sx;
       const written: Array<[number, number]> = [];
       const sized = bullets.filter((glyph) => glyph.label && !(glyph.parts.length === 1 && sizedInGap.has(glyph.parts[0]))).sort((a, b) => b.largest - a.largest || a.x - b.x);
       for (const glyph of sized) {
         const x = Math.round(glyph.x * sx);
-        const wide = ctx.measureText(glyph.label).width;
+        const signed = glyph.label.startsWith("+");
+        const number = signed ? glyph.label.slice(1) : glyph.label;
+        ctx.font = numberFont;
+        const digits = ctx.measureText(number);
+        const numberInk = digits.actualBoundingBoxLeft + digits.actualBoundingBoxRight;
+        const wide = (signed ? plusInk + gap : 0) + numberInk;
         const from = x - wide / 2;
         const to = x + wide / 2;
         if (!uncut(from, to)) continue;
         if (written.some(([a, b]) => Math.min(to, b) - Math.max(from, a) > LABEL_OVERLAP_PX * sx)) continue;
-        ctx.fillText(glyph.label, x, baseline);
-        wroteOn(from, to, baseline, Math.round(MARK_SMALL_FONT * sy));
+        if (signed) {
+          ctx.font = plusFont;
+          ctx.fillText("+", from + plusLeft, plusBaseline);
+          ctx.font = numberFont;
+        }
+        ctx.fillText(number, to - numberInk + digits.actualBoundingBoxLeft, baseline);
+        wroteOn(from, to, baseline, numberPx);
         written.push([from, to]);
       }
       ctx.textAlign = "left";
