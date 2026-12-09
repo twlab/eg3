@@ -162,7 +162,9 @@ export function newCache(reader: SliceReader): CachedFileData {
  * block already held, so that no block is fetched twice, and at the file's
  * end. Block 0 is asked for alone: it is the file's header and its list of
  * tables, and the blocks after it are the node records with the lowest ids,
- * which the view that opens the file seldom wants.
+ * which the view that opens the file seldom wants. Where a read of several
+ * blocks fails, the block wanted is asked for alone, and the reader reads one
+ * block at a time from then on.
  */
 export function readThrough(
   cached: CachedFileData,
@@ -195,8 +197,25 @@ export function readThrough(
         count++;
       }
       const start = index * BLOCK_SIZE;
-      const want = Math.min(count * BLOCK_SIZE, cached.reader.size - start);
-      const bytes = cached.reader.read(start, want);
+      let want = Math.min(count * BLOCK_SIZE, cached.reader.size - start);
+      let bytes: Uint8Array;
+      try {
+        bytes = cached.reader.read(start, want);
+      } catch (error) {
+        /* A server that answers one block but not several at once: the block
+           wanted alone, and one block a read for this file from here on, as
+           before eight blocks a request (2026-12-04; the user, 2026-12-09:
+           "it probably has something to do with ... our changes to fetching 8
+           blocks"). Where one block fails too, the read fails as before. */
+        if (count === 1) throw error;
+        console.warn(
+          `A read of ${count} blocks failed (${error instanceof Error ? error.message : String(error)}); reading this file one block at a time from now on.`,
+        );
+        cached.reader.ahead = 1;
+        count = 1;
+        want = Math.min(BLOCK_SIZE, cached.reader.size - start);
+        bytes = cached.reader.read(start, want);
+      }
       cached.reads++;
       cached.bytesRead += bytes.length;
       /* Each block is kept as its own copy: cut out as views of the one
