@@ -5845,8 +5845,14 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
             outline: "1px solid #9AA6B2",
 
             width: `${windowWidthRef.current + columnWidth}px`,
-            overflowX: "hidden",
-            overflowY: "hidden",
+            /* The pangenome view clips the sides and the top as before,
+               the box's outline kept, and lets the room under the last
+               track show below the bottom line (the scroll root's
+               negative margin below): a clip-path, since overflow hidden
+               on the sides would hide the bottom too. */
+            ...(isPangenome
+              ? { overflow: "visible" as const, clipPath: `inset(-1px -1px -${OUTLINE_ROOM}px -1px)` }
+              : { overflowX: "hidden" as const, overflowY: "hidden" as const }),
           }}
         >
           <div
@@ -5893,15 +5899,24 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                       direction: "ltr" as const,
                     }
                   : {}),
+                /* In the pangenome view the room under the last track (the
+                   track wrapper's padding) hangs below the box's bottom
+                   line instead of standing inside it: no gap under the
+                   tracks, and an outline there reaches past the line (the
+                   user, 2026-12-09: "i want no gaps, and the highlight can
+                   extend pass the bottom line"). */
+                ...(isPangenome ? { marginBottom: -OUTLINE_ROOM } : {}),
               }}
             >
               {trackComponents ? (
                 <div
                   ref={trackWrapperRef}
                   onClick={handleOutsideConfigClick}
-                  /* In the pangenome view a little room under the last
-                     track, which the list's box would clip, for the outline
-                     round a bar there (AeroOutline.tsx). */
+                  /* In the pangenome view room under the last track for
+                     the outline round a bar there (AeroOutline.tsx): inside
+                     the scroll root, which clips, and below the box's bottom
+                     line, since the scroll root's margin takes it back
+                     (2026-12-09; inside the line, a gap, until then). */
                   style={isPangenome ? { paddingBottom: OUTLINE_ROOM } : undefined}
                 >
                   <SortableList

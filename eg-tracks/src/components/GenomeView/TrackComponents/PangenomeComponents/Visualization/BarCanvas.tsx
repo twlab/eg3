@@ -105,6 +105,10 @@ export interface BarCanvasProps {
   /** The band's pixels in view when it was laid out, for a label that
       should sit where it can be seen. */
   view?: [number, number];
+  /** On a haplotype's line of pieces (rowsShown.ts): the band's pixels
+      this pass's piece shows, its slot cut to them (LinearView.tsx). A
+      mark's number there is kept inside them, whole. */
+  piece?: [number, number];
   /** With the gaps shown: the row is a pair, the reference's stretch and
       the ticks drawn above the bar (pairRow.ts). The canvas is PAIR_H
       taller for it. */
@@ -289,6 +293,7 @@ function BarCanvas({
   tiers,
   binAt,
   view,
+  piece,
   paired,
   siteLines,
   show,
@@ -306,9 +311,9 @@ function BarCanvas({
 
   const repaint = useCallback(() => {
     if (!fitted.current) return;
-    const words = paintBar(fitted.current, { raster, width, height, color, tiers, view, pair: paired ? raster.pair : null, lines: siteLines, show });
+    const words = paintBar(fitted.current, { raster, width, height, color, tiers, view, piece, pair: paired ? raster.pair : null, lines: siteLines, show });
     wordsOut.current?.(wordsOnLines(words, siteLines ?? []));
-  }, [raster, width, height, color, tiers, view, paired, siteLines, show]);
+  }, [raster, width, height, color, tiers, view, piece, paired, siteLines, show]);
 
   /* Painted again only for a new size or something new to draw: the
      observer's exact size usually matches the first paint's guess. */
@@ -502,6 +507,7 @@ interface BarPaint {
   color: string;
   tiers?: BarTiers;
   view?: [number, number];
+  piece?: [number, number];
   pair?: PairRow | null;
   lines?: SiteLine[];
   show?: VariantShow;
@@ -549,7 +555,7 @@ interface BarBox {
 /** One row's bar: its runs, the hatching, the arrows, the letters, the
     whites' sizes and the marks; zoomed out, from its tiers. */
 function paintBar({ ctx, pw, ph, sx, sy }: FittedCanvas, paint: BarPaint): WordBox[] {
-  const { raster, width, height, color, tiers, view, pair, lines, show } = paint;
+  const { raster, width, height, color, tiers, view, piece, pair, lines, show } = paint;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, pw, ph);
   const toScreen = (x: number) => Math.round(x * sx);
@@ -568,7 +574,7 @@ function paintBar({ ctx, pw, ph, sx, sy }: FittedCanvas, paint: BarPaint): WordB
      this is a bar at a pixel a base or more. */
   if (tiers) {
     paintBins(ctx, raster, tiers, color, box, show);
-    return paintOver(ctx, raster, view, box, color, lines);
+    return paintOver(ctx, raster, view, box, color, lines, piece);
   }
 
   /* The bar itself: one fillRect per run of touching parts, every break
@@ -679,7 +685,7 @@ function paintBar({ ctx, pw, ph, sx, sy }: FittedCanvas, paint: BarPaint): WordB
     });
   }
 
-  return paintOver(ctx, raster, view, box, color, lines);
+  return paintOver(ctx, raster, view, box, color, lines, piece);
 }
 
 /** The pair's upper half (pairRow.ts), under the marks' band: the thin
@@ -743,6 +749,7 @@ function paintOver(
   { pw, sx, sy, top, tall }: BarBox,
   color: string,
   lines?: SiteLine[],
+  piece?: [number, number],
 ): WordBox[] {
   const clip = (a: number, b: number): [number, number] => [Math.max(0, a), Math.min(pw, b)];
   const uncut = uncutBy(view, sx);
@@ -924,18 +931,27 @@ function paintOver(
            does not say which stretch it is in: drawn whole. */
         const room = glyph.triangle ? { tick: false, at: glyph.x, from: glyph.x - MARK_SMALL_HALF, to: glyph.x + MARK_SMALL_HALF } : cutOf(glyph.x, MARK_SMALL_HALF, glyph.site ?? glyph.copies);
         if (room.tick) {
-          ctx.fillRect(Math.round(room.at * sx - tickWide / 2), top - high, tickWide, high);
+          const tickX = Math.round(room.at * sx - tickWide / 2);
+          ctx.fillRect(tickX, top - high, tickWide, high);
+          /* A site's line leaves the tick clear, as it does a marker. */
+          words.push({ left: tickX / sx, right: (tickX + tickWide) / sx, top: (top - high) / sy, bottom: top / sy, pad: 0 });
           continue;
         }
         const whole = room.from <= glyph.x - MARK_SMALL_HALF + SAME_PX && room.to >= glyph.x + MARK_SMALL_HALF - SAME_PX;
+        /* What of it is drawn, across: whole, or the part in the stretch. */
+        let drawnFrom = x - half;
+        let drawnTo = x + half;
         if (!whole) {
           /* Whole screen pixels inside the stretch, so the line's own
              pixel stays the line's. */
           const from = Math.ceil(room.from * sx - SAME_PX);
+          const to = Math.floor(room.to * sx + SAME_PX);
           ctx.save();
           ctx.beginPath();
-          ctx.rect(from, top - high - 1, Math.floor(room.to * sx + SAME_PX) - from, high + 2);
+          ctx.rect(from, top - high - 1, to - from, high + 2);
           ctx.clip();
+          drawnFrom = Math.max(drawnFrom, from);
+          drawnTo = Math.min(drawnTo, to);
         }
         ctx.beginPath();
         ctx.moveTo(x - half, top - high);
@@ -944,6 +960,13 @@ function paintOver(
         ctx.closePath();
         ctx.fill();
         if (!whole) ctx.restore();
+        /* A site's line (nested, multiallelic, a copies stretch) passes
+           under the marker: it is left clear where the marker is drawn,
+           with no room round it, so it meets the marker's edges (the user,
+           2026-12-09: "make the nest/multi/dupe lines under the markers";
+           drawn over it until then). A line that cuts the marker lies
+           outside what is drawn, and is not broken. */
+        if (drawnTo > drawnFrom) words.push({ left: drawnFrom / sx, right: drawnTo / sx, top: (top - high) / sy, bottom: top / sy, pad: 0 });
       }
       /* The sizes, above their marks. No size where the glyph is one
          insertion whose block in the gap carries it. A size is its "+",
@@ -967,6 +990,14 @@ function paintOver(
       const gap = PLUS_GAP_PX * sx;
       const written: Array<[number, number]> = [];
       const sized = bullets.filter((glyph) => glyph.label && !(glyph.parts.length === 1 && sizedInGap.has(glyph.parts[0]))).sort((a, b) => b.largest - a.largest || a.x - b.x);
+      /* On a line of pieces the slot shows only its piece's stretch of the
+         canvas (LinearView.tsx), and a number over a mark at the piece's
+         edge was cut there (the user, 2026-12-09: "the insertion number
+         above the marker gets cut if theres copies"). A mark's number in
+         the piece is moved in until it is whole, and left out where the
+         piece is narrower than it; a mark outside the piece is another
+         pass's to show. */
+      const kept = piece ? [piece[0] * sx, piece[1] * sx] : null;
       for (const glyph of sized) {
         const x = Math.round(glyph.x * sx);
         const signed = glyph.label.startsWith("+");
@@ -975,16 +1006,28 @@ function paintOver(
         const digits = ctx.measureText(number);
         const numberInk = digits.actualBoundingBoxLeft + digits.actualBoundingBoxRight;
         const wide = (signed ? plusInk + gap : 0) + numberInk;
-        const from = x - wide / 2;
-        const to = x + wide / 2;
+        /* Set on whole screen pixels, as the bar's letters are, so the
+           figures come out as sharp as the screen draws them (the user,
+           2026-12-09: "make the font, text, figures, draw, as high
+           resolution as possible"). */
+        let from = Math.round(x - wide / 2);
+        /* The mark's own place, not rounded: a mark on the piece's edge is
+           the piece's, and rounded it can fall a fraction past it. */
+        const at = glyph.x * sx;
+        if (kept && at >= kept[0] - SAME_PX && at <= kept[1] + SAME_PX) {
+          if (wide > kept[1] - kept[0]) continue;
+          if (from < kept[0]) from = Math.ceil(kept[0] - SAME_PX);
+          else if (from + wide > kept[1]) from = Math.floor(kept[1] - wide + SAME_PX);
+        }
+        const to = from + wide;
         if (!uncut(from, to)) continue;
         if (written.some(([a, b]) => Math.min(to, b) - Math.max(from, a) > LABEL_OVERLAP_PX * sx)) continue;
         if (signed) {
           ctx.font = plusFont;
-          ctx.fillText("+", from + plusLeft, plusBaseline);
+          ctx.fillText("+", Math.round(from + plusLeft), plusBaseline);
           ctx.font = numberFont;
         }
-        ctx.fillText(number, to - numberInk + digits.actualBoundingBoxLeft, baseline);
+        ctx.fillText(number, Math.round(to - numberInk + digits.actualBoundingBoxLeft), baseline);
         wroteOn(from, to, baseline, numberPx);
         written.push([from, to]);
       }

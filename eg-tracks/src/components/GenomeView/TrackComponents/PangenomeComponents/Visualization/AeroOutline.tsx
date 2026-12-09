@@ -23,7 +23,8 @@ import type { MutableRefObject, ReactNode } from "react";
    since a bar runs to its row's foot: the pangenome's drawing does not
    clip it (.pgv-over, .pgv-shell-linear; TrackFactory.tsx), the track it
    is on is raised over the next one while it shows (raise below), and the
-   track list keeps OUTLINE_ROOM under its last track (TrackManager.tsx).
+   track list keeps OUTLINE_ROOM under its last track, below its bottom
+   line since 2026-12-09 (TrackManager.tsx).
 
    The hover outline is placed by hand on every pointer move (placeOutline),
    since a hover is a hundred events long and nothing React would need to
@@ -76,9 +77,12 @@ const SHINE_CSS = 1.8;
 /** How far the glow shows outside the stroke, in CSS pixels. */
 const GLOW_OUT = 3;
 /** The room the track list keeps under its last track for an outline's
-    shine and stroke (TrackManager.tsx): the kept outline's at 100 %. The
-    glow past them may be cut there. */
-export const OUTLINE_ROOM = 4;
+    shine, stroke and glow (TrackManager.tsx): the kept outline's, about
+    2 + 2 + 3 px, and a pixel to spare. Since 2026-12-09 it hangs below the
+    list's bottom line, so it is no gap (the user: "i want no gaps, and the
+    highlight can extend pass the bottom line"); until then 4 px inside the
+    line, the glow cut there. */
+export const OUTLINE_ROOM = 8;
 
 /** The widths outward from the box's edge, on device pixels. */
 const ringOf = (kind: "hover" | "kept") => ({ shine: wholeDevice(SHINE_CSS), stroke: wholeDevice(STROKE_CSS[kind]), glow: GLOW_OUT });

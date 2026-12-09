@@ -799,8 +799,8 @@
    further pass (LinearView.tsx, rowsShown.ts passEnds): a small mark in the
    copies' blue (the ruler view's, CopyRulerView.tsx), its card on hover. */
 /* Where a fragment of a haplotype's line starts (a blue circle) or ends (a
-   red cross), each a marker's size, with its ticker down the row
-   (LinearView.tsx FragMark; 2026-12-08). */
+   red cross), with its ticker down the row (LinearView.tsx FragMark;
+   2026-12-08), each two thirds of a marker's size since 2026-12-09. */
 .pgv-frag-mark {
   position: absolute;
   z-index: 2;
@@ -820,7 +820,7 @@
   stroke: #dc2626;
 }
 .pgv-frag-end .pgv-frag-glyph {
-  stroke-width: 1.6;
+  stroke-width: 1.3;
   stroke-linecap: round;
 }
 .pgv-frag-mark .pgv-frag-ticker {

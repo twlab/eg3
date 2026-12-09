@@ -321,13 +321,18 @@ export interface WordBox {
   right: number;
   top: number;
   bottom: number;
+  /** The room a line leaves clear round it, each side and above and
+      below; WORD_PAD_PX when not given. None round a marker, so a line
+      meets its edges and reads as passing under it (the user, 2026-12-09:
+      "make the nest/multi/dupe lines under the markers"). */
+  pad?: number;
 }
 /** The room left clear round words, each side and above and below. */
 export const WORD_PAD_PX = 1;
 
 /** Where a line is drawn: on its rounded place's middle (SiteLinesLayer). */
 const drawnAt = (x: number) => Math.round(x) + 0.5;
-const crosses = (word: WordBox, at: number) => at >= word.left - WORD_PAD_PX && at <= word.right + WORD_PAD_PX;
+const crosses = (word: WordBox, at: number) => at >= word.left - (word.pad ?? WORD_PAD_PX) && at <= word.right + (word.pad ?? WORD_PAD_PX);
 
 /** The words some line would run through; the rest break nothing. */
 export function wordsOnLines(words: WordBox[], lines: SiteLine[]): WordBox[] {
@@ -342,7 +347,7 @@ export function lineStretches(x: number, height: number, breaks: WordBox[]): Arr
   const at = drawnAt(x);
   const cuts = breaks
     .filter((word) => crosses(word, at))
-    .map((word): [number, number] => [word.top - WORD_PAD_PX, word.bottom + WORD_PAD_PX])
+    .map((word): [number, number] => [word.top - (word.pad ?? WORD_PAD_PX), word.bottom + (word.pad ?? WORD_PAD_PX)])
     .sort((a, b) => a[0] - b[0]);
   const out: Array<[number, number]> = [];
   let from = 0;

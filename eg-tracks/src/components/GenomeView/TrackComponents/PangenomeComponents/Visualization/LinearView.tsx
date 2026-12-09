@@ -152,8 +152,9 @@ interface BarRow {
 const PIECE_NEAR_PX = 8;
 /** Where a fragment of a haplotype's line starts or ends inside the band
     (rowsShown.ts: the line's pieces, "fragments" in its header): a blue
-    circle at a start, a red cross at an end, each a marker's size, with its
-    ticker down the row (the user, 2026-12-08). Until then only a pass's end
+    circle at a start, a red cross at an end, each with its ticker down the
+    row (the user, 2026-12-08), each two thirds of a marker's size since
+    2026-12-09 (a marker's until then). Until 2026-12-08 only a pass's end
     had a mark, a small blue triangle with a line (rowsShown.ts passEnds). */
 interface FragMark {
   key: string;
@@ -176,8 +177,13 @@ interface FragMark {
 }
 /** A fragment mark's box, room for its glyph either side of its place. */
 const FRAG_PX = 14;
-/** Its glyph's size: a site marker's (BarCanvas.tsx, 6 px by 5). */
-const FRAG_GLYPH = 6;
+/** The rule at a lane's foot, the line between one haplotype and the next
+    (.pgv-row-rule's stroke), in CSS pixels. */
+const ROW_RULE_PX = 1;
+/** Its glyph's size: 4 px, two thirds of a site marker's 6 (BarCanvas.tsx),
+    since 2026-12-09 (the user: "Make the x and o smaller"); a marker's
+    until then. */
+const FRAG_GLYPH = 4;
 
 interface LinearViewProps {
   model: LinearModel;
@@ -440,7 +446,7 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
       for (const word of rowWords.current.get(bar.key) ?? []) {
         /* A piece shows only its own stretch of its canvas. */
         if (bar.clip && (word.right <= bar.clip[0] || word.left >= bar.clip[1])) continue;
-        out.push({ left: word.left, right: word.right, top: word.top + bar.top, bottom: word.bottom + bar.top });
+        out.push({ ...word, top: word.top + bar.top, bottom: word.bottom + bar.top });
       }
     }
     return out.length ? out : NO_WORDS;
@@ -1817,8 +1823,16 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
      anything React would need to work out again. */
   /** The hover outline on a box of a row, snapped with the row's canvas (AeroOutline.tsx). */
   const outline = (box: { x: number; y: number; width: number; height: number } | null, canvasTop = 0) => placeOutline(hoverBoxRef.current, box, canvasTop);
-  /** The bar's height in a row: under the marks' band. */
-  const barHeight = (bar: BarRow) => bar.height - barTop;
+  /** Each lane's foot, where its rule is drawn (.pgv-row-rule below): the
+      last lane's with the room its legend leaves. */
+  const laneFeet = new Set(layout.rows.map((slot, i) => Math.round(slot.top + slot.height + (i === layout.rows.length - 1 ? foot : 0))));
+  /** The bar's height in a row: under the marks' band, and, in a lane's
+      last row, above the rule at the lane's foot, which is drawn on the
+      bar's last pixel row: an outline's white then covers the rule and is
+      as tall below the bar as above it (the user, 2026-12-09: "the bottom
+      white gap of the highlight is a bit higher than the top white gap of
+      the highlight"; the rule's grey made it a pixel taller). */
+  const barHeight = (bar: BarRow) => bar.height - barTop - (laneFeet.has(Math.round(bar.top + bar.height)) ? ROW_RULE_PX : 0);
   /** A row's end and the empty stretch past it, outlined. */
   const capBox = (bar: BarRow, cap: EndCap) => {
     const x = Math.min(cap.left, cap.x - 3);
@@ -1967,6 +1981,9 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
             /* A piece's words (a white's size, "missing data") sit inside
                the piece. */
             view={bar.clip ? [Math.max(axis.viewFromPx, bar.clip[0]), Math.min(axis.viewToPx, bar.clip[1])] : [axis.viewFromPx, axis.viewToPx]}
+            /* A piece's slot is cut to its stretch: a mark's number at its
+               edge is moved in, whole (BarCanvas.tsx). */
+            piece={bar.clip}
             paired={paired}
             siteLines={siteLines}
             show={show}
@@ -2012,8 +2029,9 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
       ))}
 
       {/* Where a fragment of the line starts or ends inside the band: a blue
-          circle at a start, a red cross at an end, each a marker's size above
-          the bar, with its ticker down the row (the user, 2026-12-08: "Change
+          circle at a start, a red cross at an end, each two thirds of a
+          marker's size above the bar since 2026-12-09 (the user: "Make the x
+          and o smaller"), with its ticker down the row (2026-12-08: "Change
           end of fragment design to a little x the size of marker, and a
           ticker |, make this red, and start of fragment as circle same size
           as marker, and blue with ticker"). Where an end and a start meet,
@@ -2022,27 +2040,37 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
           triangle with its line (2026-12-04). */}
       {fragMarks.map((one) => {
         const tall = tallAt(one.top);
-        const mid = FRAG_PX / 2 + one.dx;
-        const tick = FRAG_PX / 2 + (one.dx === 0 ? 0 : one.kind === "end" ? -0.6 : 0.6);
-        const half = FRAG_GLYPH / 2 - 0.5;
+        /* Its box about its place: the whole of FRAG_PX alone; where an end
+           and a start meet, the end's the half left of the place and the
+           start's the half right, so each answers the pointer with its own
+           card (until 2026-12-09 both had the whole box, and the start's,
+           laid over the end's, took every hover). */
+        const box: [number, number] = one.dx === 0 ? [-FRAG_PX / 2, FRAG_PX / 2] : one.kind === "end" ? [-FRAG_PX / 2, 0] : [0, FRAG_PX / 2];
+        const wide = box[1] - box[0];
+        const mid = one.dx - box[0];
+        const tick = (one.dx === 0 ? 0 : one.kind === "end" ? -0.6 : 0.6) - box[0];
+        /* The cross's arms, and its foot and the circle's a pixel over the
+           bar. */
+        const arm = FRAG_GLYPH / 2 - 0.5;
+        const low = barTop - 1;
         return (
           <div
             key={one.key}
             className={`pgv-frag-mark pgv-frag-${one.kind}`}
             data-at={one.at}
             data-pass={one.pass}
-            style={{ top: one.top, height: tall, left: one.x - FRAG_PX / 2, width: FRAG_PX }}
+            style={{ top: one.top, height: tall, left: one.x + box[0], width: wide }}
             onMouseMove={(event) => showHover(`fragment:${one.key}`, () => describeFragment(one), event.clientX, event.clientY)}
             onMouseLeave={hideHover}
           >
-            <svg width={FRAG_PX} height={tall}>
+            <svg width={wide} height={tall}>
               {one.kind === "end" ? (
                 <>
-                  <line className="pgv-frag-glyph" x1={mid - half} y1={barTop - 6} x2={mid + half} y2={barTop - 1} />
-                  <line className="pgv-frag-glyph" x1={mid + half} y1={barTop - 6} x2={mid - half} y2={barTop - 1} />
+                  <line className="pgv-frag-glyph" x1={mid - arm} y1={low - 2 * arm} x2={mid + arm} y2={low} />
+                  <line className="pgv-frag-glyph" x1={mid + arm} y1={low - 2 * arm} x2={mid - arm} y2={low} />
                 </>
               ) : (
-                <circle cx={mid} cy={barTop - 3.5} r={FRAG_GLYPH / 2} />
+                <circle cx={mid} cy={low - arm} r={FRAG_GLYPH / 2} />
               )}
               <line className="pgv-frag-ticker" x1={tick} x2={tick} y1={barTop - 0.5} y2={tall} />
             </svg>
