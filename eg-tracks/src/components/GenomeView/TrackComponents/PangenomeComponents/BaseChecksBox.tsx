@@ -134,7 +134,6 @@ export default function BaseChecksBox({ fontSize }: { fontSize: number }) {
             borderRadius: 4,
             backgroundColor: "var(--bg-color, #ffffff)",
             color: "var(--font-color)",
-            boxShadow: "0 6px 20px rgba(15, 23, 42, 0.18)",
             fontSize: `${size}px`,
             lineHeight: 1.4,
             whiteSpace: "normal",

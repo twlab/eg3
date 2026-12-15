@@ -40,12 +40,23 @@
   opacity: 0.22;
   pointer-events: none;
 }
+/* A white line along the top, inside the panel: the start page's glass
+   edge (claude-memory/diagrams/pangenome-home-flow/STYLE.md, "Glass edges",
+   2026-12-14 night), with no rim. No drop shadow: the panels stack in a
+   column, and a label over data stays solid. None on a selected track's
+   panel: that is one solid yellow. */
+.LegendPanel:not(.LegendPanel-selected) {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
 [data-theme="dark"] .LegendPanel:not(.LegendPanel-toned):not(.LegendPanel-selected) {
   --legend-top: #24323d;
   --legend-foot: #16212a;
   --legend-edge: rgb(120, 160, 190);
   --legend-ink: #e6f4fb;
   --legend-dim: #9cc0d3;
+  /* The top line, faint on the dark panel. A haplotype's panel, light in
+     both themes, keeps the light one. */
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 /* A haplotype's glass is its bar's colour (set inline): light in both
    themes, as the pangenome's drawing is. */

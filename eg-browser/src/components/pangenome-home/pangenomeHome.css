@@ -1,0 +1,2507 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   The pangenome home page's look (PangenomeHome.tsx).
+
+   The approved mockup's own rules - claude-memory/diagrams/
+   pangenome-home-flow/markup.html, to the spec of STYLE.md beside it - with
+   every class prefixed pgh- and every rule under .pgh, so nothing here
+   reaches the rest of eg3 and eg3's global rules (.btn in index.css) do not
+   reach in. Plain CSS, not Tailwind classes: the look is layered gradients,
+   shadows, pseudo-elements and keyframes, and this way the file reads
+   against the mockup rule for rule.
+
+   Four parts: the tokens and the page's ground; the mockup's rules; the
+   layout the mockup wrote as inline styles; the dark theme.
+
+   A colour or a size named in STYLE.md is a custom property on .pgh, and
+   the rules use the property. The dark theme changes a handful of them.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── 1. Tokens and ground ────────────────────────────────────────────── */
+
+.pgh {
+  /* Text: ink, secondary, muted, placeholder and disabled. */
+  --pgh-ink: #0b3550;
+  --pgh-ink-2: #12405e;
+  --pgh-muted: #2e5670;
+  --pgh-faint: #557489;
+  /* Links and active text. */
+  --pgh-link: #0b5d97;
+  --pgh-link-hover: #08466f;
+  /* Selection's edge; the range bar's start and end; rust for Start over,
+     Clear all and a problem. */
+  --pgh-edge: #3c96d9;
+  --pgh-start: #1f86d6;
+  --pgh-end: #3f9a18;
+  --pgh-rust: #a3461d;
+  /* The type scale. */
+  --pgh-size-title: 16px;
+  --pgh-size-sub: 13px;
+  --pgh-size-text: 12.5px;
+  --pgh-size-small: 11.5px;
+  --pgh-size-eyebrow: 10.5px;
+  /* The page's ground, and the one glass panel's tint - under the contents
+     panel's smoke too. The section cards and the components on the panel
+     are smoked glass (part 2, "Smoked glass"). */
+  --pgh-ground: #ffffff;
+  /* The tint: .28, .21, .26, then .22, .17, .21 ("reduce the blue and
+     green intensity a bit"), .55, .45, .5 in round 21 ("make background
+     of blue and green more intense"), and since 2026-12-15 .33, .27, .3. */
+  --pgh-panel: linear-gradient(150deg,rgba(40,150,228,.33) 0%,rgba(36,182,204,.27) 50%,rgba(104,192,64,.3) 100%);
+  /* How far a hanging card's caret is from the card's right edge; HangCard
+     sets it under its button's middle. */
+  --pgh-caret: 89px;
+
+  position: relative;
+  padding: 0 0 28px;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  font-size: 16px;
+  line-height: normal;
+  text-align: left;
+  color: var(--pgh-ink);
+  background: var(--pgh-ground);
+}
+
+/* The mockup was drawn on the browser's own defaults; eg3 loads Tailwind's
+   reset, which makes every box a border-box. The defaults back: a
+   content-box, but for buttons and the search field. */
+.pgh *,
+.pgh *::before,
+.pgh *::after {
+  box-sizing: content-box;
+}
+.pgh button,
+.pgh input[type="search"] {
+  box-sizing: border-box;
+}
+
+/* ── 2. The mockup's rules ───────────────────────────────────────────── */
+
+.pgh a {
+  color: var(--pgh-link);
+}
+.pgh a:hover {
+  color: var(--pgh-link-hover);
+}
+.pgh .pgh-aero {
+  position: relative;
+  border-radius: 22px;
+  padding: 14px;
+  background: var(--pgh-panel);
+  border: 1px solid rgba(255,255,255,.65);
+  box-shadow: 0 26px 60px -28px rgba(6,60,100,.7),0 2px 10px rgba(6,60,100,.22),inset 0 1px 0 rgba(255,255,255,.8),inset 0 0 0 1px rgba(255,255,255,.14);
+  backdrop-filter: blur(18px) saturate(180%);
+}
+.pgh .pgh-aero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(180deg,rgba(255,255,255,.42) 0,rgba(255,255,255,.12) 110px,rgba(255,255,255,0) 240px),linear-gradient(112deg,rgba(255,255,255,0) 50%,rgba(255,255,255,.16) 58%,rgba(255,255,255,0) 68%);
+}
+.pgh .pgh-swoosh {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+.pgh .pgh-sec,
+.pgh .pgh-toc {
+  position: relative;
+  border-radius: 14px;
+  color: var(--pgh-ink);
+  background: transparent;
+  border: 1px solid rgba(255,255,255,.74);
+  box-shadow: 0 8px 22px -12px rgba(4,55,85,.55),0 0 0 0 rgba(150,230,255,0),inset 0 1px 0 rgba(255,255,255,.92),inset 0 -12px 20px -14px rgba(255,255,255,.65);
+  backdrop-filter: blur(10px) saturate(160%);
+}
+.pgh .pgh-toc {
+  background: linear-gradient(180deg,rgba(255,255,255,.42) 0,rgba(255,255,255,.12) 110px,rgba(255,255,255,0) 240px),var(--pgh-panel);
+}
+.pgh .pgh-sec {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 14px 10px;
+}
+.pgh .pgh-toc {
+  padding: 10px;
+}
+.pgh .pgh-cols {
+  display: grid;
+  grid-template-columns: minmax(140px,1fr) minmax(0,920px) minmax(140px,1fr);
+  column-gap: 16px;
+  align-items: start;
+}
+.pgh .pgh-cols>.pgh-toc {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: end;
+  width: 140px;
+}
+.pgh .pgh-cols>.pgh-aero {
+  grid-column: 2;
+  grid-row: 1;
+}
+@media (max-width: 820px) {
+  .pgh .pgh-cols {
+    grid-template-columns: minmax(0,1fr);
+    row-gap: 12px;
+  }
+  .pgh .pgh-cols>.pgh-toc,
+  .pgh .pgh-cols>.pgh-aero {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .pgh .pgh-cols>.pgh-toc {
+    justify-self: stretch;
+    width: auto;
+  }
+}
+.pgh .pgh-chev {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--pgh-link);
+  cursor: pointer;
+  background: linear-gradient(180deg,rgba(255,255,255,.75) 0%,rgba(255,255,255,.42) 48%,rgba(255,255,255,.2) 52%,rgba(255,255,255,.36) 100%);
+  border: 1px solid rgba(100,150,190,.6);
+  backdrop-filter: blur(4px);
+  box-shadow: inset 0 1px 0 #fff,0 1px 3px rgba(4,55,85,.22);
+}
+.pgh .pgh-chev:hover {
+  border-color: #4ca3dd;
+  box-shadow: inset 0 1px 0 #fff,0 0 8px rgba(80,190,250,.6);
+}
+.pgh .pgh-chev svg {
+  transition: transform .25s ease;
+}
+.pgh .pgh-chev.pgh-open svg {
+  transform: rotate(90deg);
+}
+.pgh .pgh-sec-cover {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.pgh .pgh-sec-cover:hover {
+  background: rgba(255,255,255,.2);
+}
+.pgh .pgh-sec-cover:focus-visible {
+  outline: 2px solid rgba(90,190,250,.85);
+  outline-offset: -2px;
+}
+.pgh .pgh-sec-head {
+  display: flex;
+  align-items: center;
+  gap: 6px 10px;
+  flex-wrap: wrap;
+  min-height: 30px;
+}
+.pgh .pgh-sec-title {
+  margin: 0;
+  font-size: var(--pgh-size-title);
+  font-weight: 700;
+  color: var(--pgh-ink);
+  white-space: nowrap;
+  text-shadow: 0 1px 0 rgba(255,255,255,.75);
+}
+.pgh .pgh-acc-off .pgh-sec-title {
+  color: var(--pgh-muted);
+}
+.pgh .pgh-orb {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  box-sizing: border-box;
+  border-radius: 50%;
+  font-size: var(--pgh-size-small);
+  font-weight: 700;
+  line-height: 1;
+}
+.pgh .pgh-orb.pgh-now {
+  color: #fff;
+  background: #1a74b8;
+}
+.pgh .pgh-orb.pgh-info {
+  color: #fff;
+  background: #1a74b8;
+}
+.pgh .pgh-orb.pgh-done {
+  color: #fff;
+  background: #3d8a18;
+}
+.pgh .pgh-orb.pgh-later {
+  color: var(--pgh-faint);
+  background: #e3eaf0;
+  border: 1px solid #c5d2dc;
+}
+.pgh .pgh-orb.pgh-locked {
+  color: var(--pgh-faint);
+  background: #fff;
+}
+.pgh .pgh-orb.pgh-mini {
+  width: 20px;
+  height: 20px;
+  font-size: 11px;
+}
+.pgh .pgh-sec-head .pgh-orb {
+  position: relative;
+  color: var(--pgh-faint);
+  background: linear-gradient(180deg,rgba(255,255,255,.55) 0%,rgba(255,255,255,.16) 48%,rgba(255,255,255,0) 52%),rgba(255,255,255,.16);
+  border: 0;
+  backdrop-filter: blur(6px) saturate(170%);
+}
+.pgh .pgh-sec-head .pgh-orb::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  padding: 1px;
+  pointer-events: none;
+  background: linear-gradient(135deg,rgba(255,255,255,.95) 0%,rgba(255,255,255,.3) 28%,rgba(255,255,255,.08) 52%,rgba(255,255,255,.3) 74%,rgba(255,255,255,.8) 100%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+.pgh .pgh-sec-head .pgh-orb.pgh-now {
+  color: #0b4f86;
+  background: linear-gradient(180deg,rgba(255,255,255,.55) 0%,rgba(255,255,255,.16) 48%,rgba(255,255,255,0) 52%),rgba(26,116,184,.3);
+}
+.pgh .pgh-sec-head .pgh-orb.pgh-done {
+  color: #24590c;
+  background: linear-gradient(180deg,rgba(255,255,255,.55) 0%,rgba(255,255,255,.16) 48%,rgba(255,255,255,0) 52%),rgba(61,138,24,.3);
+}
+.pgh .pgh-toc-line {
+  width: 2px;
+  height: 14px;
+  margin: 3px 0;
+  border-radius: 1px;
+  background: rgba(60,120,160,.3);
+}
+.pgh .pgh-toc-line.pgh-done {
+  background: #3d8a18;
+}
+.pgh .pgh-toc .pgh-orb {
+  box-shadow: none;
+  width: 16px;
+  height: 16px;
+  font-size: 9.5px;
+}
+.pgh .pgh-toc .pgh-orb svg {
+  width: 8px;
+  height: 8px;
+}
+.pgh .pgh-inner,
+.pgh .pgh-table-glass,
+.pgh .pgh-lopt {
+  position: relative;
+  background: linear-gradient(180deg,rgba(255,255,255,.36) 0,rgba(255,255,255,.16) 40%,rgba(255,255,255,.1) 100%);
+  backdrop-filter: blur(8px) saturate(160%);
+  border: 1px solid rgba(255,255,255,.85);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.85),0 1px 4px -1px rgba(4,55,85,.18);
+}
+.pgh .pgh-btn,
+.pgh .pgh-go,
+.pgh .pgh-chev,
+.pgh .pgh-loadbtn {
+  position: relative;
+}
+.pgh .pgh-inner {
+  border-radius: 12px;
+  padding: 9px 11px;
+}
+.pgh .pgh-sub {
+  margin: 0;
+  font-size: var(--pgh-size-sub);
+  font-weight: 700;
+  color: var(--pgh-ink);
+  text-shadow: 0 1px 0 rgba(255,255,255,.6);
+}
+.pgh .pgh-lbl {
+  font-size: var(--pgh-size-text);
+  font-weight: 600;
+  color: var(--pgh-ink-2);
+}
+.pgh .pgh-muted {
+  color: var(--pgh-muted);
+}
+.pgh .pgh-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  width: 100%;
+  text-align: left;
+  padding: 7px 12px;
+  border-radius: 9px;
+  font: inherit;
+  color: var(--pgh-ink);
+  cursor: pointer;
+  background: linear-gradient(180deg,rgba(255,255,255,.6) 0%,rgba(255,255,255,.26) 48%,rgba(255,255,255,.08) 52%,rgba(255,255,255,.2) 100%),rgba(110,175,225,.16);
+  border: 1px solid rgba(70,135,185,.5);
+  backdrop-filter: blur(6px) saturate(170%);
+  box-shadow: inset 0 -2px 3px rgba(120,170,205,.28),0 2px 4px rgba(4,55,85,.25),0 1px 1px rgba(4,55,85,.18);
+  transition: transform .12s ease,box-shadow .12s ease,background .12s ease,border-color .12s ease;
+}
+.pgh .pgh-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--pgh-edge);
+  background: linear-gradient(180deg,rgba(255,255,255,.62) 0%,rgba(255,255,255,.28) 48%,rgba(255,255,255,.08) 52%,rgba(255,255,255,.2) 100%),rgba(90,170,235,.26);
+  box-shadow: inset 0 1px 0 #fff,inset 0 -2px 3px rgba(80,160,220,.25),0 4px 10px -2px rgba(10,90,150,.35),0 0 8px rgba(80,190,250,.45);
+}
+.pgh .pgh-card:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 2px 4px rgba(4,55,85,.25),0 1px 1px rgba(4,55,85,.15);
+}
+.pgh .pgh-card.pgh-sel {
+  background: linear-gradient(180deg,rgba(255,255,255,.55) 0%,rgba(255,255,255,.2) 48%,rgba(255,255,255,0) 52%,rgba(255,255,255,.12) 100%),rgba(60,150,230,.3);
+  border-color: var(--pgh-edge);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.8),0 0 0 3px rgba(90,190,250,.42),0 4px 12px -4px rgba(10,90,150,.5);
+}
+.pgh .pgh-ptags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.pgh .pgh-card .pgh-tag,
+.pgh .pgh-card .pgh-tag.pgh-g,
+.pgh .pgh-summary .pgh-tag,
+.pgh .pgh-summary .pgh-tag.pgh-g {
+  padding: 0 6px;
+  font-size: var(--pgh-size-eyebrow);
+  line-height: 16px;
+  font-weight: 400;
+  color: var(--pgh-muted);
+  background: rgba(255,255,255,.62);
+  border: 1px solid rgba(120,160,190,.45);
+  box-shadow: none;
+}
+.pgh .pgh-card .pgh-tag b,
+.pgh .pgh-card .pgh-tag.pgh-g b,
+.pgh .pgh-summary .pgh-tag b,
+.pgh .pgh-summary .pgh-tag.pgh-g b {
+  font-weight: 600;
+  color: var(--pgh-ink-2);
+}
+.pgh .pgh-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: var(--pgh-size-small);
+  font-weight: 400;
+  color: #0e4a70;
+  background: linear-gradient(180deg,#f2fbff 0,#d8effc 50%,#c9e8fb 51%,#dcf1fd 100%);
+  border: 1px solid #93c9ec;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9);
+  white-space: nowrap;
+}
+.pgh .pgh-tag b {
+  font-weight: 700;
+  color: var(--pgh-link);
+}
+.pgh .pgh-tag.pgh-a {
+  color: #6b3d05;
+  background: linear-gradient(180deg,#fff8ec 0,#ffecc8 50%,#ffe1b0 51%,#ffedcf 100%);
+  border-color: #e3ab5f;
+}
+.pgh .pgh-tag.pgh-a b {
+  color: #8a4b06;
+}
+.pgh .pgh-tag.pgh-g {
+  color: #2b5e12;
+  background: linear-gradient(180deg,#f6fdee 0,#e2f6cf 50%,#d5f0bd 51%,#e5f7d4 100%);
+  border-color: #a8d885;
+}
+.pgh .pgh-tag.pgh-g b {
+  color: #2f6d10;
+}
+.pgh .pgh-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 11px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: var(--pgh-size-text);
+  font-weight: 600;
+  color: var(--pgh-ink);
+  white-space: nowrap;
+  cursor: pointer;
+  text-decoration: none;
+  background: linear-gradient(180deg,rgba(255,255,255,.75) 0%,rgba(255,255,255,.42) 48%,rgba(255,255,255,.2) 52%,rgba(255,255,255,.36) 100%);
+  border: 1px solid rgba(100,150,190,.6);
+  backdrop-filter: blur(4px);
+  box-shadow: inset 0 1px 0 #fff,0 1px 3px rgba(4,55,85,.22);
+}
+.pgh .pgh-btn:hover {
+  color: var(--pgh-ink);
+  background: linear-gradient(180deg,rgba(255,255,255,.7) 0%,rgba(255,255,255,.36) 48%,rgba(255,255,255,.14) 52%,rgba(255,255,255,.3) 100%),rgba(90,170,235,.22);
+  border-color: #4ca3dd;
+  box-shadow: inset 0 1px 0 #fff,0 0 8px rgba(80,190,250,.6);
+}
+.pgh .pgh-linkbtn {
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--pgh-size-small);
+  font-weight: 700;
+  color: var(--pgh-link);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.pgh .pgh-linkbtn:hover {
+  text-decoration: underline;
+}
+.pgh .pgh-linkbtn.pgh-warm {
+  color: var(--pgh-rust);
+}
+.pgh .pgh-linkbtn:disabled {
+  color: var(--pgh-faint);
+  cursor: default;
+  text-decoration: none;
+}
+.pgh .pgh-go {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 16px;
+  border-radius: 15px;
+  font: inherit;
+  font-size: var(--pgh-size-text);
+  font-weight: 700;
+  color: #fff;
+  white-space: nowrap;
+  cursor: pointer;
+  text-decoration: none;
+  text-shadow: 0 1px 1px rgba(0,40,80,.5);
+  background: linear-gradient(180deg,rgba(255,255,255,.38) 0,rgba(255,255,255,.1) 40%,rgba(255,255,255,0) 44%),linear-gradient(180deg,rgba(42,138,210,.9),rgba(10,85,146,.92));
+  border: 1px solid #0a5590;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.6),0 3px 8px -3px rgba(5,70,120,.75);
+}
+.pgh .pgh-go.pgh-green {
+  background: linear-gradient(180deg,rgba(255,255,255,.38) 0,rgba(255,255,255,.1) 40%,rgba(255,255,255,0) 44%),linear-gradient(180deg,rgba(79,159,39,.9),rgba(39,95,12,.92));
+  border-color: #245a0b;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.6),0 3px 8px -3px rgba(30,90,10,.75);
+}
+.pgh .pgh-go.pgh-green:not(:disabled) {
+  animation: pgh-breathe 2.6s ease-in-out infinite;
+}
+.pgh .pgh-go:hover {
+  color: #fff;
+  filter: brightness(1.08);
+}
+.pgh .pgh-go:disabled {
+  color: var(--pgh-faint);
+  text-shadow: none;
+  background: linear-gradient(180deg,rgba(255,255,255,.66) 0,rgba(255,255,255,.4) 48%,rgba(240,248,253,.3) 52%,rgba(255,255,255,.4) 100%);
+  border-color: rgba(140,180,210,.6);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.85);
+  cursor: not-allowed;
+  filter: none;
+}
+.pgh .pgh-field {
+  height: 30px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid #9cbfd8;
+  background: linear-gradient(180deg,#f3f9fd,#fff);
+  box-shadow: inset 0 1px 2px rgba(4,55,85,.22);
+  font: inherit;
+  font-size: var(--pgh-size-text);
+  color: var(--pgh-ink);
+}
+.pgh .pgh-field::placeholder {
+  color: var(--pgh-faint);
+}
+.pgh .pgh-field:focus {
+  outline: none;
+  border-color: var(--pgh-edge);
+  box-shadow: inset 0 1px 2px rgba(4,55,85,.22),0 0 0 3px rgba(90,190,250,.4);
+}
+.pgh .pgh-tog {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 26px;
+  min-height: 26px;
+  box-sizing: border-box;
+  padding: 0 7px;
+  border-radius: 7px;
+  font: inherit;
+  font-size: var(--pgh-size-small);
+  font-weight: 600;
+  color: var(--pgh-ink);
+  cursor: pointer;
+  background: linear-gradient(180deg,rgba(255,255,255,.66) 0%,rgba(255,255,255,.34) 48%,rgba(255,255,255,.16) 52%,rgba(255,255,255,.3) 100%);
+  backdrop-filter: blur(4px);
+  border: 1px solid rgba(120,170,205,.6);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.92);
+}
+.pgh .pgh-tog:hover {
+  border-color: #5bb0e6;
+  box-shadow: inset 0 1px 0 #fff,0 0 7px rgba(90,190,250,.55);
+}
+.pgh .pgh-tog.pgh-on {
+  color: var(--pgh-ink);
+  font-weight: 700;
+  background: linear-gradient(180deg,rgba(255,255,255,.55) 0%,rgba(255,255,255,.2) 48%,rgba(255,255,255,0) 52%,rgba(255,255,255,.1) 100%),rgba(60,150,230,.28);
+  border-color: var(--pgh-edge);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.75),0 0 0 2px rgba(90,190,250,.35);
+}
+.pgh .pgh-tog:disabled {
+  opacity: .45;
+  cursor: default;
+  box-shadow: none;
+}
+.pgh .pgh-tog.pgh-pg {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0 6px;
+}
+.pgh .pgh-segs {
+  display: inline-flex;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid rgba(120,170,205,.65);
+  background: linear-gradient(180deg,rgba(255,255,255,.66) 0%,rgba(255,255,255,.34) 48%,rgba(255,255,255,.16) 52%,rgba(255,255,255,.3) 100%);
+  backdrop-filter: blur(4px);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.92);
+}
+.pgh .pgh-seg {
+  min-height: 28px;
+  padding: 0 14px;
+  border: 0;
+  border-left: 1px solid rgba(120,170,205,.45);
+  font: inherit;
+  font-size: var(--pgh-size-text);
+  font-weight: 600;
+  color: var(--pgh-ink);
+  background: transparent;
+  cursor: pointer;
+}
+.pgh .pgh-seg:first-child {
+  border-left: 0;
+}
+.pgh .pgh-seg:hover {
+  background: rgba(255,255,255,.5);
+}
+.pgh .pgh-seg.pgh-on {
+  font-weight: 700;
+  background: linear-gradient(180deg,rgba(255,255,255,.55) 0%,rgba(255,255,255,.2) 48%,rgba(255,255,255,0) 52%,rgba(255,255,255,.1) 100%),rgba(60,150,230,.28);
+  box-shadow: inset 0 0 0 1px var(--pgh-edge);
+}
+.pgh .pgh-pg-list {
+  flex: 0 1 auto;
+  width: max-content;
+  min-width: 260px;
+}
+.pgh .pgh-pg-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pgh .pgh-loadcol {
+  flex: 0 0 160px;
+  min-width: 0;
+  display: flex;
+  align-self: flex-start;
+  transition: flex .35s ease;
+}
+.pgh .pgh-loadcol.pgh-open {
+  flex: 1 1 0;
+  min-width: 260px;
+  align-self: stretch;
+}
+.pgh .pgh-loadbtn {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  width: 100%;
+  min-height: 0;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  font: inherit;
+  color: var(--pgh-ink);
+  cursor: pointer;
+  background: linear-gradient(180deg,rgba(255,255,255,.6) 0%,rgba(255,255,255,.26) 48%,rgba(255,255,255,.08) 52%,rgba(255,255,255,.2) 100%),rgba(100,175,235,.22);
+  border: 1px solid rgba(70,135,185,.5);
+  backdrop-filter: blur(6px) saturate(170%);
+  box-shadow: inset 0 0 14px rgba(120,200,250,.28),inset 0 -2px 3px rgba(120,170,205,.28),0 2px 4px rgba(4,55,85,.25),0 1px 1px rgba(4,55,85,.18);
+  transition: transform .12s ease,box-shadow .12s ease,background .12s ease,border-color .12s ease;
+}
+.pgh .pgh-lbtext {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.25;
+  text-align: left;
+}
+.pgh .pgh-loadbtn svg {
+  color: var(--pgh-link);
+}
+.pgh .pgh-loadbtn .pgh-ltitle {
+  font-size: var(--pgh-size-text);
+  font-weight: 600;
+  color: #0b4f86;
+}
+.pgh .pgh-loadbtn:hover {
+  transform: translateY(-1px);
+  border-color: var(--pgh-edge);
+  background: linear-gradient(180deg,rgba(255,255,255,.62) 0%,rgba(255,255,255,.28) 48%,rgba(255,255,255,.08) 52%,rgba(255,255,255,.2) 100%),rgba(90,170,235,.26);
+  box-shadow: inset 0 1px 0 #fff,inset 0 -2px 3px rgba(80,160,220,.25),0 4px 10px -2px rgba(10,90,150,.35),0 0 8px rgba(80,190,250,.45);
+}
+.pgh .pgh-loadbtn:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 2px 4px rgba(4,55,85,.25),0 1px 1px rgba(4,55,85,.15);
+}
+.pgh .pgh-drop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 3px 3px 3px 10px;
+  border-radius: 9px;
+  border: 1.5px dashed #8cc3e8;
+  background: rgba(255,255,255,.3);
+}
+.pgh .pgh-pname {
+  font-size: var(--pgh-size-text);
+  font-weight: 600;
+  color: #0b4f86;
+}
+.pgh .pgh-lopt {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 7px 10px;
+  border-radius: 10px;
+}
+.pgh .pgh-lopt-title {
+  display: flex;
+  min-width: 150px;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--pgh-size-text);
+  font-weight: 600;
+  color: var(--pgh-ink-2);
+}
+.pgh .pgh-lopt .pgh-drop {
+  flex: 1 1 240px;
+}
+.pgh .pgh-lopt-title svg {
+  color: var(--pgh-link);
+}
+.pgh .pgh-or {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--pgh-size-small);
+  color: var(--pgh-muted);
+}
+.pgh .pgh-or::before,
+.pgh .pgh-or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: rgba(60,120,160,.25);
+}
+.pgh .pgh-htag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 22px;
+  padding: 0 2px 0 7px;
+  border-radius: 11px;
+  font-size: var(--pgh-size-small);
+  font-weight: 400;
+  color: var(--pgh-ink);
+  background: linear-gradient(180deg,#fff 0,#f1f8fc 48%,#e3f0f8 52%,#f0f8fc 100%);
+  border: 1px solid #a6c8df;
+  box-shadow: inset 0 1px 0 #fff,0 1px 3px rgba(4,55,85,.22);
+}
+.pgh .pgh-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+  box-shadow: inset 0 -2px 3px rgba(0,0,0,.18),inset 0 2px 2px rgba(255,255,255,.6);
+}
+.pgh .pgh-htag .pgh-dot {
+  width: 8px;
+  height: 8px;
+}
+.pgh .pgh-htag .pgh-x {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--pgh-faint);
+  cursor: pointer;
+  background: transparent;
+  opacity: 0;
+}
+.pgh .pgh-htag:hover .pgh-x,
+.pgh .pgh-htag:focus-within .pgh-x {
+  opacity: 1;
+}
+.pgh .pgh-htag .pgh-x:hover {
+  color: #fff;
+  background: radial-gradient(circle at 50% 30%,rgba(255,255,255,.55) 0,rgba(255,255,255,0) 55%),linear-gradient(180deg,#ef5a4c,#c62f22);
+  box-shadow: 0 0 6px rgba(230,80,60,.5);
+}
+.pgh .pgh-btn.pgh-closex {
+  background: #fff6e6;
+  border-color: #e3ab5f;
+}
+.pgh .pgh-btn.pgh-closex:hover {
+  color: #fff;
+  border-color: #a8261b;
+  background: linear-gradient(180deg,rgba(255,255,255,.35) 0,rgba(255,255,255,.08) 45%,rgba(255,255,255,0) 50%),linear-gradient(180deg,#ec5b4d,#c02a1e);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.5),0 0 8px rgba(230,80,60,.55);
+}
+.pgh .pgh-search {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.pgh .pgh-search svg {
+  position: absolute;
+  left: 9px;
+  pointer-events: none;
+}
+.pgh .pgh-menu {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 4px);
+  z-index: 6;
+  width: 270px;
+  max-height: 300px;
+  overflow-y: auto;
+  padding: 4px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  background: linear-gradient(180deg,#fff 0,#f6fafd 100%);
+  border: 1px solid #9cc4e0;
+  box-shadow: 0 14px 30px -12px rgba(10,60,100,.5),inset 0 1px 0 #fff;
+}
+.pgh .pgh-mopt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 0 8px;
+  border-radius: 7px;
+  font-size: var(--pgh-size-text);
+  color: var(--pgh-ink);
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+.pgh .pgh-mopt:hover {
+  background: #eef7fd;
+}
+.pgh .pgh-mopt.pgh-on {
+  background: linear-gradient(180deg,#f3faff 0,#d7eefd 46%,#bfe2fa 50%,#d6effd 100%);
+  border-color: var(--pgh-edge);
+}
+.pgh .pgh-mopt b {
+  font-weight: 400;
+}
+.pgh .pgh-mhint {
+  margin-left: auto;
+  font-size: var(--pgh-size-small);
+  color: var(--pgh-muted);
+  visibility: hidden;
+}
+.pgh .pgh-mopt.pgh-on .pgh-mhint {
+  visibility: visible;
+}
+.pgh .pgh-mnone {
+  padding: 6px 8px;
+  font-size: var(--pgh-size-small);
+  color: var(--pgh-muted);
+}
+.pgh .pgh-mfoot {
+  margin-top: 4px;
+  padding: 4px 8px 2px;
+  border-top: 1px solid rgba(60,120,160,.15);
+  font-size: var(--pgh-size-small);
+  color: var(--pgh-muted);
+}
+.pgh .pgh-cells {
+  column-width: 170px;
+  column-gap: 6px;
+}
+.pgh .pgh-cells .pgh-scell {
+  break-inside: avoid;
+  margin-bottom: 5px;
+}
+.pgh .pgh-scell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  min-height: 30px;
+  padding: 2px 4px 2px 9px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: linear-gradient(180deg,rgba(255,255,255,.4),rgba(255,255,255,.16));
+  backdrop-filter: blur(4px);
+  border: 1px solid rgba(120,170,205,.45);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.85);
+}
+.pgh .pgh-scell:hover {
+  border-color: #7cc3ee;
+}
+.pgh .pgh-scell.pgh-picked {
+  background: linear-gradient(180deg,rgba(255,255,255,.5) 0%,rgba(255,255,255,.18) 48%,rgba(255,255,255,0) 52%,rgba(255,255,255,.12) 100%),rgba(255,185,90,.24);
+  border-color: #e0a24a;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.75),0 0 0 3px rgba(240,170,80,.3);
+}
+.pgh .pgh-scell .pgh-tog.pgh-on {
+  color: #6b3d05;
+  font-weight: 700;
+  text-shadow: none;
+  background: linear-gradient(180deg,rgba(255,255,255,.55) 0%,rgba(255,255,255,.18) 48%,rgba(255,255,255,0) 52%,rgba(255,255,255,.12) 100%),rgba(245,170,70,.34);
+  border-color: #d9902f;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.7),0 0 0 2px rgba(240,170,80,.3);
+}
+.pgh .pgh-scell .pgh-sname {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--pgh-size-text);
+  font-weight: 400;
+  color: var(--pgh-ink);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.pgh .pgh-scell .pgh-sname:focus-visible {
+  outline: 2px solid rgba(90,190,250,.8);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.pgh .pgh-scell.pgh-full {
+  background: rgba(205,213,220,.5);
+  border-color: rgba(130,145,158,.3);
+  box-shadow: none;
+}
+.pgh .pgh-scell.pgh-full .pgh-sname {
+  color: #8693a0;
+  font-weight: 400;
+}
+.pgh .pgh-scell.pgh-full .pgh-tog {
+  filter: grayscale(1);
+  opacity: .4;
+}
+.pgh .pgh-scell.pgh-full::after {
+  content: "\2713";
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  font-size: 10px;
+  font-weight: 700;
+  color: #fff;
+  background: radial-gradient(circle at 68% 18%,rgba(255,255,255,.85) 0,rgba(255,255,255,0) 32%),linear-gradient(180deg,#86d14e,#3a8c14);
+  box-shadow: 0 1px 3px rgba(40,110,10,.6);
+}
+.pgh .pgh-scell .pgh-tog {
+  min-width: 24px;
+  min-height: 22px;
+  padding: 0 5px;
+  font-size: var(--pgh-size-small);
+}
+.pgh .pgh-table-glass {
+  border-radius: 12px;
+  padding: 9px 11px;
+}
+.pgh .pgh-rowtag {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--pgh-size-text);
+  font-weight: 400;
+  color: var(--pgh-ink);
+}
+.pgh .pgh-swatch {
+  width: 16px;
+  height: 8px;
+  border-radius: 3px;
+  flex: none;
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.12);
+}
+.pgh .pgh-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  min-height: 26px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: var(--pgh-size-small);
+  font-weight: 600;
+  color: var(--pgh-ink-2);
+  cursor: pointer;
+  background: rgba(255,255,255,.34);
+  border: 1px dashed rgba(60,140,190,.5);
+}
+.pgh .pgh-cell:hover {
+  background: rgba(255,255,255,.55);
+  border-style: solid;
+  border-color: #7cc3ee;
+}
+.pgh .pgh-cell.pgh-in {
+  color: #6b3d05;
+  font-weight: 700;
+  background: linear-gradient(180deg,rgba(255,255,255,.55) 0%,rgba(255,255,255,.18) 48%,rgba(255,255,255,0) 52%,rgba(255,255,255,.12) 100%),rgba(245,170,70,.34);
+  border: 1px solid #d9902f;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.7),0 0 0 2px rgba(240,170,80,.3);
+}
+.pgh .pgh-none {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 26px;
+  font-size: var(--pgh-size-small);
+  color: var(--pgh-muted);
+}
+.pgh .pgh-code {
+  display: block;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #123349;
+  color: #dff4ff;
+  font-family: Consolas,'SFMono-Regular',Menlo,monospace;
+  font-size: var(--pgh-size-small);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pgh .pgh-mono {
+  font-family: Consolas,'SFMono-Regular',Menlo,monospace;
+}
+.pgh .pgh-rbar {
+  position: relative;
+  height: 20px;
+  margin: 4px 0 2px;
+}
+.pgh .pgh-rtrack {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 10px;
+  height: 8px;
+  box-sizing: border-box;
+  border-radius: 4px;
+  overflow: hidden;
+  background: linear-gradient(180deg,rgba(20,80,120,.24),rgba(255,255,255,.3));
+  border: 1px solid rgba(255,255,255,.85);
+  box-shadow: inset 0 1px 2px rgba(4,55,85,.35);
+}
+.pgh .pgh-rpiece {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(180deg,rgba(255,255,255,.96),rgba(214,237,251,.88));
+}
+.pgh .pgh-rwin {
+  position: absolute;
+  top: 10px;
+  height: 8px;
+  border-radius: 2px;
+  background: linear-gradient(90deg,rgba(31,134,214,.5),rgba(63,154,24,.5));
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.65);
+}
+.pgh .pgh-mark {
+  position: absolute;
+  top: 0;
+  width: 0;
+  height: 20px;
+}
+.pgh .pgh-mark svg {
+  position: absolute;
+  top: 0;
+  left: -5px;
+  overflow: visible;
+  filter: drop-shadow(0 1px 1px rgba(0,40,80,.35));
+}
+.pgh .pgh-mark path {
+  stroke: #fff;
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+.pgh .pgh-mark.pgh-start path {
+  fill: var(--pgh-start);
+}
+.pgh .pgh-mark.pgh-end path {
+  fill: var(--pgh-end);
+}
+.pgh .pgh-mark::after {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 8px;
+  width: 2px;
+  height: 12px;
+  border-radius: 1px;
+  box-shadow: 0 0 0 1px rgba(255,255,255,.55);
+}
+.pgh .pgh-mark.pgh-start::after {
+  background: var(--pgh-start);
+}
+.pgh .pgh-mark.pgh-end::after {
+  background: var(--pgh-end);
+}
+.pgh .pgh-fold,
+.pgh .pgh-unfold {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+.pgh .pgh-fold {
+  transition: grid-template-rows .45s cubic-bezier(.3,.75,.25,1),opacity .35s ease,visibility .45s;
+}
+.pgh .pgh-fold.pgh-shut {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+}
+.pgh .pgh-unfold {
+  animation: pgh-unfold .5s cubic-bezier(.3,.75,.25,1) .1s backwards;
+}
+.pgh .pgh-fold-in {
+  min-height: 0;
+  overflow: hidden;
+  margin: 0 -4px;
+}
+.pgh .pgh-pop {
+  animation: pgh-pop .35s cubic-bezier(.2,.8,.3,1) backwards,pgh-glow 1.4s ease-out .2s backwards;
+}
+.pgh .pgh-appear {
+  animation: pgh-appear .4s ease-out .15s backwards;
+}
+.pgh .pgh-hang {
+  position: absolute;
+  z-index: 3;
+  margin-top: 9px;
+  width: 360px;
+  max-width: calc(100% - 28px);
+  box-sizing: border-box;
+  border-radius: 12px;
+  color: var(--pgh-ink);
+  background: linear-gradient(180deg,#fff 0,#f7fbfe 40%,#eef7fc 100%);
+  border: 1px solid #fff;
+  box-shadow: 0 0 0 1px rgba(10,80,130,.2),0 18px 40px -14px rgba(10,60,100,.55),inset 0 1px 0 #fff;
+  transform-origin: calc(100% - var(--pgh-caret) - 5px) -9px;
+  animation: pgh-card .22s cubic-bezier(.2,.8,.3,1) backwards;
+}
+.pgh .pgh-hang::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  right: var(--pgh-caret);
+  width: 10px;
+  height: 10px;
+  background: #fff;
+  border-left: 1px solid rgba(10,80,130,.2);
+  border-top: 1px solid rgba(10,80,130,.2);
+  transform: rotate(45deg);
+}
+.pgh .pgh-howto-card {
+  --pgh-caret: 89px;
+  background: linear-gradient(180deg,#fffaf1 0,#fff0d6 45%,#ffe6bf 100%);
+  border-color: #fff3dc;
+  box-shadow: 0 0 0 1px rgba(200,130,40,.4),0 18px 40px -14px rgba(120,70,10,.45),inset 0 1px 0 #fff;
+}
+.pgh .pgh-howto-card::before {
+  background: #fffaf1;
+  border-left-color: rgba(200,130,40,.4);
+  border-top-color: rgba(200,130,40,.4);
+}
+.pgh .pgh-order-card {
+  --pgh-caret: 55px;
+  width: 390px;
+}
+.pgh .pgh-chosen-card {
+  right: auto;
+  width: 340px;
+  transform-origin: 30px -9px;
+}
+.pgh .pgh-chosen-card::before {
+  right: auto;
+  left: 24px;
+}
+.pgh .pgh-count {
+  font-weight: 700;
+  color: var(--pgh-link);
+}
+.pgh .pgh-count.pgh-zero {
+  color: var(--pgh-faint);
+}
+.pgh .pgh-btn.pgh-closen {
+  background: #eef6fb;
+  border-color: rgba(10,80,130,.18);
+}
+.pgh .pgh-btn.pgh-closen:hover {
+  color: #fff;
+  border-color: #a8261b;
+  background: linear-gradient(180deg,rgba(255,255,255,.35) 0,rgba(255,255,255,.08) 45%,rgba(255,255,255,0) 50%),linear-gradient(180deg,#ec5b4d,#c02a1e);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.5),0 0 8px rgba(230,80,60,.55);
+}
+.pgh .pgh-drag-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+  border-radius: 8px;
+  background: linear-gradient(180deg,#fff,#f3f9fd);
+  border: 1px solid rgba(10,80,130,.16);
+  cursor: grab;
+}
+.pgh .pgh-drag-row.pgh-dragging {
+  opacity: .4;
+}
+.pgh .pgh-drag-row.pgh-over {
+  border-color: var(--pgh-edge);
+  box-shadow: 0 0 0 2px rgba(90,190,250,.45);
+}
+@keyframes pgh-unfold {
+  from { grid-template-rows: 0fr; opacity: 0 }
+  to { grid-template-rows: 1fr; opacity: 1 }
+}
+@keyframes pgh-glow {
+  from { box-shadow: 0 0 26px 6px rgba(150,230,255,.6),0 0 0 3px rgba(150,230,255,.8),inset 0 1px 0 rgba(255,255,255,.92),inset 0 -12px 20px -14px rgba(255,255,255,.65) }
+}
+@keyframes pgh-pop {
+  from { opacity: 0; transform: translateY(10px) scale(.985) }
+  to { opacity: 1; transform: none }
+}
+@keyframes pgh-appear {
+  from { opacity: 0; transform: translateX(-6px) }
+  to { opacity: 1; transform: none }
+}
+@keyframes pgh-slide {
+  from { background-position: 0 0,0 0,0 0 }
+  to { background-position: 0 0,48px 0,0 0 }
+}
+@keyframes pgh-card {
+  from { opacity: 0; transform: translateY(-6px) scale(.94) }
+  to { opacity: 1; transform: none }
+}
+@keyframes pgh-breathe {
+  0%,100% { box-shadow: inset 0 1px 0 rgba(255,255,255,.6),0 3px 8px -3px rgba(30,90,10,.75),0 0 0 0 rgba(140,230,90,0) }
+  50% { box-shadow: inset 0 1px 0 rgba(255,255,255,.6),0 3px 8px -3px rgba(30,90,10,.75),0 0 14px 3px rgba(140,230,90,.6) }
+}
+@media (min-width: 821px) {
+  .pgh .pgh-toc {
+    position: sticky;
+    top: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pgh .pgh-unfold,
+  .pgh .pgh-pop,
+  .pgh .pgh-appear,
+  .pgh .pgh-hang,
+  .pgh .pgh-go.pgh-green:not(:disabled) {
+    animation: none;
+  }
+  .pgh .pgh-fold {
+    transition: none;
+  }
+}
+.pgh .pgh-lnote {
+  font-size: var(--pgh-size-small);
+  color: var(--pgh-muted);
+}
+.pgh .pgh-dropwords {
+  font-size: var(--pgh-size-text);
+  color: var(--pgh-ink-2);
+}
+.pgh .pgh-kplat {
+  font-size: var(--pgh-size-small);
+  color: var(--pgh-muted);
+}
+.pgh .pgh-nomatch {
+  padding: 4px 2px;
+  font-size: var(--pgh-size-text);
+  color: var(--pgh-muted);
+}
+.pgh .pgh-inner,
+.pgh .pgh-table-glass {
+  color: #eaf4fb;
+  background: linear-gradient(180deg,rgba(255,255,255,.16) 0%,rgba(255,255,255,.04) 48%,rgba(255,255,255,0) 52%,rgba(255,255,255,0) 100%),rgba(10,24,38,.34);
+  border: 1px solid rgba(0,16,32,.42);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.28),inset 0 0 0 1px rgba(255,255,255,.07),0 4px 14px -6px rgba(0,20,40,.45);
+  backdrop-filter: blur(8px) saturate(150%);
+}
+.pgh .pgh-lopt {
+  color: #eaf4fb;
+  background: linear-gradient(180deg,rgba(255,255,255,.1) 0%,rgba(255,255,255,.03) 48%,rgba(255,255,255,0) 52%,rgba(255,255,255,0) 100%),rgba(10,24,38,.22);
+  border: 1px solid rgba(0,16,32,.32);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.2);
+}
+.pgh .pgh-inner .pgh-sub {
+  color: #fff;
+  text-shadow: 0 1px 1px rgba(0,0,0,.45);
+}
+.pgh .pgh-lopt-title {
+  color: #eaf4fb;
+}
+.pgh .pgh-lopt-title svg {
+  color: #a9dbff;
+}
+.pgh .pgh-card,
+.pgh .pgh-loadbtn,
+.pgh .pgh-btn,
+.pgh .pgh-chev {
+  color: #fff;
+  background: linear-gradient(180deg,rgba(255,255,255,.22) 0%,rgba(255,255,255,.07) 48%,rgba(255,255,255,0) 52%,rgba(255,255,255,.05) 100%),rgba(10,24,38,.42);
+  border: 1px solid rgba(0,10,20,.6);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.32),inset 0 0 0 1px rgba(255,255,255,.08),0 1px 2px rgba(0,0,0,.3);
+  backdrop-filter: blur(6px) saturate(160%);
+}
+.pgh .pgh-card .pgh-pname,
+.pgh .pgh-loadbtn .pgh-ltitle {
+  color: #fff;
+  text-shadow: 0 1px 1px rgba(0,0,0,.5);
+}
+.pgh .pgh-loadbtn svg,
+.pgh .pgh-chev,
+.pgh .pgh-btn svg {
+  color: #bfe5ff;
+}
+.pgh .pgh-lnote {
+  color: #d3e4ef;
+}
+.pgh .pgh-card .pgh-tag,
+.pgh .pgh-card .pgh-tag.pgh-g {
+  color: #e3f0f8;
+  background: rgba(255,255,255,.12);
+  border-color: rgba(255,255,255,.3);
+}
+.pgh .pgh-card .pgh-tag b,
+.pgh .pgh-card .pgh-tag.pgh-g b {
+  color: #fff;
+}
+.pgh .pgh-card:hover,
+.pgh .pgh-loadbtn:hover,
+.pgh .pgh-btn:hover,
+.pgh .pgh-chev:hover {
+  color: #fff;
+  background: linear-gradient(180deg,rgba(255,255,255,.26) 0%,rgba(255,255,255,.09) 48%,rgba(255,255,255,0) 52%,rgba(255,255,255,.06) 100%),rgba(20,70,110,.5);
+  border-color: rgba(0,30,60,.7);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.4),0 0 9px rgba(80,190,250,.55);
+}
+.pgh .pgh-card.pgh-sel {
+  background: linear-gradient(180deg,rgba(255,255,255,.34) 0%,rgba(255,255,255,.12) 48%,rgba(255,255,255,0) 52%,rgba(255,255,255,.08) 100%),rgba(36,128,206,.66);
+  border-color: rgba(5,50,95,.75);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.5),0 0 0 2px rgba(90,190,250,.35),0 0 12px rgba(80,190,250,.55);
+}
+.pgh .pgh-tog,
+.pgh .pgh-segs {
+  color: #fff;
+  background: linear-gradient(180deg,rgba(255,255,255,.2) 0%,rgba(255,255,255,.06) 48%,rgba(255,255,255,0) 52%,rgba(255,255,255,.04) 100%),rgba(10,24,38,.4);
+  border-color: rgba(0,10,20,.55);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.28);
+}
+.pgh .pgh-seg {
+  color: #fff;
+  border-left-color: rgba(255,255,255,.18);
+}
+.pgh .pgh-seg:hover {
+  background: rgba(255,255,255,.12);
+}
+.pgh .pgh-tog:hover {
+  border-color: rgba(120,200,255,.7);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35),0 0 7px rgba(90,190,250,.55);
+}
+.pgh .pgh-tog.pgh-on,
+.pgh .pgh-seg.pgh-on {
+  color: #fff;
+  background: linear-gradient(180deg,rgba(255,255,255,.34) 0%,rgba(255,255,255,.12) 48%,rgba(255,255,255,0) 52%,rgba(255,255,255,.08) 100%),rgba(36,128,206,.66);
+  border-color: rgba(5,50,95,.75);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.5),0 0 8px rgba(80,190,250,.5);
+}
+.pgh .pgh-scell {
+  background: linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.02)),rgba(10,24,38,.3);
+  border-color: rgba(0,10,20,.45);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.22);
+}
+.pgh .pgh-scell .pgh-sname {
+  color: #fff;
+}
+.pgh .pgh-scell.pgh-picked {
+  background: linear-gradient(180deg,rgba(255,255,255,.3) 0%,rgba(255,255,255,.1) 48%,rgba(255,255,255,0) 52%,rgba(255,255,255,.06) 100%),rgba(214,132,30,.58);
+  border-color: rgba(90,45,0,.6);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.45),0 0 10px rgba(240,170,80,.45);
+}
+.pgh .pgh-scell .pgh-tog.pgh-on,
+.pgh .pgh-cell.pgh-in {
+  color: #fff;
+  text-shadow: 0 1px 1px rgba(60,30,0,.5);
+  background: linear-gradient(180deg,rgba(255,255,255,.34) 0%,rgba(255,255,255,.12) 48%,rgba(255,255,255,0) 52%,rgba(255,255,255,.08) 100%),rgba(222,138,32,.74);
+  border-color: rgba(90,45,0,.7);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.5),0 0 8px rgba(240,170,80,.5);
+}
+.pgh .pgh-cell {
+  color: #eaf4fb;
+  background: rgba(255,255,255,.06);
+  border: 1px dashed rgba(255,255,255,.45);
+}
+.pgh .pgh-cell:hover {
+  background: rgba(255,255,255,.14);
+  border-color: rgba(160,215,255,.8);
+}
+.pgh .pgh-rowtag {
+  color: #fff;
+}
+.pgh .pgh-none {
+  color: #b9cddb;
+}
+.pgh .pgh-kplat {
+  color: #c9dcea;
+}
+.pgh .pgh-table-glass .pgh-linkbtn {
+  color: #a9dbff;
+}
+.pgh .pgh-drop {
+  border-color: rgba(255,255,255,.5);
+  background: rgba(255,255,255,.06);
+}
+.pgh .pgh-dropwords {
+  color: #eaf4fb;
+}
+.pgh .pgh-nomatch {
+  color: #d3e4ef;
+}
+.pgh .pgh-sec-head .pgh-orb {
+  color: #fff;
+  text-shadow: 0 1px 1px rgba(0,0,0,.45);
+  background: linear-gradient(180deg,rgba(255,255,255,.26) 0%,rgba(255,255,255,.08) 48%,rgba(255,255,255,0) 52%,rgba(255,255,255,0) 100%),rgba(10,24,38,.42);
+  box-shadow: 0 0 0 1px rgba(0,10,20,.5);
+}
+.pgh .pgh-sec-head .pgh-orb.pgh-now {
+  color: #fff;
+  background: linear-gradient(180deg,rgba(255,255,255,.34) 0%,rgba(255,255,255,.12) 48%,rgba(255,255,255,0) 52%,rgba(255,255,255,0) 100%),rgba(36,128,206,.72);
+}
+.pgh .pgh-sec-head .pgh-orb.pgh-done {
+  color: #fff;
+  background: linear-gradient(180deg,rgba(255,255,255,.34) 0%,rgba(255,255,255,.12) 48%,rgba(255,255,255,0) 52%,rgba(255,255,255,0) 100%),rgba(60,150,30,.7);
+}
+.pgh .pgh-btn.pgh-closen {
+  color: #fff;
+  background: linear-gradient(180deg,rgba(255,255,255,.22) 0%,rgba(255,255,255,.07) 48%,rgba(255,255,255,0) 52%,rgba(255,255,255,.05) 100%),rgba(10,24,38,.42);
+  border-color: rgba(0,10,20,.6);
+}
+.pgh .pgh-hang .pgh-btn,
+.pgh .pgh-hang .pgh-tog {
+  color: var(--pgh-ink);
+  text-shadow: none;
+  background: linear-gradient(180deg,#fdfefe 0,#eef6fb 48%,#dcebf5 52%,#eaf4fa 100%);
+  border-color: #8fb4cf;
+  box-shadow: inset 0 1px 0 #fff,0 1px 3px rgba(4,55,85,.22);
+  backdrop-filter: none;
+}
+.pgh .pgh-hang .pgh-btn:hover,
+.pgh .pgh-hang .pgh-tog:hover {
+  color: var(--pgh-ink);
+  background: linear-gradient(180deg,#f4fbff 0,#dff2fd 48%,#c5e7fb 52%,#e0f3fd 100%);
+  border-color: #4ca3dd;
+  box-shadow: inset 0 1px 0 #fff,0 0 8px rgba(80,190,250,.6);
+}
+.pgh .pgh-hang .pgh-btn svg {
+  color: var(--pgh-link);
+}
+.pgh .pgh-hang .pgh-btn.pgh-closex {
+  background: #fff6e6;
+  border-color: #e3ab5f;
+}
+.pgh .pgh-hang .pgh-btn.pgh-closen {
+  background: #eef6fb;
+  border-color: rgba(10,80,130,.18);
+}
+.pgh .pgh-eyebrow {
+  font-size: var(--pgh-size-eyebrow);
+  font-weight: 700;
+  letter-spacing: .4px;
+  text-transform: uppercase;
+  color: var(--pgh-ink-2);
+}
+.pgh .pgh-toclink {
+  font-size: var(--pgh-size-text);
+  font-weight: 700;
+  color: var(--pgh-ink);
+  text-decoration: none;
+}
+.pgh .pgh-tocoff {
+  font-size: var(--pgh-size-text);
+  font-weight: 600;
+  color: var(--pgh-muted);
+}
+.pgh .pgh-tocnote {
+  font-size: var(--pgh-size-small);
+  color: var(--pgh-muted);
+  overflow-wrap: anywhere;
+}
+.pgh .pgh-opennote {
+  font-size: var(--pgh-size-small);
+  color: var(--pgh-muted);
+  text-align: center;
+}
+.pgh .pgh-rlabels {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  font-size: var(--pgh-size-text);
+  color: var(--pgh-muted);
+}
+.pgh .pgh-rname {
+  font-weight: 600;
+  color: var(--pgh-ink-2);
+}
+.pgh .pgh-more {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--pgh-link);
+}
+.pgh .pgh-pggap {
+  padding: 0 2px;
+  color: var(--pgh-ink-2);
+}
+.pgh .pgh-sec,
+.pgh .pgh-toc {
+  color: #eaf4fb;
+  background: linear-gradient(180deg,rgba(255,255,255,.16) 0%,rgba(255,255,255,.04) 48%,rgba(255,255,255,0) 52%,rgba(255,255,255,0) 100%),rgba(10,24,38,.34);
+  border: 1px solid rgba(0,16,32,.42);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.28),inset 0 0 0 1px rgba(255,255,255,.07),0 4px 14px -6px rgba(0,20,40,.45);
+  backdrop-filter: blur(8px) saturate(150%);
+}
+.pgh .pgh-toc {
+  background: linear-gradient(180deg,rgba(255,255,255,.16) 0%,rgba(255,255,255,.04) 48%,rgba(255,255,255,0) 52%,rgba(255,255,255,0) 100%),linear-gradient(rgba(10,24,38,.34),rgba(10,24,38,.34)),var(--pgh-panel);
+}
+.pgh .pgh-sec-title {
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0,0,0,.5);
+}
+.pgh .pgh-acc-off .pgh-sec-title {
+  color: #c4d6e2;
+}
+.pgh .pgh-lbl {
+  color: #d3e4ef;
+}
+.pgh .pgh-muted {
+  color: #c4d6e2;
+}
+.pgh .pgh-eyebrow {
+  color: #cfe3f0;
+}
+.pgh .pgh-toclink {
+  color: #fff;
+}
+.pgh .pgh-tocoff,
+.pgh .pgh-tocnote,
+.pgh .pgh-opennote,
+.pgh .pgh-rlabels {
+  color: #c4d6e2;
+}
+.pgh .pgh-rname {
+  color: #fff;
+}
+.pgh .pgh-more,
+.pgh .pgh-sec .pgh-linkbtn {
+  color: #a9dbff;
+}
+.pgh .pgh-linkbtn.pgh-warm {
+  color: #ffb894;
+}
+.pgh .pgh-pggap {
+  color: #d3e4ef;
+}
+.pgh .pgh-count {
+  color: #a9dbff;
+}
+.pgh .pgh-count.pgh-zero {
+  color: #c4d6e2;
+}
+.pgh .pgh-toc-line {
+  background: rgba(255,255,255,.3);
+}
+.pgh .pgh-summary .pgh-tag,
+.pgh .pgh-summary .pgh-tag.pgh-g {
+  color: #e3f0f8;
+  background: rgba(255,255,255,.12);
+  border-color: rgba(255,255,255,.3);
+}
+.pgh .pgh-summary .pgh-tag b,
+.pgh .pgh-summary .pgh-tag.pgh-g b {
+  color: #fff;
+}
+.pgh .pgh-sec-head .pgh-orb {
+  background: linear-gradient(180deg,rgba(255,255,255,.26) 0%,rgba(255,255,255,.08) 48%,rgba(255,255,255,0) 52%,rgba(255,255,255,0) 100%),rgba(255,255,255,.14);
+}
+.pgh .pgh-scell.pgh-full {
+  background: linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,0)),rgba(10,24,38,.14);
+  border-color: rgba(255,255,255,.16);
+  box-shadow: none;
+}
+.pgh .pgh-scell.pgh-full .pgh-sname {
+  color: #b9cddb;
+  font-weight: 400;
+}
+.pgh .pgh-scell.pgh-full .pgh-tog {
+  filter: grayscale(1);
+  opacity: .5;
+}
+.pgh .pgh-card,
+.pgh .pgh-loadbtn,
+.pgh .pgh-btn,
+.pgh .pgh-chev,
+.pgh .pgh-btn.pgh-closen {
+  color: var(--pgh-ink);
+  text-shadow: none;
+  background: linear-gradient(180deg,rgba(255,255,255,.7) 0%,rgba(255,255,255,.3) 48%,rgba(255,255,255,0) 52%,rgba(255,255,255,.2) 100%),rgba(198,206,214,.84);
+  border-color: rgba(20,45,70,.35);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9),0 1px 2px rgba(0,0,0,.25);
+}
+.pgh .pgh-tog,
+.pgh .pgh-segs {
+  color: var(--pgh-ink);
+  text-shadow: none;
+  background: linear-gradient(180deg,rgba(255,255,255,.7) 0%,rgba(255,255,255,.3) 48%,rgba(255,255,255,0) 52%,rgba(255,255,255,.2) 100%),rgba(198,206,214,.84);
+  border-color: rgba(20,45,70,.35);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.9);
+}
+.pgh .pgh-seg {
+  color: var(--pgh-ink);
+  text-shadow: none;
+  border-left-color: rgba(20,45,70,.2);
+}
+.pgh .pgh-seg:hover {
+  background: rgba(255,255,255,.5);
+}
+.pgh .pgh-scell {
+  background: linear-gradient(180deg,rgba(255,255,255,.6) 0%,rgba(255,255,255,.25) 48%,rgba(255,255,255,0) 52%,rgba(255,255,255,.15) 100%),rgba(198,206,214,.76);
+  border-color: rgba(20,45,70,.3);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.85);
+}
+.pgh .pgh-scell .pgh-sname {
+  color: var(--pgh-ink);
+  text-shadow: none;
+}
+.pgh .pgh-card .pgh-pname,
+.pgh .pgh-loadbtn .pgh-ltitle {
+  color: #0b4f86;
+  text-shadow: none;
+}
+.pgh .pgh-lnote {
+  color: var(--pgh-muted);
+}
+.pgh .pgh-loadbtn svg,
+.pgh .pgh-chev,
+.pgh .pgh-btn svg {
+  color: var(--pgh-link);
+}
+.pgh .pgh-card .pgh-tag,
+.pgh .pgh-card .pgh-tag.pgh-g {
+  color: var(--pgh-muted);
+  background: rgba(255,255,255,.75);
+  border-color: rgba(60,100,130,.35);
+}
+.pgh .pgh-card .pgh-tag b,
+.pgh .pgh-card .pgh-tag.pgh-g b {
+  color: var(--pgh-ink-2);
+}
+.pgh .pgh-btn .pgh-count {
+  color: var(--pgh-link);
+}
+.pgh .pgh-btn .pgh-count.pgh-zero {
+  color: var(--pgh-faint);
+}
+.pgh .pgh-card:hover,
+.pgh .pgh-loadbtn:hover,
+.pgh .pgh-btn:hover,
+.pgh .pgh-chev:hover,
+.pgh .pgh-tog:hover {
+  color: var(--pgh-ink);
+  background: linear-gradient(180deg,rgba(255,255,255,.8) 0%,rgba(255,255,255,.4) 48%,rgba(255,255,255,0) 52%,rgba(255,255,255,.25) 100%),rgba(222,240,253,.9);
+  border-color: var(--pgh-edge);
+  box-shadow: inset 0 1px 0 #fff,0 0 8px rgba(80,190,250,.55);
+}
+.pgh .pgh-card.pgh-sel .pgh-pname,
+.pgh .pgh-scell.pgh-picked .pgh-sname,
+.pgh .pgh-tog.pgh-on,
+.pgh .pgh-seg.pgh-on {
+  color: #fff;
+  text-shadow: 0 1px 1px rgba(0,0,0,.35);
+}
+.pgh .pgh-card.pgh-sel .pgh-tag,
+.pgh .pgh-card.pgh-sel .pgh-tag.pgh-g {
+  color: #e3f0f8;
+  background: rgba(255,255,255,.14);
+  border-color: rgba(255,255,255,.35);
+}
+.pgh .pgh-card.pgh-sel .pgh-tag b,
+.pgh .pgh-card.pgh-sel .pgh-tag.pgh-g b {
+  color: #fff;
+}
+.pgh .pgh-scell.pgh-picked {
+  background: linear-gradient(180deg,rgba(255,255,255,.3) 0%,rgba(255,255,255,.1) 48%,rgba(255,255,255,0) 52%,rgba(255,255,255,.06) 100%),rgba(36,128,206,.42);
+  border-color: rgba(5,50,95,.6);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.45),0 0 10px rgba(80,190,250,.4);
+}
+.pgh .pgh-scell .pgh-tog.pgh-on,
+.pgh .pgh-cell.pgh-in {
+  color: #fff;
+  text-shadow: 0 1px 1px rgba(0,0,0,.35);
+  background: linear-gradient(180deg,rgba(255,255,255,.34) 0%,rgba(255,255,255,.12) 48%,rgba(255,255,255,0) 52%,rgba(255,255,255,.08) 100%),rgba(36,128,206,.66);
+  border-color: rgba(5,50,95,.75);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.5),0 0 8px rgba(80,190,250,.5);
+}
+
+/* ── 3. Layout: the mockup's inline styles, as classes ───────────────── */
+
+/* The page: three columns (the mockup's .cols) - a space with the contents
+   panel at its right end, the glass panel, 920 px at most, a space - in a
+   page 1,232 px at most, so the panel is in the middle. Both spaces keep
+   140 px or more whether the contents panel is there or not, so the panel
+   does not move when it comes or goes (the user, 2026-12-14 night: "keep
+   the sections in a specific position so when table of content opens it
+   doesn't shift it"). */
+.pgh .pgh-page {
+  position: relative;
+  max-width: 1232px;
+  margin: 16px auto 0;
+  padding: 0 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+/* The window's scroller (RootLayout's root, the box with data-theme) keeps
+   its scrollbar's room while this page is in it. Choosing a pangenome makes
+   the page long enough to scroll, and where scrollbars take room (Windows)
+   the panel narrowed by the scrollbar's width as it came: the shift the
+   user asked to stop. The one rule here outside .pgh; it holds only while
+   the page is shown, so the genome view is as it was. */
+[data-theme]:has(.pgh) {
+  scrollbar-gutter: stable;
+}
+.pgh .pgh-swoosh svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.pgh .pgh-main {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* The contents panel. */
+.pgh .pgh-toc {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
+.pgh .pgh-toc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.pgh .pgh-toc-item {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.pgh .pgh-toc-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.pgh .pgh-toc-words {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding-top: 1px;
+  min-width: 0;
+}
+.pgh .pgh-toc-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--pgh-size-text);
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.pgh .pgh-toc-link:focus-visible {
+  outline: 2px solid rgba(90,190,250,.85);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.pgh .pgh-toc-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(60,120,160,.2);
+}
+/* "Start over", under Open. */
+.pgh .pgh-toc-foot .pgh-linkbtn {
+  align-self: center;
+  margin-top: 2px;
+}
+.pgh .pgh-go.pgh-open-view {
+  width: 100%;
+  min-height: 32px;
+  font-size: var(--pgh-size-sub);
+}
+
+/* Section 1. */
+.pgh .pgh-summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: var(--pgh-size-text);
+}
+.pgh .pgh-summary-name {
+  font-weight: 600;
+}
+.pgh .pgh-chooser {
+  /* What stands above the list's first card: the list's top border (1 px
+     since 2026-12-14 night, the inner panels' edge), its top
+     padding, its heading's line, the gap under the heading. The list is
+     made of these, and "Load data", folded, is put as far down - so its
+     top is the first card's top, whatever the type scale. */
+  --pgh-list-border: 1px;
+  --pgh-list-pad: 9px;
+  --pgh-list-head: calc(var(--pgh-size-sub) * 1.3);
+  --pgh-list-gap: 6px;
+  padding: 10px 4px 4px;
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+}
+/* The box round the chooser: its width can be asked, for where "Load data"
+   goes under the list. */
+.pgh .pgh-chooser-box {
+  container-type: inline-size;
+}
+.pgh .pgh-pg-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--pgh-list-gap);
+  border-top-width: var(--pgh-list-border);
+  padding-top: var(--pgh-list-pad);
+}
+.pgh .pgh-pg-list > .pgh-sub {
+  line-height: var(--pgh-list-head);
+}
+/* "Load data", folded: level with the first pangenome (the user,
+   2026-12-14: "align the load data to the first pangenome"). Opened, it
+   starts at the row's top and takes its height, as before. */
+.pgh .pgh-loadcol:not(.pgh-open) {
+  padding-top: calc(var(--pgh-list-border) + var(--pgh-list-pad) + var(--pgh-list-head) + var(--pgh-list-gap));
+}
+/* Where the chooser is too narrow for the two side by side - the list's
+   least width (260 px, its 22 px of padding and its 2 px of border), the
+   10 px gap, the 160 px column: 454 px, and the chooser's own 8 px of
+   padding in its box - the chooser is a column: the list as wide as it,
+   "Load data" under it with the gap alone above. A rule for this, not
+   wrapping: the list is as wide as its cards now, so where it would wrap
+   moves with them. */
+@container (max-width: 461.9px) {
+  .pgh .pgh-chooser {
+    flex-direction: column;
+  }
+  .pgh .pgh-pg-list {
+    width: auto;
+    min-width: 0;
+  }
+  .pgh .pgh-loadcol:not(.pgh-open) {
+    flex: none;
+    width: 160px;
+    padding-top: 0;
+  }
+  .pgh .pgh-loadcol.pgh-open {
+    flex: none;
+    min-width: 0;
+  }
+}
+.pgh .pgh-loadcol.pgh-over .pgh-loadbtn {
+  border-color: var(--pgh-edge);
+  box-shadow: inset 0 1px 0 #fff,0 0 0 3px rgba(90,190,250,.42);
+}
+.pgh .pgh-load-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pgh .pgh-btn.pgh-hide {
+  min-height: 28px;
+  width: 28px;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1;
+}
+.pgh .pgh-load {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pgh .pgh-load-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+}
+.pgh .pgh-url-row {
+  display: flex;
+  gap: 6px;
+}
+.pgh .pgh-url-row .pgh-field {
+  flex: 1;
+  min-width: 0;
+}
+/* In "Load data" each way in is one row: its title, then its field or box. */
+.pgh .pgh-lopt .pgh-url-row {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.pgh .pgh-lbl.pgh-gap {
+  margin-top: 2px;
+}
+.pgh .pgh-loadcol.pgh-over .pgh-drop {
+  border-style: solid;
+  border-color: var(--pgh-edge);
+  background: rgba(255,255,255,.16);
+}
+
+/* A hanging card's inside: the how-to's. */
+.pgh .pgh-hang-body {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pgh .pgh-hang-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.pgh .pgh-hang-title {
+  margin: 0;
+  font-size: var(--pgh-size-sub);
+  font-weight: 700;
+}
+.pgh .pgh-btn.pgh-close {
+  min-height: 26px;
+  width: 26px;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1;
+}
+.pgh .pgh-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pgh .pgh-steps li {
+  display: flex;
+  gap: 8px;
+}
+.pgh .pgh-step-line {
+  font-size: var(--pgh-size-text);
+  line-height: 1.4;
+}
+.pgh .pgh-step-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: var(--pgh-size-text);
+}
+
+/* Section 2. */
+.pgh .pgh-lock {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--pgh-size-small);
+}
+.pgh .pgh-opening {
+  padding: 10px 4px 4px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pgh .pgh-opening-name {
+  font-size: var(--pgh-size-text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pgh .pgh-bar {
+  flex: 1;
+  height: 14px;
+  box-sizing: border-box;
+  border-radius: 7px;
+  padding: 2px;
+  background: rgba(255,255,255,.45);
+  border: 1px solid rgba(255,255,255,.85);
+  box-shadow: inset 0 1px 3px rgba(4,55,85,.25);
+}
+.pgh .pgh-bar-fill {
+  height: 100%;
+  border-radius: 5px;
+  background: linear-gradient(180deg,rgba(255,255,255,.5) 0,rgba(255,255,255,0) 55%),repeating-linear-gradient(115deg,rgba(255,255,255,.3) 0 12px,rgba(255,255,255,0) 12px 24px),linear-gradient(90deg,#5fb83a 0%,#9cc63f 35%,#ecb843 70%,#e07a2c 100%);
+  background-size: 100% 100%,48px 100%,100% 100%;
+  animation: pgh-slide .7s linear infinite;
+}
+.pgh .pgh-look {
+  padding: 10px 4px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pgh .pgh-look-row {
+  display: flex;
+  align-items: center;
+  gap: 10px 24px;
+  flex-wrap: wrap;
+}
+.pgh .pgh-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pgh .pgh-place {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 340px;
+  min-width: 0;
+}
+.pgh .pgh-place .pgh-field {
+  flex: 1;
+  min-width: 0;
+}
+.pgh .pgh-look-more {
+  padding: 0 4px 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+/* The chromosome chips a little tighter than the mockup's toggles - 3 px
+   apart, 5 px either side of a name, 24 px wide at the least - so all 25
+   of a human reference sit on one row at a 1280 px window with Windows'
+   scrollbars, where the panel is 905 px wide: the chip M wrapped to a
+   second line there. */
+.pgh .pgh-chroms {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+.pgh .pgh-chroms .pgh-lbl {
+  margin-right: 6px;
+}
+.pgh .pgh-chroms .pgh-tog {
+  min-width: 24px;
+  padding: 0 5px;
+}
+.pgh .pgh-range-ends .pgh-mono {
+  font-size: var(--pgh-size-small);
+}
+/* "More options": the box; its summary is the mockup's .more. */
+.pgh .pgh-more-box {
+  font-size: var(--pgh-size-text);
+}
+.pgh .pgh-more-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.pgh .pgh-more-row .pgh-field {
+  width: 90px;
+}
+
+/* The range bar's markers and window as things to hold: the mockup drew
+   them; here they drag. A marker is held by its triangle, or by its line
+   on its outer side, so the window between two markers 14 px apart keeps
+   a middle of its own to hold. */
+.pgh .pgh-mark {
+  cursor: ew-resize;
+  touch-action: none;
+  outline: none;
+}
+.pgh .pgh-mark .pgh-grab {
+  position: absolute;
+  top: -3px;
+  left: -8px;
+  width: 16px;
+  height: 14px;
+  border-radius: 4px;
+}
+.pgh .pgh-mark .pgh-grab.pgh-low {
+  top: 11px;
+  height: 11px;
+  width: 7px;
+  left: -6px;
+}
+.pgh .pgh-mark.pgh-end .pgh-grab.pgh-low {
+  left: -1px;
+}
+.pgh .pgh-mark:focus-visible .pgh-grab:not(.pgh-low) {
+  outline: 2px solid rgba(90,190,250,.85);
+  outline-offset: 1px;
+}
+.pgh .pgh-rwin {
+  cursor: grab;
+  touch-action: none;
+}
+.pgh .pgh-rwin::before {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+.pgh .pgh-rbar.pgh-dragging .pgh-rwin {
+  cursor: grabbing;
+}
+/* While the chromosome's range is measured: the groove alone, its light
+   moving as the loading bar's does. */
+.pgh .pgh-rtrack.pgh-measuring {
+  background: repeating-linear-gradient(115deg,rgba(255,255,255,.55) 0 12px,rgba(255,255,255,.15) 12px 24px),linear-gradient(180deg,rgba(20,80,120,.24),rgba(255,255,255,.3));
+  background-size: 48px 100%,100% 100%;
+  animation: pgh-measure .7s linear infinite;
+}
+@keyframes pgh-measure {
+  from { background-position: 0 0,0 0 }
+  to { background-position: 48px 0,0 0 }
+}
+
+/* Section 3. */
+.pgh .pgh-search {
+  color: var(--pgh-faint);
+}
+.pgh .pgh-search .pgh-field {
+  width: 220px;
+  padding-left: 29px;
+}
+.pgh .pgh-haps {
+  padding: 10px 4px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+/* A cell's corner check stands 6 px above its cell. The columns are pieces
+   of one flow, so at the top of a column those 6 px were cut off and drawn
+   at the foot of the column before. Each cell is in a slot with its own 6
+   px above it, inside its column; the panel's own padding gives them up. */
+.pgh .pgh-samples {
+  box-sizing: border-box;
+  padding-top: 3px;
+  padding-bottom: 9px;
+}
+.pgh .pgh-cells .pgh-scell-slot {
+  break-inside: avoid;
+  padding-top: 6px;
+}
+.pgh .pgh-cells .pgh-scell {
+  margin-bottom: 0;
+}
+.pgh .pgh-pills {
+  display: flex;
+  gap: 3px;
+}
+.pgh .pgh-list-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  font-size: var(--pgh-size-text);
+}
+.pgh .pgh-list-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+}
+.pgh .pgh-tool {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pgh .pgh-tool-group {
+  display: flex;
+  gap: 4px;
+}
+.pgh .pgh-pager {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.pgh .pgh-hang-body.pgh-tight {
+  gap: 8px;
+}
+.pgh .pgh-hang-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pgh .pgh-htags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.pgh .pgh-hang-note {
+  font-size: var(--pgh-size-small);
+  line-height: 1.4;
+  color: var(--pgh-muted);
+}
+
+/* Section 4. */
+.pgh .pgh-track-count {
+  font-size: var(--pgh-size-small);
+}
+.pgh .pgh-btn.pgh-order-btn {
+  margin-left: auto;
+}
+.pgh .pgh-tracks {
+  padding: 10px 4px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pgh .pgh-grid-scroll {
+  overflow-x: auto;
+}
+.pgh .pgh-grid {
+  min-width: 540px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pgh .pgh-grid-row {
+  display: grid;
+  grid-template-columns: 110px repeat(var(--pgh-kinds, 4), minmax(0, 1fr));
+  gap: 6px;
+  align-items: center;
+}
+.pgh .pgh-grid-row.pgh-head {
+  align-items: end;
+}
+.pgh .pgh-kind {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+}
+.pgh .pgh-kind-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--pgh-size-text);
+  font-weight: 600;
+  line-height: 1.2;
+}
+.pgh .pgh-order-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pgh .pgh-order-ref {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px;
+}
+.pgh .pgh-order-grip-space {
+  width: 12px;
+  flex: none;
+}
+.pgh .pgh-grip {
+  flex: none;
+}
+.pgh .pgh-order-bars {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pgh .pgh-order-bar {
+  height: 10px;
+  border-radius: 3px;
+}
+.pgh .pgh-order-strip {
+  height: 5px;
+  margin-left: 8px;
+  border-radius: 2px;
+}
+.pgh .pgh-order-name {
+  font-size: var(--pgh-size-text);
+}
+.pgh .pgh-order-small {
+  font-size: var(--pgh-size-small);
+  color: var(--pgh-muted);
+}
+.pgh .pgh-drag-row .pgh-tog {
+  background: #f1f7fb;
+  border-color: rgba(10,80,130,.18);
+}
+.pgh .pgh-go.pgh-done-btn {
+  min-height: 26px;
+  padding: 0 14px;
+}
+
+/* Not in the mockup: why a pangenome did not open, where the loading bar
+   was; and the quick query's line, under the range bar. Rust on amber, the
+   page's autumn touches. */
+.pgh .pgh-problem {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 9px;
+  font-size: var(--pgh-size-text);
+  line-height: 1.4;
+  color: var(--pgh-rust);
+  overflow-wrap: anywhere;
+  background: linear-gradient(180deg,#fff8ec 0,#ffecc8 100%);
+  border: 1px solid #e3ab5f;
+}
+.pgh .pgh-quick {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pgh .pgh-quick-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pgh .pgh-quick-row .pgh-lbl {
+  white-space: nowrap;
+}
+.pgh .pgh-quick-row .pgh-field {
+  flex: 1;
+  min-width: 0;
+}
+/* A greyed button's words: faint and dark on its near-white glass (since
+   2026-12-15). On the smoked glass (round 17-21) eg3's own texts are light,
+   as the mockup's notes and links are: the quick query's hint, and a
+   problem under a field in the warm colour of Start over. */
+.pgh .pgh-btn:disabled {
+  color: var(--pgh-faint);
+  cursor: default;
+  box-shadow: none;
+}
+.pgh .pgh-hint {
+  margin: 0;
+  font-size: var(--pgh-size-small);
+  color: #c4d6e2;
+}
+.pgh .pgh-hint.pgh-warm {
+  color: #ffb894;
+}
+/* The hanging cards are solid and light: their links keep the light
+   theme's colours (the mockup's .sec .linkbtn and .linkbtn.warm are light,
+   for the smoked glass). */
+.pgh .pgh-hang .pgh-linkbtn {
+  color: var(--pgh-link);
+}
+.pgh .pgh-hang .pgh-linkbtn.pgh-warm {
+  color: var(--pgh-rust);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pgh .pgh-bar-fill,
+  .pgh .pgh-rtrack.pgh-measuring {
+    animation: none;
+  }
+  .pgh .pgh-card,
+  .pgh .pgh-loadbtn,
+  .pgh .pgh-pg-list,
+  .pgh .pgh-loadcol {
+    transition: none;
+  }
+  .pgh .pgh-card:hover,
+  .pgh .pgh-card:active,
+  .pgh .pgh-loadbtn:hover,
+  .pgh .pgh-loadbtn:active {
+    transform: none;
+  }
+}
+
+/* ── 4. The dark theme ───────────────────────────────────────────────── */
+
+/* The same design on the app's dark ground. The one glass panel loses its
+   blue to green and is the app's dark background colour (index.css
+   --color-dark-background); everything else follows from that:
+
+   - the smoked glass (round 17-21) stays as it is in the light - the
+     section cards, the inner panels and the contents panel, their words
+     light - with faint white edges in place of the dark ones, so they show
+     on the dark ground; the contents panel's smoke lies on the dark
+     ground, not the blue-green;
+   - what is light in the light - the near-white controls on the smoked
+     panels (since 2026-12-15) and the sample cells, a field, the dropdown,
+     a hanging card and its controls, a contents bullet - keeps its light
+     look, and its text its dark colours: the text tokens are set back
+     inside it. The blue glass of what is chosen or on writes white. */
+[data-theme="dark"] .pgh {
+  --pgh-ground: var(--color-dark-background, #1c191f);
+  --pgh-panel: var(--color-dark-background, #1c191f);
+  --pgh-ink: #ffffff;
+  --pgh-ink-2: #d5e3ee;
+  --pgh-muted: #b4c6d4;
+  --pgh-faint: #a3b6c4;
+  --pgh-link: #8fd0ff;
+  --pgh-link-hover: #b9e2ff;
+  --pgh-rust: #ffb38a;
+}
+[data-theme="dark"] .pgh :is(.pgh-btn, .pgh-card, .pgh-loadbtn, .pgh-tog, .pgh-segs, .pgh-field, .pgh-tag, .pgh-htag, .pgh-menu, .pgh-hang, .pgh-problem, .pgh-chev, .pgh-go, .pgh-scell),
+[data-theme="dark"] .pgh :is(.pgh-orb.pgh-later, .pgh-orb.pgh-locked) {
+  --pgh-ink: #0b3550;
+  --pgh-ink-2: #12405e;
+  --pgh-muted: #2e5670;
+  --pgh-faint: #557489;
+  --pgh-link: #0b5d97;
+  --pgh-link-hover: #08466f;
+  --pgh-rust: #a3461d;
+}
+
+/* The panel: the dark ground alone, no gloss, no ribbons; a faint light
+   edge and a dark shadow. */
+[data-theme="dark"] .pgh .pgh-aero {
+  border-color: rgba(255,255,255,.08);
+  box-shadow: 0 26px 60px -28px rgba(0,0,0,.8);
+  backdrop-filter: none;
+}
+[data-theme="dark"] .pgh .pgh-aero::before,
+[data-theme="dark"] .pgh .pgh-swoosh {
+  display: none;
+}
+
+/* Smoked glass on the dark: the section cards, the inner panels (the
+   list, Load data and its rows, the samples, the tracks table) and the
+   contents panel keep the light theme's smoke and controls; their edges
+   are faint white lines, not dark ones, or they would not show on the
+   dark ground (the user, 2026-12-14 night). No blur on the flat ground. */
+[data-theme="dark"] .pgh :is(.pgh-sec, .pgh-toc, .pgh-inner, .pgh-table-glass, .pgh-lopt) {
+  border-color: rgba(255,255,255,.08);
+}
+[data-theme="dark"] .pgh .pgh-sec,
+[data-theme="dark"] .pgh .pgh-toc {
+  backdrop-filter: none;
+}
+/* The loading bar's groove: a faint light glass. */
+[data-theme="dark"] .pgh .pgh-bar {
+  background: linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,.04));
+  border-color: rgba(255,255,255,.14);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08);
+}
+[data-theme="dark"] .pgh .pgh-go:disabled {
+  --pgh-faint: #a3b6c4;
+  background: rgba(255,255,255,.08);
+  border-color: rgba(255,255,255,.16);
+  box-shadow: none;
+}
+/* The contents' bullets are plain solid discs in both themes ("the bullet
+   should use the simple design like in table of content"): a waiting or a
+   locked one is a light disc on the dark too, its number or lock in the
+   light theme's slate (the tokens are set back in it, above). A section's
+   marker is smoked, blue or green glass with a white sign in both. */
+[data-theme="dark"] .pgh .pgh-toc-foot {
+  border-top-color: rgba(255,255,255,.14);
+}
+[data-theme="dark"] .pgh .pgh-or::before,
+[data-theme="dark"] .pgh .pgh-or::after {
+  background: rgba(255,255,255,.18);
+}
+[data-theme="dark"] .pgh .pgh-sec-cover:hover {
+  background: rgba(255,255,255,.06);
+}
+/* The search's glass sits in its light field. */
+[data-theme="dark"] .pgh .pgh-search {
+  color: #557489;
+}
+/* The range bar: the groove dark, the pieces the graph holds light on it. */
+[data-theme="dark"] .pgh .pgh-rtrack {
+  background: rgba(255,255,255,.08);
+  border-color: rgba(255,255,255,.2);
+  box-shadow: inset 0 1px 2px rgba(0,0,0,.5);
+}
+[data-theme="dark"] .pgh .pgh-rpiece {
+  background: linear-gradient(180deg,rgba(210,232,247,.75),rgba(160,200,228,.6));
+}

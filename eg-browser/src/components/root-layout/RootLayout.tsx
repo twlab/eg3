@@ -5,7 +5,7 @@ import {
 } from "../../lib/redux/hooks";
 
 import GenomePicker from "../genome-picker/GenomePicker";
-import PangenomePicker from "../genome-picker/PangenomePicker";
+import PangenomeHome from "../pangenome-home/PangenomeHome";
 
 import TabView from "../ui/tab-view/TabView";
 import AddCustomGenome from "../genome-hub/AddCustomGenome";
@@ -518,32 +518,24 @@ export default function RootLayout(props: AppProps) {
               <div className="flex flex-1 h-full relative">
                 {/* MARK: - Genome View */}
                 <div
-                  className="flex-1 overflow-y-auto relative bg-white dark:bg-dark-background"
+                  /* The pangenome start page is not cut to this box: its
+                     contents panel sticks to the window as the page
+                     scrolls, and a card hanging from a button may reach
+                     past the page's end. Both need the scrolling left to
+                     the window's own box, above. */
+                  className={`flex-1 relative bg-white dark:bg-dark-background ${
+                    !sessionId && !emptyPropsPackageMode && browser === "pangenome"
+                      ? "overflow-visible"
+                      : "overflow-y-auto"
+                  }`}
                   style={{
                     zIndex: 5,
                   }}
                 >
                   {!sessionId && !emptyPropsPackageMode && browser === "pangenome" ? (
-                    <TabView<"choose" | "upload">
-                      /* Its own instance: in the same place as the genome
-                         picker's, React would keep that one's tab. */
-                      key="pangenome"
-                      centerTabs
-                      /* Each tab's picker is keyed, or switching tabs would
-                         hand one tab's open database to the other. */
-                      tabs={[
-                        {
-                          label: "CHOOSE A PANGENOME",
-                          value: "choose",
-                          component: <PangenomePicker key="choose" mode="choose" />,
-                        },
-                        {
-                          label: "UPLOAD A PANGENOME",
-                          value: "upload",
-                          component: <PangenomePicker key="upload" mode="upload" />,
-                        },
-                      ]}
-                    />
+                    /* The Pangenome Browser's start page: one page, no
+                       tabs. */
+                    <PangenomeHome key="pangenome" />
                   ) : !sessionId && !emptyPropsPackageMode ? (
                     <TabView<"picker" | "add" | "import">
                       centerTabs

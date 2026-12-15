@@ -27,6 +27,12 @@
 
 .LaneLabel {
   --lane-edge: rgb(140, 175, 210);
+  /* A white line along the top, inside the ring, at rest and under the
+     pointer: the start page's glass edge (claude-memory/diagrams/
+     pangenome-home-flow/STYLE.md, "Glass edges", 2026-12-14 night), with
+     no rim. A label is light in both themes, so the line is the same on
+     the dark. None on a selected label. */
+  --lane-line: rgba(255, 255, 255, 0.85);
   position: absolute;
   box-sizing: border-box;
   display: inline-flex;
@@ -38,6 +44,7 @@
   border-radius: 5.5px;
   background: linear-gradient(#ffffff, #e8f2fb);
   box-shadow:
+    inset 0 1px 0 var(--lane-line),
     0 0 0 1px color-mix(in srgb, var(--lane-edge) 55%, transparent),
     0 1px 2px rgba(20, 60, 90, 0.28);
   color: #13394f;
@@ -62,6 +69,7 @@
 .LaneLabel-selected {
   /* One solid bright yellow, as the column's (LegendPanel.css). */
   --lane-edge: rgb(190, 170, 0);
+  --lane-line: transparent;
   background: #ffff00;
   color: #000;
 }
@@ -75,6 +83,7 @@
 /* The row under the pointer, its pin lit on the ruler too. */
 .LaneLabel-hot {
   box-shadow:
+    inset 0 1px 0 var(--lane-line),
     0 0 0 1.8px #2563eb,
     0 1px 2px rgba(20, 60, 90, 0.28);
 }

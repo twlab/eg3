@@ -3,6 +3,7 @@ import type { ViewMode } from "./Visualization/pangenomeViewState";
 import { gapScale, subscribeGapScale } from "./Visualization/gapAxis";
 import BaseChecksBox from "./BaseChecksBox";
 import VariantShowSwitches from "./VariantShowSwitches";
+import "./PangenomeViewSwitch.css";
 
 /* ══════════════════════════════════════════════════════════════════════════
    Which view the pangenome graph is drawn in, in TrackManager's toolbar
@@ -125,7 +126,7 @@ export default function PangenomeViewSwitch({
             aria-checked={on}
             title={title}
             onClick={() => onChange(value)}
-            className="rounded-xs px-2 py-0.5 cursor-pointer transition-colors"
+            className="pgv-view-button rounded-xs px-2 py-0.5 cursor-pointer transition-colors"
             style={{
               fontSize: `${Math.max(12, fontSize - 1)}px`,
               border: on ? "1px solid #1d4ed8" : "1px solid #d1d5db",
