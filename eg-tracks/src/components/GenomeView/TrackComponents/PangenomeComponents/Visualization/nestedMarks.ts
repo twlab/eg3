@@ -190,8 +190,11 @@ export function addNestedMarks(lanes: LinearLane[], axis: RefAxis, seqOf: (s: St
   const mergedByPair = new Map<string, { key: string; k0: number; k1: number; site: NonNullable<Carriers["merged"]>[string] }>();
   for (const [key, site] of Object.entries(carriers?.merged ?? {})) {
     const [left, right] = key.split(">");
-    const k0 = axis.steps.findIndex((s) => s.id === left);
-    const k1 = axis.steps.findIndex((s, k) => k > k0 && s.id === right);
+    /* From the axis's index of each node's places, which are in order (as
+       siteSpansOf's `place`), not by searching the reference walk twice for
+       every merged site. */
+    const k0 = axis.indexes.get(left)?.[0] ?? -1;
+    const k1 = k0 < 0 ? -1 : ((axis.indexes.get(right) ?? []).find((k) => k > k0) ?? -1);
     if (k0 < 0 || k1 < 0) continue;
     for (const pair of site.pairs) mergedByPair.set(pair, { key, k0, k1, site });
   }
@@ -245,50 +248,112 @@ export function addNestedMarks(lanes: LinearLane[], axis: RefAxis, seqOf: (s: St
       count: v.count,
     };
   };
-  const tallied = (versions: JunctionVersions["versions"]): Tallied[] =>
-    versions
-      .map((v): Tallied => {
-        /* The key and the size from the packed form where there is one: the same string and
-           the same count as the nodes give. */
-        const packed = packedOf(v);
-        return {
-          key: packed ? packed.key : versionKey(v.nodes),
-          get nodes() {
-            return v.nodes;
-          },
-          size: packed ? packed.size : v.nodes.length,
-          bases: v.bases,
-          count: v.count,
-        };
-      })
-      .sort(bandOrder);
+  /* A site's alleles in the band's order, worked out once a site: every row
+     that reads the site is given the same list, which nothing changes (`mark`
+     makes its own from it). */
+  const talliedKnown = new Map<JunctionVersions["versions"], Tallied[]>();
+  const tallied = (versions: JunctionVersions["versions"]): Tallied[] => {
+    let ranked = talliedKnown.get(versions);
+    if (!ranked) {
+      ranked = versions
+        .map((v): Tallied => {
+          /* The key and the size from the packed form where there is one: the same string and
+             the same count as the nodes give. */
+          const packed = packedOf(v);
+          return {
+            key: packed ? packed.key : versionKey(v.nodes),
+            get nodes() {
+              return v.nodes;
+            },
+            size: packed ? packed.size : v.nodes.length,
+            bases: v.bases,
+            count: v.count,
+          };
+        })
+        .sort(bandOrder);
+      talliedKnown.set(versions, ranked);
+    }
+    return ranked;
+  };
 
-  /** The sealed pairs inside a merged site, from the worker's pair
-      tallies, with how many of the merged site's readers skip each. */
-  const insideOf = (k0: number, k1: number, readers: number): InsideSite[] => {
-    const out: InsideSite[] = [];
+  /* The pairs sealed on their own, in the tally's order, each with the
+     places the reference reads its two nodes (the axis's index, in order)
+     and how many haplotypes read a version of it; and, by a place on the
+     reference walk, the pairs whose left node is read there. Made at the
+     first merged site a row reads: once a model, not once for every merged
+     site on every row (the speed-up of 2026-12-15: on MHC:4069195-4075985
+     with nine haplotypes that search was 8 of the page's 9 seconds). */
+  interface SealedPair {
+    order: number;
+    key: string;
+    pair: JunctionVersions;
+    rights: number[];
+    own: number;
+  }
+  let sealedAt: Map<number, SealedPair[]> | null = null;
+  const sealedPairsAt = (): Map<number, SealedPair[]> => {
+    if (sealedAt) return sealedAt;
+    sealedAt = new Map();
+    let order = 0;
     for (const [key, pair] of Object.entries(carriers?.versions ?? {})) {
+      order += 1;
       if (!pair.sealed) continue;
       const [left, right] = key.split(">");
-      /* The first place at or after k0 the reference reads the left node,
-         and the first after that it reads the right one: from the axis's
-         index of each node's places, which are in order, rather than by
-         searching the whole reference walk for every pair. */
-      const p0 = (axis.indexes.get(left) ?? []).find((k) => k >= k0) ?? -1;
-      const p1 = (axis.indexes.get(right) ?? []).find((k) => k > p0) ?? -1;
-      if (p0 < k0 || p1 < 0 || p1 > k1) continue;
-      const own = pair.versions.reduce((n, v) => n + v.count, 0);
-      out.push({
-        key,
-        refAt: axis.pos[p0 + 1],
-        refLen: pair.refLen,
-        versions: pair.versions.map((v) => lazySeq(v)),
-        straight: pair.straight,
-        skip: Math.max(0, readers - own - pair.straight),
-      });
+      const one: SealedPair = { order, key, pair, rights: axis.indexes.get(right) ?? [], own: pair.versions.reduce((n, v) => n + v.count, 0) };
+      for (const k of axis.indexes.get(left) ?? []) {
+        const list = sealedAt.get(k);
+        if (list) list.push(one);
+        else sealedAt.set(k, [one]);
+      }
     }
-    return out.sort((a, b) => a.refAt - b.refAt || a.refLen - b.refLen);
+    return sealedAt;
   };
+  /* A merged site's sealed pairs inside, in the order the card lists them,
+     each with the place the reference reads its left node: the same for
+     every row, so found once a merged site. */
+  const insideKnown = new Map<string, Array<{ one: SealedPair; p0: number }>>();
+  const insidePairs = (mergedKey: string, k0: number, k1: number): Array<{ one: SealedPair; p0: number }> => {
+    const known = insideKnown.get(mergedKey);
+    if (known) return known;
+    const at = sealedPairsAt();
+    const found: Array<{ one: SealedPair; p0: number }> = [];
+    const met = new Set<SealedPair>();
+    /* A pair is inside when the first place at or after k0 the reference
+       reads its left node (p0) has, after it, a place it reads the right
+       one (p1, the first) no later than k1. p1 is after p0, so p0 is before
+       k1: every such pair is met going up the walk from k0, and the first
+       place it is met at is its p0. */
+    for (let k = k0; k < k1; k++) {
+      const list = at.get(k);
+      if (!list) continue;
+      for (const one of list) {
+        if (met.has(one)) continue;
+        met.add(one);
+        const p1 = one.rights.find((r) => r > k) ?? -1;
+        if (p1 < 0 || p1 > k1) continue;
+        found.push({ one, p0: k });
+      }
+    }
+    /* The order they were listed in before - the tally's - and then, as
+       before, by where on the reference and how long, ties as listed. */
+    found.sort((a, b) => a.one.order - b.one.order);
+    found.sort((a, b) => axis.pos[a.p0 + 1] - axis.pos[b.p0 + 1] || a.one.pair.refLen - b.one.pair.refLen);
+    insideKnown.set(mergedKey, found);
+    return found;
+  };
+
+  /** The sealed pairs inside a merged site, from the worker's pair
+      tallies, with how many of the merged site's readers skip each. A list
+      of its own for each mark, as before. */
+  const insideOf = (mergedKey: string, k0: number, k1: number, readers: number): InsideSite[] =>
+    insidePairs(mergedKey, k0, k1).map(({ one, p0 }) => ({
+      key: one.key,
+      refAt: axis.pos[p0 + 1],
+      refLen: one.pair.refLen,
+      versions: one.pair.versions.map((v) => lazySeq(v)),
+      straight: one.pair.straight,
+      skip: Math.max(0, readers - one.own - one.pair.straight),
+    }));
 
   /** A merged site's own kind, as siteSpansOf says it. */
   const mergedKind = (key: string, site: NonNullable<Carriers["merged"]>[string]): SiteMarkKind =>
@@ -382,6 +447,25 @@ export function addNestedMarks(lanes: LinearLane[], axis: RefAxis, seqOf: (s: St
         const had = firstChanged.get(part.bubble);
         if (!had || part.ref < had.ref) firstChanged.set(part.bubble, part);
       }
+      /* The row's bubbles by the pair of anchors each lies between: for
+         each pair the first of them, with its place among the row's bubbles
+         and its reference stretch. Made when the row first reads a merged
+         site. */
+      let rowPairs: Map<string, { at: number; refAt: number; refLen: number }> | null = null;
+      const pairsOfRow = (): Map<string, { at: number; refAt: number; refLen: number }> => {
+        if (rowPairs) return rowPairs;
+        rowPairs = new Map();
+        row.bubbles.forEach((other, at) => {
+          if (other.cls === "inversion" || other.cls === "match") return;
+          const span = other.within ?? other;
+          const a = (kAt.get(span.refAt) ?? 0) - 1;
+          const z = kAt.get(span.refAt + span.refLen);
+          if (a < 0 || z === undefined || z >= axis.steps.length) return;
+          const pair = siteKey(a, z);
+          if (!rowPairs!.has(pair)) rowPairs!.set(pair, { at, refAt: span.refAt, refLen: span.refLen });
+        });
+        return rowPairs;
+      };
       row.bubbles.forEach((bubble, b) => {
         if (bubble.cls === "inversion" || bubble.cls === "match") return;
         /* A piece of a site the graph's edges cut (rowAlign.ts `within`):
@@ -413,20 +497,23 @@ export function addNestedMarks(lanes: LinearLane[], axis: RefAxis, seqOf: (s: St
           const mine = versionKey(between);
           const bandList = tallied(mg.site.versions);
           const readers = mg.site.versions.reduce((t, v) => t + v.count, 0) + mg.site.straight;
-          const inside = insideOf(mg.k0, mg.k1, readers);
+          const inside = insideOf(mg.key, mg.k0, mg.k1, readers);
           /* Nested (PLAN-site-marks.md): the row's own bubbles inside the merged site that
-             are pairs sealed on their own, other than its outer pair. */
-          const nestedPairs: NestedMark["nestedPairs"] = [];
-          for (const other of row.bubbles) {
-            if (other.cls === "inversion" || other.cls === "match") continue;
-            const span = other.within ?? other;
-            const a = (kAt.get(span.refAt) ?? 0) - 1;
-            const z = kAt.get(span.refAt + span.refLen);
-            if (a < 0 || z === undefined || z >= axis.steps.length) continue;
-            const pair = siteKey(a, z);
-            if (pair === mg.key || !mg.site.pairs.includes(pair) || !carriers?.versions?.[pair]?.sealed) continue;
-            if (!nestedPairs.some((q) => q.key === pair)) nestedPairs.push({ key: pair, refAt: span.refAt, refLen: span.refLen });
+             are pairs sealed on their own, other than its outer pair: each once, in the
+             order the row has them. Looked up among the row's bubbles by their pair
+             (`pairsOfRow`), not by going over all the row's bubbles for every merged site. */
+          const ownPairs = pairsOfRow();
+          const heldPairs: Array<{ at: number; key: string; refAt: number; refLen: number }> = [];
+          const asked = new Set<string>();
+          for (const pair of mg.site.pairs) {
+            if (asked.has(pair)) continue;
+            asked.add(pair);
+            if (pair === mg.key || !carriers?.versions?.[pair]?.sealed) continue;
+            const inRow = ownPairs.get(pair);
+            if (inRow) heldPairs.push({ at: inRow.at, key: pair, refAt: inRow.refAt, refLen: inRow.refLen });
           }
+          heldPairs.sort((p, q) => p.at - q.at);
+          const nestedPairs: NestedMark["nestedPairs"] = heldPairs.map(({ key: pair, refAt, refLen }) => ({ key: pair, refAt, refLen }));
           /* Step 2: the sealed sites inside the merged site's alleles that this row's allele holds. */
           const held = heldInner(between, mg.site.inner);
           const how = {

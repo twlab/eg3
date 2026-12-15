@@ -5,9 +5,16 @@ import type { ContigRange, DragPart, Place } from "./homeLogic";
 
 /* ══════════════════════════════════════════════════════════════════════════
    The range bar: one bar from the chromosome's start to its end as the
-   graph has it, the pieces it holds drawn light on the groove, and the
-   place between two triangle markers - blue at its start, green at its end
-   - each with a line through the bar.
+   graph has it, and the place between two triangle markers - blue at its
+   start, green at its end - each with a line through the bar.
+
+   Each piece of the chromosome the graph holds is a light segment of its
+   own, over a thin line across the bar that shows in the gaps between them
+   (the user, 2026-12-15: "in those area have an actual gap and a line").
+   A piece is drawn 1 px short at both ends, so a gap shows 2 px at the
+   least however far under a pixel it is; a contig the graph holds whole is
+   one segment. While the range is measured the bar is one groove with its
+   light moving.
 
    Each marker is drawn at its end's true place. A place is nearly always
    narrower than a pixel of the bar, so the two markers lie on top of each
@@ -128,7 +135,8 @@ export default function RangeBar({
     <div className={`pgh-rbar${dragging ? " pgh-dragging" : ""}`} ref={bar}>
       <div className="pgh-rtrack" aria-hidden="true">
         {marks.pieces.map((piece, index) => (
-          <div key={index} className="pgh-rpiece" style={{ left: `${piece.left}%`, width: `${piece.width}%` }} />
+          /* 1 px short at both ends: every gap at least 2 px. */
+          <div key={index} className="pgh-rpiece" style={{ left: `calc(${piece.left}% + 1px)`, width: `max(1px, calc(${piece.width}% - 2px))` }} />
         ))}
       </div>
       {place && (

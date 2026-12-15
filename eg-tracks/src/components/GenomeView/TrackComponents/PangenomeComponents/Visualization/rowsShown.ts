@@ -82,10 +82,29 @@ export function coversOf(row: Pick<Row, "contig" | "ownFrom" | "parts" | "bubble
   /* A site ranks by the own coordinate just after it: the anchor after's
      first base, or past the anchor before by the site's own bases - the same
      number whichever anchor the band holds. */
+  /* The anchors by where each starts and by where each ends on the
+     reference, the first of them at a place: looked up for every site, so
+     found once a pass (made at the first site that asks), not by going over
+     all the anchors for each site (2026-12-15: a pass of 1,300 sites and
+     3,400 anchors did that search 1,300 times). */
+  let anchorStarting: Map<number, (typeof anchors)[number]> | null = null;
+  let anchorEnding: Map<number, (typeof anchors)[number]> | null = null;
   const ownAfter = (from: number, to: number, bases: number): number => {
-    const after = anchors.find((part) => part.ref === to);
+    if (!anchorStarting || !anchorEnding) {
+      anchorStarting = new Map();
+      anchorEnding = new Map();
+      for (const part of anchors) {
+        /* A place that is not a number matched nothing before (=== never
+           does), so it is left out: a Map would find it. */
+        const start = part.ref;
+        const end = part.ref + part.len;
+        if (!Number.isNaN(start) && !anchorStarting.has(start)) anchorStarting.set(start, part);
+        if (!Number.isNaN(end) && !anchorEnding.has(end)) anchorEnding.set(end, part);
+      }
+    }
+    const after = anchorStarting.get(to);
     if (after?.own) return after.own.from;
-    const before = anchors.find((part) => part.ref + part.len === from);
+    const before = anchorEnding.get(from);
     if (before?.own) return before.own.to + bases;
     return row.ownFrom;
   };

@@ -1042,18 +1042,25 @@
   right: 0;
   top: 10px;
   height: 8px;
-  box-sizing: border-box;
-  border-radius: 4px;
-  overflow: hidden;
-  background: linear-gradient(180deg,rgba(20,80,120,.24),rgba(255,255,255,.3));
-  border: 1px solid rgba(255,255,255,.85);
-  box-shadow: inset 0 1px 2px rgba(4,55,85,.35);
+}
+.pgh .pgh-rtrack::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 3.5px;
+  height: 1px;
+  background: rgba(255,255,255,.8);
 }
 .pgh .pgh-rpiece {
   position: absolute;
   top: 0;
   bottom: 0;
+  box-sizing: border-box;
+  border-radius: 4px;
   background: linear-gradient(180deg,rgba(255,255,255,.96),rgba(214,237,251,.88));
+  border: 1px solid rgba(255,255,255,.85);
+  box-shadow: inset 0 1px 2px rgba(4,55,85,.25);
 }
 .pgh .pgh-rwin {
   position: absolute;
@@ -2137,12 +2144,25 @@
 .pgh .pgh-rbar.pgh-dragging .pgh-rwin {
   cursor: grabbing;
 }
-/* While the chromosome's range is measured: the groove alone, its light
-   moving as the loading bar's does. */
+/* The line across the track (part 2) is a drawing: it takes no pointer. */
+.pgh .pgh-rtrack::before {
+  pointer-events: none;
+}
+/* While the chromosome's range is measured there are no pieces yet: the
+   track is the full groove it was before the gaps were drawn
+   (2026-12-15), its light moving as the loading bar's does, and no line. */
 .pgh .pgh-rtrack.pgh-measuring {
+  box-sizing: border-box;
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.85);
+  box-shadow: inset 0 1px 2px rgba(4,55,85,.35);
   background: repeating-linear-gradient(115deg,rgba(255,255,255,.55) 0 12px,rgba(255,255,255,.15) 12px 24px),linear-gradient(180deg,rgba(20,80,120,.24),rgba(255,255,255,.3));
   background-size: 48px 100%,100% 100%;
   animation: pgh-measure .7s linear infinite;
+}
+.pgh .pgh-rtrack.pgh-measuring::before {
+  display: none;
 }
 @keyframes pgh-measure {
   from { background-position: 0 0,0 0 }
@@ -2496,12 +2516,19 @@
 [data-theme="dark"] .pgh .pgh-search {
   color: #557489;
 }
-/* The range bar: the groove dark, the pieces the graph holds light on it. */
-[data-theme="dark"] .pgh .pgh-rtrack {
-  background: rgba(255,255,255,.08);
-  border-color: rgba(255,255,255,.2);
-  box-shadow: inset 0 1px 2px rgba(0,0,0,.5);
+/* The range bar on the dark: the line across the gaps fainter (white .5),
+   the pieces the graph holds light segments with a softer edge; while the
+   range is measured, a dark groove with its light moving. */
+[data-theme="dark"] .pgh .pgh-rtrack::before {
+  background: rgba(255,255,255,.5);
 }
 [data-theme="dark"] .pgh .pgh-rpiece {
   background: linear-gradient(180deg,rgba(210,232,247,.75),rgba(160,200,228,.6));
+  border-color: rgba(255,255,255,.3);
+}
+[data-theme="dark"] .pgh .pgh-rtrack.pgh-measuring {
+  background: repeating-linear-gradient(115deg,rgba(255,255,255,.22) 0 12px,rgba(255,255,255,.06) 12px 24px),linear-gradient(rgba(255,255,255,.08),rgba(255,255,255,.08));
+  background-size: 48px 100%,100% 100%;
+  border-color: rgba(255,255,255,.2);
+  box-shadow: inset 0 1px 2px rgba(0,0,0,.5);
 }
