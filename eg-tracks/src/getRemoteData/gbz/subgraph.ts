@@ -1,4 +1,4 @@
-import { axisOf, readsSite, siteReads, stepsBetweenOf } from "./pointer";
+import { axisOf, overBubble, readsSite, siteReads, stepsBetweenOf } from "./pointer";
 import { adjacencyOf, clustersOf, handleOf, leaksInGraph, nodeOfHandle, sealStops, sealedInterior } from "./sites";
 import {
   edgeIsCanonical,
@@ -1260,9 +1260,9 @@ function countCarriers(
       const own = ownSteps(path);
       for (const site of mergedSites) {
         const between = stepsBetweenOf(reads, own, site.k0, site.k1);
-        const there = reads.bubbles.some((b) => b.k0 < site.k1 && b.k1 > site.k0);
         if (!between) {
-          if (there) tally(site.partial);
+          /* One of its bubbles lies over part of the site (pointer.ts overBubble). */
+          if (overBubble(reads.bubbles, site.k0, site.k1)) tally(site.partial);
           continue;
         }
         const versionKey = between.map((step) => `${step.node}${step.reverse ? "-" : "+"}`).join(" ");

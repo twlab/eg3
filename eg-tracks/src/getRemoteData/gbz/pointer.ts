@@ -318,8 +318,70 @@ export function stepsBetweenOf<S extends PointerStep>(reads: SiteReads<S>, own: 
     the stretch with other anchors; "straight", it anchors every reference
     step from the one anchor to the other; "none", it does not reach. */
 export function readsSite(reads: { anchors: Set<number>; bubbles: Array<{ k0: number; k1: number }> }, k0: number, k1: number): "own" | "straight" | "others" | "none" {
-  if (reads.bubbles.some((b) => b.k0 === k0 && b.k1 === k1)) return "own";
-  if (reads.bubbles.some((b) => b.k0 < k1 && b.k1 > k0)) return "others";
+  if (hasBubble(reads.bubbles, k0, k1)) return "own";
+  if (overBubble(reads.bubbles, k0, k1)) return "others";
   for (let k = k0; k <= k1; k++) if (!reads.anchors.has(k)) return "none";
   return "straight";
+}
+
+/* A walk's bubbles as the two questions below ask of them, made once a
+   list: every site of the band is asked of every walk, and each question
+   went over all the walk's bubbles (2026-12-15: half of the tally's time on
+   a band of 2,800 sites and walks of 1,300 bubbles). `pairs` holds each
+   bubble's two anchors; `starts` the bubbles' left anchors in rising order
+   and `reach` the highest right anchor among the bubbles up to each. A
+   bubble with an anchor that is not a number answers neither question (no
+   comparison holds for it) and is left out. */
+interface BubbleIndex {
+  size: number;
+  pairs: Map<number, Set<number>>;
+  starts: number[];
+  reach: number[];
+}
+const bubbleIndexes = new WeakMap<object, BubbleIndex>();
+function bubbleIndexOf(bubbles: ReadonlyArray<{ k0: number; k1: number }>): BubbleIndex {
+  const known = bubbleIndexes.get(bubbles);
+  /* A list that has grown since is indexed again. */
+  if (known && known.size === bubbles.length) return known;
+  const pairs = new Map<number, Set<number>>();
+  const held: Array<{ k0: number; k1: number }> = [];
+  for (const b of bubbles) {
+    if (Number.isNaN(b.k0) || Number.isNaN(b.k1)) continue;
+    held.push(b);
+    const ends = pairs.get(b.k0);
+    if (ends) ends.add(b.k1);
+    else pairs.set(b.k0, new Set([b.k1]));
+  }
+  held.sort((a, b) => a.k0 - b.k0);
+  const starts: number[] = [];
+  const reach: number[] = [];
+  let highest = -Infinity;
+  for (const b of held) {
+    if (b.k1 > highest) highest = b.k1;
+    starts.push(b.k0);
+    reach.push(highest);
+  }
+  const index = { size: bubbles.length, pairs, starts, reach };
+  bubbleIndexes.set(bubbles, index);
+  return index;
+}
+
+/** Whether one of a walk's bubbles lies between exactly these two anchors. */
+export function hasBubble(bubbles: ReadonlyArray<{ k0: number; k1: number }>, k0: number, k1: number): boolean {
+  return bubbleIndexOf(bubbles).pairs.get(k0)?.has(k1) ?? false;
+}
+
+/** Whether one of a walk's bubbles lies over part of the stretch between
+    two reference steps: it starts before k1 and ends after k0. */
+export function overBubble(bubbles: ReadonlyArray<{ k0: number; k1: number }>, k0: number, k1: number): boolean {
+  const { starts, reach } = bubbleIndexOf(bubbles);
+  /* How many bubbles start before k1: the highest any of them reaches. */
+  let lo = 0;
+  let hi = starts.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (starts[mid] < k1) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo > 0 && reach[lo - 1] > k0;
 }

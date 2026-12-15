@@ -173,6 +173,11 @@ type Reads = ReturnType<typeof siteReads<{ node: string; reverse: boolean }>>;
  * the reference sample, whose own walks count nowhere.
  */
 export function addNestedMarks(lanes: LinearLane[], axis: RefAxis, seqOf: (s: Step) => string, carriers: Carriers | undefined, refSample: string): void {
+  /* No tally yet - the rows are drawn before it arrives (siteTally.ts) - or
+     one with no site of either kind: a mark is made only from a site of the
+     tally (`mergedByPair`, `band` below), so there is none to make, and the
+     pointer is not run over every row to find that out (2026-12-15). */
+  if (!carriers?.versions && !carriers?.merged) return;
   const kAt = new Map<number, number>();
   axis.pos.forEach((at, k) => kAt.set(at, k));
   const siteKey = (k0: number, k1: number) => `${axis.steps[k0].id}>${axis.steps[k1].id}`;

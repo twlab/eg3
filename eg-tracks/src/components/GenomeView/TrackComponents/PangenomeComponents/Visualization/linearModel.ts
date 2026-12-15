@@ -280,8 +280,101 @@ interface RawWalk {
   firstSeen: number;
 }
 
+/** The rows as the pointer placed them, and what else of a model does not
+    depend on the site tally: everything but the site marks. */
+interface Placed {
+  /* What it was placed from: a result is given its tally later, nothing
+     else of it changes. */
+  nodes: unknown;
+  paths: unknown;
+  contig: string;
+  origin: number;
+  end: number;
+  refSteps: Step[];
+  refOffset: number[];
+  refSample: string;
+  lanes: LinearLane[];
+  axis: RefAxis;
+  seq: Map<string, string>;
+  referenceAt: Record<string, number>;
+  drawn: Map<string, LinearNode>;
+  links: Map<string, Links>;
+  lengths: Map<string, number>;
+  graph: Graph;
+}
+
+/* A result's rows as placed, kept while its site tally is on its way
+   (siteTally.ts): the tally changes no row's placement - it is read only by
+   the site marks - so when it arrives the model is made again from the rows
+   already placed, with the marks put on copies of their parts, and not by
+   laying every walk out a second time (2026-12-15: a third of the time
+   between the tally's arrival and the marks). Only a result built without a
+   tally keeps its rows; one that comes with its tally is built in one go, as
+   ever. */
+const placedOf = new WeakMap<object, Placed>();
+
+/** The lanes with rows and parts of their own, to put site marks on: the
+    marks are written on the parts (`nested`, `inSite`), and the rows kept
+    are the earlier model's, which stays as it is. All else of a row - its
+    steps, bubbles, ends - is the same in both and is shared. */
+const lanesForMarks = (lanes: LinearLane[]): LinearLane[] =>
+  lanes.map((lane) => ({ ...lane, rows: lane.rows.map((row) => ({ ...row, parts: row.parts.map((part) => ({ ...part })) })) }));
+
 export function buildLinearModel(queryResult: any): LinearModel | null {
   const result = queryResult?.result ?? queryResult;
+  const carriers: Carriers | undefined = result?.carriers;
+  const keyed = !!result && typeof result === "object";
+  const kept = keyed ? placedOf.get(result) : undefined;
+  let placed: Placed | null;
+  let lanes: LinearLane[];
+  if (kept && carriers && kept.nodes === result.nodes && kept.paths === result.paths) {
+    placed = kept;
+    lanes = lanesForMarks(kept.lanes);
+  } else {
+    placed = placeModel(result);
+    if (!placed) return null;
+    lanes = placed.lanes;
+    if (keyed) {
+      if (carriers) placedOf.delete(result);
+      else placedOf.set(result, placed);
+    }
+  }
+  const { axis, seq } = placed;
+
+  /* Rule D: the marks at junctions with more than one version among the
+     haplotypes in the band (nestedMarks.ts). */
+  addNestedMarks(
+    lanes,
+    axis,
+    versionSeqOf(seq, carriers?.versionNodes),
+    carriers,
+    placed.refSample,
+  );
+  /* The sites the lines are drawn at, and which of them each changed part
+     of a row is inside. */
+  const sites = siteSpansOf(axis, carriers);
+  addSiteParts(lanes, sites);
+
+  return {
+    contig: placed.contig,
+    origin: placed.origin,
+    end: placed.end,
+    reference: lanes[0],
+    refSteps: placed.refSteps,
+    refOffset: placed.refOffset,
+    nodes: placed.drawn,
+    lanes,
+    carriers,
+    sites,
+    referenceAt: placed.referenceAt,
+    links: placed.links,
+    lengths: placed.lengths,
+    graph: placed.graph,
+  };
+}
+
+/** Every walk placed on the reference: the model less its site marks. */
+function placeModel(result: any): Placed | null {
   const rawNodes: Record<string, string> = result?.nodes ?? {};
   const rawPaths: RawPath[] = result?.paths ?? [];
   const referenceAt: Record<string, number> = result?.referenceAt ?? {};
@@ -563,33 +656,21 @@ export function buildLinearModel(queryResult: any): LinearModel | null {
     });
   }
 
-  /* Rule D: the marks at junctions with more than one version among the
-     haplotypes in the band (nestedMarks.ts). */
-  const carriers: Carriers | undefined = result?.carriers;
-  addNestedMarks(
-    lanes,
-    axis,
-    versionSeqOf(seq, carriers?.versionNodes),
-    carriers,
-    refName.sample,
-  );
-  /* The sites the lines are drawn at, and which of them each changed part
-     of a row is inside. */
-  const sites = siteSpansOf(axis, carriers);
-  addSiteParts(lanes, sites);
-
   return {
+    nodes: result?.nodes,
+    paths: result?.paths,
     contig,
     origin,
     end,
-    reference: referenceLane,
     refSteps,
     refOffset,
-    nodes: nodesDrawn(refSteps, lanes),
+    refSample: refName.sample,
+    /* The reference's lane is the first (`reference` in the model). */
     lanes,
-    carriers,
-    sites,
+    axis,
+    seq,
     referenceAt,
+    drawn: nodesDrawn(refSteps, lanes),
     links: linksOf(rawEdges, around.edges ?? {}),
     lengths,
     graph,

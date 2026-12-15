@@ -89,6 +89,68 @@ function one(
   return row;
 }
 
+/* ── A record read without the library's call wrappers ─────────────────
+   Every C function the library's API calls goes through a wrapper that
+   opens an allocation scope and converts each argument and the result
+   (xWrap). A band is some twenty thousand records, each a dozen such calls,
+   and the wrappers were over half of what reading them took (2026-12-15).
+   A record needs seven functions, all taking and giving plain numbers, so
+   they are called as the WASM module exports them. Nothing else is read
+   this way, and where the module does not have them as expected - or a row
+   holds a column of a type this does not know - the library's own way is
+   taken (getRecordByLibrary).
+
+   A call that fails does what the library's did, to the letter (the
+   review of 2026-12-15: a first version read the record again by the
+   library's way, so a read that failed once was quietly tried again, and
+   the call after a failed one no longer failed as it had): a step that is
+   neither a row nor the end warns and throws the library's error and
+   leaves the statement as it is, and the reset that begins the next call
+   then gives that error's code and throws it too, with nothing read
+   (`failed`). */
+interface RawCalls {
+  reset(statement: number): number;
+  bindInt(statement: number, index: number, value: number): number;
+  step(statement: number): number;
+  columnType(statement: number, column: number): number;
+  columnBytes(statement: number, column: number): number;
+  columnBlob(statement: number, column: number): number;
+  columnDouble(statement: number, column: number): number;
+  heap(): Uint8Array;
+}
+const SQLITE_OK = 0;
+const SQLITE_ROW = 100;
+const SQLITE_DONE = 101;
+const SQLITE_INTEGER = 1;
+const SQLITE_BLOB = 4;
+const SQLITE_NULL = 5;
+/** A column this cannot read: the library reads the row instead. */
+const UNKNOWN = Symbol("unknown column type");
+
+function rawCallsOf(sqlite3: Sqlite3Static, statement: PreparedStatement): { calls: RawCalls; pointer: number } | null {
+  const wasm = (sqlite3 as unknown as { wasm?: { exports?: Record<string, unknown>; heap8u?: () => Uint8Array } }).wasm;
+  const exports = wasm?.exports;
+  const pointer = (statement as unknown as { pointer?: unknown }).pointer;
+  /* A pointer that is not a plain number is a build this was not written for. */
+  if (!exports || typeof wasm?.heap8u !== "function" || typeof pointer !== "number") return null;
+  const names = ["sqlite3_reset", "sqlite3_bind_int", "sqlite3_step", "sqlite3_column_type", "sqlite3_column_bytes", "sqlite3_column_blob", "sqlite3_column_double"] as const;
+  for (const name of names) if (typeof exports[name] !== "function") return null;
+  const call = (name: (typeof names)[number]) => exports[name] as (...args: number[]) => number;
+  return {
+    pointer,
+    calls: {
+      reset: call("sqlite3_reset"),
+      bindInt: call("sqlite3_bind_int"),
+      step: call("sqlite3_step"),
+      columnType: call("sqlite3_column_type"),
+      columnBytes: call("sqlite3_column_bytes"),
+      columnBlob: call("sqlite3_column_blob"),
+      columnDouble: call("sqlite3_column_double"),
+      heap: () => wasm.heap8u!(),
+    },
+  };
+}
+
 export class SqliteWasmGbzSource implements GbzSource {
   private readonly statements: PreparedStatement[] = [];
   private readonly findPathStmt: PreparedStatement;
@@ -98,11 +160,16 @@ export class SqliteWasmGbzSource implements GbzSource {
   private readonly pathsNamedStmt: PreparedStatement;
   private readonly indexedStmt: PreparedStatement;
   private readonly recordStmt: PreparedStatement;
+  /* The record statement's functions as the module exports them, and its
+     pointer; null where a record is read the library's way. */
+  private readonly rawRecord: { calls: RawCalls; pointer: number } | null;
+  private readonly sqlite3: Sqlite3Static;
 
   private constructor(
     private readonly db: Database,
     private readonly vfs: FileVfs,
     private readonly path: string,
+    sqlite3: Sqlite3Static,
   ) {
     const prepare = (sql: string) => {
       const statement = db.prepare(sql);
@@ -116,6 +183,15 @@ export class SqliteWasmGbzSource implements GbzSource {
     this.pathsNamedStmt = prepare(PATHS_NAMED);
     this.indexedStmt = prepare(INDEXED_POSITION);
     this.recordStmt = prepare(GET_RECORD);
+    this.rawRecord = rawCallsOf(sqlite3, this.recordStmt);
+    this.sqlite3 = sqlite3;
+  }
+
+  /** Throws what the library throws for a result code that is not OK
+      (its checkRc: the code and the database's own message). */
+  private failed(code: number): never {
+    (this.sqlite3.oo1.DB as unknown as { checkRc(db: Database, code: number): unknown }).checkRc(this.db, code);
+    throw new Error(`sqlite3 result code ${code}`);
   }
 
   /**
@@ -136,7 +212,7 @@ export class SqliteWasmGbzSource implements GbzSource {
     });
     try {
       db.exec("PRAGMA cache_size = -32768");
-      return new SqliteWasmGbzSource(db, vfs, path);
+      return new SqliteWasmGbzSource(db, vfs, path, sqlite3);
     } catch (error) {
       db.close();
       vfs.remove(path);
@@ -208,15 +284,94 @@ export class SqliteWasmGbzSource implements GbzSource {
   }
 
   getRecord(handle: number): GbzRecord | null {
-    const row = one(this.recordStmt, [handle]);
-    if (!row) return null;
+    const raw = this.rawRecord;
+    /* A handle that binds as a 32-bit integer; any other is left to the library. */
+    if (!raw || !Number.isInteger(handle) || handle < 0 || handle > 0x7fffffff) return this.getRecordByLibrary(handle);
+    const { calls, pointer } = raw;
+    /* As the library's reset, bind and step do (Stmt.reset, bindOne,
+       Stmt.step): each throws on a code that is not its own good one. A
+       reset after a step that failed gives that step's code. */
+    const begun = calls.reset(pointer);
+    if (begun !== SQLITE_OK) this.failed(begun);
+    const bound = calls.bindInt(pointer, 1, handle);
+    if (bound !== SQLITE_OK) this.failed(bound);
+    const stepped = calls.step(pointer);
+    if (stepped === SQLITE_DONE) {
+      const ended = calls.reset(pointer);
+      if (ended !== SQLITE_OK) this.failed(ended);
+      return null;
+    }
+    if (stepped !== SQLITE_ROW) {
+      /* The library's own warning, then its error; the statement is not
+         reset, as it was not. */
+      const { capi, config } = this.sqlite3 as unknown as {
+        capi: { sqlite3_js_rc_str(code: number): string; sqlite3_sql(statement: number): string };
+        config: { warn(...words: unknown[]): void };
+      };
+      config.warn("sqlite3_step() rc=", stepped, capi.sqlite3_js_rc_str(stepped), "SQL =", capi.sqlite3_sql(pointer));
+      this.failed(stepped);
+    }
+    /* A blob as the library gives it: its bytes copied out of the module's
+       memory (an empty one an empty array), null for NULL. */
+    const blob = (column: number): Uint8Array | null | typeof UNKNOWN => {
+      const type = calls.columnType(pointer, column);
+      if (type === SQLITE_NULL) return null;
+      if (type !== SQLITE_BLOB) return UNKNOWN;
+      const length = calls.columnBytes(pointer, column);
+      const at = calls.columnBlob(pointer, column);
+      const out = new Uint8Array(length);
+      if (length) out.set(calls.heap().subarray(at, at + length), 0);
+      return out;
+    };
+    const edges = blob(0);
+    const bwt = blob(1);
+    const sequence = blob(2);
+    const pathHandles = blob(3);
+    const nextType = calls.columnType(pointer, 4);
+    const next = nextType === SQLITE_NULL ? null : nextType === SQLITE_INTEGER ? calls.columnDouble(pointer, 4) : UNKNOWN;
+    const ended = calls.reset(pointer);
+    if (ended !== SQLITE_OK) this.failed(ended);
+    if (edges === UNKNOWN || bwt === UNKNOWN || sequence === UNKNOWN || pathHandles === UNKNOWN || next === UNKNOWN || (next !== null && !Number.isSafeInteger(next))) {
+      return this.getRecordByLibrary(handle);
+    }
     return new GbzRecord({
       handle,
-      edges: row.edges as Uint8Array,
-      bwt: row.bwt as Uint8Array,
-      sequence: row.sequence as Uint8Array,
-      pathHandles: (row.path_handles as Uint8Array | null) ?? null,
-      next: row.next === null || row.next === undefined ? null : Number(row.next),
+      edges: edges as Uint8Array,
+      bwt: bwt as Uint8Array,
+      sequence: sequence as Uint8Array,
+      pathHandles: pathHandles ?? null,
+      next,
+    });
+  }
+
+  /** A record read through the library's own API: what getRecord gives
+      wherever it cannot read the module directly, and what the tests hold
+      it to (testing/tools/perf/recordCheck.ts). */
+  getRecordByLibrary(handle: number): GbzRecord | null {
+    /* Read by column number, as pathAt is: by name (`get({})`) SQLite is
+       asked for every column's name again at every row, and a band is
+       twenty thousand records (2026-12-15). The columns are GET_RECORD's,
+       in its order; each value is what the row by name held. */
+    const statement = this.recordStmt;
+    statement.reset();
+    statement.bind([handle]);
+    if (!statement.step()) {
+      statement.reset();
+      return null;
+    }
+    const edges = statement.get(0) as Uint8Array;
+    const bwt = statement.get(1) as Uint8Array;
+    const sequence = statement.get(2) as Uint8Array;
+    const pathHandles = statement.get(3) as Uint8Array | null;
+    const next = statement.get(4) as number | bigint | null | undefined;
+    statement.reset();
+    return new GbzRecord({
+      handle,
+      edges,
+      bwt,
+      sequence,
+      pathHandles: pathHandles ?? null,
+      next: next === null || next === undefined ? null : Number(next),
     });
   }
 

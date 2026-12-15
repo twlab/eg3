@@ -346,7 +346,19 @@ export function placeRow(
     }
     return out;
   };
-  const indexOf = (s: RowStep) => steps.indexOf(s);
+  /* A step's place in the walk, -1 for one that is not the walk's own (a
+     flipped copy inside an inverted run): from a table of the walk's steps,
+     the first place of each, made when first asked - every bubble asks for
+     each of its steps, and the walk was searched for every one of them
+     (2026-12-15). The walk's list is not changed while it is placed. */
+  let stepAt: Map<RowStep, number> | null = null;
+  const indexOf = (s: RowStep): number => {
+    if (!stepAt) {
+      stepAt = new Map();
+      for (let i = 0; i < steps.length; i++) if (!stepAt.has(steps[i])) stepAt.set(steps[i], i);
+    }
+    return stepAt.get(s) ?? -1;
+  };
 
   /* A bubble: the pending steps' bases, as the haplotype reads them on
      the strand the bubble is placed on, against the reference from p to
