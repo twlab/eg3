@@ -43,15 +43,16 @@ export default function TabView<T extends string>({
 
   return (
     <div className={`flex flex-col min-h-0 ${centerTabs ? "w-full" : ""} ${className ?? ""}`}>
-      <div className={`flex flex-row items-end border-b border-gray-300 dark:border-gray-600 ${centerTabs ? "w-full" : ""}`}>
+      <div className={`flex flex-row items-end border-b border-gray-300 dark:border-gray-600 ${centerTabs ? "w-full genome-picker-tabs" : ""}`}>
         {tabs.map((tab) => {
           const isActive = tab.value === selectedTabId;
           return (
             <button
               key={tab.value}
+              aria-pressed={isActive}
               onClick={() => setSelectedTabId(tab.value)}
               className={[
-                "py-1 text-sm font-bold cursor-pointer outline-none transition-all rounded-t-md border border-b-0",
+                "py-1 text-sm font-bold cursor-pointer outline-none transition-colors motion-reduce:transition-none rounded-t-md border border-b-0",
                 "relative",
                 centerTabs ? "flex-1 text-center px-2" : "px-4",
                 isActive

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ChevronLeftIcon,
   XMarkIcon,
@@ -29,13 +29,20 @@ interface ResizablePanelProps {
   onIncrement?: () => void;
   onPinChange?: (pinned: boolean) => void;
   children?: React.ReactNode;
-  navigationPath: Array<any>;
+  navigationPath: { path: string }[];
   header?: boolean;
   /** Controls rendered at the far left of the drag bar, before the title. */
   leading?: React.ReactNode;
   /** Controls rendered at the right of the drag bar, before the close button. */
   actions?: React.ReactNode;
   excludeRefs?: React.RefObject<HTMLElement | null>[];
+}
+
+function viewportSize() {
+  return {
+    width: document.documentElement.clientWidth,
+    height: document.documentElement.clientHeight,
+  };
 }
 
 export default function ResizablePanel(props: ResizablePanelProps) {
@@ -57,11 +64,13 @@ export default function ResizablePanel(props: ResizablePanelProps) {
   } = props;
 
   const panelRef = useRef<HTMLDivElement | null>(null);
-  const [width, setWidth] = useState<number | string>(initialWidth as number);
+  const [width, setWidth] = useState<number | string>(initialWidth ?? minWidth);
   const [height, setHeight] = useState<number | string>(
-    initialHeight as number,
+    initialHeight ?? minHeight,
   );
   const [translate, setTranslate] = useState({ x: 0, y: 0 });
+  const dragOffset = useRef({ x: 0, y: 0 });
+  const [viewport, setViewport] = useState(viewportSize);
   const [headerHover, setHeaderHover] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
   const [pinned, setPinned] = useState(false);
@@ -187,14 +196,8 @@ export default function ResizablePanel(props: ResizablePanelProps) {
     const el = document.createElement("div");
     // we use ghost so that it doesn't re-render on every drag resize only when user let go
     el.style.position = "fixed";
-    const rect = panelRef.current?.getBoundingClientRect();
-    if (rect) {
-      el.style.left = `${Math.round(rect.left)}px`;
-      el.style.top = `${Math.round(rect.top)}px`;
-    } else {
-      el.style.left = `0px`;
-      el.style.top = `0px`;
-    }
+    el.style.left = Math.round(left) + "px";
+    el.style.top = Math.round(top) + "px";
     el.style.width = `${w}px`;
     el.style.height = `${h}px`;
     el.style.border = "2px dashed rgba(31,111,255,0.7)";
@@ -221,19 +224,20 @@ export default function ResizablePanel(props: ResizablePanelProps) {
     el.style.height = `${Math.round(h)}px`;
   };
 
-  const removeGhost = () => {
-    if (rafRef.current) {
+  const removeGhost = useCallback(() => {
+    if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     }
     if (ghostRef.current) {
-      try {
-        document.body.removeChild(ghostRef.current);
-      } catch (e) {}
+      ghostRef.current.remove();
       ghostRef.current = null;
     }
     pendingPreviewRef.current = null;
-  };
+  }, []);
+
+  // The preview lives under document.body and can outlive a panel closed with Esc.
+  useEffect(() => removeGhost, [removeGhost]);
 
   const scheduleGhostUpdate = (w: number, h: number) => {
     pendingPreviewRef.current = { ...(pendingPreviewRef.current || {}), w, h };
@@ -267,206 +271,76 @@ export default function ResizablePanel(props: ResizablePanelProps) {
     return fallback;
   };
 
-  // when navigation tab expands, need bigger panel for content
+  // Only a change of navigation mode should reset a user's chosen size.
+  const mode = expandNavigationTab
+    ? "expanded"
+    : midSizeNavTab
+    ? "mid"
+    : "normal";
+  const previousMode = useRef("normal");
   useEffect(() => {
-    if (expandNavigationTab) {
-      const windowSize = {
-        width: window.innerWidth,
-        height: window.innerHeight,
-      };
-
-      const numericInitialW =
-        typeof initialWidth === "number"
-          ? initialWidth
-          : parseSizeToNumber(initialWidth as string, 0);
-      const numericInitialH =
-        typeof initialHeight === "number"
-          ? initialHeight
-          : parseSizeToNumber(initialHeight as string, 0);
-      const numericWidth = parseSizeToNumber(width, 0);
-      const numericHeight = parseSizeToNumber(height, 0);
-      const defaultW = Math.round(windowSize.width * 0.6);
-      const defaultH = Math.round(windowSize.height * 0.9);
-      const altW = Math.round(windowSize.width * 0.5);
-      const altH = Math.round(windowSize.height * 0.75);
-
-      let newW =
-        numericWidth !== numericInitialW && numericWidth !== altW
-          ? numericWidth
-          : defaultW;
-      let newH =
-        numericHeight !== numericInitialH && numericHeight !== altH
-          ? numericHeight
-          : defaultH;
-      newW = Math.max(numericInitialW, newW);
-      newH = Math.max(numericInitialH, newH);
-      // store current translate/size so we can restore on collapse
-
-      // If the new size would overflow the right or bottom edge, shift until back in view — clamped to (0,0)
-      const rectExpand = panelRef.current?.getBoundingClientRect();
-      if (rectExpand) {
-        const numericNewW =
-          typeof newW === "number"
-            ? newW
-            : parseSizeToNumber(newW as string, 0);
-        const numericNewH =
-          typeof newH === "number"
-            ? newH
-            : parseSizeToNumber(newH as string, 0);
-        const projectedRight = rectExpand.left + numericNewW;
-        const projectedBottom = rectExpand.top + numericNewH;
-        let dx = 0;
-        let dy = 0;
-
-        if (projectedRight > windowSize.width) {
-          const overflow = projectedRight - windowSize.width;
-          dx = -Math.min(overflow, rectExpand.left) - 20; // can't move left past viewport left edge
-        }
-        if (projectedBottom > windowSize.height) {
-          const overflow = projectedBottom - windowSize.height;
-          dy = -Math.min(overflow, rectExpand.top); // use y pos of previous panel
-        }
-        if (dx !== 0 || dy !== 0) {
-          setTranslate((prev) => ({
-            x: prev.x + dx,
-            y: prev.y + dy < 0 ? 0 : prev.y + dy,
-          }));
-        }
-
-        setWidth(newW);
-        setHeight(newH);
-
-        // center the panel when opening for the first time
-        // const rect = panelRef.current?.getBoundingClientRect();
-        // if (
-        //   rect &&
-        //   !dragState.current?.dragging &&
-        //   !resizeState.current?.resizing
-        // ) {
-        //   const desiredLeft = (window.innerWidth - Number(newW)) / 2;
-        //   // const desiredTop = (window.innerHeight - newH) / 2;
-        //   const deltaX = Math.round(desiredLeft - rect.left);
-
-        //   const deltaY = Math.round(-rect.top); // 36 for navbar height
-        //   setTranslate((prev) => ({ x: prev.x + deltaX, y: prev.y + deltaY }));
-        // }
-      }
-    } else if (midSizeNavTab) {
-      const windowSize = {
-        width: window.innerWidth,
-        height: window.innerHeight,
-      };
-
-      const numericInitialW =
-        typeof initialWidth === "number"
-          ? initialWidth
-          : parseSizeToNumber(initialWidth as string, 0);
-      const numericInitialH =
-        typeof initialHeight === "number"
-          ? initialHeight
-          : parseSizeToNumber(initialHeight as string, 0);
-      const numericWidth = parseSizeToNumber(width, 0);
-      const numericHeight = parseSizeToNumber(height, 0);
-      const defaultW = Math.round(windowSize.width * 0.5);
-      const defaultH = Math.round(windowSize.height * 0.75);
-      const altW = Math.round(windowSize.width * 0.6);
-      const altH = Math.round(windowSize.height * 0.9);
-
-      let newW =
-        numericWidth !== numericInitialW && numericWidth !== altW
-          ? numericWidth
-          : defaultW;
-      let newH =
-        numericHeight !== numericInitialH && numericHeight !== altH
-          ? numericHeight
-          : defaultH;
-
-      newW = Math.max(numericInitialW, newW);
-      newH = Math.max(numericInitialH, newH);
-      // store current translate/size so we can restore on collapse
-
-      // If the new size would overflow the right or bottom edge, shift until back in view — clamped to (0,0)
-      const rectMid = panelRef.current?.getBoundingClientRect();
-      if (rectMid) {
-        const numericNewW =
-          typeof newW === "number"
-            ? newW
-            : parseSizeToNumber(newW as string, 0);
-        const numericNewH =
-          typeof newH === "number"
-            ? newH
-            : parseSizeToNumber(newH as string, 0);
-        const projectedRight = rectMid.left + numericNewW;
-        const projectedBottom = rectMid.top + numericNewH;
-        let dx = 0;
-        let dy = 0;
-        if (projectedRight > windowSize.width) {
-          const overflow = projectedRight - windowSize.width;
-          dx = -Math.min(overflow, rectMid.left) - 20; // can't move left past viewport left edge
-        }
-        if (projectedBottom > windowSize.height) {
-          const overflow = projectedBottom - windowSize.height;
-          dy = -Math.min(overflow, rectMid.top); // use y pos of previous panel
-        }
-        if (dx !== 0 || dy !== 0) {
-          setTranslate((prev) => ({
-            x: prev.x + dx,
-            y: prev.y + dy < 0 ? 0 : prev.y + dy,
-          }));
-        }
-      }
-
-      setWidth(newW);
-      setHeight(newH);
-    } else {
-      // restore to initial sizes\
-      const windowSize = {
-        width: window.innerWidth,
-        height: window.innerHeight,
-      };
-      const rectMid = panelRef.current?.getBoundingClientRect();
-      if (rectMid) {
-        const numericNewW =
-          typeof initialWidth === "number"
-            ? initialWidth
-            : parseSizeToNumber(initialWidth as string, 0);
-        const numericNewH =
-          typeof initialHeight === "number"
-            ? initialHeight
-            : parseSizeToNumber(initialHeight as string, 0);
-        const projectedRight = rectMid.left + numericNewW;
-        const projectedBottom = rectMid.top + numericNewH;
-        let dx = 0;
-        let dy = 0;
-        if (projectedRight > windowSize.width) {
-          const overflow = projectedRight - windowSize.width;
-          dx = -Math.min(overflow, rectMid.left) - 20; // can't move left past viewport left edge
-        }
-        if (projectedBottom > windowSize.height) {
-          const overflow = projectedBottom - windowSize.height;
-          dy = -Math.min(overflow, rectMid.top); // can't move up past viewport top edge
-        }
-        if (dx !== 0 || dy !== 0) {
-          setTranslate((prev) => ({
-            x: prev.x + dx,
-            y: prev.y + dy < 0 ? 0 : prev.y + dy,
-          }));
-        }
-      }
-
-      setWidth(Number(initialWidth));
-      setHeight(Number(initialHeight));
-      // reset tab selection to navbar when using back button
-      // if (
-      //   preExpandRef.current &&
-      //   !dragState.current?.dragging &&
-      //   !resizeState.current?.resizing
-      // ) {
-      //   setTranslate(preExpandRef.current.translate);
-      // }
-      // preExpandRef.current = null;
+    if (previousMode.current === mode) return;
+    previousMode.current = mode;
+    if (mode === "normal") {
+      setWidth(initialWidth ?? minWidth);
+      setHeight(initialHeight ?? minHeight);
+      return;
     }
-  }, [expandNavigationTab, midSizeNavTab]);
+
+    const panelSize = (
+      current: number | string,
+      initial: number | string,
+      available: number,
+      expanded: number,
+      mid: number,
+    ) => {
+      const base = parseSizeToNumber(initial, 0);
+      const size = parseSizeToNumber(current, 0);
+      const other = Math.round(
+        available * (mode === "expanded" ? mid : expanded),
+      );
+      const target = Math.round(
+        available * (mode === "expanded" ? expanded : mid),
+      );
+      return Math.max(base, size === base || size === other ? target : size);
+    };
+
+    // On phones both expanded modes need the full width.
+    const narrow = window.innerWidth < 600;
+    setWidth((w) =>
+      panelSize(w, initialWidth ?? minWidth, window.innerWidth, narrow ? 1 : 0.6, narrow ? 1 : 0.5),
+    );
+    setHeight((h) =>
+      panelSize(h, initialHeight ?? minHeight, window.innerHeight, 0.9, 0.75),
+    );
+  }, [mode, initialWidth, initialHeight, minWidth, minHeight]);
+
+  useEffect(() => {
+    const onResize = () => setViewport(viewportSize());
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  // Measure after layout: the anchor itself may move when the navbar wraps or
+  // the toolbar reflows. Never turn an automatic correction into a user drag.
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!panel || dragState.current?.dragging || resizeState.current?.resizing)
+      return;
+    const rect = panel.getBoundingClientRect();
+    const left = rect.left - translate.x;
+    const top = rect.top - translate.y;
+    const x = Math.max(
+      -left,
+      Math.min(dragOffset.current.x, viewport.width - left - rect.width),
+    );
+    const y = Math.max(
+      -top,
+      Math.min(dragOffset.current.y, viewport.height - top - rect.height),
+    );
+    if (Math.abs(x - translate.x) > 0.5 || Math.abs(y - translate.y) > 0.5)
+      setTranslate({ x, y });
+  }, [viewport, width, height, title, children, translate]);
 
   useEffect(() => {
     const onPointerMove = (ev: PointerEvent) => {
@@ -487,23 +361,26 @@ export default function ResizablePanel(props: ResizablePanelProps) {
         // Top: hard stop at window top; Bottom: at most 80% of panel height can go off-screen
         const minY = -naturalTop;
         const maxY = window.innerHeight - naturalTop - panelHeight * 0.2;
-        setTranslate({
+        dragOffset.current = {
           x: Math.max(minX, Math.min(maxX, origX + dx)),
-          y: Math.max(
-            minY,
-            Math.min(maxY, origY + dy < -40 ? -40 : origY + dy),
-          ),
-        });
+          y: Math.max(minY, Math.min(maxY, origY + dy)),
+        };
+        setTranslate(dragOffset.current);
       }
       if (resizeState.current?.resizing) {
         const dx = ev.clientX - resizeState.current.startX;
         const dy = ev.clientY - resizeState.current.startY;
 
-        let newW = resizeState.current.startW + dx;
-        let newH = resizeState.current.startH + dy;
-        // enforce minimums only; allow unlimited maximum unless provided
-        newW = Math.max(minWidth, newW);
-        newH = Math.max(minHeight, newH);
+        const newW = Math.min(
+          viewport.width,
+          maxWidth ?? Infinity,
+          Math.max(minWidth, resizeState.current.startW + dx),
+        );
+        const newH = Math.min(
+          viewport.height,
+          maxHeight ?? Infinity,
+          Math.max(minHeight, resizeState.current.startH + dy),
+        );
         // update a lightweight ghost preview instead of React state to avoid reflow churn
         scheduleGhostUpdate(newW, newH);
         pendingPreviewRef.current = { w: newW, h: newH };
@@ -530,13 +407,25 @@ export default function ResizablePanel(props: ResizablePanelProps) {
       }
     };
 
+    const cancelGesture = () => {
+      dragState.current = null;
+      if (!resizeState.current?.resizing) return;
+      resizeState.current = null;
+      removeGhost();
+      setIsResizing(false);
+    };
+
     document.addEventListener("pointermove", onPointerMove);
     document.addEventListener("pointerup", onPointerUp);
+    document.addEventListener("pointercancel", cancelGesture);
+    window.addEventListener("blur", cancelGesture);
     return () => {
       document.removeEventListener("pointermove", onPointerMove);
       document.removeEventListener("pointerup", onPointerUp);
+      document.removeEventListener("pointercancel", cancelGesture);
+      window.removeEventListener("blur", cancelGesture);
     };
-  }, [minWidth, maxWidth, minHeight, maxHeight]);
+  }, [minWidth, maxWidth, minHeight, maxHeight, viewport, removeGhost]);
 
   const onHeaderPointerDown = (e: React.PointerEvent) => {
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
@@ -558,8 +447,9 @@ export default function ResizablePanel(props: ResizablePanelProps) {
 
   const onResizePointerDown = (e: React.PointerEvent) => {
     (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
-    const numericW = parseSizeToNumber(width, 680);
-    const numericH = parseSizeToNumber(height, 680);
+    const rect = panelRef.current?.getBoundingClientRect();
+    const numericW = rect?.width ?? parseSizeToNumber(width, 680);
+    const numericH = rect?.height ?? parseSizeToNumber(height, 680);
     resizeState.current = {
       resizing: true,
       startX: e.clientX,
@@ -568,7 +458,6 @@ export default function ResizablePanel(props: ResizablePanelProps) {
       startH: numericH,
     };
     // create a lightweight ghost overlay so dragging doesn't cause React re-renders
-    const rect = panelRef.current?.getBoundingClientRect();
     if (rect) createGhost(rect.left, rect.top, numericW, numericH);
     setIsResizing(true);
   };
@@ -585,6 +474,8 @@ export default function ResizablePanel(props: ResizablePanelProps) {
     flexDirection: "column",
     boxSizing: "border-box",
     minWidth: 0,
+    maxWidth: Math.min(maxWidth ?? Infinity, viewport.width),
+    maxHeight: Math.min(maxHeight ?? Infinity, viewport.height),
     borderRadius: 5,
     overflow: "hidden",
     boxShadow: "0 6px 18px rgba(0,0,0,0.12)",
@@ -742,8 +633,9 @@ export default function ResizablePanel(props: ResizablePanelProps) {
       </div>
       <div className="flex flex-row items-center justify-between mt-auto bg-[rgb(237,242,246)] dark:bg-dark-surface">
         {/* Pin toggle — Switch-style pill */}
-        <div
-          role="button"
+        <button
+          type="button"
+          aria-label="Pin panel"
           aria-pressed={pinned}
           title={
             pinned
@@ -762,7 +654,7 @@ export default function ResizablePanel(props: ResizablePanelProps) {
             flexShrink: 0,
           }}
         >
-          <div
+          <span
             className="flex items-center justify-center transition-all duration-300"
             style={{
               width: 18,
@@ -782,8 +674,8 @@ export default function ResizablePanel(props: ResizablePanelProps) {
                 style={{ width: 10, height: 10, color: "#9ca3af" }}
               />
             )}
-          </div>
-        </div>
+          </span>
+        </button>
 
         <div
           onPointerDown={onResizePointerDown}

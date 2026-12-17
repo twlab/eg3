@@ -1,51 +1,27 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ResizeObserver } from "@juggle/resize-observer";
 import { debounce } from "lodash";
 
-const useResizeObserver = () => {
-  const [size, setSize] = useState({
-    width: window.innerWidth,
-    height: window.innerHeight,
-  });
+export default function useResizeObserver() {
   const ref = useRef<HTMLDivElement | null>(null);
-  const prevSize = useRef({
-    width: window.innerWidth,
-    height: window.innerHeight,
-  });
+  const [width, setWidth] = useState(window.innerWidth);
 
-  useEffect(() => {
-    const handleResize = debounce((entries: ResizeObserverEntry[]) => {
-      for (let entry of entries) {
-        const { width, height } = entry.contentRect;
+  useLayoutEffect(() => {
+    const container = ref.current;
+    if (!container) return;
 
-        // Only update size if the change is significant (e.g., exclude scrollbar adjustments)
-        if (Math.abs(width - prevSize.current.width) > 110) {
-          setSize({ width: width, height: prevSize.current.height });
-          prevSize.current = { width: width, height: prevSize.current.height };
-        }
-
-        if (Math.abs(height - prevSize.current.height) > 30) {
-          setSize({ width: prevSize.current.width, height: height });
-          prevSize.current = { width: prevSize.current.width, height: height };
-        }
-      }
-    }, 400); // Adjust debounce delay as needed
-
-    const observer = new ResizeObserver(handleResize as any);
-
-    if (ref.current) {
-      observer.observe(ref.current);
-    }
-
+    // Track the container, including small changes from panels and scrollbars.
+    // Only publish whole pixels once resizing settles to avoid repeated redraws.
+    const measure = () => setWidth(container.clientWidth);
+    const onResize = debounce(measure, 150);
+    const observer = new ResizeObserver(onResize);
+    measure();
+    observer.observe(container);
     return () => {
-      if (ref.current) {
-        observer.unobserve(ref.current);
-      }
-      handleResize.cancel();
+      observer.disconnect();
+      onResize.cancel();
     };
   }, []);
 
-  return [ref, size] as const;
-};
-
-export default useResizeObserver;
+  return [ref, { width }] as const;
+}

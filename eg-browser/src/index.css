@@ -566,3 +566,129 @@ body {
 button:hover {
   cursor: pointer;
 }
+
+/* Embedded viewers can be much narrower than the host window. */
+.eg-browser {
+  container: eg-browser / inline-size;
+}
+
+.browser-menu-button {
+  max-width: 100%;
+  padding: 4px 6px;
+  border-radius: 3px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.browser-menu-button:hover:not(:disabled),
+.browser-menu-button[aria-expanded="true"] {
+  filter: brightness(.9);
+}
+
+.browser-menu-button[aria-expanded="true"] {
+  box-shadow: inset 0 -3px rgba(0, 0, 0, .3);
+}
+
+.browser-header button:focus-visible,
+.genome-picker-tabs button:focus-visible,
+.genome-tools button:focus-visible {
+  outline: 2px solid #438de6;
+  outline-offset: 1px;
+}
+
+.genome-tools .tool-label {
+  display: none;
+}
+
+.eg-browser .genome-picker-tabs {
+  align-items: stretch;
+  background: rgba(128, 128, 128, .07);
+  box-shadow: 0 2px 4px rgb(0 0 0 / 15%);
+}
+
+.eg-browser .genome-picker-tabs button {
+  border-radius: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding-block: 14px;
+  background: transparent;
+  box-shadow: none;
+  font-weight: 500;
+  letter-spacing: .02em;
+}
+
+.eg-browser .genome-picker-tabs button[aria-pressed="true"] {
+  border-bottom-color: currentColor;
+}
+
+.eg-browser .browser-header {
+  padding-block: 7px;
+  border-bottom-color: transparent;
+}
+
+.eg-browser .browser-menus {
+  gap: 3px;
+}
+
+.eg-browser .region-button {
+  background-color: #626c75;
+}
+
+.eg-browser .genome-tools .active-tool {
+  background-color: #076bd4;
+}
+
+@container eg-browser (min-width: 960px) and (max-width: 1199px) {
+  .browser-menus .browser-menu-button {
+    font-size: 14px;
+    padding: 6px;
+  }
+}
+
+@container eg-browser (min-width: 1200px) {
+  .eg-browser .browser-menu-button {
+    padding: 8px 12px;
+    font-weight: 500;
+  }
+
+  .eg-browser .assembly-button {
+    min-width: 160px;
+    max-width: 220px;
+  }
+
+  .eg-browser .genome-tools .tool-label {
+    display: inline;
+    margin-right: 8px;
+  }
+
+  .eg-browser .genome-tools button {
+    min-width: 36px;
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
+[data-collapsed="true"] .region-button {
+  flex: 1;
+  font-size: 13px;
+}
+
+.browser-header [data-collapsed="true"] .assembly-button {
+  min-width: 0;
+  max-width: 30%;
+  font-size: 14px;
+}
+
+@container eg-browser (max-width: 599px) {
+  .genome-tools {
+    max-width: calc(100cqw - 40px);
+    flex-wrap: wrap;
+  }
+
+  .eg-browser .genome-picker-tabs button {
+    font-size: 13px;
+    padding: 8px 4px;
+  }
+}

@@ -47,14 +47,26 @@ const RegionsPanel: React.FC<RegionsPanelProps> = ({
   const handleHighlightToggle = () => setDoHighlight((prev) => !prev);
 
   const keyPress = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
+    if (e.key === "Enter" && !e.nativeEvent.isComposing) {
       parseRegion();
     }
   };
 
   const parseRegion = () => {
-    if (badInputMessage) setBadInputMessage("");
-    onRegionSelected(inputRef.current?.value || "", doHighlight);
+    const query = inputRef.current?.value.trim() || "";
+    let interval;
+    try {
+      interval = selectedRegion.getNavigationContext().parse(query);
+    } catch {
+      // The active context may not include this chromosome or feature.
+    }
+    if (!interval || !Number.isFinite(interval.start) ||
+        !Number.isFinite(interval.end) || interval.start >= interval.end) {
+      setBadInputMessage("Check the region name and coordinates for this genome or region set.");
+      inputRef.current?.focus();
+      return;
+    }
+    onRegionSelected(query, doHighlight);
     onClose();
   };
 
@@ -146,6 +158,9 @@ const RegionsPanel: React.FC<RegionsPanelProps> = ({
             ref={inputRef}
             type="text"
             placeholder="e.g. chr1:1000-2000"
+            aria-label="Region search"
+            aria-invalid={!!badInputMessage}
+            onChange={() => setBadInputMessage("")}
             onKeyDown={keyPress}
             className="w-full"
             style={{
@@ -170,7 +185,7 @@ const RegionsPanel: React.FC<RegionsPanelProps> = ({
           </Button>
         </div>
         {badInputMessage && (
-          <span className="text-sm text-red-500">{badInputMessage}</span>
+          <span role="alert" className="text-sm text-red-600 dark:text-red-300">{badInputMessage}</span>
         )}
       </div>
     </div>

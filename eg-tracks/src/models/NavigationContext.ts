@@ -6,6 +6,16 @@ import { Feature } from "./Feature";
 
 const GAP_CHR = ""; // The special chromosome that gaps lie in.
 
+// Both formats capture a name, a position, an optional second name and a
+// position. A hyphen separates coordinates only after a complete position.
+const POSITION = String.raw`((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?(?:[eE][+-]?\d+)?)`;
+const REGION = new RegExp(
+  String.raw`^(.+):\s*${POSITION}\s*-\s*(?:(.+):\s*)?${POSITION}$`,
+);
+const SPACED_REGION = new RegExp(
+  String.raw`^(\S+)\s+${POSITION}\s+(?:(\S+)\s+)?${POSITION}$`,
+);
+
 /**
  * A implicit coordinate system for the entire genome or a gene set view.  It represents everywhere that a user could
  * potentially navigate and view.
@@ -276,57 +286,34 @@ class NavigationContext {
    * @throws {RangeError} when parsing an interval outside of the context or something otherwise nonsensical
    */
   parse(str: string): OpenInterval | undefined {
-    // convert string into standard format
-    // Pattern: "chr7   154900269 chr8    1379003" -> "chr7:154900269-chr8:1379003"
-    // Pattern: "chr7 27103672 27424040" -> "chr7:27103672-27424040"
-
-    let normalizedStr = str.trim();
-
-    // check for whitespace multi-chromosome format: "chr7 154900269 chr8 1379003"
-    // or gene format: "CYP4A22 1 CYP1A2 7763"
-    const multiChrWhitespacePattern =
-      /^(\S+)\s+(\d+\.?\d*)\s+(\S+)\s+(\d+\.?\d*)$/;
-    const multiChrMatch = normalizedStr.match(multiChrWhitespacePattern);
-
-    if (multiChrMatch) {
-      // convert "chr7 154900269 chr8 1379003" to "chr7:154900269-chr8:1379003"
-      normalizedStr = `${multiChrMatch[1]}:${multiChrMatch[2]}-${multiChrMatch[3]}:${multiChrMatch[4]}`;
-    } else {
-      // single chromosome whitespace format: "chr7 27103672 27424040"
-      const singleChrWhitespacePattern = /^(\S+)\s+(\d+\.?\d*)\s+(\d+\.?\d*)$/;
-      const singleChrMatch = normalizedStr.match(singleChrWhitespacePattern);
-
-      if (singleChrMatch) {
-        // convert "chr7 27103672 27424040" to "chr7:27103672-27424040"
-        normalizedStr = `${singleChrMatch[1]}:${singleChrMatch[2]}-${singleChrMatch[3]}`;
-      }
+    const input = str.trim();
+    const feature = this._features.find(
+      (feature) => feature.getName() === input,
+    );
+    if (feature) {
+      const contextCoords = this.convertFeatureSegmentToContextCoordinates(
+        new FeatureSegment(feature),
+      );
+      const center = 0.5 * (contextCoords.start + contextCoords.end);
+      return new OpenInterval(center - 3, center + 3);
     }
 
-    // check if the input contains multiple chromosome intervals
-    // Multi-chromosome format: "chr7:154900269-chr8:1379003" or "CYP4A22:1-CYP1A2:7763"
-    // Single chromosome format: "chr7:27103672.064926386-27424040.064926386"
-    const segments = normalizedStr.split("-");
-    const isMultiChromosome =
-      segments.length === 2 &&
-      segments[0].includes(":") &&
-      segments[1].includes(":");
+    const match = input.match(REGION) ?? input.match(SPACED_REGION);
+    if (!match) return undefined;
 
-    if (isMultiChromosome) {
-      const startChromosomePart = segments[0]; // eg, "chr7:154900269" or "CYP4A22:1"
-      const endChromosomePart = segments[1]; // eg, "chr10:1379003" or "CYP1A2:7763"
+    const [, startChr, startText, endChr, endText] = match;
+    const start = Number(startText.replace(/,/g, ""));
+    const end = Number(endText.replace(/,/g, ""));
+    if (!Number.isFinite(start) || !Number.isFinite(end)) {
+      throw new RangeError("Coordinates must be finite");
+    }
 
-      const startLastColon = startChromosomePart.lastIndexOf(":");
-      const startChr = startChromosomePart.slice(0, startLastColon);
-      const startPosStr = startChromosomePart.slice(startLastColon + 1);
-      const endLastColon = endChromosomePart.lastIndexOf(":");
-      const endChr = endChromosomePart.slice(0, endLastColon);
-      const endPosStr = endChromosomePart.slice(endLastColon + 1);
-
+    if (endChr) {
       // find features by chromosome name first, then by feature name
       let startFeature: Feature | undefined = this._featuresForChr[startChr]?.[0];
       let endFeature: Feature | undefined = this._featuresForChr[endChr]?.[0];
 
-      //  try finding by feature name
+      // Fall back to the name used in a region set.
       if (!startFeature) {
         startFeature = this._features.find((f) => f.getName() === startChr);
       }
@@ -344,63 +331,33 @@ class NavigationContext {
       let endContextCoord;
       if (startFeature.strand === "-") {
         startContextCoord =
-          startFeature.locus.end -
-          Number(startPosStr) +
-          this.getFeatureStart(startFeature);
+          startFeature.locus.end - start + this.getFeatureStart(startFeature);
       } else {
         startContextCoord =
-          Number(startPosStr) -
-          startFeature.locus.start +
-          this.getFeatureStart(startFeature);
+          start - startFeature.locus.start + this.getFeatureStart(startFeature);
       }
       if (endFeature.strand === "-") {
         endContextCoord =
-          endFeature.locus.end -
-          Number(endPosStr) +
-          this.getFeatureStart(endFeature);
+          endFeature.locus.end - end + this.getFeatureStart(endFeature);
       } else {
         endContextCoord =
-          Number(endPosStr) -
-          endFeature.locus.start +
-          this.getFeatureStart(endFeature);
+          end - endFeature.locus.start + this.getFeatureStart(endFeature);
       }
 
       return new OpenInterval(startContextCoord, endContextCoord);
     }
 
-    const feature = this._features.find(
-      (feature) => feature.getName() === normalizedStr,
+    const current = this._features.find((f) => f.getName() === startChr);
+    if (!current) throw new RangeError("Feature unavailable in this context");
+
+    // Keep the exact sequence ID, including punctuation, when converting
+    // one-based display coordinates to a half-open interval.
+    const locus = new ChromosomeInterval(
+      current.getLocus().chr,
+      Math.max(0, Math.round(start) - 1),
+      Math.round(end),
     );
-    if (feature) {
-      const contextCoords = this.convertFeatureSegmentToContextCoordinates(
-        new FeatureSegment(feature),
-      );
-      const center = 0.5 * (contextCoords.start + contextCoords.end);
-      return new OpenInterval(center - 3, center + 3);
-    }
-
-    // coord within a single chromosome
-    if (normalizedStr.includes(":") && normalizedStr.includes("-")) {
-      const lastColonIdx = normalizedStr.lastIndexOf(":");
-      const [chrPart, rangePart] = [
-        normalizedStr.slice(0, lastColonIdx),
-        normalizedStr.slice(lastColonIdx + 1),
-      ];
-      const [startStr, endStr] = rangePart.split("-");
-      const startPos = Math.round(Number(startStr));
-      const endPos = Math.round(Number(endStr));
-      const currFeature = this._features.find((f) => f.getName() === chrPart);
-      if (!currFeature) throw new RangeError("Feature unavailable in this context");
-
-      // Format with space for ChromosomeInterval.parse compatibility
-      const cleanedStr = `${currFeature.locus.chr}:${startPos}-${endPos}`;
-
-      const locus = ChromosomeInterval.parse(cleanedStr);
-
-      const contextCoordsArray = this.convertGenomeIntervalToBases(locus);
-
-      return contextCoordsArray[0];
-    }
+    return this.convertGenomeIntervalToBases(locus)[0];
   }
   // below is the version from Vincent
   // parse(str: string): OpenInterval {

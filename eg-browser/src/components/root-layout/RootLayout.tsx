@@ -38,6 +38,7 @@ import {
   setNavigatorVisibility,
   setToolBarVisibility,
   selectIsNavBarVisible,
+  selectIsToolBarVisible,
   setDarkTheme,
 } from "@/lib/redux/slices/settingsSlice";
 import {
@@ -51,6 +52,7 @@ import {
 } from "@/lib/redux/slices/navigationSlice";
 import {
   setToggleTool,
+  dispatchAction,
   escapeTools,
   resetUtility,
   selectStorageFull,
@@ -64,6 +66,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 
 import {
+  ACTION_TOOLS,
+  Tool,
   getGenomeConfig,
   ITrackModel,
   GenomeCoordinate,
@@ -77,6 +81,7 @@ import ResizablePanel from "../ui/panel/ResizablePanel";
 import { PortalContext, EscapeHandlerContext } from "wuepgg3-track";
 import { addCustomGenomeRemote } from "../../lib/redux/thunk/genome-hub";
 import { AppProps } from "../../App";
+import { shortcutTool } from "./shortcuts";
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_KEY,
@@ -99,6 +104,9 @@ export default function RootLayout(props: AppProps) {
   const sessions = useAppSelector(selectSessions);
   const currentSession = useAppSelector(selectCurrentSession);
   const darkTheme = useAppSelector(selectDarkTheme);
+  const toolbarVisible = useAppSelector(selectIsToolBarVisible);
+  const browserRef = useRef<HTMLDivElement>(null);
+  const embedded = !!(props.genomeName || props.tracks || props.viewRegion);
   const { clearHistory } = useUndoRedo();
   const [leftPanelOpen, setLeftPanelOpen] = useState(false);
   const navBarRef = useRef<HTMLDivElement>(null);
@@ -122,30 +130,19 @@ export default function RootLayout(props: AppProps) {
 
   // Escape closes the session panel and/or the active nav tab, the search bar,
   // and unselects all toggle tools (drag is unaffected).
-  // Alt+key shortcuts dispatch the corresponding toggle tools.
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      const browser = browserRef.current;
+      if (embedded && (!browser || !event.composedPath().includes(browser))) return;
       if (event.altKey) {
-        switch (event.key.toLowerCase()) {
-          case "h":
-          case "d":
-            event.preventDefault();
-            dispatch(setToggleTool("Drag"));
-            break;
-          case "r":
-          case "s":
-            event.preventDefault();
-            dispatch(setToggleTool("Reorder"));
-            break;
-          case "m":
-            event.preventDefault();
-            dispatch(setToggleTool("Zoom"));
-            break;
-          case "n":
-            event.preventDefault();
-            dispatch(setToggleTool("Highlight"));
-            break;
-        }
+        if (!sessionId) return;
+        const tool = shortcutTool(event);
+        if (!tool) return;
+        // These two panels are mounted by the toolbar itself.
+        if (!toolbarVisible && (tool === Tool.ReorderMany || tool === Tool.highlightMenu)) return;
+        event.preventDefault();
+        if (ACTION_TOOLS.has(tool)) dispatch(dispatchAction(tool));
+        else if (!event.repeat) dispatch(setToggleTool(tool));
         return;
       }
       if (event.key !== "Escape") return;
@@ -157,15 +154,13 @@ export default function RootLayout(props: AppProps) {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [leftPanelOpen, currentTab, navSearchOpen, dispatch]);
+  }, [leftPanelOpen, currentTab, navSearchOpen, dispatch, sessionId, embedded, toolbarVisible]);
 
   // Check if running in package mode (props explicitly passed) or web mode
   const isPackageMode =
     (props.genomeName || (props.genomeName && props.chromosomes)) &&
     props.tracks &&
     props.viewRegion;
-  const emptyPropsPackageMode =
-    props.genomeName || props.tracks || props.viewRegion;
   const handleGoHome = () => {
     dispatch(setCurrentSession(null));
   };
@@ -212,7 +207,7 @@ export default function RootLayout(props: AppProps) {
   const showNavBar = isPackageMode ? isNavBarVisible : true;
 
   useEffect(() => {
-    if (isPackageMode || emptyPropsPackageMode) {
+    if (embedded) {
       if (typeof props.showGenomeNavigator === "boolean") {
         dispatch(setNavigatorVisibility(props.showGenomeNavigator));
       }
@@ -233,7 +228,7 @@ export default function RootLayout(props: AppProps) {
       dispatch(setToolBarVisibility(true));
     }
   }, [
-    isPackageMode,
+    embedded,
     props.showGenomeNavigator,
     props.showNavBar,
     props.showToolBar,
@@ -273,16 +268,11 @@ export default function RootLayout(props: AppProps) {
 
       dispatch(addCustomGenomeRemote(_newGenomeConfig));
       curGenomeConfig = _newGenomeConfig;
-    } else if (
-      typeof props.genomeName === "string" &&
-      getGenomeConfig(props.genomeName)
-    ) {
-      const genomeconfig = getGenomeConfig(props.genomeName);
-      curGenomeConfig = GenomeSerializer.serialize(genomeconfig);
     } else if (typeof props.genomeName === "string") {
-      curGenomeConfig = GenomeHubManager.getInstance().getGenomeFromCache(
-        props.genomeName,
-      );
+      const config = getGenomeConfig(props.genomeName);
+      curGenomeConfig = config
+        ? GenomeSerializer.serialize(config)
+        : GenomeHubManager.getInstance().getGenomeFromCache(props.genomeName);
     }
 
     if (curGenomeConfig && !sessionId && isPackageMode) {
@@ -359,16 +349,11 @@ export default function RootLayout(props: AppProps) {
 
         dispatch(addCustomGenomeRemote(_newGenomeConfig));
         curGenomeConfig = _newGenomeConfig;
-      } else if (
-        typeof props.genomeName === "string" &&
-        getGenomeConfig(props.genomeName)
-      ) {
-        const genomeconfig = getGenomeConfig(props.genomeName);
-        curGenomeConfig = GenomeSerializer.serialize(genomeconfig);
       } else if (typeof props.genomeName === "string") {
-        curGenomeConfig = GenomeHubManager.getInstance().getGenomeFromCache(
-          props.genomeName,
-        );
+        const config = getGenomeConfig(props.genomeName);
+        curGenomeConfig = config
+          ? GenomeSerializer.serialize(config)
+          : GenomeHubManager.getInstance().getGenomeFromCache(props.genomeName);
       }
 
       if (
@@ -440,7 +425,8 @@ export default function RootLayout(props: AppProps) {
     <EscapeHandlerContext.Provider value={escapeHandlerRef}>
       <PortalContext.Provider value={portalContainer}>
         <div
-          className={`h-screen flex flex-col ${darkTheme ? "dark" : ""}`}
+          ref={browserRef}
+          className={`eg-browser h-screen flex flex-col ${darkTheme ? "dark" : ""}`}
           data-theme={darkTheme ? "dark" : "light"}
           style={{ position: "relative", overflowX: "hidden" }}
         >
@@ -453,10 +439,8 @@ export default function RootLayout(props: AppProps) {
                 <NavBar
                   leftPanelOpen={leftPanelOpen}
                   setLeftPanelOpen={setLeftPanelOpen}
-                  sessionId={sessionId}
-                  sessions={sessions}
-                  currentSession={currentSession}
-                  isPackageMode={!!isPackageMode}
+                  sessionCount={sessionCount}
+                  isPackageMode={embedded}
                 />
               </div>
             )}
@@ -477,8 +461,8 @@ export default function RootLayout(props: AppProps) {
                 >
                   <ResizablePanel
                     navigationPath={[]}
-                    initialWidth={window.innerWidth * 0.4}
-                    initialHeight={window.innerHeight - 50}
+                    initialWidth={Math.max(375, window.innerWidth * 0.4)}
+                    initialHeight={Math.max(250, window.innerHeight - navBarHeight)}
                     onClose={() => setLeftPanelOpen(false)}
                     header={false}
                     leading={<SessionEditToggle />}
@@ -511,7 +495,7 @@ export default function RootLayout(props: AppProps) {
                     zIndex: 5,
                   }}
                 >
-                  {!sessionId && !emptyPropsPackageMode ? (
+                  {!sessionId && !embedded ? (
                     <TabView<"picker" | "add" | "import">
                       centerTabs
                       selectedTab={genomePickerTab}
@@ -534,7 +518,7 @@ export default function RootLayout(props: AppProps) {
                         },
                       ]}
                     />
-                  ) : !sessionId && emptyPropsPackageMode ? (
+                  ) : !sessionId && embedded ? (
                     <div
                       style={{
                         display: "flex",
@@ -594,7 +578,7 @@ export default function RootLayout(props: AppProps) {
               <div
                 style={{
                   textAlign: "center",
-                  color: "gray",
+                  color: darkTheme ? "#d1d5db" : "#666",
                   backgroundColor: "inherit",
                   padding: "36px",
                 }}
@@ -606,12 +590,12 @@ export default function RootLayout(props: AppProps) {
                   href="http://wang.wustl.edu"
                   target="_blank"
                   rel="noopener noreferrer"
-                  style={{ color: "#007bff" }}
+                  style={{ color: darkTheme ? "#93c5fd" : "#075fc4" }}
                 >
                   Wang Lab
                 </a>
                 <br />{" "}
-                <a style={{ color: "#007bff" }} href="LICENSE.html">
+                <a style={{ color: darkTheme ? "#93c5fd" : "#075fc4" }} href="LICENSE.html">
                   Terms and Conditions of Use
                 </a>
               </div>

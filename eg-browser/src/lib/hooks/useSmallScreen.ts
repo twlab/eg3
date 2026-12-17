@@ -1,22 +1,20 @@
-import { useState } from "react";
-import { useEffect } from "react";
+import { type RefObject, useLayoutEffect, useState } from "react";
 
-const SMALL_SCREEN_WIDTH = 600;
+// An embedded browser can be much narrower than its host window.
+const MENU_BREAKPOINT = 960;
 
-export default function useSmallScreen() {
-    const [isSmallScreen, setIsSmallScreen] = useState(window.innerWidth < SMALL_SCREEN_WIDTH);
+export default function useSmallScreen(container: RefObject<HTMLElement | null>) {
+  const [small, setSmall] = useState(window.innerWidth < MENU_BREAKPOINT);
 
-    useEffect(() => {
-        const handleResize = () => {
-            setIsSmallScreen(window.innerWidth < SMALL_SCREEN_WIDTH);
-        };
+  useLayoutEffect(() => {
+    const element = container.current;
+    if (!element) return;
+    const measure = () => setSmall(element.clientWidth < MENU_BREAKPOINT);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [container]);
 
-        window.addEventListener('resize', handleResize);
-
-        return () => {
-            window.removeEventListener('resize', handleResize);
-        };
-    }, []);
-
-    return isSmallScreen;
+  return small;
 }

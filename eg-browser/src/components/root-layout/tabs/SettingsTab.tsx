@@ -54,6 +54,7 @@ export default function SettingsTab({
         <div className="w-full flex items-center justify-between">
           <p className="text-primary dark:text-dark-primary">Show Navigator</p>
           <Switch
+            label="Show navigator"
             checked={isNavigatorVisible}
             onChange={(checked) => dispatch(setNavigatorVisibility(checked))}
           />
@@ -61,6 +62,7 @@ export default function SettingsTab({
         <div className="w-full flex items-center justify-between">
           <p className="text-primary dark:text-dark-primary">Show Tool Bar</p>
           <Switch
+            label="Show toolbar"
             checked={isToolbarVisible}
             onChange={(checked) => dispatch(setToolBarVisibility(checked))}
           />
@@ -95,6 +97,7 @@ export default function SettingsTab({
         <div className="w-full flex items-center justify-between">
           <p className="text-primary dark:text-dark-primary">Dark Mode</p>
           <Switch
+            label="Dark mode"
             checked={isDarkTheme}
             onChange={(checked) => dispatch(setDarkTheme(checked))}
           />
