@@ -40,6 +40,9 @@ jobs:
           corepack enable
           yarn install --frozen-lockfile --non-interactive
 
+      - name: Test the serverless stack offline
+        run: node --test backend/test/*.test.mjs
+
       - name: Type-check the track package
         run: yarn workspace wuepgg3-track typecheck
 
