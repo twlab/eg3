@@ -10,13 +10,13 @@ This page describes the main window of the Browser once a genome is open, and ho
 
 ![The main window of the Browser](./img/browsing-ui-overview.png)
 
-1. **Top bar.** From left to right:
-   - the back arrow and the Browser logo (with the version number), which take you back to the start page;
-   - the genome button (here **Human/hg38**), which opens a genome picker to switch to another genome (see [Pick a genome](pick-genome.md#switch-to-another-genome));
-   - the region button (here `chr7:27099999-27250000`), which shows the current region and opens the **Regions** panel to jump somewhere else (see [Jump to a gene, SNP or region](#jump-to-a-gene-snp-or-region));
-   - the **Tracks** and **Apps** menus (see [Tracks menu](tracks-menu.md) and [Apps](apps.md));
-   - **Share**, **Settings** and **Help**, and the switch for the dark theme (see [Share, Settings and Help](share-settings-help.md));
-   - the session button, which shows whether the current session has been saved (see [Manage sessions](manage-sessions.md)).
+1. **Top bar.** On small screens, open **Menu** to find the controls after the region button.
+   - The back arrow and Browser logo return you to the start page.
+   - The genome button (here **Human/hg38**) opens the [genome picker](pick-genome.md#switch-to-another-genome).
+   - The region button (here `chr7:27099999-27250000`) opens **Regions** to [jump to a gene, SNP or region](#jump-to-a-gene-snp-or-region).
+   - [Tracks](tracks-menu.md) and [Apps](apps.md) open their respective menus.
+   - [Settings, Share and Help](share-settings-help.md) sit beside the theme switch.
+   - **Sessions** opens the [session panel](manage-sessions.md). A folder marks a local session and a cloud marks one saved remotely.
 2. **Genome navigator.** The chromosome ideogram with its bands and a coordinate scale. A thin green line or box marks the region shown in the tracks. See [Genome navigator](#genome-navigator).
 3. **Tool bar.** Tools to move, zoom, reorder and highlight, undo and redo, the size of the current view, and the **Metadata** button. See [Tool bar](#tool-bar).
 4. **Track legends.** The name of each track. Their width can be changed in [Settings](share-settings-help.md#settings).
@@ -143,11 +143,15 @@ Moving to another region, adding, removing or reordering tracks, and other chang
 | --- | --- |
 | Alt+H or Alt+D | Drag tool |
 | Alt+R or Alt+S | Reorder tool |
-| Alt+M | Zoom-in tool |
+| Alt+M | Select a region to zoom in |
 | Alt+N | Highlight tool |
-| Esc | Closes the open panels and deselects the current tool |
+| Alt+G | Reorder many tracks |
+| Alt+U | Open the highlight list |
+| Alt+Z or Alt+X | Pan left or right |
+| Alt+I or Alt+O | Zoom in or out |
+| Esc | Close open panels and clear the selected tool |
 
-Pressing the shortcut of the tool that is already selected deselects it.
+On a Mac, use **Option** for **Alt**. To deselect a tool, press its shortcut again. **Alt+G** and **Alt+U** require the tool bar to be visible.
 
 ## Select tracks
 

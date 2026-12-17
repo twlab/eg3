@@ -4,60 +4,66 @@ sidebar_position: 6
 
 # Share, Settings and Help
 
-The **Share**, **Settings** and **Help** buttons are in the top bar, after **Tracks** and **Apps**. Each opens a panel under the button. Close a panel with the **×** at its top right, by pressing Esc, or by clicking outside it. To keep a panel open while you click elsewhere, turn on the pin switch at its bottom left. Drag the corner at its bottom right to resize it.
+Open **Settings**, **Share** or **Help** from the top bar. On small screens, open **Menu** first.
+
+To keep a panel open while you browse, click the lock at the bottom left. Drag the bottom-right corner to resize the panel. Press **Esc** or click **×** to close it. Clicking outside also closes an unpinned panel.
 
 ## Share
 
-The **Share** panel gives you a link to the current view: the genome, the region, the tracks and their settings. Anyone who opens the link sees the same view. The panel has three tabs.
+To share your current view, open **Share → URL** and click **Copy** beside **Full link**. The link captures the genome, region, displayed tracks and their settings. You can copy it without saving a session remotely or contacting TinyURL.
+
+:::caution
+Anyone with the link can see the view and its track URLs. Check for private addresses or access tokens before sharing. **Create TinyURL** sends the full link to TinyURL. Use it only for public data.
+:::
+
+Recipients need access to the track data. The Browser leaves out tracks that use local files, including composite tracks with a local component. For a custom genome, recipients need to install the same genome.
 
 ### URL
 
-![The URL tab of the Share panel](./img/share-settings-help-share-url.png)
+![The Share panel with Create TinyURL, Copy beside Full link, and Email link](./img/share-settings-help-share-url.png)
 
-- **Shortened link**: a short link to the view, made with the TinyURL service. Click **Copy** to copy it.
-- **Full link**: the complete link, with the whole view encoded in it. Use it if the shortened link does not work.
-- **Email link**: **Click here** opens your email program with a new message that contains the link.
+To shorten a public link, click **Create TinyURL**. When the short link appears, click **Copy** beside it. If shortening fails, you can still copy the full link. The Browser hides **Create TinyURL** on localhost and private network addresses.
 
-The links describe the view at the moment you made them. If you change the view while the panel is open, a yellow message says **The shortened link is for an older version of this view.** Click **Refresh link** to make a new one.
+To email the view, select **Click here** under **Email link**. Your email application opens a new message with the link. Email, embed code and QR codes use the full link unless you have created a short link for this view.
+
+If you change regions or tracks while **Share** is open, the full link updates automatically. A short link you already sent still opens the earlier view. Click **Create TinyURL** again to shorten the new view.
 
 ### Embed
 
-The **Embed** tab gives the HTML code of an `iframe` that shows the current view inside another web page. Click **Copy embed code** and paste the code into your page. See also [Installation](../installation.md) for other ways to put the Browser in a web page.
+Open **Embed**, click **Copy embed code** and paste the `iframe` into your web page. See [Installation](../installation.md) for other ways to embed the Browser.
 
-![The Embed tab of the Share panel](./img/share-settings-help-share-embed.png)
+![The Embed tab with the iframe and Copy embed code button](./img/share-settings-help-share-embed.png)
 
 ### QR Code
 
-The **QR Code** tab shows a QR code of the shortened link. Scan it with a phone to open the same view there.
+Open **QR Code** and scan the code with a phone to open the view. If the link is too long for a QR code, copy the full link from **URL**. For public data, you can also create a TinyURL there and return to **QR Code**.
 
 ## Settings
 
-![The Settings panel](./img/share-settings-help-settings.png)
+![Settings for the navigator, tool bar, legend width and dark mode](./img/share-settings-help-settings.png)
 
-- **Show Navigator**: shows or hides the genome navigator (the chromosome overview under the top bar). Hide it to leave more room for tracks.
-- **Show Tool Bar**: shows or hides the tool bar above the tracks (the tools, the zoom and pan buttons, and undo/redo). See [Browsing the genome](browsing-ui.md).
-- **Legend Width**: the width, in pixels, of the track labels at the left of the tracks. The default is 120. Type a number and press Enter, or click the arrow in the box. Use a larger width for long track names.
-- **Dark Mode**: switches the Browser to the dark theme.
+- **Show Navigator** shows or hides the chromosome overview below the top bar.
+- **Show Tool Bar** shows or hides the [tools above the tracks](browsing-ui.md#tool-bar), including zoom, pan, undo and redo.
+- **Legend Width** sets the width of the track labels in pixels. The default is 120. For long names, enter a larger number and press **Enter** or click the arrow in the box.
+- **Dark Mode** switches the Browser to the dark theme.
 
-**Show Navigator** and **Show Tool Bar** are turned back on when you reload the page.
+Reloading the page turns **Show Navigator** and **Show Tool Bar** back on.
 
 ## Dark theme
 
-Besides the **Dark Mode** setting, the switch with the sun icon at the right of the **Help** button turns the dark theme on and off. The same switch is on the start page.
+You can also switch themes with the sun or moon switch next to **Help**. The same switch is on the start page.
 
-![The Browser in the dark theme](./img/share-settings-help-dark.png)
+![The hg38 genome in the dark theme](./img/share-settings-help-dark.png)
 
 ## Help
 
-![The Help panel](./img/share-settings-help-help.png)
+Expand **Keyboard shortcuts** to see the [keys for browsing and working with tracks](browsing-ui.md#keyboard-shortcuts).
 
-The **Help** panel has links to:
+![The Help panel with Keyboard shortcuts and support links](./img/share-settings-help-help.png)
 
-- **Documentation**: this documentation.
-- **GitHub Repository**: the source code of the Browser.
-- **2nd Gen Browser**: the previous (2022) version of the Browser.
-- **1st Gen Browser**: the source code of the retired first version.
-- **Discord Server**, **Google Groups** and **YouTube Channel**: where you can ask questions, get support and watch tutorials. See also [Contact](../contact.md).
+- **Documentation** opens this guide. **GitHub Repository** opens the Browser source code.
+- **2nd Gen Browser** opens the 2022 Browser. **1st Gen Browser** links to the source code of the retired first version.
+- **Discord Server** and **Google Groups** are places to ask questions. **YouTube Channel** has video tutorials. See also [Contact](../contact.md).
 
 ## New version notice
 

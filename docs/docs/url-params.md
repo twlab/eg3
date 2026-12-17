@@ -18,7 +18,7 @@ example:
 | [noDefaultTracks](#nodefaulttracks) | with `hub`: leaves out the default tracks | yes |
 | [sessionFile](#sessionfile) | restores a session from a session file | no |
 | [bundleId / bundle](#bundleid--bundle) | restores a saved session bundle | no |
-| [blob](#blob) | restores the session stored in a link from the **Share** tab | no |
+| [blob](#blob) | opens the view encoded in a **Share** link | no |
 | [datahub, coordinate, …](#legacy-links-datahub-coordinate) | links made for the retired 1st-generation browser | yes |
 
 Without any parameter, or with a `genome` the Browser does not know, the genome picker is shown.
@@ -91,10 +91,10 @@ link instead, see [Publish with the browser](contact.md).
 
 ## blob
 
-`?blob=…`
-
-is the link made by the **Share** tab: the whole current session is written into the link itself, so
-it needs no server, but it is long. See [Share, settings and help](use-the-browser/share-settings-help.md).
+The **Full link** in [Share](use-the-browser/share-settings-help.md#share) uses `?blob=…` to encode
+a copy of the current view in the URL. It omits the session bundle ID, custom tracks outside the view and
+tracks that depend on local files. The link can be long because it includes the track settings and URLs.
+Recipients still need access to the data at those URLs.
 
 ## Legacy links (datahub, coordinate)
 
