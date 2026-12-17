@@ -26,12 +26,12 @@
 
 ## Run the Browser locally
 
-* get Node.js (version 20 or above) and the yarn package manager
+* use Node.js 22 and Yarn Classic 1.22.22
 * clone the code
-* install the packages at the root folder
+* install the packages from the root folder using the shared `yarn.lock`
 
     ```bash
-    yarn install
+    yarn install --frozen-lockfile
     ```
 
 * go to the eg-browser folder and start the Browser
@@ -43,12 +43,11 @@
 
 * the Browser is now running on your computer at <http://localhost:5173/browser/>
 
-    ```bash
-      VITE v5.4.21  ready in 370 ms
+### Updating dependencies
 
-      ➜  Local:   http://localhost:5173/browser/
-      ➜  Network: use --host to expose
-    ```
+Keep the workspace manifests and `yarn.lock` in sync by running Yarn Classic from the repository root.
+
+The root `resolutions` keep Vitest on the same Vite version as both workspaces and select patched versions of indirect dependencies. Revisit each override when upgrading its parent. Test the docs build and development server after changes to Tinypool, SockJS or the webpack plugins. The Firestore override affects its Node gRPC dependency.
 
 See [Run your own copy](https://epgg.github.io/installation) in the documentation for building, deploying and settings.
 

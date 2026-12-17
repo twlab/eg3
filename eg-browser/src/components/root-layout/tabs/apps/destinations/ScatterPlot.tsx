@@ -11,8 +11,7 @@ import {
   GenomeSerializer,
 } from "wuepgg3-track";
 
-// React-Plotly
-import Plot from "react-plotly.js";
+import Plot from "./Plot";
 
 import Button from "@/components/ui/button/Button";
 

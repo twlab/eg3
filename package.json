@@ -6,5 +6,14 @@
     "eg-tracks",
     "eg-browser",
     "docs"
-  ]
+  ],
+  "packageManager": "yarn@1.22.22",
+  "resolutions": {
+    "**/@docusaurus/core/tinypool": "^2.2.0",
+    "**/@firebase/firestore/@grpc/grpc-js": "^1.14.7",
+    "**/copy-webpack-plugin/serialize-javascript": "^7.1.5",
+    "**/css-minimizer-webpack-plugin/serialize-javascript": "^7.1.5",
+    "**/sockjs/websocket-driver": "^0.8.3",
+    "**/vitest/vite": "^6.4.6"
+  }
 }

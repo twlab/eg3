@@ -10,7 +10,7 @@ The Browser is a static web application: once built, it is a folder of files tha
 
 ## Run the Browser locally
 
-You need [Node.js](https://nodejs.org/) (version 20 or above) and the [yarn](https://classic.yarnpkg.com/) package manager.
+We recommend [Node.js](https://nodejs.org/) 22 and [Yarn Classic](https://classic.yarnpkg.com/) 1.22.22. The repository uses a single `yarn.lock` for all three workspaces.
 
 1. Get the code:
 
@@ -22,7 +22,7 @@ You need [Node.js](https://nodejs.org/) (version 20 or above) and the [yarn](htt
 2. Install the packages from the root folder:
 
     ```sh
-    yarn install
+    yarn install --frozen-lockfile
     ```
 
 3. Start the Browser from the `eg-browser` folder:
@@ -32,14 +32,7 @@ You need [Node.js](https://nodejs.org/) (version 20 or above) and the [yarn](htt
     yarn dev
     ```
 
-4. Open the address printed in the terminal, [http://localhost:5173/browser/](http://localhost:5173/browser/):
-
-    ```sh
-      VITE v5.4.21  ready in 370 ms
-
-      ➜  Local:   http://localhost:5173/browser/
-      ➜  Network: use --host to expose
-    ```
+4. Open the address printed in the terminal, [http://localhost:5173/browser/](http://localhost:5173/browser/).
 
 The repository holds three packages: `eg-browser` (the web application), `eg-tracks` (the track rendering library it is built on) and `docs` (this documentation).
 
