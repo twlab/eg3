@@ -13,16 +13,10 @@ export function getGenomeDefaultState(genome: string) {
     return null;
   }
 
-  const defaultRegion = genomeConfig.defaultRegion;
-  const defaultTracks = genomeConfig.defaultTracks;
-
-  const navRegion = new DisplayedRegionModel(
-    genomeConfig.navContext,
-    ...defaultRegion
-  );
+  const { defaultRegion, defaultTracks } = genomeConfig;
 
   return {
-    viewRegion: navRegion.currentRegionAsString(),
+    viewRegion: defaultRegion,
     userViewRegion: null,
     tracks: defaultTracks.map((track) => ({
       name: track.name,

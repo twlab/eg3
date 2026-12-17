@@ -18,7 +18,7 @@ import { CopyToClip } from "../CopyToClipboard";
  */
 interface FeatureDetailProps {
   feature: any;
-  category: any;
+  category?: Record<string, { name?: string }>;
   queryEndpoint: any;
   type?: string;
 }

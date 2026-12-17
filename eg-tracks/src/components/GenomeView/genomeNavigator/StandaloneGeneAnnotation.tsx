@@ -3,7 +3,7 @@ import Gene from "../../../models/Gene";
 import { PlacedFeature } from "../../../models/getXSpan/FeaturePlacer";
 import OpenInterval from "../../../models/OpenInterval";
 import { FeatureSegment } from "../../../models/FeatureSegment";
-import { generateUUID } from "../../../util";
+
 interface StandaloneGeneAnnotationProps {
   gene: Gene;
   contextLocation: OpenInterval;
@@ -18,7 +18,7 @@ const HEIGHT = 9;
  */
 export function StandaloneGeneAnnotation(
   props: StandaloneGeneAnnotationProps
-): JSX.Element {
+) {
   const { gene, contextLocation, xSpan, elementWidth } = props;
   const placedGene: PlacedFeature = {
     feature: gene,
@@ -27,10 +27,9 @@ export function StandaloneGeneAnnotation(
     xSpan,
     isReverse: false,
   };
-  const uniqueKey = generateUUID();
   return (
     <svg width={elementWidth} height={HEIGHT}>
-      <GeneAnnotation key={uniqueKey} id={uniqueKey} placedGene={placedGene} />
+      <GeneAnnotation placedGene={placedGene} />
     </svg>
   );
 }

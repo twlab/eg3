@@ -103,7 +103,7 @@ const ShapeMenu = (props) => {
         <input
           type="text"
           defaultValue={shape.label}
-          size="10"
+          size={10}
           style={{ width: "unset" }}
           onChange={(e) => setLabel(e.target.value.trim())}
         />
@@ -150,8 +150,8 @@ const ShapeMenu = (props) => {
 };
 
 //custom Hook
-export function usePrevious(data) {
-  const ref = React.useRef();
+export function usePrevious<T>(data: T) {
+  const ref = React.useRef<T | undefined>(undefined);
   React.useEffect(() => {
     ref.current = data;
   }, [data]);

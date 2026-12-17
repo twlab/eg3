@@ -1,5 +1,6 @@
 import LabelConfig from "../config-menu-components.tsx/LabelConfig";
-import { TrackModel, TrackOptions } from "../../models/TrackModel";
+import type { TrackModel } from "../../models/TrackModel";
+import type { TrackOptions } from "../../types";
 import { LegendFontColorConfig } from "../config-menu-components.tsx/ColorConfig";
 
 export class TrackConfig {

@@ -71,6 +71,7 @@ import HoverToolTip from "./commonComponents/HoverToolTips/HoverToolTip";
 import QBed from "../../../models/QBed";
 import React from "react";
 import VcfAnnotation from "./VcfComponents/VcfAnnotation";
+import { makeVcfColorScale } from "./VcfComponents/VcfColorScale";
 import Vcf from "./VcfComponents/Vcf";
 import Bedcolor from "./bedComponents/Bedcolor";
 import HammockBar, {
@@ -340,13 +341,13 @@ function makeAnnotationElementMap(context: any) {
       y: number,
       isLastRow: boolean,
       index: number,
-      height?: number,
+      height: number,
     ) {
       const { categoryColors } = configOptions;
       const TEXT_HEIGHT = 9;
       return placedGroup.placedFeatures.map((placement: any, i: number) => {
         const { xSpan, feature, isReverse } = placement;
-        if (placement.xSpan.getLength <= 0) {
+        if (xSpan.end <= xSpan.start) {
           return null;
         }
         let color;
@@ -436,13 +437,13 @@ function makeAnnotationElementMap(context: any) {
       y: number,
       isLastRow: boolean,
       index: number,
-      height?: number,
+      height: number,
     ) {
       const { categoryColors } = configOptions;
       const TEXT_HEIGHT = 9;
       return placedGroup.placedFeatures.map((placement: any, i: number) => {
         const { xSpan, feature, isReverse } = placement;
-        if (placement.xSpan.getLength <= 0) {
+        if (xSpan.end <= xSpan.start) {
           return null;
         }
         let color;
@@ -856,6 +857,10 @@ export const displayModeComponentMap: { [key: string]: any } = {
       placeFeatureData = placeFeature.placements;
       height = placeFeature.height;
       numHidden = placeFeature.numHidden;
+    }
+    // Standalone views arrange their own features without the track manager cache.
+    if (trackModel.type === "vcf" && !scales) {
+      scales = makeVcfColorScale(placeFeatureData.placements, configOptions);
     }
     // hammock barplot: one shared score scale drives both the bars and the
     // legend axis, auto-ranged to the items inside the view window.
@@ -1310,6 +1315,7 @@ export const displayModeComponentMap: { [key: string]: any } = {
   },
 
   dynseq: function getDynseq({
+    legendWidth = 120,
     formattedData,
     trackState,
     windowWidth,
@@ -1323,6 +1329,7 @@ export const displayModeComponentMap: { [key: string]: any } = {
   }) {
     const canvasElements = (
       <DynseqTrackComponents
+        legendWidth={legendWidth}
         data={formattedData}
         options={configOptions}
         viewWindow={
@@ -1347,6 +1354,7 @@ export const displayModeComponentMap: { [key: string]: any } = {
     return canvasElements;
   },
   ruler: function getRuler({
+    legendWidth = 120,
     trackState,
     configOptions,
     updatedLegend,
@@ -1357,6 +1365,7 @@ export const displayModeComponentMap: { [key: string]: any } = {
   }) {
     const canvasElements = (
       <RulerComponent
+        legendWidth={legendWidth}
         viewRegion={trackState.visRegion}
         width={trackState.visWidth}
         trackModel={trackModel}
@@ -1613,6 +1622,7 @@ export const displayModeComponentMap: { [key: string]: any } = {
     const legendProps = {
       height: 40,
       trackModel,
+      forceSvg: configOptions.forceSvg,
       label: configOptions.label
         ? configOptions.label
         : trackModel.options.label
@@ -1869,7 +1879,7 @@ export function getDisplayModeFunction(drawData: { [key: string]: any }) {
     } else {
       return displayModeComponentMap.full(
         createFullParams({
-          scales: drawData.placeFeature.scales,
+          scales: drawData.placeFeature?.scales,
           ROW_HEIGHT: configOptions.rowHeight + 2,
         }),
       );

@@ -89,9 +89,10 @@ class LocalTabixSource {
         data: dataForEachLocus[index],
       }));
     } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
       return {
         error: true,
-        message: `Failed to fetch data: ${error.message}`,
+        message: `Failed to fetch data: ${detail}`,
       };
     }
   };

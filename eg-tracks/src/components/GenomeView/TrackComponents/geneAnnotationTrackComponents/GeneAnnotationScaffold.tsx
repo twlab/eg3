@@ -1,4 +1,5 @@
-import React, { Children, useMemo } from "react";
+import React, { useMemo } from "react";
+import type { PlacedFeatureGroup } from "../../../../models/FeatureArranger";
 import OpenInterval from "../../../../models/OpenInterval";
 import Gene from "../../../../models/Gene";
 import GeneAnnotation, {
@@ -11,7 +12,7 @@ import BackgroundedText from "./BackgroundedText";
 interface GeneAnnotationScaffoldProps {
   gene: Gene;
   xSpan: OpenInterval;
-  viewWindow?: OpenInterval;
+  viewWindow: OpenInterval;
   y?: number;
   isMinimal?: boolean;
   options?: {
@@ -20,7 +21,8 @@ interface GeneAnnotationScaffoldProps {
     italicizeText?: boolean;
     hideMinimalItems?: boolean;
   };
-  children: React.ReactNode;
+  placedGroup: PlacedFeatureGroup;
+  configOptions?: GeneDisplayOptions;
   onClick(event: React.MouseEvent, gene: Gene): void;
 }
 
@@ -33,7 +35,6 @@ const GeneAnnotationScaffold: React.FC<GeneAnnotationScaffoldProps> = ({
   y,
   isMinimal,
   options,
-
   onClick,
   placedGroup,
   configOptions,
@@ -60,8 +61,8 @@ const GeneAnnotationScaffold: React.FC<GeneAnnotationScaffoldProps> = ({
   let labelHasBackground = false;
 
   const estimatedLabelWidth = gene.getName().length * HEIGHT;
-  const isBlockedLeft = xStart - estimatedLabelWidth < viewWindow!.start;
-  const isBlockedRight = xEnd + estimatedLabelWidth > viewWindow!.end;
+  const isBlockedLeft = xStart - estimatedLabelWidth < viewWindow.start;
+  const isBlockedRight = xEnd + estimatedLabelWidth > viewWindow.end;
 
   if (!isBlockedLeft) {
     // Yay, we can put it on the left!
@@ -73,7 +74,7 @@ const GeneAnnotationScaffold: React.FC<GeneAnnotationScaffoldProps> = ({
     textAnchor = "start";
   } else {
     // Just put it directly on top of the annotation
-    labelX = viewWindow!.start + 4;
+    labelX = viewWindow.start + 4;
     textAnchor = "start";
     labelHasBackground = true; // Need to add background for contrast purposes
   }
@@ -115,7 +116,7 @@ const GeneAnnotationScaffold: React.FC<GeneAnnotationScaffoldProps> = ({
                   strokeDasharray={4}
                 />
                 {placedGroup.placedFeatures.map(
-                  (placedGene: any, i: number) => (
+                  (placedGene, i) => (
                     <GeneAnnotation
                       key={i}
                       placedGene={placedGene}
@@ -129,7 +130,7 @@ const GeneAnnotationScaffold: React.FC<GeneAnnotationScaffoldProps> = ({
           </>
         ),
 
-        [placedGroup],
+        [placedGroup, isMinimal, options, xStart, xEnd, y, color, configOptions],
       )}
       {!isMinimal ? label : ""}
     </TranslatableG>

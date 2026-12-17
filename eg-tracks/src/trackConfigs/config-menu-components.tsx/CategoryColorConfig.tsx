@@ -1,15 +1,15 @@
 import React from "react";
 import PropTypes from "prop-types";
-import _ from "lodash";
 import ColorPicker from "./ColorPicker";
 
 import "./CategoryColorConfig.css";
 
 const OPTION_NAME = "category";
-const COLOR_PROP_NAMES = ["color"];
+type CategoryColors = Record<string, { name?: string; color?: string }>;
+
 interface CategoricalColorConfigProps {
-  optionsObjects: any;
-  onOptionSet: any;
+  optionsObjects: { category?: CategoryColors }[];
+  onOptionSet: (option: string, category: CategoryColors) => void;
   anchorPosition?: {
     left: number;
     top: number;
@@ -19,7 +19,7 @@ interface CategoricalColorConfigProps {
 }
 export class CategoryColorConfig extends React.PureComponent<CategoricalColorConfigProps> {
   state = {
-    categoryColors: null,
+    categoryColors: this.getCategoryColors(),
   };
 
   static propTypes = {
@@ -27,12 +27,7 @@ export class CategoryColorConfig extends React.PureComponent<CategoricalColorCon
     onOptionSet: PropTypes.func.isRequired,
   };
 
-  constructor(props) {
-    super(props);
-    this.state.categoryColors = this.getCategoryColors();
-  }
-
-  componentDidUpdate(prevProps) {
+  componentDidUpdate(prevProps: CategoricalColorConfigProps) {
     // Update local state when props change
     if (prevProps.optionsObjects !== this.props.optionsObjects) {
       this.setState({ categoryColors: this.getCategoryColors() });
@@ -40,26 +35,19 @@ export class CategoryColorConfig extends React.PureComponent<CategoricalColorCon
   }
 
   getCategoryColors() {
-    if (this.props.optionsObjects.length === 1) {
-      // Only return something if there is one track.
-      const options = this.props.optionsObjects[0];
-      return options ? options[OPTION_NAME] : null;
-    } else {
-      return null;
-    }
+    const { optionsObjects } = this.props;
+    return optionsObjects.length === 1 ? optionsObjects[0]?.category : undefined;
   }
 
-  handleColorChange = (categoryName, colorPropName, newColor) => {
+  handleColorChange = (categoryName: string, color: string) => {
     const { categoryColors } = this.state;
-    const onOptionSet = this.props.onOptionSet;
-    if (categoryColors && onOptionSet) {
-      const newColors = _.cloneDeep(categoryColors);
-      newColors[categoryName][colorPropName] = newColor;
-      // Update local state immediately for visual feedback
-      this.setState({ categoryColors: newColors });
-      // Notify parent
-      onOptionSet(OPTION_NAME, newColors);
-    }
+    if (!categoryColors) return;
+    const newColors = {
+      ...categoryColors,
+      [categoryName]: { ...categoryColors[categoryName], color },
+    };
+    this.setState({ categoryColors: newColors });
+    this.props.onOptionSet(OPTION_NAME, newColors);
   };
 
   render() {
@@ -69,28 +57,18 @@ export class CategoryColorConfig extends React.PureComponent<CategoricalColorCon
       return null;
     }
 
-    let configs: Array<any> = [];
-    for (let categoryName in categoryColors) {
-      const config = categoryColors[categoryName];
-      const colorPickers = COLOR_PROP_NAMES.map((colorPropName) => (
+    const configs = Object.entries(categoryColors).map(([name, category]) => (
+      <React.Fragment key={name}>
+        {category.name || name}
         <div>
           <ColorPicker
-            key={`${categoryName}-${colorPropName}`}
-            color={config[colorPropName]}
+            color={category.color}
             anchorPosition={this.props.anchorPosition}
-            onChange={(color) => {
-              this.handleColorChange(categoryName, colorPropName, color.hex);
-            }}
+            onChange={(color) => this.handleColorChange(name, color.hex)}
           />
         </div>
-      ));
-      configs.push(
-        <React.Fragment key={categoryName}>
-          {config.name || categoryName}
-          {colorPickers}
-        </React.Fragment>,
-      );
-    }
+      </React.Fragment>
+    ));
     return (
       <div className="TrackContextMenu-item">
         <div className="CategoryColorConfig-table">

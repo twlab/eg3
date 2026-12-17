@@ -366,8 +366,6 @@ const FacetTable: React.FC<FacetTableProps> = ({
       rowList,
       columnList,
     }));
-    buildMatrix();
-    setColNumber();
   };
 
   const renderMatrixGrid = (

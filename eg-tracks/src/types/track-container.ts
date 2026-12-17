@@ -88,6 +88,9 @@ export interface QueryEndpoint {
 
 export interface ITrackModel {
   name: string;
+  genome?: string;
+  isText?: boolean;
+  label?: string;
   type?: string;
   filetype?: string;
   options?: TrackOptions;

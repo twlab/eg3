@@ -7,20 +7,7 @@
 
 import _ from "lodash";
 
-function* xrange(start, stop, step) {
-    if (stop === undefined) {
-        stop = start;
-        start = 0;
-    }
-
-    if (step === undefined) {
-        step = 1;
-    }
-
-    for (let i = start; start < stop ? i < stop : i > stop; i += step) {
-        yield i;
-    }
-}
+const BIN_LEVELS = [[1, 26], [9, 23], [73, 20], [585, 17], [4681, 14]];
 
 /**
  *convert region to bin
@@ -30,7 +17,7 @@ function* xrange(start, stop, step) {
  * @param {*} end
  * @returns
  */
-export function reg2bin(beg, end) {
+export function reg2bin(beg: number, end: number) {
     if (Number.isNaN(beg) || Number.isNaN(end)) {
         // console.log(beg, end);
         console.error("beg and end must be numbers");
@@ -63,36 +50,25 @@ export function reg2bin(beg, end) {
  * @param {*} end
  * @returns
  */
-export function reg2bins(beg, end) {
-    if (Number.isNaN(beg) || Number.isNaN(end)) {
-        console.error("beg and end must be numbers");
-        return;
+export function reg2bins(beg: number, end: number): number[] {
+    if (!Number.isFinite(beg) || !Number.isFinite(end)) {
+        return [];
     }
-    let lst = [];
-    lst.push(0);
+    const bins = [0];
+    // Tabix bins cover [0, 2^29). Clamp before iterating so a region
+    // beyond that range cannot start an unbounded descending loop.
+    beg = Math.max(0, beg);
+    end = Math.min(1 << 29, end);
     if (beg >= end) {
-        return lst;
+        return bins;
     }
-    if (end >= 1 << 29) {
-        end = 1 << 29;
+    const last = end - 1;
+    for (const [offset, shift] of BIN_LEVELS) {
+        for (let bin = beg >> shift; bin <= (last >> shift); bin++) {
+            bins.push(offset + bin);
+        }
     }
-    end -= 1;
-    for (let k of xrange(1 + (beg >> 26), 1 + (end >> 26) + 1)) {
-        lst.push(k);
-    }
-    for (let k of xrange(9 + (beg >> 23), 9 + (end >> 23) + 1)) {
-        lst.push(k);
-    }
-    for (let k of xrange(73 + (beg >> 20), 73 + (end >> 20) + 1)) {
-        lst.push(k);
-    }
-    for (let k of xrange(585 + (beg >> 17), 585 + (end >> 17) + 1)) {
-        lst.push(k);
-    }
-    for (let k of xrange(4681 + (beg >> 14), 4681 + (end >> 14) + 1)) {
-        lst.push(k);
-    }
-    return lst;
+    return bins;
 }
 
 // function overlapHalf(s1, e1, start, end) {
@@ -107,49 +83,37 @@ function justOverlap(s1, e1, start, end) {
 //     return Math.min(e1, end) - Math.max(s1, start);
 // }
 
-/**
- * find atoms based on give region, since there are different haplotyps, so return an array instead, just return the first one in each hap
- *
- * @param {*} keeper
- * @param {*} chr
- * @param {*} start
- * @param {*} end
- */
-export function findAtomsWithRegion(keeper, chr, start, end, resolution, displayedModelKeys) {
-    const atoms = [];
-    displayedModelKeys.forEach((hap) => {
-        if (keeper[hap].hasOwnProperty(chr)) {
-            const binkeys = reg2bins(start, end).map((k) => k.toString());
-            let found = false,
-                i,
-                j;
-            for (i = 0; i < binkeys.length; i++) {
-                if (keeper[hap][chr].hasOwnProperty(binkeys[i])) {
-                    for (j = 0; j < keeper[hap][chr][binkeys[i]].length; j++) {
-                        const center = 0.5 * (start + end);
-                        if (
-                            center >= keeper[hap][chr][binkeys[i]][j].properties.start &&
-                            center <= keeper[hap][chr][binkeys[i]][j].properties.start + resolution
-                        ) {
-                            atoms.push(keeper[hap][chr][binkeys[i]][j]);
-                            found = true;
-                            break;
-                        }
-                    }
-                }
-                if (found) {
-                    break;
-                }
+/** Find the first atom covering the center of the region in each displayed haplotype. */
+export function findAtomsWithRegion<T extends { properties: { start: number } }>(
+    keeper: Record<string, Record<string, Record<number, T[]>>>,
+    chr: string,
+    start: number,
+    end: number,
+    resolution: number,
+    displayedModelKeys: string[]
+): T[] {
+    const atoms: T[] = [];
+    const bins = reg2bins(start, end);
+    const center = 0.5 * (start + end);
+    for (const hap of displayedModelKeys) {
+        const chromosome = keeper[hap]?.[chr];
+        if (!chromosome) continue;
+        for (const bin of bins) {
+            const atom = chromosome[bin]?.find(({ properties }) =>
+                center >= properties.start && center <= properties.start + resolution
+            );
+            if (atom) {
+                atoms.push(atom);
+                break;
             }
         }
-    });
-    // console.log(atoms);
+    }
     return atoms;
 }
 
 export function getBigwigValueForAtom(keepers, atom, resolution) {
     // console.log(keepers, atom);
-    const values = [];
+    const values: number[] = [];
     const binkeys = reg2bins(atom.properties.start, atom.properties.start + resolution).map((k) => k.toString());
     // console.log(binkeys);
     binkeys.forEach((binkey) => {

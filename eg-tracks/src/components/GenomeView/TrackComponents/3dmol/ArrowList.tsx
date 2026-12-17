@@ -86,7 +86,7 @@ const ArrowMenu = (props) => {
           <input
             type="number"
             value={radius}
-            onChange={(e) => setRadius(Number.parseFloat(e.target.value || 0))}
+            onChange={(e) => setRadius(Number(e.currentTarget.value))}
           />
         </label>
       </div>
@@ -96,7 +96,7 @@ const ArrowMenu = (props) => {
           <input
             type="number"
             value={x}
-            onChange={(e) => setX(Number.parseFloat(e.target.value || 0))}
+            onChange={(e) => setX(Number(e.currentTarget.value))}
           />
         </label>
         <label>
@@ -104,7 +104,7 @@ const ArrowMenu = (props) => {
           <input
             type="number"
             value={y}
-            onChange={(e) => setY(Number.parseFloat(e.target.value || 0))}
+            onChange={(e) => setY(Number(e.currentTarget.value))}
           />
         </label>
         <label>
@@ -112,7 +112,7 @@ const ArrowMenu = (props) => {
           <input
             type="number"
             value={z}
-            onChange={(e) => setZ(Number.parseFloat(e.target.value || 0))}
+            onChange={(e) => setZ(Number(e.currentTarget.value))}
           />
         </label>
 

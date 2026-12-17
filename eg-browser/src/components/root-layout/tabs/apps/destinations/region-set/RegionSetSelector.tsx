@@ -122,7 +122,6 @@ const RegionSetSelector: React.FC = () => {
     if (nextSets.length !== sets.length) {
       onSetsChanged(nextSets);
       handleSetChangeSideEffects(index, null);
-      setConfirmDeleteIndex(null);
       if (editingIndex === index) setEditingIndex(null);
     }
   };

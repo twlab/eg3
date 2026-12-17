@@ -19,10 +19,10 @@ export class OmeroidrTrackConfig extends OmeroTrackConfig {
   constructor(trackModel: TrackModel) {
     super(trackModel);
     const apiConfig = {
-      imageUrl: trackModel.options.renderImageRegion
+      imageUrl: trackModel.options?.renderImageRegion
         ? IMAGE_URL_REGION
         : IMAGE_URL,
-      imageUrlSuffix: trackModel.options.renderImageRegion
+      imageUrlSuffix: trackModel.options?.renderImageRegion
         ? IMAGE_URL_SUFFIX_REGION
         : IMAGE_URL_SUFFIX,
       detailUrl: DETAIL_URL,

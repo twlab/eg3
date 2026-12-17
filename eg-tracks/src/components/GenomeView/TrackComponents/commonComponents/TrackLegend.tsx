@@ -15,9 +15,9 @@ import "./TrackLegend.css";
 
 interface TrackLegendProps {
   trackModel: TrackModel; // Track metadata
-  width: number; // Legend width
+  width?: number;
   height: number; // Legend height
-  forceSvg: any;
+  forceSvg?: boolean;
   axisScale?: ScaleLinear<number, number>; // A d3 scale function, used for drawing axes
   axisScaleReverse?: ScaleLinear<number, number>; // A d3 scale function, used for drawing axes
   style?: object;
@@ -174,7 +174,6 @@ class TrackLegend extends React.PureComponent<
     const { showFull } = this.state;
     const {
       trackModel,
-      width,
       height,
       axisScale,
       style,

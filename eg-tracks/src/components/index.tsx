@@ -52,6 +52,7 @@ interface GenomeViewerProps {
 }
 
 const DEFAULT_WINDOW_WIDTH = 1200;
+const LEGEND_WIDTH = 120;
 /**
  * GenomeViewer visualizes a section of a genome as a track
  */
@@ -189,10 +190,13 @@ const GenomeViewer: React.FC<GenomeViewerProps> = memo(function GenomeViewer({
       region as GenomeCoordinate,
     );
 
+    const bpRegionSize = parsedRegion.end - parsedRegion.start;
     return {
       genomeConfig,
       primaryGenName: genomeConfig.genome?.getName?.() || genomeName,
-      basesByPixel: width / (parsedRegion.end - parsedRegion.start),
+      bpRegionSize,
+      windowWidth: width,
+      basesByPixel: bpRegionSize / width,
       genomicLoci: [ChromosomeInterval.parse(region)],
       trackModelArr: trackModels,
       viewWindow: new OpenInterval(0, width),
@@ -228,9 +232,7 @@ const GenomeViewer: React.FC<GenomeViewerProps> = memo(function GenomeViewer({
             fetchInstances.current[`${track.trackModel.id}`]
               .getData(
                 viewRegionData.visData.visRegion,
-                viewRegionData.visData.visRegion.getWidth() / width
-                  ? width
-                  : DEFAULT_WINDOW_WIDTH,
+                viewRegionData.basesByPixel,
                 track.trackModel.options,
               )
               .then((res: any) => {
@@ -253,6 +255,7 @@ const GenomeViewer: React.FC<GenomeViewerProps> = memo(function GenomeViewer({
         const trackState = {
           viewWindow: viewRegionData.viewWindow,
           startWindow: 0,
+          visData: viewRegionData.visData,
           visRegion: viewRegionData.visData.visRegion,
           visWidth: width,
         };
@@ -362,7 +365,7 @@ const GenomeViewer: React.FC<GenomeViewerProps> = memo(function GenomeViewer({
 
         return {
           genomeName: viewRegionData.primaryGenName,
-          genesArr: formatDataByType(item.result, item.trackModel.type),
+          genesArr: item.result,
           trackState,
           windowWidth: width,
           configOptions: item.trackModel.options,
@@ -385,6 +388,7 @@ const GenomeViewer: React.FC<GenomeViewerProps> = memo(function GenomeViewer({
         const trackState = {
           viewWindow: viewRegionData.viewWindow,
           startWindow: 0,
+          visData: viewRegionData.visData,
           visRegion: viewRegionData.visData.visRegion,
           visWidth: width,
         };
@@ -409,17 +413,23 @@ const GenomeViewer: React.FC<GenomeViewerProps> = memo(function GenomeViewer({
   // MARK: CreateSvg
   function createGenomeViewElement(genomeDrawData: any) {
     return genomeDrawData.map((item) => {
-      const svgResult = getDisplayModeFunction(item);
+      // The shared renderer formats raw records lazily. Give it a copy so a
+      // resize reuses the original records instead of formatting models twice.
+      const svgResult = getDisplayModeFunction({
+        ...item,
+        legendWidth: LEGEND_WIDTH,
+      });
 
       return (
         <div
           key={item.trackModel.id}
           style={{
             borderBottom: "1px solid #d3d3d3",
-            width: (windowWidth || DEFAULT_WINDOW_WIDTH) + 120,
+            width: (windowWidth || DEFAULT_WINDOW_WIDTH) + LEGEND_WIDTH,
           }}
         >
-          {typeof svgResult === "object" &&
+          {svgResult &&
+          typeof svgResult === "object" &&
           Object.prototype.hasOwnProperty.call(svgResult, "numHidden")
             ? svgResult.component
             : svgResult}

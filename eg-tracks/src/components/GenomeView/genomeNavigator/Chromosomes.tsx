@@ -17,8 +17,6 @@ import TwoBitSource from "../../../getRemoteData/TwoBitSource";
 import { TranslatableG } from "../TrackComponents/geneAnnotationTrackComponents/TranslatableG";
 import { SequenceData } from "../../../models/SequenceData";
 
-import { FeaturePlacementResult } from "../../../models/FeatureArranger";
-
 const HEIGHT = 15;
 const TOP_PADDING = 5;
 const DEFAULT_LABEL_OFFSET = 62;
@@ -300,14 +298,15 @@ class Chromosomes extends React.PureComponent<
       minXwidthPerBase,
     } = this.props;
 
-    const result: FeaturePlacementResult = this.featurePlacer.placeFeatures({
+    const result = this.featurePlacer.placeFeatures({
       features: this.state.sequenceData,
       viewRegion,
       width,
       mode: PlacementMode.PLACEMENT,
-    }) as FeaturePlacementResult;
-    return result.placements.map((placement, i) => {
-      const { feature, visiblePart, xSpan, isReverse } = placement as any;
+    });
+    return result?.placements?.map((placement, i) => {
+      if (!("visiblePart" in placement)) return null;
+      const { feature, visiblePart, xSpan, isReverse } = placement;
       const { relativeStart, relativeEnd } = visiblePart;
 
       if (hideCytoband) {

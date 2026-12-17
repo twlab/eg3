@@ -1671,9 +1671,7 @@ class ThreedmolContainer extends React.Component<
     const values: Array<any> = [];
     if (regionMode) {
       regions.forEach((region) => {
-        const binkeys = reg2bins(region.start, region.end)!.map((k: any) =>
-          k.toString(),
-        );
+        const binkeys = reg2bins(region.start, region.end).map(String);
         binkeys.forEach((binkey) => {
           if (keepers.hasOwnProperty(region.chrom)) {
             if (keepers[region.chrom].hasOwnProperty(binkey)) {

@@ -195,16 +195,16 @@ export class FeaturePlacer {
    * Accepts nested arrays (e.g., from combinedData with dataCache) and processes them without flattening.
    *
    * Three modes:
-   * 1. NUMERICAL: Builds aggregation arrays, returns empty array
+   * 1. NUMERICAL: Fills the supplied aggregation arrays and returns undefined
    * 2. PLACEMENT: Returns PlacedFeature[] for rendering
    * 3. ANNOTATION: Returns PlacedFeatureGroup[] with adjacent features grouped and rows assigned
    *
    * @param {PlaceFeaturesOptions} options - configuration object
-   * @return {FeaturePlacementResult} draw info with placements and metadata
+   * @return Draw info with placements and metadata, or undefined in numerical mode.
    */
   placeFeatures(
     options: PlaceFeaturesOptions,
-  ): FeaturePlacementResult | PlacedFeature {
+  ): FeaturePlacementResult | undefined {
     const {
       features,
       viewRegion,

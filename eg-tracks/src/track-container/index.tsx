@@ -71,9 +71,9 @@ export function TrackContainerRepresentable({
       files: track.files,
       changeConfigInitial: track.changeConfigInitial,
       isText: track.isText,
-      genome: track?.genome ? track?.genome : genomeConfig?.genome?._name,
+      genome: track.genome || genomeConfig.genome.getName(),
     }),
-    [],
+    [genomeConfig],
   );
 
   const convertedTracks = useMemo(() => {
@@ -95,7 +95,9 @@ export function TrackContainerRepresentable({
         fileObj: track.fileObj,
         files: track.files,
         changeConfigInitial: track.changeConfigInitial,
-        genome: track?.genome,
+        genome: track.genome,
+        isText: track.isText,
+        label: track.label,
       });
     };
 

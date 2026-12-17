@@ -129,16 +129,16 @@ export class FeatureAggregator {
    * @param {object} viewWindow - optional window defining center region {start, end} for deduplication
    * @return {[any[], any[]]} tuple of [forwardAggregated, reverseAggregated]
    */
-  makeXMap(
-    features: Feature[],
+  makeXMap<T extends Feature>(
+    features: T[],
     viewRegion: DisplayedRegionModel,
     width: number,
     useCenter: boolean = false,
-  ): { [key: string]: Feature[] } {
+  ): { xToFeaturesForward: T[][]; xToFeaturesReverse: T[][] } {
     width = Math.round(width); // Sometimes it's juuust a little bit off from being an int
 
-    const xToFeaturesForward = Array(width).fill(null);
-    const xToFeaturesReverse = Array(width).fill(null);
+    const xToFeaturesForward: T[][] = Array(width);
+    const xToFeaturesReverse: T[][] = Array(width);
     for (let x = 0; x < width; x++) {
       // Fill the array with empty arrays
       xToFeaturesForward[x] = [];

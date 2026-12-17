@@ -1,5 +1,4 @@
 import { AnnotationTrackConfig } from "./AnnotationTrackConfig";
-import { DEFAULT_OPTIONS } from "../../components/GenomeView/TrackComponents/JasparTrack";
 
 import HiddenPixelsConfig from "../config-menu-components.tsx/HiddenPixelsConfig";
 import AlwaysDrawLabelConfig from "../config-menu-components.tsx/AlwaysDrawLabelConfig";

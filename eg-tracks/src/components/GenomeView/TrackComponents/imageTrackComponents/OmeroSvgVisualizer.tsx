@@ -71,9 +71,13 @@ export class OmeroSvgVisualizer extends React.PureComponent<
       const { thumbnailData, thumbnailUrl, thumbnailUrlSuffix } =
         this.props.trackModel.apiConfig;
       if (thumbnailData) {
-        const url = `${thumbnailData}/?id=${imgId}`;
-        const req = await fetch(url);
-        return req.data[imgId];
+        const url = `${thumbnailData}/?id=${encodeURIComponent(imgId)}`;
+        const response = await fetch(url);
+        if (!response.ok) {
+          throw new Error(`OMERO thumbnail request failed (${response.status})`);
+        }
+        const thumbnails: Record<string, string> = await response.json();
+        return thumbnails[imgId];
       } else {
         //if data api not working, or doesn't allow cors, fetch image as array buffer instead with cors proxy
         const url = `${CORS_PROXY}/${thumbnailUrl}/${imgId}/${thumbnailUrlSuffix}`;

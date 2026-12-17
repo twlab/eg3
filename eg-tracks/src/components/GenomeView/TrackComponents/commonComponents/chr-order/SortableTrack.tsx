@@ -18,6 +18,7 @@ import { SortableItem } from "./SortableItem";
 
 interface BaseItem {
   id: UniqueIdentifier;
+  trackModel: { isSelected: boolean };
 }
 
 interface Props<T extends BaseItem> {

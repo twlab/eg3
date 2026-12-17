@@ -29,8 +29,6 @@ interface RulerVisualizerProps {
   genomeConfig?: any;
   options: any;
   viewWindow: any;
-  windowWidth: number;
-  legendWidth: number;
 }
 class RulerVisualizer extends React.PureComponent<RulerVisualizerProps> {
   constructor(props) {
@@ -46,7 +44,7 @@ class RulerVisualizer extends React.PureComponent<RulerVisualizerProps> {
   }
 
   render() {
-    const { viewRegion, width, legendWidth } = this.props;
+    const { viewRegion, width } = this.props;
     const genomeConfig = this.props.genomeConfig;
 
     if (this.props.options && this.props.options.forceSvg) {

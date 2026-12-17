@@ -3,7 +3,12 @@ import { RemoteFile } from "generic-filehandle";
 import { chromAlias } from "./fetchFunctions";
 
 import { ensureMaxListLength } from "../models/util";
-// import ChromosomeInterval from "../../model/interval/ChromosomeInterval";
+import type { IChromosomeInterval } from "../models/ChromosomeInterval";
+
+interface TabixRecord extends IChromosomeInterval {
+  n: number;
+  [column: number]: string;
+}
 
 const CORS_PROXY = "https://epigenome.wustl.edu/cors";
 
@@ -18,18 +23,23 @@ function proxiedUrl(url: string): string {
  * @author Daofeng Li based on Silas's version
  */
 class TabixSource {
+  readonly url: string;
+  readonly indexUrl: string;
+  readonly dataLimit: number;
+  tabix: TabixIndexedFile;
+  private chromNamingCache: boolean | null = null;
+  private usingProxy = false;
+
   /**
    * Prepares to fetch data from a bed file located at the input url.  Assumes the index is located at the same url,
    * plus a file extension of ".tbi".  This method will request and store the tabix index from this url immediately.
    *
    * @param {string} url - the url of the bed-like file to fetch.
    */
-  constructor(url, indexUrl, dataLimit = 100000) {
+  constructor(url: string, indexUrl?: string | null, dataLimit = 100000) {
     this.url = url;
-    this.indexUrl = indexUrl ? indexUrl : url + ".tbi";
+    this.indexUrl = indexUrl || url + ".tbi";
     this.dataLimit = dataLimit;
-    this.chromNamingCache = null;
-    this.usingProxy = false;
     // Default cache mode: reuse the browser's HTTP cache to avoid refetching.
     this.tabix = this.makeTabix();
   }
@@ -37,7 +47,7 @@ class TabixSource {
   // Build a tabix reader with an explicit HTTP cache mode, optionally through
   // the CORS proxy. Range requests are how tabix seeks, so `cache` controls how
   // they interact with the browser's disk cache (see `runWithFallback`).
-  makeTabix(useProxy = false, cache = "default") {
+  makeTabix(useProxy = false, cache: RequestCache = "default") {
     const dataUrl = useProxy ? proxiedUrl(this.url) : this.url;
     const idxUrl = useProxy ? proxiedUrl(this.indexUrl) : this.indexUrl;
     return new TabixIndexedFile({
@@ -53,7 +63,9 @@ class TabixSource {
    * origin, and does not stick) -> CORS proxy (committed, since CORS is a
    * persistent property of the URL). See BigSourceWorkerGmod for details.
    */
-  async runWithFallback(run) {
+  async runWithFallback<T>(
+    run: (tabix: TabixIndexedFile) => Promise<T>,
+  ): Promise<T> {
     // Tier 1: preferred reader (cached, or proxied if already committed).
     try {
       return await run(this.tabix);
@@ -110,7 +122,11 @@ class TabixSource {
    * @param {ChromosomeInterval[]} loci - locations for which to fetch data
    * @return {Promise<BedRecord[]>} Promise for the data
    */
-  getData = async (loci, basesPerPixel, options) => {
+  getData = async (
+    loci: IChromosomeInterval[],
+    _basesPerPixel: number,
+    options?: { ensemblStyle?: boolean },
+  ) => {
     const isEnsembl =
       options?.ensemblStyle ?? (await this.detectChromosomeNaming());
 
@@ -138,31 +154,29 @@ class TabixSource {
    * @param {TabixIndexedFile} tabix - the reader to fetch from
    * @param {string} chr - genome coordinates
    * @param {number} start - genome coordinates
-   * @param {stnumberring} end - genome coordinates
+   * @param {number} end - genome coordinates
    * @return {Promise<BedRecord[]>} Promise for the data
    */
-  getDataForLocus = async (tabix, chr, start, end) => {
-    // const { chr, start, end } = locus;
-    const rawlines = [];
+  getDataForLocus = async (
+    tabix: TabixIndexedFile,
+    chr: string,
+    start: number,
+    end: number,
+  ) => {
+    const rawlines: string[] = [];
     await tabix.getLines(chr, start, end, (line) => rawlines.push(line));
-    let lines;
-    if (rawlines.length > this.dataLimit) {
-      lines = ensureMaxListLength(rawlines, this.dataLimit);
-    } else {
-      lines = rawlines;
-    }
-    return lines.map(this._parseLine);
+    return ensureMaxListLength(rawlines, this.dataLimit).map(this._parseLine);
   };
 
   /**
    * @param {string} line - raw string the bed-like file
    */
-  _parseLine = (line) => {
+  _parseLine = (line: string) => {
     const columns = line.split("\t");
     if (columns.length < 3) {
       return;
     }
-    let feature = {
+    const feature: TabixRecord = {
       chr: columns[0],
       start: Number.parseInt(columns[1], 10),
       end: Number.parseInt(columns[2], 10),

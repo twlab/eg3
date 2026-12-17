@@ -29,7 +29,7 @@ interface PixiArcState {
 }
 
 class PixiArc extends React.PureComponent<PixiArcProps, PixiArcState> {
-  private myRef: React.RefObject<HTMLDivElement>;
+  private myRef: React.RefObject<HTMLDivElement | null>;
   private container: HTMLDivElement | null = null;
   private subcontainer: PIXI.Container;
   private app: any;

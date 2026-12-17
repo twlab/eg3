@@ -32,6 +32,8 @@ interface QueryEndpoint {
  */
 interface ITrackModel {
   name: string;
+  genome?: string;
+  isText?: boolean;
   type?: string;
   filetype?: string;
   options?: TrackOptions;
@@ -65,6 +67,7 @@ export class TrackModel {
    * @param {ITrackModel} plainObject - data that will form the basis of the new instance
    */
   name!: string;
+  genome?: string;
   type!: string;
   label!: string;
   filetype?: string;

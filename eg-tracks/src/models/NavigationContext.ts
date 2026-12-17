@@ -210,14 +210,17 @@ class NavigationContext {
    * Converts genome coordinates to an interval of context coordinates.  Since coordinates can map
    * to multiple features, or none at all, this method returns a list of OpenInterval.
    *
-   * @param {ChromosomeInterval} chrInterval - genome interval
+   * @param interval - genome interval or a raw record with a chrom field
    * @return {OpenInterval[]} intervals of context coordinates
    */
   convertGenomeIntervalToBases(
-    chrInterval: ChromosomeInterval,
+    interval: ChromosomeInterval | { chrom: string; start: number; end: number },
   ): OpenInterval[] {
-    const chr = chrInterval.chr || chrInterval.chrom;
-    const potentialOverlaps = this._featuresForChr[chr] || [];
+    // Normalize raw records before both the chromosome lookup and overlap test.
+    const chrInterval = "chr" in interval
+      ? interval
+      : new ChromosomeInterval(interval.chrom, interval.start, interval.end);
+    const potentialOverlaps = this._featuresForChr[chrInterval.chr] || [];
     const contextIntervals: Array<OpenInterval> = [];
 
     for (const feature of potentialOverlaps) {
@@ -320,8 +323,8 @@ class NavigationContext {
       const endPosStr = endChromosomePart.slice(endLastColon + 1);
 
       // find features by chromosome name first, then by feature name
-      let startFeature: any = this._featuresForChr[startChr]?.[0];
-      let endFeature: any = this._featuresForChr[endChr]?.[0];
+      let startFeature: Feature | undefined = this._featuresForChr[startChr]?.[0];
+      let endFeature: Feature | undefined = this._featuresForChr[endChr]?.[0];
 
       //  try finding by feature name
       if (!startFeature) {
@@ -343,23 +346,23 @@ class NavigationContext {
         startContextCoord =
           startFeature.locus.end -
           Number(startPosStr) +
-          this._minCoordinateForFeature.get(startFeature);
+          this.getFeatureStart(startFeature);
       } else {
         startContextCoord =
           Number(startPosStr) -
           startFeature.locus.start +
-          this._minCoordinateForFeature.get(startFeature);
+          this.getFeatureStart(startFeature);
       }
       if (endFeature.strand === "-") {
         endContextCoord =
           endFeature.locus.end -
           Number(endPosStr) +
-          this._minCoordinateForFeature.get(endFeature);
+          this.getFeatureStart(endFeature);
       } else {
         endContextCoord =
           Number(endPosStr) -
           endFeature.locus.start +
-          this._minCoordinateForFeature.get(endFeature);
+          this.getFeatureStart(endFeature);
       }
 
       return new OpenInterval(startContextCoord, endContextCoord);
@@ -387,6 +390,7 @@ class NavigationContext {
       const startPos = Math.round(Number(startStr));
       const endPos = Math.round(Number(endStr));
       const currFeature = this._features.find((f) => f.getName() === chrPart);
+      if (!currFeature) throw new RangeError("Feature unavailable in this context");
 
       // Format with space for ChromosomeInterval.parse compatibility
       const cleanedStr = `${currFeature.locus.chr}:${startPos}-${endPos}`;
@@ -460,7 +464,7 @@ class NavigationContext {
     includeGaps = true,
   ): FeatureSegment[] {
     const queryInterval = new OpenInterval(queryStart, queryEnd);
-    const results = [];
+    const results: FeatureSegment[] = [];
     for (const feature of this._features) {
       // Check each feature for overlap with the query interval
       if (!includeGaps && NavigationContext.isGapFeature(feature)) {
