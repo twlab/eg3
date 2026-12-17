@@ -25,10 +25,6 @@ const MouseFollowingTooltip: React.FC = () => {
   const toolState = useAppSelector(selectToolState);
   const dispatch = useAppDispatch();
 
-  // Check if any tracks are selected
-  const hasSelectedTracks =
-    currentSession?.tracks?.some((track) => track.isSelected) || false;
-
   // Get display name for the active tool
   const getToolName = (): string | null => {
     // Check toggle tool first
@@ -98,9 +94,11 @@ const MouseFollowingTooltip: React.FC = () => {
       )}
 
       {/* Indicator for selected tracks */}
-      {hasSelectedTracks && sessionId && (
-        <motion.div
-          className="absolute top-2 left-1/2 transform -translate-x-1/2 z-[999] pointer-events-auto select-none cursor-pointer"
+      {selectedTracksCount > 0 && sessionId && (
+        <motion.button
+          type="button"
+          title="Shift-click tracks to change the selection. Click here to clear it."
+          className="track-selection-notice absolute bottom-2 left-1/2 -translate-x-1/2 z-[999] flex items-center gap-3 whitespace-nowrap rounded border border-gray-400 bg-white px-3 py-1 text-sm text-gray-900 shadow-sm dark:bg-gray-800 dark:text-white"
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 0.9, y: 0 }}
           exit={{ opacity: 0, y: -10 }}
@@ -121,65 +119,9 @@ const MouseFollowingTooltip: React.FC = () => {
             }
           }}
         >
-          <div
-            className="px-2 py-1 shadow-lg transition-all hover:shadow-xl"
-            style={{
-              backgroundColor: "var(--background)",
-              color: "var(--foreground)",
-              border: "1px solid var(--foreground)",
-            }}
-          >
-            <div className="flex flex-col gap-1">
-              <div className="flex items-center gap-2 text-sm">
-                <span className="font-medium">
-                  {selectedTracksCount} track
-                  {selectedTracksCount !== 1 ? "s" : ""} selected
-                </span>
-                <span style={{ opacity: 0.5 }}>•</span>
-                <div className="text-xs" style={{ opacity: 0.6 }}>
-                  Hold{" "}
-                  <kbd
-                    className="px-1 py-0.5 font-mono"
-                    style={{
-                      backgroundColor: "var(--foreground)",
-                      color: "var(--background)",
-                      opacity: 0.7,
-                    }}
-                  >
-                    Shift
-                  </kbd>{" "}
-                  +{" "}
-                  <kbd
-                    className="px-1 py-0.5 font-mono"
-                    style={{
-                      backgroundColor: "var(--foreground)",
-                      color: "var(--background)",
-                      opacity: 0.7,
-                    }}
-                  >
-                    Left Click
-                  </kbd>{" "}
-                  to select multiple
-                </div>
-                {/* <span className="text-xs" style={{ opacity: 0.75 }}>
-                  Press{" "}
-                  <kbd
-                    className="px-1.5 py-0.5 font-mono"
-                    style={{
-                      backgroundColor: "var(--foreground)",
-                      color: "var(--background)",
-                      opacity: 0.9,
-                    }}
-                  >
-                    Esc
-                  </kbd>{" "}
-                  or click to clear
-                </span> */}
-              </div>
-
-            </div>
-          </div>
-        </motion.div>
+          <span>{selectedTracksCount} {selectedTracksCount === 1 ? "track" : "tracks"} selected</span>
+          <span className="text-blue-700 underline dark:text-blue-200">Clear</span>
+        </motion.button>
       )}
     </AnimatePresence>
   );

@@ -111,23 +111,25 @@ Most changes to a track are made in its context menu, which you open by right-cl
 
 ### Selecting tracks
 
-- **Right-click** a track to select it and open its menu. A selected track has a yellow label and a dashed border, and a note at the top of the window shows how many tracks are selected.
+- **Right-click** a track to select it and open its menu. A selected track has a yellow label and a dashed border, and the menu title identifies the selection.
 - Hold **Shift** and **left-click** tracks to add them to the selection, or to remove a selected track from it.
 - Click the box of a metadata value next to the tracks to select all the tracks with that value (see [Metadata color boxes](#metadata-color-boxes)).
 - The check box at the left end of the toolbar selects all tracks, or none.
-- To clear the selection, click a track that is not selected (without Shift), or click outside the tracks.
+- Press **Esc** to close the menu and clear the selection. If you close it with **×**, you can still click **Clear** at the bottom of the window.
 
-When several tracks are selected, right-click any of them: the menu title shows the number of selected tracks, and every change you make in the menu is applied to all of them.
+Right-click any selected track to edit the settings the tracks have in common. **Track label** renames only the track you right-clicked.
 
 ### The track menu
 
-The menu lists the settings that apply to the type of the selected track. Below is the menu of a bigWig track.
+The menu lists the settings for the selected track. In the example below, the same bigWig signal appears twice. The lower copy is flipped vertically.
 
 ![Right-click menu of a bigWig track](./img/tracks-menu-context-menu.png)
 
-Settings shared by most track types:
+Choose **Flip vertically** to turn the plot upside down. The axis follows the signal and the genomic coordinates still run in the same direction. Choose it again to restore the original orientation. The setting carries over to shared views and to **Apps → Screenshot → Download SVG**. To start with a flipped track in a data hub, set [`flip`](../datahub/track_properties.md#flip) to `true`.
 
-- **Track label**: type a new name and click **Set**.
+Most track types share these settings.
+
+- **Track label** changes the name in the legend. Type a name and press **Enter** or click **Set**.
 - **Legend font color**: color of the track label.
 - **Display mode**: how the data are drawn. Numerical tracks (bigWig, bedGraph) offer **AUTO**, **BAR** and **HEATMAP**; in AUTO mode the track is drawn as a heatmap when its height is less than 21 pixels, and as bars otherwise. Annotation tracks (genes, bed, bigBed, etc.) offer **FULL** (each item on its own row) and **DENSITY**. Interaction tracks (hic, longrange, bigInteract) offer **HEATMAP**, **ARC**, **FLATARC** and **SQUARE**.
 - **Height (pixels)**: type a number and click **Set**. Annotation tracks in FULL mode have **Max rows (including overflow row)** instead.
@@ -135,7 +137,7 @@ Settings shared by most track types:
 - **Aggregate method** (numerical tracks): how values are combined when several data points fall in one pixel: **MEAN**, **SUM**, **COUNT**, **MIN** or **MAX**.
 - **Smooth (pixels)** (numerical tracks): smooth the signal over the given number of pixels.
 - **Primary color**, **Secondary color**, **Background color**: click a button to open a color picker. For numerical tracks the primary color is used for positive values and the secondary color for negative values.
-- **❌ Remove**: remove the track (or all selected tracks) from the view.
+- **Remove track** removes the track from the view. When several tracks are selected, the button shows how many it will remove.
 - **More information**: show the track's details, URL and metadata (single track only, see below).
 
 Other items appear for specific track types, for example **Italicize text**, **Hide item less than (pixels)** and **Hide minimal items** for gene tracks, **Always draw label** for bed-like tracks, and, for Hi-C tracks, **Bin size**, **Normalization**, **Score scale**, **Max value filter**, **Min value filter**, **Data in current view (no expansion)**, **Both anchors in view window** and **Scale with height**. The options these items set can also be given in a data hub; see [track properties](../datahub/track_properties.md).
@@ -146,17 +148,17 @@ To compare tracks side by side, select them all, then set the same **Height** an
 
 ### More information
 
-Click **More information** at the bottom of the menu to see what is known about the track: the **Details** given in the data hub, the track **URL** (with a **Copy** button) and the track **Metadata**.
+Expand **More information** near the bottom of the menu to see the track’s **Details**, **URL** and **Metadata**, when available. Click **Copy** to copy the URL.
 
 ![More information about a track](./img/tracks-menu-more-info.png)
 
 ### Changing several tracks at once
 
-Select the tracks (for example with Shift + left-click), then right-click one of them. Changes made in the menu are applied to all selected tracks; for example, typing 80 in **Height (pixels)** and clicking **Set** makes the three tracks below 80 pixels tall. Fields whose value differs between the tracks show `[multiple values]`.
+Hold **Shift** and click the tracks, then right-click one of them. For example, type 80 in **Height (pixels)** and click **Set** to make both tracks 80 pixels tall.
 
-![Menu for three selected bigWig tracks](./img/tracks-menu-multi-select.png)
+**Flip vertically** reverses each selected track independently. In the example below, **1 flipped** means one of the two tracks is already upside down. Choosing **Flip vertically** swaps their orientations. Click **Undo** once to reverse the whole change.
 
-If the selected tracks are of different types, the menu only shows the items they have in common (label, colors and remove).
+![Two selected bigWig tracks with opposite orientations](./img/tracks-menu-multi-select.png)
 
 When all selected tracks are bigWig or bedGraph tracks, the menu also has an **Apply matplot** button. It adds a new track, named "matplot wrap", that draws the selected tracks as lines in one plot. The original tracks stay in the view. See [matplot](../tracks/file-tracks.md) for the matplot track type.
 

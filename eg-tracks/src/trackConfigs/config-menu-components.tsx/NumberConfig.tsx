@@ -58,7 +58,8 @@ class NumberConfig extends React.PureComponent<NumberConfigProps> {
         type="number"
         min={minValue}
         step={step}
-        value={inputValue}
+        placeholder={inputValue === "[multiple values]" ? inputValue : undefined}
+        value={inputValue === "[multiple values]" ? "" : inputValue}
         style={{ width: width }}
         onChange={(event) => setNewValue(event.target.value)}
       />

@@ -5,7 +5,7 @@ import ColorPicker from "./ColorPicker";
 
 import "./TrackContextMenu.css";
 
-const DEFAULT_COLOR = "#FFFFFF"; // White
+const DEFAULT_COLOR = "var(--bg-color)";
 
 /**
  * A context menu item that configures tracks' colors in general.
@@ -14,10 +14,11 @@ const DEFAULT_COLOR = "#FFFFFF"; // White
  */
 
 interface ColorConfigProps {
-  color?: any;
   label: string;
   optionName: string;
-  anchorPosition?: { left: number; top: number; pageX?: number; pageY?: number };
+  defaultValue?: string;
+  optionsObjects: object[];
+  onOptionSet: (key: string, value: string) => void;
 }
 export class ColorConfig extends React.PureComponent<ColorConfigProps> {
   constructor(props) {
@@ -36,9 +37,9 @@ export class ColorConfig extends React.PureComponent<ColorConfigProps> {
   renderColorPicker(inputValue, setNewValue) {
     return (
       <ColorPicker
+        inTrackMenu
         color={inputValue}
         label={this.props.label}
-        anchorPosition={this.props.anchorPosition}
         onChange={(color) => {
           setNewValue(color.hex);
         }}
@@ -49,21 +50,16 @@ export class ColorConfig extends React.PureComponent<ColorConfigProps> {
   render() {
     return (
       <SingleInputConfig
-        optionsObjects={[]}
-        onOptionSet={function (...args: any[]) {
-          throw new Error("Function not implemented.");
-        }}
         {...this.props}
         optionName={this.props.optionName}
-        label=""
-        defaultValue={DEFAULT_COLOR}
+        defaultValue={this.props.defaultValue ?? DEFAULT_COLOR}
         getInputElement={this.renderColorPicker}
       />
     );
   }
 }
 export function LegendFontColorConfig(props) {
-  return <ColorConfig {...props} optionName="legendFontColor" label="Legend font color" />;
+  return <ColorConfig {...props} optionName="legendFontColor" label="Legend font color" defaultValue="var(--font-color)" />;
 }
 /**
  * A menu item that configures `trackModel.options.color`

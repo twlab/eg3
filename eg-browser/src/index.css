@@ -53,32 +53,9 @@ body {
   /* rounded */
 }
 
-.TrackContextMenu-body button,
-.TrackContextMenu-body select,
-.TrackContextMenu-body input {
-  background-color: transparent;
-  color: #1d4ed8;
-  /* text-blue-700 */
-  padding: 0.25rem;
-  /* px-1 */
-  border: 1px solid #3b82f6;
-  /* border-blue-500 */
-  border-radius: 0.25rem;
-  /* rounded */
-}
-
-[data-theme="dark"] .TrackContextMenu-body button,
-[data-theme="dark"] .TrackContextMenu-body select,
-[data-theme="dark"] .TrackContextMenu-body input {
-  background-color: transparent;
-  color: #bfdbfe;
-  /* text-blue-200 */
-  padding: 0.25rem;
-  /* px-1 */
-  border: 1px solid #e0f2fe;
-  /* border-blue-100 */
-  border-radius: 0.25rem;
-  /* rounded */
+/* The open track menu already identifies the selection. */
+.eg-browser:has(.TrackContextMenu-body) .track-selection-notice {
+  display: none;
 }
 
 .HighlightMenu button,

@@ -103,6 +103,8 @@ export interface ITrackModel {
   querygenome?: string;
   id: number | string;
   isSelected: boolean;
+  flip?: boolean;
+  details?: unknown;
   tracks?: ITrackModel[];
   changeConfigInitial?: boolean;
 }

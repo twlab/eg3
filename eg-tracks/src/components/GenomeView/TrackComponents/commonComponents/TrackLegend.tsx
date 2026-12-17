@@ -70,6 +70,8 @@ class TrackLegend extends React.PureComponent<
   componentDidUpdate(nextProps: TrackLegendProps) {
     if (
       this.props.axisScale !== nextProps.axisScale ||
+      this.props.trackModel.flip !== nextProps.trackModel.flip ||
+      this.props.height !== nextProps.height ||
       this.props.noShiftFirstAxisLabel !== nextProps.noShiftFirstAxisLabel
     ) {
       this.drawAxis();
@@ -87,15 +89,22 @@ class TrackLegend extends React.PureComponent<
         (this.gNode.lastChild as Element).remove();
       }
 
-      const axis = axisLeft(this.props.axisScale);
-      // axis.ticks(NUM_TICKS_SUGGESTION);
-      const axisDomain = this.props.axisScale.domain();
+      // Reflect the tick positions, keeping the text upright and the top tick first.
+      // Split methylation strands already have two symmetric axes around zero.
+      const { trackModel, height, axisScale, noShiftFirstAxisLabel, hideFirstAxisLabel } = this.props;
+      const flip = trackModel.flip && !noShiftFirstAxisLabel && !hideFirstAxisLabel;
+      const scale = flip
+        ? axisScale.copy().range(axisScale.range().map((y) => height - y))
+        : axisScale;
+      const axis = axisLeft(scale);
+      const axisDomain = scale.domain();
+      const tickValues = flip ? [...axisDomain].reverse() : axisDomain;
 
       if (!axisDomain.includes(NaN)) {
         if (axisDomain[0] > 1000) {
-          axis.tickValues(axisDomain).tickFormat(format(".3s"));
+          axis.tickValues(tickValues).tickFormat(format(".3s"));
         } else {
-          axis.tickValues(axisDomain); //.tickFormat(format("d"));
+          axis.tickValues(tickValues); //.tickFormat(format("d"));
         }
       }
       const dy0 =

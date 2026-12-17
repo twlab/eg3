@@ -827,7 +827,14 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
             ""
           )}
           {viewComponent ? (
-            <div style={{ position: "relative", overflow: "hidden" }}>
+            <div
+              data-track-flipped={trackModel.flip || undefined}
+              style={{
+                position: "relative",
+                overflow: "hidden",
+                transform: trackModel.flip ? "scaleY(-1)" : undefined,
+              }}
+            >
               {viewComponent.component}
               {selectedRegionSet ? (
                 <VerticalDivider visData={viewComponent.visData} />

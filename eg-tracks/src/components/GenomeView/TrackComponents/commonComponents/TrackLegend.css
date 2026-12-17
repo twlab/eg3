@@ -170,3 +170,18 @@
 #shareUI .MuiTab-textColorSecondary {
   color: unset;
 }
+
+/* Static tracks in the screenshot preview and standalone viewer render
+   [legend, plot], sometimes after a hover overlay. Scale the whole plot, including any stacked strands.
+   Keep the renderer’s existing horizontal translation intact. */
+[data-track-flipped-row] > :is(:first-child, :has(.TrackLegend-wrap)) > :nth-child(2) {
+  scale: 1 -1;
+}
+
+/* Move annotation labels with their features without mirroring the glyphs. */
+[data-track-flipped] svg text,
+[data-track-flipped-row] > :is(:first-child, :has(.TrackLegend-wrap)) > :nth-child(2) text {
+  transform-box: fill-box;
+  transform-origin: center;
+  scale: 1 -1;
+}

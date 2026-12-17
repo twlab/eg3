@@ -1,8 +1,8 @@
-import React, { useState } from "react";
+import React from "react";
 
 import SingleInputConfig from "./SingleInputConfig";
 
-const UNKNOWN_VALUE = "Wat is this"; // Special value for unknown selection
+const UNKNOWN_VALUE = "[multiple values]";
 
 interface SelectConfigProps {
   choices: any;
@@ -23,17 +23,13 @@ const SelectConfig: React.FC<SelectConfigProps> = ({
   onOptionSet = () => undefined,
   disabledChoices,
 }) => {
-  // Initialize state to store the selected value
-
-  // When the component mounts, set the selected value based on the defaultValue
-
   const renderInputElement = (
     inputValue: string | number,
     setNewValue: (value: string | number) => void
   ) => {
     const optionElements: React.ReactElement[] = [];
     if (inputValue === UNKNOWN_VALUE) {
-      optionElements.push(<option key={UNKNOWN_VALUE} value={UNKNOWN_VALUE} />);
+      optionElements.push(<option key={UNKNOWN_VALUE} value={UNKNOWN_VALUE} disabled>{UNKNOWN_VALUE}</option>);
     }
 
     for (let choiceName in choices) {
