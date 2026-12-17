@@ -27,7 +27,6 @@ export const settingsSlice = createSlice({
     sessionSortDirection: "desc" as SessionSortDirection,
     cookieConsentStatus: "pending" as CookieConsentStatus,
     darkTheme: false,
-    classicLayout: true,
     customCollections: {} as CustomCollections,
     selectedCollections: ["Tree_of_Life"] as string[],
   },
@@ -65,9 +64,6 @@ export const settingsSlice = createSlice({
     },
     setDarkTheme: (state, action: PayloadAction<boolean>) => {
       state.darkTheme = action.payload;
-    },
-    setClassicLayout: (state, action: PayloadAction<boolean>) => {
-      state.classicLayout = action.payload;
     },
     addCustomCollection: (state, action: PayloadAction<string>) => {
       if (!state.customCollections) state.customCollections = {};
@@ -175,7 +171,6 @@ export const {
   setSessionSortDirection,
   setCookieConsentStatus,
   setDarkTheme,
-  setClassicLayout,
   addCustomCollection,
   removeCustomCollection,
   addGenomeToCollection,
@@ -201,9 +196,6 @@ export const selectSessionSortDirection = (state: RootState) =>
 export const selectCookieConsentStatus = (state: RootState) =>
   state.settings.cookieConsentStatus;
 export const selectDarkTheme = (state: RootState) => state.settings.darkTheme;
-// Older persisted settings predate the layout preference.
-export const selectClassicLayout = (state: RootState) =>
-  state.settings.classicLayout ?? true;
 export const selectCustomCollections = (state: RootState) =>
   state.settings.customCollections;
 export const selectSelectedCollections = (state: RootState) =>

@@ -567,6 +567,11 @@ button:hover {
   cursor: pointer;
 }
 
+/* Embedded viewers can be much narrower than the host window. */
+.eg-browser {
+  container: eg-browser / inline-size;
+}
+
 .browser-menu-button {
   max-width: 100%;
   padding: 4px 6px;
@@ -584,10 +589,6 @@ button:hover {
   box-shadow: inset 0 -3px rgba(0, 0, 0, .3);
 }
 
-.browser-header .region-button {
-  background-color: #1f2e46;
-}
-
 .browser-header button:focus-visible,
 .genome-picker-tabs button:focus-visible,
 .genome-tools button:focus-visible {
@@ -599,13 +600,13 @@ button:hover {
   display: none;
 }
 
-[data-layout="classic"] .genome-picker-tabs {
+.eg-browser .genome-picker-tabs {
   align-items: stretch;
   background: rgba(128, 128, 128, .07);
   box-shadow: 0 2px 4px rgb(0 0 0 / 15%);
 }
 
-[data-layout="classic"] .genome-picker-tabs button {
+.eg-browser .genome-picker-tabs button {
   border-radius: 0;
   border: 0;
   border-bottom: 2px solid transparent;
@@ -616,51 +617,51 @@ button:hover {
   letter-spacing: .02em;
 }
 
-[data-layout="classic"] .genome-picker-tabs button[aria-pressed="true"] {
+.eg-browser .genome-picker-tabs button[aria-pressed="true"] {
   border-bottom-color: currentColor;
 }
 
-[data-layout="classic"] .browser-header {
+.eg-browser .browser-header {
   padding-block: 7px;
   border-bottom-color: transparent;
 }
 
-[data-layout="classic"] .browser-menus {
+.eg-browser .browser-menus {
   gap: 3px;
 }
 
-[data-layout="classic"] .region-button {
+.eg-browser .region-button {
   background-color: #626c75;
 }
 
-[data-layout="classic"] .genome-tools .active-tool {
+.eg-browser .genome-tools .active-tool {
   background-color: #076bd4;
 }
 
-@media (min-width: 960px) and (max-width: 1199px) {
+@container eg-browser (min-width: 960px) and (max-width: 1199px) {
   .browser-menus .browser-menu-button {
     font-size: 14px;
     padding: 6px;
   }
 }
 
-@media (min-width: 1200px) {
-  [data-layout="classic"] .browser-menu-button {
+@container eg-browser (min-width: 1200px) {
+  .eg-browser .browser-menu-button {
     padding: 8px 12px;
     font-weight: 500;
   }
 
-  [data-layout="classic"] .assembly-button {
+  .eg-browser .assembly-button {
     min-width: 160px;
     max-width: 220px;
   }
 
-  [data-layout="classic"] .genome-tools .tool-label {
+  .eg-browser .genome-tools .tool-label {
     display: inline;
     margin-right: 8px;
   }
 
-  [data-layout="classic"] .genome-tools button {
+  .eg-browser .genome-tools button {
     min-width: 36px;
     min-height: 36px;
     display: inline-flex;
@@ -680,13 +681,13 @@ button:hover {
   font-size: 14px;
 }
 
-@media (max-width: 599px) {
+@container eg-browser (max-width: 599px) {
   .genome-tools {
-    max-width: calc(100vw - 40px);
+    max-width: calc(100cqw - 40px);
     flex-wrap: wrap;
   }
 
-  [data-layout="classic"] .genome-picker-tabs button {
+  .eg-browser .genome-picker-tabs button {
     font-size: 13px;
     padding: 8px 4px;
   }

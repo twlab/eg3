@@ -30,7 +30,6 @@ import {
 } from "../../lib/redux/slices/navigationSlice";
 import { getSpeciesInfo } from "wuepgg3-track";
 import GenomePicker from "../genome-picker/GenomePicker";
-import LayoutPicker from "./LayoutPicker";
 import ResizablePanel from "../ui/panel/ResizablePanel";
 import Switch from "../ui/switch/Switch";
 import {
@@ -53,46 +52,15 @@ import RegionsPanel from "./RegionsPanel";
 import type { GenomeCoordinate } from "wuepgg3-track";
 import SessionToggleButton from "../sessions/SessionToggleButton";
 
-const menuItems = {
-  tracks: {
-    label: "Tracks",
-    icon: "🎹",
-    color: "#076bd4",
-    compact: "#dbe0ff",
-    text: "#1e1b4b",
-  },
-  apps: {
-    label: "Apps",
-    icon: "🔧",
-    color: "#21833a",
-    compact: "#dafdf7",
-    text: "#064e3b",
-  },
-  settings: {
-    label: "Settings",
-    icon: "⚙",
-    color: "#087d91",
-    compact: "#ffc4c4",
-    text: "#7f1d1d",
-  },
-  share: {
-    label: "Share",
-    icon: "📨",
-    color: "#ca3443",
-    compact: "#e6f9d2",
-    text: "#14532d",
-  },
-  help: {
-    label: "Help",
-    icon: "📖",
-    color: "#ffc107",
-    compact: "#fff1be",
-    text: "#713f12",
-  },
-};
+const menuItems = [
+  { tab: "tracks", label: "Tracks", icon: "🎹", color: "#076bd4" },
+  { tab: "apps", label: "Apps", icon: "🔧", color: "#21833a" },
+  { tab: "settings", label: "Settings", icon: "⚙", color: "#087d91" },
+  { tab: "share", label: "Share", icon: "📨", color: "#ca3443" },
+  { tab: "help", label: "Help", icon: "📖", color: "#ffc107" },
+] as const;
 
 type NavBarProps = {
-  classic: boolean;
   isPackageMode: boolean;
   leftPanelOpen: boolean;
   setLeftPanelOpen: (open: boolean) => void;
@@ -122,7 +90,7 @@ export default function NavBar(props: NavBarProps) {
     setNavigationPath(p);
   }, []);
 
-  const { classic, isPackageMode, leftPanelOpen, setLeftPanelOpen } = props;
+  const { isPackageMode, leftPanelOpen, setLeftPanelOpen } = props;
   const darkTheme = useAppSelector(selectDarkTheme);
 
   const _genomeConfig = useCurrentGenome();
@@ -296,25 +264,21 @@ export default function NavBar(props: NavBarProps) {
   const genomeLogoUrl: { name: string; logo: string; color: string } | null =
     _genomeConfig?.name ? getSpeciesInfo(_genomeConfig.name) : null;
 
-  const order: (keyof typeof menuItems)[] = classic
-    ? ["tracks", "apps", "settings", "share", "help"]
-    : ["tracks", "apps", "share", "settings", "help"];
-  const menus = order.map((tab) => {
+  const menus = menuItems.map(({ tab, label, icon, color }) => {
     if (isPackageMode && tab === "share") return null;
-    const item = menuItems[tab];
     return (
       <button
         key={tab}
         className="browser-menu-button shrink-0"
         aria-expanded={currentTab === tab}
         style={{
-          background: classic ? item.color : item.compact,
-          color: classic ? (tab === "help" ? "#222" : "white") : item.text,
+          background: color,
+          color: tab === "help" ? "#222" : "white",
         }}
         onClick={(event) => openTab(tab, event)}
       >
-        {classic && <span aria-hidden="true">{item.icon}</span>}
-        {item.label}
+        <span aria-hidden="true">{icon}</span>
+        {label}
       </button>
     );
   });
@@ -423,12 +387,7 @@ export default function NavBar(props: NavBarProps) {
                 }
                 onClick={(event) => openTab("tab-genome-picker", event)}
               >
-                {!isSmallScreen && genomeLogoUrl?.name && (
-                  <>
-                    {genomeLogoUrl.name}
-                    {classic ? " " : "/"}
-                  </>
-                )}
+                {!isSmallScreen && genomeLogoUrl?.name && `${genomeLogoUrl.name} `}
                 <i>{_genomeConfig.id}</i>
               </button>
             )}
@@ -439,7 +398,7 @@ export default function NavBar(props: NavBarProps) {
                 aria-expanded={currentTab === "regions"}
                 onClick={(event) => openTab("regions", event)}
               >
-                {classic && <MagnifyingGlassIcon className="size-4 shrink-0" />}
+                <MagnifyingGlassIcon className="size-4 shrink-0" />
                 <span className="truncate">
                   {currentDisplayRegionModel.currentRegionAsString()}
                 </span>
@@ -476,7 +435,6 @@ export default function NavBar(props: NavBarProps) {
               <span className="font-semibold">WashU</span> Epigenome Browser
             </div>
             <div className="flex flex-wrap items-center gap-3 text-sm">
-              <LayoutPicker />
               {themeSwitch}
               <a
                 className="text-blue-700 hover:underline dark:text-blue-300"
@@ -595,7 +553,6 @@ export default function NavBar(props: NavBarProps) {
                 {currentTab === "share" && <ShareTab />}
                 {currentTab === "settings" && (
                   <SettingsTab
-                    showLayoutPicker={!isPackageMode}
                     panelCounter={panelCounter}
                     onNavigationPathChange={handleNavigationPathChange}
                   />

@@ -45,7 +45,7 @@
 
 ### Browser layout and shortcuts
 
-The standalone browser starts in **Classic**. Select **Layout** on the genome picker or **Settings → Layout** in a session to switch to **Compact**. The browser remembers your choice on this device. Embedded viewers use Compact.
+The standalone browser and embedded viewers use the same Classic layout. In narrow windows and embeds, the navigation buttons move into the menu beside the coordinates.
 
 Click the displayed coordinates to search by gene, SNP or region. **Help → Keyboard shortcuts** lists the controls. Use **Alt+Z** and **Alt+X** to pan, **Alt+I** and **Alt+O** to zoom, and **Esc** to close an open panel.
 

@@ -87,6 +87,11 @@ const migrations = {
       },
     };
   },
+  // Discard the preview's layout preference without resetting other settings.
+  2: (state: any) => {
+    if (state?.settings?.classicLayout === undefined) return state;
+    return { ...state, settings: omit(state.settings, "classicLayout") };
+  },
 };
 
 // Browsers disagree on how they report a full localStorage: Chrome throws a
@@ -365,7 +370,7 @@ export function createAppStore(config: StoreConfig = {}) {
     key: storeId,
     storage: createStorageWithErrorHandling(storage, storeRef),
     blacklist: ["navigation", "hub", "genomeHub", "utility", "undoRedo"],
-    version: 1,
+    version: 2,
     migrate: createMigrate(migrations, {
       debug: process.env.NODE_ENV === "development",
     }),

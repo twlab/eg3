@@ -35,7 +35,6 @@ type AssemblyName = string;
 
 type Props = {
   variant?: "root" | "tab";
-  classic?: boolean;
   onClose?: () => void;
   /** When provided, clicking an assembly calls this instead of creating a session */
   onSelectGenome?: (genome: SpeciesInfo, assemblyName: string) => void;
@@ -45,7 +44,6 @@ type Props = {
 
 export default function GenomePicker({
   variant = "tab",
-  classic = false,
   onClose,
   onSelectGenome,
   currentCollection,
@@ -414,9 +412,7 @@ export default function GenomePicker({
         style={{
           borderRadius: "12px",
           overflow: "hidden",
-          boxShadow: classic
-            ? "0 0 0 1px rgba(0,0,0,0.08), 0 2px 3px rgba(0,0,0,0.16)"
-            : "0 0 0 1px rgba(0,0,0,0.15), 0 6px 20px rgba(0,0,0,0.25)",
+          boxShadow: "0 0 0 1px rgba(0,0,0,0.08), 0 2px 3px rgba(0,0,0,0.16)",
         }}
         className={`dark:bg-dark-surface ${
           selectedPath !== null ? "col-start-2" : ""
@@ -435,7 +431,7 @@ export default function GenomePicker({
             backgroundRepeat: "no-repeat",
             borderRadius: "12px 12px 0 0",
           }}
-          className={classic ? "h-15 w-full" : "h-8 w-full"}
+          className="h-15 w-full"
         />
         <motion.div className="p-4 pb-6">
           <motion.h2
@@ -474,7 +470,7 @@ export default function GenomePicker({
                 <ChevronRightIcon className="w-4 h-4" />
               )}
               <motion.span
-                className={`min-w-0 break-words ${classic ? "ml-3" : ""} ${
+                className={`min-w-0 break-words ml-3 ${
                   selectedPath !== null ? "text-center text-xl w-full" : ""
                 }`}
               >
@@ -487,20 +483,18 @@ export default function GenomePicker({
     );
 
     return (
-      <div className={classic ? "max-w-4xl mx-auto px-3 pb-5" : "max-w-2xl mx-auto h-full"}>
-        <div className={`flex flex-wrap items-center gap-3 ${classic ? "my-6" : "my-3"}`}>
-          {classic && (
-            <h1 className="text-2xl sm:text-3xl font-medium mr-auto">
-              Please select a genome
-            </h1>
-          )}
+      <div className="max-w-4xl mx-auto px-3 pb-5">
+        <div className="flex flex-wrap items-center gap-3 my-6">
+          <h1 className="text-2xl sm:text-3xl font-medium mr-auto">
+            Please select a genome
+          </h1>
           {collectionDropdown}
-          <div className={`relative grow min-w-48 ${classic ? "basis-72 sm:max-w-sm" : ""}`}>
+          <div className="relative grow min-w-48 basis-72 sm:max-w-sm">
             <input
               type="text"
               aria-label="Search for a genome"
               placeholder="Search for a genome..."
-              className={`w-full pl-10 pr-4 ${classic ? "py-3" : "py-1.5"} border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-tint focus:border-transparent`}
+              className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-tint focus:border-transparent"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />

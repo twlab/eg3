@@ -34,7 +34,6 @@ import MouseFollowingTooltip from "../ui/tooltip/MouseFollowingTooltip";
 import * as firebase from "firebase/app";
 import {
   selectDarkTheme,
-  selectClassicLayout,
   setNavBarVisibility,
   setNavigatorVisibility,
   setToolBarVisibility,
@@ -106,10 +105,8 @@ export default function RootLayout(props: AppProps) {
   const currentSession = useAppSelector(selectCurrentSession);
   const darkTheme = useAppSelector(selectDarkTheme);
   const toolbarVisible = useAppSelector(selectIsToolBarVisible);
-  const classicLayout = useAppSelector(selectClassicLayout);
   const browserRef = useRef<HTMLDivElement>(null);
   const embedded = !!(props.genomeName || props.tracks || props.viewRegion);
-  const classic = classicLayout && !embedded;
   const { clearHistory } = useUndoRedo();
   const [leftPanelOpen, setLeftPanelOpen] = useState(false);
   const navBarRef = useRef<HTMLDivElement>(null);
@@ -429,8 +426,7 @@ export default function RootLayout(props: AppProps) {
       <PortalContext.Provider value={portalContainer}>
         <div
           ref={browserRef}
-          data-layout={classic ? "classic" : "compact"}
-          className={`h-screen flex flex-col ${darkTheme ? "dark" : ""}`}
+          className={`eg-browser h-screen flex flex-col ${darkTheme ? "dark" : ""}`}
           data-theme={darkTheme ? "dark" : "light"}
           style={{ position: "relative", overflowX: "hidden" }}
         >
@@ -441,7 +437,6 @@ export default function RootLayout(props: AppProps) {
             ) : (
               <div ref={navBarRef}>
                 <NavBar
-                  classic={classic}
                   leftPanelOpen={leftPanelOpen}
                   setLeftPanelOpen={setLeftPanelOpen}
                   sessionCount={sessionCount}
@@ -509,7 +504,7 @@ export default function RootLayout(props: AppProps) {
                         {
                           label: "CHOOSE A GENOME",
                           value: "picker",
-                          component: <GenomePicker variant="root" classic={classic} />,
+                          component: <GenomePicker variant="root" />,
                         },
                         {
                           label: "ADD CUSTOM GENOME",

@@ -2,7 +2,6 @@ import NavigationStack, {
   NavigationDestination,
 } from "@/components/core-navigation/NavigationStack";
 import Switch from "@/components/ui/switch/Switch";
-import LayoutPicker from "@/components/navbar/LayoutPicker";
 import {
   selectIsNavigatorVisible,
   setNavigatorVisibility,
@@ -18,11 +17,9 @@ import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
 import { ArrowTurnDownLeftIcon } from "@heroicons/react/24/outline";
 
 export default function SettingsTab({
-  showLayoutPicker,
   panelCounter,
   onNavigationPathChange,
 }: {
-  showLayoutPicker?: boolean;
   panelCounter?: number;
   onNavigationPathChange?: (path: any) => void;
 }) {
@@ -54,7 +51,6 @@ export default function SettingsTab({
       onPathChange={onNavigationPathChange}
     >
       <div className="flex flex-col gap-4 px-2 py-1">
-        {showLayoutPicker && <LayoutPicker />}
         <div className="w-full flex items-center justify-between">
           <p className="text-primary dark:text-dark-primary">Show Navigator</p>
           <Switch
