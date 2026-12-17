@@ -1,3 +1,4 @@
+import { savedView, subscribeViews } from "@/lib/onlineSessions";
 import { siteConfig } from "@/lib/siteConfig";
 import useCurrentGenome from "@/lib/hooks/useCurrentGenome";
 import {
@@ -17,7 +18,7 @@ import {
   XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { AnimatePresence, motion } from "framer-motion";
-import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef, useSyncExternalStore } from "react";
 
 import Logo from "../../assets/logo.png";
 import useSmallScreen from "../../lib/hooks/useSmallScreen";
@@ -293,17 +294,23 @@ export default function NavBar(props: NavBarProps) {
       uncheckedIcon={<SunIcon className="w-4 h-4 text-white" />}
     />
   );
-  const savedRemotely = siteConfig.remoteSessions && currentSession?.bundleId;
+  const linked = useSyncExternalStore(subscribeViews, () =>
+    Boolean(currentSession && savedView(currentSession.id)),
+  );
+  const savedRemotely =
+    linked || (siteConfig.sessionProvider === "firebase" && currentSession?.bundleId);
   const sessionsButton = !leftPanelOpen && (
     <button
       className="flex items-center gap-1 rounded px-2 py-1 text-sm hover:bg-gray-100 dark:hover:bg-gray-700"
       title={
-        savedRemotely
-          ? "Saved remotely • Manage sessions"
-          : "Local session • Save or switch sessions"
+        linked
+          ? "Online session • Your changes stay local until you save"
+          : savedRemotely
+            ? "Saved remotely • Manage sessions"
+            : "Local session • Save or switch sessions"
       }
       aria-label={
-        savedRemotely ? "Sessions (saved remotely)" : "Sessions"
+        linked ? "Sessions (online)" : savedRemotely ? "Sessions (saved remotely)" : "Sessions"
       }
       onClick={() => {
         setMobileMenuOpen(false);

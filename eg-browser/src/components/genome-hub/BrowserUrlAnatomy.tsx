@@ -147,7 +147,7 @@ export default function BrowserUrlAnatomy() {
       {/* specimens */}
       <div className="space-y-4">
         {SPECIMENS.filter((s) =>
-          siteConfig.remoteSessions || !s.defs.some((d) => d.kind === "bundle")
+          siteConfig.sessionProvider === "firebase" || !s.defs.some((d) => d.kind === "bundle")
         ).map((s) => (
           <div
             key={s.title}

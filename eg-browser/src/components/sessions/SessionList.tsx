@@ -301,7 +301,7 @@ function SessionListTitle({
             ? `Current Session: "${currentSession.title}"`
             : `Current Session: "Untitled Session"`}
         </h2>
-        {siteConfig.remoteSessions && (
+        {siteConfig.sessionProvider === "firebase" && (
           <p className="text-sm truncate">
             Session Bundle ID:{" "}
             {currentSession.bundleId ? (
@@ -669,7 +669,7 @@ function SessionListItem({
       : `genome_${_genomeConfig?.name ?? session.genomeId}.json`;
 
     const cloneSessionData = _.clone(session);
-    if (!siteConfig.remoteSessions) cloneSessionData.bundleId = null;
+    if (siteConfig.sessionProvider !== "firebase") cloneSessionData.bundleId = null;
     const genomeConfig = GenomeSerializer.deserialize(_genomeConfig);
     const navContext = genomeConfig.navContext as NavigationContext;
     let setNavContext;
@@ -710,7 +710,7 @@ function SessionListItem({
 
     const newSession = {
       ...session,
-      bundleId: siteConfig.remoteSessions ? session.bundleId : null,
+      bundleId: siteConfig.sessionProvider === "firebase" ? session.bundleId : null,
       id: generateUUID(),
     };
 
@@ -849,7 +849,7 @@ function SessionListItem({
             <span className="min-w-0 truncate">
               {_genomeConfig?.name ?? "…"}
             </span>
-            {siteConfig.remoteSessions && (
+            {siteConfig.sessionProvider === "firebase" && (
               <>
                 <span aria-hidden="true" className="hidden @sm:inline">
                   ·

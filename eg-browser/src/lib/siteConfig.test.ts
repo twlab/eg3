@@ -31,7 +31,7 @@ const proxy = {
   apiUrl: "https://api.example.org/v1/",
   features: { tinyUrl: true },
 };
-const local = { remoteSessions: false, tinyUrl: false, apiUrl: null };
+const local = { sessionProvider: null, tinyUrl: false, apiUrl: null };
 
 async function configure(value: unknown) {
   const fetch = vi.fn().mockResolvedValueOnce(Response.json(value));
@@ -114,7 +114,20 @@ describe("mirror configuration", () => {
         },
         true,
       ),
-    ).toEqual({ ...local, apiUrl: "https://api.example.org/v1" });
+    ).toEqual({
+      ...local,
+      sessionProvider: "api",
+      apiUrl: "https://api.example.org/v1",
+    });
+    for (const provider of ["unknown", "firebase", null]) {
+      expect(
+        parseSiteConfig(
+          { ...legacy, sessionProvider: provider, apiUrl: proxy.apiUrl },
+          false,
+        ).sessionProvider,
+      ).toBeNull();
+    }
+    expect(parseSiteConfig({ features: legacy.features }, true)).toEqual(local);
     for (const apiUrl of [
       undefined,
       "/api",
@@ -131,7 +144,7 @@ describe("mirror configuration", () => {
     vi.stubEnv("VITE_FIREBASE_KEY", "example");
     vi.stubEnv("VITE_FIREBASE_DATABASE", "https://example.firebaseio.com");
     await configure(legacy);
-    expect(siteConfig.remoteSessions).toBe(true);
+    expect(siteConfig.sessionProvider).toBe("firebase");
     expect(firebase.initializeApp).not.toHaveBeenCalled();
     firebase.get.mockResolvedValueOnce({
       val: () => ({ sessionsInBundle: { s: { state: { name: "hg38" } } } }),

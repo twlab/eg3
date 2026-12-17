@@ -1,7 +1,7 @@
 // Standalone deployments read this once before React mounts. Embedded viewers
 // keep the local defaults and never probe the embedding site's config.json.
 const local = {
-  remoteSessions: false,
+  sessionProvider: null as "firebase" | "api" | null,
   tinyUrl: false,
   apiUrl: null as string | null,
 };
@@ -27,13 +27,21 @@ export function parseSiteConfig(config: unknown, firebaseAvailable: boolean) {
   if (!isObject(config) || !isObject(config.features)) return local;
 
   const apiUrl = apiBase(config.apiUrl);
-  // An API URL alone must never redirect session operations to a Firebase
-  // project compiled into an older deployment. Go Live has no provider yet.
+  // Each deployment selects a single provider. An unavailable provider must
+  // never fall back to a different service compiled into this build.
+  let sessionProvider: typeof local.sessionProvider = null;
+  if (config.features.remoteSessions === true) {
+    if (config.sessionProvider === "firebase" && firebaseAvailable) {
+      sessionProvider = "firebase";
+    } else if (
+      apiUrl &&
+      (config.sessionProvider === undefined || config.sessionProvider === "api")
+    ) {
+      sessionProvider = "api";
+    }
+  }
   return {
-    remoteSessions:
-      config.features.remoteSessions === true &&
-      config.sessionProvider === "firebase" &&
-      firebaseAvailable,
+    sessionProvider,
     tinyUrl: config.features.tinyUrl === true && apiUrl !== null,
     apiUrl,
   };

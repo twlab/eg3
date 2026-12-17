@@ -1,0 +1,85 @@
+import { getGenomeConfig, GenomeHubManager } from "wuepgg3-track";
+import type { AppDispatch, RootState } from "./redux/createStore";
+import {
+  type BrowserSession,
+  selectCurrentSessionId,
+  setCurrentSession,
+  upsertSession,
+} from "./redux/slices/browserSlice";
+import { showNotice } from "./redux/slices/utilitySlice";
+import { convertSession } from "./redux/thunk/session";
+import { readOnline, rememberView, SessionError } from "./onlineSessions";
+
+let lastOpen = 0;
+
+export async function openOnlineSession(
+  dispatch: AppDispatch,
+  getState: () => RootState,
+  key: Parameters<typeof readOnline>[0],
+) {
+  const request = ++lastOpen;
+  const initialId = selectCurrentSessionId(getState());
+  const { session: view, saved } = await readOnline(key);
+  // A slow response must not take the user back from a newer link or session.
+  if (request !== lastOpen || initialId !== selectCurrentSessionId(getState()))
+    return;
+  let session: BrowserSession;
+  try {
+    // Unlike an explicit JSON import, following a link must never install
+    // a custom genome or overwrite one stored in the viewer's IndexedDB.
+    const builtIn = getGenomeConfig(view.genomeId)?.genome;
+    const custom = builtIn
+      ? null
+      : await GenomeHubManager.getInstance().getGenomeById(view.genomeId);
+    if (view.customGenome && !custom) throw new Error();
+    if (
+      custom &&
+      view.chromosomes &&
+      (view.chromosomes.length !== custom.chromosomes.length ||
+        custom.chromosomes.some(
+          ({ name, length }, i) =>
+            name !== view.chromosomes[i]?.name ||
+            length !== view.chromosomes[i]?.length,
+        ))
+    )
+      throw new Error();
+    if (
+      request !== lastOpen ||
+      initialId !== selectCurrentSessionId(getState())
+    )
+      return;
+    session = convertSession(
+      {
+        ...view,
+        chromosomes: undefined,
+        customGenome: Boolean(custom),
+        viewRegion: view.userViewRegion || view.viewRegion,
+        regionSetView: view.selectedRegionSet ?? view.regionSetView,
+      },
+      dispatch,
+    );
+    if (!session.genomeId || !session.viewRegion) throw new Error();
+    session.chromosomes = custom?.chromosomes ?? null;
+    // Preserve secondary genomes in comparisons. convertSession assigns fresh
+    // local IDs and defaults every track to the primary genome.
+    session.tracks.forEach((track, index) => {
+      if (view.tracks[index].genome) track.genome = view.tracks[index].genome;
+    });
+  } catch {
+    throw new SessionError(
+      "Could not open this view. Check that its genome is installed.",
+    );
+  }
+  rememberView(session.id, saved);
+  dispatch(upsertSession(session));
+  dispatch(setCurrentSession(session.id));
+  dispatch(
+    showNotice({
+      level: "info",
+      message:
+        "ownerToken" in saved
+          ? "Opened the latest saved version. Use Sessions to update or delete it."
+          : "Opened a shared session. Your changes stay in your local copy.",
+    }),
+  );
+}

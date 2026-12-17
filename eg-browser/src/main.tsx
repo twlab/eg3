@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import { useState } from "react";
 import "./index.css";
 import App from "./App.tsx";
+import { captureViewerLink } from "./lib/onlineSessions";
 import { loadSiteConfig } from "./lib/siteConfig";
 import { startVersionCheck } from "./versionCheck";
 
@@ -12,6 +13,7 @@ navigator.serviceWorker
   .then((registrations) => registrations.forEach((r) => r.unregister()))
   .catch(() => {});
 
+captureViewerLink();
 startVersionCheck();
 
 const testTracks1 = [

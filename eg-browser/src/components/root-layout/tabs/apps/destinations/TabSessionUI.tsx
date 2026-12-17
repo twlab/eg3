@@ -12,6 +12,7 @@ import type { BundleProps } from "./Session";
 import { useAppDispatch } from "@/lib/redux/hooks";
 import { removeSessionFromBundle } from "@/lib/redux/slices/hubSlice";
 import { importOneSession } from "@/lib/redux/thunk/session";
+import OnlineSessionPanel from "@/components/sessions/OnlineSessionPanel";
 import { siteConfig } from "@/lib/siteConfig";
 import {
   deleteBundleSession,
@@ -170,7 +171,7 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
 
   const downloadSession = (asHub = false) => {
     if (state) {
-      const bundleId = siteConfig.remoteSessions ? bundle.bundleId : null;
+      const bundleId = siteConfig.sessionProvider === "firebase" ? bundle.bundleId : null;
       const sessionInJSON = new AppStateSaver().toObject({
         ...state,
         bundleId,
@@ -437,7 +438,7 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
       const text = await file.text();
       const bundleSession = JSON.parse(text);
 
-      if (!siteConfig.remoteSessions) {
+      if (siteConfig.sessionProvider !== "firebase") {
         await dispatch(
           importOneSession({
             session: bundleSession,
@@ -524,10 +525,11 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
       setShowFullUI(true);
     }
   };
-  if (!siteConfig.remoteSessions) {
+  if (siteConfig.sessionProvider !== "firebase") {
     const buttonStyle = { padding: "6px 12px", fontSize: "14px" };
     return (
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 py-3">
+        {siteConfig.sessionProvider === "api" && <OnlineSessionPanel />}
         <SectionCard
           accent="save"
           title="Save a copy"
