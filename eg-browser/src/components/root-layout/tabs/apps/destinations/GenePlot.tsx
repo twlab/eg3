@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import _ from "lodash";
-import Plot from "react-plotly.js";
+import Plot from "./Plot";
 
 import {
   ColorPicker,
