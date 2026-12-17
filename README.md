@@ -43,6 +43,14 @@
 
 * the Browser is now running on your computer at <http://localhost:5173/browser/>
 
+### Browser layout and shortcuts
+
+The standalone browser starts in **Classic**. Select **Layout** on the genome picker or **Settings → Layout** in a session to switch to **Compact**. The browser remembers your choice on this device. Embedded viewers use Compact.
+
+Click the displayed coordinates to search by gene, SNP or region. **Help → Keyboard shortcuts** lists the controls. Use **Alt+Z** and **Alt+X** to pan, **Alt+I** and **Alt+O** to zoom, and **Esc** to close an open panel.
+
+**Share** creates a link to the current view. Anyone with the link can read the included track URLs. Local file tracks and composites that depend on them are omitted. Recipients need the same custom genome installed when applicable. **Create TinyURL** sends the full view link to TinyURL only when selected. Use it only for public data.
+
 ### Continuous integration
 
 GitHub Actions checks pull requests targeting `main` and pushes to `main`. After the frozen install, run the same tests and production builds locally from the repository root.

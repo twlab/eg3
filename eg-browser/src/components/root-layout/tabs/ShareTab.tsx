@@ -1,6 +1,5 @@
 import { useAppSelector, useAppDispatch } from "@/lib/redux/hooks";
 import { selectCurrentSession } from "@/lib/redux/slices/browserSlice";
-import { selectNavigationTab } from "@/lib/redux/slices/navigationSlice";
 import {
   selectShortLink,
   setShortLink,
@@ -9,32 +8,35 @@ import {
 import TabView from "@/components/ui/tab-view/TabView";
 import Button from "@/components/ui/button/Button";
 import { QRCodeSVG } from "qrcode.react";
-import { useState, useEffect } from "react";
+import type { ITrackModel } from "wuepgg3-track";
+import { useState, useMemo } from "react";
 
 import useMidSizeNavigationTab from "@/lib/hooks/useMidSizeNavigationTab";
 
-function compressString(str: string): string {
-  const bytes = new TextEncoder().encode(str);
-  const compressedBytes = new Uint8Array(bytes.buffer);
-  const compressedString = String.fromCharCode.apply(
-    null,
-    Array.from(compressedBytes),
-  );
-  const enc = btoa(compressedString);
-  return enc.replace(/\+/g, ".").replace(/\//g, "_").replace(/=/g, "-");
+// A local file cannot be reopened from a link. Omit the entire composite
+// when one of its children depends on a local file.
+function usesLocalFile(track: ITrackModel): boolean {
+  const files = track.files;
+  if (track.fileObj || (Array.isArray(files) ? files.length > 0 : files)) return true;
+  return Array.isArray(track.tracks) && track.tracks.some(usesLocalFile);
 }
 
-export default function ShareTab({
-  panelCounter,
-  onNavigationPathChange,
-}: {
-  panelCounter?: number;
-  onNavigationPathChange?: (path: any) => void;
-}) {
+// Keep the existing ?blob format. Avoid the function argument limit on large views.
+function encodeView(json: string): string {
+  const bytes = new TextEncoder().encode(json);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 8192) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  }
+  return btoa(binary)
+    .replace(/\+/g, ".")
+    .replace(/\//g, "_")
+    .replace(/=/g, "-");
+}
 
+export default function ShareTab() {
   useMidSizeNavigationTab();
   const session = useAppSelector(selectCurrentSession);
-  const currentTab = useAppSelector(selectNavigationTab);
   const shortLink = useAppSelector(selectShortLink);
   const storedFullUrl = useAppSelector(selectFullUrlForShortLink);
   const dispatch = useAppDispatch();
@@ -43,11 +45,20 @@ export default function ShareTab({
   const [copiedEmbed, setCopiedEmbed] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
 
-  const json = JSON.stringify(session);
-  const compressed = compressString(json);
-  const baseUrl = window.location.origin + window.location.pathname;
-  const url = baseUrl.endsWith("/") ? baseUrl : baseUrl + "/";
-  const fullUrl = `${url}?blob=${compressed}`;
+  const [shorteningFailed, setShorteningFailed] = useState(false);
+  const { fullUrl, omittedLocalTracks } = useMemo(() => {
+    // Share a copy of this view. A bundle ID can also grant access to other
+    // saved sessions, and the track pool can include tracks outside this view.
+    const tracks = (session?.tracks ?? []).filter((track) => !usesLocalFile(track));
+    const view = { ...session, tracks, bundleId: null, customTracksPool: undefined };
+    const url = new URL(window.location.pathname, window.location.origin);
+    if (!url.pathname.endsWith("/")) url.pathname += "/";
+    url.searchParams.set("blob", encodeView(JSON.stringify(view)));
+    return {
+      fullUrl: url.href,
+      omittedLocalTracks: tracks.length !== (session?.tracks.length ?? 0),
+    };
+  }, [session]);
 
   // TinyURL's /create endpoint rejects non-public origins (localhost / private
   // network IPs) with a 422, and a short link pointing at such an origin would
@@ -56,6 +67,7 @@ export default function ShareTab({
     const host = window.location.hostname;
     return !(
       host === "localhost" ||
+      host === "[::1]" ||
       host === "127.0.0.1" ||
       host === "0.0.0.0" ||
       host === "" ||
@@ -73,6 +85,7 @@ export default function ShareTab({
       return;
     }
 
+    setShorteningFailed(false);
     setIsGenerating(true);
 
     try {
@@ -89,43 +102,21 @@ export default function ShareTab({
         }),
       });
 
-      if (!response.ok) {
-        // Surface TinyURL's actual validation message (e.g. invalid/too-long
-        // URL) instead of just the status code.
-        let detail = "";
-        try {
-          const errBody = await response.json();
-          detail = Array.isArray(errBody?.errors)
-            ? errBody.errors.join(", ")
-            : JSON.stringify(errBody);
-        } catch {
-          // response had no JSON body
-        }
-        throw new Error(
-          `tiny-url create failed (HTTP ${response.status})${
-            detail ? `: ${detail}` : ""
-          }`,
-        );
-      }
-
+      if (!response.ok) throw new Error("Shortening failed");
       const data = await response.json();
-      dispatch(setShortLink({ shortLink: data.data.tiny_url, fullUrl }));
-    } catch (error) {
-      console.error("URL shortening failed:", error);
+      const shortUrl = new URL(data.data.tiny_url);
+      if (shortUrl.protocol !== "https:") throw new Error("Invalid short link");
+      dispatch(setShortLink({ shortLink: shortUrl.href, fullUrl }));
+    } catch {
+      setShorteningFailed(true);
     } finally {
       setIsGenerating(false);
     }
   };
 
-  useEffect(() => {
-    if (shortLink === "" && currentTab === "share") {
-      generateShortLink();
-    }
-  }, [currentTab, fullUrl, dispatch, shortLink]);
-
-  const isLinkOutdated = shortLink && storedFullUrl !== fullUrl;
-  const linkToShare = shortLink || fullUrl;
-  const fullLinkToShare = fullUrl;
+  // A pinned Share panel can outlive a region change or a pending request.
+  const currentShortLink = storedFullUrl === fullUrl ? shortLink : "";
+  const linkToShare = currentShortLink || fullUrl;
   const emailLink = `mailto:?subject=Browser%20View&body=${encodeURIComponent(
     linkToShare,
   )}`;
@@ -144,18 +135,6 @@ export default function ShareTab({
     }
   };
 
-  const OutdatedLinkWarning = () =>
-    isLinkOutdated ? (
-      <div className="flex items-center gap-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-700 rounded-lg p-3">
-        <p className="flex-1 text-base text-amber-800 dark:text-amber-300">
-          The shortened link is for an older version of this view.
-        </p>
-        <Button onClick={generateShortLink} disabled={isGenerating}>
-          {isGenerating ? "Generating..." : "Refresh link"}
-        </Button>
-      </div>
-    ) : null;
-
   const inputCls =
     "flex-1 px-3 py-1.5 text-base border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-dark-surface text-primary dark:text-dark-primary focus:outline-none font-mono";
   const sectionHeading =
@@ -163,52 +142,68 @@ export default function ShareTab({
 
   const UrlTab = () => (
     <div className="flex flex-col gap-5 p-4">
-      <OutdatedLinkWarning />
-
-      {/* Shortened Link */}
-      <div className="flex flex-col gap-2">
-        <p className={sectionHeading}>
-          Shortened link
-          {isLinkOutdated && (
-            <span className="text-amber-500 normal-case ml-1">(outdated)</span>
+      {isShareableOrigin && (
+        <div className="flex flex-col gap-2">
+          <p className={sectionHeading}>Shortened link</p>
+          {currentShortLink ? (
+            <div className="flex items-center gap-2">
+              <input
+                aria-label="Shortened link"
+                value={currentShortLink}
+                readOnly
+                className={inputCls}
+              />
+              <Button
+                onClick={() =>
+                  copyToClipboard(currentShortLink, setCopiedShortLink)
+                }
+              >
+                {copiedShortLink ? "✓ Copied" : "Copy"}
+              </Button>
+            </div>
+          ) : (
+            <>
+              <p className="text-sm text-primary dark:text-dark-primary">
+                Creating a short link sends the full view, including track URLs,
+                to TinyURL. Only shorten views with public data.
+              </p>
+              <div>
+                <Button
+                  onClick={generateShortLink}
+                  disabled={isGenerating}
+                  outlined
+                >
+                  {isGenerating ? "Creating…" : "Create TinyURL"}
+                </Button>
+              </div>
+              {shorteningFailed && (
+                <p
+                  role="alert"
+                  className="text-sm text-red-600 dark:text-red-300"
+                >
+                  TinyURL could not create a link. Copy the full link below or
+                  try again.
+                </p>
+              )}
+            </>
           )}
-        </p>
-        <div className="flex items-center gap-2">
-          <input
-            type="text"
-            value={linkToShare}
-            readOnly
-            className={inputCls}
-          />
-          <Button
-            onClick={() => copyToClipboard(linkToShare, setCopiedShortLink)}
-          >
-            {copiedShortLink ? "✓ Copied" : "Copy"}
-          </Button>
         </div>
-      </div>
+      )}
 
-      {/* Full Link */}
       <div className="flex flex-col gap-2">
-        <p className={sectionHeading}>
-          Full link
-          {isLinkOutdated && (
-            <span className="text-amber-500 normal-case ml-1">(outdated)</span>
-          )}
-        </p>
-        <p className="text-sm text-primary/60 dark:text-dark-primary/60">
-          Use this if the shortened link doesn't work
+        <p className={sectionHeading}>Full link</p>
+        <p className="text-sm text-primary dark:text-dark-primary">
+          Anyone with this link can see the view and its track URLs.
         </p>
         <div className="flex items-center gap-2">
           <input
             type="text"
-            value={fullLinkToShare}
+            aria-label="Full link"
+            value={fullUrl}
             readOnly
             className={inputCls}
           />
-          <Button
-            onClick={() => copyToClipboard(fullLinkToShare, setCopiedFullLink)}
-          >
+          <Button onClick={() => copyToClipboard(fullUrl, setCopiedFullLink)}>
             {copiedFullLink ? "✓ Copied" : "Copy"}
           </Button>
         </div>
@@ -234,7 +229,6 @@ export default function ShareTab({
 
   const EmbedTab = () => (
     <div className="flex flex-col gap-4 p-4">
-      <OutdatedLinkWarning />
       <div className="flex flex-col gap-2">
         <p className={sectionHeading}>Embed code</p>
         <textarea
@@ -253,17 +247,25 @@ export default function ShareTab({
     </div>
   );
 
-  const QRTab = () => (
-    <div className="flex flex-col items-center gap-4 p-6">
-      <OutdatedLinkWarning />
-      <div className="p-4 bg-white dark:bg-white rounded-xl shadow-sm border border-gray-200">
-        <QRCodeSVG value={linkToShare} size={220} />
-      </div>
-      <p className="text-sm text-primary/60 dark:text-dark-primary/60">
-        Scan to open the current view
+  // Maximum byte capacity at QR level L. Larger links throw in QRCodeSVG.
+  const QRTab = () =>
+    new TextEncoder().encode(linkToShare).length > 2953 ? (
+      <p className="p-4 text-primary dark:text-dark-primary">
+        This link is too long for a QR code.{" "}
+        {isShareableOrigin
+          ? "For public data, create a TinyURL in the URL tab first."
+          : "Copy the full link from the URL tab instead."}
       </p>
-    </div>
-  );
+    ) : (
+      <div className="flex flex-col items-center gap-4 p-6">
+        <div className="p-4 bg-white dark:bg-white rounded-xl shadow-sm border border-gray-200">
+          <QRCodeSVG value={linkToShare} size={220} />
+        </div>
+        <p className="text-sm text-primary/60 dark:text-dark-primary/60">
+          Scan to open the current view
+        </p>
+      </div>
+    );
 
   const tabs = [
     { label: "URL", value: "url", component: <UrlTab /> },
@@ -273,6 +275,12 @@ export default function ShareTab({
 
   return (
     <div className="h-full overflow-y-auto bg-white dark:bg-dark-background">
+      {(omittedLocalTracks || session?.customGenome) && (
+        <p className="px-4 pt-3 text-sm text-primary dark:text-dark-primary">
+          {omittedLocalTracks && "Tracks that use local files are omitted. "}
+          {session?.customGenome && "Recipients need the same custom genome installed."}
+        </p>
+      )}
       <TabView tabs={tabs} />
     </div>
   );

@@ -8,11 +8,13 @@ import {
 import {
   SunIcon,
   MoonIcon,
-  BackspaceIcon,
+  ArrowLeftIcon,
+  MagnifyingGlassIcon,
+  FolderIcon,
+  CloudIcon,
   Bars3Icon,
   XMarkIcon,
 } from "@heroicons/react/24/outline";
-import classNames from "clsx";
 import { AnimatePresence, motion } from "framer-motion";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 
@@ -22,16 +24,14 @@ import { useAppDispatch, useAppSelector } from "../../lib/redux/hooks";
 import {
   NavigationRoute,
   selectNavigationTab,
-  selectSessionPanelOpen,
   setNavigationTab,
   setSessionPanelOpen,
   setNavSearchOpen,
 } from "../../lib/redux/slices/navigationSlice";
 import { getSpeciesInfo } from "wuepgg3-track";
 import GenomePicker from "../genome-picker/GenomePicker";
-import Button from "../ui/button/Button";
+import LayoutPicker from "./LayoutPicker";
 import ResizablePanel from "../ui/panel/ResizablePanel";
-import IconButton from "../ui/button/IconButton";
 import Switch from "../ui/switch/Switch";
 import {
   selectDarkTheme,
@@ -53,11 +53,56 @@ import RegionsPanel from "./RegionsPanel";
 import type { GenomeCoordinate } from "wuepgg3-track";
 import SessionToggleButton from "../sessions/SessionToggleButton";
 
-export default function NavBar(props) {
-  const isSmallScreen = useSmallScreen();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+const menuItems = {
+  tracks: {
+    label: "Tracks",
+    icon: "🎹",
+    color: "#076bd4",
+    compact: "#dbe0ff",
+    text: "#1e1b4b",
+  },
+  apps: {
+    label: "Apps",
+    icon: "🔧",
+    color: "#21833a",
+    compact: "#dafdf7",
+    text: "#064e3b",
+  },
+  settings: {
+    label: "Settings",
+    icon: "⚙",
+    color: "#087d91",
+    compact: "#ffc4c4",
+    text: "#7f1d1d",
+  },
+  share: {
+    label: "Share",
+    icon: "📨",
+    color: "#ca3443",
+    compact: "#e6f9d2",
+    text: "#14532d",
+  },
+  help: {
+    label: "Help",
+    icon: "📖",
+    color: "#ffc107",
+    compact: "#fff1be",
+    text: "#713f12",
+  },
+};
 
+type NavBarProps = {
+  classic: boolean;
+  isPackageMode: boolean;
+  leftPanelOpen: boolean;
+  setLeftPanelOpen: (open: boolean) => void;
+  sessionCount: number;
+};
+
+export default function NavBar(props: NavBarProps) {
   const navRef = useRef<HTMLDivElement | null>(null);
+  const isSmallScreen = useSmallScreen(navRef);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const tabButtonsRef = useRef<HTMLDivElement | null>(null);
   const [tabAnchorLeft, setTabAnchorLeft] = useState<number | null>(null);
   const [tabAnchorTop, setTabAnchorTop] = useState<number | null>(null);
@@ -77,20 +122,43 @@ export default function NavBar(props) {
     setNavigationPath(p);
   }, []);
 
-  const sessionPanelOpen = useAppSelector(selectSessionPanelOpen);
+  const { classic, isPackageMode, leftPanelOpen, setLeftPanelOpen } = props;
   const darkTheme = useAppSelector(selectDarkTheme);
 
   const _genomeConfig = useCurrentGenome();
 
   // Reset search when switching to mobile so the expanded bar doesn't bleed over
   useEffect(() => {
+    setMobileMenuOpen(false);
     if (isSmallScreen) dispatch(setNavSearchOpen(false));
   }, [isSmallScreen, dispatch]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      const nav = navRef.current;
+      if (!isPackageMode || (nav && event.composedPath().includes(nav))) {
+        setMobileMenuOpen(false);
+      }
+    };
+    const closeOutside = (event: PointerEvent) => {
+      if (!navRef.current?.contains(event.target as Node)) setMobileMenuOpen(false);
+    };
+    window.addEventListener("keydown", dismiss);
+    document.addEventListener("pointerdown", closeOutside);
+    return () => {
+      window.removeEventListener("keydown", dismiss);
+      document.removeEventListener("pointerdown", closeOutside);
+    };
+  }, [mobileMenuOpen, isPackageMode]);
+
   const genomeConfig = useMemo(() => {
     return _genomeConfig ? GenomeSerializer.deserialize(_genomeConfig) : null;
   }, [_genomeConfig]);
   useEffect(() => {
     if (!currentSession) {
+      setMobileMenuOpen(false);
       dispatch(setNavigationTab(null));
     }
   }, [currentSession]);
@@ -153,7 +221,12 @@ export default function NavBar(props) {
         return new DisplayedRegionModel(genomeConfig.navContext);
       }
     }
-  }, [currentSession?.userViewRegion, genomeConfig]);
+  }, [
+    currentSession?.userViewRegion,
+    currentSession?.selectedRegionSet,
+    currentSession?.overrideViewRegion,
+    genomeConfig,
+  ]);
 
   const handleNewRegionSelect = useCallback(
     (
@@ -198,11 +271,12 @@ export default function NavBar(props) {
         }),
       );
     },
-    [genomeConfig, dispatch],
+    [genomeConfig, currentSession, dispatch],
   );
 
-  const openTab = (tab: string | null, e?: React.MouseEvent) => {
-    if (e && navRef.current) {
+  const openTab = (tab: NavigationRoute, e: React.MouseEvent) => {
+    setMobileMenuOpen(false);
+    if (navRef.current) {
       const btnRect = (e.currentTarget as HTMLElement).getBoundingClientRect();
       const navRect = navRef.current.getBoundingClientRect();
       setTabAnchorLeft(btnRect.left - navRect.left);
@@ -215,716 +289,235 @@ export default function NavBar(props) {
       dispatch(setNavigationTab(null));
     } else {
       dispatch(setNavSearchOpen(false));
-      dispatch(setNavigationTab(tab as NavigationRoute));
+      dispatch(setNavigationTab(tab));
     }
   };
 
   const genomeLogoUrl: { name: string; logo: string; color: string } | null =
     _genomeConfig?.name ? getSpeciesInfo(_genomeConfig.name) : null;
 
-  // const genomeLogoUrl: string | null = null;
+  const order: (keyof typeof menuItems)[] = classic
+    ? ["tracks", "apps", "settings", "share", "help"]
+    : ["tracks", "apps", "share", "settings", "help"];
+  const menus = order.map((tab) => {
+    if (isPackageMode && tab === "share") return null;
+    const item = menuItems[tab];
+    return (
+      <button
+        key={tab}
+        className="browser-menu-button shrink-0"
+        aria-expanded={currentTab === tab}
+        style={{
+          background: classic ? item.color : item.compact,
+          color: classic ? (tab === "help" ? "#222" : "white") : item.text,
+        }}
+        onClick={(event) => openTab(tab, event)}
+      >
+        {classic && <span aria-hidden="true">{item.icon}</span>}
+        {item.label}
+      </button>
+    );
+  });
 
-  // Genome picker is now a tabbed panel component (GenomePicker).
-
-  // Monitor localStorage quota errors
-  // useEffect(() => {
-  //   const handleStorageError = (e: ErrorEvent) => {
-  //     if (e.error?.name === "QuotaExceededError") {
-  //       console.error("Error storing data", e.error);
-  //       setStorageError(
-  //         "Storage limit reached. Some changes may not be saved.",
-  //       );
-  //     }
-  //   };
-
-  //   window.addEventListener("error", handleStorageError);
-  //   return () => window.removeEventListener("error", handleStorageError);
-  // }, []);
+  const themeSwitch = (
+    <Switch
+      label="Dark mode"
+      checked={darkTheme}
+      onChange={(checked) => dispatch(setDarkTheme(checked))}
+      checkedIcon={<MoonIcon className="w-4 h-4 text-gray-400" />}
+      uncheckedIcon={<SunIcon className="w-4 h-4 text-white" />}
+    />
+  );
+  const sessionsButton = !leftPanelOpen && (
+    <button
+      className="flex items-center gap-1 rounded px-2 py-1 text-sm hover:bg-gray-100 dark:hover:bg-gray-700"
+      title={
+        currentSession?.bundleId
+          ? "Saved remotely • Manage sessions"
+          : "Local session • Save or switch sessions"
+      }
+      aria-label={
+        currentSession?.bundleId ? "Sessions (saved remotely)" : "Sessions"
+      }
+      onClick={() => {
+        setMobileMenuOpen(false);
+        setLeftPanelOpen(true);
+      }}
+    >
+      {currentSession?.bundleId ? (
+        <CloudIcon className="size-5 shrink-0 text-green-600 dark:text-green-300" />
+      ) : (
+        <FolderIcon className="size-5 shrink-0" />
+      )}
+      <span className="max-w-24 truncate xl:max-w-40">
+        {currentSession?.title || "Sessions"}
+      </span>
+    </button>
+  );
+  const speciesImage = genomeLogoUrl?.logo;
+  const imageUrl = speciesImage?.startsWith("http")
+    ? speciesImage
+    : import.meta.env.BASE_URL + speciesImage;
+  const goHome = () => {
+    setMobileMenuOpen(false);
+    dispatch(setSessionPanelOpen(false));
+    dispatch(setCurrentSession(null));
+  };
 
   return (
     <>
-      {/* Single full-width navbar row */}
       <div
         ref={navRef}
-        className="flex flex-row py-1 items-center outline outline-gray-300 bg-white dark:bg-dark-secondary border-b border-gray-300 dark:border-gray-600 px-4 relative  gap-2"
+        className="browser-header relative flex flex-wrap items-center gap-2 border-b border-gray-300 bg-white px-2 py-1 sm:px-4 dark:border-gray-600 dark:bg-dark-secondary"
       >
-        {/* Back button */}
-        {currentSession && !props.isPackageMode ? (
-          <BackspaceIcon
-            className="size-5 flex-shrink-0 text-gray-600 dark:text-dark-primary cursor-pointer transition-colors duration-150 hover:text-red-500 dark:hover:text-red-400"
-            onClick={() => {
-              dispatch(setSessionPanelOpen(false));
-              dispatch(setCurrentSession(null));
-            }}
-          />
-        ) : (
-          <div className="size-5 flex-shrink-0" />
+        {currentSession && !isPackageMode && (
+          <button
+            onClick={goHome}
+            title="Back to genome selection"
+            className="hover:text-blue-600"
+          >
+            <ArrowLeftIcon className="size-5" />
+          </button>
         )}
-
-        {/* Logo */}
-        <div
-          className={classNames(
-            "z-10",
-            "h-8",
-            "w-12",
-            "flex-shrink-0",
-            "rounded-sm",
-            "relative",
-            "overflow-hidden",
-            currentSession ? "cursor-pointer" : "cursor-default",
-          )}
-          onClick={() => {
-            dispatch(setSessionPanelOpen(false));
-            dispatch(setCurrentSession(null));
-          }}
+        <button
+          className="relative h-8 w-10 shrink-0 disabled:cursor-default"
+          title="WashU Epigenome Browser"
+          disabled={!currentSession || isPackageMode}
+          onClick={goHome}
         >
           <img
             src={Logo}
-            alt=""
-            className="absolute inset-0 w-full h-full object-contain"
+            alt="WashU Epigenome Browser"
+            className="h-full w-full object-contain"
           />
-          {currentSession && _genomeConfig?.name && (
-            <div className="absolute top-0 left-0 right-0 flex items-center justify-center bg-white/50 dark:bg-dark-background/50 py-0.5">
-              <span
-                className="text-red-500 font-mono leading-none"
-                style={{ fontSize: "10px" }}
-              >
-                v{version}
-              </span>
-            </div>
+          {currentSession && (
+            <span className="absolute inset-x-0 top-0 bg-white/70 font-mono text-[10px] leading-none text-red-600 dark:bg-dark-background/70 dark:text-red-300">
+              v{version}
+            </span>
           )}
-        </div>
+        </button>
 
-        {/* Tab buttons / mobile controls — takes remaining space */}
-        <div className="flex-1 flex items-center">
-          {isSmallScreen ? (
-            <>
-              <div
-                className="flex flex-row flex-wrap items-center"
-                style={{
-                  transition: "opacity 0.15s ease",
-                }}
-              >
-                {_genomeConfig?.name && (
-                  <Button
-                    onClick={!props.isPackageMode ? (e) => openTab("tab-genome-picker", e) : undefined}
-                    active={currentTab === "tab-genome-picker"}
-                    style={{
-                      backgroundColor: sessionPanelOpen ? "#e6eef9" : "#f3f4f6",
-                      color: "#0f172a",
-                      cursor: props.isPackageMode ? "default" : undefined,
-                      display: "flex",
-                      alignItems: "center",
-                      width: "fit-content",
-                      fontSize: "16px",
-                    }}
-                  >
-                    <div className="relative flex-shrink-0">
-                      <div
-                        className={classNames(
-                          "relative h-8 flex items-center rounded-xs",
-                          sessionPanelOpen
-                            ? "bg-secondary dark:bg-dark-secondary"
-                            : "",
-                          genomeLogoUrl && !sessionPanelOpen
-                            ? "outline outline-gray-200"
-                            : "",
-                        )}
-                        style={{ opacity: genomeLogoUrl?.logo ? 0.9 : 1 }}
-                        onMouseEnter={(e) => {
-                          if (genomeLogoUrl)
-                            (e.currentTarget as HTMLElement).style.opacity =
-                              "1";
-                        }}
-                        onMouseLeave={(e) => {
-                          if (genomeLogoUrl)
-                            (e.currentTarget as HTMLElement).style.opacity =
-                              "0.9";
-                        }}
-                      >
-                        {genomeLogoUrl?.logo && (
-                          <div
-                            className="absolute inset-0 rounded-xs overflow-hidden"
-                            style={{
-                              backgroundImage: `url(${(() => {
-                                const url = genomeLogoUrl?.logo ?? "";
-                                if (url.startsWith("http")) return url;
-                                return (
-                                  (!import.meta || !import.meta.env
-                                    ? "/browser/"
-                                    : import.meta.env.BASE_URL) + url
-                                );
-                              })()})`,
-                              backgroundSize: "cover",
-                              backgroundPosition: "center",
-                              backgroundRepeat: "no-repeat",
-                            }}
-                          />
-                        )}
-
-                        {currentSession &&
-                          currentSession?.title &&
-                          currentSession?.title.length > 0 &&
-                          _genomeConfig?.name && (
-                            <span
-                              className="relative whitespace-nowrap leading-tight text-center break-words w-full "
-                              style={{
-                                color: genomeLogoUrl?.color
-                                  ? genomeLogoUrl?.color
-                                  : "white",
-                                fontSize: "16px",
-                                padding: "4px 6px",
-                              }}
-                            >
-                              <span
-                                className={
-                                  genomeLogoUrl
-                                    ? ""
-                                    : "text-gray-700 dark:text-dark-primary"
-                                }
-                              >
-                                {genomeLogoUrl?.name ? (
-                                  <>
-                                    {genomeLogoUrl.name}/
-                                    <i>{_genomeConfig.name}</i>
-                                  </>
-                                ) : (
-                                  <i>{_genomeConfig.name}</i>
-                                )}
-                              </span>
-                            </span>
-                          )}
-                      </div>
-                    </div>
-                  </Button>
-                )}
-
-                {currentDisplayRegionModel && genomeConfig ? (
-                  <Button
-                    onClick={(e) => openTab("regions", e)}
-                    active={currentTab === "regions"}
-                    style={{
-                      backgroundColor: "#1f2e46",
-                      color: "white",
-                      width: "100px",
-                      fontSize: "10px",
-                    }}
-                  >
-                    {currentDisplayRegionModel.currentRegionAsString()}
-                  </Button>
-                ) : (
-                  ""
-                )}
-                {currentSession ? (
-                  <>
-                    <IconButton
-                      onClick={() => {
-                        setMobileMenuOpen(!mobileMenuOpen);
-                        dispatch(setNavigationTab(null));
-                      }}
-                      title="Menu"
-                    >
-                      {mobileMenuOpen ? (
-                        <XMarkIcon className="h-6 w-6" />
-                      ) : (
-                        <Bars3Icon className="h-6 w-6" />
-                      )}
-                    </IconButton>
-                    <>
-                      <div className="relative group flex-shrink-0 ml-1">
-                        {/* Hover tooltip */}
-                        <div className="pointer-events-none absolute top-full left-1/2 -translate-x-1/2 mt-1.5 w-max opacity-0 group-hover:opacity-100 transition-opacity duration-150 delay-300 z-50">
-                          {/* Arrow pointing up toward button */}
-                          <div className="flex justify-center">
-                            <div className="w-2.5 h-2.5 bg-gray-900 dark:bg-gray-700 rotate-45 -mb-1.5 relative z-10" />
-                          </div>
-                          <div className="bg-gray-900 dark:bg-gray-700 text-white text-xs rounded-lg p-2 shadow-lg">
-                            <p className="font-semibold mb-1 text-blue-300">
-                              Search for
-                            </p>
-                            <ul className="space-y-0.5 text-gray-200">
-                              <li className="flex items-center gap-1">
-                                <span className="text-green-400">›</span>{" "}
-                                Regions{" "}
-                                <span className="text-gray-400 ml-1">
-                                  e.g. chr1:100-200
-                                </span>
-                              </li>
-                              <li className="flex items-center gap-1">
-                                <span className="text-green-400">›</span> Genes{" "}
-                                <span className="text-gray-400 ml-1">
-                                  e.g. BRCA1
-                                </span>
-                              </li>
-                              <li className="flex items-center gap-1">
-                                <span className="text-green-400">›</span> SNPs{" "}
-                                <span className="text-gray-400 ml-1">
-                                  e.g. rs123456
-                                </span>
-                              </li>
-                            </ul>
-                          </div>
-                        </div>
-                      </div>
-                    </>
-                  </>
-                ) : (
-                  ""
-                )}
-              </div>
-
-              <div
-                style={{
-                  position: "absolute",
-                  left: "20%",
-                  width: "calc(60%)",
-                  top: "50%",
-                  transform: "translateY(-50%)",
-                  zIndex: 100,
-                  minWidth: 150,
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 4,
-                }}
-              ></div>
-            </>
-          ) : (
-            <>
-              {currentSession !== null ? (
-                <div className="flex flex-row flex-wrap items-center flex-1 min-w-0">
-                  {/* Fading tab buttons */}
-                  <div
-                    ref={tabButtonsRef}
-                    className="flex flex-row flex-wrap items-center gap-1.5"
-                    style={{
-                      transition: "opacity 0.15s ease",
-                    }}
-                  >
-                    {_genomeConfig?.name && (
-                      <Button
-                        onClick={!props.isPackageMode ? (e) => openTab("tab-genome-picker", e) : undefined}
-                        active={currentTab === "tab-genome-picker"}
-                        style={{
-                          backgroundColor: sessionPanelOpen
-                            ? "#e6eef9"
-                            : "#f3f4f6",
-                          color: "#0f172a",
-                          cursor: props.isPackageMode ? "default" : undefined,
-                          display: "flex",
-                          alignItems: "center",
-                          width: "fit-content",
-                          fontSize: "16px",
-                        }}
-                      >
-                        <div className="relative flex-shrink-0">
-                          <div
-                            className={classNames(
-                              "relative h-8 flex items-center rounded-xs",
-                              sessionPanelOpen
-                                ? "bg-secondary dark:bg-dark-secondary"
-                                : "",
-                              genomeLogoUrl && !sessionPanelOpen
-                                ? "outline outline-gray-200"
-                                : "",
-                            )}
-                            style={{ opacity: genomeLogoUrl?.logo ? 0.9 : 1 }}
-                            onMouseEnter={(e) => {
-                              if (genomeLogoUrl)
-                                (e.currentTarget as HTMLElement).style.opacity =
-                                  "1";
-                            }}
-                            onMouseLeave={(e) => {
-                              if (genomeLogoUrl)
-                                (e.currentTarget as HTMLElement).style.opacity =
-                                  "0.9";
-                            }}
-                          >
-                            {genomeLogoUrl?.logo && (
-                              <div
-                                className="absolute inset-0 rounded-xs overflow-hidden"
-                                style={{
-                                  backgroundImage: `url(${genomeLogoUrl.logo.startsWith("http") ? genomeLogoUrl.logo : import.meta.env.BASE_URL + genomeLogoUrl.logo})`,
-                                  backgroundSize: "cover",
-                                  backgroundPosition: "center",
-                                  backgroundRepeat: "no-repeat",
-                                }}
-                              />
-                            )}
-
-                            {currentSession && _genomeConfig?.name && (
-                              <span
-                                className="relative whitespace-nowrap leading-tight text-center break-words w-full "
-                                style={{
-                                  color: genomeLogoUrl?.color
-                                    ? genomeLogoUrl?.color
-                                    : "white",
-                                  fontSize: "16px",
-                                  padding: "4px 6px",
-                                }}
-                              >
-                                <span
-                                  className={
-                                    genomeLogoUrl
-                                      ? ""
-                                      : "text-gray-700 dark:text-dark-primary"
-                                  }
-                                >
-                                  {genomeLogoUrl?.name ? (
-                                    <>
-                                      {genomeLogoUrl.name}/
-                                      <i>{_genomeConfig.id}</i>
-                                    </>
-                                  ) : (
-                                    <i>{_genomeConfig.id}</i>
-                                  )}
-                                </span>
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </Button>
-                    )}
-                    {currentDisplayRegionModel && genomeConfig && (
-                      <Button
-                        onClick={(e) => openTab("regions", e)}
-                        active={currentTab === "regions"}
-                        style={{
-                          backgroundColor: "#1f2e46",
-                          color: "white",
-                          width: "fit-content",
-                          padding: "4px 6px",
-                        }}
-                      >
-                        {currentDisplayRegionModel.currentRegionAsString()}
-                      </Button>
-                    )}
-                    <Button
-                      onClick={(e) => openTab("tracks", e)}
-                      active={currentTab === "tracks"}
-                      style={{
-                        backgroundColor: "#dbe0ff",
-                        color: "#1e1b4b",
-                        width: "fit-content",
-                        padding: "4px 6px",
-                        fontWeight: 600,
-                      }}
-                    >
-                      Tracks
-                    </Button>
-                    <Button
-                      onClick={(e) => openTab("apps", e)}
-                      active={currentTab === "apps"}
-                      style={{
-                        backgroundColor: "#dafdf7",
-                        color: "#064e3b",
-                        width: "fit-content",
-                        padding: "4px 6px",
-                        fontWeight: 600,
-                      }}
-                    >
-                      Apps
-                    </Button>
-                    {!props.isPackageMode && (
-                      <Button
-                        onClick={(e) => openTab("share", e)}
-                        active={currentTab === "share"}
-                        style={{
-                          backgroundColor: "#e6f9d2",
-                          color: "#14532d",
-                          width: "fit-content",
-                          padding: "4px 6px",
-                          fontWeight: 600,
-                        }}
-                      >
-                        Share
-                      </Button>
-                    )}
-                    <Button
-                      onClick={(e) => openTab("settings", e)}
-                      active={currentTab === "settings"}
-                      style={{
-                        backgroundColor: "#ffc4c4",
-                        color: "#7f1d1d",
-                        width: "fit-content",
-                        padding: "4px 6px",
-                        fontWeight: 600,
-                      }}
-                    >
-                      Settings
-                    </Button>
-                    <Button
-                      onClick={(e) => openTab("help", e)}
-                      active={currentTab === "help"}
-                      style={{
-                        backgroundColor: "#fff1be",
-                        color: "#713f12",
-                        width: "fit-content",
-                        padding: "4px 6px",
-                        fontWeight: 600,
-                      }}
-                    >
-                      Help
-                    </Button>
-                    <div className="h-8 flex flex-row items-center flex-shrink-0">
-                      <Switch
-                        checked={darkTheme}
-                        onChange={(checked) => dispatch(setDarkTheme(checked))}
-                        checkedIcon={
-                          <MoonIcon className="w-4 h-4 text-gray-400" />
-                        }
-                        uncheckedIcon={
-                          <SunIcon className="w-4 h-4 text-white" />
-                        }
-                      />
-                    </div>
-
-                    {props && !props.leftPanelOpen && !currentSession?.title ? (
-                      <div className="relative group flex-shrink-0">
-                        <button
-                          onClick={() => props.setLeftPanelOpen((v) => !v)}
-                          aria-label="Open search"
-                          title="Session not saved — click to open search"
-                          className="group flex items-center justify-center w-9 h-8 rounded-full bg-red-50 hover:bg-red-100 dark:bg-transparent dark:hover:bg-red-900/20 border border-red-200 dark:border-red-700 shadow-md hover:shadow-lg transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-red-300"
-                        >
-                          <div className="relative inline-block">
-                            <svg
-                              xmlns="http://www.w3.org/2000/svg"
-                              viewBox="0 0 24 24"
-                              className="h-5 w-5 text-red-600"
-                              role="img"
-                            >
-                              <title>Not saved remotely</title>
-                              <path
-                                d="M4 2h14v2H4v16h2v-6h12v6h2V6h2v16H2V2h2zm4 18h8v-4H8v4zM20 6h-2V4h2v2zM6 6h9v4H6V6z"
-                                fill="currentColor"
-                              />
-                            </svg>
-                            <span className="absolute -bottom-1 -right-0.5 text-red-600 font-semibold text-[13px] leading-none">
-                              ×
-                            </span>
-                          </div>
-                        </button>
-                      </div>
-                    ) : props && !props.leftPanelOpen ? (
-                      <SessionToggleButton
-                        open={props.leftPanelOpen}
-                        onClick={() => props.setLeftPanelOpen((v) => !v)}
-                        count={null}
-                        textContent={
-                          <div className="flex ">
-                            {currentSession?.title ? (
-                              <>
-                                <div>{`"${currentSession.title}"`}</div>
-                                <span className="w-px self-stretch bg-gray-300 dark:bg-gray-600 mx-2" />
-                              </>
-                            ) : (
-                              ""
-                            )}
-
-                            <div className="flex items-center">
-                              {currentSession.bundleId ? (
-                                <div className="flex items-center gap-1">
-                                  <svg
-                                    xmlns="http://www.w3.org/2000/svg"
-                                    viewBox="0 0 24 24"
-                                    className="h-5 w-5 text-green-600"
-                                    role="img"
-                                  >
-                                    <title>Saved remotely</title>
-                                    <path
-                                      d="M4 2h14v2H4v16h2v-6h12v6h2V6h2v16H2V2h2zm4 18h8v-4H8v4zM20 6h-2V4h2v2zM6 6h9v4H6V6z"
-                                      fill="currentColor"
-                                    />
-                                  </svg>
-                                </div>
-                              ) : (
-                                <div className="relative inline-block">
-                                  <svg
-                                    xmlns="http://www.w3.org/2000/svg"
-                                    viewBox="0 0 24 24"
-                                    className="h-5 w-5 text-red-600"
-                                    role="img"
-                                  >
-                                    <title>Not saved remotely</title>
-                                    <path
-                                      d="M4 2h14v2H4v16h2v-6h12v6h2V6h2v16H2V2h2zm4 18h8v-4H8v4zM20 6h-2V4h2v2zM6 6h9v4H6V6z"
-                                      fill="currentColor"
-                                    />
-                                  </svg>
-                                  <span className="absolute -bottom-1 -right-0.5 text-red-600 font-semibold text-[13px] leading-none">
-                                    ×
-                                  </span>
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        }
-                      />
-                    ) : (
-                      ""
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <>
-                  {!currentSession && (
-                    <div style={{ fontSize: 21 }}>
-                      <span>WashU </span> Epigenome Browser
-                    </div>
-                  )}
-                </>
-              )}
-            </>
-          )}
-        </div>
-
-        {/* Right side: dark mode + previous version (no session) */}
-        {!currentSession && (
-          <div className="flex flex-row items-center gap-2 ml-auto flex-shrink-0 mr-20">
-            <Button
-              style={{
-                backgroundColor: "rgb(232 222 248 / var(--tw-bg-opacity, 1))",
-                padding: "4px 6px",
-                color: "black",
-                width: "145px",
-                height: "32px",
-                borderRadius: "15px",
-              }}
-              onClick={() =>
-                window.open(
-                  "https://epigenomegateway.wustl.edu/browser2022/",
-                  "_blank",
-                )
-              }
-            >
-              Switch to 2022v.
-            </Button>
-            <div className="h-8 flex flex-row items-center flex-shrink-0">
-              <Switch
-                checked={darkTheme}
-                onChange={(checked) => dispatch(setDarkTheme(checked))}
-                checkedIcon={<MoonIcon className="w-4 h-4 text-gray-400" />}
-                uncheckedIcon={<SunIcon className="w-4 h-4 text-white" />}
-              />
-            </div>
-
-            {props && !props.leftPanelOpen && (
-              <SessionToggleButton
-                open={props.leftPanelOpen}
-                onClick={() => props.setLeftPanelOpen((v) => !v)}
-                className={
-                  "rounded-full bg-white dark:bg-dark-secondary shadow"
+        {currentSession ? (
+          <div
+            ref={tabButtonsRef}
+            data-collapsed={isSmallScreen}
+            className="browser-menus flex min-w-0 flex-1 items-center gap-1.5"
+          >
+            {_genomeConfig?.name && (
+              <button
+                disabled={isPackageMode}
+                title={isPackageMode ? _genomeConfig.name : "Choose a genome"}
+                aria-expanded={currentTab === "tab-genome-picker"}
+                className="browser-menu-button assembly-button truncate bg-gray-100 dark:bg-gray-700"
+                style={
+                  speciesImage
+                    ? {
+                        backgroundImage: 'url("' + imageUrl + '")',
+                        backgroundColor: "#384559",
+                        backgroundSize: "cover",
+                        backgroundPosition: "center",
+                        color: genomeLogoUrl?.color || "white",
+                        textShadow: "0 1px 3px rgba(0,0,0,.7)",
+                      }
+                    : undefined
                 }
-                // count={sessions ? sessions.length : 0}
-
-                count={currentSession ? null : props.sessions.length}
-                textContent={"Previous sessions"}
-              />
+                onClick={(event) => openTab("tab-genome-picker", event)}
+              >
+                {!isSmallScreen && genomeLogoUrl?.name && (
+                  <>
+                    {genomeLogoUrl.name}
+                    {classic ? " " : "/"}
+                  </>
+                )}
+                <i>{_genomeConfig.id}</i>
+              </button>
+            )}
+            {currentDisplayRegionModel && genomeConfig && (
+              <button
+                className="browser-menu-button region-button flex min-w-0 items-center gap-1 text-white"
+                title="Search for a gene, SNP or region"
+                aria-expanded={currentTab === "regions"}
+                onClick={(event) => openTab("regions", event)}
+              >
+                {classic && <MagnifyingGlassIcon className="size-4 shrink-0" />}
+                <span className="truncate">
+                  {currentDisplayRegionModel.currentRegionAsString()}
+                </span>
+              </button>
+            )}
+            {isSmallScreen ? (
+              <button
+                type="button"
+                className="shrink-0 p-2"
+                aria-expanded={mobileMenuOpen}
+                onClick={() => {
+                  setMobileMenuOpen(!mobileMenuOpen);
+                  dispatch(setNavigationTab(null));
+                }}
+                title="Menu"
+              >
+                {mobileMenuOpen ? (
+                  <XMarkIcon className="size-5" />
+                ) : (
+                  <Bars3Icon className="size-5" />
+                )}
+              </button>
+            ) : (
+              <>
+                {menus}
+                {themeSwitch}
+                {sessionsButton}
+              </>
             )}
           </div>
+        ) : (
+          <>
+            <div className="mr-auto text-xl sm:text-2xl">
+              <span className="font-semibold">WashU</span> Epigenome Browser
+            </div>
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              <LayoutPicker />
+              {themeSwitch}
+              <a
+                className="text-blue-700 hover:underline dark:text-blue-300"
+                href="https://epgg.github.io/"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Documentation
+              </a>
+              <a
+                className="text-blue-700 hover:underline dark:text-blue-300"
+                href="https://epigenomegateway.wustl.edu/browser2022/"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Open 2022 browser
+              </a>
+              {!leftPanelOpen && (
+                <SessionToggleButton
+                  open={leftPanelOpen}
+                  onClick={() => setLeftPanelOpen(true)}
+                  count={props.sessionCount}
+                  textContent="Previous sessions"
+                />
+              )}
+            </div>
+          </>
         )}
 
         <AnimatePresence>
-          {isSmallScreen && mobileMenuOpen && (
+          {currentSession && isSmallScreen && mobileMenuOpen && (
             <motion.div
-              className="absolute top-full left-0 right-0 bg-white dark:bg-dark-background border-b border-gray-300 shadow-lg  z-50"
+              className="absolute top-full left-0 right-0 z-50 flex flex-wrap items-center gap-2 border-b border-gray-300 bg-white p-3 shadow-lg dark:bg-dark-background"
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
               transition={{ duration: 0.2 }}
             >
-              <div className="flex flex-col p-4 gap-2">
-                {currentSession !== null ? (
-                  <>
-                    <Button
-                      onClick={() => {
-                        dispatch(
-                          setNavigationTab(
-                            currentTab === "tracks" ? null : "tracks",
-                          ),
-                        );
-                        setMobileMenuOpen(false);
-                      }}
-                      active={currentTab === "tracks"}
-                      style={{ width: "100%", justifyContent: "center" }}
-                    >
-                      Tracks
-                    </Button>
-                    <Button
-                      onClick={() => {
-                        dispatch(
-                          setNavigationTab(
-                            currentTab === "apps" ? null : "apps",
-                          ),
-                        );
-                        setMobileMenuOpen(false);
-                      }}
-                      active={currentTab === "apps"}
-                      style={{ width: "100%", justifyContent: "center" }}
-                    >
-                      Apps
-                    </Button>
-                    {!props.isPackageMode && (
-                      <Button
-                        onClick={() => {
-                          dispatch(
-                            setNavigationTab(
-                              currentTab === "share" ? null : "share",
-                            ),
-                          );
-                          setMobileMenuOpen(false);
-                        }}
-                        active={currentTab === "share"}
-                        style={{ width: "100%", justifyContent: "center" }}
-                      >
-                        Share
-                      </Button>
-                    )}
-                    <Button
-                      onClick={() => {
-                        dispatch(
-                          setNavigationTab(
-                            currentTab === "settings" ? null : "settings",
-                          ),
-                        );
-                        setMobileMenuOpen(false);
-                      }}
-                      active={currentTab === "settings"}
-                      style={{ width: "100%", justifyContent: "center" }}
-                    >
-                      Settings
-                    </Button>
-                    <Button
-                      onClick={() => {
-                        dispatch(
-                          setNavigationTab(
-                            currentTab === "help" ? null : "help",
-                          ),
-                        );
-                        setMobileMenuOpen(false);
-                      }}
-                      active={currentTab === "help"}
-                      style={{ width: "100%", justifyContent: "center" }}
-                    >
-                      Help
-                    </Button>
-                    <div className="h-8 flex flex-row justify-center flex-shrink-0">
-                      <Switch
-                        checked={darkTheme}
-                        onChange={(checked) => dispatch(setDarkTheme(checked))}
-                        checkedIcon={
-                          <MoonIcon className="w-4 h-4 text-gray-400" />
-                        }
-                        uncheckedIcon={
-                          <SunIcon className="w-4 h-4 text-white" />
-                        }
-                      />
-                    </div>
-                  </>
-                ) : (
-                  ""
-                )}
-              </div>
+              {menus}
+              {themeSwitch}
+              {sessionsButton}
             </motion.div>
           )}
         </AnimatePresence>
@@ -933,7 +526,9 @@ export default function NavBar(props) {
         <AnimatePresence>
           {currentTab !== null && currentSession !== null && (
             <motion.div
-              className={`absolute ${isSmallScreen ? "top-full left-0 right-0" : ""} bg-transparent z-50`}
+              className={`absolute ${
+                isSmallScreen ? "top-full left-0 right-0" : ""
+              } bg-transparent z-50`}
               style={
                 !isSmallScreen && tabAnchorLeft != null && tabAnchorTop != null
                   ? ({
@@ -944,9 +539,9 @@ export default function NavBar(props) {
                     } as any)
                   : ({ pointerEvents: "none" } as any)
               }
-              initial={{ opacity: 0, y: -8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
               transition={{ duration: 0.1 }}
             >
               <ResizablePanel
@@ -997,14 +592,10 @@ export default function NavBar(props) {
                     onNavigationPathChange={handleNavigationPathChange}
                   />
                 )}
-                {currentTab === "share" && (
-                  <ShareTab
-                    panelCounter={panelCounter}
-                    onNavigationPathChange={handleNavigationPathChange}
-                  />
-                )}
+                {currentTab === "share" && <ShareTab />}
                 {currentTab === "settings" && (
                   <SettingsTab
+                    showLayoutPicker={!isPackageMode}
                     panelCounter={panelCounter}
                     onNavigationPathChange={handleNavigationPathChange}
                   />

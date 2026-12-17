@@ -6,7 +6,7 @@ import {
 } from "@/lib/redux/slices/utilitySlice";
 import { selectCurrentState } from "@/lib/redux/selectors";
 import { motion } from "framer-motion";
-import { useMemo, useRef, ChangeEvent, useState, useEffect } from "react";
+import { useMemo, useRef, ChangeEvent, useEffect } from "react";
 
 import IconButton from "../../ui/button/IconButton";
 import History from "../../navbar/History";
@@ -24,7 +24,7 @@ import {
   selectCurrentSession,
   updateCurrentSession,
 } from "../../../lib/redux/slices/browserSlice";
-import _, { update } from "lodash";
+import _ from "lodash";
 interface ToolbarProps {
   onNewRegionSelect: (
     start: number,
@@ -82,7 +82,7 @@ const Toolbar: React.FC<ToolbarProps> = ({
       isActive = false;
     }
     return `hover:bg-gray-300 dark:hover:bg-dark-secondary active:bg-gray-400 dark:active:bg-gray-600 rounded-md transition-colors duration-150 cursor-pointer 
-    ${isActive ? "bg-blue-200 dark:bg-dark-secondary" : ""}`;
+    ${isActive ? "active-tool bg-blue-200 dark:bg-dark-secondary" : ""}`;
   };
 
   const handleToolClick = (clickedTool: string | null): void => {
@@ -131,19 +131,10 @@ const Toolbar: React.FC<ToolbarProps> = ({
 
   return (
     <div className="flex flex-row ">
-      {/* Combined Search Bar and Toolbar Container */}
       <motion.div
         className="bg-white/80 dark:bg-dark-background/80 backdrop-blur-md flex flex-row items-center"
         style={{
-          height: `${Math.max(
-            30,
-            Math.min(15, (windowWidth || 1920) * 0.01),
-          )}px`,
-          // gap: `${Math.max(8, Math.min(16, (windowWidth || 1920) * 0.008))}px`,
-          // padding: `${Math.max(
-          //   6,
-          //   Math.min(12, (windowWidth || 1920) * 0.006)
-          // )}px ${Math.max(8, Math.min(16, (windowWidth || 1920) * 0.008))}px`,
+          minHeight: 30,
           borderRadius: `${Math.max(
             6,
             Math.min(10, (windowWidth || 1920) * 0.005),
@@ -163,7 +154,8 @@ const Toolbar: React.FC<ToolbarProps> = ({
           // }}
           // transition={{ duration: 0.2 }}
         >
-          <motion.div className="flex flex-row items-center" style={{ gap: 1 }}>
+          <motion.div className="genome-tools flex flex-row items-center" style={{ gap: 1 }}>
+            <span className="tool-label">Tools:</span>
             <label
               className="inline-flex items-center text-gray-600 dark:text-dark-primary"
               style={{ padding: "4px 6px 4px 0px" }}
@@ -254,7 +246,7 @@ const Toolbar: React.FC<ToolbarProps> = ({
               onClick={() => handleToolClick(Tool.ReorderMany)}
               className={getButtonClass(Tool.ReorderMany)}
               style={{ padding: "4px 6px" }}
-              title="Re-order Many"
+              title="Reorder many (Alt+G)"
             >
               <span
                 className="text-gray-600 dark:text-dark-primary flex items-center justify-center"
@@ -266,12 +258,12 @@ const Toolbar: React.FC<ToolbarProps> = ({
 
             <div className="h-full border-r border-gray-400" />
 
-            <div className="flex border border-gray-300 dark:border-gray-600 rounded-md overflow-hidden">
+            <div className="flex max-sm:order-last border border-gray-300 dark:border-gray-600 rounded-md overflow-hidden">
               <button
                 onClick={() => handleToolClick(Tool.PanLeft)}
                 className={`${getButtonClass(Tool.PanLeft)} border-r border-gray-300 dark:border-gray-600 !rounded-none`}
                 style={{ padding: "4px 6px" }}
-                title="Pan left"
+                title="Pan left (Alt+Z)"
               >
                 <span
                   className="text-gray-600 dark:text-dark-primary flex items-center justify-center"
@@ -297,7 +289,7 @@ const Toolbar: React.FC<ToolbarProps> = ({
                 onClick={() => handleToolClick(Tool.ZoomInOneFold)}
                 className={`${getButtonClass(Tool.ZoomInOneFold)} border-r border-gray-300 dark:border-gray-600 !rounded-none`}
                 style={{ padding: "4px 6px" }}
-                title="Zoom in 1x"
+                title="Zoom in 1x (Alt+I)"
               >
                 <span
                   className="text-gray-600 dark:text-dark-primary flex items-center justify-center"
@@ -336,7 +328,7 @@ const Toolbar: React.FC<ToolbarProps> = ({
                 onClick={() => handleToolClick(Tool.ZoomOutOneFold)}
                 className={`${getButtonClass(Tool.ZoomOutOneFold)} border-r border-gray-300 dark:border-gray-600 !rounded-none`}
                 style={{ padding: "4px 6px" }}
-                title="Zoom out 1x"
+                title="Zoom out 1x (Alt+O)"
               >
                 <span
                   className="text-gray-600 dark:text-dark-primary flex items-center justify-center"
@@ -362,7 +354,7 @@ const Toolbar: React.FC<ToolbarProps> = ({
                 onClick={() => handleToolClick(Tool.PanRight)}
                 className={`${getButtonClass(Tool.PanRight)} !rounded-none`}
                 style={{ padding: "4px 6px" }}
-                title="Pan right"
+                title="Pan right (Alt+X)"
               >
                 <span
                   className="text-gray-600 dark:text-dark-primary flex items-center justify-center"
@@ -423,7 +415,7 @@ const Toolbar: React.FC<ToolbarProps> = ({
             <span ref={highlightMenuBtnRef} style={{ display: "inline-flex" }}>
               <IconButton
                 onClick={() => handleToolClick(Tool.highlightMenu)}
-                title="Highlight list"
+                title="Highlight list (Alt+U)"
                 className={`${getButtonClass(Tool.highlightMenu)} !rounded-md !py-[5px] !px-[6px]`}
               >
                 <span
