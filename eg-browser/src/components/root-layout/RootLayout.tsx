@@ -31,7 +31,6 @@ import useBrowserInitialization from "@/lib/hooks/useBrowserInitialization";
 import GenomeErrorBoundary from "../genome-view/GenomeErrorBoundary";
 import MouseFollowingTooltip from "../ui/tooltip/MouseFollowingTooltip";
 
-import * as firebase from "firebase/app";
 import {
   selectDarkTheme,
   setNavBarVisibility,
@@ -82,15 +81,6 @@ import { PortalContext, EscapeHandlerContext } from "wuepgg3-track";
 import { addCustomGenomeRemote } from "../../lib/redux/thunk/genome-hub";
 import { AppProps } from "../../App";
 import { shortcutTool } from "./shortcuts";
-
-const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_DOMAIN,
-  databaseURL: import.meta.env.VITE_FIREBASE_DATABASE,
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,
-};
-
-firebase.initializeApp(firebaseConfig);
 
 export default function RootLayout(props: AppProps) {
   useBrowserInitialization();

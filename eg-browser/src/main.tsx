@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import { useState } from "react";
 import "./index.css";
 import App from "./App.tsx";
+import { loadSiteConfig } from "./lib/siteConfig";
 import { startVersionCheck } from "./versionCheck";
 
 // Remove service workers left behind by older deployments so they can't
@@ -235,4 +236,6 @@ const testTracks2 = [
 // }
 
 // createRoot(document.getElementById("root")!).render(<Root />);
-createRoot(document.getElementById("root")!).render(<App />);
+void loadSiteConfig().then(() => {
+  createRoot(document.getElementById("root")!).render(<App />);
+});

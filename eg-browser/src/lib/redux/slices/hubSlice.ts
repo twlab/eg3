@@ -45,6 +45,16 @@ export const hubSlice = createSlice({
     ) => {
       state.bundle = action.payload;
     },
+    removeSessionFromBundle: (
+      state,
+      { payload }: PayloadAction<{ bundleId: string; sessionId: string }>,
+    ) => {
+      // A delete can finish after the user switches bundles.
+      const { bundle } = state;
+      if (bundle.bundleId !== payload.bundleId || !bundle.sessionsInBundle) return;
+      delete bundle.sessionsInBundle[payload.sessionId];
+      if (bundle.currentId === payload.sessionId) bundle.currentId = null;
+    },
     updateScreenShotOpen: (state, action: PayloadAction<boolean>) => {
       state.screenShotOpen = action.payload;
     },
@@ -83,6 +93,7 @@ export const {
   resetState,
   updateLoadedPublicHub,
   updateBundle,
+  removeSessionFromBundle,
   updateSavedDeleteTrackList,
 } = hubSlice.actions;
 

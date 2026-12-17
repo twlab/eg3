@@ -1,3 +1,4 @@
+import { siteConfig } from "@/lib/siteConfig";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
 import {
   BrowserSession,
@@ -300,14 +301,16 @@ function SessionListTitle({
             ? `Current Session: "${currentSession.title}"`
             : `Current Session: "Untitled Session"`}
         </h2>
-        <p className="text-sm truncate">
-          Session Bundle ID:{" "}
-          {currentSession.bundleId ? (
-            <span className="text-blue-600">{currentSession.bundleId}</span>
-          ) : (
-            <span className="text-red-600">Not saved remotely</span>
-          )}
-        </p>
+        {siteConfig.remoteSessions && (
+          <p className="text-sm truncate">
+            Session Bundle ID:{" "}
+            {currentSession.bundleId ? (
+              <span className="text-blue-600">{currentSession.bundleId}</span>
+            ) : (
+              <span className="text-red-600">Not saved remotely</span>
+            )}
+          </p>
+        )}
       </div>
     );
   }
@@ -666,6 +669,7 @@ function SessionListItem({
       : `genome_${_genomeConfig?.name ?? session.genomeId}.json`;
 
     const cloneSessionData = _.clone(session);
+    if (!siteConfig.remoteSessions) cloneSessionData.bundleId = null;
     const genomeConfig = GenomeSerializer.deserialize(_genomeConfig);
     const navContext = genomeConfig.navContext as NavigationContext;
     let setNavContext;
@@ -706,6 +710,7 @@ function SessionListItem({
 
     const newSession = {
       ...session,
+      bundleId: siteConfig.remoteSessions ? session.bundleId : null,
       id: generateUUID(),
     };
 
@@ -844,27 +849,31 @@ function SessionListItem({
             <span className="min-w-0 truncate">
               {_genomeConfig?.name ?? "…"}
             </span>
-            <span aria-hidden="true" className="hidden @sm:inline">
-              ·
-            </span>
-            {session.bundleId ? (
-              <span
-                className="min-w-0 truncate text-blue-600 dark:text-blue-400 cursor-pointer"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleCopyBundleId();
-                }}
-                onMouseEnter={() => setCodeHover(true)}
-                onMouseLeave={() => setCodeHover(false)}
-                title="Click to copy bundle ID"
-                style={{ textDecoration: codeHover ? "underline" : "none" }}
-              >
-                {copiedId ? "Copied" : session.bundleId}
-              </span>
-            ) : (
-              <span className="min-w-0 truncate text-red-600 @sm:shrink-0">
-                Not saved remotely
-              </span>
+            {siteConfig.remoteSessions && (
+              <>
+                <span aria-hidden="true" className="hidden @sm:inline">
+                  ·
+                </span>
+                {session.bundleId ? (
+                  <span
+                    className="min-w-0 truncate text-blue-600 dark:text-blue-400 cursor-pointer"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleCopyBundleId();
+                    }}
+                    onMouseEnter={() => setCodeHover(true)}
+                    onMouseLeave={() => setCodeHover(false)}
+                    title="Click to copy bundle ID"
+                    style={{ textDecoration: codeHover ? "underline" : "none" }}
+                  >
+                    {copiedId ? "Copied" : session.bundleId}
+                  </span>
+                ) : (
+                  <span className="min-w-0 truncate text-red-600 @sm:shrink-0">
+                    Not saved remotely
+                  </span>
+                )}
+              </>
             )}
           </div>
         </div>

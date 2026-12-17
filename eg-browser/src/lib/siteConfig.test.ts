@@ -1,0 +1,218 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { loadSiteConfig, parseSiteConfig, siteConfig } from "./siteConfig";
+import hubReducer, {
+  removeSessionFromBundle,
+  updateBundle,
+} from "./redux/slices/hubSlice";
+import { createShortLink } from "./shortLinks";
+import {
+  deleteBundleSession,
+  onRetrieveSession,
+  saveBundle,
+} from "./sessionBundles";
+
+const firebase = vi.hoisted(() => ({
+  initializeApp: vi.fn(),
+  getDatabase: vi.fn(),
+  ref: vi.fn((_db, path) => path),
+  get: vi.fn(),
+  set: vi.fn(),
+  remove: vi.fn(),
+}));
+vi.mock("firebase/app", () => firebase);
+vi.mock("firebase/database", () => firebase);
+vi.mock("wuepgg3-track", () => ({ RegionSet: { deserialize: vi.fn() } }));
+
+const legacy = {
+  sessionProvider: "firebase",
+  features: { remoteSessions: true },
+};
+const proxy = {
+  apiUrl: "https://api.example.org/v1/",
+  features: { tinyUrl: true },
+};
+const local = { remoteSessions: false, tinyUrl: false, apiUrl: null };
+
+async function configure(value: unknown) {
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json(value));
+  vi.stubGlobal("fetch", fetch);
+  await loadSiteConfig();
+  return fetch;
+}
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+describe("mirror configuration", () => {
+  it("starts local even in a build with Firebase settings", async () => {
+    vi.stubEnv("VITE_FIREBASE_KEY", "example");
+    vi.stubEnv("VITE_FIREBASE_DATABASE", "https://example.firebaseio.com");
+    const fetch = await configure({});
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(
+      `${import.meta.env.BASE_URL}config.json`,
+      expect.objectContaining({
+        cache: "no-store",
+        mode: "same-origin",
+        referrerPolicy: "no-referrer",
+        redirect: "error",
+        signal: expect.any(AbortSignal),
+      }),
+    );
+    expect(siteConfig).toEqual(local);
+    expect(await onRetrieveSession("old-id")).toBeNull();
+    await expect(saveBundle("old-id", {})).rejects.toThrow("disabled");
+    await expect(deleteBundleSession("old-id", "session")).rejects.toThrow(
+      "disabled",
+    );
+    await expect(createShortLink("https://example.org")).rejects.toThrow(
+      "disabled",
+    );
+    expect(firebase.initializeApp).not.toHaveBeenCalled();
+    expect(firebase.get).not.toHaveBeenCalled();
+    expect(firebase.set).not.toHaveBeenCalled();
+    expect(firebase.remove).not.toHaveBeenCalled();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("falls back to local after 404s, HTML, malformed JSON and timeouts", async () => {
+    for (const failure of [
+      new Response("missing", { status: 404 }),
+      new Response("<html>index</html>"),
+      new Response("{"),
+      new DOMException("timeout", "TimeoutError"),
+    ]) {
+      const fetch = await configure(proxy);
+      if (failure instanceof Response) fetch.mockResolvedValueOnce(failure);
+      else fetch.mockRejectedValueOnce(failure);
+      await loadSiteConfig();
+      expect(siteConfig).toEqual(local);
+    }
+  });
+
+  it("requires explicit opt-in and a usable provider", () => {
+    for (const value of [
+      null,
+      [],
+      "enabled",
+      { features: null },
+      {
+        sessionProvider: "firebase",
+        features: { remoteSessions: "true", tinyUrl: 1 },
+      },
+    ]) {
+      expect(parseSiteConfig(value, true)).toEqual(local);
+    }
+    expect(parseSiteConfig(legacy, false)).toEqual(local);
+    expect(
+      parseSiteConfig(
+        {
+          apiUrl: proxy.apiUrl,
+          features: { remoteSessions: true, goLive: true, tinyUrl: false },
+        },
+        true,
+      ),
+    ).toEqual({ ...local, apiUrl: "https://api.example.org/v1" });
+    for (const apiUrl of [
+      undefined,
+      "/api",
+      "http://api.example.org",
+      "https://user@example.org",
+      "https://api.example.org?key=public",
+      "https://api.example.org/#fragment",
+    ]) {
+      expect(parseSiteConfig({ ...proxy, apiUrl }, true)).toEqual(local);
+    }
+  });
+
+  it("reads old bundles without writing migrations back to Firebase", async () => {
+    vi.stubEnv("VITE_FIREBASE_KEY", "example");
+    vi.stubEnv("VITE_FIREBASE_DATABASE", "https://example.firebaseio.com");
+    await configure(legacy);
+    expect(siteConfig.remoteSessions).toBe(true);
+    expect(firebase.initializeApp).not.toHaveBeenCalled();
+    firebase.get.mockResolvedValueOnce({
+      val: () => ({ sessionsInBundle: { s: { state: { name: "hg38" } } } }),
+    });
+    const bundle = await onRetrieveSession("bundle-1");
+    expect(firebase.get).toHaveBeenCalledWith("sessions/bundle-1");
+    expect(bundle.sessionsInBundle.s.state.genomeName).toBe("hg38");
+    expect(firebase.set).not.toHaveBeenCalled();
+    await expect(saveBundle("a/b", {})).rejects.toThrow("Invalid");
+    await expect(deleteBundleSession("a", "/")).rejects.toThrow("Invalid");
+    await saveBundle("bundle-1", bundle);
+    await deleteBundleSession("bundle-1", "s");
+    expect(firebase.set).toHaveBeenCalledExactlyOnceWith(
+      "sessions/bundle-1",
+      bundle,
+    );
+    expect(firebase.remove).toHaveBeenCalledExactlyOnceWith(
+      "sessions/bundle-1/sessionsInBundle/s",
+    );
+  });
+});
+
+it("ignores a late delete from a previous bundle and keeps other sessions", () => {
+  const initial = hubReducer(
+    undefined,
+    updateBundle({
+      bundleId: "active",
+      currentId: "s",
+      sessionsInBundle: { s: {}, other: {} },
+    }),
+  );
+  const late = hubReducer(
+    initial,
+    removeSessionFromBundle({ bundleId: "previous", sessionId: "s" }),
+  );
+  expect(late).toBe(initial);
+  const next = hubReducer(
+    late,
+    removeSessionFromBundle({ bundleId: "active", sessionId: "s" }),
+  );
+  expect(next.bundle).toEqual({
+    bundleId: "active",
+    currentId: null,
+    sessionsInBundle: { other: {} },
+  });
+});
+
+describe("TinyURL proxy", () => {
+  it("only sends the full link on demand, without credentials", async () => {
+    const fetch = await configure(proxy);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const url = "https://mirror.example/browser/?blob=example";
+    const shortUrl = "https://tiny.one/example";
+    fetch.mockResolvedValueOnce(Response.json({ shortUrl }));
+    expect(await createShortLink(url)).toBe(shortUrl);
+    expect(fetch).toHaveBeenLastCalledWith(
+      "https://api.example.org/v1/short-links",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+        redirect: "error",
+        signal: expect.any(AbortSignal),
+      },
+    );
+  });
+
+  it("rejects errors and unrelated destinations", async () => {
+    const fetch = await configure(proxy);
+    for (const response of [
+      new Response(null, { status: 503 }),
+      Response.json({ shortUrl: "http://tinyurl.com/x" }),
+      Response.json({ shortUrl: "https://tiny.one.example/x" }),
+      Response.json({ shortUrl: "https://other.example@tiny.one/x" }),
+    ]) {
+      fetch.mockResolvedValueOnce(response);
+      await expect(
+        createShortLink("https://mirror.example/"),
+      ).rejects.toThrow();
+    }
+  });
+});

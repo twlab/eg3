@@ -1,3 +1,4 @@
+import { siteConfig } from "@/lib/siteConfig";
 import useCurrentGenome from "@/lib/hooks/useCurrentGenome";
 import {
   BrowserSession,
@@ -292,23 +293,24 @@ export default function NavBar(props: NavBarProps) {
       uncheckedIcon={<SunIcon className="w-4 h-4 text-white" />}
     />
   );
+  const savedRemotely = siteConfig.remoteSessions && currentSession?.bundleId;
   const sessionsButton = !leftPanelOpen && (
     <button
       className="flex items-center gap-1 rounded px-2 py-1 text-sm hover:bg-gray-100 dark:hover:bg-gray-700"
       title={
-        currentSession?.bundleId
+        savedRemotely
           ? "Saved remotely • Manage sessions"
           : "Local session • Save or switch sessions"
       }
       aria-label={
-        currentSession?.bundleId ? "Sessions (saved remotely)" : "Sessions"
+        savedRemotely ? "Sessions (saved remotely)" : "Sessions"
       }
       onClick={() => {
         setMobileMenuOpen(false);
         setLeftPanelOpen(true);
       }}
     >
-      {currentSession?.bundleId ? (
+      {savedRemotely ? (
         <CloudIcon className="size-5 shrink-0 text-green-600 dark:text-green-300" />
       ) : (
         <FolderIcon className="size-5 shrink-0" />

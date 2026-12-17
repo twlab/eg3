@@ -7,58 +7,20 @@ import {
 import JSZip from "jszip";
 import _ from "lodash";
 import { motion, AnimatePresence } from "framer-motion";
-import { generateUUID, GenomeCoordinate } from "wuepgg3-track";
-import { child, get, getDatabase, ref, remove, set } from "firebase/database";
+import { AppStateSaver, generateUUID, HELP_LINKS } from "wuepgg3-track";
+import type { BundleProps } from "./Session";
+import { useAppDispatch } from "@/lib/redux/hooks";
+import { removeSessionFromBundle } from "@/lib/redux/slices/hubSlice";
+import { importOneSession } from "@/lib/redux/thunk/session";
+import { siteConfig } from "@/lib/siteConfig";
 import {
-  AppStateSaver,
-  ITrackModel,
-  HELP_LINKS,
-  TrackModel,
-  RegionSet,
-} from "wuepgg3-track";
+  deleteBundleSession,
+  onRetrieveSession,
+  saveBundle,
+} from "@/lib/sessionBundles";
 
 import Button from "../../../../ui/button/Button";
 import FileInput from "@/components/ui/input/FileInput";
-export interface BundleProps {
-  bundleId: string | null;
-  customTracksPool: any[]; // use appropriate types if you know specifics, or use unknown[] for any type
-  darkTheme: boolean;
-  genomeName: string;
-  highlights: Array<any>;
-  isShowingNavigator: boolean;
-  layout: any;
-  metadataTerms: any[]; // use appropriate types if you know specifics, or use unknown[] for any type
-  regionSetView: any | null; // use appropriate type if you know it
-  regionSets: any[]; // use appropriate types if you know specifics, or use unknown[] for any type
-  viewRegion: GenomeCoordinate | null;
-  trackLegendWidth: number;
-  tracks: Array<TrackModel> | Array<ITrackModel>;
-  chromosomes: Array<any> | null;
-  customGenome: any | null;
-  genomeId: string | null;
-  viewInterval: { start: number; end: number } | null;
-  title?: string;
-}
-export interface BundleProps {
-  bundleId: string | null;
-  customTracksPool: any[]; // use appropriate types if you know specifics, or use unknown[] for any type
-  darkTheme: boolean;
-  genomeName: string;
-  highlights: Array<any>;
-  isShowingNavigator: boolean;
-  layout: any;
-  metadataTerms: any[]; // use appropriate types if you know specifics, or use unknown[] for any type
-  regionSetView: any | null; // use appropriate type if you know it
-  regionSets: any[]; // use appropriate types if you know specifics, or use unknown[] for any type
-  viewRegion: GenomeCoordinate | null;
-  trackLegendWidth: number;
-  tracks: Array<TrackModel> | Array<ITrackModel>;
-  chromosomes: Array<any> | null;
-  customGenome: any | null;
-  genomeId: string | null;
-  viewInterval: { start: number; end: number } | null;
-  title?: string;
-}
 
 interface HasBundleId {
   bundleId: string;
@@ -72,114 +34,6 @@ interface SessionUIProps extends HasBundleId {
   state?: BundleProps;
   curBundle: any;
 }
-
-export const onRetrieveSession = async (retrieveId: string) => {
-  if (!retrieveId || retrieveId.length === 0) {
-    console.log("Session bundle ID cannot be empty.", "error", 2000);
-    return null;
-  }
-
-  const dbRef = ref(getDatabase());
-  try {
-    const snapshot = await get(child(dbRef, `sessions/${retrieveId}`));
-    let hasGenomeName = true;
-    if (snapshot.exists()) {
-      let res = snapshot.val();
-
-      for (let curId in res.sessionsInBundle) {
-        if (res.sessionsInBundle.hasOwnProperty(curId)) {
-          let object = res.sessionsInBundle[curId].state;
-          if (!object.genomeName) {
-            hasGenomeName = false;
-          }
-          const regionSets = object.regionSets
-            ? object.regionSets.map(RegionSet.deserialize)
-            : [];
-          const regionSetView = object?.regionSetView
-            ? object.regionSetView
-            : object?.regionSets && object.regionSets.length > 0
-              ? regionSets[0]
-              : null;
-
-          // Create the newBundle object based on the existing object.
-
-          let viewInterval;
-          if (object.viewInterval) {
-            viewInterval = object.viewInterval;
-          } else {
-            viewInterval = {
-              start: 0,
-              end: 1,
-            };
-          }
-
-          let newBundle = {
-            genomeId: object.genomeId
-              ? object.genomeId
-              : object.genomeName
-                ? object.genomeName
-                : object.name
-                  ? object.name
-                  : object.id
-                    ? object.id
-                    : null,
-            genomeName: object.genomeId
-              ? object.genomeId
-              : object.genomeName
-                ? object.genomeName
-                : object.name
-                  ? object.name
-                  : object.id
-                    ? object.id
-                    : null,
-            viewInterval,
-            chromosomes: object.chromosomes || null,
-            tracks: object.tracks,
-            metadataTerms: object.metadataTerms || [],
-            regionSets,
-            regionSetView,
-            trackLegendWidth: object.trackLegendWidth || 120,
-            bundleId: object.bundleId,
-            isShowingNavigator: object.isShowingNavigator,
-            isShowingVR: object.isShowingVR,
-            layout: {},
-            highlights: object.highlights || [],
-            darkTheme: object.darkTheme || false,
-            viewRegion: object.viewRegion,
-            title: object.title ? object.title : "Untitled Session",
-          };
-
-          // Replace the state key with the newBundle in the session.
-          res.sessionsInBundle[curId].state = newBundle;
-        }
-      }
-
-      // Persist the cleared layout (and rebuilt state) back to the DB.
-      try {
-        if (!hasGenomeName && snapshot.exists() && res) {
-          await set(
-            ref(getDatabase(), `sessions/${retrieveId}`),
-            JSON.parse(JSON.stringify(res)),
-          );
-        }
-      } catch (error) {
-        console.error("Failed to update session bundle in DB", error);
-      }
-
-      return res;
-    } else {
-      console.log(
-        "No data available for the provided Session Bundle ID.",
-        "error",
-        2000,
-      );
-      return null;
-    }
-  } catch (error) {
-    console.error(error);
-    return null;
-  }
-};
 
 function SectionCard({
   accent,
@@ -220,6 +74,7 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
   curBundle,
   bundleId,
 }) => {
+  const dispatch = useAppDispatch();
   const [retrieveId, setRetrieveId] = useState<string>("");
   const [newSessionLabel, setNewSessionLabel] = useState<string>(
     state?.title && !bundleId && state.title !== "Untitled Session"
@@ -281,82 +136,7 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
     };
 
     try {
-      const db = getDatabase();
-      // Get all existing sessions before setting the new one
-      // for checking most recent session update for those
-      // that didn't save their id
-
-      // const dbRef = ref(db, `sessions/`);
-      // const snapshot = await get(dbRef);
-
-      // let existingSessions = null;
-      // if (snapshot.exists()) {
-      //   existingSessions = snapshot.val();
-
-      //   // Convert to array for sorting
-      //   const sessionsArray = Object.entries(existingSessions).map(
-      //     ([bundleId, bundleData]: [string, any]) => {
-      //       let mostRecentDate = 0;
-
-      //       // Find the most recent date in this bundle's sessionsInBundle
-      //       if (
-      //         bundleData.sessionsInBundle &&
-      //         typeof bundleData.sessionsInBundle === "object"
-      //       ) {
-      //         mostRecentDate = Math.max(
-      //           ...Object.values(bundleData.sessionsInBundle).map(
-      //             (session: any) => session.date || 0
-      //           )
-      //         );
-      //       }
-
-      //       return {
-      //         bundleId,
-      //         bundleData,
-      //         mostRecentDate,
-      //       };
-      //     }
-      //   );
-
-      //   // Sort by most recent date (newest first)
-      //   sessionsArray.sort((a, b) => b.mostRecentDate - a.mostRecentDate);
-
-      //   console.log(
-      //     "Existing sessions sorted bsy most recent date:",
-      //     sessionsArray.map((s) => ({
-      //       bundleId: s.bundleId,
-      //       mostRecentDate: new Date(s.mostRecentDate).toLocaleString("en-US", {
-      //         month: "long",
-      //         day: "numeric",
-      //         hour: "numeric",
-      //         minute: "2-digit",
-      //         year: "numeric",
-      //       }),
-      //       sessions: Object.entries(s.bundleData.sessionsInBundle || {}).map(
-      //         ([sessionId, session]: [string, any]) => ({
-      //           sessionId,
-      //           label: session.label,
-      //           trackCount: session.state?.tracks?.length || 0,
-      //         })
-      //       ),
-      //       data: s,
-      //     }))
-      //   );
-
-      //   console.log(
-      //     "Bundle IDs in sorted order:",
-      //     sessionsArray.map((s) => s.bundleId)
-      //   );
-      // } else {
-      //   console.log("No existing sessions found");
-      // }
-
-      // Now set the new bundle
-
-      await set(
-        ref(db, `sessions/${curBundleId}`),
-        JSON.parse(JSON.stringify(newBundle)),
-      );
+      await saveBundle(curBundleId, newBundle);
       setBundle(newBundle);
       updateBundle(newBundle);
       setNewSessionLabel("");
@@ -390,10 +170,11 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
 
   const downloadSession = (asHub = false) => {
     if (state) {
-      state["bundleId"] = bundle.bundleId;
-
-      const sessionInJSON = new AppStateSaver().toObject(state);
-
+      const bundleId = siteConfig.remoteSessions ? bundle.bundleId : null;
+      const sessionInJSON = new AppStateSaver().toObject({
+        ...state,
+        bundleId,
+      });
       const content = asHub ? (sessionInJSON as any).tracks : sessionInJSON;
       const descriptor = asHub ? "hub" : "session";
       const sessionString =
@@ -402,12 +183,12 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
       const dl = document.createElement("a");
       document.body.appendChild(dl); // This line makes it work in Firefox.
       dl.setAttribute("href", sessionString);
-      dl.setAttribute(
-        "download",
-        `eg-${descriptor}-${bundle.currentId}-${bundle.bundleId}.json`,
-      );
+      const suffix = bundleId
+        ? `${bundle.currentId}-${bundleId}`
+        : state.genomeName;
+      dl.download = `eg-${descriptor}-${suffix}.json`;
       dl.click();
-      console.log("Session downloaded!", "success", 2000);
+      dl.remove();
     }
   };
 
@@ -469,12 +250,7 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
         return null;
       }
       try {
-        const db = getDatabase();
-        await set(
-          ref(db, `sessions/${bundle.bundleId}`),
-          JSON.parse(JSON.stringify(newBundle)),
-        );
-
+        await saveBundle(bundle.bundleId, newBundle);
         setNewSessionLabel("");
 
         console.log("Session restored.", "success", 2000);
@@ -490,27 +266,20 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
   };
 
   const deleteSession = async (sessionId: string) => {
-    const db = getDatabase();
-    let newBundle = _.cloneDeep(bundle);
-    if (
-      newBundle &&
-      newBundle.sessionsInBundle &&
-      sessionId in newBundle.sessionsInBundle
-    ) {
-      delete newBundle.sessionsInBundle[`${sessionId}`];
-      setBundle(newBundle);
-    }
-
-    if (bundle) {
-      if (!bundle.bundleId || bundle.bundleId.length === 0) {
-        console.log("Session bundle ID cannot be empty.", "error", 2000);
-        return null;
-      }
-    }
     try {
-      await remove(
-        ref(db, `sessions/${bundle.bundleId}/sessionsInBundle/${sessionId}`),
-      );
+      const { bundleId } = bundle;
+      await deleteBundleSession(bundleId, sessionId);
+      dispatch(removeSessionFromBundle({ bundleId, sessionId }));
+      setBundle((current) => {
+        if (current.bundleId !== bundleId) return current;
+        const sessionsInBundle = { ...current.sessionsInBundle };
+        delete sessionsInBundle[sessionId];
+        return {
+          ...current,
+          sessionsInBundle,
+          currentId: current.currentId === sessionId ? null : current.currentId,
+        };
+      });
       console.log("Session deleted.", "success", 2000);
     } catch (error) {
       console.error(error);
@@ -668,6 +437,17 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
       const text = await file.text();
       const bundleSession = JSON.parse(text);
 
+      if (!siteConfig.remoteSessions) {
+        await dispatch(
+          importOneSession({
+            session: bundleSession,
+            navigatingToSession: true,
+          }),
+        ).unwrap();
+        setRestoreError(null);
+        return;
+      }
+
       let useFallback = !bundleSession.bundleId;
 
       if (bundleSession.bundleId) {
@@ -727,8 +507,10 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
 
         onRestoreSession(newBundle);
       }
-    } catch (err) {
-      console.error("Failed to upload session file", err);
+    } catch {
+      setRestoreError(
+        "Unable to load this file. Choose a valid session JSON file.",
+      );
     }
   };
   const retrieveBundle = async (retrieveBundleId: string) => {
@@ -742,6 +524,61 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
       setShowFullUI(true);
     }
   };
+  if (!siteConfig.remoteSessions) {
+    const buttonStyle = { padding: "6px 12px", fontSize: "14px" };
+    return (
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 py-3">
+        <SectionCard
+          accent="save"
+          title="Save a copy"
+          description="Sessions are stored in this browser. Download a JSON file to keep a backup or move your work to another computer."
+        >
+          <div className="flex flex-wrap gap-2">
+            <Button
+              backgroundColor="tint"
+              onClick={downloadAsSession}
+              style={buttonStyle}
+              disabled={!state}
+            >
+              Download current session
+            </Button>
+            <Button
+              outlined
+              onClick={downloadAsHub}
+              style={buttonStyle}
+              disabled={!state}
+            >
+              Download as datahub
+            </Button>
+          </div>
+        </SectionCard>
+        <SectionCard
+          accent="load"
+          title="Load a session"
+          description="Open a JSON file as a new session. Your current session stays in the list."
+        >
+          <FileInput
+            accept=".json"
+            onFileChange={handleUploadFile}
+            dragMessage="Drop a session file here or click to choose one"
+            clickMessage=""
+            orMessage=""
+            className="!h-20 px-3 text-center text-sm"
+            containerClassName="w-full"
+          />
+          {restoreError && (
+            <p
+              role="alert"
+              className="mt-2 text-sm text-red-600 dark:text-red-300"
+            >
+              {restoreError}
+            </p>
+          )}
+        </SectionCard>
+      </div>
+    );
+  }
+
   const classes: any = {
     emptyState:
       "border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg p-8 text-center bg-secondary dark:bg-dark-secondary text-primary dark:text-dark-primary mt-2",

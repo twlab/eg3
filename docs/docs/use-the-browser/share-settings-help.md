@@ -13,7 +13,7 @@ To keep a panel open while you browse, click the lock at the bottom left. Drag t
 To share your current view, open **Share → URL** and click **Copy** beside **Full link**. The link captures the genome, region, displayed tracks and their settings. You can copy it without saving a session remotely or contacting TinyURL.
 
 :::caution
-Anyone with the link can see the view and its track URLs. Check for private addresses or access tokens before sharing. **Create TinyURL** sends the full link to TinyURL. Use it only for public data.
+Anyone with the link can see the view and its track URLs. Check for private addresses or access tokens before sharing. Where available, **Create TinyURL** sends the full link through the site's link service to TinyURL. Use it only for public data.
 :::
 
 Recipients need access to the track data. The Browser leaves out tracks that use local files, including composite tracks with a local component. For a custom genome, recipients need to install the same genome.
@@ -22,7 +22,7 @@ Recipients need access to the track data. The Browser leaves out tracks that use
 
 ![The Share panel with Create TinyURL, Copy beside Full link, and Email link](./img/share-settings-help-share-url.png)
 
-To shorten a public link, click **Create TinyURL**. When the short link appears, click **Copy** beside it. If shortening fails, you can still copy the full link. The Browser hides **Create TinyURL** on localhost and private network addresses.
+To shorten a public link, click **Create TinyURL**. When the short link appears, click **Copy** beside it. If shortening fails, you can still copy the full link. The button appears only on sites with a [TinyURL proxy](../installation.md#optional-tinyurl-proxy) enabled and stays hidden on localhost and private network addresses.
 
 To email the view, select **Click here** under **Email link**. Your email application opens a new message with the link. Email, embed code and QR codes use the full link unless you have created a short link for this view.
 
@@ -36,7 +36,7 @@ Open **Embed**, click **Copy embed code** and paste the `iframe` into your web p
 
 ### QR Code
 
-Open **QR Code** and scan the code with a phone to open the view. If the link is too long for a QR code, copy the full link from **URL**. For public data, you can also create a TinyURL there and return to **QR Code**.
+Open **QR Code** and scan the code with a phone to open the view. If the link is too long for a QR code, copy the full link from **URL**. If **Create TinyURL** is available and the data are public, you can shorten the link there and return to **QR Code**.
 
 ## Settings
 
