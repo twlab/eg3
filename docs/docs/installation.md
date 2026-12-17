@@ -44,7 +44,7 @@ In the `eg-browser` folder, run:
 yarn build
 ```
 
-The result is written to `eg-browser/dist`. Copy the contents of that folder to your web server so that they are served at `/browser/`, for example into a `browser` folder inside the web server's document root.
+The result is written to `eg-browser/dist`. Serve that folder at `/browser/` on your web server. When updating an existing mirror, preserve its [site configuration](#optional-settings).
 
 :::info note
 
@@ -55,9 +55,24 @@ Each build includes a `version.json` file. A Browser page that is already open c
 
 ## Optional settings
 
-### Firebase
+A static mirror needs no backend. The default `eg-browser/public/config.json` contains `{}`. The Browser saves sessions locally and supports switching sessions, importing session JSON, downloading sessions and datahubs, and sharing [full links](use-the-browser/share-settings-help.md#share). Tracks and hubs still load from their configured sources.
 
-Sharing a session through a session bundle Id stores the session in a [Firebase](https://firebase.google.com/) Realtime Database. The database is configured with four variables in the file `eg-browser/.env`, read when the Browser is started or built:
+The standalone Browser reads `config.json` next to `index.html` once per page load. A missing file, invalid JSON or a three-second timeout leaves remote features off. To change settings, replace `/browser/config.json` on your server and reload the page. The repository's `yarn deploy` command excludes this file, so upload it separately. Embedded React viewers use local defaults.
+
+Anyone can read this file and the values bundled into the frontend. Keep private credentials on your server. The settings control which features appear in the Browser. Enforce access permissions on the service itself.
+
+### Existing Firebase deployments
+
+To continue using session bundles in a Firebase Realtime Database, publish this `config.json` when upgrading.
+
+```json
+{
+  "sessionProvider": "firebase",
+  "features": { "remoteSessions": true }
+}
+```
+
+Keep your project's existing web app settings in `eg-browser/.env`. Vite reads these at startup or build time, so rebuild after changing them.
 
 ```sh
 VITE_FIREBASE_KEY=...
@@ -66,7 +81,20 @@ VITE_FIREBASE_DATABASE=...
 VITE_FIREBASE_STORAGE_BUCKET=...
 ```
 
-To use your own database, create a Firebase project with a Realtime Database and put its values here. Without these settings the Browser still starts and displays tracks; only saving and retrieving session bundles is unavailable. Sessions are always kept in your web browser's own storage, and can be downloaded to and loaded from a file, without Firebase.
+The Browser requires both the runtime opt-in and a build with a Firebase key and HTTPS database URL. Without them, the Browser hides bundle controls and explains why `?bundle=` and `?bundleId=` links cannot load a remote session. Setting `apiUrl` alone does not enable remote sessions. Go Live is unavailable in this release.
+
+### Optional TinyURL proxy
+
+Shortening requires a separate proxy, which this repository does not supply. If you have one, set its HTTPS base URL and enable `tinyUrl`. You can combine this setting with `remoteSessions` in the same `features` object.
+
+```json
+{
+  "apiUrl": "https://api.example.org",
+  "features": { "tinyUrl": true }
+}
+```
+
+When a user clicks **Create TinyURL**, the Browser sends `POST /short-links` under the configured base URL with a JSON body of `{"url":"<full view link>"}`. The proxy keeps the TinyURL token on the server and returns JSON such as `{"shortUrl":"https://tiny.one/example"}`. The Browser accepts HTTPS links on `tiny.one` or `tinyurl.com`. Full links work independently of this service.
 
 ### Links to the retired 1st-generation browser
 
@@ -125,10 +153,11 @@ The full list of properties is in the [package description](https://www.npmjs.co
 
 ## Run the tests
 
-The track library has unit tests. Run them from the `eg-tracks` folder:
+Run the browser and track tests from the repository root.
 
 ```sh
-yarn test
+yarn workspace eg-next test
+yarn workspace wuepgg3-track test
 ```
 
 ## Build this documentation

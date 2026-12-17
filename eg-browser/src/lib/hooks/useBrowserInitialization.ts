@@ -1,3 +1,4 @@
+import { siteConfig } from "@/lib/siteConfig";
 import {
   createSession,
   upsertSession,
@@ -111,12 +112,6 @@ export default function useBrowserInitialization() {
     }
 
     // MARK: - Session Loading
-    // if we have a session file, or a session file downloaded from a server,
-    // then we should check retreiving the bundleId first,
-    // if success update the session then importOneSession
-    // if fail then null bundleId for currentSession and try to importOneSession because
-    // there are still info that can still build the track view.
-
     if (sessionFile) {
       (async () => {
         try {
@@ -141,6 +136,7 @@ export default function useBrowserInitialization() {
         const sessionData = JSON.parse(decompressed);
 
         sessionData.id = generateUUID();
+        if (!siteConfig.remoteSessions) sessionData.bundleId = null;
 
         dispatch(upsertSession(sessionData));
         dispatch(setCurrentSession(sessionData.id));
@@ -149,9 +145,14 @@ export default function useBrowserInitialization() {
         console.error("Failed to process blob data:", error);
       }
     }
-    // addSessionsFromBundleId will try to fetch the bundleID first, then > importOneSession
-    // and if fails then doesnt load any session because we only have the id
-    if (bundleId) {
+
+    if (bundleId && !siteConfig.remoteSessions) {
+      notify(
+        "Remote sessions are disabled on this site. Open the bundle on the site where it was saved, or load a session JSON file here.",
+        "info",
+      );
+      if (!genome && !sessionFile && !blob) dispatch(setCurrentSession(null));
+    } else if (bundleId) {
       dispatch(addSessionsFromBundleId(bundleId))
         .unwrap()
         .catch((error: unknown) => {

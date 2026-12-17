@@ -43,13 +43,17 @@
 
 * the Browser is now running on your computer at <http://localhost:5173/browser/>
 
+### Running a mirror
+
+The default `eg-browser/public/config.json` contains `{}`. A static mirror can autosave and switch local sessions, import session JSON, download a session or datahub, and share full links without a backend. To keep an existing Firebase deployment working or connect a TinyURL proxy, see [Optional settings](docs/docs/installation.md#optional-settings). Keep the site's `config.json` alongside `index.html` when upgrading.
+
 ### Browser layout and shortcuts
 
 The standalone browser and embedded viewers use the same Classic layout. In narrow windows and embeds, the navigation buttons move into the menu beside the coordinates.
 
 Click the displayed coordinates to search by gene, SNP or region. **Help → Keyboard shortcuts** lists the controls. Use **Alt+Z** and **Alt+X** to pan, **Alt+I** and **Alt+O** to zoom, and **Esc** to close an open panel.
 
-**Share** creates a link to the current view. Anyone with the link can read the included track URLs. Local file tracks and composites that depend on them are omitted. Recipients need the same custom genome installed when applicable. **Create TinyURL** sends the full view link to TinyURL only when selected. Use it only for public data.
+**Share** creates a link to the current view. Anyone with the link can read the included track URLs. Local file tracks and composites that depend on them are omitted. Recipients need the same custom genome installed when applicable. Where available, **Create TinyURL** sends the full view link through the site's link service to TinyURL only when selected. Use it only for public data.
 
 ### Continuous integration
 
@@ -58,6 +62,7 @@ GitHub Actions checks pull requests targeting `main` and pushes to `main`. After
 ```bash
 yarn workspace wuepgg3-track typecheck
 yarn workspace wuepgg3-track test
+yarn workspace eg-next test
 yarn workspace eg-next build
 yarn workspace eg3-docs build
 ```

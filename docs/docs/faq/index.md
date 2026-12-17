@@ -37,11 +37,9 @@ address. Host your track files on an HTTPS server.
 
 ## Do I need Firebase to run my own copy?
 
-No. A copy of the Browser that you run yourself starts and displays tracks without any Firebase
-settings. Firebase is only needed to save and retrieve session bundles (the **Session Bundle ID**);
-sessions are always kept in your web browser and can be downloaded to and loaded from a file
-without it. How to set up your own Firebase database is described in
-[Run your own copy](../installation.md).
+No. With the default `config.json`, the Browser saves sessions locally. You can switch sessions,
+download and load JSON files, and share full links. If you already use Firebase for remote session
+bundles, [enable it explicitly when upgrading](../installation.md#existing-firebase-deployments).
 
 ## Local track security
 

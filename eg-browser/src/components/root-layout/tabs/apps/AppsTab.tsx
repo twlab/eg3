@@ -6,7 +6,6 @@ import DescriptiveNavigationLink from "../../../ui/navigation/DescriptiveNavigat
 import GenePlot from "./destinations/GenePlot";
 import ScatterPlot from "./destinations/ScatterPlot";
 import Session from "./destinations/Session";
-import GoLive from "./destinations/GoLive";
 import Screenshot from "./destinations/Screenshot";
 import DynamicRecord from "./destinations/DynamicRecord";
 import FetchSequence from "./destinations/FetchSequence";
@@ -46,13 +45,6 @@ export default function AppsTab({ panelCounter, onNavigationPathChange }: { pane
      
       },
       {
-        path: "go-live",
-        component: GoLive,
-        options: {
-          title: "Go Live",
-        },
-      },
-      {
         path: "screenshot",
         component: Screenshot,
         options: {
@@ -84,7 +76,6 @@ export default function AppsTab({ panelCounter, onNavigationPathChange }: { pane
         <DescriptiveNavigationLink compact path="gene-plot" title="Gene Plot" description="Create and customize gene-centric visualizations" />
         <DescriptiveNavigationLink compact path="scatter-plot" title="Scatter Plot" description="Generate scatter plots for genomic data analysis" />
         <DescriptiveNavigationLink compact path="session" title="Session" description="Manage and share your browser sessions" />
-        {/* <DescriptiveNavigationLink compact path="go-live" title="Go Live" description="Share your browser view in real-time with others" /> */}
         <DescriptiveNavigationLink compact path="screenshot" title="Screenshot" description="Capture and export browser views as images" />
         <DescriptiveNavigationLink compact path="fetch-sequence" title="Fetch Sequence" description="Retrieve and analyze genomic sequences" />
       </div>

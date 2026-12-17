@@ -1,3 +1,5 @@
+import { siteConfig } from "@/lib/siteConfig";
+import { createShortLink } from "@/lib/shortLinks";
 import { useAppSelector, useAppDispatch } from "@/lib/redux/hooks";
 import { selectCurrentSession } from "@/lib/redux/slices/browserSlice";
 import {
@@ -63,7 +65,7 @@ export default function ShareTab() {
   // TinyURL's /create endpoint rejects non-public origins (localhost / private
   // network IPs) with a 422, and a short link pointing at such an origin would
   // be useless to share anyway. Detect those and skip the request.
-  const isShareableOrigin = (() => {
+  const canShorten = siteConfig.tinyUrl && (() => {
     const host = window.location.hostname;
     return !(
       host === "localhost" ||
@@ -79,34 +81,14 @@ export default function ShareTab() {
   })();
 
   const generateShortLink = async () => {
-    if (!isShareableOrigin) {
-      // Nothing to shorten for a local/private origin; the UI falls back to the
-      // full URL via `linkToShare`.
-      return;
-    }
+    if (!canShorten) return;
 
     setShorteningFailed(false);
     setIsGenerating(true);
 
     try {
-      const response = await fetch("https://api.tinyurl.com/create", {
-        method: "POST",
-        headers: {
-          accept: "application/json",
-          authorization: `Bearer 2nLQGpsuegHP8l8J0Uq1TsVkCzP3un3T23uQ5YovVf5lvvGOucGmFOYRVj6L`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          url: fullUrl,
-          domain: "tiny.one",
-        }),
-      });
-
-      if (!response.ok) throw new Error("Shortening failed");
-      const data = await response.json();
-      const shortUrl = new URL(data.data.tiny_url);
-      if (shortUrl.protocol !== "https:") throw new Error("Invalid short link");
-      dispatch(setShortLink({ shortLink: shortUrl.href, fullUrl }));
+      const shortLink = await createShortLink(fullUrl);
+      dispatch(setShortLink({ shortLink, fullUrl }));
     } catch {
       setShorteningFailed(true);
     } finally {
@@ -115,7 +97,7 @@ export default function ShareTab() {
   };
 
   // A pinned Share panel can outlive a region change or a pending request.
-  const currentShortLink = storedFullUrl === fullUrl ? shortLink : "";
+  const currentShortLink = canShorten && storedFullUrl === fullUrl ? shortLink : "";
   const linkToShare = currentShortLink || fullUrl;
   const emailLink = `mailto:?subject=Browser%20View&body=${encodeURIComponent(
     linkToShare,
@@ -142,7 +124,7 @@ export default function ShareTab() {
 
   const UrlTab = () => (
     <div className="flex flex-col gap-5 p-4">
-      {isShareableOrigin && (
+      {canShorten && (
         <div className="flex flex-col gap-2">
           <p className={sectionHeading}>Shortened link</p>
           {currentShortLink ? (
@@ -165,7 +147,8 @@ export default function ShareTab() {
             <>
               <p className="text-sm text-primary dark:text-dark-primary">
                 Creating a short link sends the full view, including track URLs,
-                to TinyURL. Only shorten views with public data.
+                through this site’s link service to TinyURL. Only shorten views
+                with public data.
               </p>
               <div>
                 <Button
@@ -252,7 +235,7 @@ export default function ShareTab() {
     new TextEncoder().encode(linkToShare).length > 2953 ? (
       <p className="p-4 text-primary dark:text-dark-primary">
         This link is too long for a QR code.{" "}
-        {isShareableOrigin
+        {canShorten
           ? "For public data, create a TinyURL in the URL tab first."
           : "Copy the full link from the URL tab instead."}
       </p>

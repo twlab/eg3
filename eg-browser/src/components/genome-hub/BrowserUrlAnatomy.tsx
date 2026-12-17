@@ -1,3 +1,4 @@
+import { siteConfig } from "@/lib/siteConfig";
 // Compact, slide-friendly breakdown of the browser URL parameters.
 // Edit the SPECIMENS / DEFS data below to change what's shown.
 
@@ -145,7 +146,9 @@ export default function BrowserUrlAnatomy() {
 
       {/* specimens */}
       <div className="space-y-4">
-        {SPECIMENS.map((s) => (
+        {SPECIMENS.filter((s) =>
+          siteConfig.remoteSessions || !s.defs.some((d) => d.kind === "bundle")
+        ).map((s) => (
           <div
             key={s.title}
             className="rounded-lg border border-gray-200 bg-gray-50 p-4"

@@ -1,3 +1,4 @@
+import { siteConfig } from "@/lib/siteConfig";
 import {
   GenomeCoordinate,
   ITrackModel,
@@ -13,7 +14,7 @@ import {
 } from "../slices/browserSlice";
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import { BrowserSession } from "../slices/browserSlice";
-import { onRetrieveSession } from "@/components/root-layout/tabs/apps/destinations/TabSessionUI";
+import { onRetrieveSession } from "@/lib/sessionBundles";
 import { updateBundle } from "../slices/hubSlice";
 import { generateUUID } from "wuepgg3-track";
 import { GenomeConfig } from "wuepgg3-track/src/models/genomes/GenomeConfig";
@@ -122,7 +123,7 @@ export function convertSession(session: any, dispatch: any) {
     tracks: mappedTracks,
     highlights: session.highlights ?? [],
     metadataTerms: session.metadataTerms ?? [],
-    bundleId: session.bundleId ? session.bundleId : null,
+    bundleId: siteConfig.remoteSessions ? session.bundleId || null : null,
     regionSets: session?.regionSets ? session.regionSets : null,
     selectedRegionSet: session?.regionSetView ? session.regionSetView : null,
     overrideViewRegion: null,
@@ -170,11 +171,11 @@ export const addSessionsFromBundleId = createAsyncThunk(
     const response = await onRetrieveSession(sessionId);
 
     let sessionInView: any = null;
-    if (response && response.currentId) {
+    if (response?.currentId && response.sessionsInBundle[response.currentId]) {
       sessionInView = response.sessionsInBundle[response.currentId].state;
       sessionInView["title"] =
         response.sessionsInBundle[response.currentId].label;
-    } else if (response && !response.currentId) {
+    } else if (response) {
       const keys = Object.keys(response.sessionsInBundle);
       if (keys.length > 0) {
         sessionInView = response.sessionsInBundle[keys[0]].state;
@@ -216,7 +217,7 @@ export const addSessionsFromBundleId = createAsyncThunk(
 export const fetchBundle = createAsyncThunk(
   "bundle/fetchBundle",
   async (bundleId: string, thunkApi) => {
-    if (bundleId) {
+    if (siteConfig.remoteSessions && bundleId) {
       try {
         const retrieveId = bundleId;
         const resBundle = await onRetrieveSession(retrieveId);

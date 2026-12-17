@@ -1,17 +1,12 @@
+import { siteConfig } from "@/lib/siteConfig";
 import { useState } from "react";
 import { useAppDispatch } from "@/lib/redux/hooks";
-import {
-  setCurrentSession,
-  upsertSession,
-} from "@/lib/redux/slices/browserSlice";
 import Button from "../ui/button/Button";
 import FileInput from "../ui/input/FileInput";
 
-import { convertSession } from "@/lib/redux/thunk/session";
 import { importOneSession } from "@/lib/redux/thunk/session";
-import { onRetrieveSession } from "@/components/root-layout/tabs/apps/destinations/TabSessionUI";
-import { getDatabase, ref, remove } from "firebase/database";
-import { generateUUID } from "wuepgg3-track";
+import { deleteBundleSession, onRetrieveSession } from "@/lib/sessionBundles";
+
 export default function ImportSession() {
   const dispatch = useAppDispatch();
 
@@ -35,35 +30,19 @@ export default function ImportSession() {
       return;
     }
 
-    if (session?.bundleId) {
-      try {
-        const res = await onRetrieveSession(session.bundleId);
-        if (res) {
-          setBundle(res);
-          return;
-        }
-        // no bundle found -> fall through to the single-session import logic
-      } catch (e) {
-        // retrieve failed -> fall through to the single-session import logic
+    if (siteConfig.remoteSessions && session?.bundleId) {
+      const res = await onRetrieveSession(session.bundleId);
+      if (res) {
+        setBundle(res);
+        return;
       }
     }
 
     try {
-      session = convertSession(session, dispatch);
-
-      if (!session.id || !session.genomeId || !session.viewRegion) {
-        console.error("Invalid session file format", session);
-        throw new Error("Invalid session file format");
-      }
-
-      if (!session.createdAt) session.createdAt = Date.now();
-      if (!session.updatedAt) session.updatedAt = Date.now();
-
-      session.id = generateUUID();
-
-      dispatch(upsertSession(session));
-      dispatch(setCurrentSession(session.id));
-    } catch (e) {
+      await dispatch(
+        importOneSession({ session, navigatingToSession: true }),
+      ).unwrap();
+    } catch {
       setError("Invalid session file. Please check the file format.");
     }
   };
@@ -71,58 +50,53 @@ export default function ImportSession() {
   return (
     <div className="w-full flex justify-center mb-30">
       <div className="w-full max-w-2xl bg-white dark:bg-dark-surface gap-4   mt-4">
-        <h1 className="text-base  font-semibold">
-          Import by Session Bundle ID:
-        </h1>
-        <div className="flex flex-row gap-2 w-full mb-4">
-          <input
-            type="text"
-            className="flex-1 px-3 py-2 text-base border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-            placeholder="Enter Session bundle Id"
-            value={bundleId}
-            onChange={(e) => setBundleId(e.target.value)}
-          />
-          <Button
-            onClick={async () => {
-              if (!bundleId.trim()) {
-                setError("Please enter a Session Bundle ID");
-                return;
-              }
-              setError(null);
-              setIsLoading(true);
-              try {
-                // await dispatch(addSessionsFromBundleId(bundleId)).unwrap();
-                // retrieve bundle to display sessions below
-                try {
-                  const res = await onRetrieveSession(bundleId);
-
-                  if (res) {
-                    setBundle(res);
+        {siteConfig.remoteSessions && (
+          <>
+            <h1 className="text-base  font-semibold">
+              Import by Session Bundle ID:
+            </h1>
+            <div className="flex flex-row gap-2 w-full mb-4">
+              <input
+                type="text"
+                className="flex-1 px-3 py-2 text-base border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                placeholder="Enter Session bundle Id"
+                value={bundleId}
+                onChange={(e) => setBundleId(e.target.value)}
+              />
+              <Button
+                onClick={async () => {
+                  if (!bundleId.trim()) {
+                    setError("Please enter a Session Bundle ID");
+                    return;
                   }
-                } catch (e) {
-                  // ignore
-                }
-              } catch (e) {
-                setError(
-                  "Failed to import session bundle. Please check the Session Bundle ID.",
-                );
-              } finally {
-                setIsLoading(false);
-              }
-            }}
-            style={{
-              width: "fit-content",
-              padding: "4px 6px",
-              fontSize: "16px",
-              backgroundColor: "#5E7AC4",
-              color: "white",
-              borderRadius: "6px",
-            }}
-            disabled={isLoading}
-          >
-            {isLoading ? "Importing..." : "Import"}
-          </Button>
-        </div>
+                  setError(null);
+                  setIsLoading(true);
+                  try {
+                    const res = await onRetrieveSession(bundleId.trim());
+                    setBundle(res);
+                    if (!res)
+                      setError(
+                        "Unable to load the bundle. Check the Session Bundle ID.",
+                      );
+                  } finally {
+                    setIsLoading(false);
+                  }
+                }}
+                style={{
+                  width: "fit-content",
+                  padding: "4px 6px",
+                  fontSize: "16px",
+                  backgroundColor: "#5E7AC4",
+                  color: "white",
+                  borderRadius: "6px",
+                }}
+                disabled={isLoading}
+              >
+                {isLoading ? "Importing..." : "Import"}
+              </Button>
+            </div>
+          </>
+        )}
         <h1 className="text-base font-semibold">Import by File:</h1>
         <div className="flex gap-4 items-stretch">
           {/* Left: drag-and-drop */}
@@ -147,8 +121,7 @@ export default function ImportSession() {
               <button
                 onClick={() => {
                   const link = document.createElement("a");
-                  link.href =
-                    import.meta.env.BASE_URL + "/example_session.json";
+                  link.href = import.meta.env.BASE_URL + "example_session.json";
                   link.download = "example_session.json";
                   link.click();
                 }}
@@ -162,7 +135,7 @@ export default function ImportSession() {
 
         {error && <div className="text-red-500 text-sm mt-4">{error}</div>}
         {/* Sessions list from bundle (if available) */}
-        {bundle && bundle.sessionsInBundle && (
+        {siteConfig.remoteSessions && bundle?.sessionsInBundle && (
           <div className="mt-6">
             <div className="grid grid-cols-[1fr_auto_auto] gap-3 mt-3">
               <h1 className="text-md text-primary dark:text-dark-primary">
@@ -267,17 +240,20 @@ export default function ImportSession() {
                           onClick={async () => {
                             // delete session from remote bundle
                             try {
-                              const db = getDatabase();
-                              await remove(
-                                ref(
-                                  db,
-                                  `sessions/${bundle.bundleId}/sessionsInBundle/${id}`,
-                                ),
-                              );
-                              const newBundle = { ...bundle };
-                              delete newBundle.sessionsInBundle[id];
-
-                              // console.log("Session deleted.");
+                              await deleteBundleSession(bundle.bundleId, id);
+                              setBundle((current) => {
+                                if (
+                                  !current ||
+                                  current.bundleId !== bundle.bundleId
+                                ) {
+                                  return current;
+                                }
+                                const sessionsInBundle = {
+                                  ...current.sessionsInBundle,
+                                };
+                                delete sessionsInBundle[id];
+                                return { ...current, sessionsInBundle };
+                              });
                             } catch (e) {
                               console.error(e);
                             }

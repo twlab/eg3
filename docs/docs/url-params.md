@@ -77,11 +77,10 @@ that anyone can read. If it cannot be loaded, a message says so and the genome p
 
 `?bundleId=your-session-bundle-id` (or the shorter `?bundle=your-session-bundle-id`)
 
-loads a session bundle saved with the session panel, using its **Session Bundle ID**, see
-[Manage sessions](use-the-browser/manage-sessions.md). Session bundles are stored in a database of
-the Browser site; a copy of the Browser that you run yourself needs its own database for this, see
-[Run your own copy](installation.md). If the bundle cannot be fetched, a message says so and the
-genome picker is shown.
+opens a [saved session bundle](use-the-browser/manage-sessions.md#save-a-session-remotely-and-share-it)
+on the site where it was saved. If [remote sessions](installation.md#existing-firebase-deployments)
+are disabled, the Browser displays a notice and skips the bundle lookup. You can still open a session
+JSON file or use a full [Share link](#blob).
 
 :::caution
 

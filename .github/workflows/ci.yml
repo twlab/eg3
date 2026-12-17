@@ -46,6 +46,9 @@ jobs:
       - name: Run track tests
         run: yarn workspace wuepgg3-track test
 
+      - name: Run browser tests
+        run: yarn workspace eg-next test
+
       - name: Build the browser
         run: yarn workspace eg-next build
 

@@ -1,3 +1,4 @@
+import { siteConfig } from "@/lib/siteConfig";
 import useCurrentGenome from "@/lib/hooks/useCurrentGenome";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
 import { selectCurrentSession } from "@/lib/redux/slices/browserSlice";
@@ -46,7 +47,7 @@ export default function GenomeView() {
     currentSession && currentSession.bundleId ? currentSession.bundleId : null;
 
   useEffect(() => {
-    if (bundleId) {
+    if (siteConfig.remoteSessions && bundleId) {
       dispatch(fetchBundle(bundleId));
     }
   }, [bundleId, dispatch]);
