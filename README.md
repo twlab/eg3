@@ -43,6 +43,23 @@
 
 * the Browser is now running on your computer at <http://localhost:5173/browser/>
 
+### Continuous integration
+
+GitHub Actions checks pull requests targeting `main` and pushes to `main`. After the frozen install, run the same tests and production builds locally from the repository root.
+
+```bash
+yarn workspace wuepgg3-track typecheck
+yarn workspace wuepgg3-track test
+yarn workspace eg-next build
+yarn workspace eg3-docs build
+```
+
+The track type check must pass. The stricter browser configuration still reports existing errors. CI compares the browser against the PR base or the revision before the push, using each revision's own locked dependencies. It fails on new errors, including extra occurrences of an existing error in the same file. Moving a line within a file is fine. Renaming a file or changing an error message can count as a new error.
+
+To reproduce the comparison, install dependencies in a separate checkout of the base revision and run `node .github/scripts/check-browser-types.mjs /path/to/base-checkout` from the current checkout. To see all browser diagnostics, run `yarn workspace eg-next tsc --noEmit -p tsconfig.app.json`.
+
+The workflow builds locally on the runner and does not deploy. When updating an action, add its new commit to the repository's Actions allowlist before changing the pinned SHA in `.github/workflows/ci.yml`.
+
 ### Updating dependencies
 
 Keep the workspace manifests and `yarn.lock` in sync by running Yarn Classic from the repository root.
