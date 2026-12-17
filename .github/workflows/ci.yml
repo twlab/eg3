@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  # Only superseded PR runs can be canceled. Each push has its own comparison base.
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Tests, types and builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: current
+    steps:
+      - name: Check out the proposed code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: current
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22.x
+          cache: yarn
+          cache-dependency-path: current/yarn.lock
+
+      - name: Install the locked workspace dependencies
+        run: |
+          corepack enable
+          yarn install --frozen-lockfile --non-interactive
+
+      - name: Type-check the track package
+        run: yarn workspace wuepgg3-track typecheck
+
+      - name: Run track tests
+        run: yarn workspace wuepgg3-track test
+
+      - name: Build the browser
+        run: yarn workspace eg-next build
+
+      - name: Build the documentation
+        run: yarn workspace eg3-docs build
+
+      # Compare with the actual base of the PR or push, including its own lockfile.
+      - name: Check out the previous revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.event.before }}
+          path: base
+          persist-credentials: false
+
+      - name: Install the previous revision's dependencies
+        working-directory: base
+        run: yarn install --frozen-lockfile --non-interactive
+
+      - name: Check for new browser TypeScript errors
+        run: node .github/scripts/check-browser-types.mjs ../base
