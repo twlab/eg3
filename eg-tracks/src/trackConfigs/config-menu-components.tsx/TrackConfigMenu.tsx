@@ -32,6 +32,7 @@ function ConfigMenuComponent(props: any) {
             defaultValue={defaultVal}
             onOptionSet={menuData.onConfigChange}
             trackId={menuData.trackId}
+            basePerPixel={menuData.basePerPixel}
             anchorPosition={{
               left: position.left,
               top: position.top + menuHeight,
@@ -46,6 +47,7 @@ function ConfigMenuComponent(props: any) {
       menuData.configOptions,
       menuData.onConfigChange,
       menuData.trackId,
+      menuData.basePerPixel,
       position.left,
       position.top,
       mouseX,

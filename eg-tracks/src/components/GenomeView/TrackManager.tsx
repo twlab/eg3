@@ -27,6 +27,7 @@ import TrackFactory from "./TrackComponents/TrackFactory";
 import { SelectableGenomeArea } from "./genomeNavigator/SelectableGenomeArea";
 import React from "react";
 import { getTrackConfig } from "../../trackConfigs/config-menu-models.tsx/getTrackConfig";
+import { GenomeAlignDisplayModes } from "../../trackConfigs/config-menu-models.tsx/DisplayModes";
 import { trackUsingExpandedLoci } from "./TrackComponents/CommonTrackStateChangeFunctions.tsx/cacheFetchedData";
 import { trackGlobalState } from "./TrackComponents/CommonTrackStateChangeFunctions.tsx/trackGlobalState";
 import { GenomeConfig } from "../../models/genomes/GenomeConfig";
@@ -1483,6 +1484,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       tracks: curtracks,
       fileInfos: fileInfos,
       trackId: trackId,
+      basePerPixel: basePerPixel.current,
     };
   }
 
@@ -1709,7 +1711,35 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
             contextNavCoord: { start: bpCoordStart, end: bpCoordEnd },
           };
 
+    const hasChangedGenomeAlignMode =
+      key === "displayMode" &&
+      trackManagerState.current.tracks.some(
+        (t: any) => t.type === "genomealign" && t.id in newSelected,
+      );
+
     if (key === "normalization" || key === "binSize") {
+      queueRegionToFetch(dataIdx.current);
+    } else if (hasChangedGenomeAlignMode) {
+      useFineModeNav.current = isAnyGenomeAlignFineMode();
+      const primaryGenName = curGenomeConfig.current?.genome.getName();
+      if (!useFineModeNav.current && primaryGenName) {
+        for (const stateKey in globalTrackState.current.trackStates) {
+          const ts = globalTrackState.current.trackStates[stateKey]?.trackState;
+          if (ts?.genomicFetchCoord?.[primaryGenName] && ts.visData) {
+            ts.genomicFetchCoord[primaryGenName].primaryVisData = _.cloneDeep(
+              ts.visData,
+            );
+            ts.genomicFetchCoord = {
+              [primaryGenName]: _.cloneDeep(
+                ts.genomicFetchCoord[primaryGenName],
+              ),
+            };
+          }
+        }
+      }
+      completedFetchedRegion.current.done = {};
+      completedFetchedRegion.current.groups = {};
+      deleteCache();
       queueRegionToFetch(dataIdx.current);
     } else if (key !== "legendFontColor" && key !== "label") {
       tempViewWindowConfig["tracksToDrawId"] = newSelected;
@@ -3262,13 +3292,43 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   //______________________________________________________________________________________________________________
   //______________________________________________________________________________________________________________
 
+  function isAnyGenomeAlignFineMode(tracksList?: TrackModel[]): boolean {
+    if (basePerPixel.current > 100) {
+      return false;
+    }
+    const tracksToCheck = tracksList ?? trackManagerState.current.tracks;
+    return tracksToCheck.some((track: any) => {
+      if (track.type !== "genomealign") {
+        return false;
+      }
+      const cfgMode =
+        trackManagerState.current.globalConfig?.[`${track.id}`]?.configOptions
+          ?.displayMode;
+      const mode =
+        cfgMode ??
+        track.options?.displayMode ??
+        trackOptionMap.genomealign?.defaultOptions?.displayMode;
+      return (
+        mode === GenomeAlignDisplayModes.FINE ||
+        (mode === GenomeAlignDisplayModes.AUTO && basePerPixel.current < 10)
+      );
+    });
+  }
+
   function initTrackFetchCache(initTrackModel: { [key: string]: any }) {
     if (!trackManagerState.current.caches[`${initTrackModel.id}`]) {
       trackManagerState.current.caches[`${initTrackModel.id}`] = {};
     }
 
     if (initTrackModel.type === "genomealign") {
-      if (basePerPixel.current < 10) {
+      const mode =
+        initTrackModel.options?.displayMode ??
+        trackOptionMap.genomealign?.defaultOptions?.displayMode;
+      if (
+        basePerPixel.current <= 100 &&
+        (mode === GenomeAlignDisplayModes.FINE ||
+          (mode === GenomeAlignDisplayModes.AUTO && basePerPixel.current < 10))
+      ) {
         useFineModeNav.current = true;
       }
 
@@ -4021,11 +4081,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       }
     }
 
-    if (basePerPixel.current < 10) {
-      useFineModeNav.current = true;
-    } else {
-      useFineModeNav.current = false;
-    }
+    useFineModeNav.current = isAnyGenomeAlignFineMode();
   }
   function trackSizeChange() {
     if (!curGenomeConfig.current) return;
@@ -4194,11 +4250,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
 
       globalTrackState.current.viewWindow = newViewWindow;
       if (hasGenomeAlign.current) {
-        if (basePerPixel.current < 10) {
-          useFineModeNav.current = true;
-        } else {
-          useFineModeNav.current = false;
-        }
+        useFineModeNav.current = isAnyGenomeAlignFineMode();
 
         deleteCache();
 
@@ -4540,6 +4592,9 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
         if (!checkHasGenAlign) {
           useFineModeNav.current = false;
           hasGenomeAlign.current = false;
+        } else {
+          hasGenomeAlign.current = true;
+          useFineModeNav.current = isAnyGenomeAlignFineMode(filteredTracks);
         }
 
         trackManagerState.current.tracks = filteredTracks;

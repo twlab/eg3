@@ -26,6 +26,7 @@ import { RepeatMaskerFeature } from "../../../models/RepeatMaskerFeature";
 import OpenInterval from "../../../models/OpenInterval";
 import {
   AnnotationDisplayModes,
+  GenomeAlignDisplayModes,
   NumericalDisplayModes,
   VcfColorScaleKeys,
   VcfDisplayModes,
@@ -113,7 +114,7 @@ export const trackOptionMap: { [key: string]: any } = {
   genomealign: {
     defaultOptions: {
       ...defaultGenomeAlignTrack,
-      displayMode: "full",
+      displayMode: GenomeAlignDisplayModes.AUTO,
     },
   },
   refbed: {

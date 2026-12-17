@@ -28,6 +28,7 @@ export enum DynamicInteractionDisplayMode {
 }
 
 export const GenomeAlignDisplayModes = {
+  AUTO: "auto",
   ROUGH: "rough",
   FINE: "fine",
 };
