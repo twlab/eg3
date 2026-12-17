@@ -17,11 +17,11 @@ example:
 | [hub](#hub) | adds the tracks of a datahub | yes |
 | [noDefaultTracks](#nodefaulttracks) | with `hub`: leaves out the default tracks | yes |
 | [sessionFile](#sessionfile) | restores a session from a session file | no |
-| [bundleId / bundle](#bundleid--bundle) | restores a saved session bundle | no |
+| [bundleId / bundle](#bundleid--bundle) | restores a legacy Firebase session bundle | no |
 | [blob](#blob) | opens the view encoded in a **Share** link | no |
 | [datahub, coordinate, …](#legacy-links-datahub-coordinate) | links made for the retired 1st-generation browser | yes |
 
-Without any parameter, or with a `genome` the Browser does not know, the genome picker is shown.
+The Browser also supports [viewer links](#viewer-links) for online sessions. A plain Browser address or an unknown `genome` opens the genome picker.
 
 :::tip
 
@@ -73,12 +73,20 @@ loads the session in the given JSON session file: genome, region, tracks and the
 [Manage sessions](use-the-browser/manage-sessions.md). Like a hub, the file must be on a web server
 that anyone can read. If it cannot be loaded, a message says so and the genome picker is shown.
 
+## Viewer links
+
+An [online session](use-the-browser/manage-sessions.md#save-online) uses a fragment of the form
+`#session=<id>.<readToken>`. Use **Copy viewer link** to get the complete address. Anyone with
+that link can open a local copy of the latest saved version until it expires or the owner deletes it.
+The Browser removes the fragment from the address bar as it opens the link. Keep the original link
+to revisit the online session. Always keep the owner's `.eg3key` file private.
+
 ## bundleId / bundle
 
 `?bundleId=your-session-bundle-id` (or the shorter `?bundle=your-session-bundle-id`)
 
 opens a [saved session bundle](use-the-browser/manage-sessions.md#save-a-session-remotely-and-share-it)
-on the site where it was saved. If [remote sessions](installation.md#existing-firebase-deployments)
+on the site where it was saved. If [Firebase bundles](installation.md#existing-firebase-deployments)
 are disabled, the Browser displays a notice and skips the bundle lookup. You can still open a session
 JSON file or use a full [Share link](#blob).
 

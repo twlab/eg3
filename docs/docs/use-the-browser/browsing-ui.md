@@ -16,7 +16,7 @@ This page describes the main window of the Browser once a genome is open, and ho
    - The region button (here `chr7:27099999-27250000`) opens **Regions** to [jump to a gene, SNP or region](#jump-to-a-gene-snp-or-region).
    - [Tracks](tracks-menu.md) and [Apps](apps.md) open their respective menus.
    - [Settings, Share and Help](share-settings-help.md) sit beside the theme switch.
-   - **Sessions** opens the [session panel](manage-sessions.md). A folder marks a local session and a cloud marks one saved remotely.
+   - **Sessions** opens the [session panel](manage-sessions.md). The folder icon changes to a cloud for sessions linked to a legacy Firebase bundle.
 2. **Genome navigator.** The chromosome ideogram with its bands and a coordinate scale. A thin green line or box marks the region shown in the tracks. See [Genome navigator](#genome-navigator).
 3. **Tool bar.** Tools to move, zoom, reorder and highlight, undo and redo, the size of the current view, and the **Metadata** button. See [Tool bar](#tool-bar).
 4. **Track legends.** The name of each track. Their width can be changed in [Settings](share-settings-help.md#settings).

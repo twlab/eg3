@@ -9,7 +9,8 @@ sidebar_position: 9
 The Browser checks for a new version every five minutes, and each time you come back to its tab.
 When one has been published, a message appears at the bottom of the page:
 **A new version of the browser is available.** Click **Refresh** to load it, or **×** to keep working
-and refresh later. Your session is kept in your web browser and is restored after the refresh.
+and refresh later. Your local session survives a refresh. If you saved a session online, first
+[download the owner key](../use-the-browser/manage-sessions.md#save-online) so you can still update or delete it.
 
 If you still see an old version after refreshing, your web browser may have cached the old
 JavaScript code. Do a hard reload: in Chrome, open *Developer Tools*, then click and hold the
@@ -38,7 +39,8 @@ address. Host your track files on an HTTPS server.
 ## Do I need Firebase to run my own copy?
 
 No. With the default `config.json`, the Browser saves sessions locally. You can switch sessions,
-download and load JSON files, and share full links. If you already use Firebase for remote session
+download and load JSON files, and share full links. The [optional API](../installation.md#online-sessions)
+supports online snapshots with read-only viewer links. If you already use Firebase for remote session
 bundles, [enable it explicitly when upgrading](../installation.md#existing-firebase-deployments).
 
 ## Local track security

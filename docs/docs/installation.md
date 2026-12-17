@@ -61,6 +61,22 @@ The standalone Browser reads `config.json` next to `index.html` once per page lo
 
 Anyone can read this file and the values bundled into the frontend. Keep private credentials on your server. The settings control which features appear in the Browser. Enforce access permissions on the service itself.
 
+### Online sessions
+
+To offer [viewer links and private owner keys](use-the-browser/manage-sessions.md#save-online), deploy the [optional AWS backend](https://github.com/twlab/eg3/tree/main/backend) with `EnableSessions=true`. Use your stack's HTTPS `ApiUrl` output in `config.json`.
+
+```json
+{
+  "apiUrl": "https://api.example.org",
+  "sessionProvider": "api",
+  "features": { "remoteSessions": true }
+}
+```
+
+Serve the API on a separate origin, such as the API Gateway URL. Set `AllowedOrigins` on the stack to the exact HTTPS origins of the mirrors you serve, without paths or trailing slashes. The service checks the `Origin` header even on reads, and browsers can omit it for same-origin requests.
+
+The Browser uses the API by default when both `apiUrl` and `features.remoteSessions` are set as above. Each site uses one session provider at a time. Switching providers leaves existing data in the original service. Export any Firebase sessions you need as JSON before switching. Go Live is unavailable in this release.
+
 ### Existing Firebase deployments
 
 To continue using session bundles in a Firebase Realtime Database, publish this `config.json` when upgrading.
@@ -81,11 +97,13 @@ VITE_FIREBASE_DATABASE=...
 VITE_FIREBASE_STORAGE_BUCKET=...
 ```
 
-The Browser requires both the runtime opt-in and a build with a Firebase key and HTTPS database URL. Without them, the Browser hides bundle controls and explains why `?bundle=` and `?bundleId=` links cannot load a remote session. Setting `apiUrl` alone does not enable remote sessions. Go Live is unavailable in this release.
+The Browser requires both the runtime opt-in and a build with a Firebase key and HTTPS database URL. Without them, the Browser hides bundle controls and explains why `?bundle=` and `?bundleId=` links cannot load a remote session. Setting `apiUrl` alone does not enable remote sessions.
 
 ### Optional TinyURL proxy
 
-Shortening requires a separate proxy, which this repository does not supply. If you have one, set its HTTPS base URL and enable `tinyUrl`. You can combine this setting with `remoteSessions` in the same `features` object.
+The [AWS backend](https://github.com/twlab/eg3/tree/main/backend) also includes a TinyURL proxy. Revoke any token previously included in a browser build. Store a new token in AWS Secrets Manager, supply its `TinyUrlSecretArn` to the stack and match `BrowserPath` to the mirror's path. Configure the mirror origin as described under [Online sessions](#online-sessions).
+
+To enable shortening alone, use the following settings. To combine it with either session provider, add `"tinyUrl": true` to that provider's `features` object and include the HTTPS `apiUrl` in the same file.
 
 ```json
 {
@@ -94,7 +112,7 @@ Shortening requires a separate proxy, which this repository does not supply. If 
 }
 ```
 
-When a user clicks **Create TinyURL**, the Browser sends `POST /short-links` under the configured base URL with a JSON body of `{"url":"<full view link>"}`. The proxy keeps the TinyURL token on the server and returns JSON such as `{"shortUrl":"https://tiny.one/example"}`. The Browser accepts HTTPS links on `tiny.one` or `tinyurl.com`. Full links work independently of this service.
+When a user clicks **Create TinyURL** in **Share**, the Browser sends `POST /short-links` under the configured base URL with a JSON body of `{"url":"<full view link>"}`. The proxy keeps the TinyURL token on the server and returns JSON such as `{"shortUrl":"https://tiny.one/example"}`. The Browser accepts HTTPS links on `tiny.one` or `tinyurl.com`. The supplied proxy accepts full `?blob=` links for the calling site and rejects online session viewer links. Users can still copy a full link if shortening is unavailable.
 
 ### Links to the retired 1st-generation browser
 
