@@ -1,0 +1,243 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Optional serverless infrastructure for one Epigenome Browser deployment.
+
+Parameters:
+  AllowedOrigins:
+    Type: CommaDelimitedList
+    Description: Exact HTTPS browser origins, without paths or trailing slashes.
+    Default: https://epigenomegateway.wustl.edu,https://epigenomegateway.org
+    AllowedPattern: 'https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?'
+
+Resources:
+  SessionTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+        - AttributeName: sk
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+
+  SessionBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: RemoveAbandonedProbeObjects
+            Prefix: probe/
+            Status: Enabled
+            ExpirationInDays: 1
+
+  RequireBucketTLS:
+    Type: AWS::S3::BucketPolicy
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      Bucket:
+        Ref: SessionBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource:
+              - Fn::GetAtt: [SessionBucket, Arn]
+              - Fn::Sub: '${SessionBucket.Arn}/*'
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+
+  FunctionLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 14
+
+  HealthRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: WriteLogs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource:
+                  Fn::GetAtt: [FunctionLogs, Arn]
+
+  HealthFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: health/
+      Runtime: nodejs24.x
+      Handler: index.handler
+      Timeout: 3
+      MemorySize: 128
+      LoggingConfig:
+        LogGroup:
+          Ref: FunctionLogs
+      Role:
+        Fn::GetAtt: [HealthRole, Arn]
+
+  BrowserApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name:
+        Ref: AWS::StackName
+      ProtocolType: HTTP
+      CorsConfiguration:
+        AllowOrigins:
+          Ref: AllowedOrigins
+        AllowMethods: [GET]
+        MaxAge: 300
+
+  HealthIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId:
+        Ref: BrowserApi
+      IntegrationType: AWS_PROXY
+      IntegrationMethod: POST
+      IntegrationUri:
+        Fn::GetAtt: [HealthFunction, Arn]
+      PayloadFormatVersion: '2.0'
+      TimeoutInMillis: 5000
+
+  HealthRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId:
+        Ref: BrowserApi
+      RouteKey: GET /health
+      AuthorizationType: NONE
+      Target:
+        Fn::Sub: integrations/${HealthIntegration}
+
+  AllowHealthInvoke:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName:
+        Ref: HealthFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount:
+        Ref: AWS::AccountId
+      SourceArn:
+        Fn::Sub: 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${BrowserApi}/*/GET/health'
+
+  ApiStage:
+    Type: AWS::ApiGatewayV2::Stage
+    DependsOn: [HealthRoute, AllowHealthInvoke]
+    Properties:
+      ApiId:
+        Ref: BrowserApi
+      StageName: '$default'
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 5
+        ThrottlingBurstLimit: 10
+
+  # The storage probe has no HTTP route. An operator invokes it through IAM.
+  ProbeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: ProbeOnly
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource:
+                  Fn::GetAtt: [FunctionLogs, Arn]
+              - Effect: Allow
+                Action: [dynamodb:PutItem, dynamodb:GetItem, dynamodb:DeleteItem]
+                Resource:
+                  Fn::GetAtt: [SessionTable, Arn]
+                Condition:
+                  'ForAllValues:StringLike':
+                    dynamodb:LeadingKeys: ['probe#*']
+                  'Null':
+                    dynamodb:LeadingKeys: 'false'
+              - Effect: Allow
+                Action: [s3:PutObject, s3:GetObject, s3:DeleteObject]
+                Resource:
+                  Fn::Sub: '${SessionBucket.Arn}/probe/*'
+
+  StorageProbe:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: probe/
+      Runtime: nodejs24.x
+      Handler: index.handler
+      Timeout: 30
+      MemorySize: 256
+      LoggingConfig:
+        LogGroup:
+          Ref: FunctionLogs
+      Role:
+        Fn::GetAtt: [ProbeRole, Arn]
+      Environment:
+        Variables:
+          BUCKET_NAME:
+            Ref: SessionBucket
+          TABLE_NAME:
+            Ref: SessionTable
+
+Outputs:
+  ApiUrl:
+    Value:
+      Fn::GetAtt: [BrowserApi, ApiEndpoint]
+  HealthUrl:
+    Value:
+      Fn::Sub: '${BrowserApi.ApiEndpoint}/health'
+  ProbeFunctionName:
+    Value:
+      Ref: StorageProbe
+  TableName:
+    Value:
+      Ref: SessionTable
+  BucketName:
+    Value:
+      Ref: SessionBucket

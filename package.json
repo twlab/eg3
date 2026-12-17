@@ -8,6 +8,9 @@
     "docs"
   ],
   "packageManager": "yarn@1.22.22",
+  "devDependencies": {
+    "js-yaml": "^4.1.1"
+  },
   "resolutions": {
     "**/@docusaurus/core/tinypool": "^2.2.0",
     "**/@firebase/firestore/@grpc/grpc-js": "^1.14.7",

@@ -47,6 +47,8 @@
 
 The default `eg-browser/public/config.json` contains `{}`. A static mirror can autosave and switch local sessions, import session JSON, download a session or datahub, and share full links without a backend. To keep an existing Firebase deployment working or connect a TinyURL proxy, see [Optional settings](docs/docs/installation.md#optional-settings). Keep the site's `config.json` alongside `index.html` when upgrading.
 
+An [optional AWS SAM stack](backend/README.md) provides an HTTP health endpoint and a private DynamoDB and S3 check. Static mirrors can skip it. The stack does not yet serve sessions, TinyURL or Go Live.
+
 ### Browser layout and shortcuts
 
 The standalone browser and embedded viewers use the same Classic layout. In narrow windows and embeds, the navigation buttons move into the menu beside the coordinates.
@@ -60,6 +62,7 @@ Click the displayed coordinates to search by gene, SNP or region. **Help → Key
 GitHub Actions checks pull requests targeting `main` and pushes to `main`. After the frozen install, run the same tests and production builds locally from the repository root.
 
 ```bash
+node --test backend/test/*.test.mjs
 yarn workspace wuepgg3-track typecheck
 yarn workspace wuepgg3-track test
 yarn workspace eg-next test
