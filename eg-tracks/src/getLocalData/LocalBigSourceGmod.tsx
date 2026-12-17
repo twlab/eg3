@@ -75,7 +75,11 @@ class LocalBigSourceGmod {
         data: dataForEachLocus[index],
       }));
     } catch (error) {
-      return { error: true, message: `Failed to fetch data: ${error.message}` };
+      const detail = error instanceof Error ? error.message : String(error);
+      return {
+        error: true,
+        message: `Failed to fetch data: ${detail}`,
+      };
     }
   }
 }

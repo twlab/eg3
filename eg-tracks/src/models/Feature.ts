@@ -356,8 +356,6 @@ export class NumericalFeature extends Feature {
  * @author Daofeng Li
  */
 export class ColoredFeature extends Feature {
-  color: string | undefined;
-
   /**
    * Sets value and returns this.
    *

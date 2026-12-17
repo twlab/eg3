@@ -9,6 +9,7 @@
     "check-build": "tsc && node --max-old-space-size=8192 node_modules/vite/bin/vite.js build",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "test": "vitest run",
+    "typecheck": "tsc --noEmit",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -29,6 +30,7 @@
     "@types/d3-scale": "^4.0.8",
     "@types/lodash": "^4.17.6",
     "@types/pako": "^2.0.3",
+    "ajv": "^8.20.0",
     "array-smooth": "^1.0.0",
     "axios": "^1.22.0",
     "color-rgba": "^3.0.0",

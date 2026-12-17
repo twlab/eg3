@@ -8,6 +8,10 @@
     "allowJs": true,
     /* Bundler mode */
     "moduleResolution": "bundler",
+    // The workspace and its hoisted plugins must use the same Vite types.
+    "paths": {
+      "vite": ["./node_modules/vite", "../node_modules/vite"]
+    },
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "isolatedModules": true,
@@ -20,10 +24,5 @@
     "noUnusedParameters": false,
     "noFallthroughCasesInSwitch": true
   },
-
-  "references": [
-    {
-      "path": "./tsconfig.node.json"
-    }
-  ]
+  "include": ["src", "vite.config.ts", "vitest.config.ts"]
 }

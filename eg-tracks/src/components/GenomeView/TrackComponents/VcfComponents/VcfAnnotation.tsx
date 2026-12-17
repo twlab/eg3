@@ -5,7 +5,7 @@ import BackgroundedText from "../geneAnnotationTrackComponents/BackgroundedText"
 import OpenInterval from "../../../../models/OpenInterval";
 import { getContrastingColor } from "../../../../models/util";
 import { getFeatureName } from "../../../../models/Feature";
-import Vcf, { getVariant } from "./Vcf";
+import Vcf from "./Vcf";
 
 /**
  * Visualizer for VCF objects.
@@ -17,7 +17,7 @@ interface Props {
   xSpan: OpenInterval;
   y?: number;
   height: number;
-  colorScale: (qual: number) => string;
+  colorScale: (feature: Vcf) => string;
   reverseStrandColor?: string;
   isMinimal?: boolean;
   alwaysDrawLabel?: boolean;
@@ -30,7 +30,7 @@ class VcfAnnotation extends React.Component<Props> {
     xSpan: PropTypes.instanceOf(OpenInterval).isRequired, // x span the annotation will occupy
     y: PropTypes.number, // Y offset
     height: PropTypes.number, // Y offset
-    colorScale: PropTypes.any, // colos scale
+    colorScale: PropTypes.func.isRequired,
     reverseStrandColor: PropTypes.string, // Color of reverse strand annotations
     isMinimal: PropTypes.bool, // Whether to just render a plain box
     /**
@@ -57,7 +57,7 @@ class VcfAnnotation extends React.Component<Props> {
       alwaysDrawLabel,
     } = this.props;
 
-    const colorToUse = colorScale(getVariant(feature).QUAL);
+    const colorToUse = colorScale(feature);
     const contrastColor = getContrastingColor(colorToUse);
     const [startX, endX] = xSpan;
     const width2 = endX - startX;

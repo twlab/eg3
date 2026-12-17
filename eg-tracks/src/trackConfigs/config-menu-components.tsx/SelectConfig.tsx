@@ -31,7 +31,7 @@ const SelectConfig: React.FC<SelectConfigProps> = ({
     inputValue: string | number,
     setNewValue: (value: string | number) => void
   ) => {
-    let optionElements: Array<JSX.Element> = [];
+    const optionElements: React.ReactElement[] = [];
     if (inputValue === UNKNOWN_VALUE) {
       optionElements.push(<option key={UNKNOWN_VALUE} value={UNKNOWN_VALUE} />);
     }

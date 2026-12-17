@@ -1,8 +1,12 @@
-import _ from "lodash";
 import { BlobFile, RemoteFile } from "generic-filehandle";
 import { TabixIndexedFile } from "@gmod/tabix";
 import VCF from "@gmod/vcf";
 import { chromAlias } from "./fetchFunctions";
+import type { IChromosomeInterval } from "../models/ChromosomeInterval";
+import type { Variant } from "../components/GenomeView/TrackComponents/VcfComponents/Vcf";
+
+type VcfOptions = { ensemblStyle?: boolean };
+type PlacedVariant = Variant & { start: number; end: number };
 
 const CORS_PROXY = "https://epigenome.wustl.edu/cors";
 
@@ -11,14 +15,14 @@ function proxiedUrl(url: string): string {
 }
 
 class VcfSource {
-  header: any;
+  header: string | null;
   vcf: TabixIndexedFile;
-  parser: any;
-  url: any;
-  indexUrl: any;
+  parser: VCF | null;
+  url: string | File[];
+  indexUrl: string | null;
   private chromNamingCache: boolean | null = null;
   private usingProxy: boolean = false;
-  constructor(url, indexUrl = null) {
+  constructor(url: string | File[], indexUrl: string | null = null) {
     this.url = url;
     this.indexUrl = indexUrl;
     if (Array.isArray(url)) {
@@ -46,6 +50,9 @@ class VcfSource {
     useProxy = false,
     cache: RequestCache = "default",
   ): TabixIndexedFile {
+    if (typeof this.url !== "string") {
+      throw new Error("A remote VCF reader requires a URL.");
+    }
     const dataUrl = useProxy ? proxiedUrl(this.url) : this.url;
     const idx = this.indexUrl ?? this.url + ".tbi";
     const idxUrl = useProxy ? proxiedUrl(idx) : idx;
@@ -124,13 +131,12 @@ class VcfSource {
     return this.chromNamingCache;
   }
 
-  /**
-   * Fetches data from VCF file for the given regions
-   * @param {ChromosomeInterval[]} region - locations for which to fetch data
-   * @param {any} options - fetch options including ensemblStyle
-   * @return {Promise<any[]>} a Promise for the data
-   */
-  private async fetchSource(vcf: TabixIndexedFile, region, options) {
+  /** Returns one group of VCF records for each requested interval. */
+  private async fetchSource(
+    vcf: TabixIndexedFile,
+    region: IChromosomeInterval[],
+    options?: VcfOptions,
+  ) {
     const parser = await this.ensureHeaderParser(vcf);
     const isEnsembl =
       options?.ensemblStyle ?? (await this.detectChromosomeNaming(vcf));
@@ -147,7 +153,11 @@ class VcfSource {
     }));
   }
 
-  async getData(region, basesPerPixel, options) {
+  async getData(
+    region: IChromosomeInterval[],
+    _basesPerPixel: number,
+    options?: VcfOptions,
+  ) {
     try {
       return await this.runWithFallback((vcf) =>
         this.fetchSource(vcf, region, options),
@@ -158,24 +168,26 @@ class VcfSource {
     }
   }
 
-  async _getDataInLocus(vcf: TabixIndexedFile, parser, locus, isEnsembl) {
-    const variants = [];
+  async _getDataInLocus(
+    vcf: TabixIndexedFile,
+    parser: VCF,
+    locus: IChromosomeInterval,
+    isEnsembl: boolean,
+  ) {
+    const variants: PlacedVariant[] = [];
     let chrom = isEnsembl ? locus.chr.replace("chr", "") : locus.chr;
     if (chrom === "M") {
       chrom = "MT";
     }
-    //vcf is 1 based
-    // -1 compensation happened in Vcf feature constructor
-    await vcf.getLines(chrom, locus.start + 1, locus.end, (line) =>
-      variants.push(parser.parseLine(line)),
-    );
-    // Expose bed-style start/end (0-based) so a variant can be placed/rendered
-    // straight from raw — matches the Vcf model's [POS-1, POS-1+REF.length].
-    // chr is stamped from the locus group when the record is placed.
-    for (const variant of variants) {
-      variant.start = variant.POS - 1;
-      variant.end = variant.POS - 1 + variant.REF.length;
-    }
+    // Tabix takes zero-based, half-open bounds even for a one-based VCF.
+    await vcf.getLines(chrom, locus.start, locus.end, (line) => {
+      const variant: Variant = parser.parseLine(line);
+      const start = variant.POS - 1;
+      // Keep the parser's lazy SAMPLES getter on the original variant.
+      variants.push(
+        Object.assign(variant, { start, end: start + variant.REF.length }),
+      );
+    });
 
     return variants;
   }

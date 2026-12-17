@@ -1,29 +1,31 @@
 import React from "react";
 import PropTypes from "prop-types";
-import { Model, Actions } from "flexlayout-react"; // Import named exports
+import { Actions } from "flexlayout-react";
 import OpenInterval from "../../../../models/OpenInterval";
-import { MAX_NUMBER_THUMBNAILS } from "./OmeroTrackComponents";
+import { MAX_NUMBER_THUMBNAILS } from "./OmeroSvgVisualizer";
 import {
   ensureMaxListLength,
-  niceCount,
   variableIsObject,
 } from "../../../../models/util";
-// import {
-//   addTabSetToLayout,
-//   tabIdExistInLayout,
-// } from "../../../../models/layoutUtils";
+import {
+  addTabSetToLayout,
+  initialLayout,
+  tabIdExistInLayout,
+} from "../../../../models/layoutUtils";
 import TrackModel from "../../../../models/TrackModel";
-// import { withTooltip } from "../commonComponents/tooltip/withTooltip";
-// import Tooltip from "../commonComponents/tooltip/Tooltip";
 
 const apiConfig = {
   detailUrl: "https://idr.openmicroscopy.org/webclient/img_detail",
   imageUrl: "https://idr.openmicroscopy.org/webclient/render_image",
   imageUrlSuffix: "",
-  thumbnailData: "https://idr.openmicroscopy.org/webclient/get_thumbnails",
   thumbnailUrl: "https://idr.openmicroscopy.org/webclient/render_thumbnail",
   thumbnailUrlSuffix: "",
 };
+
+function imageEndpoint(url: unknown, fallback: string): string {
+  return typeof url === "string" && /^https?:\/\//i.test(url) ? url : fallback;
+}
+
 interface ObjectAsTableProps {
   title?: string;
   content: any;
@@ -97,8 +99,10 @@ class OmeroHtmlVisualizer extends React.PureComponent<OmeroHtmlVisualizerProps> 
     imageUrlSuffix: string,
     detailUrl: string
   ) => {
+    const { onSetLayout, layout = initialLayout } = this.props;
+    if (!onSetLayout) return;
     const tabsetId = "tabset" + imageId;
-    if (tabIdExistInLayout(this.props.layout, imageId)) {
+    if (tabIdExistInLayout(layout, imageId)) {
       // Image already rendered, highlight it by making the tabset active
       this.props.layoutModel.doAction(Actions.setActiveTabset(tabsetId));
       return;
@@ -124,22 +128,20 @@ class OmeroHtmlVisualizer extends React.PureComponent<OmeroHtmlVisualizerProps> 
       ],
     };
 
-    const layout = addTabSetToLayout(addLayout, this.props.layout);
-    this.props.onSetLayout!(layout);
+    onSetLayout(addTabSetToLayout(addLayout, layout));
   };
 
   renderTooltip = (
-    event: React.MouseEvent,
     imgHash: Record<string, any>,
     imgId: string,
     imageUrl: string,
     imageUrlSuffix: string,
     detailUrl: string
   ) => {
-    const dataTable = imgHash[imgId];
-    const detailButton = dataTable.details.id ? (
+    const details = imgHash[imgId].details;
+    const detailButton = imageEndpoint(details?.id, "") ? (
       <a
-        href={dataTable.details.id}
+        href={details.id}
         role="button"
         target="_blank"
         rel="noopener noreferrer"
@@ -149,32 +151,33 @@ class OmeroHtmlVisualizer extends React.PureComponent<OmeroHtmlVisualizerProps> 
       </a>
     ) : null;
 
-    const tooltip = (
-      //   <Tooltip
-      //     pageX={event.pageX}
-      //     pageY={event.pageY}
-      //     onClose={this.props.onHideTooltip}
-      //     hideArrow={true}
-      //   >
+    this.props.onShowTooltip?.(
       <>
         <div>
-          <button
-            type="button"
-            className="btn btn-info btn-sm"
-            onClick={() =>
-              this.newPanelWithImage(imgId, imageUrl, imageUrlSuffix, detailUrl)
-            }
-          >
-            View larger image
-          </button>{" "}
+          {this.props.onSetLayout ? (
+            <button
+              type="button"
+              className="btn btn-info btn-sm"
+              onClick={() =>
+                this.newPanelWithImage(imgId, imageUrl, imageUrlSuffix, detailUrl)
+              }
+            >
+              View larger image
+            </button>
+          ) : (
+            <a
+              href={`${imageUrl}/${encodeURIComponent(imgId)}/${imageUrlSuffix}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              View larger image
+            </a>
+          )}{" "}
           {detailButton}
         </div>
-        <ObjectAsTable content={dataTable.details} />
+        {details && <ObjectAsTable content={details} />}
       </>
-      //   </Tooltip>
     );
-
-    this.props.onShowTooltip!(tooltip);
   };
 
   render() {
@@ -183,11 +186,10 @@ class OmeroHtmlVisualizer extends React.PureComponent<OmeroHtmlVisualizerProps> 
       data,
       thumbnailHeight,
       height,
-      trackModel,
       imageAspectRatio,
     } = this.props;
 
-    const imageHash: Record<string, any> = {};
+    const imageHash: Record<string, any> = Object.create(null);
     data.forEach((d) => {
       d.images.forEach((img) => {
         imageHash[img.imageId] = img;
@@ -202,37 +204,44 @@ class OmeroHtmlVisualizer extends React.PureComponent<OmeroHtmlVisualizerProps> 
     const leftPadding = `${viewWindow.start}px`;
     const gtc = `repeat(auto-fill, minmax(${imageWidth}, 1fr))`;
 
-    const {
-      thumbnailUrl,
-      thumbnailUrlSuffix,
-      imageUrl,
-      imageUrlSuffix,
-      detailUrl,
-    } = apiConfig;
+    const config = this.props.trackModel.apiConfig;
+    const thumbnailUrl = imageEndpoint(config?.thumbnailUrl, apiConfig.thumbnailUrl);
+    const imageUrl = imageEndpoint(config?.imageUrl, apiConfig.imageUrl);
+    const detailUrl = imageEndpoint(config?.detailUrl, apiConfig.detailUrl);
+    const thumbnailUrlSuffix = config?.thumbnailUrlSuffix ?? apiConfig.thumbnailUrlSuffix;
+    const imageUrlSuffix = config?.imageUrlSuffix ?? apiConfig.imageUrlSuffix;
 
     const imgs = imageIds.map((imageId) => {
-      const url = `${thumbnailUrl}/${imageId}/${thumbnailUrlSuffix}`;
+      const id = encodeURIComponent(imageId);
+      const url = `${thumbnailUrl}/${id}/${thumbnailUrlSuffix}`;
+      // The standalone browser has no FlexLayout or tooltip host. A direct
+      // link also supports keyboard activation and opening in another tab.
       return (
-        <div
+        <a
           key={imageId}
+          href={`${imageUrl}/${id}/${imageUrlSuffix}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`View larger image ${imageId}`}
           style={{ width: imageWidth, height: imageHeight, padding: 0 }}
-          onClick={(e) =>
+          onClick={(event) => {
+            if (!this.props.onShowTooltip) return;
+            event.preventDefault();
             this.renderTooltip(
-              e,
               imageHash,
               imageId,
               imageUrl,
               imageUrlSuffix,
               detailUrl
-            )
-          }
+            );
+          }}
         >
           <img
             style={{ width: "100%", height: "auto" }}
             src={url}
             alt={imageId}
           />
-        </div>
+        </a>
       );
     });
 

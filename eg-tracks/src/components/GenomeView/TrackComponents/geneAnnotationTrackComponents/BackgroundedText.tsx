@@ -96,6 +96,7 @@ class BackgroundedText extends React.Component<BackgroundedTextProps> {
       fontSize,
       children,
       italicizeText,
+      dominantBaseline,
       ...textProps
     } = this.props;
     if (fontSize) {
@@ -126,6 +127,7 @@ class BackgroundedText extends React.Component<BackgroundedTextProps> {
         {background}
         <text
           {...textProps}
+          dominantBaseline={dominantBaseline === "baseline" ? "alphabetic" : dominantBaseline}
           fontStyle={italicizeText ? "italic" : "normal"}
           fontSize={1.5 * height!}
         >

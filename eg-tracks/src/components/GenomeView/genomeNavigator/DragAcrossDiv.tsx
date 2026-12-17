@@ -6,7 +6,11 @@ export interface CoordinateDiff {
   dy: number;
 }
 
-interface DragAcrossDivProps extends React.HTMLAttributes<HTMLDivElement> {
+interface DragAcrossDivProps
+  extends Omit<
+    React.HTMLAttributes<HTMLDivElement>,
+    "onDragStart" | "onDrag" | "onDragEnd"
+  > {
   mouseButton?: MouseButton;
   onDragStart?(event: React.PointerEvent<HTMLDivElement>): void;
   onDrag?(

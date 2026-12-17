@@ -52,7 +52,7 @@ export class PixiScene extends React.PureComponent<
     useDynamicColors: false,
   };
 
-  private myRef: React.RefObject<HTMLDivElement>;
+  private myRef: React.RefObject<HTMLDivElement | null>;
   private container: HTMLDivElement | null = null;
   private particles: PIXI.Container;
   private app: any;

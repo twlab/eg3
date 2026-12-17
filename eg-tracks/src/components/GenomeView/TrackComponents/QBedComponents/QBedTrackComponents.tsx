@@ -8,6 +8,7 @@ import {
 } from "../commonComponents/art/DesignRenderer";
 import { LogChoices } from "../../../../models/LogChoices";
 import { DownsamplingChoices } from "../../../../models/DownsamplingChoices";
+import type QBed from "../../../../models/QBed";
 import { FeatureAggregator } from "../../../../models/FeatureAggregator";
 import { ScaleChoices } from "../../../../models/ScaleChoices";
 import TrackLegend from "../commonComponents/TrackLegend";
@@ -34,16 +35,8 @@ type Options = {
   forceSvg?: boolean;
 };
 
-type QBed = {
-  value: number;
-  strand: string;
-  annotation: string;
-  relativeX?: number;
-  relativeY?: number;
-};
-
 type QBedTrackProps = {
-  data: Array<any>;
+  data: QBed[];
   options: Options;
   isLoading: boolean;
   error: any;
@@ -53,7 +46,7 @@ type QBedTrackProps = {
   viewWindow: any;
   forceSvg: boolean;
   updatedLegend: any;
-  xvaluesData?: Array<any>;
+  xvaluesData?: { xToFeaturesForward: QBed[][] };
   dataIdx: number;
   initialLoad: boolean;
   windowWidth: number;
@@ -174,7 +167,8 @@ const QBedTrackComponents: React.FC<QBedTrackProps> = (props) => {
     horizontalLineValue,
   } = options;
 
-  let xToValue = xvaluesData.xToFeaturesForward;
+  let xToValue = xvaluesData?.xToFeaturesForward ??
+    new FeatureAggregator().makeXMap(data, viewRegion, width, true).xToFeaturesForward;
 
   scalesRef.current = computeScales(xToValue, height);
   for (let i = 0; i < xToValue.length; i++) {

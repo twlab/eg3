@@ -1,18 +1,11 @@
 import React from "react";
-import _ from "lodash";
 import { OmeroSvgVisualizer } from "./OmeroSvgVisualizer";
 import OmeroHtmlVisualizer from "./OmeroHtmlVisualizer";
 
-import { DefaultAggregators } from "../../../../models/FeatureAggregator";
-import NumericalTrack from "../commonComponents/numerical/NumericalTrack";
-import {
-  AnnotationDisplayModes,
-  NumericalDisplayModes,
-} from "../../../../trackConfigs/config-menu-models.tsx/DisplayModes";
+import { AnnotationDisplayModes } from "../../../../trackConfigs/config-menu-models.tsx/DisplayModes";
 import OpenInterval from "../../../../models/OpenInterval";
 
-export const MAX_NUMBER_THUMBNAILS = 384;
-export const THUMBNAIL_PADDING = 2;
+export { MAX_NUMBER_THUMBNAILS, THUMBNAIL_PADDING } from "./OmeroSvgVisualizer";
 export const DEFAULT_OPTIONS = {
   imageHeight: [73],
   backgroundColor: "var(--bg-color)",
@@ -54,7 +47,8 @@ class OmeroTrackComponents extends React.PureComponent<OmeroTrackProps> {
       heightObj,
     } = this.props;
 
-    const visualizer = forceSvg ? (
+    // Density tracks are handled by the numerical renderer before this component.
+    return forceSvg ? (
       <OmeroSvgVisualizer
         data={data}
         viewWindow={new OpenInterval(viewWindow.start, viewWindow.end)}
@@ -77,23 +71,6 @@ class OmeroTrackComponents extends React.PureComponent<OmeroTrackProps> {
         onSetImageInfo={onSetImageInfo}
       />
     );
-
-    if (options.displayMode === AnnotationDisplayModes.DENSITY) {
-      const numericalOptions = {
-        ...options,
-        displayMode: NumericalDisplayModes.AUTO,
-        aggregateMethod: DefaultAggregators.types.IMAGECOUNT,
-      };
-      return (
-        <NumericalTrack
-          {...this.props}
-          unit="image count"
-          options={numericalOptions}
-        />
-      );
-    } else {
-      return visualizer;
-    }
   }
 }
 

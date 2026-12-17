@@ -67,6 +67,8 @@ interface DynseqTrackProps {
   xvaluesData: any;
   dataIdx: number;
   initialLoad: boolean;
+  windowWidth: number;
+  legendWidth: number;
 }
 
 class DynseqTrackComponents extends PureComponent<DynseqTrackProps> {
@@ -218,6 +220,8 @@ class DynseqTrackComponents extends PureComponent<DynseqTrackProps> {
         height,
         axisScale: this.scales.axisScale,
         axisLegend: unit,
+        forceSvg,
+        legendWidth: this.props.legendWidth,
       };
 
       if (this.props.updatedLegend) {

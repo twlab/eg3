@@ -4,7 +4,7 @@ import _ from "lodash";
 import NavigationContext from "../../../models/NavigationContext";
 
 import ChromosomeInterval from "../../../models/ChromosomeInterval";
-import { GenomeCoordinate } from "@/types";
+import type { GenomeCoordinate } from "../../../types/track-container";
 
 const DEBOUNCE_INTERVAL = 250;
 const SNP_ENDPOINTS = {

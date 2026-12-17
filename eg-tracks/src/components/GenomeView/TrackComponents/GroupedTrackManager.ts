@@ -25,16 +25,12 @@ import {
   FIBER_DENSITY_CUTOFF_LENGTH,
   formatCombinedData,
 } from "./displayModeComponentMap";
-import { getVariant } from "./VcfComponents/Vcf";
+import { makeVcfColorScale } from "./VcfComponents/VcfColorScale";
 import {
   getBedPadding,
   getHeight as getDynamicBedHeight,
 } from "./bedComponents/DynamicBedTrackComponents";
-import {
-  FiberDisplayModes,
-  VcfColorScaleKeys,
-} from "../../../trackConfigs/config-menu-models.tsx/DisplayModes";
-import { scaleLinear } from "d3-scale";
+import { FiberDisplayModes } from "../../../trackConfigs/config-menu-models.tsx/DisplayModes";
 import * as d3 from "d3";
 import { groupTracksArrMatPlot } from "./CommonTrackStateChangeFunctions.tsx/cacheFetchedData";
 
@@ -548,43 +544,9 @@ export class GroupedTrackManager {
                 trackManagerState.current.caches[tid][dataIdx] = {};
               }
 
-              let scales;
-              if (curTrackModel.type === "vcf") {
-                function computeColorScales(
-                  data: Array<any>,
-                  colorKey: string,
-                  lowValueColor: any,
-                  highValueColor: any,
-                ) {
-                  let values: any[];
-
-                  if (colorKey === VcfColorScaleKeys.QUAL) {
-                    values = data.map((v) => getVariant(v.feature).QUAL);
-                  } else if (colorKey === VcfColorScaleKeys.AF) {
-                    values = data.map((v) => {
-                      const info = getVariant(v.feature)?.INFO;
-                      if (info && info.hasOwnProperty("AF")) {
-                        return info.AF[0];
-                      }
-                      return 0;
-                    });
-                  } else {
-                    values = [];
-                  }
-                  const colorScale = scaleLinear()
-                    .domain([0, _.max(values)])
-                    .range([lowValueColor, highValueColor])
-                    .clamp(true);
-                  return colorScale;
-                }
-
-                scales = computeColorScales(
-                  placeFeatureData.placements,
-                  configOptions.colorScaleKey,
-                  configOptions.lowValueColor,
-                  configOptions.highValueColor,
-                );
-              }
+              const scales = curTrackModel.type === "vcf"
+                ? makeVcfColorScale(placeFeatureData.placements, configOptions)
+                : undefined;
 
               trackManagerState.current.caches[tid][dataIdx]["placeFeature"] = {
                 placements: placeFeatureData,

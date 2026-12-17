@@ -91,7 +91,7 @@ const MethylCTrack: React.FC<MethylCTrackProps> = (props) => {
   const currentViewWindow = useRef({ start: 0, end: 1 });
   const currentVisualizer = useRef(null);
   const currentViewOptions = useRef({});
-  const currentWindowWidth = useRef(0);
+  const currentWindowWidth = useRef<number | undefined>(0);
   const {
     data,
     trackModel,

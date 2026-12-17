@@ -155,7 +155,7 @@ export class RegionPanTracker extends React.Component<RegionPanTrackProps> {
     return new OpenInterval(newStart, newEnd);
   }
 
-  render(): JSX.Element {
+  render(): React.JSX.Element {
     const {
       panRegion,
       onViewDragStart,

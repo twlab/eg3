@@ -418,39 +418,12 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   const genomeAlignMessageQueue = useRef<any>([]);
 
   const curViewWindowRegion = useMemo(() => {
-    if (
-      draw?.completedFetchedRegion?.current?.key &&
-      useFineModeNav.current &&
-      globalTrackState.current.trackStates?.[
-        draw?.completedFetchedRegion?.current?.key
-      ]?.trackState?.genomicFetchCoord?.[genomeConfig.genome.getName()]
-        ?.primaryVisData?.viewWindowRegion
-    ) {
-      const primaryVisData =
-        globalTrackState.current.trackStates?.[
-          draw.completedFetchedRegion.current.key
-        ]?.trackState?.genomicFetchCoord?.[genomeConfig.genome.getName()]
-          ?.primaryVisData;
-      const viewWindowRegion = objToInstanceAlign(
-        primaryVisData.viewWindowRegion,
-      );
-
-      return objToInstanceAlign(viewWindowRegion);
-    } else {
-      const primaryVisData =
-        globalTrackState.current.trackStates?.[
-          draw.completedFetchedRegion?.current.key
-        ]?.trackState?.genomicFetchCoord?.[genomeConfig.genome.getName()]
-          ?.primaryVisData;
-      if (!primaryVisData) {
-        return userViewRegion;
-      }
-      const viewWindowRegion = objToInstanceAlign(
-        primaryVisData.viewWindowRegion,
-      );
-      return viewWindowRegion;
-    }
-  }, [draw]);
+    const key = draw.completedFetchedRegion?.current?.key;
+    const region = globalTrackState.current.trackStates?.[key]?.trackState
+      ?.genomicFetchCoord?.[genomeConfig.genome.getName()]?.primaryVisData
+      ?.viewWindowRegion;
+    return objToInstanceAlign(region) ?? userViewRegion;
+  }, [draw, genomeConfig, userViewRegion]);
 
   useEffect(() => {
     if (highlights) {
@@ -725,6 +698,15 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     releaseScrollGuard();
   }
 
+  function getFineViewRegion() {
+    if (!useFineModeNav.current) return undefined;
+    const state = globalTrackState.current.trackStates?.[dataIdx.current]?.trackState;
+    return objToInstanceAlign(
+      state?.genomicFetchCoord?.[genomeConfig.genome.getName()]?.primaryVisData
+        ?.viewWindowRegion,
+    );
+  }
+
   function syncScrollState(
     commitRegion: boolean,
     overrideDragX?: number,
@@ -744,17 +726,10 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
 
     let curBp;
     let curBpInterval;
-    if (
-      useFineModeNav.current &&
-      globalTrackState.current.trackStates?.[dataIdx.current]?.trackState
-        ?.genomicFetchCoord[genomeConfig.genome.getName()]?.primaryVisData
-        ?.viewWindowRegion
-    ) {
-      const primaryVisData =
-        globalTrackState.current.trackStates?.[dataIdx.current]?.trackState
-          ?.genomicFetchCoord[genomeConfig.genome.getName()]?.primaryVisData;
+    const fineViewRegion = getFineViewRegion();
+    if (fineViewRegion) {
       curBpInterval = getRegionOffsetByX(
-        objToInstanceAlign(primaryVisData.viewWindowRegion),
+        fineViewRegion,
         (curDragXVal % windowWidthRef.current) -
           (side.current === "left" ? windowWidthRef.current : 0),
       );
@@ -1262,18 +1237,10 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     lastDragX.current = dragX.current;
     let curBp;
     let curBpInterval;
-    if (
-      useFineModeNav.current &&
-      globalTrackState.current.trackStates?.[dataIdx.current]?.trackState
-        ?.genomicFetchCoord[genomeConfig.genome.getName()]?.primaryVisData
-        ?.viewWindowRegion
-    ) {
-      const primaryVisData =
-        globalTrackState.current.trackStates?.[dataIdx.current]?.trackState
-          ?.genomicFetchCoord[genomeConfig.genome.getName()]?.primaryVisData;
-
+    const fineViewRegion = getFineViewRegion();
+    if (fineViewRegion) {
       curBpInterval = getRegionOffsetByX(
-        objToInstanceAlign(primaryVisData.viewWindowRegion),
+        fineViewRegion,
         (dragX.current % windowWidthRef.current) -
           (side.current === "left" ? windowWidthRef.current : 0),
       );
@@ -2919,37 +2886,17 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     if (newDrawData && Object.keys(newDrawData.trackToDrawId).length > 0) {
       let curViewWindow;
       const genomeName = curGenomeConfig.current?.genome.getName();
-      if (
-        useFineModeNav.current &&
-        globalTrackState.current.trackStates[newDrawData.curDataIdx].trackState
-          .genomicFetchCoord
-      ) {
-        let trackState = {
-          ...globalTrackState.current.trackStates[newDrawData.curDataIdx]
-            .trackState,
-        };
-
-        const primaryVisData =
-          trackState.genomicFetchCoord[genomeName].primaryVisData;
-
+      const primaryVisData = globalTrackState.current.trackStates?.[
+        newDrawData.curDataIdx
+      ]?.trackState?.genomicFetchCoord?.[genomeName]?.primaryVisData;
+      const viewWindowRegion = useFineModeNav.current
+        ? objToInstanceAlign(primaryVisData?.viewWindowRegion)
+        : undefined;
+      if (viewWindowRegion && primaryVisData?.viewWindow) {
         const startViewWindow = primaryVisData.viewWindow;
-        const tmpCur = globalTrackState.current.viewWindow;
-        let tmpStart;
-        let tmpEnd;
-        if (tmpCur) {
-          tmpStart = tmpCur.start;
-          tmpEnd = tmpCur.end;
-        } else {
-          tmpStart = 0;
-          tmpEnd = 1;
-        }
-        let curBpInterval;
-        const viewWindowRegion = objToInstanceAlign(
-          primaryVisData.viewWindowRegion,
-        );
-
-        curBpInterval = getRegionOffsetByX(
-          objToInstanceAlign(viewWindowRegion),
+        const tmpStart = globalTrackState.current.viewWindow?.start ?? 0;
+        const curBpInterval = getRegionOffsetByX(
+          viewWindowRegion,
           (getDragX() % windowWidthRef.current) -
             (side.current === "left" ? windowWidthRef.current : 0),
         );

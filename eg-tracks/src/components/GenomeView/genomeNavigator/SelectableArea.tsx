@@ -166,7 +166,7 @@ export class SelectableArea extends React.PureComponent<
   /**
    * @inheritdoc
    */
-  render(): JSX.Element {
+  render(): React.JSX.Element {
     const {
       mouseButton,
       height,
