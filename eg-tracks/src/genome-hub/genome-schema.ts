@@ -64,6 +64,7 @@ export const genomeDataSchema = {
           metadata: { type: "object" },
           label: { type: "string" },
           isSelected: { type: "boolean" },
+          flip: { type: "boolean" },
           fileObj: { type: "string" },
           files: { type: "array" },
           tracks: { type: "array" },

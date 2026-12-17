@@ -14,7 +14,19 @@ import {
   trackOptionMap,
   getDisplayModeFunction,
   LinearDrawingModel,
+  verticalFlipTransform,
 } from "wuepgg3-track";
+
+// Use native SVG transforms so the downloaded file has no dependency on
+// the preview's CSS. Mirror each label around its own center a second time.
+function keepPlotTextUpright(original: SVGSVGElement, clone: SVGSVGElement) {
+  const labels = original.querySelectorAll("text");
+  clone.querySelectorAll("text").forEach((text, index) => {
+    const { y, height } = labels[index].getBBox();
+    const transform = text.getAttribute("transform") || "";
+    text.setAttribute("transform", `${transform} ${verticalFlipTransform(y, height)}`.trim());
+  });
+}
 
 interface Highlight {
   start: number;
@@ -144,7 +156,8 @@ const ScreenshotUI: React.FC<Props> = (props) => {
     const tracksData = tracks.map((track) => ({
       clientHeight: track.clientHeight,
       clone: track.cloneNode(true),
-      biDirectional: [],
+      flipped: track.hasAttribute("data-track-flipped-row"),
+      trackId: track.getAttribute("data-track-id"),
     }));
 
     const boxHeight = tracks.reduce(
@@ -190,7 +203,7 @@ const ScreenshotUI: React.FC<Props> = (props) => {
     let x = 0,
       y = 5;
 
-    tracksData.forEach(({ clientHeight, clone: ele }, idx) => {
+    tracksData.forEach(({ clientHeight, clone: ele, flipped, trackId }, idx) => {
       const currLegendWidth = props.legendWidth + 1;
       let trackHeight = clientHeight + 1;
       // Search the whole track clone (not just children[0].children[0]) since
@@ -314,7 +327,8 @@ const ScreenshotUI: React.FC<Props> = (props) => {
         });
       }
 
-      const options = (props.tracks[idx] || {}).options;
+      // Dynamic tracks can be absent from the preview. Match by ID, not row index.
+      const options = trackId === null ? undefined : props.trackData[trackId]?.trackModel?.options;
       const trackG = document.createElementNS(xmlns, "g");
       //y here will add space between tracks, it adds more for each track
 
@@ -322,6 +336,7 @@ const ScreenshotUI: React.FC<Props> = (props) => {
         x += currLegendWidth;
         let yoff = 0; // when bi-directional numerical track is not symmetric, need a tempory variable to hold y offset
         eleSvgs.forEach((eleSvg, idx2) => {
+          if (flipped) keepPlotTextUpright(originalSvgs[idx2], eleSvg);
           eleSvg.setAttribute("id", "svg" + idx + idx2);
           eleSvg.setAttribute("x", x + "");
           eleSvg.setAttribute("y", yoff + y + "");
@@ -330,8 +345,8 @@ const ScreenshotUI: React.FC<Props> = (props) => {
             rect.setAttribute("id", "backRect" + idx);
             rect.setAttribute("x", x + "");
             rect.setAttribute("y", yoff + y + "");
-            rect.setAttribute("width", originalSvgs[idx2] + "");
-            rect.setAttribute("height", originalSvgs[idx2] + "");
+            rect.setAttribute("width", originalSvgs[idx2].clientWidth + "");
+            rect.setAttribute("height", originalSvgs[idx2].clientHeight + "");
             rect.setAttribute("fill", options.backgroundColor);
             trackG.appendChild(rect);
           }
@@ -341,9 +356,8 @@ const ScreenshotUI: React.FC<Props> = (props) => {
         });
 
         if (props.selectedRegionSet) {
-          const trackId = (props.tracks[idx] || {}).id;
           const visData =
-            trackId !== undefined
+            trackId !== null
               ? props.trackData[trackId]?.visData
               : undefined;
           getRegionSetDividerXs(visData).forEach((dividerX, dividerIdx) => {
@@ -359,7 +373,14 @@ const ScreenshotUI: React.FC<Props> = (props) => {
         }
       }
 
-      trackG.setAttributeNS(null, "transform", `translate(${translateX})`);
+      // Plot y coordinates are absolute. Reflect around this row's midpoint,
+      // excluding the separator and the separate group of upright legends.
+      trackG.setAttribute(
+        "transform",
+        flipped
+          ? verticalFlipTransform(y, clientHeight, translateX)
+          : `translate(${translateX})`,
+      );
       svgElemg2.appendChild(trackG);
 
       y += trackHeight;
@@ -644,7 +665,7 @@ const ScreenshotUI: React.FC<Props> = (props) => {
             }
           ),
       )
-      .map((trackModel, index) => {
+      .map((trackModel) => {
         const id = trackModel.id;
         const createSVGData = trackData[`${id}`];
 
@@ -672,8 +693,10 @@ const ScreenshotUI: React.FC<Props> = (props) => {
 
         return (
           <div
-            className={"Track"}
-            key={index}
+            className="Track"
+            data-track-id={id}
+            data-track-flipped-row={trackModel.flip || undefined}
+            key={id}
             style={{
               borderBottom: "1px solid #d3d3d3",
 

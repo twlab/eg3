@@ -25,6 +25,11 @@ export enum MouseButton {
   RIGHT = 2,
 }
 
+/** Reflect an SVG row or text box in place, preserving horizontal panning. */
+export function verticalFlipTransform(top: number, height: number, x = 0): string {
+  return `translate(${x} ${2 * top + height}) scale(1 -1)`;
+}
+
 /**
  * Gets the x and y coordinates of a mouse event *relative to the top left corner of an element*.  By default, the
  * element is the event's `currentTarget`, the element to which the event listener has been attached.

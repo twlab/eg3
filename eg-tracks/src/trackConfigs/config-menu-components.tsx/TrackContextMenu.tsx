@@ -1,20 +1,12 @@
 import _ from "lodash";
 import "./TrackContextMenu.css";
 import { CopyToClip } from "../../components/GenomeView/TrackComponents/commonComponents/CopyToClipboard";
-import OutsideClickDetector from "../../components/GenomeView/TrackComponents/commonComponents/OutsideClickDetector";
-import React, { useState } from "react";
+import React from "react";
 import { niceCount, variableIsObject } from "../../models/util";
 import SelectConfig from "./SelectConfig";
 import { getTrackConfig } from "../config-menu-models.tsx/getTrackConfig";
 export const NUMERRICAL_TRACK_TYPES = ["bigwig", "bedgraph"]; // the front UI we allow any case of types, in TrackModel only lower case
 
-export function MenuTitle(props) {
-  const text =
-    props.title !== undefined
-      ? props.title
-      : `${props.numTracks} tracks selected`;
-  return <div style={{ paddingLeft: 5, fontWeight: "bold" }}>{text}</div>;
-}
 export function MatplotMenu(props) {
   const numTracks = props.tracks.length;
   if (numTracks === 1) {
@@ -25,25 +17,28 @@ export function MatplotMenu(props) {
     return null;
   }
   return (
-    <div className="TrackContextMenu-item">
-      <button
-        className="btn btn-info btn-sm btn-tight"
-        onClick={() => props.onApplyMatplot(props.tracks, "matplot")}
-      >
-        Apply matplot
-      </button>
-    </div>
+    <button
+      type="button"
+      className="TrackContextMenu-action"
+      onClick={() => props.onApplyMatplot(props.tracks, "matplot")}
+    >
+      Apply matplot
+    </button>
   );
 }
 export function RemoveOption(props) {
   return (
-    <div
+    <button
+      type="button"
       onClick={() => props.onClick(props.trackId)}
-      className="TrackContextMenu-hoverable-item-danger"
+      className="TrackContextMenu-action TrackContextMenu-remove"
     >
-      {/* eslint-disable-next-line jsx-a11y/accessible-emoji */}❌{" "}
-      {props.numTracks > 1 ? `Remove ${props.numTracks} tracks` : "Remove"}
-    </div>
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"
+        fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round">
+        <path d="M2 4h12M6 4V2h4v2M4 4l.7 10h6.6L12 4M7 6v6M9 6v6" />
+      </svg>
+      {props.numTracks > 1 ? `Remove ${props.numTracks} tracks` : "Remove track"}
+    </button>
   );
 }
 
@@ -132,10 +127,6 @@ export function ObjectAsTable(props) {
 }
 export function TrackMoreInfo(props) {
   const track = props.track;
-  const anchorPosition = props.anchorPosition;
-
-  const [isOpen, setIsOpen] = useState(false);
-  const toggle = () => setIsOpen(!isOpen);
   let info: Array<any> = [];
   if (track.details) {
     info.push(
@@ -172,36 +163,9 @@ export function TrackMoreInfo(props) {
     );
   }
   return (
-    <div>
-      <button onClick={toggle}>More information</button>
-      {anchorPosition &&
-        isOpen &&
-        (() => {
-          const winW = typeof window !== "undefined" ? window.innerWidth : 1024;
-          const calcLeft = Math.max(
-            8,
-            Math.min(anchorPosition.left + props.legendWidth, winW - 320),
-          );
-          return (
-            <OutsideClickDetector onOutsideClick={() => setIsOpen(false)}>
-              <div
-                style={{
-                  position: "fixed",
-                  left: calcLeft,
-                  top: anchorPosition.top + 8,
-                  transform: "translateY(-100%)",
-                  zIndex: 99999,
-                  background: "white",
-                  boxShadow: "0 2px 8px rgba(0,0,0,0.2)",
-                  maxHeight: "80vh",
-                  overflow: "auto",
-                }}
-              >
-                <div className="TrackContextMenu-item">{info}</div>
-              </div>
-            </OutsideClickDetector>
-          );
-        })()}
-    </div>
+    <details className="TrackContextMenu-info">
+      <summary>More information</summary>
+      <div className="TrackContextMenu-item">{info}</div>
+    </details>
   );
 }

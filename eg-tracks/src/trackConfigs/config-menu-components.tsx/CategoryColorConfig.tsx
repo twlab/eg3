@@ -10,12 +10,6 @@ type CategoryColors = Record<string, { name?: string; color?: string }>;
 interface CategoricalColorConfigProps {
   optionsObjects: { category?: CategoryColors }[];
   onOptionSet: (option: string, category: CategoryColors) => void;
-  anchorPosition?: {
-    left: number;
-    top: number;
-    pageX?: number;
-    pageY?: number;
-  };
 }
 export class CategoryColorConfig extends React.PureComponent<CategoricalColorConfigProps> {
   state = {
@@ -62,8 +56,9 @@ export class CategoryColorConfig extends React.PureComponent<CategoricalColorCon
         {category.name || name}
         <div>
           <ColorPicker
+            inTrackMenu
             color={category.color}
-            anchorPosition={this.props.anchorPosition}
+            label={category.name || name}
             onChange={(color) => this.handleColorChange(name, color.hex)}
           />
         </div>

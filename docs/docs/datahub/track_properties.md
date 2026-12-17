@@ -35,6 +35,20 @@ in this list is not displayed.
 
 *Optional*. `label` specifies the track legend displayed in the browser. It overrides the [name](#name) attribute. Value can be any string. The label can also be changed later with **Track label** in the menu that opens when you right-click a track.
 
+## flip
+
+*Optional*. Set `"flip": true` on a track to display its plot upside down. The default is `false`. The Browser keeps the genomic coordinates and data values unchanged. You can toggle [Flip vertically](../use-the-browser/tracks-menu.md#the-track-menu) in the right-click menu. The screenshot preview and SVG download use the same orientation.
+
+```json
+{
+  "type": "bigwig",
+  "name": "phyloP 100-way",
+  "url": "https://vizhub.wustl.edu/public/hg38/conservation/hg38.phyloP100way.bw",
+  "showOnHubLoad": true,
+  "flip": true
+}
+```
+
 ## url
 
 *Required*. `url` contains the URL to the track file and needs to be HTTP or HTTPS location string.
@@ -131,16 +145,18 @@ track. See [Comparative browsing](../use-the-browser/comparative-browsing.md).
 
 ## details
 
-*Optional*. If you want to add more information for each track then the `details` attribute is helpful. After right clicking on the track you can click **More information** and see the `details`, `url`, and `metadata` for each track:
+*Optional*. Use `details` for notes about the track. Expand **More information** in the [track menu](../use-the-browser/tracks-menu.md#more-information) to see these notes alongside the URL and metadata.
 
 ```json
-    "details": {
-        "data source": "Roadmap Project",
-        "date collected": "May 7 2016"
-    }
+{
+  "details": {
+    "Data source": "UCSC",
+    "Description": "Conservation scores across 100 vertebrates"
+  }
+}
 ```
 
-![More information of a track, showing its details, URL and metadata](./img/track-properties-more-information.png)
+![More information with track details, URL and metadata](./img/track-properties-more-information.png)
 
 ## queryEndpoint
 

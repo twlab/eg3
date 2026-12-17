@@ -1,169 +1,98 @@
-import React, { useMemo, useRef, useEffect, useState } from "react";
+import React, { useLayoutEffect, useRef } from "react";
 import {
-  MenuTitle,
   RemoveOption,
   TrackMoreInfo,
   MatplotMenu,
   HicBinSizeNormOptionConfig,
 } from "./TrackContextMenu";
+import type TrackModel from "../../models/TrackModel";
 import "./TrackContextMenu.css";
 
-function ConfigMenuComponent(props: any) {
-  const menuData = props.menuData;
-  const darkTheme = props.darkTheme;
+function ConfigMenuComponent({ menuData, darkTheme }: any) {
   const menuRef = useRef<HTMLDivElement>(null);
-  const [position, setPosition] = useState({ left: 0, top: 0 });
-  const [visible, setVisible] = useState(false);
-  const [menuHeight, setMenuHeight] = useState(0);
+  const tracks: TrackModel[] = menuData.tracks;
+  const multiple = tracks.length > 1;
+  const title = multiple
+    ? `${tracks.length} tracks selected`
+    : tracks[0]?.options?.label || tracks[0]?.name || "(unnamed track)";
+  const flipped = tracks.filter((track) => track.flip).length;
+  const mouseX = menuData.viewportX ?? menuData.pageX - window.scrollX;
+  const mouseY = menuData.viewportY ?? menuData.pageY - window.scrollY;
 
-  // Use mouse coordinates for positioning (page coordinates)
-  const mouseX = menuData.pageX || 0;
-  const mouseY = menuData.pageY || 0;
-
-  // Memoize menu items to avoid unnecessary re-renders
-  const menuItems = useMemo(
-    () =>
-      menuData.items.map((MenuComponent: any, index: number) => {
-        let defaultVal: any;
-        return (
-          <MenuComponent
-            key={index}
-            optionsObjects={menuData.configOptions}
-            defaultValue={defaultVal}
-            onOptionSet={menuData.onConfigChange}
-            trackId={menuData.trackId}
-            basePerPixel={menuData.basePerPixel}
-            anchorPosition={{
-              left: position.left,
-              top: position.top + menuHeight,
-              pageX: mouseX,
-              pageY: mouseY,
-            }}
-          />
-        );
-      }),
-    [
-      menuData.items,
-      menuData.configOptions,
-      menuData.onConfigChange,
-      menuData.trackId,
-      menuData.basePerPixel,
-      position.left,
-      position.top,
-      mouseX,
-      mouseY,
-    ],
-  );
-
-  useEffect(() => {
-    if (!menuRef.current) return;
-
-    setVisible(false);
-
+  // Keep the menu inside the viewport as settings expand or the window shrinks.
+  useLayoutEffect(() => {
+    const menu = menuRef.current!;
     const adjust = () => {
-      const menuRect = menuRef.current!.getBoundingClientRect();
-      const viewportWidth = window.innerWidth;
-      const viewportHeight = window.innerHeight;
-
-      // cur viewport coords
-      const viewportX = mouseX - window.scrollX;
-      const viewportY = mouseY - window.scrollY;
-
-      let left = viewportX;
-      let top = viewportY;
-
-      // overflow right viewport edge
-      if (left + menuRect.width > viewportWidth) {
-        left = Math.max(8, viewportWidth - menuRect.width - 8);
-      }
-
-      // overflow bottom viewport edge
-      if (top + menuRect.height > viewportHeight) {
-        top = Math.max(8, viewportHeight - menuRect.height);
-      }
-
-      // not off the left/top edges
-      left = Math.max(8, left);
-      top = Math.max(8, top);
-
-      setPosition({ left, top });
-      setMenuHeight(menuRect.height);
-      setVisible(true);
+      const { width, height } = menu.getBoundingClientRect();
+      menu.style.left = Math.max(8, Math.min(mouseX, window.innerWidth - width - 8)) + "px";
+      menu.style.top = Math.max(8, Math.min(mouseY, window.innerHeight - height - 8)) + "px";
     };
+    adjust();
+    const observer = new ResizeObserver(adjust);
+    observer.observe(menu);
+    window.addEventListener("resize", adjust);
+    menu.focus({ preventScroll: true });
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", adjust);
+    };
+  }, [mouseX, mouseY]);
 
-    // Run adjustment after render to measure size
-    const id = window.requestAnimationFrame(adjust);
-    return () => window.cancelAnimationFrame(id);
-  }, [mouseX, mouseY, menuData.items, menuData.tracks]);
-
-  const configMenu = (
+  return (
     <div
+      className="TrackContextMenu-body"
+      data-theme={darkTheme ? "dark" : "light"}
       ref={menuRef}
-      style={{
-        position: "fixed",
-        left: position.left,
-        top: position.top,
-        color: darkTheme ? "white" : "black",
-        zIndex: 99999,
-        pointerEvents: visible ? "auto" : "none",
-        opacity: visible ? 1 : 0,
-        maxHeight: "90vh",
-        overflowY: "auto",
-        overflowX: "hidden",
-      }}
+      role="dialog"
+      aria-label={`Track settings for ${title}`}
+      tabIndex={-1}
     >
-      <div
-        className="TrackContextMenu-body"
-        style={{ backgroundColor: darkTheme ? "black" : "white" }}
-      >
-        <MenuTitle
-          title={
-            menuData.selectCount > 1
-              ? menuData.selectCount + " tracks selected"
-              : menuData.selectCount === 1 &&
-                  menuData.tracks &&
-                  menuData.tracks[0] &&
-                  menuData.tracks[0].options &&
-                  menuData.tracks[0].options.label
-                ? menuData.tracks[0].options.label
-                : "(unnamed track)"
-          }
-          numTracks={menuData.selectCount}
-        />
-        <HicBinSizeNormOptionConfig
-          tracks={menuData.tracks}
-          fileInfos={menuData.fileInfos}
-          onOptionSet={menuData.onConfigChange}
-        />
-        {menuItems}
-        <RemoveOption
-          onClick={menuData.handleDelete}
-          trackId={menuData.configOptions.map((item: any) => item.trackId)}
-          numTracks={menuData.selectCount}
-        />
-        <MatplotMenu
-          tracks={menuData.tracks}
-          onApplyMatplot={menuData.handleAdd}
-        />
-        {menuData.tracks.length === 1 ? (
-          <TrackMoreInfo
-            track={menuData.tracks[0]}
-            legendWidth={props.legendWidth}
-            anchorPosition={{
-              left: position.left,
-              top: position.top + menuHeight,
-              pageX: mouseX,
-              pageY: mouseY,
-            }}
-          />
-        ) : (
-          ""
-        )}
+      <div className="TrackContextMenu-header">
+        <strong title={title}>{title}</strong>
+        <button type="button" onClick={menuData.onConfigMenuClose} aria-label="Close track settings">
+          ×
+        </button>
       </div>
+      <button
+        type="button"
+        className="TrackContextMenu-action TrackContextMenu-flip"
+        aria-label="Flip vertically"
+        aria-pressed={flipped === 0 ? false : flipped === tracks.length ? true : "mixed"}
+        onClick={menuData.onFlip}
+      >
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+          <path d="M2 1v5h12L2 1Z" />
+          <path d="M2 15v-5h12L2 15Z" fill="none" stroke="currentColor" strokeLinejoin="round" />
+          <path d="M0 8h16" stroke="currentColor" strokeDasharray="2 2" />
+        </svg>
+        Flip vertically
+        {flipped > 0 && (
+          <span>{flipped === tracks.length ? "✓ Flipped" : `${flipped} flipped`}</span>
+        )}
+      </button>
+      <HicBinSizeNormOptionConfig
+        tracks={tracks}
+        fileInfos={menuData.fileInfos}
+        onOptionSet={menuData.onConfigChange}
+      />
+      {menuData.items.map((MenuComponent: any, index: number) => (
+        <MenuComponent
+          key={index}
+          optionsObjects={menuData.configOptions}
+          onOptionSet={menuData.onConfigChange}
+          trackId={menuData.trackId}
+          basePerPixel={menuData.basePerPixel}
+        />
+      ))}
+      {tracks.length === 1 && <TrackMoreInfo track={tracks[0]} />}
+      <MatplotMenu tracks={tracks} onApplyMatplot={menuData.handleAdd} />
+      <RemoveOption
+        onClick={menuData.handleDelete}
+        trackId={menuData.configOptions.map((item: any) => item.trackId)}
+        numTracks={tracks.length}
+      />
     </div>
   );
-
-  return configMenu;
 }
 
 export default React.memo(ConfigMenuComponent);

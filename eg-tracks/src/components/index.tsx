@@ -26,11 +26,13 @@ import { generateUUID } from "../util";
  * @property {string} url - Data source URL for the track.
  * @property {string} name - Name of the track.
  * @property {object} options - Additional options for the track.
+ * @property {boolean} flip - Flip the drawing vertically.
  */
 export interface TracksProps {
   url?: string;
   name?: string;
   options?: { [key: string]: any };
+  flip?: boolean;
   type: string;
   showOnHubLoad?: boolean;
   metadata?: { [key: string]: any };
@@ -148,6 +150,7 @@ const GenomeViewer: React.FC<GenomeViewerProps> = memo(function GenomeViewer({
                 : `track ${idx + 1}`,
             url: track.url,
             options: getOptions(track.type, track.options),
+            flip: track.flip,
             id: generateUUID(),
           }),
       );
@@ -423,6 +426,7 @@ const GenomeViewer: React.FC<GenomeViewerProps> = memo(function GenomeViewer({
       return (
         <div
           key={item.trackModel.id}
+          data-track-flipped-row={item.trackModel.flip || undefined}
           style={{
             borderBottom: "1px solid #d3d3d3",
             width: (windowWidth || DEFAULT_WINDOW_WIDTH) + LEGEND_WIDTH,

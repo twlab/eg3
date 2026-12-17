@@ -19,7 +19,7 @@ import ChromosomeInterval from "../../models/ChromosomeInterval";
 import Feature from "../../models/Feature";
 import NavigationContext from "../../models/NavigationContext";
 import { trackOptionMap } from "./TrackComponents/defaultOptionsMap";
-import TrackModel from "../../models/TrackModel";
+import TrackModel, { flipTracks } from "../../models/TrackModel";
 import _, { throttle } from "lodash";
 import ConfigMenuComponent from "../../trackConfigs/config-menu-components.tsx/TrackConfigMenu";
 // import HighlightMenu from "./ToolComponents/HighlightMenu";
@@ -76,6 +76,7 @@ export const convertTrackModelToITrackModel = (
   type: track.type,
   filetype: track.filetype,
   options: track.options,
+  flip: track.flip,
   url: track.url,
   indexUrl: track.indexUrl,
   metadata: track.metadata,
@@ -1386,26 +1387,17 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   ) {
     let menuComponents: Array<any> = [];
     let optionsObjects: Array<any> = [];
-    const curtracks: Array<any> = [];
-    const selectCount = Object.keys(selectedTracks.current).length;
+    const curtracks: TrackModel[] = [];
     let fileInfos: { [key: string]: any } = {};
-    for (const config in selectedTracks.current) {
-      let trackModel = _.cloneDeep(
-        trackManagerState.current.tracks.find(
-          (trackModel) => trackModel.id === config,
-        ) || null,
-      );
+    for (const config of Object.keys(selectedTracks.current)) {
+      const trackModel = _.cloneDeep(getTrackModelById(config));
       if (trackModel) {
-        trackModel.options =
-          trackManagerState.current.globalConfig &&
-          trackManagerState.current.globalConfig[`${config}`] !== undefined &&
-          trackManagerState.current.globalConfig[`${config}`].configOptions !==
-            undefined
-            ? _.cloneDeep(
-                trackManagerState.current.globalConfig[`${config}`]
-                  .configOptions,
-              )
-            : {};
+        // Label edits live on the model, independently of the drawing options.
+        const options = trackModel.options;
+        trackModel.options = _.cloneDeep(
+          trackManagerState.current.globalConfig?.[config]?.configOptions ?? options ?? {},
+        );
+        if (options?.label !== undefined) trackModel.options!.label = options.label;
 
         if (value && key === "displayMode") {
           trackModel.options!.displayMode = value;
@@ -1431,6 +1423,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       }
     }
 
+    if (!curtracks.length) return null;
     const commonMenuComponents: Array<any> = _.intersection(...menuComponents);
 
     let newUnique = generateUUID();
@@ -1443,10 +1436,21 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       viewportX: configMenuPos.current.viewportX,
       viewportY: configMenuPos.current.viewportY,
       onConfigMenuClose: onConfigMenuClose,
-      selectCount: selectCount,
+      selectCount: curtracks.length,
+      onFlip() {
+        // Keep the rendered rows and the session in sync, even during loading.
+        const next = flipTracks(trackManagerState.current.tracks, curtracks);
+        trackManagerState.current.tracks = next;
+        syncTrackComponents(next);
+        onTracksChange(next);
+        onConfigMenuClose();
+      },
       configOptions: optionsObjects,
       items: commonMenuComponents,
-      onConfigChange,
+      // Mode changes rebuild the menu. Retain the row that opened it for edits
+      // that apply to one label, even when multiple tracks are selected.
+      onConfigChange: (key: string, value: string | number) =>
+        onConfigChange(key, value, trackId),
       blockRef: block,
       tracks: curtracks,
       fileInfos: fileInfos,
@@ -1458,7 +1462,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   function onConfigChange(
     key: string,
     value: string | number,
-    trackId: string | null = null,
+    trackId: string | number,
   ) {
     let newSelected: { [key: string]: any } = {};
     // these are options that changes the configMenu so we need to recreate the
@@ -1468,16 +1472,11 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     if (key === "displayMode" || key === "scoreScale" || key === "yScale") {
       setConfigMenu(createConfigMenuData(trackId, key, value));
     }
-    // separate label because we don't to apply label to all tracks
-    if (key === "label" && trackId) {
-      trackManagerState.current.tracks.map((item) => {
-        if (item.id === trackId) {
-          let oldOption = _.cloneDeep(item.options);
-          let newVal = _.cloneDeep(value);
-          item.options = { ...oldOption, [key]: String(newVal) };
-          newSelected[`${trackId}`] = { [key]: value };
-        }
-      });
+    if (key === "label") {
+      const item = getTrackModelById(trackId);
+      if (!item) return;
+      item.options = { ...item.options, label: String(value) };
+      setConfigMenu(createConfigMenuData(trackId));
     } else {
       trackManagerState.current.tracks.map((item) => {
         if (item.isSelected) {
@@ -1748,7 +1747,20 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
 
     setConfigMenu(createConfigMenuData(trackId));
   }
+  function syncTrackComponents(models: TrackModel[]) {
+    const byId = new Map(models.map((model) => [model.id, model]));
+    setTrackComponents((prev) =>
+      prev.map((component) => {
+        const trackModel = byId.get(component.trackModel.id);
+        return trackModel && trackModel !== component.trackModel
+          ? { ...component, trackModel }
+          : component;
+      }),
+    );
+  }
   function handleShiftSelect(e: any, trackDetails: any) {
+    // Right-click selects its target in handleRightClick.
+    if (e.button !== 0) return;
     if (e.shiftKey) {
       const trackId = trackDetails;
       let isSelected;
@@ -1780,15 +1792,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       });
       trackManagerState.current.tracks = newTracks;
 
-      if (initialLoad.current) {
-        const updatedComponents = trackComponents.map((component) => ({
-          ...component,
-          trackModel:
-            newTracks.find((t) => t.id === component.trackModel.id) ||
-            component.trackModel,
-        }));
-        setTrackComponents(updatedComponents);
-      }
+      if (initialLoad.current) syncTrackComponents(newTracks);
 
       onTracksChange(newTracks);
 
@@ -1843,15 +1847,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
 
       trackManagerState.current.tracks = newTracks;
 
-      if (initialLoad.current) {
-        const updatedComponents = trackComponents.map((component) => ({
-          ...component,
-          trackModel:
-            newTracks.find((t) => t.id === component.trackModel.id) ||
-            component.trackModel,
-        }));
-        setTrackComponents(updatedComponents);
-      }
+      if (initialLoad.current) syncTrackComponents(newTracks);
 
       selectedTracks.current[`${trackDetails.trackModel.id}`] = "";
 
@@ -4577,6 +4573,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
               if (
                 trackComponent.trackModel.isSelected !==
                   curTrackModel.isSelected ||
+                trackComponent.trackModel.flip !== curTrackModel.flip ||
                 trackComponent.trackModel?.options?.legendFontColor !==
                   curTrackModel.options?.legendFontColor ||
                 trackComponent.trackModel?.options?.label !==

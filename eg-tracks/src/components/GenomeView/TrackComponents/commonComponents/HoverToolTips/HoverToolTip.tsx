@@ -861,7 +861,11 @@ const HoverTooltip: React.FC<HoverToolTipProps> = memo(function tooltip({
     const rect = targetRef.current!.getBoundingClientRect();
 
     let dataIdxX = Math.round(e.pageX - rect.left);
-    let dataIdxY = Math.round(e.pageY - (window.scrollY + rect.top - 1));
+    // The overlay follows the plot transform, but its data rows stay in source order.
+    const flipped = targetRef.current!.closest(
+      "[data-track-flipped], [data-track-flipped-row]",
+    );
+    const dataIdxY = Math.round((flipped ? rect.bottom - e.clientY : e.clientY - rect.top) + 1);
     // windowwidth going over by 1 pixel because each region pixel array starts at 0
 
     let trackHoverTooltip;

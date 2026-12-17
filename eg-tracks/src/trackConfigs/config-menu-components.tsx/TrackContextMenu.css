@@ -1,41 +1,228 @@
 .TrackContextMenu-body {
-  z-index: 1;
-  min-width: 250px;
-  max-width: 400px;
-  background-color: var(--bg-color);
-  border: 1px solid #b7b1f2;
-  border-radius: 0.25rem;
-  font-size: small;
+  --menu-bg: #fff;
+  --menu-fg: #202832;
+  --menu-head: #edf3f9;
+  --menu-line: #dce2e8;
+  --menu-border: #aebac7;
+  --menu-accent: #145b99;
+  --menu-hover: #eaf4ff;
+  --menu-danger: #b42328;
+  --menu-danger-hover: #fff0ef;
+  position: fixed;
+  z-index: 99999;
+  width: min(332px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+  background: var(--menu-bg);
+  color: var(--menu-fg);
+  border: 1px solid var(--menu-border);
+  border-radius: 5px;
+  box-shadow: 0 3px 14px #13283d26;
+  font-size: 13px;
+  line-height: 1.35;
+  outline: none;
 }
 
+.TrackContextMenu-body[data-theme="dark"] {
+  color-scheme: dark;
+  --menu-bg: #25272c;
+  --menu-fg: #f1f4f8;
+  --menu-head: #343b46;
+  --menu-line: #414650;
+  --menu-border: #697483;
+  --menu-accent: #a7d3ff;
+  --menu-hover: #303f51;
+  --menu-danger: #ffada9;
+  --menu-danger-hover: #51292b;
+}
+
+.TrackContextMenu-header,
+.TrackContextMenu-action,
+.TrackContextMenu-item,
+.TrackContextMenu-info summary {
+  padding: 5px 11px;
+  overflow-wrap: anywhere;
+}
+
+.TrackContextMenu-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--menu-head);
+  font-size: 14px;
+}
+
+.TrackContextMenu-header strong {
+  flex: 1;
+  max-height: 3.9em;
+  overflow: auto;
+}
+
+.TrackContextMenu-header button {
+  font-size: 20px;
+  line-height: 1;
+  width: 24px;
+  height: 24px;
+  border-radius: 3px;
+}
+
+.TrackContextMenu-body button,
+.TrackContextMenu-body summary,
+.TrackContextMenu-field label,
+.TrackContextMenu-control :is(select, input[type="checkbox"]) {
+  cursor: pointer;
+}
+
+.TrackContextMenu-body :focus-visible {
+  outline: 2px solid var(--menu-accent);
+  outline-offset: -2px;
+}
+
+.TrackContextMenu-action,
+.TrackContextMenu-info summary,
 .TrackContextMenu-item {
-  padding: 5px 3px;
+  border-top: 1px solid var(--menu-line);
 }
 
-.TrackContextMenu-item label {
-  cursor: pointer;
+.TrackContextMenu-action,
+.TrackContextMenu-info summary {
+  width: 100%;
+  min-height: 34px;
+  color: var(--menu-accent);
+  font-weight: 500;
+  text-align: left;
 }
 
-.TrackContextMenu-hoverable-item:hover {
-  background-color: #20a0ff;
+.TrackContextMenu-info summary {
+  line-height: 24px;
 }
 
-.TrackContextMenu-hoverable-item-danger:hover {
-  background-color: pink;
-  cursor: pointer;
+.TrackContextMenu-action {
+  display: flex;
+  align-items: center;
+  gap: 7px;
 }
 
-.TrackContextMenu-hoverable-item-warn:hover {
-  background-color: #f3ba12;
-  cursor: pointer;
+.TrackContextMenu-flip span {
+  margin-left: auto;
+}
+
+.TrackContextMenu-remove {
+  color: var(--menu-danger);
+}
+
+.TrackContextMenu-header button:hover,
+.TrackContextMenu-action:hover,
+.TrackContextMenu-info summary:hover,
+.TrackContextMenu-set:hover,
+.TrackContextMenu-swatch:hover {
+  background-color: var(--menu-hover);
+}
+
+.TrackContextMenu-remove:hover {
+  background-color: var(--menu-danger-hover);
+}
+
+.TrackContextMenu-field {
+  display: grid;
+  grid-template-columns: 44% minmax(0, 1fr);
+  gap: 8px;
+  min-height: 33px;
+  align-items: center;
+}
+
+.TrackContextMenu-control,
+.TrackContextMenu-swatch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.TrackContextMenu-control > :is(select, input:not([type="checkbox"])),
+.TrackContextMenu-swatch,
+.TrackContextMenu-set {
+  box-sizing: border-box;
+  background-color: var(--menu-bg);
+  border: 1px solid var(--menu-border);
+  border-radius: 3px;
+  color: inherit;
+  padding: 2px 6px;
+  min-height: 25px;
+  font-size: inherit;
+  line-height: 1.3;
+  min-width: 0;
+}
+
+.TrackContextMenu-control > :is(input:not([type="checkbox"]), select),
+.TrackContextMenu-color,
+.TrackContextMenu-swatch {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+}
+
+.TrackContextMenu-control input[type="checkbox"] {
+  accent-color: #1265ac;
+  width: 16px;
+  height: 16px;
+}
+
+.TrackContextMenu-set {
+  padding-inline: 9px;
+  font-weight: 500;
+  color: var(--menu-accent);
+  background: var(--menu-head);
+}
+
+.TrackContextMenu-swatch span {
+  width: 20px;
+  height: 15px;
+  border: 1px solid var(--menu-border);
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.TrackContextMenu-swatch::after {
+  content: "";
+  margin-left: auto;
+  border: 4px solid transparent;
+  border-top-color: currentColor;
+  transform: translateY(2px);
+}
+
+.TrackContextMenu-picker {
+  z-index: 1;
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  color: #222;
+  color-scheme: light;
+}
+
+.TrackContextMenu-info .TrackContextMenu-item {
+  user-select: text;
+  max-height: 40vh;
+  overflow: auto;
+}
+
+.TrackContextMenu-info h6 {
+  font-weight: 600;
+  margin: 4px 0;
+}
+
+.TrackContextMenu-info td {
+  padding: 3px 5px;
+  vertical-align: top;
+}
+
+.TrackContextMenu-info td:first-child {
+  width: 38%;
+  font-weight: 500;
 }
 
 .TrackContextMenu-URL {
-  font-style: italic;
-  word-break: break-all;
-  overflow-wrap: break-word;
-}
-
-.btn-tight {
-  padding: 0;
+  color: var(--menu-accent);
+  overflow-wrap: anywhere;
 }

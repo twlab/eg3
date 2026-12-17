@@ -48,6 +48,7 @@ interface ITrackModel {
   files?: any;
   details?: any;
   isSelected?: any;
+  flip?: boolean;
   tracks?: any;
   waitToUpdate?: boolean;
   changeConfigInitial?: boolean;
@@ -77,6 +78,8 @@ export class TrackModel {
   metadata!: ITrackModelMetadata;
   id!: number | string;
   isSelected!: boolean;
+  /** Reflect the track vertically without reversing genomic coordinates. */
+  flip: boolean;
   showOnHubLoad?: boolean;
   fileObj?: any;
   files?: any;
@@ -104,6 +107,9 @@ export class TrackModel {
         ? this.options.label
         : this.label || this.name || "";
     this.isSelected = this.isSelected || false;
+    // Accept a display option from data hubs, but keep a single value on the model.
+    this.flip = (plainObject.flip ?? data.options.flip) === true;
+    delete data.options.flip;
     this.type = this.type || this.filetype || "";
     this.type = this.type.toLowerCase();
     this.options = this.options || {}; // `options` stores dynamically-configurable options.
@@ -255,6 +261,17 @@ export class TrackModel {
 }
 
 export default TrackModel;
+
+/** A mixed selection reverses each track relative to its own current orientation. */
+export function flipTracks(tracks: TrackModel[], selected: TrackModel[]) {
+  const ids = new Set(selected.map((track) => track.id));
+  return tracks.map((track) => {
+    if (!ids.has(track.id)) return track;
+    const next = track.clone();
+    next.flip = !track.flip;
+    return next;
+  });
+}
 
 // modified from juicebox
 export function mapUrl(url: string) {

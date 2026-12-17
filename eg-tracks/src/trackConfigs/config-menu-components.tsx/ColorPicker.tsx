@@ -1,95 +1,91 @@
-import React, { useState, useCallback } from "react";
-import PropTypes from "prop-types";
+import { useEffect, useRef, useState } from "react";
 import { Manager, Reference, Popper } from "react-popper";
 import { SketchPicker } from "react-color";
 import parseColor from "parse-color";
-
-import OutsideClickDetector from "../../components/GenomeView/TrackComponents/commonComponents/OutsideClickDetector";
 import { getContrastingColor } from "../../models/util";
 
-const PICKER_OPENER_STYLE = {
-  border: "1px solid grey",
-  borderRadius: "0.3em",
-  margin: "0.25em",
-  padding: "0 5px",
-  minWidth: 50,
-  minHeight: "1em",
-};
-
 interface ColorPickerProps {
-  color: any;
-  label?: string; // Predefined color palette
-  onChange: (color: any) => void;
+  id?: string;
+  inTrackMenu?: boolean;
+  color?: string;
+  label?: string;
+  onChange: (color: { hex: string }) => void;
   disableAlpha?: boolean;
-  anchorPosition?: { left: number; top: number; pageX?: number; pageY?: number };
 }
 
-const ColorPicker: React.FC<ColorPickerProps> = ({
+export default function ColorPicker({
+  id,
+  inTrackMenu,
   color,
   label,
   onChange,
-  disableAlpha = true, // Set default here
-  anchorPosition,
-}) => {
-  const [isOpen, setIsOpen] = useState(false);
-
-  const openPicker = useCallback(() => {
-    setIsOpen(true);
-  }, []);
-
-  const closePicker = useCallback(() => {
-    setIsOpen(false);
-  }, []);
-
-  const parsedColor = parseColor(color);
-  const openerStyle = {
-    ...PICKER_OPENER_STYLE,
+  disableAlpha = true,
+}: ColorPickerProps) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const automatic = !color || color === "var(--bg-color)" || color === "var(--font-color)";
+  const value = automatic ? "Default" : parseColor(color).hex || color;
+  // Highlight, gene and scatter plots share this picker and label the button itself.
+  const buttonStyle = inTrackMenu ? undefined : {
     backgroundColor: color,
-    color: getContrastingColor(color),
+    color: getContrastingColor(color || "var(--bg-color)"),
+    border: "1px solid grey",
+    borderRadius: "0.3em",
+    padding: "0 5px",
+    minWidth: 50,
   };
 
-  return (
-    <Manager>
-      <Reference>
-        {({ ref }) => (
-          <span ref={ref} style={openerStyle} onClick={openPicker}>
-            {label || parsedColor.hex}
-          </span>
-        )}
-      </Reference>
-      {anchorPosition ? (
-        // If anchorPosition provided, render the picker as a fixed-position popup
-        isOpen && (
-          (() => {
-            const winW = typeof window !== "undefined" ? window.innerWidth : 1024;
-            const calcLeft = Math.max(
-              8,
-              Math.min(anchorPosition.left + 120, winW - 220),
-            );
-            return (
-              <div style={{ position: "fixed", left: calcLeft, top: anchorPosition.top + 8, transform: "translateY(-100%)", zIndex: 9999 }}>
-                <OutsideClickDetector onOutsideClick={closePicker}>
-                  <SketchPicker color={color} onChangeComplete={onChange} disableAlpha={disableAlpha} />
-                </OutsideClickDetector>
-              </div>
-            );
-          })()
-        )
-      ) : (
-        <Popper placement="bottom" modifiers={[{ name: "flip", enabled: false }]}>
-          {({ ref, style, placement, arrowProps }) => (
-            <div ref={ref} style={{ zIndex: 2 }}>
-              {isOpen && (
-                <OutsideClickDetector onOutsideClick={closePicker}>
-                  <SketchPicker color={color} onChangeComplete={onChange} disableAlpha={disableAlpha} />
-                </OutsideClickDetector>
-              )}
-            </div>
-          )}
-        </Popper>
-      )}
-    </Manager>
-  );
-};
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = (event: PointerEvent) => {
+      if (root.current && !event.composedPath().includes(root.current)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, [open]);
 
-export default ColorPicker;
+  return (
+    <div ref={root} className={inTrackMenu ? "TrackContextMenu-color" : undefined}>
+      <Manager>
+        <Reference>
+          {({ ref }) => (
+            <button
+              ref={ref}
+              id={id}
+              type="button"
+              className={inTrackMenu ? "TrackContextMenu-swatch" : undefined}
+              style={buttonStyle}
+              aria-label={label}
+              aria-expanded={open}
+              onClick={() => setOpen(!open)}
+            >
+              {inTrackMenu && <span style={{ backgroundColor: color }} />}
+              {inTrackMenu ? value : label || value}
+            </button>
+          )}
+        </Reference>
+        {open && (
+          <Popper
+            strategy="fixed"
+            placement="right-start"
+            modifiers={[
+              { name: "offset", options: { offset: [0, 6] } },
+              { name: "flip", options: { fallbackPlacements: ["left", "right", "top", "bottom"] } },
+              { name: "preventOverflow", options: { padding: 8, altAxis: true } },
+            ]}
+          >
+            {({ ref, style }) => (
+              <div ref={ref} style={style} className="TrackContextMenu-picker">
+                <SketchPicker
+                  color={automatic ? undefined : color}
+                  onChangeComplete={onChange}
+                  disableAlpha={disableAlpha}
+                />
+              </div>
+            )}
+          </Popper>
+        )}
+      </Manager>
+    </div>
+  );
+}

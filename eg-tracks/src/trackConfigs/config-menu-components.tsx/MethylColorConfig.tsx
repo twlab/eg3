@@ -49,9 +49,10 @@ export class MethylColorConfig extends React.Component<MethylColorConfigProps> {
     for (let contextName in contextColors) {
       const config = contextColors[contextName];
       const colorPickers = COLOR_PROP_NAMES.map((colorPropName) => (
-        <div>
+        <div key={colorPropName}>
           <ColorPicker
-            key={colorPropName}
+            inTrackMenu
+            label={`${contextName} ${colorPropName}`}
             color={config[colorPropName]}
             onChange={(newColor) =>
               this.handleColorChange(contextName, colorPropName, newColor.hex)
