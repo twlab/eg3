@@ -14,6 +14,7 @@ interface LegacyBundles {
 // Standalone deployments read this once before React mounts. Embedded viewers
 // keep the local defaults and never probe the embedding site's config.json.
 const local = {
+  genomeCatalogUrl: null as string | null,
   legacyBundles: null as LegacyBundles | null,
   sessionProvider: null as "firebase" | "api" | null,
   tinyUrl: false,
@@ -83,7 +84,10 @@ function legacyConfig(value: unknown): LegacyBundles | null {
 }
 
 export function parseSiteConfig(config: unknown, firebaseAvailable: boolean) {
-  if (!isObject(config) || !isObject(config.features)) return local;
+  if (!isObject(config)) return local;
+  const catalog = apiBase(config.genomeCatalogUrl);
+  const genomeCatalogUrl = catalog?.endsWith("/index.json") ? catalog : null;
+  if (!isObject(config.features)) return { ...local, genomeCatalogUrl };
 
   const apiUrl = apiBase(config.apiUrl);
   // Each deployment selects a single provider. An unavailable provider must
@@ -103,6 +107,7 @@ export function parseSiteConfig(config: unknown, firebaseAvailable: boolean) {
     ? accountConfig(config.accounts)
     : null;
   return {
+    genomeCatalogUrl,
     sessionProvider,
     legacyBundles: sessionProvider === "api" ? legacyConfig(config.legacyBundles) : null,
     accounts,

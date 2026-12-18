@@ -32,6 +32,7 @@ const proxy = {
   features: { tinyUrl: true },
 };
 const local = {
+  genomeCatalogUrl: null,
   legacyBundles: null,
   accounts: null,
   sessionProvider: null,
@@ -54,6 +55,19 @@ afterEach(() => {
 });
 
 describe("mirror configuration", () => {
+  it("allows a standalone HTTPS genome catalog independently of services", () => {
+    const genomeCatalogUrl = "https://example.org/genomes/index.json";
+    expect(parseSiteConfig({ genomeCatalogUrl }, false)).toEqual({ ...local, genomeCatalogUrl });
+    expect(parseSiteConfig({ ...proxy, genomeCatalogUrl }, false)).toMatchObject({
+      genomeCatalogUrl, tinyUrl: true,
+    });
+    for (const url of [false, "/index.json", "http://example.org/index.json",
+      "https://user@example.org/index.json", "https://example.org/hg38.json",
+      genomeCatalogUrl + "?token=private", genomeCatalogUrl + "#fragment"]) {
+      expect(parseSiteConfig({ genomeCatalogUrl: url }, false)).toEqual(local);
+    }
+  });
+
   it("starts local even in a build with Firebase settings", async () => {
     vi.stubEnv("VITE_FIREBASE_KEY", "example");
     vi.stubEnv("VITE_FIREBASE_DATABASE", "https://example.firebaseio.com");

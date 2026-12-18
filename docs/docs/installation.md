@@ -61,6 +61,52 @@ The standalone Browser reads `config.json` next to `index.html` once per page lo
 
 Anyone can read this file and the values bundled into the frontend. Keep private credentials on your server. The settings control which features appear in the Browser. Enforce access permissions on the service itself.
 
+### Optional genome catalog
+
+A mirror can update the 67 built-in assemblies without rebuilding the Browser. The catalog is independent of sign-in and online sessions. Leave `genomeCatalogUrl` unset to use the bundled definitions.
+
+1. From the repository root after installing dependencies, run the [exporter](https://github.com/twlab/eg3/blob/main/scripts/export-genomes.mjs) with a new destination directory.
+
+    ```sh
+    node scripts/export-genomes.mjs ./genomes > genome-report.tsv
+    ```
+
+    The exporter checks each definition against the loader and compares the original coordinates, tracks and search sources. The directory contains one JSON file per assembly and a small `index.json` for the picker. The report lists sizes, track counts and search tabs. The command only writes local files.
+
+2. Host the directory on a trusted HTTPS server, such as an S3 bucket or CDN. Keep assembly filenames case-sensitive, including `hg38.json`. Upload the assembly files before `index.json`. Allow anonymous GET requests from your Browser origin with CORS. Restrict writes to your site maintainers. Serve JSON as `application/json` and use `Cache-Control: no-cache` with an ETag so the server can revalidate unchanged files. If using a CDN, ensure it revalidates changes at the origin.
+
+3. Add this property to the mirror's existing `/browser/config.json`, substituting your public URL. Keep any other settings.
+
+    ```json
+    {
+      "genomeCatalogUrl": "https://data.example.org/eg3/genomes/index.json"
+    }
+    ```
+
+4. Reload the Browser. Check the Network panel for `index.json`, then open hg38 and look for `hg38.json`. The Browser shares one request per primary assembly per page. It rechecks the URLs on a page reload. Listing saved sessions does not fetch each assembly. A missing, invalid or slow file falls back to the bundled definition with a console warning. Each request times out after five seconds. The decoded size limits are 256 KiB for the picker and 8 MiB per assembly.
+
+#### Publish a new gene index
+
+Upload the matching refBed, Tabix index and name index first. Prefer versioned data URLs. In `hg38.json`, update the appropriate entry under `annotationTracks.Genes`. For example, the GENCODE v50 entry uses the following URLs.
+
+```json
+{
+  "type": "refbed",
+  "name": "gencodeV50",
+  "label": "GENCODE v50",
+  "url": "https://washu-track-host.s3.amazonaws.com/public/hg38/gencode/v50/gencode.v50.annotation.refbed.gz",
+  "options": {
+    "searchIndex": "https://washu-track-host.s3.amazonaws.com/public/hg38/gencode/v50/gencode.v50.annotation.refbed.gz.names.tsv.gz"
+  }
+}
+```
+
+Keep the other track settings. `options.searchIndex` declares the name index. `indexUrl` identifies a separate Tabix coordinate index if needed. Uploading a new name index alone leaves an existing unindexed track unchanged. Place the preferred indexed track first to preload it. Other indexes load when their search tab is selected. A user can also add a remote refBed with its name index explicitly in the current view.
+
+Replace **only** `hg38.json` and reload the page. Existing sessions keep their displayed tracks and coordinates while the annotation menu and gene search use the refreshed catalog. Edit `defaultTracks` and `defaultRegion` for new views. Use complete definitions with absolute HTTPS resource URLs. Keep the assembly ID, chromosome names, lengths and order unchanged.
+
+The first catalog format supports the existing collection keys and all built-in IDs, each listed once. You may edit picker labels, logos and order in `index.json`. New IDs, custom genome imports, embedded viewers and secondary genomes in comparisons keep their existing workflows. To roll back, restore the previous JSON file or remove `genomeCatalogUrl` and reload.
+
 ### Online sessions
 
 To offer [guest sessions](use-the-browser/manage-sessions.md#save-online), deploy the [optional AWS backend](https://github.com/twlab/eg3/tree/main/backend) with `EnableSessions=true`. Use your stack's HTTPS `ApiUrl` output in `config.json`. Anyone with a guest link can read and update that session for 90 days from creation.

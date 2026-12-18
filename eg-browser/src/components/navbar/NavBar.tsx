@@ -31,6 +31,7 @@ import {
   setSessionPanelOpen,
   setNavSearchOpen,
 } from "../../lib/redux/slices/navigationSlice";
+import { siteCatalog } from "@/lib/genomeCatalog";
 import { getSpeciesInfo } from "wuepgg3-track";
 import GenomePicker from "../genome-picker/GenomePicker";
 import ResizablePanel from "../ui/panel/ResizablePanel";
@@ -279,7 +280,7 @@ export default function NavBar(props: NavBarProps) {
   };
 
   const genomeLogoUrl: { name: string; logo: string; color: string } | null =
-    _genomeConfig?.name ? getSpeciesInfo(_genomeConfig.name) : null;
+    _genomeConfig?.name ? getSpeciesInfo(_genomeConfig.name, siteCatalog?.collections) : null;
 
   const menus = menuItems.map(({ tab, label, icon, color }) => {
     if (isPackageMode && tab === "share") return null;

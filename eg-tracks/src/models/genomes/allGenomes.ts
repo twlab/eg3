@@ -417,8 +417,8 @@ export function getGenomeConfig(genomeName: string): GenomeConfig | null {
   }
 }
 
-export function getSpeciesInfo(genomeName: string) {
-  for (const genomeList of Object.values(allDefaultGenomeCollections)) {
+export function getSpeciesInfo(genomeName: string, collections = allDefaultGenomeCollections) {
+  for (const genomeList of Object.values(collections)) {
     for (const genome of genomeList) {
       if (genome.assemblies.includes(genomeName)) {
         return { name: genome.name, logo: genome.logoUrl, color: genome.color };

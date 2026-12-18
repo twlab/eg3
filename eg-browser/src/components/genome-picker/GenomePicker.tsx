@@ -1,3 +1,7 @@
+import { useStore } from "react-redux";
+import type { RootState } from "@/lib/redux/createStore";
+import { beginSessionOpen } from "@/lib/openOnlineSession";
+import { siteCatalog } from "@/lib/genomeCatalog";
 import useDebounce from "@/lib/hooks/useDebounce";
 import { createSession } from "@/lib/redux/slices/browserSlice";
 import {
@@ -49,6 +53,8 @@ export default function GenomePicker({
   currentCollection,
 }: Props) {
   const dispatch = useAppDispatch();
+  const store = useStore<RootState>();
+  const collections = siteCatalog?.collections ?? allDefaultGenomeCollections;
   const customCollections = useAppSelector(selectCustomCollections) ?? {};
   const focusCollection = useAppSelector(selectFocusCollection);
   const savedSelectedCollections = useAppSelector(selectSelectedCollections);
@@ -81,23 +87,19 @@ export default function GenomePicker({
     if (customGenomeSpecies.length > 0) {
       merged["CUSTOM_GENOMES"] = customGenomeSpecies;
     }
-    Object.assign(
-      merged,
-      allDefaultGenomeCollections as Record<string, SpeciesInfo[]>,
-    );
+    Object.assign(merged, collections);
     for (const [key, genomes] of Object.entries(customCollections)) {
       merged[key] = genomes as SpeciesInfo[];
     }
     return merged;
-  }, [customCollections, customGenomeSpecies]);
+  }, [customCollections, customGenomeSpecies, collections]);
 
   const setKeys = useMemo(() => Object.keys(allCollections), [allCollections]);
 
   // Keys that are built-in (default collections + CUSTOM_GENOMES) vs user-created
   const builtinKeys = useMemo(
-    () =>
-      new Set(["CUSTOM_GENOMES", ...Object.keys(allDefaultGenomeCollections)]),
-    [],
+    () => new Set(["CUSTOM_GENOMES", ...Object.keys(collections)]),
+    [collections],
   );
 
   // Longest possible label — used to lock the button & menu width so they never shrink
@@ -226,37 +228,29 @@ export default function GenomePicker({
       }));
   }, [selectedSetKeys, allCollections, setKeys]);
 
-  // Root mode: create session via selectedPath state (skipped if onSelectGenome is provided)
+  // A slower selection must not reopen a session after the user picks another
+  // assembly, dismisses the panel or follows a new link.
   useEffect(() => {
-    if (variant !== "root" || selectedPath === null) return;
-    if (onSelectGenome) return;
-    let timeout: any;
-    const genomeConfig = getGenomeConfig(selectedPath[1]);
-    if (genomeConfig) {
-      dispatch(
-        createSession({ genome: GenomeSerializer.serialize(genomeConfig) }),
-      );
-    } else {
-      const iGenome = customGenomes.find((g) => g.id === selectedPath[1]);
-      if (iGenome) dispatch(createSession({ genome: iGenome }));
+    if (!selectedPath || onSelectGenome) return;
+    const id = selectedPath[1];
+    const active = beginSessionOpen(store.getState);
+    let cancelled = false;
+    async function open() {
+      const config = siteCatalog ? await siteCatalog.load(id) : getGenomeConfig(id);
+      if (cancelled || !active()) return;
+      const genome = config?.genome
+        ? GenomeSerializer.serialize(config)
+        : customGenomes.find(g => g.id === id);
+      if (genome) dispatch(createSession({ genome }));
+      if (variant === "tab") onClose?.();
     }
-    return () => clearTimeout(timeout);
+    void open();
+    return () => { cancelled = true; };
   }, [selectedPath]);
 
-  // Tab mode: directly create session and close panel
   const handlePickAssembly = (genome: SpeciesInfo, assemblyName: string) => {
-    if (onSelectGenome) {
-      onSelectGenome(genome, assemblyName);
-      return;
-    }
-    const config = getGenomeConfig(assemblyName);
-    if (config) {
-      dispatch(createSession({ genome: GenomeSerializer.serialize(config) }));
-    } else {
-      const iGenome = customGenomes.find((g) => g.id === assemblyName);
-      if (iGenome) dispatch(createSession({ genome: iGenome }));
-    }
-    if (onClose) onClose();
+    if (onSelectGenome) onSelectGenome(genome, assemblyName);
+    else setSelectedPath([genome.name, assemblyName]);
   };
 
   const filteredCollections = useMemo(() => {
@@ -458,13 +452,7 @@ export default function GenomePicker({
               layout
               key={version}
               className="flex w-full text-left items-center gap-2 cursor-pointer rounded-md px-2 py-0.5 hover:bg-blue-100 dark:hover:bg-blue-900 transition-colors"
-              onClick={() => {
-                if (onSelectGenome) {
-                  onSelectGenome(genome, version);
-                } else {
-                  setSelectedPath([genome.name, version]);
-                }
-              }}
+              onClick={() => handlePickAssembly(genome, version)}
             >
               {selectedPath === null && (
                 <ChevronRightIcon className="w-4 h-4" />
@@ -633,7 +621,7 @@ export default function GenomePicker({
               className="w-full text-left text-xs italic px-2 py-1 bg-gray-50 dark:bg-gray-800 hover:bg-blue-50 dark:hover:bg-dark-secondary border border-gray-200 dark:border-gray-600 rounded transition-colors"
               title={v}
             >
-              {v}
+              {selectedPath?.[1] === v ? "Opening…" : v}
             </button>
           ))}
         </div>
