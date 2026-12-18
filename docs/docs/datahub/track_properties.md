@@ -187,6 +187,8 @@ object can have the following properties:
 
 *Optional for remote `refbed` tracks*. Set `options.searchIndex` to the URL of the [gene search index](../tracks/file-tracks.md#search-refbed) for this annotation release. The separate [`indexUrl`](#indexurl) at the top level of the track points to the Tabix coordinate index. You can omit `indexUrl` if that file is at the track URL with `.tbi` appended.
 
+A displayed track with this option gets its own tab in [Gene search](../use-the-browser/browsing-ui.md#gene-search). The browser does not guess the name index URL if you omit this option.
+
 This example puts all three files in the `v1` directory next to the hub JSON. All relative paths resolve from the hub URL. If you upload the hub as a local file, use full URLs instead.
 
 ```json

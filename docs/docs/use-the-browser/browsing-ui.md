@@ -36,15 +36,17 @@ If **Highlight search** is checked, the region you jump to is also highlighted (
 
 ### Gene search
 
-Type a gene symbol such as `TP53`. Suggestions appear after three characters. For a shorter symbol, press **Enter**. On a standard genome, **Reference genes** searches the built-in annotations.
+Type a gene symbol such as `TP53`. Suggestions appear after three characters. Press **Enter** for shorter symbols.
 
-When you add a [refBed track with a gene search index](../tracks/file-tracks.md#search-refbed), the **Search in** menu also lets you choose that track. You can search by symbol, transcript ID or an available gene ID, with or without a version suffix. For example, try `ENST00000413465` in GENCODE v29 on hg38.
+If your genome has indexed [refBed annotations](../tracks/file-tracks.md#search-refbed), the first one in its annotation catalog opens by default. You can search it even when the track is hidden. On a standard genome without a configured search index, **Reference genes** searches the built-in annotations.
 
-Choose **All indexed tracks** to compare annotations. Each track's name index downloads on first use. Selecting just one track saves bandwidth. Results appear as each index becomes available. A shared symbol at an overlapping locus on the same strand appears once with a track count. Separate loci, such as `SHOX` on X and Y, stay separate.
+Choose another annotation tab to search the same text in that release. Only the first configured index loads in the background. Other files load when you select their tabs. Use the scroll buttons to see more tabs, or use the left and right arrow keys and press **Enter** to activate one. Switching from a file to **Reference genes** clears the input to keep file queries local.
 
-![TP53 and other matches for tp5 in four hg38 annotations](./img/browsing-ui-gene-suggestions.png)
+![TP53 and other matches in the selected GENCODE annotation](./img/browsing-ui-gene-suggestions.png)
 
-Choose a result to see its transcripts. Use the menu next to the gene symbol to switch annotation tracks. The small diagrams share a scale within each chromosome. Hover over a transcript or move to it with the keyboard to see its structure in detail. Thick blue blocks show coding sequence, thin teal blocks show untranslated or noncoding sequence, and arrows indicate the strand.
+You can search refBed tracks by symbol, transcript ID or an available gene ID, with or without a version suffix. For example, try `ENST00000413465` in GENCODE v29 on hg38. Choose a result to see its transcripts. Distinct loci, such as `SHOX` on X and Y, appear separately. When comparing releases, EG3 keeps the transcript view open if the other annotation has a single matching locus.
+
+The small diagrams share a scale within each chromosome. Hover over a transcript or move to it with the keyboard to see its structure in detail. Thick blue blocks show coding sequence, thin teal blocks show untranslated or noncoding sequence, and arrows indicate the strand.
 
 ![The GENCODE v29 transcript list and detailed TP53 preview](./img/browsing-ui-gene-isoforms.png)
 

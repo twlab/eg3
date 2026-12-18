@@ -26,9 +26,18 @@ export function invalidateNames(url: string) {
   post({ type: "invalidate", url });
 }
 
-export async function searchNames(url: string, query: string, signal: AbortSignal): Promise<NameHit[]> {
+export function searchNames(url: string, query: string, signal: AbortSignal): Promise<NameHit[]> {
+  return requestNames(url, signal, query);
+}
+
+// Warm the same index a later search will use, without running a query.
+export async function preloadNames(url: string, signal: AbortSignal): Promise<void> {
+  await requestNames(url, signal);
+}
+
+async function requestNames(url: string, signal: AbortSignal, query?: string): Promise<NameHit[]> {
   signal.throwIfAborted();
-  if (!query.trim()) return [];
+  if (query !== undefined && !query.trim()) return [];
   const source = new URL(url);
   if (!["https:", "http:"].includes(source.protocol)) throw new Error("Invalid refBed search URL.");
   return new Promise((resolve, reject) => {
@@ -38,7 +47,7 @@ export async function searchNames(url: string, query: string, signal: AbortSigna
       reject(signal.reason);
       post({ type: "cancel", id, url });
     };
-    post({ type: "search", id, url, query });
+    post(query === undefined ? { type: "preload", id, url } : { type: "search", id, url, query });
     signal.addEventListener("abort", cancel, { once: true });
     pending.set(id, reply => {
       pending.delete(id);

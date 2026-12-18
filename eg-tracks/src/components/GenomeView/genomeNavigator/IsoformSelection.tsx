@@ -13,7 +13,7 @@ interface IsoformSelectionProps {
   simpleMode: boolean;
   color: string;
   background: string;
-  matches?: Match[];
+  match?: Match;
   onBack?: () => void;
 }
 
@@ -82,13 +82,11 @@ function TranscriptList({ genes, dark, simpleMode, onSelect }: {
 }
 
 export default function IsoformSelection({
-  genomeConfig, geneName, onGeneSelected, color, background, matches, onBack, simpleMode,
+  genomeConfig, geneName, onGeneSelected, color, background, match, onBack, simpleMode,
 }: IsoformSelectionProps) {
-  const [selected, setSelected] = useState<Match>();
   const [genes, setGenes] = useState<Gene[]>();
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
-  const match = selected && matches?.includes(selected) ? selected : matches?.[0];
   const genome = genomeConfig.genome.getName();
   const chromosomes = genomeConfig.navContext._featuresForChr;
   useEffect(() => {
@@ -116,11 +114,7 @@ export default function IsoformSelection({
       <div className="eg-iso-bar">
         {onBack && <button type="button" onClick={onBack}>‹ Results</button>}
         <strong>{geneName}</strong>
-        {matches && matches.length > 1 ?
-          <select aria-label="Annotation track" value={matches.indexOf(match!)}
-            onChange={e => setSelected(matches[Number(e.target.value)])}>
-            {matches.map((m, i) => <option value={i} key={i}>{m.source.label}</option>)}
-          </select> : match && <span>{match.source.label}</span>}
+        {match && <span>{position(match.chr, match.hit.start, match.hit.end)}</span>}
       </div>
       {failed ? <div role="alert">Could not load transcripts.{" "}
         <button type="button" onClick={() => setRetry(n => n + 1)}>Retry</button></div>

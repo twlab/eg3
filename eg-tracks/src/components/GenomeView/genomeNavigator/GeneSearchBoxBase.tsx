@@ -1,8 +1,12 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type Gene from "../../../models/Gene";
 import type { ITrackModel } from "../../../types/track-container";
-import { referenceGenes, searchTracks, type SearchState } from "../../../geneSearch/query";
-import { position, searchSources, type Choice, type Source } from "../../../geneSearch/sources";
+import { preloadNames } from "../../../geneSearch/indexClient";
+import { referenceGenes, searchTrack } from "../../../geneSearch/query";
+import {
+  geneSearchTabs, position, sameLocus, type Choice, type Match, type SearchTab,
+} from "../../../geneSearch/sources";
+import GeneSearchTabs from "./GeneSearchTabs";
 import IsoformSelection from "./IsoformSelection";
 import "./GeneSearchBox.css";
 
@@ -17,103 +21,128 @@ interface Props {
   background: string;
 }
 
-const EMPTY: SearchState = { choices: [], failed: [], pending: 0 };
+interface SearchState {
+  choices: Choice[];
+  pending?: boolean;
+  failed?: boolean;
+}
+
+const EMPTY: SearchState = { choices: [] };
 const PAGE = 30;
 const NO_TRACKS: ITrackModel[] = [];
 
 export default function GeneSearchBoxBase(props: Props) {
-  const { tracks = NO_TRACKS, genomeConfig, genomeId, customGenome } = props;
+  const { tracks = NO_TRACKS, genomeConfig, genomeId, customGenome, simpleMode } = props;
   const genome = genomeConfig.genome.getName();
-  const sources = useMemo(() => searchSources(tracks, genome, genomeId), [tracks, genome, genomeId]);
-  // Never carry a search term or a menu index across a change of assembly or tracks.
-  const key = JSON.stringify([genome, genomeId, customGenome, sources]);
-  return <SearchPanel key={key} {...props} sources={sources} />;
+  const catalog = simpleMode ? undefined : genomeConfig.annotationTracks;
+  const tabs = useMemo(() => geneSearchTabs(catalog, tracks, genome, genomeId, customGenome),
+    [catalog, tracks, genome, genomeId, customGenome]);
+  if (!tabs.length) {
+    return <small>Add a refBed track with a gene search index to search this genome.</small>;
+  }
+  // Never carry a private search term across an assembly or source change.
+  const key = JSON.stringify([genome, genomeId, customGenome, tabs]);
+  return <SearchPanel key={key} {...props} tabs={tabs} />;
 }
 
 function SearchPanel({
-  genomeConfig, onGeneSelected, color, background, simpleMode = false, sources, customGenome,
-}: Props & { sources: Source[] }) {
+  genomeConfig, onGeneSelected, color, background, simpleMode = false, tabs,
+}: Props & { tabs: SearchTab[] }) {
   const genome = genomeConfig.genome.getName();
   const chromosomes = genomeConfig.navContext._featuresForChr;
-  const [scope, setScope] = useState(customGenome ? "0" : "reference");
-  const reference = !customGenome && scope === "reference";
+  const [selected, setSelected] = useState(0);
+  const { source, label } = tabs[selected];
   const downloads = useRef<AbortController | null>(null);
+  const compare = useRef<Match | undefined>(undefined);
   const [text, setText] = useState("");
   const [choice, setChoice] = useState<Choice>();
   const [state, setState] = useState(EMPTY);
-  const [focused, setFocused] = useState<Choice>();
+  const [active, setActive] = useState(-1);
   const [open, setOpen] = useState(false);
   const [limit, setLimit] = useState(PAGE);
   const [retry, setRetry] = useState(0);
   const [short, setShort] = useState(false);
-  const listId = useId();
+  const id = useId();
+  const listId = id + "-list";
   const input = useRef<HTMLInputElement>(null);
   const query = text.trim();
   const eligible = query.length >= 3 || (short && query.length > 0);
-  const searching = open && eligible && !(choice && reference);
+  const searching = open && eligible && (!!source || !choice);
   const show = searching && !choice;
-  // Preserve a selection made while other tracks were still downloading.
-  const first = choice?.matches[0];
-  const expanded = first && state.choices.find(c => c.matches.includes(first));
-  const matches = expanded && first
-    ? [...choice!.matches, ...expanded.matches.filter(m => !choice!.matches.includes(m))]
-    : choice?.matches;
-
   const results = state.choices.slice(0, limit);
-  // A new track may insert a higher-ranked result while using the arrow keys.
-  const active = focused ? results.findIndex(item =>
-    item === focused || item.matches.includes(focused.matches[0])) : -1;
+  const similar = results[0]?.rank === 4;
+  const hasTabs = !!source || tabs.length > 1;
 
   function reset(value: string) {
+    compare.current = undefined;
     setText(value);
     setChoice(undefined);
     setState(EMPTY);
-    setFocused(undefined);
+    setActive(-1);
     setShort(false);
     setLimit(PAGE);
     setOpen(true);
   }
 
+  function changeTab(index: number, pointer: boolean) {
+    if (index !== selected) {
+      const next = tabs[index].source;
+      // Never submit a local annotation search to the public service.
+      reset(next ? text : "");
+      setSelected(index);
+      if (next) {
+        setShort(short);
+        compare.current = choice?.match;
+      }
+    }
+    if (pointer) input.current?.focus();
+  }
+
   function choose(item: Choice) {
     setChoice(item);
-    setOpen(!reference);
-    setFocused(undefined);
+    setActive(-1);
   }
 
   useEffect(() => {
-    // Query changes reuse the same in-flight files. Changing tracks or
-    // leaving the search releases outstanding downloads.
+    // Keep an in-flight file alive while typing. Leaving the tab releases
+    // this reader without interrupting the primary genome's idle preload.
     const ctrl = new AbortController();
     downloads.current = ctrl;
     return () => ctrl.abort();
-  }, [scope, sources, searching]);
+  }, [selected]);
+
+  useEffect(() => {
+    // Selecting another tab before typing also warms that index. The first
+    // tab is handled by the genome preload and never warms a hub on its own.
+    if (selected && source && !eligible) {
+      void preloadNames(source.namesUrl, downloads.current!.signal).catch(() => {});
+    }
+  }, [selected, source, eligible]);
 
   useEffect(() => {
     if (!searching) return;
     const ctrl = new AbortController();
-    const signal = ctrl.signal;
-    const targets = scope === "all" ? sources : sources.slice(+scope, +scope + 1);
-    setState({ ...EMPTY, pending: reference ? 1 : targets.length });
+    const { signal } = ctrl;
+    setState({ choices: [], pending: true });
+    setActive(-1);
     const timer = setTimeout(async () => {
-      if (!reference) {
-        await searchTracks(targets, chromosomes, query, signal, partial => {
-          setState(partial);
-        }, downloads.current!.signal);
-        return;
-      }
       try {
-        const hits = await referenceGenes(genome, query, false, signal);
-        if (!signal.aborted) {
-          const choices = hits.filter(s => typeof s === "string")
-            .map(symbol => ({ symbol, rank: 0, matches: [] }));
-          setState({ ...EMPTY, choices });
+        const choices: Choice[] = source
+          ? await searchTrack(source, chromosomes, query, downloads.current!.signal)
+          : (await referenceGenes(genome, query, false, signal))
+              .filter(s => typeof s === "string").map(symbol => ({ symbol, rank: 0 }));
+        if (signal.aborted) return;
+        setState({ choices });
+        if (compare.current) {
+          setChoice(sameLocus(compare.current, choices));
+          compare.current = undefined;
         }
       } catch {
-        if (!signal.aborted) setState({ ...EMPTY, failed: ["Reference genes"] });
+        if (!signal.aborted) setState({ choices: [], failed: true });
       }
     }, 150);
     return () => { clearTimeout(timer); ctrl.abort(); };
-  }, [searching, scope, sources, text, query, chromosomes, genome, retry, reference]);
+  }, [searching, source, text, query, chromosomes, genome, retry]);
 
   useEffect(() => {
     if (show && active >= 0) {
@@ -121,30 +150,11 @@ function SearchPanel({
     }
   }, [active, show, listId]);
 
-  if (!reference && !sources.length) {
-    return <small>Add a refBed track with a gene search index to search this genome.</small>;
-  }
-  const similar = results[0]?.rank === 4;
   const dark = color?.toLowerCase() === "#e2e8f0" || color === "white";
   return (
     <div className={"eg-genes" + (dark ? " eg-genes-dark" : "")} style={{ color }}>
-      {!!sources.length && (
-        <label className="eg-genes-source">Search in
-          <select value={scope} onChange={e => {
-            const next = e.target.value;
-            setScope(next);
-            // Don't send a term from an indexed track to the public service.
-            reset(next === "reference" ? "" : text);
-            input.current?.focus();
-          }}>
-            {!customGenome && <option value="reference">Reference genes</option>}
-            {sources.length > 1 && <option value="all">All indexed tracks ({sources.length})</option>}
-            {sources.map((s, i) => <option key={i} value={i}>{s.label}</option>)}
-          </select>
-        </label>
-      )}
-      <input type="search" role="combobox" aria-label={reference ? "Gene symbol" : "Gene symbol or ID"}
-        placeholder={reference ? "Gene symbol" : "Gene symbol, gene ID or transcript ID"}
+      <input type="search" role="combobox" aria-label={source ? "Gene symbol or ID" : "Gene symbol"}
+        placeholder={source ? "Gene symbol, gene ID or transcript ID" : "Gene symbol"}
         value={text} ref={input} autoFocus autoComplete="off" spellCheck={false}
         aria-autocomplete="list" aria-expanded={show && !!results.length}
         aria-controls={show ? listId : undefined}
@@ -158,14 +168,15 @@ function SearchPanel({
             e.stopPropagation();
             setOpen(false);
             setChoice(undefined);
+            compare.current = undefined;
           } else if (show && results.length && ["ArrowUp", "ArrowDown"].includes(e.key)) {
             e.preventDefault();
-            setFocused(results[e.key === "ArrowDown" ? (active + 1) % results.length :
-              active < 1 ? results.length - 1 : active - 1]);
+            setActive(e.key === "ArrowDown" ? (active + 1) % results.length :
+              active < 1 ? results.length - 1 : active - 1);
           } else if (e.key === "Enter" && query) {
             e.preventDefault();
             if (show && results[active]) choose(results[active]);
-            else if (reference) choose({ symbol: query, rank: 0, matches: [] });
+            else if (!source) choose({ symbol: query, rank: 0 });
             else if (show && !state.pending && !similar && results.length &&
               (results.length === 1 || (results[0].rank <= 1 && results[1].rank > results[0].rank))) {
               choose(results[0]);
@@ -173,41 +184,42 @@ function SearchPanel({
           }
         }}
       />
-      {show && <>
-        <div className="eg-genes-status" role="status">
-          {state.pending ? (reference ? "Searching…" : "Searching… " + state.pending + " remaining") : similar ? "Similar symbols" :
-            results.length ? "" : !state.failed.length ? "No matching genes." : ""}
-          {!!state.failed.length && <span>Could not load {state.failed.join(", ")}.{" "}
-            {!reference && "Check the search index URL, format and CORS. "}
-            <button type="button" onClick={() => setRetry(n => n + 1)}>Retry</button></span>}
-        </div>
-        <div role="listbox" aria-label="Matching genes" id={listId} className="eg-genes-hits">
-          {results.map((item, i) => {
-            const first = item.matches[0];
-            return (
+      {hasTabs && <GeneSearchTabs id={id} tabs={tabs} selected={selected} onSelect={changeTab} />}
+      <div id={id + "-panel"} role={hasTabs ? "tabpanel" : undefined}
+        aria-labelledby={hasTabs ? id + "-tab-" + selected : undefined}>
+        {show && <>
+          <div className="eg-genes-status" role="status">
+            {state.pending ? "Searching " + label + "…" : state.failed ? (
+              <span>Could not load {label}.{" "}
+                {source && "Check the search index URL, format and CORS. "}
+                <button type="button" onClick={() => setRetry(n => n + 1)}>Retry</button>
+              </span>
+            ) : similar ? "Similar symbols" : !results.length ? "No matching genes in " + label + "." : ""}
+          </div>
+          <div role="listbox" aria-label="Matching genes" id={listId} className="eg-genes-hits">
+            {results.map(({ match, symbol }, i) => (
               <button type="button" key={i} id={listId + "-" + i} role="option"
-                aria-selected={active === i} onClick={() => choose(item)}>
-                <span><strong>{item.symbol}</strong>
-                  {first && <small>{first.hit.matched !== item.symbol ? first.hit.matched : first.hit.geneId}</small>}
+                aria-selected={active === i} onClick={() => choose(results[i])}>
+                <span><strong>{symbol}</strong>
+                  {match && <small>{match.hit.matched !== symbol ? match.hit.matched : match.hit.geneId}</small>}
                 </span>
-                {first && <span className="eg-genes-hit-meta">
-                  {item.matches.length > 1 ? item.matches.length + " tracks" : first.source.label}
-                  <small>{position(item.chr!, item.start!, item.end!)}</small>
+                {match && <span className="eg-genes-hit-meta">
+                  {position(match.chr, match.hit.start, match.hit.end)} ({match.hit.strand})
                 </span>}
               </button>
-            );
-          })}
-        </div>
-        {state.choices.length > limit && <button type="button" className="eg-genes-more"
-          onClick={() => setLimit(n => n + PAGE)}>Show more loci ({state.choices.length - limit})</button>}
-      </>}
-      {choice && <IsoformSelection geneName={choice.symbol} matches={matches}
-        onGeneSelected={gene => {
-          if (simpleMode) { setChoice(undefined); setOpen(false); }
-          onGeneSelected(gene);
-        }}
-        onBack={() => { setChoice(undefined); setOpen(true); input.current?.focus(); }}
-        color={color} background={background} simpleMode={simpleMode} genomeConfig={genomeConfig} />}
+            ))}
+          </div>
+          {state.choices.length > limit && <button type="button" className="eg-genes-more"
+            onClick={() => setLimit(n => n + PAGE)}>Show more loci ({state.choices.length - limit})</button>}
+        </>}
+        {choice && <IsoformSelection geneName={choice.symbol} match={choice.match}
+          onGeneSelected={gene => {
+            if (simpleMode) { setChoice(undefined); setOpen(false); }
+            onGeneSelected(gene);
+          }}
+          onBack={() => { setChoice(undefined); setOpen(true); input.current?.focus(); }}
+          color={color} background={background} simpleMode={simpleMode} genomeConfig={genomeConfig} />}
+      </div>
     </div>
   );
 }

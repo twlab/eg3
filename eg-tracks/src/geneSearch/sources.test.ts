@@ -1,20 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ITrackModel } from "../types/track-container";
-import { searchNames } from "./indexClient";
-import { searchTracks, type SearchState } from "./query";
+import { preloadNames, searchNames } from "./indexClient";
+import { scheduleGeneIndex, searchTrack } from "./query";
 import { fromLocus } from "./refBed";
 import {
-  displayChrom, groupMatches, position, resolveRefBedUrls, searchSources, type Source,
+  displayChrom, geneSearchTabs, position, preferredGeneIndex, resolveRefBedUrls, sameLocus, searchSources,
 } from "./sources";
 
-vi.mock("./indexClient", () => ({ searchNames: vi.fn() }));
+vi.mock("./indexClient", () => ({ searchNames: vi.fn(), preloadNames: vi.fn() }));
 
 const base = "https://example.org/files/";
 const track: ITrackModel = {
   type: "refbed", name: "Genes", url: base + "genes.gz", options: { searchIndex: base + "names.gz" },
   id: 1, metadata: {}, isSelected: false,
 };
-const source: Source = searchSources([track], "hg38")[0];
+const source = searchSources([track], "hg38")[0];
 const hit = {
   symbol: "TP53", chrom: "17", strand: "-", start: 10, end: 30,
   matched: "TP53", geneId: "G1", rank: 0,
@@ -56,20 +56,15 @@ describe("searchable annotation tracks", () => {
     expect(position("chr17", 0, 30)).toBe("chr17:1-30");
   });
 
-  it("groups a shared locus but keeps separate strands, chromosomes and same-track loci", () => {
-    const second = { ...match, source: { ...source, label: "Other" } };
-    const choices = groupMatches([
-      match, { ...second, hit: { ...hit, start: 16, end: 34, geneId: "G2" } },
-      { ...match, hit: { ...hit, start: 17, geneId: "G3" } },
-      { ...second, hit: { ...hit, start: 34, end: 50 } },
-      { ...second, hit: { ...hit, strand: "+" } },
-      { ...second, chr: "chr18" },
-      { ...second, hit: { ...hit, symbol: "TP35", rank: 4 } },
-    ]);
-    expect(choices).toHaveLength(5);
-    expect(choices[0]).toMatchObject({ symbol: "TP53", start: 10, end: 34, chr: "chr17" });
-    expect(choices[0].matches).toHaveLength(2);
-    expect(choices[4].chr).toBe("chr18");
+  it("keeps the selected locus only for a unique compatible match in the next tab", () => {
+    const other = { symbol: hit.symbol, rank: 0,
+      match: { ...match, hit: { ...hit, start: 14, end: 34, geneId: "G2" } } };
+    const wrongChr = { ...other, match: { ...match, chr: "chr18" } };
+    const wrongStrand = { ...other, match: { ...match, hit: { ...hit, strand: "+" } } };
+    const disjoint = { ...other, match: { ...match, hit: { ...hit, start: 30, end: 45 } } };
+    expect(sameLocus(match, [other, wrongChr, wrongStrand, disjoint])).toBe(other);
+    expect(sameLocus(match, [other, { ...other, match }])).toBeUndefined();
+    expect(sameLocus(match, [wrongChr, disjoint])).toBeUndefined();
   });
 
   it("keeps all transcripts of a locus and rejects overlapping unrelated genes", () => {
@@ -85,44 +80,64 @@ describe("searchable annotation tracks", () => {
   });
 });
 
-describe("multi-track gene search", () => {
-  const tracks = Array.from({ length: 10 }, (_, i) => ({
-    ...source, label: "Track " + i, namesUrl: source.namesUrl + i,
-  }));
-  it("reports partial results, bounds downloads, shares an index and isolates a failed host", async () => {
-    let active = 0, peak = 0;
-    const updates: SearchState[] = [];
-    const search = vi.mocked(searchNames).mockReset().mockImplementation(async url => {
-      peak = Math.max(++active, peak);
-      await Promise.resolve();
-      active--;
-      if (url === tracks[2].namesUrl) throw new Error("Unavailable");
-      return [hit];
-    });
-    const alias = { ...tracks[0], label: "Another release", url: base + "other.gz" };
-    await searchTracks([...tracks, alias], { chr17: [] }, "TP53",
-      new AbortController().signal, update => updates.push(update));
-    expect(peak).toBe(2);
-    expect(search).toHaveBeenCalledTimes(10);
-    expect(updates[0].pending).toBeGreaterThan(0);
-    const final = updates[updates.length - 1];
-    expect(final.pending).toBe(0);
-    expect(final.failed).toEqual(["Track 2"]);
-    expect(final.choices).toHaveLength(1);
-    expect(final.choices[0].matches.map(m => m.source.label)).toEqual([
-      ...tracks.filter((_, i) => i !== 2).map(s => s.label), alias.label,
-    ]);
-    expect(final.choices[0].matches).toContain(updates[0].choices[0].matches[0]);
+describe("annotation tabs", () => {
+  const catalog = {
+    Ruler: [{ type: "ruler" }],
+    Genes: {
+      Unindexed: [{ name: "legacy", filetype: "geneAnnotation" }, { ...track, options: {} }],
+      Broken: [{ ...track, options: { searchIndex: "bad" } }, { ...track, genome: "mm10" }],
+      Releases: Array.from({ length: 10 }, (_, i) => [{
+        name: "Release " + i, filetype: "refBed", url: base + i + ".gz",
+        options: { searchIndex: base + i + ".names.tsv.gz" },
+      }]),
+    },
+  };
+
+  it("uses catalog order even for hidden tracks and appends unique displayed files", () => {
+    const duplicate = { ...track, ...catalog.Genes.Releases[2][0] };
+    const tabs = geneSearchTabs(catalog, [track, duplicate], "hg38");
+    expect(tabs).toHaveLength(12);
+    expect(tabs[0].label).toBe("Release 0");
+    expect(tabs[10].label).toBe("Genes");
+    expect(tabs[11].source).toBeUndefined();
+    expect(preferredGeneIndex(catalog, "hg38")).toBe(base + "0.names.tsv.gz");
+    expect(geneSearchTabs(catalog, [], "hg38")[0].source?.namesUrl).toBe(preferredGeneIndex(catalog, "hg38"));
   });
 
-  it("does not queue new work or publish stale results after cancellation", async () => {
-    const search = vi.mocked(searchNames).mockReset().mockResolvedValue([hit]);
+  it("does not preload a hub or contact the public service for a custom assembly", () => {
+    expect(preferredGeneIndex({}, "hg38")).toBeUndefined();
+    expect(geneSearchTabs({ Genes: [] }, [track], "hg38")[0]).toEqual({ label: "Reference genes" });
+    expect(geneSearchTabs(null, [track], "custom", "id", true)).toEqual([{ label: "Genes", source }]);
+    expect(geneSearchTabs(undefined, [], "custom", "id", true)).toEqual([]);
+  });
+
+  it("preloads one preferred file on idle and cancels on a genome change", () => {
+    const requestIdleCallback = vi.fn();
+    const cancelIdleCallback = vi.fn();
+    vi.stubGlobal("window", { requestIdleCallback, cancelIdleCallback });
+    const preload = vi.mocked(preloadNames).mockResolvedValue(undefined);
+    try {
+      const stop = scheduleGeneIndex(preferredGeneIndex(catalog, "hg38")!);
+      expect(preload).not.toHaveBeenCalled();
+      requestIdleCallback.mock.calls[0][0]();
+      expect(preload).toHaveBeenCalledExactlyOnceWith(base + "0.names.tsv.gz", expect.any(AbortSignal));
+      expect(searchNames).not.toHaveBeenCalled();
+      stop();
+      expect(cancelIdleCallback).toHaveBeenCalledOnce();
+      expect(preload.mock.calls[0][1].aborted).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("searches only the chosen tab and keeps separate matching chromosomes", async () => {
+    const search = vi.mocked(searchNames).mockResolvedValue([
+      { ...hit, chrom: "Y" }, { ...hit, chrom: "X" }, { ...hit, chrom: "absent" },
+    ]);
+    const tabs = geneSearchTabs(catalog, [], "hg38");
     const ctrl = new AbortController();
-    const update = vi.fn();
-    const pending = searchTracks(tracks, { chr17: [] }, "TP53", ctrl.signal, update);
-    ctrl.abort();
-    await pending;
-    expect(search).toHaveBeenCalledTimes(2);
-    expect(update).not.toHaveBeenCalled();
+    const found = await searchTrack(tabs[8].source!, { chrX: [], chrY: [] }, "tp53", ctrl.signal);
+    expect(search).toHaveBeenCalledExactlyOnceWith(base + "8.names.tsv.gz", "tp53", ctrl.signal);
+    expect(found.map(item => item.match?.chr)).toEqual(["chrX", "chrY"]);
   });
 });

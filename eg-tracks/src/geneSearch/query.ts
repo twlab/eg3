@@ -1,6 +1,6 @@
-import { searchNames } from "./indexClient";
-import { displayChrom, groupMatches } from "./sources";
-import type { Choice, Match, Source } from "./sources";
+import { preloadNames, searchNames } from "./indexClient";
+import { displayChrom } from "./sources";
+import type { Choice, Source } from "./sources";
 
 export async function referenceGenes(genome: string, q: string, exact: boolean, signal: AbortSignal) {
   const url = new URL("https://lambda.epigenomegateway.org/v3/" + encodeURIComponent(genome) + "/genes/queryName");
@@ -13,50 +13,30 @@ export async function referenceGenes(genome: string, q: string, exact: boolean, 
   return results;
 }
 
-export interface SearchState {
-  choices: Choice[];
-  failed: string[];
-  pending: number;
+// Only the first catalog index gets background work. A failed preload is
+// retried on explicit search and never triggers a different tab or service.
+export function scheduleGeneIndex(url: string) {
+  const ctrl = new AbortController();
+  const start = () => { void preloadNames(url, ctrl.signal).catch(() => {}); };
+  if (typeof window.requestIdleCallback === "function") {
+    const token = window.requestIdleCallback(start, { timeout: 1500 });
+    return () => { window.cancelIdleCallback(token); ctrl.abort(); };
+  }
+  const token = window.setTimeout(start, 250);
+  return () => { window.clearTimeout(token); ctrl.abort(); };
 }
 
-// A partial result is useful immediately. Don't queue the next genome's
-// worth of work if the user has moved on to a different query.
-export async function searchTracks(
-  sources: Source[], chromosomes: object, query: string, signal: AbortSignal,
-  progress: (state: SearchState) => void, downloadSignal = signal,
-) {
-  const byIndex = new Map<string, Source[]>();
-  for (const s of sources) {
-    if (!byIndex.has(s.namesUrl)) byIndex.set(s.namesUrl, []);
-    byIndex.get(s.namesUrl)!.push(s);
+const chrOrder = new Intl.Collator(undefined, { numeric: true });
+
+export async function searchTrack(
+  source: Source, chromosomes: object, query: string, signal: AbortSignal,
+): Promise<Choice[]> {
+  const hits = await searchNames(source.namesUrl, query, signal);
+  const choices: Choice[] = [];
+  for (const hit of hits) {
+    const chr = displayChrom(hit.chrom, chromosomes);
+    if (chr) choices.push({ symbol: hit.symbol, rank: hit.rank, match: { hit, chr, source } });
   }
-  const queue = Array.from(byIndex.entries());
-  let next = 0;
-  let pending = sources.length;
-  const matches: Match[] = [];
-  const failed: string[] = [];
-  async function run() {
-    while (!signal.aborted && next < queue.length) {
-      const [url, owners] = queue[next++];
-      try {
-        const hits = await searchNames(url, query, downloadSignal);
-        if (signal.aborted) return;
-        for (const hit of hits) {
-          const chr = displayChrom(hit.chrom, chromosomes);
-          if (chr) for (const source of owners) matches.push({ hit, chr, source });
-        }
-      } catch {
-        if (signal.aborted) return;
-        failed.push(...owners.map(s => s.label));
-      }
-      pending -= owners.length;
-      const choices = groupMatches(matches);
-      for (const group of choices) {
-        group.matches.sort((a, b) => a.hit.rank - b.hit.rank ||
-          sources.indexOf(a.source) - sources.indexOf(b.source));
-      }
-      progress({ choices, failed: [...failed], pending });
-    }
-  }
-  await Promise.all([run(), run()]);
+  return choices.sort((a, b) => a.rank - b.rank || a.symbol.localeCompare(b.symbol) ||
+    chrOrder.compare(a.match!.chr, b.match!.chr) || a.match!.hit.start - b.match!.hit.start);
 }

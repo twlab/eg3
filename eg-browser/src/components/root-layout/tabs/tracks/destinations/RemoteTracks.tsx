@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import Button from "@/components/ui/button/Button";
 import TabView from "@/components/ui/tab-view/TabView";
 import FacetTable from "./FacetTable";
+import { refBedSearchIndex } from "./refBedSearchIndex";
 import FileInput from "@/components/ui/input/FileInput";
 import { generateUUID, isSupportedTrackType } from "wuepgg3-track";
 // Redux Imports
@@ -66,18 +67,9 @@ interface TrackState {
     genome: string;
   };
   indexUrl?: string;
-  searchIndex?: string;
+  searchIndex?: string | null;
   queryGenome?: string;
   options?: Record<string, any>;
-}
-
-function isRemoteIndex(value: string) {
-  try {
-    const url = new URL(value);
-    return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password;
-  } catch {
-    return false;
-  }
 }
 
 function AddTracks() {
@@ -124,12 +116,11 @@ function AddTracks() {
 
   const needsIndex = TYPES_NEED_INDEX.includes(trackState.type.toLowerCase());
   const typeComplete = !!trackState.type;
-  const urlComplete = !!trackState.url;
+  const urlComplete = !!trackState.url.trim();
   const genomeComplete = !!trackState.metadata.genome;
-  const searchIndex = trackState.type.toLowerCase() === "refbed" ? trackState.searchIndex?.trim() : "";
-  const validIndex = !searchIndex || isRemoteIndex(searchIndex);
-  const options = searchIndex ? { ...trackState.options, searchIndex } : trackState.options ?? {};
-  const canSubmit = typeComplete && urlComplete && genomeComplete && validIndex;
+  const searchIndexId = React.useId();
+  const search = trackState.type.toLowerCase() === "refbed" ? refBedSearchIndex(trackState) : null;
+  const canSubmit = typeComplete && urlComplete && genomeComplete && (!search || search.valid);
 
   const handleTypeChange = (type: string) => {
     setTrackState((prev) => ({ ...prev, type }));
@@ -187,7 +178,7 @@ function AddTracks() {
       return;
     }
     if (currentSession) {
-      const rawUrl = trackState.url;
+      const rawUrl = trackState.url.trim();
       const finalUrl =
         rawUrl && !/^https?:\/\/|^ftp:\/\//i.test(rawUrl)
           ? `https://${rawUrl}`
@@ -196,7 +187,7 @@ function AddTracks() {
         type: trackState.type,
         url: finalUrl,
         name: trackState.name,
-        options,
+        options: search?.options ?? trackState.options ?? {},
         metadata: { genome: trackState.metadata.genome },
         id: generateUUID(),
         isSelected: false,
@@ -302,6 +293,7 @@ function AddTracks() {
             indexUrl={trackState.indexUrl}
             urlError={trackState.urlError}
             showIndex={needsIndex}
+            isRefBed={!!search}
             showQueryGenome={
               trackState.type === "genomealign" ||
               trackState.type === "bigchain"
@@ -312,15 +304,40 @@ function AddTracks() {
             onQueryGenomeChange={handleQueryGenomeChange}
             hasError={submitAttempted && !urlComplete}
           />
-          {trackState.type.toLowerCase() === "refbed" && (
-            <label className="flex flex-col gap-1 text-sm mt-2">
-              Gene search index URL (optional)
-              <input type="url" placeholder="https://example.com/genes.refbed.gz.names.tsv.gz"
-                value={trackState.searchIndex ?? ""}
-                onChange={e => setTrackState(prev => ({ ...prev, searchIndex: e.target.value }))}
-                className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base" />
-              {!validIndex && <span className="text-red-500">Enter an HTTP or HTTPS URL.</span>}
-            </label>
+          {search && (
+            <div className="flex flex-col gap-1 text-sm mt-2">
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <label htmlFor={searchIndexId}>Gene search index URL (optional)</label>
+                <button
+                  type="button"
+                  disabled={!search.suggested}
+                  title="Append .names.tsv.gz to the file path without query parameters or fragments"
+                  onClick={() => setTrackState(prev => ({ ...prev, searchIndex: null }))}
+                  className="rounded border border-gray-300 px-2 py-0.5 text-xs font-medium text-blue-700 hover:bg-blue-50 dark:border-gray-600 dark:text-blue-300 dark:hover:bg-gray-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Use default
+                </button>
+              </div>
+              <input
+                id={searchIndexId}
+                type="url"
+                placeholder="https://example.com/genes.refbed.gz.names.tsv.gz"
+                value={search.value}
+                onChange={e => {
+                  const searchIndex = e.currentTarget.value;
+                  setTrackState(prev => ({ ...prev, searchIndex }));
+                }}
+                aria-invalid={!search.valid}
+                aria-describedby={searchIndexId + "-hint"}
+                className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base"
+              />
+              <span id={searchIndexId + "-hint"} className={search.valid ? "opacity-70" : "text-red-500"}>
+                {!search.valid ? "Enter an HTTP or HTTPS URL."
+                  : trackState.searchIndex === null && search.value && /[?#]/.test(trackState.url)
+                    ? "The default omits query parameters and fragments. Paste a signed index URL if required."
+                    : "Leave blank to disable gene search."}
+              </span>
+            </div>
           )}
         </div>
 
@@ -462,6 +479,7 @@ interface TrackFileUrlProps {
   indexUrl?: string;
   urlError: string;
   showIndex: boolean;
+  isRefBed: boolean;
   showQueryGenome?: boolean;
   queryGenome?: string;
   onUrlChange: (url: string) => void;
@@ -475,6 +493,7 @@ function TrackFileUrl({
   indexUrl,
   urlError,
   showIndex,
+  isRefBed,
   showQueryGenome,
   queryGenome,
   onUrlChange,
@@ -486,7 +505,8 @@ function TrackFileUrl({
     <div className="flex flex-col gap-2">
       <input
         type="text"
-        placeholder="https://example.com/track.bigWig"
+        aria-label="File URL"
+        placeholder={isRefBed ? "https://example.com/genes.refbed.gz" : "https://example.com/track.bigWig"}
         className={`w-full border rounded-lg px-3 py-1.5 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base focus:outline-none focus:ring-2 focus:ring-secondary ${hasError
           ? "border-red-400 focus:ring-red-400"
           : "border-gray-300 dark:border-gray-600"
@@ -500,12 +520,15 @@ function TrackFileUrl({
           <label className="text-sm text-primary/60 dark:text-dark-primary/60">
             Index URL{" "}
             <span className="opacity-70">
-              — only if not co-located with data file
+              {isRefBed && /[?#]/.test(url)
+                ? "— enter the separate Tabix URL for signed or parameterized files"
+                : "— only if not co-located with data file"}
             </span>
           </label>
           <input
             type="text"
-            placeholder="https://example.com/track.bigWig.tbi"
+            aria-label="Index URL"
+            placeholder={isRefBed ? "https://example.com/genes.refbed.gz.tbi" : "https://example.com/track.bigWig.tbi"}
             className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base focus:outline-none focus:ring-2 focus:ring-secondary"
             value={indexUrl ?? ""}
             onChange={(e) => onIndexUrlChange(e.target.value)}
@@ -824,7 +847,7 @@ export const TYPES_DESC = {
     "annotation data with scores (legacy hammock format), processed by tabix in .gz format",
   bigBed: "anotation data",
   repeatmasker: "repeats annotation data in bigBed format",
-  refBed: "gene annotationd data, processed by tabix in .gz format",
+  refBed: "gene annotation data, processed by tabix in .gz format",
   hic: "long range interaction data in hic format",
   longrange: "long range interaction data in longrange format",
   longrangecolor:

@@ -2,6 +2,7 @@ import { NameIndex, type NameHit } from "./names";
 
 export type Request =
   | { type: "search"; url: string; id: number; query: string }
+  | { type: "preload"; url: string; id: number }
   | { type: "cancel"; url: string; id: number }
   | { type: "invalidate"; url: string };
 export type Reply = { id: number; hits: NameHit[] } | { id: number; error: string };
@@ -69,10 +70,10 @@ async function handle(request: Request, send: (reply: Reply) => void) {
 
   try {
     let index = cache.get(url);
-    if (index) {
+    if (index && request.type === "search") {
       cache.delete(url);
       cache.set(url, index);
-    } else {
+    } else if (!index) {
       if (!task) {
         const controller = new AbortController();
         // An unavailable host must not hold an all-track search indefinitely.
@@ -84,7 +85,7 @@ async function handle(request: Request, send: (reply: Reply) => void) {
       index = await task.result;
       if (!task.ids.has(id)) return;
     }
-    send({ id, hits: index.search(request.query) });
+    send({ id, hits: request.type === "search" ? index.search(request.query) : [] });
   } catch (error) {
     send({ id, error: error instanceof Error ? error.message : "Could not search this refBed index." });
   } finally {

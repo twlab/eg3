@@ -1,5 +1,5 @@
 import TrackModel from "./TrackModel";
-import { resolveRefBedUrls } from "../geneSearch/sources";
+import { isRefBed, resolveRefBedUrls } from "../geneSearch/sources";
 import sampleDict from "./genomes/hg19/samples.json";
 import assayDict from "./genomes/hg19/assays.json";
 
@@ -32,7 +32,7 @@ class DataHubParser {
         } else {
           url = plainObject.url;
         }
-        newTrack = new TrackModel(hubBase && plainObject.type?.toLowerCase() === "refbed"
+        newTrack = new TrackModel(hubBase && isRefBed(plainObject)
           ? resolveRefBedUrls(plainObject, hubBase + "/")
           : { ...plainObject, url });
       } else {

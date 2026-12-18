@@ -48,6 +48,8 @@ import SettingsTab from "../root-layout/tabs/SettingsTab";
 import type { NavigationPath } from "../core-navigation/NavigationStack";
 import {
   GenomeSerializer,
+  preferredGeneIndex,
+  scheduleGeneIndex,
   DisplayedRegionModel,
   RegionSet,
 } from "wuepgg3-track";
@@ -128,6 +130,17 @@ export default function NavBar(props: NavBarProps) {
   const genomeConfig = useMemo(() => {
     return _genomeConfig ? GenomeSerializer.deserialize(_genomeConfig) : null;
   }, [_genomeConfig]);
+
+  // The catalog belongs to the primary genome, independent of which
+  // annotations are visible. During a switch the prior genome can linger.
+  const preferredIndex = useMemo(() => {
+    if (!_genomeConfig || _genomeConfig.id !== currentSession?.genomeId) return;
+    return preferredGeneIndex(_genomeConfig.annotationTracks, _genomeConfig.name, _genomeConfig.id);
+  }, [_genomeConfig, currentSession?.genomeId]);
+  useEffect(() => {
+    if (preferredIndex) return scheduleGeneIndex(preferredIndex);
+  }, [preferredIndex]);
+
   useEffect(() => {
     if (!currentSession) {
       setMobileMenuOpen(false);

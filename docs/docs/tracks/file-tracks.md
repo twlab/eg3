@@ -339,9 +339,38 @@ A remote refBed track needs one extra file to appear in **Gene search**. You can
 
 2. Upload all three files to the same versioned directory. Enable [CORS](#configure-your-web-server-to-enable-cors) and byte-range requests. Serve the original bytes without HTTP recompression or a `Content-Encoding: gzip` header. When you update the annotation, rebuild both indexes and publish the three matching files under a new version.
 
-3. Open **Tracks** > **Remote Tracks**, choose `refbed` and paste the track URL in **File URL**. Paste the `.names.tsv.gz` URL in **Gene search index URL** and click **Add Track**. **Index URL** is for the Tabix file only. For a datahub, use [`options.searchIndex`](../datahub/track_properties.md#search-index).
+3. Open **Tracks** > **Remote Tracks**, choose **refBed** and paste the track URL in **File URL**. Click **Use default** to append `.names.tsv.gz` to the data file path. The suggested address follows edits to the file URL and omits query parameters and fragments. For a different location or a signed index, paste the full index URL instead. Leave this field blank to display the track without gene search. **Index URL** is for the Tabix file only. Click **Add Track**.
 
-Under **Gene search**, use **Search in** to choose a track, **All indexed tracks** or **Reference genes**. Searching a single track saves downloading the other name indexes. Select a gene at the desired locus, then choose an isoform to jump to its coordinates.
+   ![Optional gene search index in the Remote Tracks form](./img/file-tracks-refbed-search.png)
+
+4. In [Gene search](../use-the-browser/browsing-ui.md#gene-search), choose the track's tab, select a gene at the desired locus and choose an isoform to jump to its coordinates.
+
+For a datahub, use [`options.searchIndex`](../datahub/track_properties.md#search-index). Loading a datahub alone does not start a name index download.
+
+**For genome maintainers**
+
+In the genome's `annotationTracks.json`, list the preferred release first under `Genes`. Both `type` and `filetype` are supported. For example, the following two entries make the newer release the default.
+
+```json
+{
+  "Genes": [
+    {
+      "filetype": "refbed",
+      "name": "Genes v2",
+      "url": "https://example.org/hg38/v2/genes.refbed.gz",
+      "options": { "searchIndex": "https://example.org/hg38/v2/genes.refbed.gz.names.tsv.gz" }
+    },
+    {
+      "filetype": "refbed",
+      "name": "Genes v1",
+      "url": "https://example.org/hg38/v1/genes.refbed.gz",
+      "options": { "searchIndex": "https://example.org/hg38/v1/genes.refbed.gz.names.tsv.gz" }
+    }
+  ]
+}
+```
+
+EG3 loads the first valid indexed refBed in catalog order in the background for the active genome. Other releases become searchable on demand, including annotations that are not displayed. An entry without `options.searchIndex` stays display-only. Use a new versioned URL for each release.
 
 ### hammock
 

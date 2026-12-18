@@ -23,7 +23,7 @@
   --gene-coding: #8bc5ff;
   --gene-utr: #45d0bd;
 }
-.eg-genes input, .eg-genes select, .eg-iso select {
+.eg-genes input {
   display: block;
   border: 1px solid var(--gene-border);
   border-radius: 4px;
@@ -38,15 +38,45 @@
   outline: 2px solid var(--gene-accent);
   outline-offset: -2px;
 }
-.eg-genes-source {
+.eg-gene-tabs {
   display: flex;
-  gap: 8px;
-  align-items: center;
-  white-space: nowrap;
-  margin-bottom: 5px;
-  font-size: 13px;
+  align-items: stretch;
+  margin-top: 5px;
+  border-bottom: 1px solid var(--gene-border);
 }
-.eg-genes-source select { flex: 1; padding: 4px 6px; }
+.eg-gene-tabs [role="tablist"] {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.eg-gene-tabs [role="tablist"]::-webkit-scrollbar { display: none; }
+.eg-gene-tabs > button {
+  flex: none;
+  width: 26px;
+  font-size: 20px;
+  line-height: 1;
+}
+.eg-gene-tabs > button:disabled { opacity: 0.4; cursor: default; }
+.eg-gene-tabs [role="tab"] {
+  flex: none;
+  max-width: min(240px, 86%);
+  padding: 7px 12px 6px;
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  color: var(--gene-muted);
+}
+.eg-gene-tabs button:hover { background-color: var(--gene-subtle); }
+.eg-gene-tabs [aria-selected=true] {
+  color: var(--gene-accent);
+  border-bottom-color: currentColor;
+  background-color: var(--gene-selected);
+  font-weight: 600;
+}
 .eg-genes-status:not(:empty), .eg-iso [role="alert"], .eg-iso [role="status"] {
   color: var(--gene-muted);
   font-size: 13px;

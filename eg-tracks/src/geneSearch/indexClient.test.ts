@@ -1,6 +1,7 @@
 import { gzipSync } from "node:zlib";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { invalidateNames, searchNames } from "./indexClient";
+import { NameIndex } from "./names";
+import { invalidateNames, preloadNames, searchNames } from "./indexClient";
 import type { Request, Reply } from "./names.worker";
 
 // Run both sides of the worker protocol on the same event loop.
@@ -34,6 +35,51 @@ beforeEach(() => { fetchIndex.mockClear(); });
 afterAll(() => vi.unstubAllGlobals());
 
 describe("refBed search client", () => {
+  it("preloads once without running a search, then reuses the index", async () => {
+    const source = url + "?preload";
+    const lookup = vi.spyOn(NameIndex.prototype, "search");
+    try {
+      fetchIndex.mockResolvedValueOnce(new Response(new Uint8Array(gzipSync(row))));
+      await expect(preloadNames(source, fresh())).resolves.toBeUndefined();
+      await preloadNames(source, fresh());
+      expect(lookup).not.toHaveBeenCalled();
+      expect((await searchNames(source, "tp53", fresh()))[0].symbol).toBe("TP53");
+      expect(lookup).toHaveBeenCalledTimes(1);
+      expect(fetchIndex).toHaveBeenCalledTimes(1);
+    } finally {
+      lookup.mockRestore();
+    }
+  });
+
+  it("keeps a shared download alive when the preloader leaves", async () => {
+    const source = url + "?shared";
+    const controller = new AbortController();
+    fetchIndex.mockResolvedValueOnce(new Response(row));
+    const warming = preloadNames(source, controller.signal);
+    const searching = searchNames(source, "tp53", fresh());
+    controller.abort();
+    await expect(warming).rejects.toMatchObject({ name: "AbortError" });
+    expect((await searching)[0].symbol).toBe("TP53");
+    expect(fetchIndex).toHaveBeenCalledTimes(1);
+    expect(fetchIndex.mock.lastCall?.[1]?.signal?.aborted).toBe(false);
+  });
+
+  it("cancels unused preloads and allows a retry after a failed warm-up", async () => {
+    const source = url + "?retry";
+    const controller = new AbortController();
+    fetchIndex.mockImplementationOnce((_, options) => new Promise((_, reject) => {
+      options!.signal!.addEventListener("abort", () => reject(options!.signal!.reason));
+    }));
+    const warming = preloadNames(source, controller.signal);
+    controller.abort();
+    await expect(warming).rejects.toMatchObject({ name: "AbortError" });
+    expect(fetchIndex.mock.lastCall?.[1]?.signal?.aborted).toBe(true);
+    fetchIndex.mockResolvedValueOnce(new Response("Unavailable", { status: 503 }));
+    await expect(preloadNames(source, fresh())).rejects.toThrow(/refBed/);
+    fetchIndex.mockResolvedValueOnce(new Response(row));
+    expect((await searchNames(source, "tp53", fresh()))[0].symbol).toBe("TP53");
+  });
+
   it("shares an in-flight index, cancels just the stale request, and reuses the cached index", async () => {
     fetchIndex.mockResolvedValueOnce(new Response(new Uint8Array(gzipSync(row))));
     const controller = new AbortController();
