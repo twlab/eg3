@@ -19,6 +19,7 @@ import ClosePanelButton from "../sessions/ClosePanelButton";
 
 import GenomeView from "../genome-view/GenomeView";
 import NavBar from "../navbar/NavBar";
+import Workspace, { type WorkspaceStart } from "../sessions/collaboration/Workspace";
 import { LivePresenter } from "./tabs/apps/destinations/GoLive";
 import { siteConfig } from "@/lib/siteConfig";
 import {
@@ -104,6 +105,7 @@ export default function RootLayout(props: AppProps) {
   const { clearHistory } = useUndoRedo();
   const signedInAccount = useSyncExternalStore(subscribeAccount, getAccount);
   const account = embedded ? null : signedInAccount;
+  const [workspace, setWorkspace] = useState<WorkspaceStart>();
   const [sessionPanel, setSessionPanel] = useState<"local" | "account" | null>(null);
   const navBarRef = useRef<HTMLDivElement>(null);
   const [navBarHeight, setNavBarHeight] = useState(48);
@@ -122,11 +124,12 @@ export default function RootLayout(props: AppProps) {
     observer.observe(el);
     setNavBarHeight(el.offsetHeight);
     return () => observer.disconnect();
-  }, []);
+  }, [workspace]);
 
   // Escape closes the session panel and/or the active nav tab, the search bar,
   // and unselects all toggle tools (drag is unaffected).
   useEffect(() => {
+    if (workspace) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       const browser = browserRef.current;
       if (embedded && (!browser || !event.composedPath().includes(browser))) return;
@@ -150,7 +153,7 @@ export default function RootLayout(props: AppProps) {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [sessionPanel, currentTab, navSearchOpen, dispatch, sessionId, embedded, toolbarVisible]);
+  }, [sessionPanel, currentTab, navSearchOpen, dispatch, sessionId, embedded, toolbarVisible, workspace]);
 
   // Check if running in package mode (props explicitly passed) or web mode
   const isPackageMode =
@@ -417,6 +420,8 @@ export default function RootLayout(props: AppProps) {
     }
   }, [props.tracks]);
 
+  if (workspace) return <Workspace {...workspace} close={() => setWorkspace(undefined)} />;
+
   return (
     <EscapeHandlerContext.Provider value={escapeHandlerRef}>
       <PortalContext.Provider value={portalContainer}>
@@ -432,7 +437,8 @@ export default function RootLayout(props: AppProps) {
               ""
             ) : (
               <div ref={navBarRef}>
-                <LivePresenter enabled={!embedded && siteConfig.goLive} owner={account?.sub}>
+                <LivePresenter enabled={!embedded && siteConfig.goLive} owner={account?.sub}
+                  collaborate={start => { dispatch(setNavigationTab(null)); setWorkspace(start); }}>
                   <NavBar
                     signedIn={Boolean(account)}
                     localPanelOpen={sessionPanel === "local"}

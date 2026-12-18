@@ -12,6 +12,7 @@ import {
   rememberAccountView,
   removeAccountSession,
   saveAccountSession,
+  savePrivateCopy,
 } from "./accountSessions";
 
 const auth = vi.hoisted(() => ({
@@ -255,4 +256,15 @@ it("restores only the owner's last local version and never stores sharing secret
   reply({ deleted: true });
   await removeAccountSession({ ...meta, version: 3 });
   expect(JSON.stringify([...storage])).not.toContain(meta.id);
+});
+
+it("saves a collaboration as a new private session without changing any local association", async () => {
+  const temporary = { ...session, id: "collaboration" };
+  reply(meta);
+  await savePrivateCopy(temporary, "owner-fixture");
+  expect(http.mock.calls[0][0]).toBe(apiUrl + "/me/sessions");
+  expect(http.mock.calls[0][1].method).toBe("POST");
+  expect(accountView(temporary.id)).toBeUndefined();
+  await expect(savePrivateCopy(temporary, "different")).rejects.toThrow("owns");
+  expect(http).toHaveBeenCalledTimes(1);
 });

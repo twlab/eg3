@@ -17,7 +17,7 @@ const view = {
   highlights: [{ start: 10, end: 200, display: true, color: "red" }],
 };
 const moved = { ...view, viewRegion: "chr7:27000000-27200000" };
-const [create, read, update, end, guestCreate, guestUpdate, guestEnd] = liveRoutes;
+const [create, read, update, end, guestCreate, guestUpdate, guestEnd, collaboration] = liveRoutes;
 
 function fixture() {
   const rooms = new Map();
@@ -36,10 +36,11 @@ function fixture() {
     const [field, other] = guest ? ["presenterHash", "presenterSub"] : ["presenterSub", "presenterHash"];
     assert.equal(input.ConditionExpression,
       `${field} = :owner AND attribute_not_exists(${other}) AND #v = :version AND expiresAt > :now` +
-      " AND (attribute_not_exists(idleExpiresAt) OR idleExpiresAt > :now)");
+      " AND (attribute_not_exists(idleExpiresAt) OR idleExpiresAt > :now)" +
+      (values[":snapshot"] ? " AND attribute_not_exists(#roster)" : ""));
     assert.equal(input.ExpressionAttributeNames["#v"], "version");
     const now = Number(values[":now"].N);
-    if (!item || item[other] || item[field]?.S !== values[":owner"].S ||
+    if (!item || item[other] || (item.roster && values[":snapshot"]) || item[field]?.S !== values[":owner"].S ||
         item.version.N !== values[":version"].N ||
         Number(item.expiresAt.N) <= now ||
         (item.idleExpiresAt && Number(item.idleExpiresAt.N) <= now)) fail(item);
@@ -68,6 +69,33 @@ function fixture() {
         if (count >= Number(values[":limit"].N)) fail();
         counters.set(key, count + 1);
         return;
+      }
+      if (values[":host"]) {
+        const item = rooms.get(input.Key.pk.S);
+        assert.equal(input.ExpressionAttributeNames["#roster"], "roster");
+        assert.equal(input.ConditionExpression,
+          "presenterSub = :host AND #roster = :members AND expiresAt > :now AND idleExpiresAt > :now" +
+          (values[":snapshot"] ? " AND #v = :version" : ""));
+        const now = Number(values[":now"].N);
+        if (!item || item.presenterSub?.S !== values[":host"].S ||
+            item.roster?.S !== values[":members"].S ||
+            Number(item.expiresAt.N) <= now || Number(item.idleExpiresAt.N) <= now ||
+            (values[":version"] && item.version.N !== values[":version"].N)) fail(item);
+        if (values[":membersNext"]) {
+          assert.equal(input.UpdateExpression, "SET #roster = :membersNext");
+          item.roster = values[":membersNext"];
+        } else {
+          assert.equal(input.UpdateExpression, "SET #v = :next, #data = :snapshot" +
+            (values[":track"] ? ", nextTrackId = :track" : "") +
+            (values[":idle"] ? ", idleExpiresAt = :idle" : ""));
+          assert.equal(input.ExpressionAttributeNames["#v"], "version");
+          assert.equal(input.ExpressionAttributeNames["#data"], "snapshot");
+          item.version = values[":next"];
+          item.snapshot = values[":snapshot"];
+          if (values[":track"]) item.nextTrackId = values[":track"];
+          if (values[":idle"]) item.idleExpiresAt = values[":idle"];
+        }
+        return { Attributes: structuredClone(item) };
       }
       const item = check(input);
       assert.equal(input.ReturnValues, "ALL_NEW");
@@ -412,4 +440,187 @@ test("malformed requests, unexpected fields and large payloads fail without disc
   }
   f.db.getItem = async () => { throw new Error(viewerToken); };
   assert.deepEqual(await f.poll({ id, viewerToken }), { status: 503, error: "Service unavailable" });
+});
+
+async function workshop() {
+  const f = fixture();
+  const room = await f.send(create, { data: { view, collaboration: true } });
+  assert.equal(room.status, 201);
+  const call = (claims, data) => f.send(collaboration, { id: room.id, claims, data });
+  const host = data => call(alice, data);
+  const editor = data => call(bob, data);
+  const request = { action: "request", name: "Colleague", viewerToken: room.viewerToken };
+  async function admit() {
+    const { self } = await editor(request);
+    assert.equal((await host({ action: "approve", id: self.id })).status, 200);
+    return self.id;
+  }
+  return { ...f, call, host, editor, request, admit, room };
+}
+
+test("collaboration is opt-in for signed-in presenters and requires stable track IDs", async () => {
+  const f = fixture();
+  const data = { view, collaboration: true };
+  assert.equal((await f.guest(guestCreate, { data })).status, 400);
+  assert.equal((await f.send(create, { data, claims: null })).status, 401);
+  for (const id of [0, 2, -1, "1", undefined, Number.MAX_SAFE_INTEGER]) {
+    const tracks = [{ ...view.tracks[0], id }, view.tracks[1]];
+    assert.equal((await f.send(create, { data: { ...data, view: { ...view, tracks } } })).status, 400);
+  }
+  for (const { id } of [await f.start(), await f.startGuest()]) {
+    assert.equal((await f.send(collaboration, { id, data: { action: "status" } })).status, 404);
+  }
+  const c = await workshop();
+  const { id, viewerToken } = c.room;
+  for (const auth of [{ token: null }, { token: viewerToken, claims: null }, { claims: { ...alice, token_use: "id" } }]) {
+    assert.equal((await c.send(collaboration, { id, data: c.request, ...auth })).status, 401);
+  }
+  assert.equal((await c.send(collaboration, { id, data: c.request, query: { token: viewerToken } })).status, 400);
+  assert.equal((await c.send(update, { id, data: { version: 1, view: moved } })).status, 400);
+  assert.deepEqual((await c.poll(c.room)).view, view);
+});
+
+test("only the host sees the roster and authorizes a pending request, separate from public viewing", async () => {
+  const { room, host, editor, call, request, poll, quotas } = await workshop();
+  const meta = { version: 1, expiresAt: room.expiresAt, status: 200 };
+  const status = { action: "status" };
+  assert.equal((await editor(status)).status, 403);
+  assert.equal((await editor({ ...request, viewerToken: "x".repeat(43) })).status, 403);
+  for (const name of [" ", "a".repeat(41), "first@example.com", "one\ntwo", "https://example.org", "<Name>"]) {
+    assert.equal((await editor({ ...request, name })).status, 400);
+  }
+  const [asked, again] = await Promise.all([editor(request), editor(request)]);
+  const { id } = asked.self;
+  assert.match(id, /^[a-f0-9]{8}$/);
+  const pending = { name: request.name, role: "pending", id };
+  assert.deepEqual(asked, { ...meta, role: "pending", self: pending });
+  assert.deepEqual(asked, again);
+  assert.deepEqual(await editor(status), asked);
+  assert.deepEqual(await host({ ...status, since: 1 }), { ...meta, role: "host", participants: [pending] });
+  assert.deepEqual(await poll(room), { ...meta, view, collaboration: true });
+  assert.equal((await poll(room, 1)).status, 204);
+  const approve = { action: "approve", id };
+  const remove = { action: "remove", id };
+  const navigate = { action: "navigate", version: 1, viewRegion: moved.viewRegion };
+  assert.equal((await editor({ action: "delete", id: 2, version: 1 })).status, 403);
+  assert.equal((await editor(approve)).status, 403);
+  const accepted = { ...pending, role: "editor" };
+  assert.deepEqual(await host(approve), { ...meta, view, role: "host", participants: [accepted] });
+  assert.deepEqual(await editor(status), { ...meta, view, role: "editor", self: accepted });
+  assert.deepEqual(await editor({ ...status, since: 1 }), { ...meta, role: "editor", self: accepted });
+  for (const command of [approve, remove, navigate]) assert.equal((await editor(command)).status, 403);
+  assert.equal((await call({ ...bob, sub: "unrelated" }, status)).status, 403);
+  assert.deepEqual((await host(remove)).participants, []);
+  assert.equal((await editor(status)).status, 403);
+  const retry = await editor(request);
+  assert.equal(retry.role, "pending");
+  assert.notEqual(retry.self.id, id);
+  assert.equal((await host(approve)).status, 400);
+  assert.deepEqual(await editor({ action: "leave" }), { ...meta, role: "viewer" });
+  assert.deepEqual((await host(status)).participants, []);
+  assert.deepEqual([...quotas.values()], [1, 1]);
+});
+
+test("the bounded roster admits new requests after denial or departure", async () => {
+  const { host, call, request } = await workshop();
+  const who = i => ({ ...bob, sub: String(i) });
+  for (let i = 1; i <= 12; i++) assert.equal((await call(who(i), request)).role, "pending");
+  assert.equal((await call(who(13), request)).status, 429);
+  const { self } = await call(who(1), request);
+  assert.equal((await host({ action: "remove", id: self.id })).participants.length, 11);
+  assert.equal((await call(who(1), { action: "status" })).status, 403);
+  assert.equal((await call(who(13), request)).role, "pending");
+});
+
+const addition = { name: "Signal", url: "https://data.example.org/signal.bw", type: "bigwig" };
+
+test("approved track operations and host navigation preserve other edits and never recycle IDs", async () => {
+  const { editor, host, admit, poll, room } = await workshop();
+  await admit();
+  const result = await editor({ action: "add", version: 1, track: addition });
+  assert.deepEqual(result.view.tracks, [...view.tracks, { ...addition, id: 3 }]);
+  const changes = { label: "Signal A", height: 45, color: "#2266ff", flip: true, displayMode: "heatmap" };
+  const { view: modified } = await editor({ action: "settings", id: 3, changes, version: 2 });
+  assert.deepEqual(modified.tracks[2], {
+    ...addition, id: 3, label: "Signal A", flip: true,
+    options: { label: "Signal A", height: 45, color: "#2266ff", displayMode: "heatmap" },
+  });
+  const navigate = { action: "navigate", viewRegion: moved.viewRegion, version: 3 };
+  const remove = { action: "delete", id: 3, version: 3 };
+  const [position, conflict] = await Promise.all([host(navigate), editor(remove)]);
+  assert.equal(position.version, 4);
+  assert.equal(conflict.status, 409);
+  assert.equal(conflict.version, 4);
+  const sorted = await editor({ action: "move", id: 3, before: 2, version: 4 });
+  assert.deepEqual(sorted.view.tracks.map(t => t.id), [1, 3, 2]);
+  const original = await editor({ action: "move", id: 3, before: null, version: 5 });
+  assert.deepEqual(original.view, { ...modified, viewRegion: moved.viewRegion });
+  assert.deepEqual((await editor({ ...remove, version: 6 })).view, moved);
+  const added = await host({ action: "add", version: 7, track: addition });
+  assert.deepEqual(added.view.tracks[2], { ...addition, id: 4 });
+  assert.deepEqual((await poll(room)).view, added.view);
+  assert.equal((await editor({ ...remove, version: 8 })).status, 400);
+});
+
+test("rejects unsupported settings, access fields, source replacements and unsafe URLs", async () => {
+  const { editor, admit, host, room, poll } = await workshop();
+  await admit();
+  for (const fields of [
+    { url: "http://public.example/a.bw" }, { url: "https://localhost/x" },
+    { url: "https://169.254.169.254/x" }, { url: addition.url + "?private=yes" },
+    { url: "file:///secret" }, { indexUrl: "https://user:pass@example.org/index" },
+    { name: undefined }, { type: "other" }, { id: 3 }, { metadata: {} }, { options: { yMax: 500 } },
+  ]) {
+    assert.equal((await editor({ action: "add", version: 1, track: { ...addition, ...fields } })).status, 400);
+  }
+  for (const changes of [
+    {}, { label: "" }, { flip: 1 }, { color: "url(https://example.org)" }, { height: -4 }, { height: 1001 },
+    { height: 0.1 }, { displayMode: "heatmap" }, { url: addition.url }, { id: 101 }, { viewerToken: "key" },
+    JSON.parse('{"__proto__":{"flip":true}}'),
+  ]) {
+    assert.equal((await editor({ action: "settings", id: 2, version: 1, changes })).status, 400);
+  }
+  for (const data of [
+    { action: "navigate", viewRegion: "", version: 1 },
+    { action: "delete", id: 1 }, { action: "delete", id: 1, role: "host", version: 1 },
+    { action: "move", id: 1, before: 1, version: 1 }, { action: "status", since: -1 },
+  ]) assert.equal((await host(data)).status, 400);
+  assert.deepEqual((await poll(room)).view, view);
+});
+
+test("a concurrent revocation wins against an edit authorized against an older roster", async () => {
+  const { admit, editor, host, room, db, poll } = await workshop();
+  const id = await admit();
+  const original = db.updateItem;
+  db.updateItem = async input => {
+    db.updateItem = original;
+    assert.equal((await host({ action: "remove", id })).status, 200);
+    return original(input);
+  };
+  assert.equal((await editor({ action: "delete", version: 1, id: 2 })).status, 403);
+  assert.deepEqual((await poll(room)).view, view);
+});
+
+test("only host updates renew the idle deadline and ending permanently invalidates editor access", async t => {
+  let seconds = 1770000000;
+  t.mock.method(Date, "now", () => seconds * 1000);
+  const { admit, host, editor, room, send } = await workshop();
+  await admit();
+  seconds += 1799;
+  assert.equal((await host({ action: "navigate", viewRegion: moved.viewRegion, version: 1 })).version, 2);
+  seconds += 1799;
+  assert.equal((await editor({ action: "delete", id: 1, version: 2 })).version, 3);
+  assert.equal((await send(end, { id: room.id, claims: bob, data: { version: 3 } })).status, 404);
+  assert.equal((await send(update, { id: room.id, claims: bob, data: { version: 3 } })).status, 404);
+  seconds++;
+  assert.equal((await host({ action: "status" })).status, 404);
+  assert.equal((await editor({ action: "delete", id: 2, version: 3 })).status, 404);
+
+  const active = await workshop();
+  await active.admit();
+  const id = active.room.id;
+  assert.equal((await active.send(update, { id, data: { version: 1 } })).status, 200);
+  assert.equal((await active.send(end, { id, data: { version: 1 } })).status, 204);
+  assert.equal((await active.editor({ action: "status" })).status, 404);
+  assert.equal((await active.editor({ action: "delete", id: 1, version: 1 })).status, 404);
 });

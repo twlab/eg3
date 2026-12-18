@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { getGenomeConfig, PortalContext, EscapeHandlerContext } from "wuepgg3-track";
+import Workspace, { type WorkspaceStart } from "./collaboration/Workspace";
+import RequestAccess from "./collaboration/RequestAccess";
+import { siteConfig } from "@/lib/siteConfig";
 import AppProvider from "@/lib/redux/AppProvider";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
 import { selectCurrentSession, upsertSession, setCurrentSession, updateSession } from "@/lib/redux/slices/browserSlice";
@@ -13,8 +16,7 @@ const leave = () => window.location.replace(window.location.pathname);
 const button = "rounded border border-slate-400 px-3 py-1 text-sm font-medium hover:bg-slate-100";
 
 export default function LiveViewer({ viewer }: { viewer: ViewerKey | null }) {
-  // The viewer never opens an account, restores device sessions or saves
-  // the presenter's view into the follower's library.
+  // Following alone never restores sign-in or persists a session.
   return <AppProvider storeConfig={{ storeId: "live-viewer", enablePersistence: false }}>
     <Follow viewer={viewer} />
   </AppProvider>;
@@ -23,6 +25,9 @@ export default function LiveViewer({ viewer }: { viewer: ViewerKey | null }) {
 function Follow({ viewer }: { viewer: ViewerKey | null }) {
   const dispatch = useAppDispatch();
   const session = useAppSelector(selectCurrentSession);
+  const [collaboration, setCollaboration] = useState(false);
+  const [workspace, setWorkspace] = useState<WorkspaceStart>();
+  const [notice, setNotice] = useState("");
   const [paused, setPaused] = useState(false);
   const [message, setMessage] = useState("Joining presentation…");
   const [ended, setEnded] = useState(!viewer ? "Invalid presentation link." : "");
@@ -38,7 +43,7 @@ function Follow({ viewer }: { viewer: ViewerKey | null }) {
   }, [deadline]);
 
   useEffect(() => {
-    if (!viewer || paused || ended) return;
+    if (!viewer || paused || ended || workspace) return;
     const key = viewer;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout>;
@@ -82,6 +87,7 @@ function Follow({ viewer }: { viewer: ViewerKey | null }) {
           previousTracks = trackData;
           since = frame.version;
           setDeadline(frame.expiresAt);
+          setCollaboration(frame.collaboration === true);
         }
         delay = 2000;
         setMessage("Following");
@@ -98,8 +104,13 @@ function Follow({ viewer }: { viewer: ViewerKey | null }) {
     }
     void poll();
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [viewer, dispatch, paused, ended]);
+  }, [viewer, dispatch, paused, ended, workspace]);
 
+  if (workspace) return <Workspace {...workspace} close={reason => {
+    setWorkspace(undefined);
+    setPaused(false);
+    setNotice(reason ?? "");
+  }} />;
   const coordinate = session && displayedPosition(session);
   return <div className="eg-browser flex h-screen flex-col overflow-auto bg-white text-slate-900">
     <header className="flex flex-wrap items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-3 py-2">
@@ -108,6 +119,9 @@ function Follow({ viewer }: { viewer: ViewerKey | null }) {
       </strong>
       {!ended && session && <>
         <span className="break-all font-mono text-sm">{session.genomeId} {coordinate}</span>
+        {collaboration && siteConfig.accounts && viewer && <RequestAccess viewer={viewer} join={(sub, initial) => {
+          setWorkspace({ identity: { id: viewer.id, sub }, initial });
+        }} />}
         <button className={button + " ml-auto"} onClick={() => {
           if (paused) setMessage("Catching up…");
           setPaused(!paused);
@@ -115,6 +129,8 @@ function Follow({ viewer }: { viewer: ViewerKey | null }) {
       </>}
       <button className={button} onClick={leave}>Leave</button>
     </header>
+    {!ended && notice && <div className="co-notice" role="status">{notice}
+      <button className="underline" onClick={() => setNotice("")}>Dismiss</button></div>}
     {session && !ended && (
       <EscapeHandlerContext.Provider value={escape}>
         <PortalContext.Provider value={portal}>

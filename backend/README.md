@@ -24,9 +24,10 @@ Maintainers can regenerate the download from the repository root with `yarn pack
 | `GET /shared/{id}`, `PUT /shared/{id}` | Read with an active view or edit link. Only edit links allow updates. |
 | `POST /guest/live` | Start a guest presentation from `view` without an authorization header. Returns `id`, `viewerToken`, `presenterToken`, `version` and `expiresAt`. |
 | `PUT /guest/live/{id}`, `DELETE /guest/live/{id}` | Send the guest presenter token as a bearer credential. Use the same update and end payloads as signed-in presenters. |
-| `POST /live` | Start a signed-in presentation from `view`. Returns `id`, `viewerToken`, `version` and `expiresAt`. |
+| `POST /live` | Start a signed-in presentation from `view`. Add `"collaboration": true` for shared track editing. Returns `id`, `viewerToken`, `version` and `expiresAt`. |
 | `GET /live/{id}` | Read with the viewer token. Pass `?since=<version>` for HTTP 204 when unchanged. |
-| `PUT /live/{id}`, `DELETE /live/{id}` | Send `view` and `version` to update. A PUT with only `version` checks in. DELETE with `version` ends the presentation. |
+| `PUT /live/{id}`, `DELETE /live/{id}` | Send `view` and `version` to update a standard presentation. A PUT with only `version` checks in. DELETE with `version` ends the presentation. |
+| `POST /live/{id}/collaboration` | Use a Cognito access token for [edit requests, permissions, status and individual changes](#shared-track-editing). |
 | `POST /auth/session` | Exchange the initial Cognito refresh token for a rotated cookie and short-lived tokens. |
 | `POST /auth/refresh`, `POST /auth/logout` | Refresh the sign-in or expire the cookie and attempt revocation. Send an empty JSON object. |
 | `POST /short-links` | Shorten a full `?blob=` view on the caller's own browser site. The proxy rejects guest and account sharing links. |
@@ -82,7 +83,7 @@ Use a dedicated staging stack and trusted browser origins. Email codes work with
 | Parameter | Staging choice |
 | --- | --- |
 | `EnableSessions`, `EnableAccounts` | Set both to `true`. This creates an Essentials user pool and a sparse `ByOwner` index on the session table. |
-| `EnableAccountRoutes` | Leave at `true` to serve `/me` and `/shared`. See the rollback procedure before disabling accounts. |
+| `EnableAccountRoutes` | Leave at `true` to serve `/me`, `/shared` and signed-in Go Live routes when enabled. See the rollback procedure before disabling accounts. |
 | `SessionOrigin` | Leave blank for in-memory sign-in or configure one [trusted browser host](#optional-sign-in-across-reloads). |
 | `CognitoDomainPrefix` | Choose an [available prefix](https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-assign-domain.html) such as `lab-eg3-staging-42`. Use lowercase letters, digits and interior hyphens. |
 | `BrowserCallbackUrls` | Replace the placeholder with the exact trusted browser URL including its path and trailing slash, e.g. `https://browser.example.edu/browser/`. List multiple URLs with commas. Include each origin in `AllowedOrigins`. |
@@ -158,9 +159,34 @@ The Browser puts the read-only key in `#live=<id>.<viewerToken>`. Viewers send `
 
 DynamoDB stores the guest presenter token hash or signed-in presenter ID, viewer token hash, version, expiry and latest compressed view under a separate `live#` key. The view limit is 240 KiB of uncompressed JSON. The live function has no S3 access. Ending deletes the item. The API also enforces two deadlines on every read and write. The absolute deadline (`expiresAt`) is four hours from creation. The connection deadline (`idleExpiresAt`) is 30 minutes after the last successful presenter update or check-in. DynamoDB uses the absolute deadline for TTL cleanup.
 
-The presenter tab sends a version-only PUT after five minutes without an update. This renews the connection deadline without changing the snapshot or advancing the version. Viewers can keep polling with the same version. Viewer activity never extends either deadline.
+The presenter tab sends a version-only PUT after five minutes without an update. In collaboration mode the host checks in every five minutes. This renews the connection deadline without changing the snapshot or advancing the version. Viewers can keep polling with the same version. Viewer activity never extends either deadline.
 
 Test [Apps → Go Live](../docs/docs/use-the-browser/share-settings-help.md#go-live) as a guest with a public track and a second window for the viewer. Change regions, pause and resume following, then end the presentation and verify that reopening the original link fails. Signing out or closing the tab cannot guarantee revocation.
+
+#### Shared track editing
+
+Update the existing stack before publishing the new browser. Collaboration requires Go Live and [accounts](#optional-account-setup) with `EnableAccountRoutes=true`. Enable `features.goLive` and `features.accounts` in the browser. Console mirrors already include account routes. Test editor approval with two distinct accounts. A single test inbox supports hosting and following.
+
+Start **Collaboration** by adding `"collaboration": true` to a signed-in `POST /live` request. Initial track IDs must be unique positive integers. The read-only viewer response includes `collaboration: true` and omits participant details.
+
+Send one JSON action per `POST /live/{id}/collaboration` with a Cognito access token in the bearer header. For example, `{"action":"settings","id":3,"version":7,"changes":{"flip":true}}` flips track 3 at version 7.
+
+| Action | Who and what to send |
+| --- | --- |
+| `request` | A signed-in viewer supplies `viewerToken` and a display `name` of up to 40 characters without an email address or URL. Up to 12 pending and approved participants combined can join, excluding the host. |
+| `status` | The host, editor or pending applicant can poll. Pass optional `since` equal to the current version to omit the unchanged view. |
+| `approve`, `remove` | The host supplies the participant’s eight-character request `id`. Removing a participant declines a request or revokes editing. |
+| `leave` | An editor or applicant can drop their own access or request. |
+| `navigate` | The host supplies `viewRegion`. |
+| `add` | The host or editor sends a `track` with `name` (up to 120 characters), `type`, `url` and optional `indexUrl`. The server assigns a stable numeric ID. |
+| `settings` | The host or editor supplies the track `id` and `changes` containing `label` (up to 120 characters), `color` (`#RRGGBB`), `height` (integer 5–1,000), `flip` (boolean) or a supported `displayMode`. |
+| `move`, `delete` | The host or editor supplies the track `id`. For moves, set `before` to another track ID or `null` for the end. |
+
+Include the current `version` for navigation and track changes. Each successful change advances the version. On HTTP 409, fetch `status` and check for conflicting edits before retrying. Only the host’s track edits, navigation and check-ins renew the connection deadline. The host retains `PUT /live/{id}` for check-ins and `DELETE /live/{id}` to end the room. Whole-view replacements are disabled.
+
+Successful responses include `role`, `version` and `expiresAt`. Host responses include `participants` with self-reported names, request codes and roles. Verify each code directly before approving. Editors and pending applicants receive only their own `self` entry. The room stores a hash of each applicant’s Cognito ID alongside that entry. **Revoke** stops editing but leaves viewer links and saved copies intact. **Save to My Sessions** creates a separate private copy.
+
+Only share public HTTPS files and indexes without credentials, query strings or fragments. Supported additions are `bigwig`, `bed`, `bedgraph`, `bigbed`, `vcf` and `bam`. Everyone with the link can see added URLs, and their browsers contact the file hosts directly.
 
 ### Optional sign-in across reloads
 
@@ -188,7 +214,7 @@ For legacy bundles, explicitly select [Firebase](../docs/docs/installation.md#ex
 
 ## Limits and retention
 
-CORS limits browser access. [Non-browser clients can supply an arbitrary origin](https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html#cors). Guest creation, link access and shortening need no account. API Gateway quotas do not cover direct Cognito sign-up or email requests. Monitor [Cognito usage](https://aws.amazon.com/cognito/pricing/), [SES delivery costs](https://aws.amazon.com/ses/pricing/), Secrets Manager and DynamoDB index capacity. Daily quotas do not limit read traffic. Use budget alerts and monitor data transfer, API requests, errors and throttles. The default gateway target is 5 requests per second with a burst of 10. The live viewer GET route targets 25 per second with a burst of 50. [Gateway throttling is best effort](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-throttling.html).
+CORS limits browser access. [Non-browser clients can supply an arbitrary origin](https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html#cors). Guest creation, link access and shortening need no account. API Gateway quotas do not cover direct Cognito sign-up or email requests. Monitor [Cognito usage](https://aws.amazon.com/cognito/pricing/), [SES delivery costs](https://aws.amazon.com/ses/pricing/), Secrets Manager and DynamoDB index capacity. Daily quotas do not limit read traffic. Use budget alerts and monitor data transfer, API requests, errors and throttles. The default gateway target is 5 requests per second with a burst of 10. The live viewer GET route targets 25 per second with a burst of 50. The collaboration POST route targets 15 per second with a burst of 30 across all rooms. [Gateway throttling is best effort](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-throttling.html).
 
 Daily quotas count POST and PUT attempts, including failures after the quota check. Go Live counts only POST attempts to start presentations. All origins on a stack share each service's limits. IP counters use a daily hash of the source address, so users on a shared network can share a limit. Counters reset at midnight UTC. Exceeding a limit returns HTTP 429.
 
@@ -200,7 +226,7 @@ Daily quotas count POST and PUT attempts, including failures after the quota che
 | Guest Go Live starts | 500 | 10 |
 | Signed-in Go Live starts | 1000 | 20 |
 
-An active viewer polls about every two seconds and backs off to a maximum interval of 15 seconds after transient failures. Pausing stops polling. Even an unchanged view incurs API Gateway, Lambda and DynamoDB usage. Live updates and viewer reads have no daily quota. Gateway throttles and daily quotas do not cap spending.
+Active viewers poll about every two seconds and back off to a maximum interval of 15 seconds after transient failures. Pausing stops viewer reads. Collaboration hosts and editors poll status every 2.5 seconds. Pending requests also poll for approval. Each poll incurs API Gateway, Lambda and DynamoDB usage even if the view stays unchanged. Only starts count against daily Go Live quotas. Gateway throttles and daily quotas do not cap spending.
 
 DynamoDB stores token hashes, metadata and the account owner ID where applicable. S3 stores compressed snapshots in a private encrypted bucket. Function logs expire after 14 days.
 
@@ -210,7 +236,7 @@ Guest sessions expire 90 days after creation. Owned sessions expire 365 days aft
 
 ## Rollback and retirement
 
-Publish `{}` to hide remote controls, or set `features.accounts` to `false` to hide sign-in. Guest presentations remain available if `features.goLive` is enabled. The APIs remain reachable. To retire only Go Live, end active presentations, disable `features.goLive` and update the same stack with `EnableLive=false`. This removes the live routes but leaves saved sessions and accounts intact. To pause owner and collaboration routes, end signed-in presentations before redeploying with `EnableAccountRoutes=false`. Keep `EnableAccounts=true` and `EnableSessions=true` so that the pool, client, domain, index and guest routes remain. Sign-in and email requests to Cognito remain possible. An empty `TinyUrlSecretArn` disables shortening.
+Publish `{}` to hide remote controls, or set `features.accounts` to `false` to hide sign-in. Guest presentations remain available if `features.goLive` is enabled. The APIs remain reachable. To retire only Go Live, end active presentations, disable `features.goLive` and update the same stack with `EnableLive=false`. This removes the live routes but leaves saved sessions and accounts intact. To pause signed-in routes on a SAM stack, end signed-in presentations and collaborations before redeploying with `EnableAccountRoutes=false`. This also disables `/me` and `/shared`. Guest presentations can stay enabled. Keep `EnableAccounts=true` and `EnableSessions=true` so that the pool, client, domain, index and guest routes remain. Sign-in and email requests to Cognito remain possible. An empty `TinyUrlSecretArn` disables shortening.
 
 **Preserve the original user pool.** Disabling `EnableAccounts`, deleting the stack or deploying a pre-account template can remove the app client and domain. The pool is retained, but re-enabling accounts creates another pool with different subject IDs. Users could lose access to existing sessions. Review the change set and roll back code with a compatible template for the same stack. A guest-only deployment can unpublish guest sessions with `EnableLive=false` and `EnableSessions=false`.
 

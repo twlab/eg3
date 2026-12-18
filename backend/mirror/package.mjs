@@ -104,8 +104,8 @@ export function mirrorTemplate() {
       continue;
     }
     if (choices[resource.Condition] === true) delete resource.Condition;
-    // The console installer always has account routes, so both presenter
-    // modes follow the single Go Live switch.
+    // Console installs include account routes, so the same Go Live switch
+    // controls presentations, collaboration and their stage throttles.
     if (resource.Condition === "AccountLiveEnabled") resource.Condition = "LiveEnabled";
     resource.Properties = specialize(resource.Properties, replacements);
     if (resource.Type === "AWS::Serverless::Function") {

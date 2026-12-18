@@ -111,6 +111,19 @@ test("console installs gate both Go Live presenter modes behind one opt-in", () 
     assert.equal(guest.Properties.AuthorizerId, undefined);
     assert.equal(guest.Properties.RouteKey, account.Properties.RouteKey.replace("/live", "/guest/live"));
   }
+  const collaboration = Resources.CollaborateLiveRoute;
+  assert.equal(collaboration.Condition, "LiveEnabled");
+  assert.equal(Resources[collaboration.DependsOn].Condition, "LiveEnabled");
+  assert.deepEqual(collaboration.Properties, {
+    ...Resources.CreateLiveRoute.Properties,
+    RouteKey: "POST /live/{id}/collaboration",
+  });
+  const stage = Resources.ApiStage.Properties;
+  assert.deepEqual(stage.RouteSettings["Fn::If"][1], {
+    "GET /live/{id}": { ThrottlingRateLimit: 25, ThrottlingBurstLimit: 50 },
+    "POST /live/{id}/collaboration": { ThrottlingRateLimit: 15, ThrottlingBurstLimit: 30 },
+  });
+  assert.match(stage.Description["Fn::If"][1]["Fn::Sub"], /\$\{GetLiveRoute\}.*\$\{CollaborateLiveRoute\}/);
   for (const key of ["RouteSettings", "Description"]) {
     const branches = Resources.ApiStage.Properties[key]["Fn::If"];
     assert.equal(branches[0], "LiveEnabled");

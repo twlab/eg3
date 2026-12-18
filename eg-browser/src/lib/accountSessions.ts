@@ -277,6 +277,16 @@ export async function saveAccountSession(
   }
 }
 
+// A collaboration copy has no local session to associate with a remote id.
+// Always create a new private snapshot without changing any existing view.
+export async function savePrivateCopy(session: BrowserSession, sub: string) {
+  const data = await request({ owner: sub }, "POST", undefined, { session: shareableView(session) });
+  const saved = info(data);
+  if (saved.access !== "private") throw new SessionError("Could not confirm the private copy.");
+  notify();
+  return saved;
+}
+
 export async function changeSharing(session: SessionInfo, access: Sharing) {
   const owner = ownerId();
   const data = await request(

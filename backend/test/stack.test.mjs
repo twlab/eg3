@@ -75,6 +75,7 @@ test("each route invokes only its intended handler with corresponding permission
     ["CreateGuestLive", "POST /guest/live", "Live", "LiveEnabled"],
     ["UpdateGuestLive", "PUT /guest/live/{id}", "Live", "LiveEnabled"],
     ["EndGuestLive", "DELETE /guest/live/{id}", "Live", "LiveEnabled"],
+    ["CollaborateLive", "POST /live/{id}/collaboration", "Live", "AccountLiveEnabled"],
   ];
   assert.deepEqual(routes.filter((row) => row[2] === "Account").map((row) => row[1]), accountRoutes);
   assert.deepEqual(routes.filter((row) => row[2] === "Auth").map((row) => row[1]), authRoutes);
@@ -92,6 +93,7 @@ test("each route invokes only its intended handler with corresponding permission
     const integration = resources[service + "Integration"];
     const permission = resources["Allow" + name + "Invoke"];
     assert.equal(route.Condition, condition);
+    if (condition) assert.equal(route.DependsOn, "Allow" + name + "Invoke");
     assert.equal(permission.Condition, condition);
     const serviceCondition = service === "Live" ? "LiveEnabled" : condition;
     for (const resource of [integration, resources[service + "Role"], resources[service + "Function"]]) {
@@ -420,7 +422,7 @@ test("guest-only stacks publish BrowserConfig without account credentials", () =
   }
 });
 
-test("Go Live works without accounts and only polling receives the higher rate", () => {
+test("Go Live works without accounts and only publishes collaboration throttles with account routes", () => {
   const enabled = { "Fn::Equals": [{ Ref: "EnableLive" }, "true"] };
   assert.equal(template.Parameters.EnableLive.Default, "false");
   assert.deepEqual(template.Conditions.LiveEnabled, {
@@ -442,9 +444,24 @@ test("Go Live works without accounts and only polling receives the higher rate",
   assert.deepEqual(stage.DefaultRouteSettings, { ThrottlingRateLimit: 5, ThrottlingBurstLimit: 10 });
   assert.deepEqual(stage.RouteSettings["Fn::If"], [
     "LiveEnabled",
-    { "GET /live/{id}": { ThrottlingRateLimit: 25, ThrottlingBurstLimit: 50 } },
+    {
+      "GET /live/{id}": { ThrottlingRateLimit: 25, ThrottlingBurstLimit: 50 },
+      "POST /live/{id}/collaboration": { "Fn::If": [
+        "AccountRoutesEnabled",
+        { ThrottlingRateLimit: 15, ThrottlingBurstLimit: 30 },
+        { Ref: "AWS::NoValue" },
+      ] },
+    },
     { Ref: "AWS::NoValue" },
   ]);
+  const [live, descriptions, disabled] = stage.Description["Fn::If"];
+  assert.equal(live, "LiveEnabled");
+  assert.deepEqual(disabled, { Ref: "AWS::NoValue" });
+  const [accounts, both, guests] = descriptions["Fn::If"];
+  assert.equal(accounts, "AccountRoutesEnabled");
+  assert.match(both["Fn::Sub"], /\$\{GetLiveRoute\}.*\$\{CollaborateLiveRoute\}/);
+  assert.match(guests["Fn::Sub"], /\$\{GetLiveRoute\}/);
+  assert.doesNotMatch(guests["Fn::Sub"], /CollaborateLiveRoute/);
 });
 
 test("the cookie bridge requires one trusted browser origin and active account routes", () => {

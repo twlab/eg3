@@ -6,7 +6,7 @@ import { isLiveView } from "../../../backend/api/live/view.mjs";
 export interface ViewerKey { id: string; viewerToken: string }
 interface Revision { version: number; expiresAt: number }
 export type Room = Revision & ViewerKey & { owner: string | undefined };
-export type Frame = Revision & { view: LiveView };
+export type Frame = Revision & { view: LiveView; collaboration?: boolean };
 
 // The guest's write key belongs only to this page. Keep it out of the room
 // object so a copied link, saved session or serialized view cannot include it.
@@ -77,12 +77,14 @@ async function accountToken(owner: string) {
   return token;
 }
 
-export async function startRoom(view: LiveView, owner: string | undefined): Promise<Room> {
+export async function startRoom(view: LiveView, owner: string | undefined, collaboration = false): Promise<Room> {
   if (!isLiveView(view)) throw new LiveError("Check the shared tracks and region.");
   // Choose the route once. A failed account request must never start a guest room.
   if (owner !== getAccount()?.sub) throw new LiveError("Your sign-in changed. Try again.", 403);
   const guest = owner === undefined;
-  const room = await request(baseUrl(guest), guest ? undefined : await accountToken(owner), "POST", { view });
+  if (guest && collaboration) throw new LiveError("Sign in to host a collaboration.", 401);
+  const room = await request(baseUrl(guest), guest ? undefined : await accountToken(owner), "POST",
+    collaboration ? { view, collaboration } : { view });
   if (typeof room?.id !== "string" || !/^[a-f0-9]{32}$/.test(room.id) ||
       typeof room.viewerToken !== "string" || !/^[\w-]{43}$/.test(room.viewerToken)) {
     throw new LiveError("Invalid viewer link.");
@@ -122,6 +124,18 @@ export async function writeRoom(room: Room, update?: LiveView | "check-in"): Pro
       room.version = error.version;
     }
   }
+}
+
+// The viewer key can identify a room for an access request. Every shared
+// edit still needs the same signed-in account that the host approved.
+export async function collaborationRequest(id: string, sub: string, body: object) {
+  if (!/^[a-f0-9]{32}$/.test(id) || !siteConfig.accounts) {
+    throw new LiveError("Collaboration is unavailable on this site.", 403);
+  }
+  const token = await accountToken(sub);
+  const result = await request(baseUrl() + "/" + id + "/collaboration", token, "POST", body);
+  if (getAccount()?.sub !== sub) throw new LiveError("Your sign-in changed.", 403);
+  return result;
 }
 
 export async function readRoom(key: ViewerKey, since?: number): Promise<Frame | null> {
