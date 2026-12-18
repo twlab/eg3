@@ -105,7 +105,7 @@ Omitting `features.accounts` keeps the 90-day guest workflow. If sign-in is enab
 
 ### Go Live
 
-[Go Live](./use-the-browser/share-settings-help.md#go-live) lets guests and signed-in users present for up to eight hours. Anyone with the viewer link can follow. The presentation closes after 30 minutes without contact from the presenter tab. Go Live is off by default and requires the standalone Browser with API sessions enabled. Accounts are optional.
+[Go Live](./use-the-browser/share-settings-help.md#go-live) lets guests and signed-in users present for up to four hours. Anyone with the viewer link can follow. The presentation closes after 30 minutes without contact from the presenter tab. Go Live is off by default and requires the standalone Browser with API sessions enabled. Accounts are optional.
 
 - **AWS console installation.** Follow [Optional changes later](./aws-mirror.mdx#optional-changes-later) to update your existing stack and publish its new **BrowserConfig**.
 - **Manual installation.** Set `EnableSessions=true` and `EnableLive=true` on the stack. A guest-only SAM installation provides a **BrowserConfig** output you can save as `config.json`. A site with accounts can add `"goLive": true` to the existing `features` object and keep all other settings.

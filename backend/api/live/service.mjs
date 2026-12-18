@@ -7,7 +7,7 @@ const live = ["POST /live", "GET /live/{id}", "PUT /live/{id}", "DELETE /live/{i
 const guestLive = ["POST /guest/live", "PUT /guest/live/{id}", "DELETE /guest/live/{id}"];
 export const liveRoutes = [...live, ...guestLive];
 
-const lifetime = 8 * 60 * 60;
+const lifetime = 4 * 60 * 60;
 const idleTimeout = 30 * 60;
 const maxBytes = 240 * 1024;
 const invalid = () => json(400, { error: "Invalid presentation request" });

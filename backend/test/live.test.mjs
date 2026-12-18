@@ -312,17 +312,17 @@ for (const guest of [false, true]) {
     assert.equal(Number(item.idleExpiresAt.N), idle);
   });
 
-  test(`${mode} check-ins keep a workshop live for four hours but never beyond eight`, async t => {
+  test(`${mode} check-ins keep a workshop live until the four-hour deadline`, async t => {
     const start = 1770000000;
     let seconds = start;
     t.mock.method(Date, "now", () => seconds * 1000);
     const f = fixture();
     const { room, put, close } = await presentation(f, guest);
-    const expiresAt = start + 8 * 3600;
+    const expiresAt = start + 4 * 3600;
     assert.equal(room.expiresAt, expiresAt);
     for (seconds += 300; seconds < expiresAt; seconds += 300) {
       assert.deepEqual(await put({ version: 1 }), { status: 200, version: 1, expiresAt });
-      if (seconds === start + 4 * 3600) {
+      if (seconds === expiresAt - 300) {
         assert.deepEqual(await f.poll(room), { status: 200, version: 1, expiresAt, view });
       }
     }

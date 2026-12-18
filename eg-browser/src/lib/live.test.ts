@@ -222,7 +222,7 @@ it("distinguishes the guest daily limit from brief throttling", async () => {
 
 const minute = 60000;
 
-it("keeps a four-hour workshop alive at one locus without republishing the view", async () => {
+it("keeps a workshop at one locus until just before the four-hour deadline without republishing the view", async () => {
   vi.useFakeTimers();
   account.mockReturnValue(null);
   fetchMock.mockResolvedValueOnce(Response.json(guest, { status: 201 }))
@@ -230,8 +230,8 @@ it("keeps a four-hour workshop alive at one locus without republishing the view"
   const started = await startRoom(view, undefined);
   const sender = new Publisher(started, view, vi.fn(), vi.fn());
   sender.offer(view);
-  await vi.advanceTimersByTimeAsync(4 * 60 * minute);
-  expect(fetchMock).toHaveBeenCalledTimes(49);
+  await vi.advanceTimersByTimeAsync(4 * 60 * minute - 1);
+  expect(fetchMock).toHaveBeenCalledTimes(48);
   for (const [url, req] of fetchMock.mock.calls.slice(1)) {
     expect(url).toBe(api + "/guest/live/" + guest.id);
     expect(req.method).toBe("PUT");
@@ -240,7 +240,7 @@ it("keeps a four-hour workshop alive at one locus without republishing the view"
   }
   sender.stop();
   await vi.advanceTimersByTimeAsync(10 * minute);
-  expect(fetchMock).toHaveBeenCalledTimes(49);
+  expect(fetchMock).toHaveBeenCalledTimes(48);
 });
 
 it("counts a view update as a check-in and never sends the private view on a timer", async () => {
@@ -290,6 +290,6 @@ it("retries a missed check-in without a view and stops on server expiry", async 
   await vi.advanceTimersByTimeAsync(30000);
   expect(expire).toHaveBeenCalledOnce();
   sender.offer(moved);
-  await vi.advanceTimersByTimeAsync(8 * 60 * minute);
+  await vi.advanceTimersByTimeAsync(4 * 60 * minute);
   expect(fetchMock.mock.calls.map(([, req]) => JSON.parse(req.body))).toEqual([{ version: 1 }, { version: 1 }]);
 });

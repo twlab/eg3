@@ -2455,7 +2455,7 @@ Resources:
           var live = ["POST /live", "GET /live/{id}", "PUT /live/{id}", "DELETE /live/{id}"];
           var guestLive = ["POST /guest/live", "PUT /guest/live/{id}", "DELETE /guest/live/{id}"];
           var liveRoutes = [...live, ...guestLive];
-          var lifetime = 8 * 60 * 60;
+          var lifetime = 4 * 60 * 60;
           var idleTimeout = 30 * 60;
           var maxBytes = 240 * 1024;
           var invalid = () => json(400, { error: "Invalid presentation request" });

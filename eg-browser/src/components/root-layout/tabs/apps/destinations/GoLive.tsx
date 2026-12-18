@@ -202,7 +202,7 @@ function TrackPreview({ controls }: { controls: Controls }) {
         {" "}Keep this tab open. The link expires early if the tab loses contact for 30 minutes.</p>
       <p>Click <strong>End presentation</strong> in the top bar to revoke the link.</p>
     </> : <>
-      <p>Present your location, visible highlights and selected tracks for up to eight hours. You can stay on one region while you talk.</p>
+      <p>Present your location, visible highlights and selected tracks for up to four hours. You can stay on one region while you talk.</p>
       <p>Anyone with the link can see these track names and URLs. Choose only tracks you can share.</p>
     </>}
     <fieldset className="min-w-0">

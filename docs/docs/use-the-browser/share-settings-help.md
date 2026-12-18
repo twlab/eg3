@@ -62,7 +62,7 @@ Viewers see the region, visible highlights without their text tags, and supporte
 
 **Keep the presenter tab open.** As a guest, only that tab can update or end your presentation. Reloading loses those controls. Signing in pauses a guest presentation. You can still end it from the same tab.
 
-**One link works for up to eight hours.** The presenter tab checks in automatically every five minutes while the view stays still. You can explain one locus or take a break without moving the view. Keep your computer awake and connected during a workshop.
+**One link works for up to four hours.** The presenter tab checks in automatically every five minutes while the view stays still. You can explain one locus or take a break without moving the view. Keep your computer awake and connected during a workshop.
 
 If the service goes 30 minutes without a presenter update or check-in, it closes the presentation. Viewer activity cannot keep it open. Start a new presentation and share the new link if the old one expires. Use **End presentation** to revoke the link immediately. Viewers can keep any information they already received.
 
