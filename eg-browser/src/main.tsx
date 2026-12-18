@@ -3,6 +3,7 @@ import { useState } from "react";
 import "./index.css";
 import App from "./App.tsx";
 import { captureLoginCallback, restoreSignIn } from "./lib/accountAuth";
+import { captureLegacyBundle } from "./lib/legacyBundles";
 import { captureSessionLink } from "./lib/onlineSessions";
 import { captureLiveLink } from "./lib/liveApi";
 import LiveViewer from "./components/sessions/LiveViewer";
@@ -257,6 +258,7 @@ if (viewer !== undefined) {
   captureSessionLink();
   startVersionCheck();
   void loadSiteConfig().then(async () => {
+    captureLegacyBundle();
     const root = document.getElementById("root")!;
     const loading = setTimeout(() => {
       root.textContent = "Restoring sign-in…";

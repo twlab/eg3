@@ -32,6 +32,7 @@ const proxy = {
   features: { tinyUrl: true },
 };
 const local = {
+  legacyBundles: null,
   accounts: null,
   sessionProvider: null,
   tinyUrl: false,
@@ -200,8 +201,14 @@ describe("mirror configuration", () => {
   it("reads old bundles without writing migrations back to Firebase", async () => {
     vi.stubEnv("VITE_FIREBASE_KEY", "example");
     vi.stubEnv("VITE_FIREBASE_DATABASE", "https://example.firebaseio.com");
-    await configure(legacy);
+    // An operator can stage the read deadline without cutting off saves
+    // before the site explicitly switches its session provider to the API.
+    await configure({
+      ...legacy,
+      legacyBundles: { databaseUrl: "https://archive.firebaseio.com", readUntil: "2020-01-01" },
+    });
     expect(siteConfig.sessionProvider).toBe("firebase");
+    expect(siteConfig.legacyBundles).toBeNull();
     expect(firebase.initializeApp).not.toHaveBeenCalled();
     firebase.get.mockResolvedValueOnce({
       val: () => ({ sessionsInBundle: { s: { state: { name: "hg38" } } } }),

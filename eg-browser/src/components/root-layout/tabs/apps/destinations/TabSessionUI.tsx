@@ -12,6 +12,7 @@ import type { BundleProps } from "./Session";
 import { useAppDispatch } from "@/lib/redux/hooks";
 import { removeSessionFromBundle } from "@/lib/redux/slices/hubSlice";
 import { importOneSession } from "@/lib/redux/thunk/session";
+import { LegacyBundleInput } from "@/components/sessions/LegacyBundlePanel";
 import OnlineSessionPanel from "@/components/sessions/OnlineSessionPanel";
 import { button } from "@/components/sessions/SharingPanel";
 import { siteConfig } from "@/lib/siteConfig";
@@ -574,6 +575,7 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
           title="Load a session"
           description="Open a JSON file as a new session. Your current session stays in the list."
         >
+          <LegacyBundleInput />
           <FileInput
             accept=".json"
             onFileChange={handleUploadFile}

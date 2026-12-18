@@ -1,3 +1,4 @@
+import { LegacyBundleInput } from "./LegacyBundlePanel";
 import { siteConfig } from "@/lib/siteConfig";
 import { useRef, useState } from "react";
 import { button, danger } from "./SharingPanel";
@@ -65,6 +66,7 @@ export default function ImportSession({ compact = false }: { compact?: boolean }
         <button type="button" className={button} onClick={() => fileInput.current?.click()}>
           Import JSON
         </button>
+        <LegacyBundleInput />
         {error && <p role="alert" className={danger + " w-full"}>{error}</p>}
       </>
     );
@@ -73,6 +75,7 @@ export default function ImportSession({ compact = false }: { compact?: boolean }
   return (
     <div className="w-full flex justify-center mb-30">
       <div className="w-full max-w-2xl bg-white dark:bg-dark-surface gap-4   mt-4">
+        <LegacyBundleInput />
         {siteConfig.sessionProvider === "firebase" && (
           <>
             <h1 className="text-base  font-semibold">

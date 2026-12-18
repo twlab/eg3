@@ -75,7 +75,7 @@ To offer [guest sessions](use-the-browser/manage-sessions.md#save-online), deplo
 
 Serve the API on a separate origin, such as the API Gateway URL. Set `AllowedOrigins` on the stack to the exact HTTPS origins of the mirrors you serve, without paths or trailing slashes. The service checks the `Origin` header even on reads, and browsers can omit it for same-origin requests.
 
-The Browser uses the API by default when both `apiUrl` and `features.remoteSessions` are set as above. Each site uses one session provider at a time. Switching providers leaves existing data in the original service. Export any Firebase sessions you need as JSON before switching.
+The Browser uses the API by default when both `apiUrl` and `features.remoteSessions` are set as above. Each site has one online save destination. Existing data stays with the original service. You can [keep old links working temporarily](#read-old-links-after-switching-to-aws) or export Firebase sessions as JSON.
 
 ### Optional accounts
 
@@ -134,7 +134,35 @@ VITE_FIREBASE_DATABASE=...
 VITE_FIREBASE_STORAGE_BUCKET=...
 ```
 
-The Browser requires both the runtime opt-in and a build with a Firebase key and HTTPS database URL. Without them, the Browser hides bundle controls and explains why `?bundle=` and `?bundleId=` links cannot load a remote session. Setting `apiUrl` alone does not enable remote sessions.
+Saving to Firebase requires both the runtime opt-in and a build with a Firebase key and HTTPS database URL. A site that keeps this configuration continues to load and save bundles as before.
+
+### Read old links after switching to AWS
+
+If you already have Firebase bundles, you can let users open their [old links](use-the-browser/manage-sessions.md#open-an-old-bundle-on-an-upgraded-site) for a transition period. There is no bulk import. Existing tabs keep using the settings they loaded. Leave the current browser and Firebase permissions in place while you verify AWS saves on a test site.
+
+Add `legacyBundles` to **your own API configuration** after downloading it. Keep any other settings such as `accounts`, Go Live and TinyURL. A minimal guest example follows.
+
+```json
+{
+  "apiUrl": "https://api.example.org",
+  "sessionProvider": "api",
+  "features": { "remoteSessions": true },
+  "legacyBundles": {
+    "databaseUrl": "https://your-database.firebaseio.com",
+    "readUntil": "2028-01-01"
+  }
+}
+```
+
+1. Copy the HTTPS **database root URL** from your Firebase Realtime Database console. The Browser accepts [Firebase database domains](https://firebase.google.com/docs/database/locations) only. Leave out paths, keys, credentials and query parameters. The old database must already allow a browser to [read an individual bundle](https://firebase.google.com/docs/database/rest/retrieve-data) without signing in. Keep collection listing disabled. If reads are denied, use exported JSON. Do not open the database to work around a permission error.
+2. Set `readUntil` to the **first day without old link access**, in UTC. For a one-year transition starting January 1, 2027, use January 1, 2028 as shown above. This date applies to the whole site. It does not change saved data or permissions.
+3. On your test site, try both `?bundle=` and `?bundleId=` with a non-sensitive test bundle. Check that opening the link sends a single GET to `/sessions/<id>.json`. Test guest and private saves, then reopen each new link or account session. A missing bundle or a failed AWS save must never result in a request to the other service.
+4. Publish the new Browser and matching configuration together when ready. Keep copies of the previous build and configuration for rollback. Reapply your site-specific `legacyBundles` setting each time you replace `config.json` from the AWS outputs.
+5. Before the deadline, remind users to save views they need and update any published links. Remove `legacyBundles` to turn off old lookups on the next reload. New online saves and existing AWS links continue to work.
+
+:::caution
+The new Browser only reads from Firebase in API mode. A cutoff checked in the browser cannot enforce [Firebase security rules](https://firebase.google.com/docs/database/security/core-syntax). Inventory other clients before changing rules. Older tabs and the 2022 Browser may still save to the same database path. A parent rule granting writes also applies to child paths. Plan changes to database permissions separately.
+:::
 
 ### Optional TinyURL proxy
 

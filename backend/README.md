@@ -210,7 +210,7 @@ The browser exchanges the initial refresh token for a rotated `Secure`, `HttpOnl
 6. Sign in with the original method and reopen the private session. Create a view link. Check in a signed-out browser that it opens but cannot update the online view. Create an edit link, verify the old link stops working, then update through the new link. Confirm that the collaborator's update preserves the expiry.
 7. As owner, reopen the latest version, save a change and verify the new expiry. Choose **Make private**, check that the edit link fails and test deletion. Signing out leaves local copies in that browser. Use separate profiles on shared devices.
 
-For legacy bundles, explicitly select [Firebase](../docs/docs/installation.md#existing-firebase-deployments). The browser uses one session provider per deployment. Switching providers does not migrate data.
+For existing [Firebase deployments](../docs/docs/installation.md#existing-firebase-deployments), keep the current provider until AWS saves are verified. The [optional read-only transition](../docs/docs/installation.md#read-old-links-after-switching-to-aws) uses a direct browser request for an old bundle link or ID. Only an explicit online save sends a new copy to the API. No migration job or new AWS resources are required.
 
 ## Limits and retention
 

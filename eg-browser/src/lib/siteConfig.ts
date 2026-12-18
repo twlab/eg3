@@ -6,9 +6,15 @@ interface AccountConfig {
   persistSignIn?: boolean;
 }
 
+interface LegacyBundles {
+  databaseUrl: string;
+  readUntil: string;
+}
+
 // Standalone deployments read this once before React mounts. Embedded viewers
 // keep the local defaults and never probe the embedding site's config.json.
 const local = {
+  legacyBundles: null as LegacyBundles | null,
   sessionProvider: null as "firebase" | "api" | null,
   tinyUrl: false,
   goLive: false,
@@ -63,6 +69,19 @@ function accountConfig(input: unknown): AccountConfig | null {
   };
 }
 
+// Restrict public, credential-free reads to the configured Realtime Database.
+// The first day without legacy access is an explicit site-wide UTC date.
+function legacyConfig(value: unknown): LegacyBundles | null {
+  if (!isObject(value)) return null;
+  const { databaseUrl, readUntil } = value;
+  if (typeof databaseUrl !== "string" ||
+      !/^https:\/\/[a-z0-9-]+\.(?:firebaseio\.com|[a-z0-9-]+\.firebasedatabase\.app)\/?$/.test(databaseUrl) ||
+      typeof readUntil !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(readUntil)) return null;
+  const date = new Date(readUntil);
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== readUntil) return null;
+  return { databaseUrl: databaseUrl.replace(/\/$/, ""), readUntil };
+}
+
 export function parseSiteConfig(config: unknown, firebaseAvailable: boolean) {
   if (!isObject(config) || !isObject(config.features)) return local;
 
@@ -85,6 +104,7 @@ export function parseSiteConfig(config: unknown, firebaseAvailable: boolean) {
     : null;
   return {
     sessionProvider,
+    legacyBundles: sessionProvider === "api" ? legacyConfig(config.legacyBundles) : null,
     accounts,
     goLive: sessionProvider === "api" && config.features.goLive === true,
     tinyUrl: config.features.tinyUrl === true && apiUrl !== null,

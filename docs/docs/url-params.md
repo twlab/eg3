@@ -92,9 +92,9 @@ panel to keep the complete address. The Browser removes the fragment from the ad
 `?bundleId=your-session-bundle-id` (or the shorter `?bundle=your-session-bundle-id`)
 
 opens a [saved session bundle](use-the-browser/manage-sessions.md#save-a-session-remotely-and-share-it)
-on the site where it was saved. If [Firebase bundles](installation.md#existing-firebase-deployments)
-are disabled, the Browser displays a notice and skips the bundle lookup. You can still open a session
-JSON file or use a full [Share link](#blob).
+on the site where it was saved. A site using [Firebase](installation.md#existing-firebase-deployments) can still load and save bundles.
+
+After a site switches to the API, it can allow [temporary read-only access](installation.md#read-old-links-after-switching-to-aws). The Browser fetches only the named bundle. A `#session=` or `#shared=` link takes precedence and uses only the API. The old bundle takes precedence over `genome`, `hub`, `sessionFile` and `blob` parameters in the same URL. [Save a new copy](use-the-browser/manage-sessions.md#open-an-old-bundle-on-an-upgraded-site) to keep your changes. If legacy access is disabled or has ended, use an exported session JSON file or a full [Share link](#blob).
 
 :::caution
 
