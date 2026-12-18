@@ -65,6 +65,8 @@ Anyone can read this file and the values bundled into the frontend. Keep private
 
 A mirror can organize assemblies into GenomeHubs, add new assemblies and update the 67 built-in genomes without rebuilding the Browser. The catalog is independent of sign-in and online sessions. Leave `genomeCatalogUrl` unset to use the bundled definitions.
 
+For regular updates, [download the GenomeHub tools](./genomehub.md) to edit hubs, chromosomes and annotation tracks in separate files. You can start with your existing catalog or export the built-in assemblies. The tools package needs only Node.js 22. Once you have the generated `genomes` directory, continue at step 2 below.
+
 1. From the repository root after installing dependencies, run the [exporter](https://github.com/twlab/eg3/blob/main/scripts/export-genomes.mjs) with a new destination directory.
 
     ```sh
@@ -143,6 +145,8 @@ Publish the genome files first and the index last. Reload the page and try `?gen
 The previous version 1 index still works with its two original collection keys and all built-in assemblies. The site catalog applies to the standalone Browser. Personal uploads remain local. Comparison menus use the available local definitions for secondary assemblies.
 
 #### Publish a new gene index
+
+If you use the GenomeHub tools, [edit the source annotation file and rebuild the catalog](./genomehub.md#annotation). The following instructions also work for mirrors that maintain their published JSON files directly.
 
 Upload the matching refBed, Tabix index and name index first. Prefer versioned data URLs. In `hg38.json`, update the appropriate entry under `annotationTracks.Genes`. For example, the GENCODE v50 entry uses the following URLs.
 

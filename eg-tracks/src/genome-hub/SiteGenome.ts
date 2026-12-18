@@ -62,15 +62,21 @@ function track(value: unknown): boolean {
     (Array.isArray(tracks) && tracks.length > 0);
 }
 
-// Match the sections understood by the Annotation Tracks menu.
-function section(value: unknown) {
-  if (Array.isArray(value)) {
-    return Array.isArray(value[0])
-      ? value.every(group => Array.isArray(group) && group.every(track))
-      : value.every(track);
+function checkTracks(value: unknown, path: string) {
+  if (!Array.isArray(value)) throw new Error("Expected a track list at " + path);
+  const invalid = value.findIndex(item => !track(item));
+  if (invalid >= 0) throw new Error(`Invalid track at ${path}[${invalid}]`);
+}
+
+// Identify the offending group and track in a publisher's annotation file.
+function checkSection(value: unknown, path: string) {
+  if (Array.isArray(value) && Array.isArray(value[0])) {
+    value.forEach((group, i) => checkTracks(group, `${path}[${i}]`));
+  } else if (record(value)) {
+    for (const [name, group] of Object.entries(value)) checkTracks(group, path + "." + name);
+  } else {
+    checkTracks(value, path);
   }
-  return record(value) && Object.values(value).every(group =>
-    Array.isArray(group) && group.every(track));
 }
 
 function hub(value: unknown) {
@@ -141,12 +147,12 @@ function validate(
   }
 
   const noSequence = !bundled && input.twoBitURL === "";
-  if ((!noSequence && !resource(input.twoBitURL)) || !validBands(input.cytobands, lengths, bundled)) {
-    throw new Error("Invalid sequence or cytobands");
-  }
-  if (!Array.isArray(input.defaultTracks) || !input.defaultTracks.every(track) ||
-      !record(input.annotationTracks) || !Object.values(input.annotationTracks).every(section)) {
-    throw new Error("Invalid genome tracks");
+  if (!noSequence && !resource(input.twoBitURL)) throw new Error("Invalid twoBitURL");
+  if (!validBands(input.cytobands, lengths, bundled)) throw new Error("Invalid cytobands");
+  checkTracks(input.defaultTracks, "defaultTracks");
+  if (!record(input.annotationTracks)) throw new Error("Invalid annotationTracks");
+  for (const [name, section] of Object.entries(input.annotationTracks)) {
+    checkSection(section, "annotationTracks." + name);
   }
   if (!record(input.publicHubData) || !Array.isArray(input.publicHubList) ||
       !input.publicHubList.every(hub)) throw new Error("Invalid public hubs");

@@ -1,0 +1,117 @@
+---
+sidebar_position: 6.2
+sidebar_label: Publish GenomeHubs
+description: Maintain a mirror's assembly files and gene annotations locally, then publish only the changed JSON files.
+---
+
+import useBaseUrl from '@docusaurus/useBaseUrl';
+
+# Publish GenomeHubs
+
+A GenomeHub groups assemblies in the [genome picker](./use-the-browser/pick-genome.md#genome-collections). You can maintain each hub, chromosome list and annotation menu in a separate file. The publishing tool combines them into a small picker index and one JSON file per assembly. Visitors download the index and the assemblies they open.
+
+## Download the tools
+
+<a className="button button--primary margin-bottom--md" href={useBaseUrl('/downloads/eg3-genomehub-tools.zip')} download="eg3-genomehub-tools.zip">Download GenomeHub tools (ZIP)</a>
+
+Install [Node.js 22](https://nodejs.org/), extract the ZIP and open a terminal in the folder containing `genomehub.cjs`. The commands run offline. No AWS account or Browser source code is required.
+
+## Set up a local copy
+
+Choose one starting catalog.
+
+- **Existing mirror** — Copy its published `index.json` and all referenced assembly JSON files into `./genomes`. Run `node genomehub.cjs verify ./genomes` to check the copy.
+- **New mirror** — Run `node genomehub.cjs export ./genomes` once to export the 67 built-in assemblies into a new directory.
+
+Split this catalog into editable files in a **new** directory.
+
+```sh
+node genomehub.cjs split ./genomes ./source
+```
+
+Keep `source` in version control and make future edits there. A build can overwrite changes made directly in `genomes`.
+
+| File under `source/` | What to edit |
+| --- | --- |
+| `index.json` | Ordered hub IDs and the default hub |
+| `hubs/default.json` | Tree of Life label, species, logos and assembly IDs |
+| `assemblies/hg38/genome.json` | Assembly ID, opening region, sequence URL (`twoBitURL`) and default tracks |
+| `assemblies/hg38/chromosomes.json` | Ordered array of chromosome names and lengths |
+| `assemblies/hg38/cytobands.json` | Bands for the chromosome ideogram |
+| `assemblies/hg38/annotationTracks.json` | Track groups in **Annotation Tracks**, including `Genes` |
+| `assemblies/hg38/publicHubs.json` | Track data hubs for this assembly, stored as `publicHubList` and `publicHubData` |
+
+## Update a gene annotation {#annotation}
+
+Try a small change in `source/assemblies/hg38/annotationTracks.json`. Find `gencodeV50` under `Genes` and change its `label` to `GENCODE v50 (GRCh38)`. [Build the catalog](#publish). Only `hg38.json` should change.
+
+On a test mirror, reload hg38 and search for `TP53` in **Regions**. The updated tab label confirms which catalog the Browser loaded.
+
+![The updated GENCODE v50 (GRCh38) tab and TP53 transcripts](./use-the-browser/img/genomehub-hg38-update.png)
+
+To add a new searchable release, follow these steps.
+
+1. [Prepare and host the three refBed files](./tracks/searchable-refbed.md#gtf).
+2. Copy the [GENCODE example](./installation.md#publish-a-new-gene-index) into the `Genes` array and update its name, label, `url` and `options.searchIndex`. Set `indexUrl` if the Tabix URL differs from the data URL plus `.tbi`. Use absolute HTTPS URLs.
+3. Put the preferred indexed track first for background loading. Other indexes load when users select their tabs. To also draw the track at startup, add it to `defaultTracks` in `genome.json`.
+4. [Check, build and publish](#publish) the change.
+
+## Add a hub and an assembly {#assembly}
+
+Starting from the built-in export, append `lab` to the list in `source/index.json`. Preserve any other hubs on your mirror.
+
+```json
+{
+  "schemaVersion": 2,
+  "defaultHubId": "default",
+  "hubs": ["default", "t2t-pedigree", "lab"]
+}
+```
+
+Create `source/hubs/lab.json`. This example shares the existing hg38 definition with Tree of Life.
+
+```json
+{
+  "id": "lab",
+  "label": "Lab genomes",
+  "species": [
+    { "name": "Example", "assemblies": ["lab_v1"] },
+    { "name": "Human", "assemblies": ["hg38"] }
+  ]
+}
+```
+
+Create `source/assemblies/lab_v1/` with two files. This example opens with a ruler.
+
+**`genome.json`**
+
+```json
+{ "id": "lab_v1", "defaultRegion": "contig1:10001-20000" }
+```
+
+**`chromosomes.json`**
+
+```json
+[{ "name": "contig1", "length": 2000000 }]
+```
+
+Match the IDs to the filenames and folder names, including capitalization. Choose IDs that remain distinct on case-insensitive file systems. A hub can list an assembly once. [Keep its ID stable](./installation.md#add-a-genomehub-or-a-new-assembly) for links and sessions. If chromosome names, lengths or order change, give the assembly a new ID.
+
+## Check, build and publish {#publish}
+
+```sh
+node genomehub.cjs check ./source
+node genomehub.cjs build ./source ./genomes
+```
+
+`check` validates the files referenced by the source index offline. `build` repeats validation before updating local output, lists changed files and leaves unlisted files in place. Neither command uploads to S3 or tests the remote data URLs.
+
+If validation fails, the previous output stays in place. For example, `assemblies/hg38` and `annotationTracks.Genes[0]` point to the first entry of the `Genes` array in `source/assemblies/hg38/annotationTracks.json`. If the chromosome map differs from a previously generated file, use a new versioned assembly ID. Checking against earlier site-only assemblies requires keeping a copy of the published files in `genomes`.
+
+1. On first deployment, [host the generated catalog and set `genomeCatalogUrl`](./installation.md#optional-genome-catalog) to the published `genomes/index.json`. Only the generated files in `genomes` need to be public.
+2. For updates, upload the changed assembly files, then `index.json` if it changed. Keep older IDs listed for saved sessions.
+3. Reload the Browser. For the annotation example, open hg38 and search for `TP53` under **Regions**. For the new hub, select **Lab genomes** or open `/browser/?genome=lab_v1`. Check the actual sequence and tracks on your mirror.
+
+## Build the tool from source
+
+From the EG3 repository root with [dependencies installed](./installation.md#run-the-browser-locally), run `node scripts/genomehub.mjs bundle ./genomehub.cjs`. Share this file with other maintainers to use the same validation rules.
