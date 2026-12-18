@@ -1,0 +1,179 @@
+---
+sidebar_position: 2.5
+sidebar_label: Searchable refBed
+description: Search gene annotations by symbol or ID, try GENCODE v50 on hg38, and build a searchable refBed track from GTF or existing refBed files.
+---
+
+import useBaseUrl from '@docusaurus/useBaseUrl';
+
+# Searchable refBed tracks
+
+With a searchable **refBed** track, you can find a gene by symbol or ID, compare its transcripts and jump to an isoform. The Browser reads the annotation from ordinary web files. A publisher can host them on S3 or an HTTPS server without running a gene database.
+
+## Try GENCODE v50 on hg38
+
+1. Open [Human hg38](https://epigenomegateway.wustl.edu/browser/?genome=hg38) and click the coordinates in the top bar to open **Regions**. The **GENCODE v50** tab works even when the track is hidden.
+2. Type `TP53` and select **TP53**. The v50 example has **40 isoforms**. Hover over a transcript to see its exons, strand and description. Click a transcript to jump to its coordinates.
+3. To see the gene models on the genome, open **Tracks → Annotation Tracks**, expand **hg38** and click **+** beside **GENCODE v50** under **Genes**.
+
+![TP53 in the GENCODE v50 tab with the description, coding sequence, untranslated regions and isoform list](../use-the-browser/img/browsing-ui-gene-isoforms.png)
+
+| Try searching for | What to look for |
+| --- | --- |
+| `ENSG00000141510` | The Ensembl gene ID finds TP53 without a version suffix. |
+| `ENST00000269305.9` | Select TP53 and the matching transcript to jump to `chr17:7668421-7687490`. |
+| `SHOX` | Choose between separate loci on chromosomes X and Y. |
+
+**Reference genes** still searches the original hg38 collections together, including RefSeq, MANE and earlier GENCODE releases. Switching to this tab clears your file search. Type the symbol again to query the reference service. See [Gene search](../use-the-browser/browsing-ui.md#gene-search) for keyboard controls and comparisons.
+
+## Downloads {#downloads}
+
+<a className="button button--primary margin-bottom--md" href={useBaseUrl('/downloads/refbed/eg3-refbed-tools.zip')} download="eg3-refbed-tools.zip">Download refBed tools (ZIP)</a>
+
+The ZIP contains both Python scripts, tests, instructions, two JSON examples and checksums. To save a script separately, open [prepare_gencode.py](https://raw.githubusercontent.com/twlab/eg3/main/scripts/prepare_gencode.py) or [build_refbed_index.py](https://raw.githubusercontent.com/twlab/eg3/main/scripts/build_refbed_index.py) and choose **Save As**. Keep both scripts in the same folder for GTF conversion.
+
+| I want to… | Start with |
+| --- | --- |
+| Load the example without running scripts | <a href={useBaseUrl('/downloads/refbed/gencode-v50-hg38.json')} download="gencode-v50-hg38.json">Download the hg38 hub</a> and [open it in Remote Tracks](#hub). |
+| Build all three files from GENCODE | [Convert a GTF](#gtf) with `prepare_gencode.py` and `build_refbed_index.py` together. |
+| Make my current refBed searchable | [Build only the name index](#existing) with `build_refbed_index.py`. |
+| Configure an EG3 mirror | <a href={useBaseUrl('/downloads/refbed/gencode-v50-hg38-entry.json')} download="gencode-v50-hg38-entry.json">Download a single catalog entry</a> and [set the preferred search annotation](#catalog). |
+
+### Published v50 files
+
+Use these links to download the hg38 example or copy a file address. The two indexes serve different purposes.
+
+| File | What the Browser reads | Remote Tracks field |
+| --- | --- | --- |
+| [gencode.v50.annotation.refbed.gz](https://washu-track-host.s3.amazonaws.com/public/hg38/gencode/v50/gencode.v50.annotation.refbed.gz) | Transcript coordinates, exons and descriptions | **File URL** |
+| [gencode.v50.annotation.refbed.gz.tbi](https://washu-track-host.s3.amazonaws.com/public/hg38/gencode/v50/gencode.v50.annotation.refbed.gz.tbi) | Locations of compressed blocks for a genomic region | **Index URL** |
+| [gencode.v50.annotation.refbed.gz.names.tsv.gz](https://washu-track-host.s3.amazonaws.com/public/hg38/gencode/v50/gencode.v50.annotation.refbed.gz.names.tsv.gz) | Gene symbols, transcript IDs and gene IDs | **Gene search index URL** |
+
+To verify a download, save <a href={useBaseUrl('/downloads/refbed/SHA256SUMS')} download="SHA256SUMS">SHA256SUMS</a> beside the three files. Run `shasum -a 256 -c SHA256SUMS` in that directory.
+
+## Add a remote refBed {#remote}
+
+Use this form for your own hosted files or to practice with v50. If v50 is already on screen, you can skip this step.
+
+1. In **Tracks → Remote Tracks → Add Tracks**, choose **refBed**. Paste the HTTPS address of the compressed data into **File URL**. For the hg38 example, copy the line below.
+
+   ```text
+   https://washu-track-host.s3.amazonaws.com/public/hg38/gencode/v50/gencode.v50.annotation.refbed.gz
+   ```
+
+2. Leave **Index URL** blank if the Tabix file has the same URL followed by `.tbi`. Otherwise enter its full address.
+3. Beside **Gene search index URL**, select **Use default** to append `.names.tsv.gz` to the data path, or paste the name index URL. Leave it blank for display only.
+4. Check **Assembly**, enter a **Track Label** and click **Add Track**. Open **Regions** and select the track's tab.
+
+![Remote Tracks filled in for hg38, with the Tabix URL left blank and Use default filling the name index URL](./img/file-tracks-refbed-search.png)
+
+**Use default** follows changes to the file path and omits query parameters and fragments. If your host requires signed URLs, give each index its own complete URL.
+
+For files on your computer, [Local Tracks](./local-tracks.md) accepts the data and Tabix pair for display. The local file picker does not take the name index.
+
+## Load a data hub {#hub}
+
+In **Tracks → Remote Tracks → Add Data Hubs**, drop the <a href={useBaseUrl('/downloads/refbed/gencode-v50-hg38.json')} download="gencode-v50-hg38.json">hg38 hub JSON</a> on **Upload Hub File**. The hub points to the hosted v50 data. You can also paste a hosted JSON address in **Remote Hub URL** and click **Load Hub**.
+
+![Add Data Hubs with a remote URL box and the Upload Hub File drop area](./img/refbed-hub.png)
+
+The [complete data hub example](../datahub/example_datahub.md#example-refbed-track) uses `"showOnHubLoad": true` to display the track. Set `options.searchIndex` to the name index. Use top-level `indexUrl` only for a custom Tabix location. A hub uploaded from your computer needs full file URLs. A hosted hub can use [paths relative to the JSON file](../datahub/track_properties.md#search-index).
+
+The example shares the built-in v50 search tab because all three file URLs match. A different indexed hub track gets its own tab when displayed. The Browser fetches its name index when you select that tab.
+
+## Build from a GENCODE GTF {#gtf}
+
+### Get the inputs
+
+Extract the [tools ZIP](#downloads). Put the following downloads in the folder that contains `prepare_gencode.py` and `build_refbed_index.py`.
+
+1. Download [gencode.v50.annotation.gtf.gz](https://ftp.ebi.ac.uk/pub/databases/gencode/Gencode_human/release_50/gencode.v50.annotation.gtf.gz), the **Comprehensive gene annotation → CHR → GTF** file from [GENCODE human release 50, GRCh38.p14](https://www.gencodegenes.org/human/release_50.html). Keep the original grouping of genes, transcripts and exons. Sorting the GTF first breaks that grouping.
+2. For short descriptions, also download the [UCSC hg38 kgXref table](https://hgdownload.soe.ucsc.edu/goldenPath/hg38/database/kgXref.txt.gz). Save a copy with the GTF. The table at this address changes over time.
+
+### Run the converter
+
+Open a terminal in the extracted tools folder. These commands use Python 3.11 on macOS or Linux with [pysam 0.22.0](https://pypi.org/project/pysam/0.22.0/). The converter uses pysam for bgzip compression and Tabix indexing.
+
+```sh
+python3.11 -m venv .venv
+. .venv/bin/activate
+python -m pip install pysam==0.22.0
+python prepare_gencode.py gencode.v50.annotation.gtf.gz \
+  --kgxref kgXref.txt.gz --output-dir v50
+```
+
+The converter writes all three files into `v50/`. It sorts the transcript rows in memory and requires a local filesystem that supports hard links. Choose a fresh output directory for each run. It stops if an output file already exists.
+
+For another release, change the input filename and output directory. Supply a matching table for that assembly or omit `--kgxref kgXref.txt.gz` to keep plain gene ID and biotype metadata. Both modes support gene ID search.
+
+<details>
+<summary>Check the example inputs and results</summary>
+
+The example used the following SHA-256 values. Run `shasum -a 256 gencode.v50.annotation.gtf.gz kgXref.txt.gz` to compare your copies.
+
+```text
+83fba3e9b03f0b8c958f3595c6c350adc55f468abf8b0e47b6d5284cfe13a453  gencode.v50.annotation.gtf.gz
+808a169e5482f64567884cfa826d6a1468f8ea9a61c7187fb4891cce8a42a14e  kgXref.txt.gz
+```
+
+The July 16, 2026 UTC snapshot of kgXref matched all 644,292 v50 transcript IDs and symbols. A match does not guarantee a useful description. The converter used biotype labels for 97,202 transcripts. A different snapshot may produce different text and checksums. Check the reported match count. If there are no matches, the converter stops.
+
+To run the included tests after installing pysam, use `python -m unittest discover -s .` from the extracted folder.
+
+</details>
+
+### How descriptions and exons are prepared
+
+The converter checks **both** the versioned transcript ID and gene symbol against columns 1 and 5 of [kgXref](https://hgdownload.soe.ucsc.edu/goldenPath/hg38/database/kgXref.sql). It reads descriptions from column 8, skipping empty or symbol-only text. Within a versioned gene, it can share an unambiguous description across isoforms. It prefers HGNC, then RefSeq, UniProt and other UCSC text. If none is suitable, the label describes the GENCODE biotype.
+
+The description and its source are stored in refBed column 12. Search shows the short description. Click a gene in the track for the source, gene ID and biotypes. The Browser does not need to contact UCSC for each lookup.
+
+![TP53 track popup showing tumor protein p53, HGNC via UCSC kgXref and the Ensembl gene ID](./img/refbed-v50-tooltip.png)
+
+The converter changes [GTF coordinates](https://www.gencodegenes.org/pages/data_format.html) to zero-based, half-open refBed intervals. It includes annotated stop codons in the coding span for transcripts with CDS features. For transcripts without CDS it sets both coding coordinates to the transcript start.
+
+## Add search to an existing refBed {#existing}
+
+If you used the GENCODE converter, skip this step. For an existing [refBed](./file-tracks.md#refbed), obtain `build_refbed_index.py` from the [tools ZIP](#downloads). This script needs only Python 3.
+
+If you have plain, tab-separated transcripts, first [install bgzip and tabix](https://www.htslib.org/download/) and prepare the data in a fresh directory. Skip this block if you already have a bgzip file and its matching Tabix index.
+
+```sh
+LC_ALL=C sort -k1,1 -k2,2n genes.refbed | bgzip -c > genes.refbed.gz
+tabix -p bed genes.refbed.gz
+```
+
+Run the name index builder on the final data file.
+
+```sh
+python3 build_refbed_index.py genes.refbed.gz
+```
+
+It writes `genes.refbed.gz.names.tsv.gz`, replacing any previous name index at that path. A second argument selects a different output filename. The script indexes symbols in column 7 and transcript IDs in column 8. To include a gene ID, start column 12 with `Gene ID:ENSG00000141510.21` or put a JSON object like this in column 12.
+
+```json
+{"Ensembl gene":"ENSG00000141510.21","description":"tumor protein p53"}
+```
+
+Free text in column 12 can describe a gene but does not supply a searchable ID. A name index supports up to 32 MiB of expanded text and 1,500,000 terms.
+
+## Host the files {#hosting}
+
+1. Put all three files in a versioned folder. In the S3 console, open your track bucket, navigate to the folder, choose **Upload → Add files**, select the three files and choose **Upload**.
+2. Use reader-accessible HTTPS URLs. Configure [CORS and byte-range requests](./file-tracks.md#configure-your-web-server-to-enable-cors) for the Browser origin. Serve the original bytes with **Content-Encoding** unset. CORS and file access permissions are separate.
+3. After [adding the track](#remote), try a symbol and a transcript ID in **Regions**. Check that the transcript opens at the expected locus. When you replace the data, rebuild both indexes and publish a new set of URLs. Even changing just the description can change the byte offsets used by Tabix.
+
+## Choose the default for a mirror {#catalog}
+
+Insert the <a href={useBaseUrl('/downloads/refbed/gencode-v50-hg38-entry.json')} download="gencode-v50-hg38-entry.json">example catalog object</a> in the `Genes` array of your genome's `annotationTracks.json`. For hg38 the [catalog](https://github.com/twlab/eg3/blob/main/eg-tracks/src/models/genomes/hg38/annotationTracks.json) already contains v50. For another release, update the name, label, URLs and colors, then rebuild the browser. See [Add a genome](../developer/add-genome.md).
+
+The first indexed refBed in catalog order supplies the default search tab. Both `type` and `filetype` are accepted in the catalog. EG3 loads its name index in the background. Other catalog releases load their name indexes when you select their tabs, even if the tracks are hidden. The genome's `defaultTracks` list independently controls which tracks are drawn at startup.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| The track draws but there is no new tab | Check the assembly and name index field. A catalog entry with the same three URLs already supplies a tab. |
+| Names appear but no transcripts load | Verify the data and Tabix URLs, byte ranges and CORS. All three files must belong to the same build. |
+| The track shows fewer rows than the search list | Right-click the track, choose **Full** display and increase **Max rows**. Distinct transcript IDs can share the same outer coordinates. |
+| I need an older hg38 gene set | Search **Reference genes** or add a [service-backed gene track](./api-tracks.md#gene-annotation-tracks) from **Annotation Tracks**. |

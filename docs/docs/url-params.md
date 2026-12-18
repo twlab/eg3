@@ -44,8 +44,9 @@ loads the hg19 genome default tracks
 
 loads hg19 default tracks plus the hub provided in the URL. Only the tracks of the hub that have `showOnHubLoad` set as `true` are displayed; the other tracks of the hub can be added later from the track table.
 
-The hub file must be plain JSON (not JSON5), and the `url` of each track must be a full URL; see
-[Datahub](datahub/datahub.md). If the hub cannot be loaded, a message says so and the genome is
+Use plain JSON for the [hub](datahub/datahub.md). For `refbed` tracks, `url`, `indexUrl` and
+[`options.searchIndex`](datahub/track_properties.md#search-index) can be relative to the hub URL.
+Use full URLs for other track types. If the hub cannot be loaded, a message says so and the genome is
 shown with its default tracks.
 
 ### noDefaultTracks

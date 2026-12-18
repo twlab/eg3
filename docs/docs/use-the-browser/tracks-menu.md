@@ -28,7 +28,7 @@ Click **Tracks** in the navigation bar to open the Tracks panel. Each entry open
 
 **Annotation Tracks** lists the annotation tracks that come with the current genome. Click the genome name (for example **hg38**, marked **Primary**) to expand its list. Tracks are grouped by kind, for example Ruler, Genes, Transcription Factor, Variation, RepeatMasker, Conservation, Genome Annotation (CpG islands, GC percent, blacklist), Genome Comparison and Mappability. Type in the **Search...** box to filter the list.
 
-Click the `+` button next to a track to add it. A green check mark means the track is already displayed.
+Click the `+` button next to a track to add it. A green check mark means the track is already displayed. On hg38, the **Genes** group includes [GENCODE v50](../tracks/searchable-refbed.md) alongside the existing RefSeq, MANE and older GENCODE tracks.
 
 ![Annotation tracks of hg38](./img/tracks-menu-annotation.png)
 
@@ -78,12 +78,27 @@ Click a cell to open the **Track Table** with the tracks of that cell. Displayed
 
 After the track is added, two buttons replace **Add Track**: **Add Same** adds the same track again, and **Add New** clears the form for another track. The tracks you add this way are also listed in an **Available Tracks** facet table at the top of the page (and in **Track Facet Table > Custom**), from which you can add them again later.
 
+#### Add a searchable refBed track
+
+Choose **refBed** under **Annotation** and enter the compressed **File URL**. The two index fields have different roles.
+
+| Field | File | When to leave it blank |
+| --- | --- | --- |
+| **Index URL** | Tabix coordinates (`.gz.tbi`) | The address is the data URL followed by `.tbi`. |
+| **Gene search index URL** | Names and IDs (`.gz.names.tsv.gz`) | You only want to display the track. |
+
+Click **Use default** to fill the name index URL from the data path, or paste a custom URL. Check the assembly and click **Add Track**. Click the coordinates in the top bar and look for your track's tab. Try the [GENCODE v50 example](../tracks/searchable-refbed.md#remote) or [download the tools](../tracks/searchable-refbed.md#downloads).
+
+![Remote Tracks with the optional gene search index filled in for hg38 GENCODE v50](../tracks/img/file-tracks-refbed-search.png)
+
 #### Add a data hub
 
 A data hub is a JSON file that lists many tracks; see [datahub syntax](../datahub/datahub.md) for how to write one.
 
 1. On the **Add Data Hubs** tab, paste the address of the hub file in **Remote Hub URL**.
 2. Click **Load Hub**.
+
+You can also select or drop a JSON file from your computer on **Upload Hub File**. Use full file URLs in an uploaded hub. Try the [downloadable GENCODE v50 hub](../tracks/searchable-refbed.md#hub) on hg38.
 
 Tracks of the hub that have `"showOnHubLoad": true` are displayed at once. All the tracks of the hub are listed in the **Available Tracks** facet table at the top of the page (and in **Track Facet Table > Custom**), where you can add the others. In the example below, the hub `https://vizhub.wustl.edu/public/hg38/roadmap_hmm.json` has 352 chromatin-state tracks, 3 of which are displayed when the hub is loaded.
 

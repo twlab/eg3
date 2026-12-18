@@ -32,6 +32,8 @@ The **Track Type** list has two groups:
 | Select only the track file (can select many) | bigWig, bigBed, HiC, bigInteract, dynseq, G3D | One or more files of the chosen type. Each file becomes one track. |
 | Select track + index file (1 pair at a time) | bedGraph, methylC, modbed, categorical, bed, vcf, refBed, longrange, qBED, BAM | The bgzip-compressed data file **and** its index file, selected together. The index must have the name of the data file plus `.tbi` (`.bai` for BAM), for example `sample.bedGraph.gz` and `sample.bedGraph.gz.tbi`. |
 
+For **refBed**, select only `genes.refbed.gz` and `genes.refbed.gz.tbi`. This displays the transcripts locally. To search by symbol or ID, [host the three files](./searchable-refbed.md#hosting) and add a remote track. If only the hub JSON is on your computer, use [Upload Hub File](./searchable-refbed.md#hub) with full HTTPS addresses for the remote files.
+
 If you choose a type of the second group but select only the data file, the message "Please select both track and index files" appears.
 
 In the example below, two bigWig files were added at once, then a bedGraph file with its index (`smooth_muscle_H3K27ac.bedGraph.gz` and `smooth_muscle_H3K27ac.bedGraph.gz.tbi`):

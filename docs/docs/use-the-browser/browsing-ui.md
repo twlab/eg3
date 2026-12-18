@@ -38,19 +38,21 @@ If **Highlight search** is checked, the region you jump to is also highlighted (
 
 Type a gene symbol such as `TP53`. Suggestions appear after three characters. Press **Enter** for shorter symbols.
 
-If your genome has indexed [refBed annotations](../tracks/file-tracks.md#search-refbed), the first one in its annotation catalog opens by default. You can search it even when the track is hidden. On a standard genome without a configured search index, **Reference genes** searches the built-in annotations.
+On hg38, **GENCODE v50** opens first. You can search it while it is hidden. To display it, open **Tracks → Annotation Tracks**, expand **hg38** and add **GENCODE v50** under **Genes**. The **Reference genes** tab searches the [original hg38 gene sets](../tracks/api-tracks.md#gene-annotation-tracks) together.
+
+For other genomes, the first [indexed refBed](../tracks/searchable-refbed.md) in the annotation catalog opens by default. Standard genomes without an indexed catalog entry open **Reference genes**.
 
 Choose another annotation tab to search the same text in that release. Only the first configured index loads in the background. Other files load when you select their tabs. Use the scroll buttons to see more tabs, or use the left and right arrow keys and press **Enter** to activate one. Switching from a file to **Reference genes** clears the input to keep file queries local.
 
 ![TP53 and other matches in the selected GENCODE annotation](./img/browsing-ui-gene-suggestions.png)
 
-You can search refBed tracks by symbol, transcript ID or an available gene ID, with or without a version suffix. For example, try `ENST00000413465` in GENCODE v29 on hg38. Choose a result to see its transcripts. Distinct loci, such as `SHOX` on X and Y, appear separately. When comparing releases, EG3 keeps the transcript view open if the other annotation has a single matching locus.
+You can search refBed tracks by symbol, transcript ID or an available gene ID, with or without a version suffix. For example, try `ENST00000269305.9` or `ENSG00000141510` in GENCODE v50 on hg38. Choose a result to see its transcripts. Distinct loci, such as `SHOX` on X and Y, appear separately. When comparing releases, EG3 keeps the transcript view open if the other annotation has a single matching locus.
 
 The small diagrams share a scale within each chromosome. Hover over a transcript or move to it with the keyboard to see its structure in detail. Thick blue blocks show coding sequence, thin teal blocks show untranslated or noncoding sequence, and arrows indicate the strand.
 
-![The GENCODE v29 transcript list and detailed TP53 preview](./img/browsing-ui-gene-isoforms.png)
+![The GENCODE v50 transcript list and detailed TP53 preview](./img/browsing-ui-gene-isoforms.png)
 
-Click a transcript to go to its exact coordinates. In the example below, **Highlight search** was checked and the view was zoomed out once to show the surrounding region.
+Click a transcript to go to its exact coordinates. Here **Highlight search** is checked and the view shows `ENST00000269305.9` on chromosome 17. To see additional transcript rows, right-click the track and increase **Max rows**.
 
 ![The view after a gene search with highlighting](./img/browsing-ui-gene-result.png)
 

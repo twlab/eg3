@@ -4,7 +4,7 @@ sidebar_position: 2
 
 # File-based tracks
 
-**File-based tracks** read their data directly from a track file. Only the part of the file that covers the region you are viewing is transferred, so even very large files display quickly. For this to work:
+**File-based tracks** read their data directly from a track file. For indexed tracks the Browser fetches data blocks for the visible region. A searchable refBed track also uses a separate [name index](./searchable-refbed.md). For this to work:
 
 - the web server hosting the files must allow **CORS** (Cross-Origin Resource Sharing) and **byte-range requests** (see [Configure your web server to enable CORS](#configure-your-web-server-to-enable-cors));
 - text formats such as bed and bedGraph must be sorted, compressed with `bgzip` and indexed with `tabix` (see [Prepare track files](#prepare-track-files)). Binary formats such as bigWig, bigBed and hic carry their own index.
@@ -18,6 +18,7 @@ Track files fall into two groups: text files and binary (or compressed and index
 ![Track files are text or binary files; text files are uploaded as Local Text Tracks, binary files on a website are Remote Tracks, binary files on your computer are Local Tracks](./img/track_location_types.png)
 
 - To add a file from a website, open **Tracks** > **Remote Tracks**, choose the **Track Type**, paste the **File URL**, pick the **Assembly**, optionally give a **Track Label** and **Options** (JSON), and click **Add Track**. For types that need an index, an **Index URL** box appears; fill it in only when the index file is not next to the data file.
+- For **refBed**, you can also supply a **Gene search index URL**. See the [Remote Tracks example with GENCODE v50](./searchable-refbed.md#remote).
 - To add files from your computer, see [Local tracks](local-tracks.md) and [Local text tracks](text-tracks.md).
 - To add many tracks at once, or to set options in advance, list them in a [datahub](../datahub/datahub.md).
 
@@ -133,7 +134,7 @@ After this, copy the URL of the file and add it to the Browser.
 
 ## Prepare track files
 
-The Browser reads track files from their URL and transfers only the data inside the region on screen. All track files therefore need to be on a web server reachable over HTTP or HTTPS.
+For remote tracks, host the files at reader-accessible URLs. The Browser requests compressed blocks covering the region on screen. For local viewing, use [Local Tracks](./local-tracks.md).
 
 Binary formats ([bigWig](#bigwig), [bigBed](#bigbed), [hic](#hic), [bigInteract](#biginteract)) can be used directly.
 
@@ -257,7 +258,9 @@ Menu items: **Display mode** (FULL, DENSITY), **Height (pixels)**, **Background 
 
 ### refbed
 
-The `refbed` format lets you add a custom gene annotation track. It is similar to the refGene bed-like file from UCSC, with small changes. Each line has these columns, separated by *Tab*:
+The `refbed` format lets you add a custom gene annotation track. To convert a GENCODE GTF, download [the refBed tools and hg38 example](./searchable-refbed.md#downloads). To add search to a prepared file, go to [Search a refBed track](#search-refbed).
+
+Use one row per transcript with **zero-based, half-open** coordinates. Keep transcript IDs distinct even for isoforms with identical start and end coordinates. For a noncoding transcript, set both translation coordinates to the transcript start. Separate the following columns with tabs.
 
 > chr, transcript_start, transcript_stop, translation_start, translation_stop, strand, gene_name, transcript_id, type, exon (including UTR bases) starts, exon (including UTR bases) stops, and additional gene info (*optional*)
 
@@ -282,9 +285,10 @@ start1,start2,start3,start4 stop1,stop2,stop3,stop4
 The 12th column holds extra information. You can write it by hand, or download paired Transcript stable IDs and Gene descriptions from [Ensembl Biomart](http://useast.ensembl.org/biomart/martview/). The words in this column must be separated by *spaces*, not tabs.
 :::
 
-All of the lines below work as the 12th column:
+A JSON object with `description` and `Ensembl gene` fields supplies both a preview and a searchable gene ID. The [v50 converter](./searchable-refbed.md#gtf) also records the description source. All of the following examples are valid values for column 12.
 
-```sh
+```text
+{"description":"tumor protein p53","Ensembl gene":"ENSG00000141510.21"}
 Gene ID:ENSMUSG00000103482.1 Gene Type:TEC Transcript Type:TEC Additional Info:predicted gene, 37999 [Source:MGI Symbol;Acc:MGI:5611227]
 Gene ID:ENSMUSG00000103482.1 Gene Type:TEC Transcript Type:TEC
 ENSMUSG00000103482.1 TEC
@@ -303,7 +307,12 @@ chr1    26566833    26566938    26566833    26566938    +   Gm24064 ENSMUST00000
 
 ![A refbed track of GENCODE V19 genes](./img/file-tracks-refbed.png)
 
-The optional last column is used as the gene description. The format can be made from the refGene.bed downloads of UCSC. GENCODE and Ensembl GTF files can be converted with the `Converting_Gencode_or_Ensembl_GTF_to_refBed.bash` script in the eg-react [scripts](https://github.com/lidaof/eg-react/tree/master/backend/scripts) folder. By default the script puts `Gene ID:`, `Gene Type:` and `Transcript Type:` in the additional information column. If you also give it an annotation file with the columns Transcript_ID and Description (separated by a tab), it adds "Additional Info" to the 12th column. The script needs bedtools, bgzip and tabix. An `awk` array in the script reclassifies the gene types and can be edited for other gene types.
+For GENCODE, the [Python converter](./searchable-refbed.md#gtf) writes the compressed data, both indexes and optional UCSC descriptions in one run.
+
+<details>
+<summary>Older shell workflow for GENCODE or Ensembl GTF</summary>
+
+You can also convert GTF files with the `Converting_Gencode_or_Ensembl_GTF_to_refBed.bash` script in the eg-react [scripts](https://github.com/lidaof/eg-react/tree/master/backend/scripts) folder. By default the script puts `Gene ID:`, `Gene Type:` and `Transcript Type:` in the additional information column. If you also give it an annotation file with the columns Transcript_ID and Description (separated by a tab), it adds "Additional Info" to the 12th column. The script needs bedtools, bgzip and tabix. An `awk` array in the script reclassifies the gene types and can be edited for other gene types.
 
 ```sh
 bash Converting_Gencode_or_Ensembl_GTF_to_refBed.bash Ensembl my.gtf my_optional_annotation.txt
@@ -311,15 +320,9 @@ bash Converting_Gencode_or_Ensembl_GTF_to_refBed.bash Gencode gencode.vM17.annot
 bash Converting_Gencode_or_Ensembl_GTF_to_refBed.bash Gencode gencode.vM17.annotation.gtf biomart_2col.txt
 ```
 
-:::danger important
+The shell script can split quoted names containing spaces. Check those names if you use this older workflow. The Python converter reads the original tab-separated GTF and accepts quoted names with spaces.
 
-`GTF` files use spaces as delimiters, so replace spaces inside gene names before processing, for example:
-
-```sh
-sed -i 's/ (1 of many)/_(1_of_many)/g' Danio_rerio.GRCz10.91.chr.gtf
-```
-
-:::
+</details>
 
 The file must be compressed by bgzip and indexed by tabix; see [Prepare track files](#prepare-track-files).
 
@@ -327,50 +330,18 @@ Menu items: **Display mode** (FULL, DENSITY), **Max rows (including overflow row
 
 #### Search a refBed track {#search-refbed}
 
-A remote refBed track needs one extra file to appear in **Gene search**. You can still display the track without it.
+A remote track needs a name index in addition to its Tabix coordinate index to support [Gene search](../use-the-browser/browsing-ui.md#gene-search). The [searchable refBed guide](./searchable-refbed.md) includes downloadable scripts, an hg38 example hub and screenshots.
 
-1. [Prepare the track](#prepare-track-files) so you have `genes.refbed.gz` and its Tabix index, `genes.refbed.gz.tbi`. Download [build_refbed_index.py](https://github.com/twlab/eg3/blob/main/scripts/build_refbed_index.py) and run it in the same directory using Python 3. No extra Python packages are required.
+1. [Prepare the track](#prepare-track-files). If you already have `genes.refbed.gz` and `genes.refbed.gz.tbi`, run [the index builder](./searchable-refbed.md#existing) with Python 3.
 
    ```sh
    python3 build_refbed_index.py genes.refbed.gz
    ```
 
-   The script writes `genes.refbed.gz.names.tsv.gz`. It indexes gene symbols in column 7 and transcript IDs in column 8. It also indexes gene IDs if column 12 starts with a value such as `Gene ID:ENSG00000141510.17` or contains a MANE JSON object with an `Ensembl gene` field. Each search index supports up to 32 MiB of uncompressed text and 1,500,000 search terms.
+2. [Publish](./searchable-refbed.md#hosting) `genes.refbed.gz.names.tsv.gz` beside the matching data and Tabix files.
+3. In [Remote Tracks](./searchable-refbed.md#remote), choose **refBed**. Enter the data URL and click **Use default** beside **Gene search index URL**. Leave the field empty for display only. A data hub uses [`options.searchIndex`](../datahub/track_properties.md#search-index).
 
-2. Upload all three files to the same versioned directory. Enable [CORS](#configure-your-web-server-to-enable-cors) and byte-range requests. Serve the original bytes without HTTP recompression or a `Content-Encoding: gzip` header. When you update the annotation, rebuild both indexes and publish the three matching files under a new version.
-
-3. Open **Tracks** > **Remote Tracks**, choose **refBed** and paste the track URL in **File URL**. Click **Use default** to append `.names.tsv.gz` to the data file path. The suggested address follows edits to the file URL and omits query parameters and fragments. For a different location or a signed index, paste the full index URL instead. Leave this field blank to display the track without gene search. **Index URL** is for the Tabix file only. Click **Add Track**.
-
-   ![Optional gene search index in the Remote Tracks form](./img/file-tracks-refbed-search.png)
-
-4. In [Gene search](../use-the-browser/browsing-ui.md#gene-search), choose the track's tab, select a gene at the desired locus and choose an isoform to jump to its coordinates.
-
-For a datahub, use [`options.searchIndex`](../datahub/track_properties.md#search-index). Loading a datahub alone does not start a name index download.
-
-**For genome maintainers**
-
-In the genome's `annotationTracks.json`, list the preferred release first under `Genes`. Both `type` and `filetype` are supported. For example, the following two entries make the newer release the default.
-
-```json
-{
-  "Genes": [
-    {
-      "filetype": "refbed",
-      "name": "Genes v2",
-      "url": "https://example.org/hg38/v2/genes.refbed.gz",
-      "options": { "searchIndex": "https://example.org/hg38/v2/genes.refbed.gz.names.tsv.gz" }
-    },
-    {
-      "filetype": "refbed",
-      "name": "Genes v1",
-      "url": "https://example.org/hg38/v1/genes.refbed.gz",
-      "options": { "searchIndex": "https://example.org/hg38/v1/genes.refbed.gz.names.tsv.gz" }
-    }
-  ]
-}
-```
-
-EG3 loads the first valid indexed refBed in catalog order in the background for the active genome. Other releases become searchable on demand, including annotations that are not displayed. An entry without `options.searchIndex` stays display-only. Use a new versioned URL for each release.
+Genome maintainers can [set a default search tab](./searchable-refbed.md#catalog) in `annotationTracks.json` independently of the tracks drawn at startup.
 
 ### hammock
 

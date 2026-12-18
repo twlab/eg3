@@ -55,6 +55,8 @@ chr6	52155408	52155426	12
 
 ### refBed gene annotation
 
+Use this option to inspect plain text locally. For a gene search tab, [prepare a searchable refBed](./searchable-refbed.md#existing) and add the hosted files through **Remote Tracks**.
+
 Gene models in the refBed format: chromosome, transcript start and end, coding start and end, strand, gene name, transcript ID, gene type, exon starts, exon ends and an optional description:
 
 ```text

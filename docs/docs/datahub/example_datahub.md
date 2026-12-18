@@ -2,6 +2,8 @@
 sidebar_position: 2
 ---
 
+import useBaseUrl from '@docusaurus/useBaseUrl';
+
 # Example data hub
 
 Pasted below is an example data hub for mouse mm10. It displays a ruler, the RefSeq genes and two
@@ -225,6 +227,44 @@ to the file.
 
 ## Example refbed track
 
+### Searchable GENCODE v50 on hg38
+
+<a href={useBaseUrl('/downloads/refbed/gencode-v50-hg38.json')} download="gencode-v50-hg38.json">Download the GENCODE v50 hg38 hub (JSON)</a>
+
+1. Open **Human hg38** and choose **Tracks** > **Remote Tracks** > **Add Data Hubs**.
+2. Drop the downloaded JSON on **Upload Hub File**. The hub displays the **GENCODE v50** track using the hosted files.
+3. Open [Gene search](../use-the-browser/browsing-ui.md#gene-search), select **GENCODE v50** and enter `TP53`. Select **TP53** in the results, then choose a transcript to jump to its coordinates.
+
+The hg38 catalog already lists these files, so you will see one **GENCODE v50** search tab even after adding the hub.
+
+```json
+[
+  {
+    "type": "refbed",
+    "name": "gencodeV50",
+    "label": "GENCODE v50",
+    "url": "https://washu-track-host.s3.amazonaws.com/public/hg38/gencode/v50/gencode.v50.annotation.refbed.gz",
+    "options": {
+      "searchIndex": "https://washu-track-host.s3.amazonaws.com/public/hg38/gencode/v50/gencode.v50.annotation.refbed.gz.names.tsv.gz",
+      "categoryColors": {
+        "coding": "rgb(0,60,179)",
+        "nonCoding": "rgb(0,128,0)",
+        "pseudo": "rgb(230,0,172)",
+        "problem": "rgb(255,0,0)",
+        "other": "#0c54b8"
+      }
+    },
+    "showOnHubLoad": true
+  }
+]
+```
+
+The Browser finds the Tabix coordinate index by appending `.tbi` to `url`. The separate [`options.searchIndex`](./track_properties.md#search-index) points to the name index. To publish another release, follow [Prepare a searchable refBed track](../tracks/searchable-refbed.md) and update the file URLs, name and label together.
+
+### Display only on mm10
+
+This mouse example omits the name index. You can still browse gene models by position.
+
 ``` json
 {
     "type": "refbed",
@@ -244,7 +284,7 @@ to the file.
 
 :::info note
 
-`categoryColors` designates colors for the gene type as indicated in the 9th column. The default scheme is shown above for the five classes created by the `Converting_Gencode_or_Ensembl_GTF_to_refBed.bash` script, but any number of categories can be defined.
+`categoryColors` maps each value in [refBed column 9](../tracks/file-tracks.md#refbed) to a color. Match the spelling and capitalization of the classes in your file.
 :::
 
 ## Example HiC track
