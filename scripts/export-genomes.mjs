@@ -3,13 +3,16 @@
 // Each file is built from the registered genome, never from a saved user session.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { gzipSync } from 'node:zlib';
 
-if (process.argv.length !== 3) throw new Error('Usage: node scripts/export-genomes.mjs NEW_DIRECTORY');
-const out = resolve(process.argv[2]);
+const check = process.argv[2] === '--check';
+if (process.argv.length !== (check ? 4 : 3)) {
+  throw new Error('Usage: node scripts/export-genomes.mjs NEW_DIRECTORY or --check EXISTING_DIRECTORY');
+}
+const out = resolve(process.argv[check ? 3 : 2]);
 const require = createRequire(resolve('package.json'));
 const { build } = require('esbuild');
 const temp = await mkdtemp(join(tmpdir(), 'eg3-genomes-'));
@@ -19,7 +22,8 @@ try {
   await build({
     stdin: {
       contents: [
-        'export {allGenomes,allDefaultGenomeCollections} from "./eg-tracks/src/models/genomes/allGenomes"',
+        'export {allGenomes} from "./eg-tracks/src/models/genomes/allGenomes"',
+        'export {builtInGenomeHubs, parseGenomeIndex} from "./eg-browser/src/lib/genomeHubIndex"',
         'export {parseSiteGenome} from "./eg-tracks/src/genome-hub/SiteGenome"',
         'export {default as GenomeSerializer} from "./eg-tracks/src/genome-hub/GenomeSerializer"',
         'export {preferredGeneIndex, geneSearchTabs} from "./eg-tracks/src/geneSearch/sources"',
@@ -32,7 +36,29 @@ try {
 } finally {
   await rm(temp, { recursive: true, force: true });
 }
-const { allGenomes, allDefaultGenomeCollections, parseSiteGenome, GenomeSerializer, preferredGeneIndex, geneSearchTabs } = models;
+const { allGenomes, builtInGenomeHubs, parseGenomeIndex, parseSiteGenome, GenomeSerializer, preferredGeneIndex, geneSearchTabs } = models;
+
+// Check the exact files a site will serve, including new accessions. No writes
+// or network requests are needed when maintaining an existing directory.
+if (check) {
+  async function read(filename) {
+    const file = join(out, filename);
+    const info = await stat(file);
+    assert(info.isFile() && info.size <= 8 * 1024 * 1024, filename + ': expected JSON up to 8 MiB');
+    return JSON.parse(await readFile(file, 'utf8'));
+  }
+  const { ids, collections } = parseGenomeIndex(await read('index.json'));
+  const builtins = new Map(allGenomes.map(g => [g.genome.getName(), g]));
+  for (const id of ids) {
+    try {
+      parseSiteGenome(await read(id + '.json'), builtins.get(id) ?? id);
+    } catch (error) {
+      throw new Error(id + '.json: ' + error.message);
+    }
+  }
+  console.log('Validated %d assemblies across %d hubs.', ids.size, Object.keys(collections).length);
+  process.exit(0);
+}
 
 // Some SARS-CoV-2 hub descriptions are React links or logos. Retain readable
 // text and the destination rather than serializing a framework-specific object.
@@ -111,9 +137,9 @@ for (const config of allGenomes) {
   overview.push([id,entry.chromosomes.length,entry.defaultTracks.length,labels(restored).join(' + '),
     Buffer.byteLength(text),gzipSync(text).length]);
 }
-const picked = Object.values(allDefaultGenomeCollections).flatMap(groups => groups.flatMap(g => g.assemblies));
-assert.deepEqual([...picked].sort(), [...files.keys()].sort());
-const index = { schemaVersion: 1, collections: allDefaultGenomeCollections };
+const index = builtInGenomeHubs();
+const { ids } = parseGenomeIndex(index);
+assert.deepEqual([...ids].sort(), [...files.keys()].sort());
 await mkdir(out);
 for (const [id, text] of files) await writeFile(join(out, id + '.json'), text, { flag: 'wx' });
 await writeFile(join(out, 'index.json'), JSON.stringify(index, null, 2) + '\n', {flag: 'wx'});

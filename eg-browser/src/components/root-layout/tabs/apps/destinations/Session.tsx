@@ -14,6 +14,10 @@ import {
   selectTrackLegendWidth,
 } from "../../../../../lib/redux/slices/settingsSlice";
 
+import { useStore } from "react-redux";
+import type { RootState } from "@/lib/redux/createStore";
+import { siteCatalog } from "@/lib/genomeCatalog";
+import { beginSessionOpen } from "@/lib/sessionOpen";
 import { addCustomGenomeRemote } from "../../../../../lib/redux/thunk/genome-hub";
 import useCurrentGenome from "../../../../../lib/hooks/useCurrentGenome";
 import {
@@ -62,6 +66,7 @@ const Session: React.FC<{ tab?: boolean; downloadsOnly?: boolean }> = ({
   }
 
   const dispatch = useAppDispatch();
+  const store = useStore<RootState>();
 
   const customTracksPool = useAppSelector(selectCustomTracksPool);
   const currentSession = useAppSelector(selectCurrentSession);
@@ -116,9 +121,7 @@ const Session: React.FC<{ tab?: boolean; downloadsOnly?: boolean }> = ({
       customTracksPool,
       customGenome: currentSession.customGenome,
       darkTheme: false,
-      genomeName: _genomeConfig.name
-        ? _genomeConfig.name
-        : currentSession.genomeId,
+      genomeName: currentSession.genomeId,
       genomeId: currentSession.genomeId,
       highlights,
       isShowingNavigator: isShowingNavigator,
@@ -137,11 +140,17 @@ const Session: React.FC<{ tab?: boolean; downloadsOnly?: boolean }> = ({
     };
   }
   //provide data to genomeTracks to new current bundle session
-  function onRestoreSession(sessionBundle: any) {
+  async function onRestoreSession(sessionBundle: any) {
     let newGenomeConfig: GenomeConfig | null = null;
     let coordinate: GenomeCoordinate | null = null;
 
-    if (
+    // Older Firebase mirrors restore the selected bundle in place.
+    if (!sessionBundle.customGenome && siteCatalog?.has(sessionBundle.genomeId)) {
+      const current = beginSessionOpen(store.getState);
+      newGenomeConfig = await siteCatalog.load(sessionBundle.genomeId);
+      if (!current()) return false;
+      if (!newGenomeConfig) throw new Error("Genome unavailable");
+    } else if (
       !GenomeHubManager.getInstance().getGenomeFromCache(
         sessionBundle.genomeId,
       ) &&
@@ -235,6 +244,7 @@ const Session: React.FC<{ tab?: boolean; downloadsOnly?: boolean }> = ({
     };
 
     dispatch(updateCurrentSession(session));
+    return true;
   }
 
   //set the bundleid for this session to the retreive id and bundle to new bundle

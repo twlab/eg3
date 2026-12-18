@@ -320,6 +320,10 @@ export default function useBrowserInitialization() {
             }),
           );
           rememberLinkedSessionId(sessionId);
+        } else if (siteCatalog?.has(genome)) {
+          notify(`Couldn’t load the assembly file for ${genome}. Select it again in the genome picker to retry.`);
+        } else {
+          notify("The assembly in this link is unavailable on this site. Check the assembly ID or choose another genome.");
         }
       })();
     }

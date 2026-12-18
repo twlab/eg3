@@ -1,11 +1,14 @@
 import { siteConfig } from "@/lib/siteConfig";
+import type { RootState } from "../createStore";
+import { beginSessionOpen, matchesCustomGenome, sessionGenome } from "@/lib/sessionOpen";
+import { siteCatalog } from "@/lib/genomeCatalog";
 import {
   GenomeCoordinate,
   ITrackModel,
   DisplayedRegionModel,
   GenomeSerializer,
-  getGenomeConfig,
   GenomeHubManager,
+  getGenomeConfig,
 } from "wuepgg3-track";
 import {
   setCurrentSession,
@@ -20,56 +23,36 @@ import { generateUUID } from "wuepgg3-track";
 import { GenomeConfig } from "wuepgg3-track/src/models/genomes/GenomeConfig";
 import { addCustomGenomeRemote } from "./genome-hub";
 
-export function convertSession(session: any, dispatch: any) {
-  let newGenomeConfig: GenomeConfig | null = null;
-  let coordinate: GenomeCoordinate | null = null;
+function sessionGenomeId(session: any) {
+  return session.genomeId || session.genomeName || session.id || session.name ||
+    session.viewRegion?._navContext?._name;
+}
 
-  const curGenomeName = session["genomeId"]
-    ? session["genomeId"]
-    : session["id"]
-      ? session["id"]
-      : session["name"]
-        ? session["name"]
-        : session["genomeName"]
-          ? session["genomeName"]
-          : null;
+export function convertSession(session: any, dispatch: any, site: GenomeConfig | null) {
+  let newGenomeConfig = site;
+  let coordinate: GenomeCoordinate | null = null;
+  const curGenomeName = sessionGenomeId(session);
+  if (session.userViewRegion) session = { ...session, viewRegion: session.userViewRegion };
   const tracks = session.tracks
     ? session.tracks
     : session.defaultTracks
       ? session.defaultTracks
       : [];
-  if (
-    session.chromosomes &&
-    session.chromosomes.length > 0 &&
-    !getGenomeConfig(curGenomeName) &&
-    !GenomeHubManager.getInstance().getGenomeFromCache(curGenomeName)
-  ) {
-    let defaultRegion;
-    if (session.viewRegion !== undefined) {
-      defaultRegion = session.viewRegion;
+  if (!newGenomeConfig) {
+    const local = GenomeHubManager.getInstance().getGenomeFromCache(curGenomeName);
+    if (local) {
+      newGenomeConfig = GenomeSerializer.deserialize(local);
+    } else if (session.chromosomes?.length) {
+      const genome = {
+        id: curGenomeName,
+        name: curGenomeName,
+        chromosomes: session.chromosomes,
+        defaultTracks: tracks.map((item: any) => ({ ...item, waitToUpdate: true })),
+        defaultRegion: session.viewRegion,
+      };
+      dispatch(addCustomGenomeRemote(genome));
+      newGenomeConfig = GenomeSerializer.deserialize(genome);
     }
-    const _newGenomeConfig = {
-      id: curGenomeName,
-      name: curGenomeName,
-      chromosomes: session.chromosomes,
-      defaultTracks: tracks.map((item: any) => ({
-        ...item,
-        waitToUpdate: true,
-      })),
-      defaultRegion,
-    };
-
-    dispatch(addCustomGenomeRemote(_newGenomeConfig));
-    newGenomeConfig = GenomeSerializer.deserialize(_newGenomeConfig);
-  } else if (GenomeHubManager.getInstance().getGenomeFromCache(curGenomeName)) {
-    const _newGenomeConfig =
-      GenomeHubManager.getInstance().getGenomeFromCache(curGenomeName);
-    if (_newGenomeConfig)
-      newGenomeConfig = GenomeSerializer.deserialize(_newGenomeConfig);
-  } else if (getGenomeConfig(curGenomeName)) {
-    newGenomeConfig = getGenomeConfig(curGenomeName);
-  } else if (session.viewRegion && typeof session.viewRegion === "object") {
-    newGenomeConfig = getGenomeConfig(session.viewRegion._navContext._name);
   }
 
   if (
@@ -114,7 +97,7 @@ export function convertSession(session: any, dispatch: any) {
       : newGenomeConfig
         ? newGenomeConfig?.genome.getName()
         : null,
-    customGenome: session.customGenome,
+    customGenome: !site,
     createdAt: Date.now(),
     updatedAt: Date.now(),
     title: session.title ? session.title : "",
@@ -125,9 +108,9 @@ export function convertSession(session: any, dispatch: any) {
     metadataTerms: session.metadataTerms ?? [],
     bundleId: siteConfig.sessionProvider === "firebase" ? session.bundleId || null : null,
     regionSets: session?.regionSets ? session.regionSets : null,
-    selectedRegionSet: session?.regionSetView ? session.regionSetView : null,
+    selectedRegionSet: session.regionSetView ?? session.selectedRegionSet ?? null,
     overrideViewRegion: null,
-    chromosomes: session.chromosomes ?? null,
+    chromosomes: site ? null : session.chromosomes ?? null,
   } satisfies BrowserSession;
 
   return session;
@@ -145,7 +128,23 @@ export const importOneSession = createAsyncThunk(
     },
     thunkApi,
   ) => {
-    session = convertSession(session, thunkApi.dispatch);
+    const active = navigatingToSession
+      ? beginSessionOpen(() => thunkApi.getState() as RootState)
+      : null;
+    const id = sessionGenomeId(session);
+    const site = session.customGenome ? null : await sessionGenome(id);
+    if (thunkApi.signal.aborted || (active && !active())) return;
+    if (!site && (siteCatalog?.has(id) || getGenomeConfig(id))) {
+      if (!session.customGenome) throw new Error("The session's genome is unavailable on this site.");
+      // A custom session may refer to a locally installed genome with the
+      // same ID. Never install its chromosome list over a catalog assembly.
+      const installed = await GenomeHubManager.getInstance().getGenomeById(id);
+      if (thunkApi.signal.aborted || (active && !active())) return;
+      if (!matchesCustomGenome(installed, session.chromosomes)) {
+        throw new Error("The saved chromosome list does not match this custom genome.");
+      }
+    }
+    session = convertSession(session, thunkApi.dispatch, site);
 
     if (!session.id || !session.genomeId || !session.viewRegion) {
       console.error("Invalid session file format", session);

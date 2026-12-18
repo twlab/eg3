@@ -5,7 +5,7 @@ import {
   GenomeHubManager,
   getGenomeConfig,
 } from "wuepgg3-track";
-import type { SiteCatalog } from "../genomeCatalog";
+import { siteCatalog, type SiteCatalog } from "../genomeCatalog";
 
 export default function useGenome(
   genomeId: string,
@@ -27,6 +27,10 @@ export default function useGenome(
       if (!customGenome) {
         const config = catalog ? await catalog.load(genomeId) : getGenomeConfig(genomeId);
         if (config?.genome) return GenomeSerializer.serialize(config);
+        if (siteCatalog?.has(genomeId)) {
+          if (!catalog) return null; // Inactive device-session row.
+          throw new Error("The site's assembly file is missing or invalid.");
+        }
       }
       return GenomeHubManager.getInstance().getGenomeById(genomeId);
     }

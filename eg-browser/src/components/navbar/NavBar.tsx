@@ -279,8 +279,11 @@ export default function NavBar(props: NavBarProps) {
     }
   };
 
-  const genomeLogoUrl: { name: string; logo: string; color: string } | null =
-    _genomeConfig?.name ? getSpeciesInfo(_genomeConfig.name, siteCatalog?.collections) : null;
+  const genomeLogoUrl = useMemo(() => {
+    if (!_genomeConfig || currentSession?.customGenome) return null;
+    const species = getSpeciesInfo(_genomeConfig.id, siteCatalog?.collections);
+    return species.name ? species : getSpeciesInfo(_genomeConfig.id);
+  }, [_genomeConfig, currentSession?.customGenome]);
 
   const menus = menuItems.map(({ tab, label, icon, color }) => {
     if (isPackageMode && tab === "share") return null;
@@ -389,6 +392,7 @@ export default function NavBar(props: NavBarProps) {
               <button
                 disabled={isPackageMode}
                 title={isPackageMode ? _genomeConfig.name : "Choose a genome"}
+                aria-label={`${genomeLogoUrl?.name ?? ""} ${_genomeConfig.id}`.trim()}
                 aria-expanded={currentTab === "tab-genome-picker"}
                 className="browser-menu-button assembly-button truncate bg-gray-100 dark:bg-gray-700"
                 style={
@@ -405,7 +409,9 @@ export default function NavBar(props: NavBarProps) {
                 }
                 onClick={(event) => openTab("tab-genome-picker", event)}
               >
-                {!isSmallScreen && genomeLogoUrl?.name && `${genomeLogoUrl.name} `}
+                {!isSmallScreen && genomeLogoUrl?.name &&
+                  genomeLogoUrl.name.length + _genomeConfig.id.length <= 22 &&
+                  `${genomeLogoUrl.name} `}
                 <i>{_genomeConfig.id}</i>
               </button>
             )}

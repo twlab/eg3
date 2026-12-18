@@ -8,13 +8,23 @@ function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function reserved(key: string) {
+  return key === "prototype" || key in Object.prototype;
+}
+
+// An assembly ID doubles as a JSON filename and an object key in sessions.
+export function isSiteAssemblyId(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(value) &&
+    value !== "index" && !reserved(value);
+}
+
 // TrackModel copies properties onto instances, and options and metadata are
 // merged into other objects later. Reject reserved keys before either happens.
 function checkKeys(value: unknown, depth = 0) {
   if (!value || typeof value !== "object") return;
   if (depth > 32) throw new Error("Genome data is too deeply nested");
   for (const [key, item] of Object.entries(value)) {
-    if (key === "prototype" || key in Object.prototype) {
+    if (reserved(key)) {
       throw new Error("Reserved key in genome data");
     }
     checkKeys(item, depth + 1);
@@ -71,46 +81,67 @@ function hub(value: unknown) {
     (!("oldHubFormat" in value) || typeof value.oldHubFormat === "boolean");
 }
 
+function chromosomeLengths(input: unknown, bundled?: GenomeConfig) {
+  const original = bundled?.genome._chromosomes;
+  if (!Array.isArray(input) || !input.length || (original && original.length !== input.length)) {
+    throw new Error("Incompatible chromosome map");
+  }
+  const lengths = new Map<string, number>();
+  let total = 0;
+  for (const [i, chromosome] of input.entries()) {
+    if (!record(chromosome)) throw new Error("Invalid chromosome");
+    const { name, length } = chromosome;
+    // The genome model indexes sequence names as object keys. Keep accession
+    // punctuation, but exclude reserved keys and coordinate separators.
+    if (typeof name !== "string" || !name || /[\s:\p{Cc}]/u.test(name) ||
+        reserved(name) || lengths.has(name) ||
+        typeof length !== "number" || !Number.isSafeInteger(length) || length <= 0) {
+      throw new Error("Invalid chromosome name or length");
+    }
+    // Existing coordinates and highlights depend on chromosome order and size.
+    if (original && (name !== original[i].getName() || length !== Number(original[i].getLength()))) {
+      throw new Error("Incompatible chromosome map");
+    }
+    total += length;
+    if (!Number.isSafeInteger(total)) throw new Error("Unsafe genome length");
+    lengths.set(name, length);
+  }
+  return lengths;
+}
+
 // The custom-upload schema restricts chromosome names and stain values to
 // human conventions. Built-ins also have nonhuman contigs and stains.
-function validBands(cytobands: unknown, bundled: GenomeConfig) {
+function validBands(cytobands: unknown, lengths: Map<string, number>, bundled?: GenomeConfig) {
   return record(cytobands) && Object.entries(cytobands).every(([chrom, bands]) => {
     // Some older assemblies list bands for an unplaced chromosome (e.g. rn4 chrY).
-    const chromosome = bundled.genome.getChromosome(chrom);
-    if (!chromosome && !bundled.cytobands?.[chrom]) return false;
+    const length = lengths.get(chrom);
+    if (!length && !bundled?.cytobands?.[chrom]) return false;
     return Array.isArray(bands) && bands.every(band =>
       record(band) && band.chrom === chrom && typeof band.gieStain === "string" &&
       typeof band.name === "string" && typeof band.chromStart === "number" &&
       typeof band.chromEnd === "number" && Number.isSafeInteger(band.chromStart) &&
       Number.isSafeInteger(band.chromEnd) && band.chromStart >= 0 &&
       band.chromEnd > band.chromStart &&
-      (!chromosome || band.chromEnd <= Number(chromosome.getLength())));
+      (!length || band.chromEnd <= length));
   });
 }
 
-function validate(input: unknown, bundled: GenomeConfig): asserts input is IGenome {
-  const { genome } = bundled;
-  if (!record(input) || input.id !== genome.getName() || input.name !== input.id) {
-    throw new Error("Mismatched genome identity");
-  }
-  // Saved coordinates and highlights depend on chromosome order as well as size.
-  const chromosomes = input.chromosomes;
-  if (!Array.isArray(chromosomes) || chromosomes.length !== genome._chromosomes.length ||
-      !genome._chromosomes.every((chr, i) => {
-        const item = chromosomes[i];
-        return record(item) && item.name === chr.getName() && item.length === Number(chr.getLength());
-      })) throw new Error("Incompatible chromosome map");
-
+function validate(
+  input: Record<string, unknown>,
+  bundled?: GenomeConfig,
+): asserts input is Record<string, unknown> & IGenome {
+  checkKeys(input);
+  const lengths = chromosomeLengths(input.chromosomes, bundled);
   const region = typeof input.defaultRegion === "string" &&
     /^(.+):(\d+)-(\d+)$/.exec(input.defaultRegion);
-  const chromosome = region && genome.getChromosome(region[1]);
-  if (!region || !chromosome || Number(region[2]) > Number(region[3]) ||
-      Number(region[3]) === 0 || Number(region[3]) > Number(chromosome.getLength())) {
+  const length = region && lengths.get(region[1]);
+  if (!region || !length || Number(region[2]) > Number(region[3]) ||
+      Number(region[3]) === 0 || Number(region[3]) > length) {
     throw new Error("Invalid default region");
   }
 
-  checkKeys(input);
-  if (!resource(input.twoBitURL) || !validBands(input.cytobands, bundled)) {
+  const noSequence = !bundled && input.twoBitURL === "";
+  if ((!noSequence && !resource(input.twoBitURL)) || !validBands(input.cytobands, lengths, bundled)) {
     throw new Error("Invalid sequence or cytobands");
   }
   if (!Array.isArray(input.defaultTracks) || !input.defaultTracks.every(track) ||
@@ -121,10 +152,26 @@ function validate(input: unknown, bundled: GenomeConfig): asserts input is IGeno
       !input.publicHubList.every(hub)) throw new Error("Invalid public hubs");
 }
 
-/** Validate a complete replacement for a known site assembly before installing it. */
-export function parseSiteGenome(input: unknown, bundled: GenomeConfig): GenomeConfig {
-  validate(input, bundled);
-  const config = GenomeSerializer.deserialize(input);
+/** Use the bundled definition when one exists, otherwise the catalog ID. */
+export function parseSiteGenome(input: unknown, expected: GenomeConfig | string): GenomeConfig {
+  const bundled = typeof expected === "string" ? undefined : expected;
+  const id = typeof expected === "string" ? expected : expected.genome.getName();
+  if (!isSiteAssemblyId(id) || !record(input) || input.id !== id ||
+      (bundled && input.name !== id) ||
+      ("name" in input && (typeof input.name !== "string" || !input.name.trim()))) {
+    throw new Error("Mismatched genome identity");
+  }
+
+  // New assemblies can omit optional resources. The picker supplies display
+  // names, while GenomeSerializer uses the runtime name as the stable ID.
+  const data = bundled ? input : {
+    defaultTracks: [{ type: "ruler", name: "Ruler" }],
+    annotationTracks: {}, cytobands: {}, publicHubList: [], publicHubData: {}, twoBitURL: "",
+    ...input,
+    name: id,
+  };
+  validate(data, bundled);
+  const config = GenomeSerializer.deserialize(data);
   if (!config.navContext.parse(config.defaultRegion)) throw new Error("Unusable default region");
   return config;
 }

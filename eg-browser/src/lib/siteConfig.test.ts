@@ -68,6 +68,18 @@ describe("mirror configuration", () => {
     }
   });
 
+  it("resolves a portable catalog against the mirror config, including localhost previews", () => {
+    const input = { genomeCatalogUrl: "./genomes/index.json" };
+    for (const host of ["http://127.0.0.1:5001", "https://mirror.example"]) {
+      expect(parseSiteConfig(input, false, host + "/browser/config.json").genomeCatalogUrl)
+        .toBe(host + "/browser/genomes/index.json");
+    }
+    expect(parseSiteConfig(input, true, "http://example.org/config.json")).toEqual(local);
+    for (const genomeCatalogUrl of ["./../index.json", "//outside.org/index.json", "./g/index.json?x"]) {
+      expect(parseSiteConfig({ genomeCatalogUrl }, false, "https://site.example/config.json")).toEqual(local);
+    }
+  });
+
   it("starts local even in a build with Firebase settings", async () => {
     vi.stubEnv("VITE_FIREBASE_KEY", "example");
     vi.stubEnv("VITE_FIREBASE_DATABASE", "https://example.firebaseio.com");

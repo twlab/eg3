@@ -1,9 +1,9 @@
 import { loadAccountSession, rememberAccountView } from "./accountSessions";
-import { getGenomeConfig, GenomeHubManager } from "wuepgg3-track";
+import { GenomeHubManager } from "wuepgg3-track";
+import { beginSessionOpen, matchesCustomGenome, sessionGenome } from "./sessionOpen";
 import type { AppDispatch, RootState } from "./redux/createStore";
 import {
   type BrowserSession,
-  selectCurrentSessionId,
   setCurrentSession,
   upsertSession,
 } from "./redux/slices/browserSlice";
@@ -11,14 +11,7 @@ import { showNotice } from "./redux/slices/utilitySlice";
 import { convertSession } from "./redux/thunk/session";
 import { readOnline, rememberView, SessionError } from "./onlineSessions";
 
-let lastOpen = 0;
-
-// A slow lookup must not take a user back from a newer link or local session.
-export function beginSessionOpen(getState: () => RootState) {
-  const request = ++lastOpen;
-  const initialId = selectCurrentSessionId(getState());
-  return () => request === lastOpen && initialId === selectCurrentSessionId(getState());
-}
+export { beginSessionOpen };
 
 export async function localCopy(dispatch: AppDispatch, view: BrowserSession & {
   regionSetView?: BrowserSession["selectedRegionSet"];
@@ -26,23 +19,14 @@ export async function localCopy(dispatch: AppDispatch, view: BrowserSession & {
   try {
     // Unlike an explicit JSON import, following a link must never install
     // a custom genome or overwrite one stored in the viewer's IndexedDB.
-    const builtIn = getGenomeConfig(view.genomeId)?.genome;
-    const custom = builtIn
-      ? null
-      : await GenomeHubManager.getInstance().getGenomeById(view.genomeId);
-    if (view.customGenome && !custom) throw new Error();
-    const chromosomes = view.chromosomes;
-    if (
-      custom &&
-      chromosomes &&
-      (chromosomes.length !== custom.chromosomes.length ||
-        custom.chromosomes.some(
-          ({ name, length }, i) =>
-            name !== chromosomes[i]?.name ||
-            length !== chromosomes[i]?.length,
-        ))
-    )
+    const site = view.customGenome ? null : await sessionGenome(view.genomeId);
+    if (!view.customGenome && !site?.genome) throw new Error();
+    const custom = view.customGenome
+      ? await GenomeHubManager.getInstance().getGenomeById(view.genomeId)
+      : null;
+    if (view.customGenome && (!custom || !matchesCustomGenome(custom, view.chromosomes))) {
       throw new Error();
+    }
     const session: BrowserSession = convertSession(
       {
         ...view,
@@ -52,6 +36,7 @@ export async function localCopy(dispatch: AppDispatch, view: BrowserSession & {
         regionSetView: view.selectedRegionSet ?? view.regionSetView,
       },
       dispatch,
+      site,
     );
     if (!session.genomeId || !session.viewRegion) throw new Error();
     session.chromosomes = custom?.chromosomes ?? null;

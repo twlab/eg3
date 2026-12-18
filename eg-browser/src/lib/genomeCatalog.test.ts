@@ -88,7 +88,7 @@ it("keeps the complete bundled picker on invalid, missing or oversized catalogs"
   for (const result of [
     Response.json({ ...index, schemaVersion: 2 }), Response.json(duplicated),
     Response.json({ ...index, collections: {} }), new Response("<html>"),
-    new Response("x".repeat(256 * 1024 + 1)), new Response("", { status: 404 }),
+    new Response("x".repeat(8 * 1024 * 1024 + 1)), new Response("", { status: 404 }),
   ]) {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(result));
     vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -116,5 +116,97 @@ it("falls back per assembly on an error or incompatible file, without retrying f
     expect(result!.genome).toBe(bundled.genome);
     expect(await siteCatalog!.load("rn4")).toBe(result);
     expect(fetch).toHaveBeenCalledTimes(2);
+  }
+});
+
+const elephantId = "GCA_030020305.1";
+const elephant = {
+  id: elephantId,
+  name: "African savanna elephant",
+  chromosomes: [{ name: "JASCQS010000001.1", length: 652380084 }],
+  defaultRegion: "JASCQS010000001.1:217423001-217433000",
+};
+const species = {
+  name: elephant.name,
+  scientificName: "Loxodonta africana",
+  assemblies: [elephantId],
+};
+const v2 = {
+  schemaVersion: 2, defaultHubId: "default",
+  hubs: [
+    { id: "default", label: "Tree of Life", species: [species] },
+    { id: "vgp", label: "Vertebrate Genomes", species: [species] },
+  ],
+};
+
+it("shares one lazy definition across hubs and restores its accession for session readers", async () => {
+  const fetch = mockCatalog(v2).mockResolvedValueOnce(Response.json(elephant));
+  await loadGenomeCatalog(catalog);
+  expect(siteCatalog!.labels).toEqual({ default: "Tree of Life", vgp: "Vertebrate Genomes" });
+  expect(siteCatalog!.collections.vgp[0]).toMatchObject(species);
+  expect(siteCatalog!.has(elephantId)).toBe(true);
+  expect(getGenomeConfig(elephantId)).toBeNull();
+  expect((await siteCatalog!.load("rn4"))!.genome).toBe(bundled.genome);
+  for (const id of ["constructor", "__proto__", "../test", "not-listed"]) {
+    expect(getGenomeConfig(id)).toBeNull();
+    expect(await siteCatalog!.load(id)).toBeNull();
+  }
+  expect(fetch).toHaveBeenCalledTimes(1);
+  const [a, b] = await Promise.all([siteCatalog!.load(elephantId), siteCatalog!.load(elephantId)]);
+  expect(a).toBe(b);
+  expect(GenomeSerializer.serialize(a!).id).toBe(elephantId);
+  expect(getGenomeConfig(elephantId)?.navContext.parse(elephant.defaultRegion))
+    .toMatchObject({ start: 217423000, end: 217433000 });
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(fetch.mock.calls[1][0]).toBe("https://data.example.org/pilot/GCA_030020305.1.json");
+  await loadGenomeCatalog(null);
+  expect(getGenomeConfig(elephantId)).toBeNull();
+});
+
+it("can retry a missing or mismatched assembly without replacing another genome", async () => {
+  const fetch = mockCatalog(v2)
+    .mockResolvedValueOnce(new Response("", { status: 404 }))
+    .mockResolvedValueOnce(Response.json({ ...elephant, id: "rn4" }))
+    .mockResolvedValueOnce(Response.json(elephant));
+  await loadGenomeCatalog(catalog);
+  expect(await siteCatalog!.load(elephantId)).toBeNull();
+  expect(await siteCatalog!.load(elephantId)).toBeNull();
+  expect(getGenomeConfig(elephantId)).toBeNull();
+  expect(getGenomeConfig("rn4")!.genome).toBe(bundled.genome);
+  expect((await siteCatalog!.load(elephantId))?.genome.getName()).toBe(elephantId);
+  expect(fetch).toHaveBeenCalledTimes(4);
+});
+
+it("cannot register a delayed definition after changing catalogs", async () => {
+  let finish!: (response: Response) => void;
+  const delayed = new Promise<Response>(resolve => { finish = resolve; });
+  mockCatalog(v2).mockReturnValueOnce(delayed);
+  await loadGenomeCatalog(catalog);
+  const request = siteCatalog!.load(elephantId);
+  await loadGenomeCatalog(null);
+  finish(Response.json(elephant));
+  await request;
+  expect(getGenomeConfig(elephantId)).toBeNull();
+});
+
+it("rejects ambiguous or unsafe hub metadata before resolving any filenames", async () => {
+  const hub = v2.hubs[0];
+  for (const invalid of [
+    { ...v2, defaultHubId: "absent" },
+    { ...v2, hubs: [hub, hub] },
+    { ...v2, hubs: [{ ...hub, species: [species, species] }] },
+    ...["../unsafe", "__proto__", "local:default", "CUSTOM_GENOMES"].map(id => ({
+      ...v2, hubs: [{ ...hub, id }], defaultHubId: id,
+    })),
+    ...[{ logoUrl: "http://bad.example/logo" }, { scientificName: [] },
+      { assemblies: ["index"] }, { assemblies: ["../private"] },
+      { assemblies: ["https://other.example/assembly"] }].map(change => ({
+        ...v2, hubs: [{ ...hub, species: [{ ...species, ...change }] }],
+      })),
+  ]) {
+    const fetch = mockCatalog(invalid);
+    await loadGenomeCatalog(catalog);
+    expect(siteCatalog).toBeUndefined();
+    expect(fetch).toHaveBeenCalledTimes(1);
   }
 });

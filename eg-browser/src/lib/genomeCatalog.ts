@@ -1,19 +1,17 @@
 import {
-  allDefaultGenomeCollections,
-  getGenomeConfig,
+  genomeNameToConfig,
+  setSiteAssemblies,
 } from "wuepgg3-track/src/models/genomes/allGenomes";
 import type { GenomeConfig } from "wuepgg3-track/src/models/genomes/GenomeConfig";
 import { parseSiteGenome } from "wuepgg3-track/src/genome-hub/SiteGenome";
+import { parseGenomeIndex } from "./genomeHubIndex";
 
-type Collections = typeof allDefaultGenomeCollections;
-
-export interface SiteCatalog {
-  collections: Collections;
+export interface SiteCatalog extends Omit<ReturnType<typeof parseGenomeIndex>, "ids"> {
+  has: (id: string) => boolean;
   load: (id: string) => Promise<GenomeConfig | null>;
 }
 
 // Only the standalone entry point initializes this, once before React mounts.
-// Keep the built-in registry intact for local and embedded use.
 export let siteCatalog: SiteCatalog | undefined;
 
 async function readJson(url: string, limit: number) {
@@ -43,57 +41,43 @@ async function readJson(url: string, limit: number) {
   }
 }
 
-// This first format allows reordering and relabeling the existing assemblies.
-// A partial index must never silently remove genomes from the picker.
-function validateIndex(index: { schemaVersion: number; collections: Collections }) {
-  const keys = Object.keys(allDefaultGenomeCollections);
-  const groups = index?.collections;
-  if (index?.schemaVersion !== 1 || !groups || Object.keys(groups).length !== keys.length) {
-    throw new Error("Unknown genome catalog format");
-  }
-  const ids = new Set(Object.values(allDefaultGenomeCollections).flatMap(
-    group => group.flatMap(species => species.assemblies),
-  ));
-  const remaining = new Set(ids);
-  for (const key of keys) {
-    const group = groups[key as keyof Collections];
-    if (!Array.isArray(group) || !group.length) throw new Error("Missing collection");
-    for (const { name, logoUrl, color, assemblies } of group) {
-      if (typeof name !== "string" || !name.trim() || typeof color !== "string" ||
-          typeof logoUrl !== "string" || !logoUrl.startsWith("https://") ||
-          new URL(logoUrl).protocol !== "https:" ||
-          !Array.isArray(assemblies) || !assemblies.length ||
-          !assemblies.every(id => remaining.delete(id))) {
-        throw new Error("Invalid species or assembly");
-      }
-    }
-  }
-  if (remaining.size) throw new Error("Missing assembly");
-  return ids;
-}
-
 export async function loadGenomeCatalog(url: string | null) {
   siteCatalog = undefined;
+  setSiteAssemblies();
   if (!url) return;
   try {
-    const index = await readJson(url, 256 * 1024);
-    const ids = validateIndex(index);
-    // Share each in-flight request and its result for this page only. New
-    // page loads revalidate the same URLs, even if they have a long max-age.
-    const requests = new Map<string, Promise<GenomeConfig>>();
+    const { ids, ...picker } = parseGenomeIndex(await readJson(url, 8 * 1024 * 1024));
+    const installed = new Map<string, GenomeConfig>();
+    const requests = new Map<string, Promise<GenomeConfig | null>>();
+    setSiteAssemblies(installed);
     siteCatalog = {
-      collections: index.collections,
+      ...picker,
+      has: id => ids.has(id),
       async load(id) {
-        if (!ids.has(id)) return null;
+        if (typeof id !== "string") return null;
+        const bundled = genomeNameToConfig[id];
+        // Keep old links to bundled genomes working even on a curated mirror.
+        // Never turn an unlisted query parameter or session ID into a URL.
+        if (!ids.has(id)) return bundled ?? null;
         let request = requests.get(id);
         if (!request) {
-          const bundled = getGenomeConfig(id)!;
           const file = new URL(encodeURIComponent(id) + ".json", url);
           request = readJson(file.href, 8 * 1024 * 1024)
-            .then(data => parseSiteGenome(data, bundled))
+            .then(data => {
+              const config = parseSiteGenome(data, bundled ?? id);
+              if (!bundled) installed.set(id, config);
+              return config;
+            })
             .catch(error => {
-              console.warn(`Using bundled ${id} because its genome file failed to load or validate.`, error);
-              return bundled;
+              if (bundled) {
+                console.warn(`Using bundled ${id} because its genome file failed to load or validate.`, error);
+                return bundled;
+              }
+              // Keep a failed new assembly retryable. Do not substitute an
+              // unrelated custom genome or another assembly of the species.
+              requests.delete(id);
+              console.warn(`Could not load genome ${id}.`, error);
+              return null;
             });
           requests.set(id, request);
         }
