@@ -35,11 +35,22 @@ const NO_TRACKS: ITrackModel[] = [];
 export default function GeneSearchBoxBase(props: Props) {
   const { tracks = NO_TRACKS, genomeConfig, genomeId, customGenome, simpleMode } = props;
   const genome = genomeConfig.genome.getName();
-  const catalog = simpleMode ? undefined : genomeConfig.annotationTracks;
-  const tabs = useMemo(() => geneSearchTabs(catalog, tracks, genome, genomeId, customGenome),
-    [catalog, tracks, genome, genomeId, customGenome]);
+  const { annotationTracks, defaultTracks } = genomeConfig;
+  const tabs = useMemo(() => {
+    const available = geneSearchTabs(annotationTracks, tracks, genome, genomeId, customGenome, defaultTracks);
+    // Keep the compact 3D gene picker on its original reference source when available.
+    const reference = simpleMode && available.find(tab => !tab.source);
+    return reference ? [reference] : available;
+  }, [annotationTracks, defaultTracks, tracks, genome, genomeId, customGenome, simpleMode]);
   if (!tabs.length) {
-    return <small>Add a refBed track with a gene search index to search this genome.</small>;
+    return (
+      <div className="eg-no-gene-search" role="status" style={{ color: props.color }}>
+        Gene search is unavailable for <strong>{genome}</strong>.{" "}
+        {!simpleMode && "You can still enter coordinates in Region search. "}
+        <a href="https://epgg.github.io/tracks/searchable-refbed#remote"
+          target="_blank" rel="noopener noreferrer">How to add a searchable refBed track</a>
+      </div>
+    );
   }
   // Never carry a private search term across an assembly or source change.
   const key = JSON.stringify([genome, genomeId, customGenome, tabs]);

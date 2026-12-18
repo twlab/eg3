@@ -180,12 +180,13 @@ If an old copy still appears, check the URLs and the files served by your host o
 
 Insert the <a href={useBaseUrl('/downloads/refbed/gencode-v50-hg38-entry.json')} download="gencode-v50-hg38-entry.json">example catalog object</a> in the `Genes` array of your genome's `annotationTracks.json`. For hg38 the [catalog](https://github.com/twlab/eg3/blob/main/eg-tracks/src/models/genomes/hg38/annotationTracks.json) already contains v50. For another release, update the name, label, URLs and colors, then rebuild the browser. See [Add a genome](../developer/add-genome.md).
 
-The first indexed refBed in catalog order supplies the default search tab. Both `type` and `filetype` are accepted in the catalog. EG3 loads its name index in the background. Other catalog releases load their name indexes when you select their tabs, even if the tracks are hidden. The genome's `defaultTracks` list independently controls which tracks are drawn at startup.
+The Browser checks the active genome's catalog for refBed entries with a data URL and a valid `options.searchIndex` URL. The first indexed refBed in catalog order supplies the default search tab. Both `type` and `filetype` are accepted in the catalog. EG3 loads its name index in the background. Other catalog releases load their name indexes when you select their tabs, even if the tracks are hidden. The genome's `defaultTracks` list independently controls which tracks are drawn at startup.
 
 ## Troubleshooting
 
 | Symptom | What to check |
 | --- | --- |
+| Gene search is unavailable | This assembly has no configured reference search or indexed refBed. You can still navigate by coordinates. [Add a remote refBed with a name index](#remote) for this assembly. |
 | The track draws but there is no new tab | Check the assembly and name index field. A catalog entry with the same three URLs already supplies a tab. |
 | Names appear but no transcripts load | Verify the data and Tabix URLs, byte ranges and CORS. All three files must belong to the same build. |
 | The track shows fewer rows than the search list | Right-click the track, choose **Full** display and increase **Max rows**. Distinct transcript IDs can share the same outer coordinates. |

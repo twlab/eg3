@@ -1,3 +1,16 @@
+.eg-no-gene-search {
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.eg-no-gene-search a {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .eg-genes, .eg-iso {
   --gene-border: #cedbe5;
   --gene-muted: #51687d;

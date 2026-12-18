@@ -47,13 +47,17 @@ export function refBedUrls(track: Partial<ITrackModel>) {
   return { url, indexUrl: webUrl(track.indexUrl) || url + ".tbi", namesUrl };
 }
 
+function matchesGenome(track: Partial<ITrackModel>, genome: string, genomeId?: string) {
+  const assembly = track.metadata?.genome || track.genome;
+  return !assembly || assembly === genome || assembly === genomeId;
+}
+
 export function searchSources(tracks: Partial<ITrackModel>[], genome: string, genomeId?: string): Source[] {
   const sources: Source[] = [];
   const seen = new Set<string>();
   const labels = new Map<string, number>();
   for (const track of tracks) {
-    const assembly = track.metadata?.genome || track.genome;
-    if (assembly && assembly !== genome && assembly !== genomeId) continue;
+    if (!matchesGenome(track, genome, genomeId)) continue;
     const urls = refBedUrls(track);
     if (!urls) continue;
     const { url, indexUrl, namesUrl } = urls;
@@ -100,13 +104,21 @@ export function preferredGeneIndex(catalog: unknown, genome: string, genomeId?: 
 
 export function geneSearchTabs(
   catalog: unknown, tracks: ITrackModel[], genome: string, genomeId?: string, customGenome = false,
+  defaultTracks: Partial<ITrackModel>[] = [],
 ): SearchTab[] {
   const configured = catalogTracks(catalog);
   const tabs: SearchTab[] = searchSources([...configured, ...tracks], genome, genomeId)
     .map(source => ({ label: source.label, source }));
-  if (!customGenome) {
-    // Retain the public service as the default until this genome has a
-    // preferred index. Merely adding a remote track must not change it.
+  // A built-in assembly alone does not imply that the reference service
+  // has gene data. Check the configuration locally without probing Lambda.
+  function isReference(track: Partial<ITrackModel> & { apiConfig?: { genome?: string } }) {
+    const type = track.type || track.filetype;
+    const apiGenome = track.apiConfig?.genome;
+    return typeof type === "string" && type.toLowerCase() === "geneannotation" &&
+      matchesGenome(track, genome, genomeId) && (!apiGenome || apiGenome === genome);
+  }
+  if (!customGenome && (configured.some(isReference) || defaultTracks.some(isReference) || tracks.some(isReference))) {
+    // A user-added file does not override an existing reference default.
     const reference = { label: "Reference genes" };
     if (searchSources(configured, genome, genomeId).length) tabs.push(reference);
     else tabs.unshift(reference);
