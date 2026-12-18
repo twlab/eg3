@@ -3,6 +3,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { test } from "node:test";
 import { load } from "js-yaml";
 import { accountRoutes } from "../api/accounts/service.mjs";
+import { authRoutes } from "../api/auth/service.mjs";
 import { handler } from "../health/index.mjs";
 
 const template = load(readFileSync(new URL("../template.yaml", import.meta.url), "utf8"));
@@ -63,8 +64,12 @@ test("each route invokes only its intended handler under the same condition", ()
     ["SetSharing", "PUT /me/sessions/{id}/sharing", "Account", "AccountRoutesEnabled"],
     ["GetSharedSession", "GET /shared/{id}", "Account", "AccountRoutesEnabled"],
     ["UpdateSharedSession", "PUT /shared/{id}", "Account", "AccountRoutesEnabled"],
+    ["StartSignIn", "POST /auth/session", "Auth", "SessionCookiesEnabled"],
+    ["RefreshSignIn", "POST /auth/refresh", "Auth", "SessionCookiesEnabled"],
+    ["EndSignIn", "POST /auth/logout", "Auth", "SessionCookiesEnabled"],
   ];
   assert.deepEqual(routes.filter((row) => row[2] === "Account").map((row) => row[1]), accountRoutes);
+  assert.deepEqual(routes.filter((row) => row[2] === "Auth").map((row) => row[1]), authRoutes);
   assert.equal(ofType("AWS::ApiGatewayV2::Route").length, routes.length);
   assert.equal(ofType("AWS::Lambda::Permission").length, routes.length);
   assert.equal(ofType("AWS::Lambda::Url").length, 0);
@@ -196,6 +201,7 @@ test("execution roles isolate session data, quotas, the proxy secret and probe d
     };
   }
   assert.deepEqual(statements("HealthFunction"), [logs]);
+  assert.deepEqual(statements("AuthFunction"), [logs]);
   assert.deepEqual(statements("StorageProbe"), [
     logs,
     table("probe#", ["PutItem", "GetItem", "DeleteItem"]),
@@ -346,6 +352,8 @@ test("passwordless email and Google use a public code-flow client and one JWT au
   assert.equal(client.PreventUserExistenceErrors, "ENABLED");
   assert.equal(client.EnableTokenRevocation, true);
   assert.equal(client.RefreshTokenRotation.Feature, "ENABLED");
+  assert.equal(client.RefreshTokenValidity, 24);
+  assert.equal(client.TokenValidityUnits.RefreshToken, "hours");
   assert.deepEqual(client.ExplicitAuthFlows, ["ALLOW_USER_AUTH"]);
   assert.deepEqual(client.AllowedOAuthFlows, ["code"]);
   assert.deepEqual(client.AllowedOAuthScopes, ["openid", "email"]);
@@ -378,4 +386,36 @@ test("passwordless email and Google use a public code-flow client and one JWT au
   assert.equal(template.Outputs.CognitoClientId.Value.Ref, "AccountClient");
   assert.equal(template.Outputs.GoogleRedirectUri.Value["Fn::Sub"],
     template.Outputs.CognitoDomain.Value["Fn::Sub"] + "/oauth2/idpresponse");
+});
+
+test("the cookie bridge requires one trusted browser origin and active account routes", () => {
+  const session = template.Parameters.SessionOrigin;
+  assert.equal(session.Default, "");
+  const allowed = new RegExp(session.AllowedPattern);
+  for (const value of ["", "https://example.org", "https://test.example.org:4433"]) {
+    assert.match(value, allowed);
+  }
+  for (const value of [
+    "*", "https://*.example.org", "http://example.org", "https://example.org/path",
+    "https://example.org@other.org", "https://example.org,https://other.org",
+  ]) {
+    assert.doesNotMatch(value, allowed);
+  }
+  const enabled = { "Fn::Not": [{ "Fn::Equals": [{ Ref: "SessionOrigin" }, ""] }] };
+  const rule = template.Rules.TrustedSessionOrigin;
+  assert.deepEqual(rule.RuleCondition, enabled);
+  assert.deepEqual(rule.Assertions.map((entry) => entry.Assert), [
+    { "Fn::Equals": [{ Ref: "EnableAccounts" }, "true"] },
+    { "Fn::Contains": [{ Ref: "AllowedOrigins" }, { Ref: "SessionOrigin" }] },
+  ]);
+  assert.deepEqual(template.Conditions.SessionCookiesEnabled, {
+    "Fn::And": [{ Condition: "AccountRoutesEnabled" }, enabled],
+  });
+  const fn = resources.AuthFunction.Properties;
+  assert.equal(fn.Handler, "auth-handler.handler");
+  assert.deepEqual(fn.Environment.Variables, {
+    SESSION_ORIGIN: { Ref: "SessionOrigin" },
+    CLIENT_ID: { Ref: "AccountClient" },
+  });
+  assert.equal(resources.BrowserApi.Properties.CorsConfiguration.AllowCredentials, undefined);
 });
