@@ -47,6 +47,8 @@
 
 The default `eg-browser/public/config.json` contains `{}`. A static mirror supports local autosave, session switching, session and datahub downloads, JSON import and full Share links without a backend. Preserve your site's `config.json` alongside `index.html` when upgrading.
 
+For a new mirror, follow the [AWS console guide](docs/docs/aws-mirror.mdx) and [download the CloudFormation template](docs/static/downloads/eg3-mirror.yaml) to enable email sign-in and online sessions. The stack produces your site's `config.json`. You can complete setup without a terminal.
+
 The [optional AWS SAM stack](backend/README.md) offers guest sessions, optional Cognito sign-in and an independent TinyURL proxy. Enable the features you need in the stack and in [the mirror configuration](docs/docs/installation.md#optional-settings). Anyone with a [guest session link](docs/docs/use-the-browser/manage-sessions.md#save-online) can open and update the shared view. Guest links expire 90 days after creation. Signed-in users can [manage private sessions](docs/docs/use-the-browser/manage-sessions.md#my-sessions) with revocable view or edit links. These sessions expire 365 days after the last owner save. Existing Firebase sites can explicitly select the legacy provider. Go Live remains unavailable.
 
 ### Browser layout and shortcuts
