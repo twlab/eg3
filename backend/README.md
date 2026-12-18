@@ -6,7 +6,9 @@ A static mirror needs no AWS account. Leave `config.json` at `{}` to keep sessio
 
 For a new HTTPS mirror at `/browser/`, use the [console guide](../docs/docs/aws-mirror.mdx) and [self-contained template](../docs/static/downloads/eg3-mirror.yaml). On GitHub use **Download raw file**. The template bundles the Lambda code and configures one mirror with guest saves and email sign-in. Start with a verified SES mailbox. The `BrowserConfig` output supplies the public site settings. No AWS CLI or local packaging is needed.
 
-Use the SAM instructions below for custom deployments. Keep existing stacks on their original deployment path. The console template creates its own pool and stores, with a test-inbox restriction enabled by default. Its optional `RememberSignIn` switch uses the mirror origin for the [sign-in proxy](#optional-sign-in-across-reloads).
+Use the SAM instructions below for custom deployments. Keep existing stacks on their original deployment path. The console template creates its own pool and stores. Its optional `RememberSignIn` switch uses the mirror origin for the [sign-in proxy](#optional-sign-in-across-reloads).
+
+The console template defaults to `EmailAccess=TestOnly`. Only the verified sender and, optionally, one exact address in `SecondTestEmail` can register and receive codes. In the SES sandbox, verify the second address or its domain in the same region. Use [two separate browser profiles](../docs/docs/aws-mirror.mdx#test-with-a-second-account) to test sharing and Collaboration. Sign out of both and clear `SecondTestEmail` afterward. This restricts new codes without ending existing sign-ins. Set `EmailAccess=Public` only when ready for public sign-in.
 
 Maintainers can regenerate the download from the repository root with `yarn package:mirror` after installing the locked dependencies. The generator uses the SAM resources and bundles the handlers as inline CommonJS for [CloudFormation](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-properties-lambda-function-code.html). Run `node --test backend/test/*.test.mjs` and `sam validate --lint --template-file docs/static/downloads/eg3-mirror.yaml` before committing changes. Tests check the packaged code and reject a stale download.
 
@@ -165,7 +167,7 @@ Test [Apps → Go Live](../docs/docs/use-the-browser/share-settings-help.md#go-l
 
 #### Shared track editing
 
-Update the existing stack before publishing the new browser. Collaboration requires Go Live and [accounts](#optional-account-setup) with `EnableAccountRoutes=true`. Enable `features.goLive` and `features.accounts` in the browser. Console mirrors already include account routes. Test editor approval with two distinct accounts. A single test inbox supports hosting and following.
+Update the existing stack before publishing the new browser. Collaboration requires Go Live and [accounts](#optional-account-setup) with `EnableAccountRoutes=true`. Enable `features.goLive` and `features.accounts` in the browser. Console mirrors already include account routes. Test editor approval and revocation with two distinct accounts. Console mirrors can use `SecondTestEmail` in test mode.
 
 Start **Collaboration** by adding `"collaboration": true` to a signed-in `POST /live` request. Initial track IDs must be unique positive integers. The read-only viewer response includes `collaboration: true` and omits participant details.
 
@@ -216,7 +218,9 @@ For existing [Firebase deployments](../docs/docs/installation.md#existing-fireba
 
 CORS limits browser access. [Non-browser clients can supply an arbitrary origin](https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html#cors). Guest creation, link access and shortening need no account. API Gateway quotas do not cover direct Cognito sign-up or email requests. Monitor [Cognito usage](https://aws.amazon.com/cognito/pricing/), [SES delivery costs](https://aws.amazon.com/ses/pricing/), Secrets Manager and DynamoDB index capacity. Daily quotas do not limit read traffic. Use budget alerts and monitor data transfer, API requests, errors and throttles. The default gateway target is 5 requests per second with a burst of 10. The live viewer GET route targets 25 per second with a burst of 50. The collaboration POST route targets 15 per second with a burst of 30 across all rooms. [Gateway throttling is best effort](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-throttling.html).
 
-Daily quotas count POST and PUT attempts, including failures after the quota check. Go Live counts only POST attempts to start presentations. All origins on a stack share each service's limits. IP counters use a daily hash of the source address, so users on a shared network can share a limit. Counters reset at midnight UTC. Exceeding a limit returns HTTP 429.
+Daily quotas count POST and PUT attempts, including failures after the quota check. Go Live counts only POST attempts to start presentations. All origins on a stack share each service's limits. IP counters use a daily hash of the source address, so users on a shared network can share a limit. Counters reset at midnight UTC. Exceeding a limit normally returns HTTP 429.
+
+Even at the stack or IP daily save limit, a signed-in owner can use **Make private** to revoke an active sharing link with the current session version. New links, edits and repeat revocations remain subject to the limit. API Gateway throttling still applies.
 
 | Service | Stack total | Per IP |
 | --- | --- | --- |

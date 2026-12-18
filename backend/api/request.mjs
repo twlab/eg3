@@ -39,7 +39,7 @@ async function allowWrite(db, config, service, address) {
 }
 
 export function endpoint(
-  service, routes, db, handle, config = process.env, { quotaMethods = ["POST", "PUT"] } = {},
+  service, routes, db, handle, config = process.env, { quotaMethods = ["POST", "PUT"], onQuotaExceeded } = {},
 ) {
   const origins = config.ALLOWED_ORIGINS?.split(",") ?? [];
   return async (event) => {
@@ -54,11 +54,17 @@ export function endpoint(
       if (method !== "GET" && !/^application\/json(?:\s*;|$)/i.test(event.headers["content-type"] ?? "")) {
         return error(415, "Expected JSON");
       }
-      if (quotaMethods.includes(method) &&
-          !(await allowWrite(db, config, service, event.requestContext?.http?.sourceIp))) {
-        return error(429, "Daily limit reached");
+      const address = event.requestContext?.http?.sourceIp;
+      let result;
+      if (quotaMethods.includes(method) && !(await allowWrite(db, config, service, address))) {
+        const limit = error(429, "Daily limit reached");
+        // Only a full counter permits a service-specific recovery action.
+        // Missing gateway metadata and storage errors still fail closed.
+        if (!address || !onQuotaExceeded) return limit;
+        result = await onQuotaExceeded(event, limit);
+      } else {
+        result = await handle(event);
       }
-      const result = await handle(event);
       return { ...result, headers: { ...result.headers, ...headers } };
     } catch {
       return error(503, "Service unavailable");

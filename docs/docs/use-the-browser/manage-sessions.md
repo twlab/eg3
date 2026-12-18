@@ -117,6 +117,8 @@ In **My sessions**, click **Sharing** beside a session in **Online**. For the cu
 
 Use **Copy link** before leaving the page. Each session has one active link. Creating another disables the previous one, even if the permissions stay the same. Reopen the original link to see the latest saved version. Anyone with the link can read track URLs and make copies. Revoking access or deleting the session leaves those copies intact.
 
+On sites with the latest session service, you can disable an active link even after reaching the daily save limit. Sign in as the owner, choose **My sessions → Online → Refresh list**, then select **Sharing → Make private** beside the session.
+
 Before uploading, check the view for sensitive data and private access tokens. Tracks that depend on local files are omitted. Recipients must have access to the remaining tracks and install any custom genome first. The **Share** menu creates a separate snapshot and does not grant access to your online session.
 
 ### Sign out or delete

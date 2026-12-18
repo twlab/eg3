@@ -77,7 +77,13 @@ export function mirrorTemplate() {
     },
     EmailAccess: {
       Type: "String", AllowedValues: ["TestOnly", "Public"], Default: "TestOnly",
-      Description: "TestOnly limits sign-in codes to the verified sender. Guest sessions and the API are public in both modes.",
+      Description: "TestOnly limits sign-in codes to the verified sender and optional second test inbox. Guest sessions and the API are public in both modes.",
+    },
+    SecondTestEmail: {
+      Type: "String", Default: "", NoEcho: true, MaxLength: 254,
+      AllowedPattern: "^$|^[a-zA-Z0-9_+%~-]+(?:[.][a-zA-Z0-9_+%~-]+)*@(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?[.])+[a-zA-Z]{2,63}$",
+      ConstraintDescription: "Leave blank or enter a single email address.",
+      Description: "Optional second recipient in TestOnly mode. Verify this inbox in SES first if your region is in the sandbox.",
     },
     RememberSignIn: {
       Type: "String", AllowedValues: ["false", "true"], Default: "false",
@@ -121,7 +127,9 @@ export function mirrorTemplate() {
     Properties: inlineFunction({
       ...sourceFunctionSettings(resources.HealthFunction.Properties),
       CodeUri: "mirror/", Handler: "test-email.handler",
-      Environment: { Variables: { TEST_EMAIL: ref("SesFromEmail") } },
+      Environment: { Variables: {
+        TEST_EMAIL: ref("SesFromEmail"), SECOND_TEST_EMAIL: ref("SecondTestEmail"),
+      } },
     }),
   };
   resources.AllowTestEmailGuard = {
@@ -153,7 +161,7 @@ export function mirrorTemplate() {
       "AWS::CloudFormation::Interface": {
         ParameterGroups: [
           { Label: { default: "Your mirror" }, Parameters: ["MirrorOrigin", "SesFromEmail", "EmailAccess"] },
-          { Label: { default: "Optional services - leave unchanged for the first test" }, Parameters: ["RememberSignIn", "EnableLive", "TinyUrlSecretArn"] },
+          { Label: { default: "Optional services - leave unchanged for the first test" }, Parameters: ["SecondTestEmail", "RememberSignIn", "EnableLive", "TinyUrlSecretArn"] },
         ],
       },
     },

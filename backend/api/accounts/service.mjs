@@ -1,3 +1,4 @@
+import { endpoint } from "../request.mjs";
 import {
   active, bearerToken, conflict, digest, freshId, freshToken, invalid, json, matches,
   missing, now, parse, snapshotStore,
@@ -102,9 +103,21 @@ async function manage({ db, tableName }, store, id, previous, input, deleting) {
   }
 }
 
-export async function handleAccount(event, storage) {
+export function accountEndpoint(storage, config = process.env) {
+  const handle = (event, limit) => handleAccount(event, storage, limit);
+  return endpoint("accounts", accountRoutes, storage.db, handle, config, { onQuotaExceeded: handle });
+}
+
+export async function handleAccount(event, storage, limit) {
   const route = event.routeKey;
   if (!accountRoutes.includes(route)) return missing();
+  // A full daily quota must never strand a public link. Only revocation
+  // can proceed, through the same JWT, owner and conditional version checks.
+  const sharing = route === "PUT /me/sessions/{id}/sharing";
+  if (limit && !sharing) return limit;
+  const revoke = limit && parse(event, { metadataOnly: true });
+  if (limit && revoke.access !== "private") return limit;
+
   const shared = route.includes(" /shared/");
   const token = bearerToken(event);
   // Only trust the claims API Gateway supplies after validating the user
@@ -121,7 +134,6 @@ export async function handleAccount(event, storage) {
 
   const create = route === "POST /me/sessions";
   const deleting = route === "DELETE /me/sessions/{id}";
-  const sharing = route === "PUT /me/sessions/{id}/sharing";
   const id = create ? freshId() : event.pathParameters?.id;
   if (typeof id !== "string" || !idPattern.test(id)) return missing();
   const store = snapshotStore(storage, id, "owned");
@@ -143,9 +155,11 @@ export async function handleAccount(event, storage) {
     }
   }
 
-  const input = parse(event, { create, metadataOnly: sharing || deleting });
+  const input = revoke || parse(event, { create, metadataOnly: sharing || deleting });
   if (input.statusCode) return input;
   if (previous && Number(previous.version.N) !== input.version) return conflict();
+  // Do not turn repeated "private" requests into unmetered version bumps.
+  if (limit && (!shareModes.includes(previous.access?.S) || !previous.shareHash?.S)) return limit;
   if (sharing || deleting) return manage(storage, store, id, previous, input, deleting);
 
   // These labels also appear in the ownership index. The actual view stays
