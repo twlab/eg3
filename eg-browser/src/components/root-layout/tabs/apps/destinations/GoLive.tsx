@@ -53,6 +53,7 @@ export function LivePresenter({ children, owner, enabled }: {
   const [active, setActive] = useState<Presentation | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [expired, setExpired] = useState(false);
   const [failedEnd, setFailedEnd] = useState(false);
   const pending = useRef(false);
   const presenter = active?.publisher.room.owner;
@@ -61,6 +62,13 @@ export function LivePresenter({ children, owner, enabled }: {
     session.id === active.sessionId && session.genomeId === active.genome &&
     !session.selectedRegionSet && !session.customGenome);
   const paused = Boolean(active && !sameView);
+
+  function expire() {
+    setActive(null);
+    setFailedEnd(false);
+    setError("");
+    setExpired(true);
+  }
 
   async function start(approved: string[]) {
     if (!session || pending.current) return;
@@ -73,9 +81,10 @@ export function LivePresenter({ children, owner, enabled }: {
     pending.current = true;
     setBusy(true);
     setError("");
+    setExpired(false);
     try {
       const room = await startRoom(view, owner);
-      const publisher = new Publisher(room, view, setError);
+      const publisher = new Publisher(room, view, setError, expire);
       setActive({ publisher, sessionId: session.id, genome: session.genomeId, approved });
     } catch (e) {
       setError(e instanceof LiveError ? e.message : "Could not start. Check your connection and try again.");
@@ -113,9 +122,7 @@ export function LivePresenter({ children, owner, enabled }: {
     if (!publisher) return;
     const expires = setTimeout(() => {
       publisher.stop();
-      setActive(null);
-      setFailedEnd(false);
-      setError("The two-hour presentation has ended.");
+      expire();
     }, Math.max(0, publisher.room.expiresAt * 1000 - Date.now()));
     // A browser may discard a page before the request completes. The server
     // always enforces the deadline independently of the presenter's tab.
@@ -132,6 +139,12 @@ export function LivePresenter({ children, owner, enabled }: {
 
   if (!enabled) return <>{children}</>;
   return <LiveContext.Provider value={{ active, busy, start, paused, error }}>
+    {expired && (
+      <div className="flex flex-wrap items-center justify-center gap-3 border-b bg-amber-50 px-3 py-1 text-sm text-amber-950">
+        <span role="status">Your presentation ended. Start a new one in Apps → Go Live to share again.</span>
+        <button className="underline" onClick={() => setExpired(false)}>Dismiss</button>
+      </div>
+    )}
     {active && (
       <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 border-b border-rose-200 bg-rose-50 px-3 py-1 text-sm text-rose-950 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-50">
         <strong role="status" className="flex items-center gap-2">
@@ -185,11 +198,11 @@ function TrackPreview({ controls }: { controls: Controls }) {
       </div>
       <input id="live-link" className="w-full rounded border border-gray-400 px-2 py-1.5"
         value={link} readOnly autoFocus onFocus={e => e.target.select()} />
-      <p>Anyone with this link can follow. End the presentation in the top bar to revoke it.{" "}
-        {active.publisher.room.owner === undefined && "Keep this tab open to manage your guest presentation. "}
-        The link expires at {new Date(active.publisher.room.expiresAt * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.</p>
+      <p>Anyone with this link can follow until {new Date(active.publisher.room.expiresAt * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.
+        {" "}Keep this tab open. The link expires early if the tab loses contact for 30 minutes.</p>
+      <p>Click <strong>End presentation</strong> in the top bar to revoke the link.</p>
     </> : <>
-      <p>Present your location, visible highlights and selected tracks for up to two hours. Viewers can explore without changing your view.</p>
+      <p>Present your location, visible highlights and selected tracks for up to eight hours. You can stay on one region while you talk.</p>
       <p>Anyone with the link can see these track names and URLs. Choose only tracks you can share.</p>
     </>}
     <fieldset className="min-w-0">

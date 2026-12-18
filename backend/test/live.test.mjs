@@ -35,11 +35,14 @@ function fixture() {
     const guest = input.ConditionExpression.startsWith("presenterHash =");
     const [field, other] = guest ? ["presenterHash", "presenterSub"] : ["presenterSub", "presenterHash"];
     assert.equal(input.ConditionExpression,
-      `${field} = :owner AND attribute_not_exists(${other}) AND #v = :version AND expiresAt > :now`);
+      `${field} = :owner AND attribute_not_exists(${other}) AND #v = :version AND expiresAt > :now` +
+      " AND (attribute_not_exists(idleExpiresAt) OR idleExpiresAt > :now)");
     assert.equal(input.ExpressionAttributeNames["#v"], "version");
+    const now = Number(values[":now"].N);
     if (!item || item[other] || item[field]?.S !== values[":owner"].S ||
         item.version.N !== values[":version"].N ||
-        Number(item.expiresAt.N) <= Number(values[":now"].N)) fail(item);
+        Number(item.expiresAt.N) <= now ||
+        (item.idleExpiresAt && Number(item.idleExpiresAt.N) <= now)) fail(item);
     return item;
   }
   const db = {
@@ -67,11 +70,19 @@ function fixture() {
         return;
       }
       const item = check(input);
-      assert.equal(input.UpdateExpression, "SET #data = :snapshot, #v = :next");
-      assert.equal(input.ExpressionAttributeNames["#data"], "snapshot");
       assert.equal(input.ReturnValues, "ALL_NEW");
-      item.snapshot = values[":snapshot"];
-      item.version = values[":next"];
+      assert.equal(Number(values[":idle"].N), Number(values[":now"].N) + 1800);
+      if (values[":snapshot"]) {
+        assert.equal(input.UpdateExpression, "SET idleExpiresAt = :idle, #data = :snapshot, #v = :next");
+        assert.equal(input.ExpressionAttributeNames["#data"], "snapshot");
+        item.snapshot = values[":snapshot"];
+        item.version = values[":next"];
+      } else {
+        assert.equal(input.UpdateExpression, "SET idleExpiresAt = :idle");
+        assert.equal(input.ExpressionAttributeNames["#data"], undefined);
+        assert.equal(values[":next"], undefined);
+      }
+      item.idleExpiresAt = values[":idle"];
       return { Attributes: structuredClone(item) };
     },
     async deleteItem(input) {
@@ -192,26 +203,18 @@ test("guest starts reject credentials and enforce the same origin and snapshot c
   assert.equal(f.rooms.size, 0);
 });
 
-test("guest starts have separate daily limits and cannot extend the two-hour deadline", async t => {
-  let seconds = 1770000000;
-  t.mock.method(Date, "now", () => seconds * 1000);
+test("guest starts have separate daily limits that leave active rooms usable", async () => {
   const f = fixture();
   const room = await f.startGuest();
-  const { id, presenterToken: token, expiresAt } = room;
-  assert.equal(expiresAt, seconds + 7200);
+  const { id, presenterToken: token } = room;
   for (let i = 1; i < 10; i++) assert.equal((await f.startGuest()).status, 201);
   assert.equal((await f.startGuest()).status, 429);
   assert.equal((await f.start()).status, 201);
   assert.deepEqual([...f.quotas.values()], [1, 1]);
-  seconds += 7199;
-  const write = version => f.guest(guestUpdate, { id, token, data: { view: moved, version } });
-  assert.equal((await write(1)).expiresAt, expiresAt);
+  assert.equal((await f.guest(guestUpdate, { id, token, data: { version: 1 } })).status, 200);
+  assert.equal((await f.guest(guestUpdate, { id, token, data: { view: moved, version: 1 } })).status, 200);
   assert.deepEqual((await f.poll(room)).view, moved);
   assert.deepEqual([...f.guestQuotas.values()], [10, 10]);
-  seconds++;
-  assert.equal((await f.poll(room, 2)).status, 404);
-  assert.equal((await write(2)).status, 404);
-  assert.equal((await f.guest(guestEnd, { id, token, data: { version: 2 } })).status, 404);
   const other = fixture();
   other.guestQuotas.set("global", 500);
   assert.equal((await other.startGuest()).status, 429);
@@ -260,19 +263,95 @@ test("stale writes conflict only for the owner and cannot revive an ended room",
   assert.equal(f.rooms.size, 0);
 });
 
-test("the two-hour deadline applies before asynchronous TTL cleanup, even after a recent update", async t => {
+async function presentation(f, guest) {
+  const room = guest ? await f.startGuest() : await f.start();
+  const { id, presenterToken: token } = room;
+  const put = data => guest ? f.guest(guestUpdate, { id, token, data }) : f.send(update, { id, data });
+  const close = data => guest ? f.guest(guestEnd, { id, token, data }) : f.send(end, { id, data });
+  return { room, item: f.rooms.get("live#" + id), put, close };
+}
+
+for (const guest of [false, true]) {
+  const mode = guest ? "guest" : "signed-in";
+  test(`${mode} rooms expire after 30 minutes without a valid presenter write`, async t => {
+    let seconds = 1770000000;
+    t.mock.method(Date, "now", () => seconds * 1000);
+    const f = fixture();
+    const { room, item, put, close } = await presentation(f, guest);
+    const { id, expiresAt, viewerToken } = room;
+    assert.equal(Number(item.idleExpiresAt.N), seconds + 1800);
+    const original = item.snapshot;
+    seconds += 1799;
+    assert.deepEqual(await put({ version: 1 }), { status: 200, version: 1, expiresAt });
+    assert.equal(item.snapshot, original);
+    assert.equal(Number(item.idleExpiresAt.N), seconds + 1800);
+    assert.equal((await f.poll(room, 1)).status, 204);
+
+    seconds += 1799;
+    assert.deepEqual(await put({ version: 1, view: moved }), { status: 200, version: 2, expiresAt });
+    const idle = seconds + 1800;
+    assert.equal(Number(item.idleExpiresAt.N), idle);
+    seconds = idle - 1;
+    assert.deepEqual(await f.poll(room), { status: 200, version: 2, expiresAt, view: moved });
+    assert.equal((await f.poll(room, 2)).status, 204);
+    const denied = { status: 404, error: "Presentation not found" };
+    const data = { version: 2 };
+    assert.deepEqual(await f.guest(guestUpdate, { id, token: viewerToken, data }), denied);
+    assert.deepEqual(await f.send(update, { id, claims: bob, data }), denied);
+    assert.deepEqual(await put({ version: 1 }), { status: 409, error: "Presentation changed", version: 2 });
+    for (const invalid of [{}, { version: 0 }, { ...data, view: null }, { ...data, extra: true }]) {
+      assert.equal((await put(invalid)).status, 400);
+    }
+    assert.equal(Number(item.idleExpiresAt.N), idle);
+    seconds = idle;
+    assert.deepEqual(await f.poll(room, 2), denied);
+    assert.deepEqual(await put({ version: 1 }), denied);
+    assert.deepEqual(await put(data), denied);
+    assert.deepEqual(await put({ ...data, view }), denied);
+    assert.deepEqual(await close(data), denied);
+    assert.equal(Number(item.idleExpiresAt.N), idle);
+  });
+
+  test(`${mode} check-ins keep a workshop live for four hours but never beyond eight`, async t => {
+    const start = 1770000000;
+    let seconds = start;
+    t.mock.method(Date, "now", () => seconds * 1000);
+    const f = fixture();
+    const { room, put, close } = await presentation(f, guest);
+    const expiresAt = start + 8 * 3600;
+    assert.equal(room.expiresAt, expiresAt);
+    for (seconds += 300; seconds < expiresAt; seconds += 300) {
+      assert.deepEqual(await put({ version: 1 }), { status: 200, version: 1, expiresAt });
+      if (seconds === start + 4 * 3600) {
+        assert.deepEqual(await f.poll(room), { status: 200, version: 1, expiresAt, view });
+      }
+    }
+    seconds = expiresAt - 1;
+    assert.deepEqual(await put({ version: 1, view: moved }), { status: 200, version: 2, expiresAt });
+    assert.equal((await f.poll(room, 2)).status, 204);
+    assert.deepEqual([...(guest ? f.guestQuotas : f.quotas).values()], [1, 1]);
+    seconds = expiresAt;
+    assert.equal((await f.poll(room)).status, 404);
+    assert.equal((await put({ version: 2 })).status, 404);
+    assert.equal((await put({ version: 2, view })).status, 404);
+    assert.equal((await close({ version: 2 })).status, 404);
+  });
+}
+
+test("an existing room without an idle deadline honors its original expiry", async t => {
   let seconds = 1770000000;
   t.mock.method(Date, "now", () => seconds * 1000);
   const f = fixture();
-  const { id, viewerToken, expiresAt } = await f.start();
-  assert.equal(expiresAt, seconds + 7200);
+  const { room, item, put } = await presentation(f, false);
+  const expiresAt = seconds + 7200;
+  item.expiresAt.N = String(expiresAt);
+  delete item.idleExpiresAt;
   seconds += 7199;
-  const write = version => f.send(update, { id, data: { view, version } });
-  assert.equal((await write(1)).expiresAt, expiresAt);
+  assert.deepEqual(await f.poll(room), { status: 200, version: 1, expiresAt, view });
+  assert.deepEqual(await put({ version: 1 }), { status: 200, version: 1, expiresAt });
   seconds++;
-  assert.equal((await f.poll({ id, viewerToken }, 2)).status, 404);
-  assert.equal((await write(2)).status, 404);
-  assert.equal((await f.send(end, { id, data: { version: 2 } })).status, 404);
+  assert.equal((await f.poll(room)).status, 404);
+  assert.equal((await put({ version: 1 })).status, 404);
   assert.equal(f.rooms.size, 1);
 });
 

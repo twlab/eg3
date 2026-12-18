@@ -100,7 +100,9 @@ export async function startRoom(view: LiveView, owner: string | undefined): Prom
 
 // Only one presenter write is in flight. If its acknowledgement was lost,
 // retry once against the current owner-only revision, including when ending.
-export async function writeRoom(room: Room, view?: LiveView): Promise<void> {
+export async function writeRoom(room: Room, update?: LiveView | "check-in"): Promise<void> {
+  const ending = update === undefined;
+  const view = update === "check-in" ? undefined : update;
   const { owner } = room;
   const guest = owner === undefined;
   const url = baseUrl(guest) + "/" + room.id;
@@ -110,11 +112,11 @@ export async function writeRoom(room: Room, view?: LiveView): Promise<void> {
   if (!token) throw new LiveError("End the presentation in the original tab.", 403);
   for (let attempt = 0; ; attempt++) {
     try {
-      const result = await request(url, token, view ? "PUT" : "DELETE", { version: room.version, view });
-      if (view) room.version = result.version;
+      const result = await request(url, token, ending ? "DELETE" : "PUT", { version: room.version, view });
+      if (!ending) room.version = result.version;
       return;
     } catch (error) {
-      if (!view && error instanceof LiveError && error.status === 404 && (guest || getAccount()?.sub === owner)) return;
+      if (ending && error instanceof LiveError && error.status === 404 && (guest || getAccount()?.sub === owner)) return;
       if (attempt || !(error instanceof LiveError) || error.status !== 409 ||
           !Number.isSafeInteger(error.version) || !error.version || error.version <= room.version) throw error;
       room.version = error.version;

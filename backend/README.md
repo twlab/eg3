@@ -26,7 +26,7 @@ Maintainers can regenerate the download from the repository root with `yarn pack
 | `PUT /guest/live/{id}`, `DELETE /guest/live/{id}` | Send the guest presenter token as a bearer credential. Use the same update and end payloads as signed-in presenters. |
 | `POST /live` | Start a signed-in presentation from `view`. Returns `id`, `viewerToken`, `version` and `expiresAt`. |
 | `GET /live/{id}` | Read with the viewer token. Pass `?since=<version>` for HTTP 204 when unchanged. |
-| `PUT /live/{id}`, `DELETE /live/{id}` | The presenter sends `view` and `version` to update or just `version` to end. |
+| `PUT /live/{id}`, `DELETE /live/{id}` | Send `view` and `version` to update. A PUT with only `version` checks in. DELETE with `version` ends the presentation. |
 | `POST /auth/session` | Exchange the initial Cognito refresh token for a rotated cookie and short-lived tokens. |
 | `POST /auth/refresh`, `POST /auth/logout` | Refresh the sign-in or expire the cookie and attempt revocation. Send an empty JSON object. |
 | `POST /short-links` | Shorten a full `?blob=` view on the caller's own browser site. The proxy rejects guest and account sharing links. |
@@ -156,7 +156,9 @@ A guest presenter receives a private write key once. The Browser keeps it in the
 
 The Browser puts the read-only key in `#live=<id>.<viewerToken>`. Viewers send `Authorization: Bearer <viewerToken>` and need no account. Treat the link as sensitive. Anyone with it can read the latest region, visible highlights and approved track details, including file and index URLs. A stale write returns HTTP 409. An ended or expired presentation returns HTTP 404.
 
-DynamoDB stores the guest presenter token hash or signed-in presenter ID, viewer token hash, version, expiry and latest compressed view under a separate `live#` key. The view limit is 240 KiB of uncompressed JSON. The live function has no S3 access. Ending deletes the item. Otherwise the API stops serving it two hours after creation, regardless of updates, and TTL removes it later.
+DynamoDB stores the guest presenter token hash or signed-in presenter ID, viewer token hash, version, expiry and latest compressed view under a separate `live#` key. The view limit is 240 KiB of uncompressed JSON. The live function has no S3 access. Ending deletes the item. The API also enforces two deadlines on every read and write. The absolute deadline (`expiresAt`) is eight hours from creation. The connection deadline (`idleExpiresAt`) is 30 minutes after the last successful presenter update or check-in. DynamoDB uses the absolute deadline for TTL cleanup.
+
+The presenter tab sends a version-only PUT after five minutes without an update. This renews the connection deadline without changing the snapshot or advancing the version. Viewers can keep polling with the same version. Viewer activity never extends either deadline.
 
 Test [Apps → Go Live](../docs/docs/use-the-browser/share-settings-help.md#go-live) as a guest with a public track and a second window for the viewer. Change regions, pause and resume following, then end the presentation and verify that reopening the original link fails. Signing out or closing the tab cannot guarantee revocation.
 

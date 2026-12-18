@@ -2455,7 +2455,8 @@ Resources:
           var live = ["POST /live", "GET /live/{id}", "PUT /live/{id}", "DELETE /live/{id}"];
           var guestLive = ["POST /guest/live", "PUT /guest/live/{id}", "DELETE /guest/live/{id}"];
           var liveRoutes = [...live, ...guestLive];
-          var lifetime = 2 * 60 * 60;
+          var lifetime = 8 * 60 * 60;
+          var idleTimeout = 30 * 60;
           var maxBytes = 240 * 1024;
           var invalid = () => json(400, { error: "Invalid presentation request" });
           var tooLarge = () => json(413, { error: "Presentation too large" });
@@ -2466,10 +2467,10 @@ Resources:
             try {
               const input = JSON.parse(event.body);
               const { view, version } = input;
-              if (Object.keys(input).length !== (method === "PUT" ? 2 : 1)) return invalid();
               if (method !== "POST" && (!Number.isSafeInteger(version) || version < 1)) return invalid();
-              if (method === "DELETE") return { version };
-              if (!isLiveView(view)) return invalid();
+              const count = Object.keys(input).length;
+              if (method === "DELETE" || method === "PUT" && count === 1) return count === 1 ? { version } : invalid();
+              if (count !== (method === "PUT" ? 2 : 1) || !isLiveView(view)) return invalid();
               const snapshot = JSON.stringify(view);
               if (Buffer.byteLength(snapshot) > maxBytes) return tooLarge();
               return { snapshot: { B: (0, import_node_zlib.gzipSync)(snapshot) }, version };
@@ -2480,13 +2481,16 @@ Resources:
           function metadata(item) {
             return { version: Number(item.version.N), expiresAt: Number(item.expiresAt.N) };
           }
+          function liveNow(item) {
+            return active(item) && (item.idleExpiresAt === void 0 || Number(item.idleExpiresAt?.N) > now());
+          }
           async function follow(event, db, row) {
             const token = bearerToken(event);
             if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return missing();
             const { since } = event.queryStringParameters ?? {};
             if (since !== void 0 && (!/^\d+$/.test(since) || !Number.isSafeInteger(Number(since)))) return invalid();
             const { Item } = await db.getItem({ ...row, ConsistentRead: true });
-            if (!active(Item) || !matches(token, Item.viewerHash?.S)) return missing();
+            if (!liveNow(Item) || !matches(token, Item.viewerHash?.S)) return missing();
             const meta = metadata(Item);
             if (Number(since) === meta.version) return { statusCode: 204 };
             const view = JSON.parse((0, import_node_zlib.gunzipSync)(Item.snapshot.B, { maxOutputLength: maxBytes }));
@@ -2504,10 +2508,11 @@ Resources:
             }
             const input = parse(event, method);
             if (input.statusCode) return input;
+            const time = now();
             if (method === "POST") {
               const viewerToken = freshToken();
               const presenterToken = guest ? freshToken() : void 0;
-              const expiresAt = now() + lifetime;
+              const expiresAt = time + lifetime;
               await db.putItem({
                 TableName: row.TableName,
                 ConditionExpression: "attribute_not_exists(pk)",
@@ -2517,6 +2522,7 @@ Resources:
                   ...guest ? { presenterHash: { S: digest(presenterToken) } } : { presenterSub: { S: claims.sub } },
                   viewerHash: { S: digest(viewerToken) },
                   expiresAt: { N: String(expiresAt) },
+                  idleExpiresAt: { N: String(time + idleTimeout) },
                   version: { N: "1" },
                   snapshot: input.snapshot
                 }
@@ -2526,38 +2532,36 @@ Resources:
             const owner = guest ? digest(token) : claims.sub;
             const field = guest ? "presenterHash" : "presenterSub";
             const other = guest ? "presenterSub" : "presenterHash";
-            const condition = {
+            const request = {
               ...row,
-              ConditionExpression: `${field} = :owner AND attribute_not_exists(${other}) AND #v = :version AND expiresAt > :now`,
+              ConditionExpression: `${field} = :owner AND attribute_not_exists(${other}) AND #v = :version AND expiresAt > :now AND (attribute_not_exists(idleExpiresAt) OR idleExpiresAt > :now)`,
               ExpressionAttributeNames: { "#v": "version" },
               ExpressionAttributeValues: {
                 ":owner": { S: owner },
                 ":version": { N: String(input.version) },
-                ":now": { N: String(now()) }
+                ":now": { N: String(time) }
               },
               ReturnValuesOnConditionCheckFailure: "ALL_OLD"
             };
             try {
               if (method === "DELETE") {
-                await db.deleteItem(condition);
+                await db.deleteItem(request);
                 return { statusCode: 204 };
               }
-              const { Attributes } = await db.updateItem({
-                ...condition,
-                UpdateExpression: "SET #data = :snapshot, #v = :next",
-                ExpressionAttributeNames: { ...condition.ExpressionAttributeNames, "#data": "snapshot" },
-                ExpressionAttributeValues: {
-                  ...condition.ExpressionAttributeValues,
-                  ":snapshot": input.snapshot,
-                  ":next": { N: String(input.version + 1) }
-                },
-                ReturnValues: "ALL_NEW"
-              });
+              request.UpdateExpression = "SET idleExpiresAt = :idle";
+              request.ExpressionAttributeValues[":idle"] = { N: String(time + idleTimeout) };
+              if (input.snapshot) {
+                request.UpdateExpression += ", #data = :snapshot, #v = :next";
+                request.ExpressionAttributeNames["#data"] = "snapshot";
+                request.ExpressionAttributeValues[":snapshot"] = input.snapshot;
+                request.ExpressionAttributeValues[":next"] = { N: String(input.version + 1) };
+              }
+              const { Attributes } = await db.updateItem({ ...request, ReturnValues: "ALL_NEW" });
               return json(200, metadata(Attributes));
             } catch (error2) {
               if (error2.name !== "ConditionalCheckFailedException") throw error2;
               const item = error2.Item;
-              if (!active(item) || item[other] || (guest ? !matches(token, item.presenterHash?.S) : item.presenterSub?.S !== owner)) return missing();
+              if (!liveNow(item) || item[other] || (guest ? !matches(token, item.presenterHash?.S) : item.presenterSub?.S !== owner)) return missing();
               return json(409, { error: "Presentation changed", version: Number(item.version.N) });
             }
           }

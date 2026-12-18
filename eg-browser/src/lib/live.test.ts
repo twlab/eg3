@@ -121,7 +121,7 @@ it("coalesces a pan, waits for the in-flight revision and cancels pending work o
   let finish!: (response: Response) => void;
   fetchMock.mockImplementationOnce(() => new Promise<Response>(resolve => { finish = resolve; }))
     .mockResolvedValueOnce(new Response(null, { status: 204 }));
-  const sender = new Publisher({ ...room }, view, vi.fn());
+  const sender = new Publisher({ ...room }, view, vi.fn(), vi.fn());
   sender.offer(view);
   sender.offer({ ...view, viewRegion: "chr1:250-475" });
   sender.offer(moved);
@@ -141,7 +141,7 @@ it("coalesces a pan, waits for the in-flight revision and cancels pending work o
 
 it("never publishes a queued update after switching away from the presenting session", async () => {
   vi.useFakeTimers();
-  const sender = new Publisher({ ...room }, view, vi.fn());
+  const sender = new Publisher({ ...room }, view, vi.fn(), vi.fn());
   sender.offer(moved);
   sender.offer(null);
   await vi.advanceTimersByTimeAsync(2000);
@@ -218,4 +218,78 @@ it("distinguishes the guest daily limit from brief throttling", async () => {
     .mockResolvedValueOnce(Response.json({}, { status: 429 }));
   await expect(startRoom(view, undefined)).rejects.toThrow("midnight UTC");
   await expect(startRoom(view, undefined)).rejects.toThrow("Try again later");
+});
+
+const minute = 60000;
+
+it("keeps a four-hour workshop alive at one locus without republishing the view", async () => {
+  vi.useFakeTimers();
+  account.mockReturnValue(null);
+  fetchMock.mockResolvedValueOnce(Response.json(guest, { status: 201 }))
+    .mockImplementation(async () => Response.json({ version: 1, expiresAt: guest.expiresAt }));
+  const started = await startRoom(view, undefined);
+  const sender = new Publisher(started, view, vi.fn(), vi.fn());
+  sender.offer(view);
+  await vi.advanceTimersByTimeAsync(4 * 60 * minute);
+  expect(fetchMock).toHaveBeenCalledTimes(49);
+  for (const [url, req] of fetchMock.mock.calls.slice(1)) {
+    expect(url).toBe(api + "/guest/live/" + guest.id);
+    expect(req.method).toBe("PUT");
+    expect(req.headers.Authorization).toBe("Bearer " + guest.presenterToken);
+    expect(JSON.parse(req.body)).toEqual({ version: 1 });
+  }
+  sender.stop();
+  await vi.advanceTimersByTimeAsync(10 * minute);
+  expect(fetchMock).toHaveBeenCalledTimes(49);
+});
+
+it("counts a view update as a check-in and never sends the private view on a timer", async () => {
+  vi.useFakeTimers();
+  fetchMock.mockImplementation(async () => Response.json({ version: 2, expiresAt: room.expiresAt }));
+  const sender = new Publisher({ ...room }, view, vi.fn(), vi.fn());
+  await vi.advanceTimersByTimeAsync(4 * minute);
+  sender.offer(moved);
+  await vi.advanceTimersByTimeAsync(minute);
+  sender.offer(null);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  await vi.advanceTimersByTimeAsync(5 * minute);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ version: 2 });
+  sender.stop();
+});
+
+it("queues a pan behind an in-flight check-in and cancels further check-ins on End", async () => {
+  vi.useFakeTimers();
+  let finish!: (response: Response) => void;
+  fetchMock.mockImplementationOnce(() => new Promise<Response>(resolve => { finish = resolve; }))
+    .mockResolvedValueOnce(Response.json({ version: 2, expiresAt: room.expiresAt }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  const sender = new Publisher({ ...room }, view, vi.fn(), vi.fn());
+  await vi.advanceTimersByTimeAsync(5 * minute);
+  sender.offer(moved);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  finish(Response.json({ version: 1, expiresAt: room.expiresAt }));
+  await vi.advanceTimersByTimeAsync(700);
+  await sender.end();
+  await vi.advanceTimersByTimeAsync(10 * minute);
+  expect(fetchMock.mock.calls.map(([, req]) => [req.method, JSON.parse(req.body)])).toEqual([
+    ["PUT", { version: 1 }], ["PUT", { version: 1, view: moved }], ["DELETE", { version: 2 }],
+  ]);
+});
+
+it("retries a missed check-in without a view and stops on server expiry", async () => {
+  vi.useFakeTimers();
+  const expire = vi.fn(), report = vi.fn();
+  fetchMock.mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValueOnce(Response.json({}, { status: 404 }));
+  const sender = new Publisher({ ...room }, view, report, expire);
+  sender.offer(view);
+  await vi.advanceTimersByTimeAsync(5 * minute);
+  expect(report).toHaveBeenCalledWith("Reconnecting…");
+  await vi.advanceTimersByTimeAsync(30000);
+  expect(expire).toHaveBeenCalledOnce();
+  sender.offer(moved);
+  await vi.advanceTimersByTimeAsync(8 * 60 * minute);
+  expect(fetchMock.mock.calls.map(([, req]) => JSON.parse(req.body))).toEqual([{ version: 1 }, { version: 1 }]);
 });
