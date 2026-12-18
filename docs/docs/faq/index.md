@@ -16,6 +16,10 @@ If you still see an old version after refreshing, your web browser may have cach
 JavaScript code. Do a hard reload: in Chrome, open *Developer Tools*, then click and hold the
 reload button and choose **Hard Reload** (or **Empty Cache and Hard Reload**).
 
+## Gene search still shows an older annotation
+
+Open **Regions**, select the affected refBed tab and choose **Reload index**. If the track drawing also needs updating, right-click the track and choose **Reload track**. See [Refresh files at the same URLs](../tracks/searchable-refbed.md#refresh) for the difference and what to check on the server.
+
 ## Data fetch failed
 
 When a track file cannot be read, click **Retry** or right-click the track and choose

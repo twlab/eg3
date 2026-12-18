@@ -163,6 +163,19 @@ Free text in column 12 can describe a gene but does not supply a searchable ID. 
 2. Use reader-accessible HTTPS URLs. Configure [CORS and byte-range requests](./file-tracks.md#configure-your-web-server-to-enable-cors) for the Browser origin. Serve the original bytes with **Content-Encoding** unset. CORS and file access permissions are separate.
 3. After [adding the track](#remote), try a symbol and a transcript ID in **Regions**. Check that the transcript opens at the expected locus. When you replace the data, rebuild both indexes and publish a new set of URLs. Even changing just the description can change the byte offsets used by Tabix.
 
+## Refresh files at the same URLs {#refresh}
+
+Finish uploading the new files before reloading. If the compressed data changed, rebuild the Tabix and name indexes from that exact file. Reusing an older Tabix index can point the Browser to the wrong blocks.
+
+| What changed? | What to do |
+| --- | --- |
+| The visible track or its indexes | Right-click that track alone and choose **Reload track**. The Browser redraws the current region with fresh data and Tabix information. It also clears the configured name index. An open search refreshes immediately. Otherwise the next lookup fetches it. |
+| Only search needs refreshing, or the track is hidden | Open **Regions**, choose the refBed tab and click **Reload index**. This downloads the name index again, even with an empty search box. Selecting a result reads the updated Tabix index and transcript data. The track drawing stays as it was. |
+
+Both actions bypass the local browser cache for the refreshed files. The search keeps your query, closes any stale transcript preview and checks the new results. Other annotation tabs keep their indexes. If the download fails, choose **Retry**. **Reference genes** uses a web service and has no file index to reload.
+
+If an old copy still appears, check the URLs and the files served by your host or content delivery network. A browser reload cannot purge a server cache. For a release shared with many people, publish the three files at new versioned URLs so readers pick them up without a manual refresh.
+
 ## Choose the default for a mirror {#catalog}
 
 Insert the <a href={useBaseUrl('/downloads/refbed/gencode-v50-hg38-entry.json')} download="gencode-v50-hg38-entry.json">example catalog object</a> in the `Genes` array of your genome's `annotationTracks.json`. For hg38 the [catalog](https://github.com/twlab/eg3/blob/main/eg-tracks/src/models/genomes/hg38/annotationTracks.json) already contains v50. For another release, update the name, label, URLs and colors, then rebuild the browser. See [Add a genome](../developer/add-genome.md).

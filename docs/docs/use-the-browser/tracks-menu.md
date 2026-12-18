@@ -144,7 +144,7 @@ Check **Flip vertically** to turn the plot upside down. The axis follows the sig
 
 If a track is slow or failed to load, right-click just that track and choose **Reload track** near the bottom of the menu. The Browser retries the data request at the current region and keeps the track settings. This action is unavailable for the ruler or a selection of several tracks.
 
-If you replace a remote indexed track at the same URL, finish uploading both files before choosing **Reload track**. The Browser requests the data and index again, bypassing its own cache. For example, a BED track uses both `sample.bed.gz` and `sample.bed.gz.tbi`. If a server or content delivery network still serves an old copy, refresh that copy there and reload the track again.
+If you update files at the same URLs, finish publishing the matching set before choosing **Reload track**. The Browser bypasses its local cache for the data and coordinate index, for example `sample.bed.gz` and `sample.bed.gz.tbi`. For a searchable refBed it also clears the name index (`.names.tsv.gz`) and refreshes any open results. For a hidden annotation, use [Reload index in Regions](../tracks/searchable-refbed.md#refresh). If a server or content delivery network still serves an old copy, refresh that copy there and try again.
 
 Most track types share these settings.
 

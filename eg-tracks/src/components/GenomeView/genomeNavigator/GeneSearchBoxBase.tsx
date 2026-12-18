@@ -1,7 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type Gene from "../../../models/Gene";
 import type { ITrackModel } from "../../../types/track-container";
-import { preloadNames } from "../../../geneSearch/indexClient";
+import { reloadGeneSearch } from "../../../geneSearch/isoforms";
+import { onIndexReload, preloadNames } from "../../../geneSearch/indexClient";
 import { referenceGenes, searchTrack } from "../../../geneSearch/query";
 import {
   geneSearchTabs, position, sameLocus, type Choice, type Match, type SearchTab,
@@ -61,13 +62,15 @@ function SearchPanel({
   const [open, setOpen] = useState(false);
   const [limit, setLimit] = useState(PAGE);
   const [retry, setRetry] = useState(0);
+  const [refresh, setRefresh] = useState<"pending" | "failed" | "done">();
   const [short, setShort] = useState(false);
   const id = useId();
   const listId = id + "-list";
   const input = useRef<HTMLInputElement>(null);
   const query = text.trim();
   const eligible = query.length >= 3 || (short && query.length > 0);
-  const searching = open && eligible && (!!source || !choice);
+  const searching = open && eligible && (!!source || !choice) &&
+    refresh !== "pending" && refresh !== "failed";
   const show = searching && !choice;
   const results = state.choices.slice(0, limit);
   const similar = results[0]?.rank === 4;
@@ -110,6 +113,41 @@ function SearchPanel({
     downloads.current = ctrl;
     return () => ctrl.abort();
   }, [selected]);
+
+  const namesUrl = source?.namesUrl;
+  useEffect(() => {
+    setRefresh(undefined);
+    if (!namesUrl) return;
+    let current: AbortController | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const unsubscribe = onIndexReload(namesUrl, () => {
+      current?.abort();
+      clearTimeout(timer);
+      current = new AbortController();
+      const { signal } = current;
+      compare.current = undefined;
+      setChoice(undefined);
+      setActive(-1);
+      setLimit(PAGE);
+      setState(EMPTY);
+      setRefresh("pending");
+      // A hidden annotation has no track row. Fetch now even if the
+      // search box is empty. Other releases keep their warm indexes.
+      preloadNames(namesUrl, signal).then(() => {
+        if (signal.aborted) return;
+        setRefresh("done");
+        setRetry(n => n + 1);
+        timer = setTimeout(() => setRefresh(undefined), 2000);
+      }, () => {
+        if (!signal.aborted) setRefresh("failed");
+      });
+    });
+    return () => {
+      unsubscribe();
+      current?.abort();
+      clearTimeout(timer);
+    };
+  }, [namesUrl]);
 
   useEffect(() => {
     // Selecting another tab before typing also warms that index. The first
@@ -184,7 +222,15 @@ function SearchPanel({
           }
         }}
       />
-      {hasTabs && <GeneSearchTabs id={id} tabs={tabs} selected={selected} onSelect={changeTab} />}
+      {hasTabs && <GeneSearchTabs id={id} tabs={tabs} selected={selected} onSelect={changeTab}
+        onReload={source ? () => reloadGeneSearch(source) : undefined}
+        reloading={refresh === "pending"} />}
+      {source && refresh && <div role="status" className="eg-genes-status">
+        {refresh === "pending" ? "Reloading search index…" : refresh === "done" ? "Search index reloaded." : <>
+          Could not reload the search index. Check the URL and CORS.{" "}
+          <button type="button" onClick={() => reloadGeneSearch(source)}>Retry</button>
+        </>}
+      </div>}
       <div id={id + "-panel"} role={hasTabs ? "tabpanel" : undefined}
         aria-labelledby={hasTabs ? id + "-tab-" + selected : undefined}>
         {show && <>

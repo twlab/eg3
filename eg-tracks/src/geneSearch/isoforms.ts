@@ -4,7 +4,7 @@ import type { ITrackModel } from "../types/track-container";
 import type Gene from "../models/Gene";
 import { fromLocus } from "./refBed";
 import { invalidateNames } from "./indexClient";
-import { isRefBed, type Match } from "./sources";
+import { refBedUrls, type Match, type Source } from "./sources";
 
 // Separate from the renderer's downsampled view. Only open the chosen
 // track, and retire old readers so many files don't retain chunk caches.
@@ -23,10 +23,13 @@ function reader(url: string, indexUrl: string, reload = false) {
 }
 
 export function reloadRefBed(track: ITrackModel) {
-  const names = track.options?.searchIndex;
-  if (!isRefBed(track) || typeof names !== "string" || !names) return;
-  invalidateNames(names);
-  reader(track.url, track.indexUrl || track.url + ".tbi", true);
+  const urls = refBedUrls(track);
+  if (urls) reloadGeneSearch(urls);
+}
+
+export function reloadGeneSearch({ url, indexUrl, namesUrl }: Omit<Source, "label">) {
+  reader(url, indexUrl, true);
+  invalidateNames(namesUrl);
 }
 
 export async function loadIsoforms(match: Match, signal: AbortSignal) {

@@ -38,18 +38,25 @@ export function resolveRefBedUrls(track: ITrackModel, hub: string): ITrackModel 
   };
 }
 
+// Use the same canonical cache keys for tab discovery and track reloads.
+export function refBedUrls(track: Partial<ITrackModel>) {
+  if (!isRefBed(track) || track.isText || track.fileObj) return;
+  const url = webUrl(track.url);
+  const namesUrl = webUrl(track.options?.searchIndex);
+  if (!url || !namesUrl) return;
+  return { url, indexUrl: webUrl(track.indexUrl) || url + ".tbi", namesUrl };
+}
+
 export function searchSources(tracks: Partial<ITrackModel>[], genome: string, genomeId?: string): Source[] {
   const sources: Source[] = [];
   const seen = new Set<string>();
   const labels = new Map<string, number>();
   for (const track of tracks) {
-    if (!isRefBed(track) || track.isText || track.fileObj) continue;
     const assembly = track.metadata?.genome || track.genome;
     if (assembly && assembly !== genome && assembly !== genomeId) continue;
-    const url = webUrl(track.url);
-    const namesUrl = webUrl(track.options?.searchIndex);
-    if (!url || !namesUrl) continue;
-    const indexUrl = webUrl(track.indexUrl) || url + ".tbi";
+    const urls = refBedUrls(track);
+    if (!urls) continue;
+    const { url, indexUrl, namesUrl } = urls;
     const key = JSON.stringify([url, indexUrl, namesUrl]);
     if (seen.has(key)) continue;
     seen.add(key);

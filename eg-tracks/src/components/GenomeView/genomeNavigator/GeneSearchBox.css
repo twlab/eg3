@@ -58,6 +58,12 @@
   font-size: 20px;
   line-height: 1;
 }
+.eg-gene-tabs > .eg-gene-reload {
+  width: auto;
+  padding: 0 7px;
+  font-size: 12px;
+  white-space: nowrap;
+}
 .eg-gene-tabs > button:disabled { opacity: 0.4; cursor: default; }
 .eg-gene-tabs [role="tab"] {
   flex: none;

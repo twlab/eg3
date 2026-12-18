@@ -1,8 +1,14 @@
 import { gzipSync } from "node:zlib";
+import { RemoteFile } from "generic-filehandle";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NameIndex } from "./names";
-import { invalidateNames, preloadNames, searchNames } from "./indexClient";
+import { reloadGeneSearch, reloadRefBed } from "./isoforms";
+import { searchSources } from "./sources";
+import { invalidateNames, onIndexReload, preloadNames, searchNames } from "./indexClient";
 import type { Request, Reply } from "./names.worker";
+
+// The Tabix reader only opens file handles here. No genomic data are requested.
+vi.mock("generic-filehandle", () => ({ RemoteFile: vi.fn(class {}) }));
 
 // Run both sides of the worker protocol on the same event loop.
 const scope = vi.hoisted(() => ({
@@ -31,7 +37,7 @@ beforeAll(async () => {
   vi.stubGlobal("fetch", fetchIndex);
   await import("./names.worker");
 });
-beforeEach(() => { fetchIndex.mockClear(); });
+beforeEach(() => { fetchIndex.mockReset(); });
 afterAll(() => vi.unstubAllGlobals());
 
 describe("refBed search client", () => {
@@ -110,6 +116,51 @@ describe("refBed search client", () => {
     await expect(stale).rejects.toThrow();
     expect(await searchNames(source, "TP53", fresh())).toEqual([]);
     expect(fetchIndex).toHaveBeenCalledTimes(2);
+  });
+
+  it("refreshes only the selected index for both track and search reloads", async () => {
+    const track = {
+      type: "refbed", name: "Genes", metadata: {}, id: 1, isSelected: false,
+      url: "https://EXAMPLE.org/genes.gz", indexUrl: "https://EXAMPLE.org/custom.tbi",
+      options: { searchIndex: "https://EXAMPLE.org/names.gz?release=same" },
+    };
+    const source = searchSources([track], "hg38")[0];
+    const { namesUrl } = source;
+    const other = url + "?unrelated";
+    fetchIndex.mockResolvedValueOnce(new Response(row)).mockResolvedValueOnce(new Response(row));
+    await preloadNames(namesUrl, fresh());
+    await preloadNames(other, fresh());
+
+    // A pinned panel starts warming the replacement as soon as the track reloads.
+    const notify = vi.fn(() => preloadNames(namesUrl, fresh()));
+    const stop = onIndexReload(namesUrl, notify);
+    const unrelated = vi.fn();
+    const stopOther = onIndexReload(other, unrelated);
+    try {
+      fetchIndex.mockResolvedValueOnce(new Response(row.replace("TP53", "NEW")));
+      reloadRefBed(track);
+      const freshFile = { overrides: { cache: "reload" } };
+      expect(RemoteFile).toHaveBeenCalledWith("https://example.org/genes.gz", freshFile);
+      expect(RemoteFile).toHaveBeenCalledWith("https://example.org/custom.tbi", freshFile);
+      expect(notify).toHaveBeenCalledOnce();
+      await notify.mock.results[0].value;
+      expect(await searchNames(namesUrl, "TP53", fresh())).toEqual([]);
+      expect((await searchNames(namesUrl, "NEW", fresh()))[0].symbol).toBe("NEW");
+      expect(fetchIndex).toHaveBeenLastCalledWith(namesUrl, expect.objectContaining({ cache: "reload" }));
+
+      stop();
+      reloadGeneSearch(source);
+      expect(notify).toHaveBeenCalledOnce();
+      expect(unrelated).not.toHaveBeenCalled();
+      expect((await searchNames(other, "TP53", fresh()))[0].symbol).toBe("TP53");
+      expect(fetchIndex).toHaveBeenCalledTimes(3);
+      fetchIndex.mockResolvedValueOnce(new Response(row));
+      await preloadNames(namesUrl, fresh());
+      expect(fetchIndex).toHaveBeenLastCalledWith(namesUrl, expect.objectContaining({ cache: "reload" }));
+    } finally {
+      stop();
+      stopOther();
+    }
   });
 
   it("retains ten indexes between searches on the same genome", async () => {

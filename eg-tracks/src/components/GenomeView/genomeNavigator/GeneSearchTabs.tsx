@@ -5,12 +5,14 @@ interface Props {
   id: string;
   tabs: SearchTab[];
   selected: number;
+  onReload?: () => void;
+  reloading: boolean;
   onSelect: (index: number, pointer: boolean) => void;
 }
 
 // Browsing tab labels (including with the arrow keys) never fetches a
 // release. Enter, Space or a click explicitly activates it.
-export default function GeneSearchTabs({ id, tabs, selected, onSelect }: Props) {
+export default function GeneSearchTabs({ id, tabs, selected, onSelect, onReload, reloading }: Props) {
   const strip = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ left: false, right: false });
 
@@ -79,6 +81,10 @@ export default function GeneSearchTabs({ id, tabs, selected, onSelect }: Props) 
       </div>
       {overflow && <button type="button" disabled={!edges.right} aria-label="Scroll annotations right"
         onClick={() => scroll(1)}>›</button>}
+      {onReload && <button type="button" className="eg-gene-reload" onClick={onReload}
+        disabled={reloading} title={`Reload the search index for ${tabs[selected].label}`}>
+        <span aria-hidden="true">↻</span> Reload index
+      </button>}
     </div>
   );
 }
