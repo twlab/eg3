@@ -39,7 +39,7 @@ export default function ShareTab() {
   const [copiedEmbed, setCopiedEmbed] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
 
-  const [shorteningFailed, setShorteningFailed] = useState(false);
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const { fullUrl, omittedLocalTracks } = useMemo(() => {
     const view = session ? shareableView(session) : null;
     const url = new URL(window.location.origin + window.location.pathname);
@@ -58,6 +58,7 @@ export default function ShareTab() {
     const host = window.location.hostname;
     return !(
       host === "localhost" ||
+      host.endsWith(".localhost") ||
       host === "[::1]" ||
       host === "127.0.0.1" ||
       host === "0.0.0.0" ||
@@ -70,16 +71,16 @@ export default function ShareTab() {
   })();
 
   const generateShortLink = async () => {
-    if (!canShorten) return;
+    if (!canShorten || isGenerating) return;
 
-    setShorteningFailed(false);
+    setFailedUrl(null);
     setIsGenerating(true);
 
     try {
       const shortLink = await createShortLink(fullUrl);
       dispatch(setShortLink({ shortLink, fullUrl }));
     } catch {
-      setShorteningFailed(true);
+      setFailedUrl(fullUrl);
     } finally {
       setIsGenerating(false);
     }
@@ -107,58 +108,60 @@ export default function ShareTab() {
   };
 
   const inputCls =
-    "flex-1 px-3 py-1.5 text-base border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-dark-surface text-primary dark:text-dark-primary focus:outline-none font-mono";
+    "min-w-0 flex-1 px-3 py-1.5 text-base border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-dark-surface text-primary dark:text-dark-primary focus:outline-none font-mono";
   const sectionHeading =
     "text-sm font-semibold text-primary dark:text-dark-primary uppercase tracking-wider";
+
+  // Shortening sends the view to TinyURL. Both tabs require an explicit
+  // action and share the result for this exact view.
+  const createLinkControls = (forQR: boolean) => (
+    <div className="flex flex-col items-start gap-2">
+      <p className="text-sm text-primary dark:text-dark-primary">
+        {forQR ? "The QR code uses a short link. " : ""}
+        Creating a short link sends the full view, including track URLs,
+        through this site’s link service to TinyURL. Only shorten views
+        with public data.
+      </p>
+      <button
+        type="button"
+        className="rounded bg-blue-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60 dark:bg-blue-600 dark:hover:bg-blue-700"
+        onClick={generateShortLink}
+        disabled={isGenerating}
+      >
+        {isGenerating ? "Creating…" : forQR ? "Create QR code" : "Create TinyURL"}
+      </button>
+      {failedUrl === fullUrl && (
+        <p role="alert" className="text-sm text-red-600 dark:text-red-300">
+          TinyURL could not create a link. Try again or copy the full link
+          from the URL tab.
+        </p>
+      )}
+    </div>
+  );
+
+  const shortLinkRow = (
+    <div className="flex w-full items-center gap-2">
+      <input
+        aria-label="Shortened link"
+        value={currentShortLink}
+        readOnly
+        className={inputCls}
+      />
+      <Button
+        style={{ padding: "6px 10px" }}
+        onClick={() => copyToClipboard(currentShortLink, setCopiedShortLink)}
+      >
+        {copiedShortLink ? "✓ Copied" : "Copy"}
+      </Button>
+    </div>
+  );
 
   const UrlTab = () => (
     <div className="flex flex-col gap-5 p-4">
       {canShorten && (
         <div className="flex flex-col gap-2">
           <p className={sectionHeading}>Shortened link</p>
-          {currentShortLink ? (
-            <div className="flex items-center gap-2">
-              <input
-                aria-label="Shortened link"
-                value={currentShortLink}
-                readOnly
-                className={inputCls}
-              />
-              <Button
-                onClick={() =>
-                  copyToClipboard(currentShortLink, setCopiedShortLink)
-                }
-              >
-                {copiedShortLink ? "✓ Copied" : "Copy"}
-              </Button>
-            </div>
-          ) : (
-            <>
-              <p className="text-sm text-primary dark:text-dark-primary">
-                Creating a short link sends the full view, including track URLs,
-                through this site’s link service to TinyURL. Only shorten views
-                with public data.
-              </p>
-              <div>
-                <Button
-                  onClick={generateShortLink}
-                  disabled={isGenerating}
-                  outlined
-                >
-                  {isGenerating ? "Creating…" : "Create TinyURL"}
-                </Button>
-              </div>
-              {shorteningFailed && (
-                <p
-                  role="alert"
-                  className="text-sm text-red-600 dark:text-red-300"
-                >
-                  TinyURL could not create a link. Copy the full link below or
-                  try again.
-                </p>
-              )}
-            </>
-          )}
+          {currentShortLink ? shortLinkRow : createLinkControls(false)}
         </div>
       )}
 
@@ -219,25 +222,30 @@ export default function ShareTab() {
     </div>
   );
 
-  // Maximum byte capacity at QR level L. Larger links throw in QRCodeSVG.
-  const QRTab = () =>
-    new TextEncoder().encode(linkToShare).length > 2953 ? (
-      <p className="p-4 text-primary dark:text-dark-primary">
-        This link is too long for a QR code.{" "}
-        {canShorten
-          ? "For public data, create a TinyURL in the URL tab first."
-          : "Copy the full link from the URL tab instead."}
-      </p>
-    ) : (
-      <div className="flex flex-col items-center gap-4 p-6">
-        <div className="p-4 bg-white dark:bg-white rounded-xl shadow-sm border border-gray-200">
-          <QRCodeSVG value={linkToShare} size={220} />
-        </div>
-        <p className="text-sm text-primary/60 dark:text-dark-primary/60">
-          Scan to open the current view
+  const QRTab = () => (
+    <div className="flex flex-col items-center gap-3 p-4">
+      {currentShortLink ? (
+        <>
+          <QRCodeSVG
+            value={currentShortLink}
+            title="Scan to open the current browser view"
+            size={222}
+            marginSize={4}
+            level="M"
+            className="h-auto max-w-full rounded"
+          />
+          <div className="w-full max-w-sm">{shortLinkRow}</div>
+        </>
+      ) : canShorten ? (
+        createLinkControls(true)
+      ) : (
+        <p className="text-sm text-primary dark:text-dark-primary">
+          QR codes need a short link. Link shortening is unavailable on this
+          site. You can copy the full link from the URL tab.
         </p>
-      </div>
-    );
+      )}
+    </div>
+  );
 
   const tabs = [
     { label: "URL", value: "url", component: <UrlTab /> },

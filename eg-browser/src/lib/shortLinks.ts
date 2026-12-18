@@ -21,7 +21,10 @@ export async function createShortLink(fullUrl: string) {
     url.protocol !== "https:" ||
     url.username ||
     url.password ||
-    !["tiny.one", "tinyurl.com"].includes(url.host)
+    !["tiny.one", "tinyurl.com"].includes(url.host) ||
+    url.search ||
+    url.hash ||
+    !/^\/[A-Za-z0-9_-]{1,255}$/.test(url.pathname)
   ) {
     throw new Error("Invalid TinyURL");
   }
