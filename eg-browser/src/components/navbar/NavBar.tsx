@@ -1,3 +1,5 @@
+import AccountButton from "../sessions/AccountButton";
+import { accountView, subscribeSessions } from "@/lib/accountSessions";
 import { savedView, subscribeViews } from "@/lib/onlineSessions";
 import { siteConfig } from "@/lib/siteConfig";
 import useCurrentGenome from "@/lib/hooks/useCurrentGenome";
@@ -294,9 +296,14 @@ export default function NavBar(props: NavBarProps) {
       uncheckedIcon={<SunIcon className="w-4 h-4 text-white" />}
     />
   );
-  const linked = useSyncExternalStore(subscribeViews, () =>
+  const accountLinked = useSyncExternalStore(subscribeSessions, () =>
+    Boolean(currentSession && accountView(currentSession.id)),
+  );
+  const accountButton = !isPackageMode && siteConfig.accounts && <AccountButton />;
+  const guestLinked = useSyncExternalStore(subscribeViews, () =>
     Boolean(currentSession && savedView(currentSession.id)),
   );
+  const linked = accountLinked || guestLinked;
   const savedRemotely =
     linked || (siteConfig.sessionProvider === "firebase" && currentSession?.bundleId);
   const sessionsButton = !leftPanelOpen && (
@@ -435,6 +442,7 @@ export default function NavBar(props: NavBarProps) {
                 {menus}
                 {themeSwitch}
                 {sessionsButton}
+                {accountButton}
               </>
             )}
           </div>
@@ -461,6 +469,7 @@ export default function NavBar(props: NavBarProps) {
               >
                 Open 2022 browser
               </a>
+              {accountButton}
               {!leftPanelOpen && (
                 <SessionToggleButton
                   open={leftPanelOpen}
@@ -485,6 +494,7 @@ export default function NavBar(props: NavBarProps) {
               {menus}
               {themeSwitch}
               {sessionsButton}
+              {accountButton}
             </motion.div>
           )}
         </AnimatePresence>

@@ -6,7 +6,7 @@ sidebar_position: 5
 
 A session captures the genome, region, tracks and their settings, highlights and region sets in one browser view. The Browser saves the current session automatically, in your web browser's local storage, as you work. You can come back to your sessions later and switch between them.
 
-Local sessions stay in this web browser on this computer. To move a session, [download it as a file](#download-a-session-file). To share the current view, copy a [full link](share-settings-help.md#share). Depending on your site, **Save/Load Session** may also offer [guest sessions](#save-online) or [legacy Firebase bundles](#save-a-session-remotely-and-share-it).
+Local sessions stay in this web browser on this computer. To move a session, [download it as a file](#download-a-session-file). To share the current view, copy a [full link](share-settings-help.md#share). Depending on your site, **Save/Load Session** may also offer [private account sessions](#my-sessions), [guest sessions](#save-online) or [legacy Firebase bundles](#save-a-session-remotely-and-share-it).
 
 ## How sessions are created
 
@@ -23,7 +23,7 @@ To start over with another genome, click the Browser logo at the far left of the
 
 ## The session button
 
-The session button sits at the right end of the top bar. A green cloud marks a session linked to an online guest session or a legacy Firebase bundle. Changes to a guest session stay local until you click **Update online**. Once a session has a name, the name is shown next to the icon.
+The session button sits at the right end of the top bar. A green cloud marks a session linked to an online session or a legacy Firebase bundle. Changes to a guest session stay local until you click **Update online**. Once a session has a name, the name is shown next to the icon.
 
 ![The session button in the top bar, for a session that is not saved remotely](./img/manage-sessions-button.png)
 
@@ -80,6 +80,48 @@ Local storage has a limited size (a few megabytes, depending on the web browser)
 - Click its **X** to dismiss it. Nothing is deleted.
 
 If storage becomes completely full, the notice changes to "Session full. Oldest sessions will be automatically deleted." The Browser then deletes the oldest sessions, never the current one, until enough space is free. This happens when you dismiss the notice with its **X**, or when you start or switch to another session. To choose yourself what is deleted, click the notice and delete sessions before that. To keep a backup, [download a session file](#download-a-session-file).
+
+## My sessions
+
+If your site offers **Sign in**, you can keep private sessions across computers. Browsing, guest sessions and opening a sharing link still work without signing in.
+
+### Sign in
+
+Click **Sign in** on the top bar. Enter your email address, click **Send sign-in code**, then enter the code from your email and click **Verify code**. The first code creates your account. Sites that offer **Continue with Google** open a separate window for sign-in.
+
+![Sign in with an email code or Google](./img/account-signin.png)
+
+Use the same method each time. Google and email sign-in can create separate accounts even when they use the same email address. If **My sessions** looks empty, check how you signed in.
+
+### Save and reopen a private session
+
+1. Open the session panel, enter an optional name and click **Save privately**. When working from a guest or shared link, choose **Save a private copy** instead. The original link stays unchanged.
+2. Use **My sessions** on the top bar to list your saved sessions. Click **Open** to load the latest version in a separate local session.
+3. Changes stay local until you click **Update online**. Each owner save renews the session for 365 days. Changes to sharing settings and updates by collaborators keep the previous expiry.
+
+If another person saved first, **Open latest version** loads their changes separately. Your earlier local copy remains in **Switch Session**. Use **Save a private copy** to keep your own version online.
+
+### Share or revoke access
+
+In **My sessions**, click **Sharing** beside a session. You can also open **Manage sharing** in its session panel.
+
+![Account session with sharing controls](./img/account-sharing.png)
+
+- **Create view link** lets recipients read the saved view and explore a local copy.
+- **Create edit link** also lets them update the online session.
+- **Make private** disables the link. Only the owner can change sharing or delete the online session.
+
+Use **Copy link** before leaving the page. Each session has one active link. Creating another disables the previous one, even if the permissions stay the same. Reopen the original link to see the latest saved version. Anyone with the link can read track URLs and make copies. Revoking access or deleting the session leaves those copies intact.
+
+Before uploading, check the view for sensitive data and private access tokens. Tracks that depend on local files are omitted. Recipients must have access to the remaining tracks and install any custom genome first. The **Share** menu creates a separate snapshot and does not grant access to your online session.
+
+### Sign out or delete
+
+In **My sessions**, click **Delete** and **Confirm delete** to remove an online session and disable its link. Click **Sign out** to end your sign-in. Reloading or closing the page also clears the sign-in in that tab.
+
+:::warning
+Signing out leaves local copies and history in this browser. On a shared computer, use a private window and close it when finished.
+:::
 
 ## Save online
 

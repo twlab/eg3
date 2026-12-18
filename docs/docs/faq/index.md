@@ -40,7 +40,7 @@ address. Host your track files on an HTTPS server.
 
 No. With the default `config.json`, the Browser saves sessions locally. You can switch sessions,
 download and load JSON files, and share full links. The [optional API](../installation.md#online-sessions)
-supports 90-day guest sessions that anyone with the link can update. If you already use Firebase for remote session
+supports 90-day guest sessions and [optional accounts](../installation.md#optional-accounts) for private sessions. If you already use Firebase for remote session
 bundles, [enable it explicitly when upgrading](../installation.md#existing-firebase-deployments).
 
 ## Local track security

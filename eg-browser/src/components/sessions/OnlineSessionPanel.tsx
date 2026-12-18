@@ -22,24 +22,52 @@ import {
 } from "@/lib/onlineSessions";
 import { shareableView } from "@/lib/shareableView";
 
-const button =
-  "rounded border border-gray-300 px-3 py-1.5 text-sm font-medium hover:bg-gray-100 disabled:opacity-50 dark:border-gray-600 dark:hover:bg-gray-700";
-const primary =
-  "rounded bg-blue-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-50";
-const field =
-  "min-w-0 rounded border border-gray-300 bg-transparent px-2 py-1.5 dark:border-gray-600";
+import { getAccount, subscribeAccount } from "@/lib/accountAuth";
+import {
+  accountView,
+  saveAccountSession,
+  subscribeSessions,
+} from "@/lib/accountSessions";
+import {
+  SharingPanel,
+  button,
+  primary,
+  field,
+  accessLabel,
+} from "./SharingPanel";
 
 export default function OnlineSessionPanel() {
   const session = useAppSelector(selectCurrentSession);
-  return session ? <OnlineView key={session.id} session={session} /> : null;
+  const account = useSyncExternalStore(subscribeAccount, getAccount);
+  return session ? (
+    <OnlineView
+      key={session.id + (account?.sub ?? "")}
+      session={session}
+      signedIn={Boolean(account)}
+    />
+  ) : null;
 }
 
-function OnlineView({ session }: { session: BrowserSession }) {
+function OnlineView({
+  session,
+  signedIn,
+}: {
+  session: BrowserSession;
+  signedIn: boolean;
+}) {
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
-  const saved = useSyncExternalStore(subscribeViews, () =>
+  const guest = useSyncExternalStore(subscribeViews, () =>
     savedView(session.id),
   );
+  const linked = useSyncExternalStore(subscribeSessions, () =>
+    accountView(session.id),
+  );
+  const saved = linked ?? guest;
+  const owner = linked && "owner" in linked;
+  const useAccount = Boolean(linked || (!guest && signedIn));
+  const canWrite = !linked || owner || linked.access === "edit";
+  const [sharing, setSharing] = useState(false);
   const [name, setName] = useState(session.title);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
@@ -49,7 +77,7 @@ function OnlineView({ session }: { session: BrowserSession }) {
     saved &&
     (saved.expiresAt * 1000 <= Date.now() ||
       (error instanceof SessionError && error.status === 404));
-  const link = saved && !expired && sessionLink(saved);
+  const link = guest && !expired && sessionLink(guest);
   const omitted =
     shareableView(session).tracks.length !== session.tracks.length;
 
@@ -69,7 +97,8 @@ function OnlineView({ session }: { session: BrowserSession }) {
 
   async function save() {
     const title = saved ? session.title : name.trim();
-    await saveOnline({ ...session, title }, saved);
+    if (useAccount) await saveAccountSession({ ...session, title }, linked);
+    else await saveOnline({ ...session, title }, guest);
     if (title !== session.title) {
       dispatch(updateSession({ id: session.id, changes: { title } }));
     }
@@ -77,7 +106,7 @@ function OnlineView({ session }: { session: BrowserSession }) {
 
   // Give the copy its own local ID so the original link remains available
   // in Switch Session, even when copying after an edit conflict.
-  async function copyView() {
+  async function copyView(privateCopy: boolean) {
     const copy = {
       ...session,
       id: generateUUID(),
@@ -86,7 +115,8 @@ function OnlineView({ session }: { session: BrowserSession }) {
       updatedAt: Date.now(),
       bundleId: null,
     };
-    await saveOnline(copy);
+    if (privateCopy) await saveAccountSession(copy);
+    else await saveOnline(copy);
     dispatch(upsertSession(copy));
     if (selectCurrentSessionId(store.getState()) === session.id)
       dispatch(setCurrentSession(copy.id));
@@ -106,7 +136,15 @@ function OnlineView({ session }: { session: BrowserSession }) {
     <section className="space-y-3 rounded-lg border border-gray-200 p-3 text-primary dark:border-gray-700 dark:text-dark-primary">
       <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
         <h2 className="font-semibold uppercase tracking-wider">
-          Guest session
+          {linked
+            ? owner
+              ? "My session · " + accessLabel[linked.access]
+              : linked.access === "view"
+                ? "Shared with you · View only"
+                : "Shared with you · Can edit"
+            : useAccount
+              ? "Private session"
+              : "Guest session"}
         </h2>
         {saved && (
           <span>
@@ -129,7 +167,18 @@ function OnlineView({ session }: { session: BrowserSession }) {
           />
         </label>
       )}
-      {!expired && (
+      {useAccount && !expired && (
+        <p className="text-sm">
+          {!linked
+            ? "Only you can open this session until you share it. Each save renews it for 365 days."
+            : owner
+              ? "Your changes stay local until you update online. Each save renews this session for 365 days."
+              : canWrite
+                ? "Updating online changes the shared session for everyone."
+                : "Explore this local copy freely. Your changes won’t affect the shared session."}
+        </p>
+      )}
+      {!useAccount && !expired && (
         <p className="text-sm">
           <strong>Anyone with the link can view and edit this session.</strong>{" "}
           {saved
@@ -174,7 +223,7 @@ function OnlineView({ session }: { session: BrowserSession }) {
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        {!expired && !conflict && (
+        {canWrite && !expired && !conflict && (
           <button
             type="button"
             className={saved ? button : primary}
@@ -183,7 +232,11 @@ function OnlineView({ session }: { session: BrowserSession }) {
               run(save, saved ? "Online session updated." : "Saved online.")
             }
           >
-            {saved ? "Update online" : "Save online"}
+            {saved
+              ? "Update online"
+              : useAccount
+                ? "Save privately"
+                : "Save online"}
           </button>
         )}
         {saved && !expired && (
@@ -198,17 +251,44 @@ function OnlineView({ session }: { session: BrowserSession }) {
             Open latest version
           </button>
         )}
-        {saved && (
+        {owner && !expired && !conflict && (
+          <button
+            type="button"
+            aria-expanded={sharing}
+            className={button}
+            disabled={busy}
+            onClick={() => {
+              setSharing(!sharing);
+              setFeedback("");
+            }}
+          >
+            Manage sharing
+          </button>
+        )}
+        {guest && (
           <button
             type="button"
             className={expired ? primary : button}
             disabled={busy}
-            onClick={() => run(copyView)}
+            onClick={() => run(() => copyView(false))}
           >
             Save a new copy online
           </button>
         )}
+        {saved && signedIn && (
+          <button
+            type="button"
+            className={button}
+            disabled={busy}
+            onClick={() => run(() => copyView(true))}
+          >
+            Save a private copy
+          </button>
+        )}
       </div>
+      {sharing && owner && !expired && !conflict && (
+        <SharingPanel session={linked} onChange={() => setFeedback("")} />
+      )}
       {(busy || feedback) && (
         <p className="text-sm" role="status">
           {busy ? "Working…" : feedback}
