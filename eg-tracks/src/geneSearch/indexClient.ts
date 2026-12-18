@@ -22,8 +22,21 @@ function post(message: Request) {
   worker.postMessage(message);
 }
 
+// A pinned search panel can outlive a track reload, including an open
+// transcript preview. Notify only panels using this name index.
+const listeners = new Set<(url: string) => void>();
+
+export function onIndexReload(url: string, refresh: () => void) {
+  const listener = (changed: string) => {
+    if (url === changed) refresh();
+  };
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
 export function invalidateNames(url: string) {
   post({ type: "invalidate", url });
+  for (const notify of listeners) notify(url);
 }
 
 export function searchNames(url: string, query: string, signal: AbortSignal): Promise<NameHit[]> {

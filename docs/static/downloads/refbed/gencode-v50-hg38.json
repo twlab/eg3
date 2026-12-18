@@ -1,0 +1,19 @@
+[
+  {
+    "type": "refbed",
+    "name": "gencodeV50",
+    "label": "GENCODE v50",
+    "url": "https://washu-track-host.s3.amazonaws.com/public/hg38/gencode/v50/gencode.v50.annotation.refbed.gz",
+    "options": {
+      "searchIndex": "https://washu-track-host.s3.amazonaws.com/public/hg38/gencode/v50/gencode.v50.annotation.refbed.gz.names.tsv.gz",
+      "categoryColors": {
+        "coding": "rgb(0,60,179)",
+        "nonCoding": "rgb(0,128,0)",
+        "pseudo": "rgb(230,0,172)",
+        "problem": "rgb(255,0,0)",
+        "other": "#0c54b8"
+      }
+    },
+    "showOnHubLoad": true
+  }
+]

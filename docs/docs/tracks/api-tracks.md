@@ -16,7 +16,7 @@ The gene annotation API is at `https://lambda.epigenomegateway.org/v3`.
 
 :::
 
-The Browser uses this API both for gene name search and for the data of `geneAnnotation` tracks. Each genome hosted by the Browser has one or more gene sets. They are listed in **Tracks** > **Annotation Tracks**, under **GENES**. For hg38 these are:
+The **Reference genes** tab uses this API for symbol suggestions and transcript lookup. The same service supplies the `geneAnnotation` tracks in **Tracks → Annotation Tracks → Genes**. On hg38, the separate [GENCODE v50 tab](./searchable-refbed.md) reads files. You can still search and display the following five service-backed collections.
 
 | Name in a datahub | Shown as |
 | --- | --- |
@@ -50,7 +50,7 @@ To include a gene annotation track in your datahub, use `"type": "geneAnnotation
 
 Right-click a gene annotation track to change its **Display mode** (**FULL** or **DENSITY**), **Max rows (including overflow row)**, **Primary color**, **Secondary color**, **Background color**, **Italicize text**, **Hide item less than (pixels)** and **Hide minimal items**.
 
-The API only knows the gene sets of the genomes the Browser hosts. For your own gene annotation, use a [refbed](file-tracks.md#refbed) file instead.
+The API only knows the gene sets of the genomes the Browser hosts. For your own gene annotation, use a [searchable refBed file](./searchable-refbed.md).
 
 ## SNV track
 

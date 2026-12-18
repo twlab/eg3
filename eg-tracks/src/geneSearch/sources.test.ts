@@ -104,10 +104,32 @@ describe("annotation tabs", () => {
     expect(geneSearchTabs(catalog, [], "hg38")[0].source?.namesUrl).toBe(preferredGeneIndex(catalog, "hg38"));
   });
 
-  it("does not preload a hub or contact the public service for a custom assembly", () => {
-    expect(preferredGeneIndex({}, "hg38")).toBeUndefined();
-    expect(geneSearchTabs({ Genes: [] }, [track], "hg38")[0]).toEqual({ label: "Reference genes" });
-    expect(geneSearchTabs(null, [track], "custom", "id", true)).toEqual([{ label: "Genes", source }]);
+  it("offers no search for empty or display-only catalogs, even if a track is named refGene", () => {
+    const display = { ...track, name: "refGene", options: {} };
+    expect(preferredGeneIndex({}, "rn4")).toBeUndefined();
+    expect(geneSearchTabs({ Genes: [] }, [], "danRer7")).toEqual([]);
+    expect(geneSearchTabs({ Genes: [display] }, [display], "rn4")).toEqual([]);
+    expect(geneSearchTabs({ Genes: catalog.Genes.Broken }, [], "hg38")).toEqual([]);
+  });
+
+  it("offers a reference source only for the matching assembly and keeps its default ahead of hubs", () => {
+    const api = { ...track, type: "geneannotation", name: "refGene", url: "", options: {} };
+    const reference = { label: "Reference genes" };
+    expect(geneSearchTabs({}, [api, track], "hg19")[0]).toEqual(reference);
+    expect(geneSearchTabs(undefined, [], "hg19", undefined, false, [api])).toEqual([reference]);
+    expect(geneSearchTabs({ Genes: [{ name: "Genes", filetype: "geneAnnotation" }] }, [], "hg19"))
+      .toEqual([reference]);
+    expect(geneSearchTabs({ Genes: [{ ...api, apiConfig: { genome: "mm10" } }] },
+      [{ ...api, genome: "mm10" }], "hg19")).toEqual([]);
+  });
+
+  it("supports file-only catalogs and displayed indexes without a reference tab or a hub preload", () => {
+    const file = { label: "Genes", source };
+    expect(geneSearchTabs({ Genes: [track] }, [], "rn4")).toEqual([file]);
+    expect(preferredGeneIndex({}, "rn4")).toBeUndefined();
+    expect(geneSearchTabs({}, [track], "rn4")).toEqual([file]);
+    expect(geneSearchTabs(catalog, [track], "custom", "id", true).every(t => t.source)).toBe(true);
+    expect(geneSearchTabs(null, [track], "custom", "id", true)).toEqual([file]);
     expect(geneSearchTabs(undefined, [], "custom", "id", true)).toEqual([]);
   });
 

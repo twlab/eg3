@@ -70,7 +70,7 @@ Each user-provided `url` must link to a publicly available website, without pass
 
 ## indexUrl
 
-*Optional*. For a tabix-indexed file (such as `bed`, `bedGraph`, `methylC` or `categorical`), the Browser reads the index from the file URL followed by `.tbi`. If the index is somewhere else, give its URL in `indexUrl`.
+*Optional*. For a tabix-indexed file (such as `bed`, `bedGraph`, `refbed`, `methylC` or `categorical`), the Browser reads the index from the file URL followed by `.tbi`. If the index is somewhere else, give its URL in `indexUrl`. For refBed, put the name index in [`options.searchIndex`](#search-index).
 
 ## showOnHubLoad
 
@@ -185,11 +185,11 @@ object can have the following properties:
 
 ### searchIndex {#search-index}
 
-*Optional for remote `refbed` tracks*. Set `options.searchIndex` to the URL of the [gene search index](../tracks/file-tracks.md#search-refbed) for this annotation release. The separate [`indexUrl`](#indexurl) at the top level of the track points to the Tabix coordinate index. You can omit `indexUrl` if that file is at the track URL with `.tbi` appended.
+*Optional for remote `refbed` tracks*. Set `options.searchIndex` to the URL of the [name index](../tracks/searchable-refbed.md) built from the same refBed file. Omit it for display only. The Browser never guesses the name index URL. The separate [`indexUrl`](#indexurl) at the top level points to the Tabix coordinate index and defaults to `url` followed by `.tbi`.
 
-A displayed track with this option gets its own tab in [Gene search](../use-the-browser/browsing-ui.md#gene-search). The browser does not guess the name index URL if you omit this option.
+A displayed track with a name index gets a [Gene search](../use-the-browser/browsing-ui.md#gene-search) tab for the active genome. Tracks with identical data, Tabix and name index URLs share one tab, even if their labels differ. The [GENCODE v50 hub](./example_datahub.md#example-refbed-track) shares its tab with the hg38 catalog.
 
-This example puts all three files in the `v1` directory next to the hub JSON. All relative paths resolve from the hub URL. If you upload the hub as a local file, use full URLs instead.
+For a hub loaded by URL, all three paths resolve relative to the hub JSON. This example puts all three files together in a `v1` subdirectory. If you use **Upload Hub File**, supply full URLs for each file.
 
 ```json
 [
