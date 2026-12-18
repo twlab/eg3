@@ -1,0 +1,92 @@
+---
+sidebar_position: 6.1
+sidebar_label: Email sign-in on AWS
+title: Add email sign-in to a mirror
+---
+
+import BrowserConfigDownload from '@site/src/components/BrowserConfigDownload';
+
+Use this guide for a **new** [standalone mirror](./installation.md) served at a URL like `https://genome.example.edu/browser/`. You need an AWS account, access to a working inbox and a way to upload one file to your web server. A local-only mirror can skip this guide.
+
+<a className="button button--primary margin-bottom--md" href="/downloads/eg3-mirror.yaml" download="eg3-mirror.yaml">Download AWS template</a>
+
+The CloudFormation template `eg3-mirror.yaml` includes the backend code. All steps use the AWS console and your browser. You can also find the file in the repository under `docs/static/downloads/`. Keep a copy with your deployment records.
+
+Amazon Cognito sends sign-in codes through Amazon SES. API Gateway and Lambda handle saves. DynamoDB and a private S3 bucket hold session metadata and snapshots. The mirror has its own users and storage. It needs no always-on server, Firebase project or Google account.
+
+:::caution Before creating a stack
+AWS charges for usage. Set [budget alerts](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html) and review the resources and IAM roles before submitting. The API and guest saves are public immediately, including in test mode. Anyone with a guest link can edit that session for 90 days. Test mode limits new accounts and sign-in codes to your test inbox. It does not cap spending.
+
+Already running an EG3 backend? Keep the existing stack, user pool and storage. Creating a second stack won't migrate users or their saved sessions. The package is for new installations at `/browser/` on a dedicated HTTPS domain with the standard port.
+:::
+
+## 1. Verify one working inbox
+
+1. In the AWS console, select **US East (N. Virginia)** (`us-east-1`) for this example. Keep the same AWS account and region throughout. For another region, confirm that [Cognito can use SES in that region](https://docs.aws.amazon.com/cognito/latest/developerguide/user-pool-email.html).
+2. Open [Amazon SES](https://console.aws.amazon.com/ses/) → **Configuration** → **Identities** → **Create identity**. Select **Email address**. Enter an inbox you control, then choose **Create identity**. SES verifies an existing address. It does not create a mailbox.
+3. Follow the verification link in that inbox. Refresh **Identities** and look for **Verified** beside the exact email address. Even if you verified a domain, this template uses an [individual email identity](https://docs.aws.amazon.com/ses/latest/dg/creating-identities.html).
+
+Use the same address to send and receive the first code. This works in the SES sandbox. For a public site, use a suitable sender address on your own domain.
+
+## 2. Upload the template
+
+1. Open [CloudFormation](https://console.aws.amazon.com/cloudformation/) → **Stacks** → **Create stack** → **With new resources (standard)**.
+2. Choose **Choose an existing template** → **Upload a template file** → **Choose file**. Select **eg3-mirror.yaml** from the download above, then **Next**. CloudFormation handles the [template upload](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cfn-console-create-stack.html). The developer file `backend/template.yaml` requires a different installation process.
+3. Enter a stack name such as `eg3-mirror`. Fill in the first two fields and leave the other settings at their defaults.
+
+| Field | Value for the first test |
+| --- | --- |
+| **MirrorOrigin** | `https://genome.example.edu` with your own lowercase host. Omit `/browser/` and the final slash. |
+| **SesFromEmail** | The exact email address verified in step 1 |
+| **EmailAccess** | `TestOnly` |
+| **RememberSignIn** | `false` |
+| **TinyUrlSecretArn** | Leave empty |
+
+4. Choose **Next**, keep rollback enabled and review the changes. Acknowledge creation of IAM resources if you approve them. Choose **Submit**. Wait for **CREATE_COMPLETE**. If creation fails, look in **Events** for the first failed resource and its reason.
+5. Select the stack's **Outputs** tab. Open **HealthUrl** in a new tab. It should show `{"status":"ok"}`. This checks the API. The save test below checks accounts and storage.
+
+## 3. Connect your mirror
+
+Copy the **Value** for **BrowserConfig** from **Outputs**. Use only the output of your own trusted stack. The API address determines where users send their session data.
+
+<BrowserConfigDownload />
+
+You can also save that value unchanged in a plain text file named `config.json`. Never put a password, API token, private key or AWS credentials in this public file.
+
+1. Back up your existing `config.json` and export any old online views you need. Upload the new file beside `index.html` on your **web host**. Keep the stack's session bucket private.
+2. Open `https://genome.example.edu/browser/config.json` on your domain. Check that it returns the file directly and that `apiUrl` matches **ApiUrl** in your stack. Clear your CDN's cached copy if necessary.
+3. Reload `/browser/` and open a genome. You should see **Sign in** on the top bar. Preserve this file when updating the Browser.
+
+## 4. Test a private save
+
+Click **Sign in** and enter the same verified address. Select **Send sign-in code**, enter the code from your inbox, then select **Verify code**.
+
+<img src={require('./use-the-browser/img/mirror-email.png').default} width="400" alt="Email sign-in on a new mirror with the default page-only login" />
+
+Open **My sessions** → **Current view** → **Save privately** using a public example view. Sign out and sign in again. Choose **My sessions** → **Online** → **Open** to confirm the saved view is still there. [Private sessions](./use-the-browser/manage-sessions.md#my-sessions) expire 365 days after the owner's last save.
+
+By default a page reload ends sign-in and keeps the current local view. This is expected on a static mirror.
+
+## 5. Open sign-in to other people
+
+- Check **SES → Account dashboard** in the same region. In the sandbox, [request production access](https://docs.aws.amazon.com/ses/latest/dg/request-production-access.html) for transactional email and wait for approval. Review sending quotas, delivery monitoring and billing alerts. The session API's write limits do not limit direct Cognito requests for codes.
+- In CloudFormation select **the same stack** → **Update stack**. Use the current template and change only **EmailAccess** to `Public`. Review the changes. The test email guard will be removed. Stop if the plan would replace your user pool, session table or bucket.
+- Wait for **UPDATE_COMPLETE**, then test sign-in with a second inbox you control. Changing only **EmailAccess** leaves `config.json` unchanged. To restrict new codes again, restore `TestOnly`. Existing sign-ins and guest links can still work.
+
+## If something goes wrong
+
+| Symptom | What to check |
+| --- | --- |
+| Stack creation fails | Check **Events**, the verified address, account and region. Ask your AWS administrator about IAM role creation and Cognito's SES service-linked role. |
+| No **Sign in** button | Use the standalone v63 Browser. Check the exact `/browser/config.json` path, spelling and response. A redirect, HTML page or timeout leaves remote features off. |
+| No code arrives | Check **EmailAccess**, the inbox and spam folder, then the SES sandbox status in this region. |
+| Sign-in works but saving fails | Compare **MirrorOrigin** with the HTTPS origin in the address bar. Confirm that **ApiUrl** belongs to this stack. |
+
+## Optional changes later
+
+Use **Update stack** on this same installation. For a new template version, upload the replacement and review the change set before applying it. For either option below, publish the updated **BrowserConfig** after the service is ready.
+
+- **Stay signed in for 24 hours.** This requires three same-origin routes on your web host. Prepare the [sign-in proxy](https://github.com/twlab/eg3/blob/main/backend/README.md#optional-sign-in-across-reloads) using **ApiUrl**. The package uses **RememberSignIn** set to `true` to enable the routes for **MirrorOrigin**. Check them before publishing the new site file.
+- **Short links and QR codes.** Follow the [TinyURL setup](./installation.md#optional-tinyurl-proxy). Enter only the secret's ARN in **TinyUrlSecretArn**. Shortening sends the full public view URL, including track URLs, to TinyURL.
+
+To hide online features, restore your earlier site file or publish `{}`. The AWS endpoints continue to run. Deleting a stack can break access to existing sessions and leave retained resources with ongoing costs. Review [retirement and retention](https://github.com/twlab/eg3/blob/main/backend/README.md#rollback-and-retirement) before deleting anything.

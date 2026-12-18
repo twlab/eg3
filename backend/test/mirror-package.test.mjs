@@ -1,0 +1,117 @@
+import { strict as assert } from "node:assert";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { test } from "node:test";
+import { runInNewContext } from "node:vm";
+import { load } from "js-yaml";
+import { download, renderTemplate } from "../mirror/package.mjs";
+
+const yaml = readFileSync(download, "utf8");
+const { Parameters, Resources, Conditions, Outputs } = load(yaml);
+
+test("the console download is current, self-contained and under the 1 MB upload limit", () => {
+  assert.ok(yaml === renderTemplate(), "Regenerate the console download with yarn package:mirror");
+  assert.ok(Buffer.byteLength(yaml) < 1_000_000);
+  assert.doesNotMatch(yaml, /CodeUri:|AWS::Serverless|GoogleProvider|example\.invalid|epigenomegateway\.|\/Users\//);
+  assert.deepEqual(Object.keys(Parameters).filter(k => !("Default" in Parameters[k])),
+    ["MirrorOrigin", "SesFromEmail"]);
+  const origin = new RegExp(Parameters.MirrorOrigin.AllowedPattern);
+  assert.match("https://tracks.example.edu", origin);
+  for (const invalid of ["http://tracks.example.edu", "https://example.edu/", "https://*.example.edu",
+    "https://example.edu/browser/", "https://user@example.edu", "https://a.edu,https://b.edu"]) {
+    assert.doesNotMatch(invalid, origin);
+  }
+  const origins = [{ Ref: "MirrorOrigin" }];
+  assert.deepEqual(Resources.BrowserApi.Properties.CorsConfiguration.AllowOrigins, origins);
+  for (const name of ["SessionFunction", "AccountFunction", "ShortLinkFunction"]) {
+    assert.deepEqual(Resources[name].Properties.Environment.Variables.ALLOWED_ORIGINS,
+      { "Fn::Join": [",", origins] });
+  }
+  assert.deepEqual(Resources.AccountClient.Properties.CallbackURLs, [{ "Fn::Sub": "${MirrorOrigin}/browser/" }]);
+  assert.equal(Resources.AccountClient.Properties.GenerateSecret, false);
+  assert.equal(Resources.AccountPool.Properties.EmailConfiguration.SourceArn["Fn::Sub"],
+    "arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${SesFromEmail}");
+  assert.equal(Resources.SessionBucket.DeletionPolicy, "RetainExceptOnCreate");
+  assert.equal(Resources.SessionTable.UpdateReplacePolicy, "Retain");
+  assert.equal(Resources.AccountPool.UpdateReplacePolicy, "Retain");
+});
+
+function bundledHandler(name, env = {}) {
+  const { Code, Handler, Runtime } = Resources[name].Properties;
+  assert.equal(Handler, "index.handler");
+  assert.equal(Runtime, "nodejs24.x");
+  const module = { exports: {} };
+  const clients = {
+    "@aws-sdk/client-dynamodb": { DynamoDB: class {} },
+    "@aws-sdk/client-s3": { S3: class {} },
+    "@aws-sdk/client-cognito-identity-provider": { CognitoIdentityProvider: class {} },
+    "@aws-sdk/client-secrets-manager": { SecretsManager: class {} },
+  };
+  runInNewContext(Code.ZipFile, {
+    module, Buffer, process: { env },
+    require(id) {
+      if (id.startsWith("node:")) return createRequire(import.meta.url)(id);
+      assert.ok(Object.hasOwn(clients, id), "Unexpected external module " + id);
+      return clients[id];
+    },
+  });
+  assert.equal(typeof module.exports.handler, "function");
+  return module.exports.handler;
+}
+
+test("the exact inline CommonJS files start with only Node and the Lambda SDK", async () => {
+  for (const [name, { Type }] of Object.entries(Resources)) {
+    if (Type === "AWS::Lambda::Function") bundledHandler(name);
+  }
+  assert.equal((await bundledHandler("HealthFunction")()).statusCode, 200);
+  assert.equal((await bundledHandler("SessionFunction")({
+    routeKey: "POST /sessions", headers: { origin: "https://other.example" },
+  })).statusCode, 403);
+});
+
+test("test mode gates new accounts and outgoing codes without confirming a user", async () => {
+  assert.equal(Parameters.EmailAccess.Default, "TestOnly");
+  assert.deepEqual(Conditions.Testing, { "Fn::Equals": [{ Ref: "EmailAccess" }, "TestOnly"] });
+  const arn = { "Fn::GetAtt": ["TestEmailGuard", "Arn"] };
+  assert.deepEqual(Resources.AccountPool.Properties.LambdaConfig["Fn::If"],
+    ["Testing", { PreSignUp: arn, CustomMessage: arn }, { Ref: "AWS::NoValue" }]);
+  assert.equal(Resources.TestEmailGuard.Condition, "Testing");
+  assert.deepEqual(Resources.AllowTestEmailGuard.Properties.SourceArn, { "Fn::GetAtt": ["AccountPool", "Arn"] });
+  assert.deepEqual(Resources.TestEmailGuard.Properties.Environment.Variables.TEST_EMAIL, { Ref: "SesFromEmail" });
+  const guard = bundledHandler("TestEmailGuard", { TEST_EMAIL: "owner@example.org" });
+  for (const triggerSource of ["PreSignUp_SignUp", "CustomMessage_SignUp", "CustomMessage_Authentication", "CustomMessage_ResendCode"]) {
+    const event = { triggerSource, request: { userAttributes: { email: "OWNER@example.org" } }, response: {} };
+    assert.equal(await guard(event), event);
+    assert.deepEqual(event.response, {});
+    await assert.rejects(bundledHandler("TestEmailGuard")(event));
+    event.request.userAttributes.email = "different@example.org";
+    await assert.rejects(guard(event), /restricted/);
+  }
+  await assert.rejects(guard({}));
+});
+
+test("BrowserConfig uses the same pool and domain and exposes only public settings", () => {
+  const [json, vars] = Outputs.BrowserConfig.Value["Fn::Sub"];
+  assert.deepEqual(vars.Client, { Ref: "AccountClient" });
+  assert.deepEqual(vars.Url, Outputs.ApiUrl.Value);
+  assert.deepEqual(vars.Issuer, Resources.AccountAuthorizer.Properties.JwtConfiguration.Issuer);
+  assert.deepEqual(vars.Domain["Fn::Sub"][1].CognitoDomainPrefix, Resources.AccountDomain.Properties.Domain);
+  assert.deepEqual(vars.Short, { "Fn::If": ["ShortLinksEnabled", "true", "false"] });
+  assert.equal(Parameters.RememberSignIn.Default, "false");
+  assert.equal(Parameters.TinyUrlSecretArn.Default, "");
+  for (const enabled of [false, true]) {
+    const values = {
+      Url: "https://abc123.execute-api.us-east-1.amazonaws.com",
+      Client: "client123", Issuer: "https://cognito-idp.us-east-1.amazonaws.com/us-east-1_Pool",
+      Domain: "https://eg3-sample.auth.us-east-1.amazoncognito.com",
+      Short: enabled, RememberSignIn: enabled,
+    };
+    const config = JSON.parse(json.replace(/\$\{(\w+)\}/g, (_, key) => String(values[key])));
+    assert.deepEqual(config, {
+      apiUrl: values.Url, sessionProvider: "api",
+      features: { remoteSessions: true, accounts: true, tinyUrl: enabled },
+      accounts: { issuer: values.Issuer, clientId: values.Client, domain: values.Domain,
+        google: false, persistSignIn: enabled },
+    });
+  }
+});

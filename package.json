@@ -8,7 +8,11 @@
     "docs"
   ],
   "packageManager": "yarn@1.22.22",
+  "scripts": {
+    "package:mirror": "node backend/mirror/package.mjs"
+  },
   "devDependencies": {
+    "esbuild": "^0.25.0",
     "js-yaml": "^4.1.1"
   },
   "resolutions": {

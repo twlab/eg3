@@ -2,6 +2,14 @@
 
 A static mirror needs no AWS account. Leave `config.json` at `{}` to keep sessions in the browser. This AWS SAM stack offers guest sessions, optional sign-in and TinyURL shortening. All default to off. Sign-in requires guest sessions. Shortening is independent. Deploying the stack leaves the browser, Firebase and DNS unchanged. Go Live is a separate feature.
 
+## Install through the AWS console
+
+For a new HTTPS mirror at `/browser/`, use the [console guide](../docs/docs/aws-mirror.mdx) and [self-contained template](../docs/static/downloads/eg3-mirror.yaml). On GitHub use **Download raw file**. The template bundles the Lambda code and configures one mirror with guest saves and email sign-in. Start with a verified SES mailbox. The `BrowserConfig` output supplies the public site settings. No AWS CLI or local packaging is needed.
+
+Use the SAM instructions below for custom deployments. Keep existing stacks on their original deployment path. The console template creates its own pool and stores, with a test-inbox restriction enabled by default. Its optional `RememberSignIn` switch uses the mirror origin for the [sign-in proxy](#optional-sign-in-across-reloads).
+
+Maintainers can regenerate the download from the repository root with `yarn package:mirror` after installing the locked dependencies. The generator uses the SAM resources and bundles the handlers as inline CommonJS for [CloudFormation](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-properties-lambda-function-code.html). Run `node --test backend/test/*.test.mjs` and `sam validate --lint --template-file docs/static/downloads/eg3-mirror.yaml` before committing changes. Tests check the packaged code and reject a stale download.
+
 ## Routes and access
 
 | Route | Purpose |
