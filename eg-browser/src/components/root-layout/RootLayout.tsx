@@ -571,33 +571,30 @@ export default function RootLayout(props: AppProps) {
               </div>
             </div>
 
-            {props.showDisclosure === false ? (
-              ""
-            ) : (
-              <div
-                style={{
-                  textAlign: "center",
-                  color: darkTheme ? "#d1d5db" : "#666",
-                  backgroundColor: "inherit",
-                  padding: "36px",
-                }}
-              >
-                Copyright &copy; 2018-{year} Washington University in St. Louis.
-                All rights reserved.
-                <br /> Developed by the{" "}
-                <a
-                  href="http://wang.wustl.edu"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ color: darkTheme ? "#93c5fd" : "#075fc4" }}
-                >
-                  Wang Lab
-                </a>
-                <br />{" "}
-                <a style={{ color: darkTheme ? "#93c5fd" : "#075fc4" }} href="LICENSE.html">
-                  Terms and Conditions of Use
-                </a>
-              </div>
+            {props.showDisclosure !== false && (
+              <footer className="browser-footer flex shrink-0 flex-wrap items-center justify-center gap-x-3 border-t border-gray-200 px-2 py-1 text-center text-xs leading-4 text-gray-600 dark:border-gray-700 dark:text-gray-300">
+                <span>© 2018–{year} Washington University in St. Louis.</span>
+                <span>
+                  All rights reserved.
+                  <span aria-hidden="true" className="mx-2">·</span>
+                  <span className="footer-detail">Developed by the </span>
+                  <a
+                    href="http://wang.wustl.edu"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-blue-700 hover:underline dark:text-blue-300"
+                  >
+                    Wang Lab
+                  </a>
+                  <span aria-hidden="true" className="mx-2">·</span>
+                  <a
+                    href="LICENSE.html"
+                    className="text-blue-700 hover:underline dark:text-blue-300"
+                  >
+                    Terms<span className="footer-detail"> and Conditions</span> of Use
+                  </a>
+                </span>
+              </footer>
             )}
           </div>
 
