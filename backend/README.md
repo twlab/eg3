@@ -14,9 +14,11 @@ A static mirror needs no AWS account. Leave `config.json` at `{}` to keep sessio
 | `GET /me/sessions/{id}`, `PUT /me/sessions/{id}`, `DELETE /me/sessions/{id}` | Read, replace or delete an owned view. |
 | `PUT /me/sessions/{id}/sharing` | Set `access` to `private`, `view` or `edit`. Every change revokes the old link. |
 | `GET /shared/{id}`, `PUT /shared/{id}` | Read with an active view or edit link. Only edit links allow updates. |
+| `POST /auth/session` | Exchange the initial Cognito refresh token for a rotated cookie and short-lived tokens. |
+| `POST /auth/refresh`, `POST /auth/logout` | Refresh the sign-in or expire the cookie and attempt revocation. Send an empty JSON object. |
 | `POST /short-links` | Shorten a full `?blob=` view on the caller's own browser site. The proxy rejects guest and account sharing links. |
 
-All optional routes require an allowed `Origin`. Host the API on a separate HTTPS origin (such as the API Gateway URL). Browsers can omit this header on same-origin reads. Send JSON with `Content-Type: application/json` for writes.
+All optional routes require an allowed `Origin`. Use a separate HTTPS API origin such as the API Gateway URL. Proxy only the optional [sign-in routes](#optional-sign-in-across-reloads) through the browser host. Browsers can omit this header on same-origin reads. Send JSON with `Content-Type: application/json` for writes.
 
 Guest sessions require no account. The browser puts the ID and edit token in the link fragment `#session=<id>.<editToken>`. Both GET and PUT on an existing session require `Authorization: Bearer <editToken>`. Anyone with the link can read the track URLs and replace the saved view. Guests cannot delete the online session or revoke a link. The session request limit is 2 MiB. The `expiresAt` timestamp is in Unix seconds.
 
@@ -68,6 +70,7 @@ Use a dedicated staging stack and trusted browser origins. Email codes work with
 | --- | --- |
 | `EnableSessions`, `EnableAccounts` | Set both to `true`. This creates an Essentials user pool and a sparse `ByOwner` index on the session table. |
 | `EnableAccountRoutes` | Leave at `true` to serve `/me` and `/shared`. See the rollback procedure before disabling accounts. |
+| `SessionOrigin` | Leave blank for in-memory sign-in or configure one [trusted browser host](#optional-sign-in-across-reloads). |
 | `CognitoDomainPrefix` | Choose an [available prefix](https://docs.aws.amazon.com/cognito/latest/developerguide/cognito-user-pools-assign-domain.html) such as `lab-eg3-staging-42`. Use lowercase letters, digits and interior hyphens. |
 | `BrowserCallbackUrls` | Replace the placeholder with the exact trusted browser URL including its path and trailing slash, e.g. `https://browser.example.edu/browser/`. List multiple URLs with commas. Include each origin in `AllowedOrigins`. |
 | `SesIdentityArn`, `SesFromEmail` | Provide a [verified SES identity](https://docs.aws.amazon.com/cognito/latest/developerguide/user-pool-email.html) ARN and a sender address covered by it. Use a supported SES region, preferably the stack region. |
@@ -132,6 +135,18 @@ To add accounts, use the `CognitoIssuer`, `CognitoDomain` and `CognitoClientId` 
 }
 ```
 
+### Optional sign-in across reloads
+
+The default sign-in lasts for the current page. A site that controls its own HTTPS origin can enable sign-in across refreshes and new tabs for up to 24 hours. Static mirrors can skip these steps.
+
+1. Set `SessionOrigin` to one HTTPS origin already in `AllowedOrigins`, for example `https://browser.example.edu`. Deploy with accounts and account routes enabled. Keep `apiUrl` pointed at the separate API Gateway origin for account and session data.
+2. On the browser host, reverse proxy exactly `POST /auth/session`, `POST /auth/refresh` and `POST /auth/logout` to the same paths on the stack's HTTPS API. These paths start at the host root even when the application lives at `/browser/`. Send the original JSON body, `Origin`, `Content-Type`, `Sec-Fetch-Site` when present and only the `__Host-eg3-refresh` cookie. Use the API hostname for the upstream Host header. Return the original status, JSON body and `Set-Cookie` header unchanged. Never synthesize a trusted Origin header.
+3. Disable caching, redirects, response rewriting and request or response logging for these paths, including at any CDN. The cookie applies to the entire host. Use a dedicated trusted host, omit cookie logging and strip this cookie before forwarding other requests, including static assets. Never share this origin with untrusted content.
+4. Check that a same-origin JSON POST of `{}` to `/auth/refresh` without a cookie returns 401 with `Cache-Control: no-store`. A request with another origin must be rejected. Then set `"persistSignIn": true` inside the existing `accounts` object in `config.json`. Leave this off until the proxy is in place.
+5. Sign in, save a private view, zoom and reload. Verify the zoom remains and **Update online** updates the original view. Open another tab, sign out and verify that both tabs return to guest controls. For rollback, first disable `persistSignIn`, then clear `SessionOrigin` on the stack and remove the proxy rules. This leaves the account pool and saved sessions intact.
+
+The browser exchanges the initial refresh token for a rotated `Secure`, `HttpOnly`, `SameSite=Strict` cookie. Subsequent refreshes rotate the cookie without extending the original deadline. Access and ID tokens stay in memory. A timestamp in local storage signals login changes between tabs. Tab storage keeps the active ID and owned view metadata, including the owner ID and the last version actually opened or saved. It contains no refresh tokens, access tokens or sharing keys. Sign-out clears the marker immediately and requests cookie removal and token revocation. An offline sign-out cannot confirm server revocation.
+
 ### Browser staging checks
 
 1. With public test data, click **Save online** and **Copy session link**. Note the expiry time.
@@ -158,7 +173,7 @@ Daily quotas count POST and PUT attempts, including failures after the quota che
 
 DynamoDB stores token hashes, metadata and the account owner ID where applicable. S3 stores compressed snapshots in a private encrypted bucket. Function logs expire after 14 days.
 
-Access and ID tokens last 60 minutes. [Refresh token rotation](https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-the-refresh-token.html) has a fixed 24-hour window with five seconds of retry grace. The browser holds these tokens in memory and clears them on sign-out. [Token revocation](https://docs.aws.amazon.com/cognito/latest/developerguide/token-revocation.html) cannot guarantee immediate invalidation at a JWT verifier. Treat copied access tokens as valid until they expire.
+Access and ID tokens last 60 minutes. [Refresh token rotation](https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-the-refresh-token.html) has a fixed 24-hour window with five seconds of retry grace. The default mode holds all tokens in memory. Sites with the sign-in proxy keep the rotated refresh token in an HttpOnly cookie. [Token revocation](https://docs.aws.amazon.com/cognito/latest/developerguide/token-revocation.html) cannot guarantee immediate invalidation at a JWT verifier. Treat copied access tokens as valid until they expire.
 
 Guest sessions expire 90 days after creation. Owned sessions expire 365 days after the last owner save. Sharing changes and collaborator edits preserve the existing expiry. Physical cleanup can take longer. [DynamoDB TTL](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/TTL.html) removes expired records asynchronously. Updates attempt to remove superseded objects immediately. Remaining objects under `sessions/` qualify for [S3 lifecycle expiration](https://docs.aws.amazon.com/AmazonS3/latest/userguide/lifecycle-expire-general-considerations.html) 91 days after each object was written. Objects in `owned/` qualify after 366 days. Session expiry does not delete the Cognito account. Abandoned probe records have a one-hour TTL and `probe/` objects expire after one day.
 

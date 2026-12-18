@@ -23,7 +23,9 @@ To start over with another genome, click the Browser logo at the far left of the
 
 ## The session button
 
-The session button sits at the right end of the top bar. A green cloud marks a session linked to an online session or a legacy Firebase bundle. Changes to a guest session stay local until you click **Update online**. Once a session has a name, the name is shown next to the icon.
+When you are signed in, use [**My sessions**](#my-sessions) for both online and local sessions. It replaces the folder button, **Previous sessions** and the Session entry under Apps.
+
+When you are signed out, the session button sits at the right end of the top bar. A green cloud marks a session linked to an online session or a legacy Firebase bundle. Changes to a guest session stay local until you click **Update online**. Once a session has a name, the name is shown next to the icon.
 
 ![The session button in the top bar, for a session that is not saved remotely](./img/manage-sessions-button.png)
 
@@ -89,21 +91,23 @@ If your site offers **Sign in**, you can keep private sessions across computers.
 
 Click **Sign in** on the top bar. Enter your email address, click **Send sign-in code**, then enter the code from your email and click **Verify code**. The first code creates your account. Sites that offer **Continue with Google** open a separate window for sign-in.
 
-![Sign in with an email code or Google](./img/account-signin.png)
+![Sign in with an email code](./img/account-signin.png)
 
 Use the same method each time. Google and email sign-in can create separate accounts even when they use the same email address. If **My sessions** looks empty, check how you signed in.
 
 ### Save and reopen a private session
 
-1. Open the session panel, enter an optional name and click **Save privately**. When working from a guest or shared link, choose **Save a private copy** instead. The original link stays unchanged.
-2. Use **My sessions** on the top bar to list your saved sessions. Click **Open** to load the latest version in a separate local session.
+1. Choose **My sessions** on the top bar. Under **Current view**, enter an optional name and click **Save privately**. When working from a guest or shared link, choose **Save a private copy** instead. The original link stays unchanged.
+2. Choose **Online** to list your saved sessions. Click **Open** to load the latest version in a separate local session.
 3. Changes stay local until you click **Update online**. Each owner save renews the session for 365 days. Changes to sharing settings and updates by collaborators keep the previous expiry.
 
-If another person saved first, **Open latest version** loads their changes separately. Your earlier local copy remains in **Switch Session**. Use **Save a private copy** to keep your own version online.
+If another person saved first, **Open latest version** loads their changes separately. Your earlier local copy remains in **On this device**. Use **Save a private copy** to keep your own version online.
+
+Choose **On this device** to switch between local copies. **Import JSON** opens a session file. The download buttons for the current view let you save a session JSON file or a datahub.
 
 ### Share or revoke access
 
-In **My sessions**, click **Sharing** beside a session. You can also open **Manage sharing** in its session panel.
+In **My sessions**, click **Sharing** beside a session in **Online**. For the current view, you can also use **Manage sharing**.
 
 ![Account session with sharing controls](./img/account-sharing.png)
 
@@ -117,7 +121,9 @@ Before uploading, check the view for sensitive data and private access tokens. T
 
 ### Sign out or delete
 
-In **My sessions**, click **Delete** and **Confirm delete** to remove an online session and disable its link. Click **Sign out** to end your sign-in. Reloading or closing the page also clears the sign-in in that tab.
+In **My sessions**, click **Delete** and **Confirm delete** to remove an online session and disable its link. Click **Sign out** to end your sign-in.
+
+If the sign-in window mentions **24 hours**, you can refresh or open a new tab without another code during that time. Signing out also signs you out of other tabs on this site. Refreshing the same tab preserves the local view and its last saved version. Use **Update online** to save your edits or **Open latest version** to see a collaborator’s changes separately. On sites that only offer sign-in for the current page, reloading or closing the page ends that sign-in.
 
 :::warning
 Signing out leaves local copies and history in this browser. On a shared computer, use a private window and close it when finished.
