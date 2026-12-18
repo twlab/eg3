@@ -1,33 +1,111 @@
-div.GeneSearchBox-speech {
-  position: absolute;
-  right: 5ch;
-  top: 10px;
+.eg-genes, .eg-iso {
+  --gene-border: #cedbe5;
+  --gene-muted: #51687d;
+  --gene-sheet: #fff;
+  --gene-subtle: #eff5f9;
+  --gene-selected: #e6f4f5;
+  --gene-accent: #096278;
+  --gene-coding: #164f80;
+  --gene-utr: #248c92;
+  min-width: 0;
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
-
-div.GeneSearchBox-speech button {
-  padding: 2px;
-  margin-right: 2px;
+.eg-genes-dark {
+  --gene-border: #485e73;
+  --gene-muted: #bfd1e3;
+  --gene-sheet: #182333;
+  --gene-subtle: #24374c;
+  --gene-selected: #1e4354;
+  --gene-accent: #6fd9e0;
+  --gene-coding: #8bc5ff;
+  --gene-utr: #45d0bd;
 }
-
-.react-autosuggest__suggestions-container--open {
-  max-height: 800px;
-  overflow: auto;
+.eg-genes input {
+  display: block;
+  border: 1px solid var(--gene-border);
+  border-radius: 4px;
+  background: var(--gene-sheet);
+  padding: 6px 8px;
+  color: inherit;
+  width: 100%;
+  min-width: 0;
 }
-
-.react-autosuggest__suggestions-list-222 {
-  background-color: white;
-  margin: 0;
-  padding: 0;
-  list-style-type: none;
+.eg-genes button, .eg-iso button { cursor: pointer; color: var(--gene-accent); }
+.eg-genes :focus-visible, .eg-iso :focus-visible {
+  outline: 2px solid var(--gene-accent);
+  outline-offset: -2px;
 }
-
-.react-autosuggest__suggestions-list-white {
-  background-color: #222;
-  margin: 0;
-  padding: 0;
-  list-style-type: none;
+.eg-gene-tabs {
+  display: flex;
+  align-items: stretch;
+  margin-top: 5px;
+  border-bottom: 1px solid var(--gene-border);
 }
-
-.react-autosuggest__suggestion:hover {
-  background-color: #a4ae86 !important;
+.eg-gene-tabs [role="tablist"] {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
+.eg-gene-tabs [role="tablist"]::-webkit-scrollbar { display: none; }
+.eg-gene-tabs > button {
+  flex: none;
+  width: 26px;
+  font-size: 20px;
+  line-height: 1;
+}
+.eg-gene-tabs > button:disabled { opacity: 0.4; cursor: default; }
+.eg-gene-tabs [role="tab"] {
+  flex: none;
+  max-width: min(240px, 86%);
+  padding: 7px 12px 6px;
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  color: var(--gene-muted);
+}
+.eg-gene-tabs button:hover { background-color: var(--gene-subtle); }
+.eg-gene-tabs [aria-selected=true] {
+  color: var(--gene-accent);
+  border-bottom-color: currentColor;
+  background-color: var(--gene-selected);
+  font-weight: 600;
+}
+.eg-genes-status:not(:empty), .eg-iso [role="alert"], .eg-iso [role="status"] {
+  color: var(--gene-muted);
+  font-size: 13px;
+  padding: 6px;
+}
+.eg-genes-hits:not(:empty), .eg-iso {
+  border: 1px solid var(--gene-border);
+  border-radius: 5px;
+  margin-top: 6px;
+  background: var(--gene-sheet);
+}
+.eg-genes-hits, .eg-iso-list { max-height: min(35vh, 300px); overflow: auto; overscroll-behavior: contain; }
+.eg-genes-hits button, .eg-iso-list button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+  text-align: left;
+  width: 100%;
+  padding: 6px 10px;
+  color: inherit;
+  background: var(--gene-sheet);
+  border-bottom: 1px solid var(--gene-border);
+}
+.eg-genes-hits button:last-child, .eg-iso-list button:last-child { border-bottom: none; }
+.eg-genes-hits button:hover, .eg-genes-hits [aria-selected=true], .eg-iso-list [data-preview=true] {
+  background: var(--gene-selected);
+  box-shadow: inset 3px 0 var(--gene-accent);
+}
+.eg-genes-hit-meta { text-align: right; font-size: 13px; }
+.eg-genes-hits small, .eg-iso-list small { display: block; font-size: 12px; color: var(--gene-muted); }
+button.eg-genes-more { font-size: 13px; padding: 7px 10px; color: var(--gene-accent); }

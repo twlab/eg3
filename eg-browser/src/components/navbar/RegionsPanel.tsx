@@ -1,6 +1,7 @@
+import { navigationInput } from "@/lib/liveView";
 import React, { useRef, useState, KeyboardEvent } from "react";
 
-import type { GenomeCoordinate } from "wuepgg3-track";
+import type { GenomeCoordinate, ITrackModel } from "wuepgg3-track";
 import { GeneSearchBox, SnpSearchBox } from "wuepgg3-track"
 import Button from "@/components/ui/button/Button";
 
@@ -16,6 +17,9 @@ interface RegionsPanelProps {
   contentColorSetup: { color: string; background: string };
   virusBrowserMode?: boolean;
   genomeConfig: Genome;
+  tracks: ITrackModel[];
+  genomeId: string;
+  customGenome?: boolean;
   onClose: () => void;
 }
 
@@ -24,7 +28,7 @@ const RegionsPanel: React.FC<RegionsPanelProps> = ({
   onRegionSelected,
   contentColorSetup,
   virusBrowserMode,
-  genomeConfig,
+  genomeConfig, tracks, customGenome, genomeId,
   onClose,
 }) => {
   useMidSizeNavigationTab();
@@ -71,7 +75,7 @@ const RegionsPanel: React.FC<RegionsPanelProps> = ({
   };
 
   const { color, background } = contentColorSetup;
-  const coordinates = selectedRegion.currentRegionAsString();
+  const coordinates = navigationInput(selectedRegion.currentRegionAsString());
 
   return (
     <div className="px-4 py-2 flex flex-col gap-3" onClick={(e) => e.stopPropagation()}>
@@ -93,6 +97,9 @@ const RegionsPanel: React.FC<RegionsPanelProps> = ({
           Gene search
         </p>
         <GeneSearchBox
+          tracks={tracks}
+          genomeId={genomeId}
+          customGenome={customGenome}
           navContext={selectedRegion.getNavigationContext()}
           onRegionSelected={onRegionSelected}
           doHighlight={doHighlight}

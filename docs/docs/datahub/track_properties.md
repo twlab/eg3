@@ -65,7 +65,7 @@ Each user-provided `url` must link to a publicly available website, without pass
 
 :::info note
 
-`url` can use a path relative to the datahub URL. Say you have a file `a.bigWig` next to your datahub `http://your.host/your.hub.json`: the `url` of its track can be either `http://your.host/a.bigWig` or just `a.bigWig`. Relative paths work when the hub is loaded by its URL from **Tracks** > **Remote Tracks** > **Add Data Hubs**. A hub opened with the `hub` [URL parameter](../url-params.md), or uploaded as a file, needs full URLs.
+`url` can use a path relative to the datahub URL. Say you have a file `a.bigWig` next to your datahub `http://your.host/your.hub.json`: the `url` of its track can be either `http://your.host/a.bigWig` or just `a.bigWig`. Relative paths work when the hub is loaded by its URL from **Tracks** > **Remote Tracks** > **Add Data Hubs**. For `refbed` tracks, relative paths also work with the [`hub` URL parameter](../url-params.md). Use full URLs for other track types with this parameter and for all tracks in hubs uploaded as files.
 :::
 
 ## indexUrl
@@ -182,6 +182,29 @@ track. See [Comparative browsing](../use-the-browser/comparative-browsing.md).
 *Optional*. All track render options are placed in an object called `options`. Most of them can also
 be changed after the track is displayed, in the menu that opens when you right-click the track. This
 object can have the following properties:
+
+### searchIndex {#search-index}
+
+*Optional for remote `refbed` tracks*. Set `options.searchIndex` to the URL of the [gene search index](../tracks/file-tracks.md#search-refbed) for this annotation release. The separate [`indexUrl`](#indexurl) at the top level of the track points to the Tabix coordinate index. You can omit `indexUrl` if that file is at the track URL with `.tbi` appended.
+
+A displayed track with this option gets its own tab in [Gene search](../use-the-browser/browsing-ui.md#gene-search). The browser does not guess the name index URL if you omit this option.
+
+This example puts all three files in the `v1` directory next to the hub JSON. All relative paths resolve from the hub URL. If you upload the hub as a local file, use full URLs instead.
+
+```json
+[
+  {
+    "type": "refbed",
+    "name": "My genes v1",
+    "url": "v1/genes.refbed.gz",
+    "indexUrl": "v1/genes.refbed.gz.tbi",
+    "options": {
+      "searchIndex": "v1/genes.refbed.gz.names.tsv.gz"
+    },
+    "showOnHubLoad": true
+  }
+]
+```
 
 ### color
 

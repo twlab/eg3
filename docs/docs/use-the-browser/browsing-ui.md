@@ -36,15 +36,21 @@ If **Highlight search** is checked, the region you jump to is also highlighted (
 
 ### Gene search
 
-Type a gene symbol in the **Gene symbol** box. After three letters, the Browser lists gene symbols that start with what you typed:
+Type a gene symbol such as `TP53`. Suggestions appear after three characters. Press **Enter** for shorter symbols.
 
-![Gene symbols suggested while typing](./img/browsing-ui-gene-suggestions.png)
+If your genome has indexed [refBed annotations](../tracks/file-tracks.md#search-refbed), the first one in its annotation catalog opens by default. You can search it even when the track is hidden. On a standard genome without a configured search index, **Reference genes** searches the built-in annotations.
 
-Click a gene. The Browser lists its transcripts (isoforms), with the annotation they come from, their coordinates, their structure and a description:
+Choose another annotation tab to search the same text in that release. Only the first configured index loads in the background. Other files load when you select their tabs. Use the scroll buttons to see more tabs, or use the left and right arrow keys and press **Enter** to activate one. Switching from a file to **Reference genes** clears the input to keep file queries local.
 
-![The transcripts of HOXA9](./img/browsing-ui-gene-isoforms.png)
+![TP53 and other matches in the selected GENCODE annotation](./img/browsing-ui-gene-suggestions.png)
 
-Click a transcript to go to it. The view then covers exactly the transcript. Here, **Highlight search** was checked, and we zoomed out once to see the highlighted gene in its context:
+You can search refBed tracks by symbol, transcript ID or an available gene ID, with or without a version suffix. For example, try `ENST00000413465` in GENCODE v29 on hg38. Choose a result to see its transcripts. Distinct loci, such as `SHOX` on X and Y, appear separately. When comparing releases, EG3 keeps the transcript view open if the other annotation has a single matching locus.
+
+The small diagrams share a scale within each chromosome. Hover over a transcript or move to it with the keyboard to see its structure in detail. Thick blue blocks show coding sequence, thin teal blocks show untranslated or noncoding sequence, and arrows indicate the strand.
+
+![The GENCODE v29 transcript list and detailed TP53 preview](./img/browsing-ui-gene-isoforms.png)
+
+Click a transcript to go to its exact coordinates. In the example below, **Highlight search** was checked and the view was zoomed out once to show the surrounding region.
 
 ![The view after a gene search with highlighting](./img/browsing-ui-gene-result.png)
 

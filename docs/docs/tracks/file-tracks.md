@@ -325,6 +325,53 @@ The file must be compressed by bgzip and indexed by tabix; see [Prepare track fi
 
 Menu items: **Display mode** (FULL, DENSITY), **Max rows (including overflow row)**, **Primary color**, **Secondary color**, **Background color**.
 
+#### Search a refBed track {#search-refbed}
+
+A remote refBed track needs one extra file to appear in **Gene search**. You can still display the track without it.
+
+1. [Prepare the track](#prepare-track-files) so you have `genes.refbed.gz` and its Tabix index, `genes.refbed.gz.tbi`. Download [build_refbed_index.py](https://github.com/twlab/eg3/blob/main/scripts/build_refbed_index.py) and run it in the same directory using Python 3. No extra Python packages are required.
+
+   ```sh
+   python3 build_refbed_index.py genes.refbed.gz
+   ```
+
+   The script writes `genes.refbed.gz.names.tsv.gz`. It indexes gene symbols in column 7 and transcript IDs in column 8. It also indexes gene IDs if column 12 starts with a value such as `Gene ID:ENSG00000141510.17` or contains a MANE JSON object with an `Ensembl gene` field. Each search index supports up to 32 MiB of uncompressed text and 1,500,000 search terms.
+
+2. Upload all three files to the same versioned directory. Enable [CORS](#configure-your-web-server-to-enable-cors) and byte-range requests. Serve the original bytes without HTTP recompression or a `Content-Encoding: gzip` header. When you update the annotation, rebuild both indexes and publish the three matching files under a new version.
+
+3. Open **Tracks** > **Remote Tracks**, choose **refBed** and paste the track URL in **File URL**. Click **Use default** to append `.names.tsv.gz` to the data file path. The suggested address follows edits to the file URL and omits query parameters and fragments. For a different location or a signed index, paste the full index URL instead. Leave this field blank to display the track without gene search. **Index URL** is for the Tabix file only. Click **Add Track**.
+
+   ![Optional gene search index in the Remote Tracks form](./img/file-tracks-refbed-search.png)
+
+4. In [Gene search](../use-the-browser/browsing-ui.md#gene-search), choose the track's tab, select a gene at the desired locus and choose an isoform to jump to its coordinates.
+
+For a datahub, use [`options.searchIndex`](../datahub/track_properties.md#search-index). Loading a datahub alone does not start a name index download.
+
+**For genome maintainers**
+
+In the genome's `annotationTracks.json`, list the preferred release first under `Genes`. Both `type` and `filetype` are supported. For example, the following two entries make the newer release the default.
+
+```json
+{
+  "Genes": [
+    {
+      "filetype": "refbed",
+      "name": "Genes v2",
+      "url": "https://example.org/hg38/v2/genes.refbed.gz",
+      "options": { "searchIndex": "https://example.org/hg38/v2/genes.refbed.gz.names.tsv.gz" }
+    },
+    {
+      "filetype": "refbed",
+      "name": "Genes v1",
+      "url": "https://example.org/hg38/v1/genes.refbed.gz",
+      "options": { "searchIndex": "https://example.org/hg38/v1/genes.refbed.gz.names.tsv.gz" }
+    }
+  ]
+}
+```
+
+EG3 loads the first valid indexed refBed in catalog order in the background for the active genome. Other releases become searchable on demand, including annotations that are not displayed. An entry without `options.searchIndex` stays display-only. Use a new versioned URL for each release.
+
 ### hammock
 
 `hammock` is the scored annotation format of the 1st-generation browser. It is supported so that existing files and legacy datahubs keep working; for new data, [bed](#bed) or [bedGraph](#bedgraph) are recommended.

@@ -1,184 +1,128 @@
-import React, { useState, useEffect } from "react";
-import { StandaloneGeneAnnotation } from "./StandaloneGeneAnnotation";
-
+import { useEffect, useState } from "react";
 import Gene from "../../../models/Gene";
-import Genome from "../../../models/Genome";
-import LinearDrawingModel from "../../../models/LinearDrawingModel";
-import DisplayedRegionModel from "../../../models/DisplayedRegionModel";
-import NavigationContext from "../../../models/NavigationContext";
-import { AWS_API } from "./GeneSearchBoxBase";
-
+import { loadIsoforms } from "../../../geneSearch/isoforms";
+import { referenceGenes } from "../../../geneSearch/query";
+import { displayChrom, position, type Match } from "../../../geneSearch/sources";
+import GeneStructure from "./GeneStructure";
 import "./IsoformSelection.css";
-
-const DRAW_WIDTH = 200;
 
 interface IsoformSelectionProps {
   genomeConfig: any;
   geneName: string;
-  onGeneSelected: any;
+  onGeneSelected: (gene: Gene) => void;
   simpleMode: boolean;
   color: string;
   background: string;
+  match?: Match;
+  onBack?: () => void;
 }
 
-const IsoformSelection: React.FC<IsoformSelectionProps> = ({
-  genomeConfig,
-  geneName,
-  onGeneSelected,
-  simpleMode,
-  color,
-  background,
-}) => {
-  const [isLoading, setIsLoading] = useState(true);
-  const [genes, setGenes] = useState<Gene[]>([]);
-
-  useEffect(() => {
-    const getSuggestions = async (geneName: string) => {
-      const genomeName = genomeConfig.genome.getName();
-      const chrListObject = genomeConfig.navContext._featuresForChr;
-      const params = {
-        q: geneName,
-        isExact: true,
-      };
-      const url = new URL(`${AWS_API}/${genomeName}/genes/queryName`);
-      Object.keys(params).forEach((key) =>
-        url.searchParams.append(key, params[key])
-      );
-
-      const response = await fetch(url.toString(), {
-        method: "GET",
-      });
-      if (!response.ok) {
-        throw new Error(`Network response was not ok: ${response.statusText}`);
-      }
-      const data = await response.json();
-      // filter out genes in super contigs in case those are not in chrom list
-      const recordsInFeatures = data.filter((record) =>
-        chrListObject.hasOwnProperty(record.chrom)
-      );
-      const fetchedGenes = recordsInFeatures.map((record) => new Gene(record));
-
-      setIsLoading(false);
-      setGenes(fetchedGenes);
-    };
-
-    getSuggestions(geneName);
-  }, [geneName, genomeConfig]);
-
-  const renderSuggestions = () => {
-    const navContext = genomeConfig.navContext;
-    const contextIntervals = genes.map(
-      (gene) => gene.computeNavContextCoordinates(navContext)[0]
-    );
-    const leftmostStart = Math.min(
-      ...contextIntervals.map((location) => location.start)
-    );
-    const rightmostEnd = Math.max(
-      ...contextIntervals.map((location) => location.end)
-    );
-    const viewRegion = new DisplayedRegionModel(
-      navContext,
-      leftmostStart,
-      rightmostEnd
-    );
-    const drawModel = new LinearDrawingModel(viewRegion, DRAW_WIDTH);
-
-    const renderOneSuggestion = (gene: Gene, i: number) => {
-      return (
-        <div
-          key={gene.dbRecord._id}
-          className="IsoformSelection-item"
-          onClick={() => {
-            onGeneSelected(gene);
-          }}
-          style={{
-            color,
-            background,
-          }}
-        >
-          <div className="IsoformSelection-collection">{gene.collection}</div>
-          <div>{gene.getLocus().toString()}</div>
-          <div>
-            <StandaloneGeneAnnotation
-              gene={gene}
-              contextLocation={contextIntervals[i]}
-              xSpan={drawModel.baseSpanToXSpan(contextIntervals[i])}
-              elementWidth={DRAW_WIDTH}
-            />
-          </div>
-          <div className="IsoformSelection-description">{gene.description}</div>
-        </div>
-      );
-    };
-
-    return (
-      <div className="IsoformSelection">{genes.map(renderOneSuggestion)}</div>
-    );
-  };
-
-  const renderSuggestionsSimple = () => {
-    const navContext = genomeConfig.navContext;
-
-    const contextIntervals = genes.map(
-      (gene) => gene.computeNavContextCoordinates(navContext)[0]
-    );
-    const leftmostStart = Math.min(
-      ...contextIntervals.map((location) => location.start)
-    );
-    const rightmostEnd = Math.max(
-      ...contextIntervals.map((location) => location.end)
-    );
-    const viewRegion = new DisplayedRegionModel(
-      navContext,
-      leftmostStart,
-      rightmostEnd
-    );
-    const drawModel = new LinearDrawingModel(viewRegion, DRAW_WIDTH);
-
-    const renderOneSuggestion = (gene: Gene, i: number) => {
-      return (
-        <div
-          key={gene.dbRecord._id}
-          className="IsoformSelection-item-simple"
-          onClick={() => {
-            onGeneSelected(gene);
-          }}
-          style={{
-            color,
-            background,
-          }}
-        >
-          <div>{gene.getLocus().toString()}</div>
-          <div>
-            <StandaloneGeneAnnotation
-              gene={gene}
-              contextLocation={contextIntervals[i]}
-              xSpan={drawModel.baseSpanToXSpan(contextIntervals[i])}
-              elementWidth={DRAW_WIDTH}
-            />
-          </div>
-        </div>
-      );
-    };
-
-    return (
-      <div className="IsoformSelection">{genes.map(renderOneSuggestion)}</div>
-    );
-  };
-
-  if (isLoading) {
-    return <div className="IsoformSelection-empty-msg">Loading...</div>;
+const PAGE = 30;
+const coord = (gene: Gene) => position(gene.locus.chr, gene.locus.start, gene.locus.end);
+function description(gene: Gene) {
+  const text = gene.description || "";
+  if (typeof text !== "string") return "";
+  if (text.startsWith("{")) {
+    try {
+      const value = JSON.parse(text)?.description;
+      if (typeof value === "string") return value;
+    } catch { /* refBed also accepts unstructured descriptions */ }
   }
+  return text;
+}
 
-  if (genes.length === 0) {
-    return (
-      <div className="IsoformSelection-empty-msg">
-        Could not find gene "{geneName}"
+// The public reference endpoint can return more than one collection and
+// chromosome. Never squeeze distinct chromosomes onto the same drawing scale.
+function TranscriptList({ genes, dark, simpleMode, onSelect }: {
+  genes: Gene[]; dark: boolean; simpleMode: boolean; onSelect: (gene: Gene) => void;
+}) {
+  const [preview, setPreview] = useState(0);
+  const [limit, setLimit] = useState(PAGE);
+  const current = genes[preview] ?? genes[0];
+  const spans = new Map<string, { start: number; end: number }>();
+  for (const { locus } of genes) {
+    const prior = spans.get(locus.chr) ?? locus;
+    spans.set(locus.chr, { start: Math.min(prior.start, locus.start), end: Math.max(prior.end, locus.end) });
+  }
+  const info = description(current);
+  return <>
+    <div className="eg-iso-detail">
+      <div className="eg-iso-title">
+        <strong>{current.id || current.name}</strong>
+        <span>{coord(current)} ({current.strand})</span>
       </div>
-    );
-  }
+      <GeneStructure gene={current} start={current.locus.start} end={current.locus.end} dark={dark} detail />
+      <div className="eg-iso-key">
+        <span>{(current.locus.end - current.locus.start).toLocaleString("en-US")} bp</span>
+        <span><i />Coding exon</span><span><i />UTR / noncoding</span>
+      </div>
+      {info && <div className="eg-iso-info" title={info}>{info}</div>}
+    </div>
+    <div className="eg-iso-heading">
+      <strong>{genes.length} isoform{genes.length === 1 ? "" : "s"}</strong>
+      <span>{simpleMode ? "Select a transcript" : "Select a transcript to jump"}</span>
+    </div>
+    <div className="eg-iso-list">
+      {genes.slice(0, limit).map((gene, i) => (
+        <button type="button" key={i} data-preview={current === gene}
+          onFocus={() => setPreview(i)} onMouseEnter={() => setPreview(i)}
+          onClick={() => onSelect(gene)}>
+          <span>
+            <strong>{gene.id || gene.name}</strong>
+            <small>{gene.collection} · {coord(gene)}</small>
+          </span>
+          <GeneStructure gene={gene} {...spans.get(gene.locus.chr)!} dark={dark} />
+          <span>{gene.strand}</span>
+        </button>
+      ))}
+      {genes.length > limit && <button type="button" className="eg-genes-more"
+        onClick={() => setLimit(n => n + PAGE)}>Show more isoforms ({genes.length - limit})</button>}
+    </div>
+  </>;
+}
 
-  return simpleMode ? renderSuggestionsSimple() : renderSuggestions();
-};
+export default function IsoformSelection({
+  genomeConfig, geneName, onGeneSelected, color, background, match, onBack, simpleMode,
+}: IsoformSelectionProps) {
+  const [genes, setGenes] = useState<Gene[]>();
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const genome = genomeConfig.genome.getName();
+  const chromosomes = genomeConfig.navContext._featuresForChr;
+  useEffect(() => {
+    const ctrl = new AbortController();
+    const { signal } = ctrl;
+    setGenes(undefined);
+    setFailed(false);
+    async function load() {
+      if (match) return loadIsoforms(match, signal);
+      const rows = await referenceGenes(genome, geneName, true, signal);
+      return rows.flatMap(record => {
+        const chrom = displayChrom(record.chrom, chromosomes);
+        return chrom ? [new Gene({ ...record, chrom })] : [];
+      });
+    }
+    load().then(result => {
+      if (!signal.aborted) setGenes(result);
+    }).catch(() => { if (!signal.aborted) setFailed(true); });
+    return () => ctrl.abort();
+  }, [genome, chromosomes, geneName, match, retry]);
 
-export default IsoformSelection;
+  const dark = color?.toLowerCase() === "#e2e8f0" || color === "white";
+  return (
+    <div className={"eg-iso" + (dark ? " eg-genes-dark" : "")} style={{ color, background }}>
+      <div className="eg-iso-bar">
+        {onBack && <button type="button" onClick={onBack}>‹ Results</button>}
+        <strong>{geneName}</strong>
+        {match && <span>{position(match.chr, match.hit.start, match.hit.end)}</span>}
+      </div>
+      {failed ? <div role="alert">Could not load transcripts.{" "}
+        <button type="button" onClick={() => setRetry(n => n + 1)}>Retry</button></div>
+        : !genes ? <div role="status">Loading transcripts…</div>
+        : !genes.length ? <div role="status">{match
+          ? "No matching transcripts. Check that the refBed and both indexes are from the same release."
+          : "No transcripts in this genome for " + geneName + "."}</div>
+        : <TranscriptList simpleMode={simpleMode} genes={genes} dark={dark} onSelect={onGeneSelected} />}
+    </div>
+  );
+}

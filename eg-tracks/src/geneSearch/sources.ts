@@ -1,0 +1,129 @@
+import type { ITrackModel } from "../types/track-container";
+import type { NameHit } from "./names";
+
+export function isRefBed(track: Partial<ITrackModel>) {
+  const type = track.type || track.filetype;
+  return typeof type === "string" && type.toLowerCase() === "refbed";
+}
+
+export interface Source {
+  label: string;
+  url: string;
+  indexUrl: string;
+  namesUrl: string;
+}
+
+function webUrl(value: unknown, base?: string) {
+  if (typeof value !== "string" || !value.trim()) return;
+  try {
+    const u = new URL(value, base);
+    if (/^https?:$/.test(u.protocol) && !u.username && !u.password) return u.href;
+  } catch {
+    // A bad optional index must not prevent the other tracks from loading.
+  }
+}
+
+// Resolve the names and coordinate indexes relative to the hub, even when
+// the data itself lives in a different directory or bucket.
+export function resolveRefBedUrls(track: ITrackModel, hub: string): ITrackModel {
+  if (!isRefBed(track) || !hub) return track;
+  const searchIndex = track.options?.searchIndex;
+  return {
+    ...track,
+    url: webUrl(track.url, hub) ?? track.url,
+    ...(track.indexUrl && { indexUrl: webUrl(track.indexUrl, hub) ?? track.indexUrl }),
+    ...(searchIndex && {
+      options: { ...track.options, searchIndex: webUrl(searchIndex, hub) ?? searchIndex },
+    }),
+  };
+}
+
+export function searchSources(tracks: Partial<ITrackModel>[], genome: string, genomeId?: string): Source[] {
+  const sources: Source[] = [];
+  const seen = new Set<string>();
+  const labels = new Map<string, number>();
+  for (const track of tracks) {
+    if (!isRefBed(track) || track.isText || track.fileObj) continue;
+    const assembly = track.metadata?.genome || track.genome;
+    if (assembly && assembly !== genome && assembly !== genomeId) continue;
+    const url = webUrl(track.url);
+    const namesUrl = webUrl(track.options?.searchIndex);
+    if (!url || !namesUrl) continue;
+    const indexUrl = webUrl(track.indexUrl) || url + ".tbi";
+    const key = JSON.stringify([url, indexUrl, namesUrl]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const name = String(track.options?.label || track.label || track.name || "refBed");
+    const n = (labels.get(name) ?? 0) + 1;
+    labels.set(name, n);
+    sources.push({ url, indexUrl, namesUrl, label: n > 1 ? name + " (" + n + ")" : name });
+  }
+  return sources;
+}
+
+export interface Match {
+  source: Source;
+  hit: NameHit;
+  // Keep the native contig for Tabix. Display and navigate on the assembly's name.
+  chr: string;
+}
+
+export interface Choice {
+  symbol: string;
+  rank: number;
+  match?: Match;
+}
+
+export interface SearchTab {
+  label: string;
+  source?: Source;
+}
+
+// Annotation groups can be arrays, nested arrays or named subgroups. Stop
+// at each track so its options and metadata never become search sources.
+function catalogTracks(catalog: unknown): Partial<ITrackModel>[] {
+  if (!catalog || typeof catalog !== "object") return [];
+  if ("filetype" in catalog || "type" in catalog) return [catalog as Partial<ITrackModel>];
+  return Object.values(catalog).flatMap(catalogTracks);
+}
+
+export function preferredGeneIndex(catalog: unknown, genome: string, genomeId?: string) {
+  return searchSources(catalogTracks(catalog), genome, genomeId)[0]?.namesUrl;
+}
+
+export function geneSearchTabs(
+  catalog: unknown, tracks: ITrackModel[], genome: string, genomeId?: string, customGenome = false,
+): SearchTab[] {
+  const configured = catalogTracks(catalog);
+  const tabs: SearchTab[] = searchSources([...configured, ...tracks], genome, genomeId)
+    .map(source => ({ label: source.label, source }));
+  if (!customGenome) {
+    // Retain the public service as the default until this genome has a
+    // preferred index. Merely adding a remote track must not change it.
+    const reference = { label: "Reference genes" };
+    if (searchSources(configured, genome, genomeId).length) tabs.push(reference);
+    else tabs.unshift(reference);
+  }
+  return tabs;
+}
+
+export function displayChrom(chrom: string, chromosomes: object) {
+  const bare = chrom.startsWith("chr") ? chrom.slice(3) : chrom;
+  const aliases = [chrom, "chr" + bare, bare];
+  if (bare === "M" || bare === "MT") aliases.push("chrM", "MT", "M", "chrMT");
+  return aliases.find((name) => Object.prototype.hasOwnProperty.call(chromosomes, name));
+}
+
+// A tab change while comparing transcripts can retain the selected locus
+// only if the new annotation has one unambiguous overlapping counterpart.
+export function sameLocus(previous: Match, choices: Choice[]) {
+  const { chr, hit } = previous;
+  const matches = choices.filter(({ match }) => match && match.chr === chr &&
+    match.hit.symbol.toLowerCase() === hit.symbol.toLowerCase() &&
+    match.hit.strand === hit.strand && match.hit.start < hit.end && match.hit.end > hit.start);
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+export function position(chr: string, start: number, end: number) {
+  return chr + ":" + (start + 1) + "-" + end;
+}

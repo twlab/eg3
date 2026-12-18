@@ -1,184 +1,225 @@
-import React, { useState, useRef, useCallback, useEffect } from "react";
-import Autosuggest from "react-autosuggest";
-import { Manager, Popper } from "react-popper";
-// import SpeechRecognition from "react-speech-recognition";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import type Gene from "../../../models/Gene";
+import type { ITrackModel } from "../../../types/track-container";
+import { preloadNames } from "../../../geneSearch/indexClient";
+import { referenceGenes, searchTrack } from "../../../geneSearch/query";
+import {
+  geneSearchTabs, position, sameLocus, type Choice, type Match, type SearchTab,
+} from "../../../geneSearch/sources";
+import GeneSearchTabs from "./GeneSearchTabs";
 import IsoformSelection from "./IsoformSelection";
-import OutsideClickDetector from "../TrackComponents/commonComponents/OutsideClickDetector";
-
-import Gene from "../../../models/Gene";
-import _ from "lodash";
-
-export const AWS_API = "https://lambda.epigenomegateway.org/v3";
-
-import "./autosuggest.css";
 import "./GeneSearchBox.css";
 
-const MIN_CHARS_FOR_SUGGESTIONS = 3; // Minimum characters to type before displaying suggestions
-const ENTER_KEY_CODE = 13;
-const ISOFORM_POPOVER_STYLE: React.CSSProperties = {
-  zIndex: 10,
-  border: "2px solid grey",
-  maxHeight: "800px",
-  overflow: "auto",
-};
-const DEBOUNCE_INTERVAL = 50;
-// const options = {
-//     autoStart: false,
-// };
-
-interface GeneSearchBoxBaseProps {
+interface Props {
   genomeConfig: any;
   onGeneSelected: (gene: Gene) => void;
-  voiceInput?: boolean;
+  tracks?: ITrackModel[];
+  customGenome?: boolean;
+  genomeId?: string;
   simpleMode?: boolean;
   color: string;
   background: string;
-  transcript?: string; // Example prop, adjust according to your app's usage
-  resetTranscript?: () => void;
-  startListening?: () => void;
-  stopListening?: () => void;
-  browserSupportsSpeechRecognition?: boolean;
 }
 
-const GeneSearchBoxBase: React.FC<GeneSearchBoxBaseProps> = ({
-  genomeConfig,
-  onGeneSelected,
-  color,
-  background,
-}) => {
-  const [inputValue, setInputValue] = useState("");
-  const [suggestions, setSuggestions] = useState<Gene[]>([]);
-  const [isShowingIsoforms, setIsShowingIsoforms] = useState(false);
-  const inputRef = useRef<Autosuggest<any, any, any>>(null);
+interface SearchState {
+  choices: Choice[];
+  pending?: boolean;
+  failed?: boolean;
+}
 
-  const getSuggestions = useCallback(
-    _.debounce(async (changeData) => {
-      const genomeName = genomeConfig.genome.getName();
+const EMPTY: SearchState = { choices: [] };
+const PAGE = 30;
+const NO_TRACKS: ITrackModel[] = [];
 
-      const params = {
-        q: changeData.value.trim(),
-        getOnlyNames: true,
-      };
-      const url = new URL(`${AWS_API}/${genomeName}/genes/queryName`);
-      Object.keys(params).forEach((key) =>
-        url.searchParams.append(key, params[key])
-      );
+export default function GeneSearchBoxBase(props: Props) {
+  const { tracks = NO_TRACKS, genomeConfig, genomeId, customGenome, simpleMode } = props;
+  const genome = genomeConfig.genome.getName();
+  const catalog = simpleMode ? undefined : genomeConfig.annotationTracks;
+  const tabs = useMemo(() => geneSearchTabs(catalog, tracks, genome, genomeId, customGenome),
+    [catalog, tracks, genome, genomeId, customGenome]);
+  if (!tabs.length) {
+    return <small>Add a refBed track with a gene search index to search this genome.</small>;
+  }
+  // Never carry a private search term across an assembly or source change.
+  const key = JSON.stringify([genome, genomeId, customGenome, tabs]);
+  return <SearchPanel key={key} {...props} tabs={tabs} />;
+}
 
-      const response = await fetch(url.toString(), {
-        method: "GET",
-      });
-      const data = await response.json();
+function SearchPanel({
+  genomeConfig, onGeneSelected, color, background, simpleMode = false, tabs,
+}: Props & { tabs: SearchTab[] }) {
+  const genome = genomeConfig.genome.getName();
+  const chromosomes = genomeConfig.navContext._featuresForChr;
+  const [selected, setSelected] = useState(0);
+  const { source, label } = tabs[selected];
+  const downloads = useRef<AbortController | null>(null);
+  const compare = useRef<Match | undefined>(undefined);
+  const [text, setText] = useState("");
+  const [choice, setChoice] = useState<Choice>();
+  const [state, setState] = useState(EMPTY);
+  const [active, setActive] = useState(-1);
+  const [open, setOpen] = useState(false);
+  const [limit, setLimit] = useState(PAGE);
+  const [retry, setRetry] = useState(0);
+  const [short, setShort] = useState(false);
+  const id = useId();
+  const listId = id + "-list";
+  const input = useRef<HTMLInputElement>(null);
+  const query = text.trim();
+  const eligible = query.length >= 3 || (short && query.length > 0);
+  const searching = open && eligible && (!!source || !choice);
+  const show = searching && !choice;
+  const results = state.choices.slice(0, limit);
+  const similar = results[0]?.rank === 4;
+  const hasTabs = !!source || tabs.length > 1;
 
-      setSuggestions(data);
-    }, DEBOUNCE_INTERVAL),
-    [genomeConfig.genome]
-  );
-
-  const handleInputChange = (event, { newValue }) => {
-    setInputValue(newValue);
-    setIsShowingIsoforms(false);
-  };
-
-  const shouldSuggest = (value: string) => {
-    return (
-      !isShowingIsoforms && value.trim().length >= MIN_CHARS_FOR_SUGGESTIONS
-    );
-  };
-
-  const showIsoforms = () => {
-    setSuggestions([]);
-    setIsShowingIsoforms(true);
-  };
-
-  const showIsoformsIfEnterPressed = (event: React.KeyboardEvent) => {
-    if (event.keyCode === ENTER_KEY_CODE) {
-      showIsoforms();
-    }
-  };
-
-  const setSelectedGene = (gene: Gene) => {
-    if (onGeneSelected) {
-      onGeneSelected(gene);
-    }
-    setIsShowingIsoforms(false);
-  };
-
-  useEffect(() => {
-    if (inputRef.current) {
-      inputRef.current.input.focus();
-    }
-  }, [inputValue]);
-
-  let isoformPane;
-  if (isShowingIsoforms) {
-    isoformPane = (
-      <OutsideClickDetector onOutsideClick={() => setIsShowingIsoforms(false)}>
-        <IsoformSelection
-          geneName={inputValue}
-          onGeneSelected={setSelectedGene}
-          simpleMode={false}
-          color={color}
-          background={background}
-          genomeConfig={genomeConfig}
-        />
-      </OutsideClickDetector>
-    );
+  function reset(value: string) {
+    compare.current = undefined;
+    setText(value);
+    setChoice(undefined);
+    setState(EMPTY);
+    setActive(-1);
+    setShort(false);
+    setLimit(PAGE);
+    setOpen(true);
   }
 
-  // dark theme css hack
-  const theme = {
-    container: `react-autosuggest__container`,
-    containerOpen: `react-autosuggest__container--open`,
-    input: "react-autosuggest__input",
-    inputOpen: "react-autosuggest__input--open",
-    inputFocused: "react-autosuggest__input--focused",
-    suggestionsContainer: "react-autosuggest__suggestions-container",
-    suggestionsContainerOpen: "react-autosuggest__suggestions-container--open",
-    suggestionsList: `react-autosuggest__suggestions-list-${color.replace(
-      "#",
-      ""
-    )}`,
-    suggestion: "react-autosuggest__suggestion",
-    suggestionFirst: "react-autosuggest__suggestion--first",
-    suggestionHighlighted: "react-autosuggest__suggestion--highlighted",
-    sectionContainer: "react-autosuggest__section-container",
-    sectionContainerFirst: "react-autosuggest__section-container--first",
-    sectionTitle: "react-autosuggest__section-title",
-  };
+  function changeTab(index: number, pointer: boolean) {
+    if (index !== selected) {
+      const next = tabs[index].source;
+      // Never submit a local annotation search to the public service.
+      reset(next ? text : "");
+      setSelected(index);
+      if (next) {
+        setShort(short);
+        compare.current = choice?.match;
+      }
+    }
+    if (pointer) input.current?.focus();
+  }
 
+  function choose(item: Choice) {
+    setChoice(item);
+    setActive(-1);
+  }
+
+  useEffect(() => {
+    // Keep an in-flight file alive while typing. Leaving the tab releases
+    // this reader without interrupting the primary genome's idle preload.
+    const ctrl = new AbortController();
+    downloads.current = ctrl;
+    return () => ctrl.abort();
+  }, [selected]);
+
+  useEffect(() => {
+    // Selecting another tab before typing also warms that index. The first
+    // tab is handled by the genome preload and never warms a hub on its own.
+    if (selected && source && !eligible) {
+      void preloadNames(source.namesUrl, downloads.current!.signal).catch(() => {});
+    }
+  }, [selected, source, eligible]);
+
+  useEffect(() => {
+    if (!searching) return;
+    const ctrl = new AbortController();
+    const { signal } = ctrl;
+    setState({ choices: [], pending: true });
+    setActive(-1);
+    const timer = setTimeout(async () => {
+      try {
+        const choices: Choice[] = source
+          ? await searchTrack(source, chromosomes, query, downloads.current!.signal)
+          : (await referenceGenes(genome, query, false, signal))
+              .filter(s => typeof s === "string").map(symbol => ({ symbol, rank: 0 }));
+        if (signal.aborted) return;
+        setState({ choices });
+        if (compare.current) {
+          setChoice(sameLocus(compare.current, choices));
+          compare.current = undefined;
+        }
+      } catch {
+        if (!signal.aborted) setState({ choices: [], failed: true });
+      }
+    }, 150);
+    return () => { clearTimeout(timer); ctrl.abort(); };
+  }, [searching, source, text, query, chromosomes, genome, retry]);
+
+  useEffect(() => {
+    if (show && active >= 0) {
+      document.getElementById(listId + "-" + active)?.scrollIntoView({ block: "nearest" });
+    }
+  }, [active, show, listId]);
+
+  const dark = color?.toLowerCase() === "#e2e8f0" || color === "white";
   return (
-    <div>
-      {/* {speechSearchBox} */}
-      {/* <label style={{ marginBottom: 0 }}>Gene search</label> */}
-
-      <Manager>
-        <Autosuggest
-          suggestions={suggestions}
-          shouldRenderSuggestions={shouldSuggest}
-          onSuggestionsFetchRequested={getSuggestions}
-          onSuggestionsClearRequested={() => setSuggestions([])}
-          getSuggestionValue={_.identity}
-          renderSuggestion={_.identity}
-          inputProps={{
-            placeholder: "Gene symbol",
-            value: inputValue,
-            onChange: handleInputChange,
-            onKeyUp: showIsoformsIfEnterPressed,
-            style: {
-              padding: "6px 8px",
-              border: "1px solid #e2e8f0",
-              borderRadius: "4px"
-            },
+    <div className={"eg-genes" + (dark ? " eg-genes-dark" : "")} style={{ color }}>
+      <input type="search" role="combobox" aria-label={source ? "Gene symbol or ID" : "Gene symbol"}
+        placeholder={source ? "Gene symbol, gene ID or transcript ID" : "Gene symbol"}
+        value={text} ref={input} autoFocus autoComplete="off" spellCheck={false}
+        aria-autocomplete="list" aria-expanded={show && !!results.length}
+        aria-controls={show ? listId : undefined}
+        aria-activedescendant={show && results[active] ? listId + "-" + active : undefined}
+        onFocus={() => { if (!choice) setOpen(true); }}
+        onChange={e => reset(e.target.value)}
+        onKeyDown={e => {
+          if (e.nativeEvent.isComposing) return;
+          if (e.key === "Escape" && (choice || show)) {
+            e.preventDefault();
+            e.stopPropagation();
+            setOpen(false);
+            setChoice(undefined);
+            compare.current = undefined;
+          } else if (show && results.length && ["ArrowUp", "ArrowDown"].includes(e.key)) {
+            e.preventDefault();
+            setActive(e.key === "ArrowDown" ? (active + 1) % results.length :
+              active < 1 ? results.length - 1 : active - 1);
+          } else if (e.key === "Enter" && query) {
+            e.preventDefault();
+            if (show && results[active]) choose(results[active]);
+            else if (!source) choose({ symbol: query, rank: 0 });
+            else if (show && !state.pending && !similar && results.length &&
+              (results.length === 1 || (results[0].rank <= 1 && results[1].rank > results[0].rank))) {
+              choose(results[0]);
+            } else { setOpen(true); setShort(true); setChoice(undefined); }
+          }
+        }}
+      />
+      {hasTabs && <GeneSearchTabs id={id} tabs={tabs} selected={selected} onSelect={changeTab} />}
+      <div id={id + "-panel"} role={hasTabs ? "tabpanel" : undefined}
+        aria-labelledby={hasTabs ? id + "-tab-" + selected : undefined}>
+        {show && <>
+          <div className="eg-genes-status" role="status">
+            {state.pending ? "Searching " + label + "…" : state.failed ? (
+              <span>Could not load {label}.{" "}
+                {source && "Check the search index URL, format and CORS. "}
+                <button type="button" onClick={() => setRetry(n => n + 1)}>Retry</button>
+              </span>
+            ) : similar ? "Similar symbols" : !results.length ? "No matching genes in " + label + "." : ""}
+          </div>
+          <div role="listbox" aria-label="Matching genes" id={listId} className="eg-genes-hits">
+            {results.map(({ match, symbol }, i) => (
+              <button type="button" key={i} id={listId + "-" + i} role="option"
+                aria-selected={active === i} onClick={() => choose(results[i])}>
+                <span><strong>{symbol}</strong>
+                  {match && <small>{match.hit.matched !== symbol ? match.hit.matched : match.hit.geneId}</small>}
+                </span>
+                {match && <span className="eg-genes-hit-meta">
+                  {position(match.chr, match.hit.start, match.hit.end)} ({match.hit.strand})
+                </span>}
+              </button>
+            ))}
+          </div>
+          {state.choices.length > limit && <button type="button" className="eg-genes-more"
+            onClick={() => setLimit(n => n + PAGE)}>Show more loci ({state.choices.length - limit})</button>}
+        </>}
+        {choice && <IsoformSelection geneName={choice.symbol} match={choice.match}
+          onGeneSelected={gene => {
+            if (simpleMode) { setChoice(undefined); setOpen(false); }
+            onGeneSelected(gene);
           }}
-          ref={inputRef}
-          onSuggestionSelected={showIsoforms}
-          theme={theme}
-        />
-
-        {isoformPane}
-      </Manager>
+          onBack={() => { setChoice(undefined); setOpen(true); input.current?.focus(); }}
+          color={color} background={background} simpleMode={simpleMode} genomeConfig={genomeConfig} />}
+      </div>
     </div>
   );
-};
-
-export default GeneSearchBoxBase;
+}

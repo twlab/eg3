@@ -18,6 +18,7 @@ import { CopyToClip } from "../CopyToClipboard";
  */
 interface FeatureDetailProps {
   feature: any;
+  displayLocus?: string;
   category?: Record<string, { name?: string }>;
   queryEndpoint: any;
   type?: string;
@@ -91,7 +92,7 @@ class FeatureDetail extends React.PureComponent<FeatureDetailProps> {
           </div>
         ) : null}
         <div>
-          {getFeatureLocusString(feature)} ({getFeatureLength(feature)}bp)
+          {this.props.displayLocus ?? getFeatureLocusString(feature)} ({getFeatureLength(feature)}bp)
         </div>
         {getFeatureHasStrand(feature, type) ? (
           <div>Strand: {getFeatureStrand(feature, type)}</div>

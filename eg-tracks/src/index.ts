@@ -1,5 +1,7 @@
 export * from "./track-container";
 export * from "./genome-hub";
+export { scheduleGeneIndex } from "./geneSearch/query";
+export { preferredGeneIndex, resolveRefBedUrls } from "./geneSearch/sources";
 export * from "./types";
 export * from "./models";
 export { default as GenomeViewer } from "./components/index";

@@ -1,3 +1,4 @@
+import { reloadRefBed } from "../../geneSearch/isoforms";
 import {
   createRef,
   memo,
@@ -1357,6 +1358,10 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   //_________________________________________________________________________________________________________________________________
 
   function handleRetryFetchTrack(id: string | number) {
+    const model = trackManagerState.current.tracks.find(
+      (track: ITrackModel) => String(track.id) === String(id),
+    );
+    if (model) reloadRefBed(model);
     const targets = prepareTrackReload(
       String(id),
       trackManagerState.current.caches,

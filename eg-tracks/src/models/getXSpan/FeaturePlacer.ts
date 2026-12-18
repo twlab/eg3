@@ -1,3 +1,4 @@
+import Gene from "../Gene";
 import { GraphNode } from "../GraphNode";
 import DisplayedRegionModel from "../DisplayedRegionModel";
 import Feature, {
@@ -282,8 +283,12 @@ export class FeaturePlacer {
             continue;
           }
 
-          // Skip a span we've already placed (same drawn span).
-          const spanKey = `${contextLocation.start}-${contextLocation.end}`;
+          // Distinct isoforms can have identical outer bounds or clip to the
+          // same window. Collapse repeated fetches of each transcript only.
+          const span = `${contextLocation.start}-${contextLocation.end}`;
+          const spanKey = isAnnotationMode && feature instanceof Gene && feature.id
+            ? `${span}:${feature.id}`
+            : span;
           if (seenSpans.has(spanKey)) {
             continue;
           }

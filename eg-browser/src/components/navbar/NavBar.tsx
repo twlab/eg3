@@ -1,3 +1,4 @@
+import { navigationInput } from "@/lib/liveView";
 import SessionControls from "../sessions/SessionControls";
 import { accountView, subscribeSessions } from "@/lib/accountSessions";
 import { savedView, subscribeViews } from "@/lib/onlineSessions";
@@ -47,6 +48,8 @@ import SettingsTab from "../root-layout/tabs/SettingsTab";
 import type { NavigationPath } from "../core-navigation/NavigationStack";
 import {
   GenomeSerializer,
+  preferredGeneIndex,
+  scheduleGeneIndex,
   DisplayedRegionModel,
   RegionSet,
 } from "wuepgg3-track";
@@ -127,6 +130,17 @@ export default function NavBar(props: NavBarProps) {
   const genomeConfig = useMemo(() => {
     return _genomeConfig ? GenomeSerializer.deserialize(_genomeConfig) : null;
   }, [_genomeConfig]);
+
+  // The catalog belongs to the primary genome, independent of which
+  // annotations are visible. During a switch the prior genome can linger.
+  const preferredIndex = useMemo(() => {
+    if (!_genomeConfig || _genomeConfig.id !== currentSession?.genomeId) return;
+    return preferredGeneIndex(_genomeConfig.annotationTracks, _genomeConfig.name, _genomeConfig.id);
+  }, [_genomeConfig, currentSession?.genomeId]);
+  useEffect(() => {
+    if (preferredIndex) return scheduleGeneIndex(preferredIndex);
+  }, [preferredIndex]);
+
   useEffect(() => {
     if (!currentSession) {
       setMobileMenuOpen(false);
@@ -403,7 +417,7 @@ export default function NavBar(props: NavBarProps) {
               >
                 <MagnifyingGlassIcon className="size-4 shrink-0" />
                 <span className="truncate">
-                  {currentDisplayRegionModel.currentRegionAsString()}
+                  {navigationInput(currentDisplayRegionModel.currentRegionAsString())}
                 </span>
               </button>
             )}
@@ -512,6 +526,10 @@ export default function NavBar(props: NavBarProps) {
                   currentDisplayRegionModel &&
                   genomeConfig && (
                     <RegionsPanel
+                      key={currentSession.id}
+                      tracks={currentSession.tracks}
+                      genomeId={currentSession.genomeId}
+                      customGenome={!!currentSession.customGenome}
                       selectedRegion={currentDisplayRegionModel}
                       onRegionSelected={handleNewRegionSelect}
                       contentColorSetup={{
