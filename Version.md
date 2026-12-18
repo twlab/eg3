@@ -1,5 +1,13 @@
 # Version history
 
+## 63.0.0
+
+- Restored the classic layout, simplified track menus and reduced the footer to one or two lines.
+- Right-click a track to flip it vertically or reload its data and index. SVG exports preserve the flip.
+- Track requests go directly to the file host. If the browser cannot read a response, use **Retry** or follow **CORS setup** in the track.
+- Mirrors can run without a backend or enable online sessions and email sign-in. Signed-in users can manage local and online sessions together in **My sessions**.
+- Sites can enable TinyURL with a server-side token. **Share** creates a QR code from the short link for the current view.
+
 ## 62.0.0
 
 -
