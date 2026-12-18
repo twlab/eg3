@@ -14,7 +14,7 @@ The panel lists:
 - [Gene Plot](#gene-plot): summarize a numerical track over a gene or region set.
 - [Scatter Plot](#scatter-plot): compare two numerical tracks over a gene or region set.
 - [Session](#session): save, share and load sessions.
-- [Go Live](./share-settings-help.md#go-live) lets one presenter share a view with read-only followers on sites that enable it.
+- [Go Live](./share-settings-help.md#go-live) lets a presenter share a view with read-only followers. Signed-in hosts can also [collaborate on tracks](./share-settings-help.md#collaborate-on-tracks) with approved editors.
 - [Screenshot](#screenshot): export the current view as an SVG or PDF image.
 - [Fetch Sequence](#fetch-sequence): get the genomic sequence of the view or of a list of regions.
 

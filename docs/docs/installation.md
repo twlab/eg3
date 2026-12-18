@@ -110,6 +110,8 @@ Omitting `features.accounts` keeps the 90-day guest workflow. If sign-in is enab
 - **AWS console installation.** Follow [Optional changes later](./aws-mirror.mdx#optional-changes-later) to update your existing stack and publish its new **BrowserConfig**.
 - **Manual installation.** Set `EnableSessions=true` and `EnableLive=true` on the stack. A guest-only SAM installation provides a **BrowserConfig** output you can save as `config.json`. A site with accounts can add `"goLive": true` to the existing `features` object and keep all other settings.
 
+To offer [shared track editing](./use-the-browser/share-settings-help.md#collaborate-on-tracks), enable accounts and Go Live on the same mirror. Update the stack before publishing the new Browser so it has the [authenticated collaboration route](https://github.com/twlab/eg3/blob/main/backend/README.md#shared-track-editing). Test the host and editor roles with two distinct accounts. A guest-only mirror still supports presentations.
+
 Each active viewer checks for updates about every two seconds. Review [request limits and costs](https://github.com/twlab/eg3/blob/main/backend/README.md#limits-and-retention) before inviting an audience. To disable the service, end presentations, turn off `features.goLive` and update the same stack with `EnableLive=false`. Changing only the site file leaves the API running.
 
 ### Existing Firebase deployments

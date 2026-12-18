@@ -72,6 +72,39 @@ If the service goes 30 minutes without a presenter update or check-in, it closes
 
 Open the link to follow in a separate view. Click **Pause** to explore on your own. Clicking or dragging in the tracks also pauses updates. **Resume** discards local changes and catches up with the presenter. **Leave** returns to the Browser. Your actions leave the presenter’s view and your saved sessions unchanged. To rejoin after leaving or reloading, open the original link again.
 
+### Collaborate on tracks
+
+Use **Collaboration** when you want colleagues to add or change tracks together. The host and editors need separate accounts on the same site. Everyone else can follow without signing in. Use **Presentation** for a demonstration with read-only followers.
+
+#### Host a collaboration
+
+1. Sign in, open a built-in genome and choose **Apps → Go Live → Collaboration**.
+2. Review the selected tracks and their URLs. Choose **Start collaboration** to open a temporary workspace. Your other tracks and original session stay separate.
+3. Click **Copy viewer link** and send it to your group. Only share public data. Anyone with the link can see the shared tracks and load their files.
+4. Open **People** to review requests. Check the eight-character code with the person directly before clicking **Approve**. They choose their own display name, so a name alone cannot confirm their identity. You can **Decline** a request or **Revoke** editing at any time.
+
+![The host compares a request code before approving an editor](./img/collaboration-people.png)
+
+Up to 12 people can be pending or approved at once, in addition to the host. Only the host changes the shared genomic location. Pan, zoom or enter a coordinate in **Shared region** and click **Go**.
+
+#### Join and edit
+
+Open the viewer link and choose **Request to edit**. Sign in, enter a display name and click **Send request**. Tell the host the request code shown in this window. Never share your email sign-in code. Once approved, you enter the shared workspace automatically.
+
+![An editor adjusts the color, height, flip and display mode of a bigWig track](./img/collaboration-settings.png)
+
+Use **Shared tracks** for changes the group should see.
+
+- **Add track** accepts public HTTPS files in bigWig, BED, bedGraph, bigBed, VCF and BAM formats. Include an index URL when needed. The file host must [allow cross-origin requests](../tracks/file-tracks.md#configure-your-web-server-to-enable-cors). URLs with a query string, fragment or embedded credentials are excluded.
+- Choose a track name to change its label, color, height, flip or available display mode. Click **Apply changes**. The arrows move a track. Confirm **Remove track** to remove it from the shared list.
+- If someone changes the same setting first, choose **Load latest settings** and review their change before trying again. Changes to different settings can be combined.
+
+Right-click settings in the browser are local and can reset when a shared track changes. Editors can explore another region privately and click **Follow host** to catch up. **Leave editing** returns you to the viewer. A revoked editor can still follow with the link.
+
+#### Keep a copy and finish
+
+**Save to My Sessions** creates a new private copy of the shared tracks and the host’s current region. It leaves your original session unchanged. Save before the host clicks **End collaboration**. Ending closes the room for everyone and revokes its link. Keep the host tab open and connected. The same four-hour maximum and 30-minute disconnect timeout apply.
+
 ## Settings
 
 ![Settings for the navigator, tool bar, legend width and dark mode](./img/share-settings-help-settings.png)

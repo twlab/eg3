@@ -109,7 +109,7 @@ export default function AccountDialog({
   );
 }
 
-function SignIn({ close }: Close) {
+export function SignIn({ close, collaboration = false }: Close & { collaboration?: boolean }) {
   const [email, setEmail] = useState("");
   const [challenge, setChallenge] = useState<EmailChallenge>();
   const [code, setCode] = useState("");
@@ -131,8 +131,8 @@ function SignIn({ close }: Close) {
   return (
     <div className="space-y-4">
       <p>
-        Save private sessions and manage sharing across devices. You can also
-        keep browsing as a guest.
+        {collaboration ? "Sign in to edit shared tracks. You can keep following without an account."
+          : "Save private sessions and manage sharing across devices. You can also keep browsing as a guest."}
       </p>
       {!challenge && siteConfig.accounts?.google && (
         <>

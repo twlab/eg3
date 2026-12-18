@@ -1,0 +1,69 @@
+.co-workspace {
+  display: flex; flex-direction: column; height: 100dvh; background: #fff;
+  color: #172839; font: 14px/1.4 Arial, sans-serif;
+}
+.co-bar, .co-section, .co-actions, .co-row, .co-locus, .co-notice {
+  display: flex; align-items: center; gap: 6px;
+}
+.co-bar {
+  flex-wrap: wrap; padding: 6px 10px; gap: 9px; border-bottom: 1px solid #9fbad0;
+  background: linear-gradient(#c3e3f9, #edf7ff 57%, #d6eaf6);
+}
+.co-title { display: flex; gap: 7px; align-items: center; font-size: 15px; }
+.co-title span { background: #178153; border: 1px solid #0e6540; border-radius: 100%; width: 9px; height: 9px; }
+.co-role { font-weight: 600; font-size: 12px; color: #09526d; border-right: 1px solid #9bb8ce; padding-right: 10px; }
+.co-actions { flex-wrap: wrap; margin-left: auto; }
+.co-locus { max-width: 100%; }
+.co-btn, .co-icon {
+  color: #1c3a53; border-radius: 3px; padding: 4px 9px; background: white;
+  border: 1px solid #a5bbcd; font: 13px/18px Arial, sans-serif; cursor: pointer;
+}
+.co-btn:hover, .co-icon:hover, .co-name:hover { background: #e4f0fb; }
+.co-btn.primary, .co-btn[aria-pressed="true"] { background: #155e99; color: white; border-color: #144f82; }
+.co-btn.primary:hover, .co-btn[aria-pressed="true"]:hover { background: #154c7c; }
+.co-btn.danger, .co-icon.danger { color: #9a2332; }
+.co-btn.danger:hover, .co-icon.danger:hover { background: #fdebed; }
+.co-btn:disabled, .co-icon:disabled { opacity: .45; cursor: default; }
+.co-icon { padding: 4px; border-color: transparent; font-size: 21px; }
+.co-icon svg { width: 16px; height: 16px; }
+.co-count { margin-left: 5px; padding: 1px 5px; border-radius: 9px; background: #a22c33; color: white; }
+.co-notice { flex-wrap: wrap; padding: 7px 12px; justify-content: center; background: #fff7de; color: #653a06; font-size: 14px; }
+.co-body { display: flex; min-height: 0; flex: 1; }
+.co-canvas { flex: 1; overflow: auto; min-width: 0; }
+.co-panel { width: min(350px, 40vw); flex-shrink: 0; overflow: auto; border-left: 1px solid #aac0d1; }
+.co-section { justify-content: space-between; padding: 7px 12px; }
+.co-heading { background: #e3f0fa; font-size: 15px; border-bottom: 1px solid #bcd2e2; }
+.co-heading button { background: transparent; }
+.co-row { gap: 2px; padding: 4px 8px; }
+.co-tracks { min-width: 0; }
+.co-name { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; padding: 4px; cursor: pointer; text-align: left; overflow-wrap: anywhere; }
+.co-name small { display: block; font-size: 12px; color: #49627b; }
+.co-tracks li, .co-member { border-bottom: 1px solid #d2dee8; }
+.co-tracks ol { border-top: 1px solid #d2dee8; }
+.co-name[aria-expanded="true"] { color: #155e99; font-weight: 600; }
+.co-form, .co-member { display: grid; gap: 10px; padding: 12px; background: #f4f8fc; overflow-wrap: anywhere; }
+.co-member { gap: 4px; background: white; }
+.co-form label { display: block; font-weight: 600; font-size: 13px; min-width: 0; }
+.co-form input:not([type="checkbox"]), .co-form select, .co-locus input {
+  display: block; border-radius: 3px; border: 1px solid #a1b5c8; width: 100%;
+  margin-top: 3px; background: white; font-size: 14px; padding: 4px 6px; font-weight: 400; height: 31px;
+}
+.co-locus input.region-button { background: white; color: #183550; margin: 0; width: 220px; font: 13px monospace; height: 28px; }
+.co-locus input::placeholder { color: #183550; }
+.co-form p, .co-help, .co-member p { font-size: 13px; color: #44596e; }
+.co-help { margin: 4px 12px 12px; }
+.co-form .co-btn + .co-btn, .co-member .co-btn + .co-btn { margin-left: 6px; }
+.co-fields { display: grid; grid-template-columns: 62px 1fr 70px; gap: 14px; align-items: center; }
+.co-form .co-check { display: flex; gap: 6px; align-items: center; margin-top: 16px; }
+.co-dialog { width: min(390px,95vw); max-height: 90dvh; margin: auto; border-radius: 5px;
+  padding: 16px; font: 14px/1.4 Arial,sans-serif; color: #193249; background: white; box-shadow: 0 8px 30px #233a5140; }
+.co-dialog::backdrop { background: #12293f55; }
+.co-dialog .co-section { padding: 0 0 10px; }
+.co-dialog [role="alert"], .co-form [role="alert"] { color: #982535; }
+@media (max-width: 810px) {
+  .co-body { flex-direction: column; }
+  .co-panel { width: 100%; max-height: 45dvh; border-top: 1px solid #a1b5c8; border-left: 0; }
+  .co-actions { margin-left: 0; }
+  .co-bar { gap: 5px; padding: 5px; }
+  .co-actions .co-btn { padding: 4px 6px; }
+}

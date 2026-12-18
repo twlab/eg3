@@ -7,6 +7,7 @@ import useMidSizeNavigationTab from "@/lib/hooks/useMidSizeNavigationTab";
 import { getAccount } from "@/lib/accountAuth";
 import { LiveError, startRoom, viewerLink } from "@/lib/liveApi";
 import { liveTracks, liveView } from "@/lib/liveView";
+import type { WorkspaceStart } from "@/components/sessions/collaboration/Workspace";
 import { Publisher } from "@/lib/livePublisher";
 
 interface Presentation {
@@ -20,7 +21,8 @@ interface Controls {
   active: Presentation | null;
   busy: boolean;
   paused: boolean;
-  start: (keys: string[]) => void;
+  signedIn: boolean;
+  start: (keys: string[], collaboration: boolean) => void;
   error: string;
 }
 
@@ -44,8 +46,9 @@ function CopyLink({ link }: { link: string }) {
 }
 
 // Mounted above the Apps panel so closing the panel never stops presenting.
-export function LivePresenter({ children, owner, enabled }: {
+export function LivePresenter({ children, owner, enabled, collaborate }: {
   enabled: boolean;
+  collaborate: (start: WorkspaceStart) => void;
   children: ReactNode;
   owner?: string;
 }) {
@@ -70,7 +73,7 @@ export function LivePresenter({ children, owner, enabled }: {
     setExpired(true);
   }
 
-  async function start(approved: string[]) {
+  async function start(approved: string[], collaboration: boolean) {
     if (!session || pending.current) return;
     if (active) {
       if (sameView && !failedEnd) setActive({ ...active, approved });
@@ -83,7 +86,14 @@ export function LivePresenter({ children, owner, enabled }: {
     setError("");
     setExpired(false);
     try {
-      const room = await startRoom(view, owner);
+      const room = await startRoom(view, owner, collaboration);
+      if (collaboration && owner) {
+        collaborate({
+          room, identity: { id: room.id, sub: owner },
+          initial: { role: "host", participants: [], view, version: room.version, expiresAt: room.expiresAt },
+        });
+        return;
+      }
       const publisher = new Publisher(room, view, setError, expire);
       setActive({ publisher, sessionId: session.id, genome: session.genomeId, approved });
     } catch (e) {
@@ -138,7 +148,7 @@ export function LivePresenter({ children, owner, enabled }: {
   }, [publisher]);
 
   if (!enabled) return <>{children}</>;
-  return <LiveContext.Provider value={{ active, busy, start, paused, error }}>
+  return <LiveContext.Provider value={{ active, busy, start, paused, error, signedIn: Boolean(owner) }}>
     {expired && (
       <div className="flex flex-wrap items-center justify-center gap-3 border-b bg-amber-50 px-3 py-1 text-sm text-amber-950">
         <span role="status">Your presentation ended. Start a new one in Apps → Go Live to share again.</span>
@@ -183,6 +193,8 @@ export function GoLivePanel() {
 function TrackPreview({ controls }: { controls: Controls }) {
   const session = useAppSelector(selectCurrentSession)!;
   const { active, busy, error, start } = controls;
+  const [editing, setEditing] = useState(false);
+  const collaboration = editing && controls.signedIn && !active;
   const choices = liveTracks(session);
   const [selection, setSelection] = useState(() => active?.approved ?? choices.map(item => item.key));
   const selected = choices.filter(item => selection.includes(item.key)).map(item => item.key);
@@ -202,7 +214,13 @@ function TrackPreview({ controls }: { controls: Controls }) {
         {" "}Keep this tab open. The link expires early if the tab loses contact for 30 minutes.</p>
       <p>Click <strong>End presentation</strong> in the top bar to revoke the link.</p>
     </> : <>
-      <p>Present your location, visible highlights and selected tracks for up to four hours. You can stay on one region while you talk.</p>
+      {controls.signedIn && <div role="group" aria-label="Go Live mode" className="flex gap-1">
+        <button className="co-btn" aria-pressed={!editing} disabled={busy} onClick={() => setEditing(false)}>Presentation</button>
+        <button className="co-btn" aria-pressed={editing} disabled={busy} onClick={() => setEditing(true)}>Collaboration</button>
+      </div>}
+      {collaboration
+        ? <p>Work in a temporary copy for up to four hours. You control the region and approve signed-in editors who can add and change shared tracks.</p>
+        : <p>Present your location, visible highlights and selected tracks for up to four hours. You can stay on one region while you talk.</p>}
       <p>Anyone with the link can see these track names and URLs. Choose only tracks you can share.</p>
     </>}
     <fieldset className="min-w-0">
@@ -219,10 +237,10 @@ function TrackPreview({ controls }: { controls: Controls }) {
       </div>
     </fieldset>
     {omitted > 0 && <p>{omitted} unavailable. Local files, combined tracks and URLs with credentials or query strings stay private.</p>}
-    <p>New tracks stay private until you select them here and update the list.</p>
+    {!collaboration && <p>New tracks stay private until you select them here and update the list.</p>}
     {error && !active && <p role="alert" className="text-red-600">{error}</p>}
-    <button className={action} disabled={busy || !selected.length || Boolean(unchanged)} onClick={() => start(selected)}>
-      {active ? "Update shared tracks" : busy ? "Starting…" : "Start presentation"}
+    <button className={action} disabled={busy || !selected.length || Boolean(unchanged)} onClick={() => start(selected, collaboration)}>
+      {active ? "Update shared tracks" : busy ? "Starting…" : collaboration ? "Start collaboration" : "Start presentation"}
     </button>
   </div>;
 }

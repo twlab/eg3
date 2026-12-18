@@ -35,7 +35,7 @@ Parameters:
     Type: String
     Default: 'false'
     AllowedValues: ['true', 'false']
-    Description: Enable Go Live for guests and signed-in presenters with read-only followers. Presenting and viewer polling add usage-based charges.
+    Description: Enable Go Live for guests and signed-in presenters. Sites with accounts also support shared track editing. Presenting and polling add usage-based charges.
   SessionOrigin:
     Type: String
     Default: ''
@@ -375,12 +375,15 @@ Resources:
       DefaultRouteSettings:
         ThrottlingRateLimit: 5
         ThrottlingBurstLimit: 10
-      # The route reference ensures the polling route exists before API
-      # Gateway applies the higher read limit on a new or upgraded stage.
+      # Refer to each polling route so API Gateway can apply the higher
+      # limits only after its route exists, including on stack upgrades.
       Description:
         Fn::If:
           - LiveEnabled
-          - Fn::Sub: 'Go Live polling route ${GetLiveRoute}'
+          - Fn::If:
+              - AccountRoutesEnabled
+              - Fn::Sub: 'Go Live polling routes ${GetLiveRoute} and ${CollaborateLiveRoute}'
+              - Fn::Sub: 'Go Live polling route ${GetLiveRoute}'
           - { Ref: 'AWS::NoValue' }
       RouteSettings:
         Fn::If:
@@ -388,6 +391,12 @@ Resources:
           - 'GET /live/{id}':
               ThrottlingRateLimit: 25
               ThrottlingBurstLimit: 50
+            'POST /live/{id}/collaboration':
+              Fn::If:
+                - AccountRoutesEnabled
+                - ThrottlingRateLimit: 15
+                  ThrottlingBurstLimit: 30
+                - { Ref: 'AWS::NoValue' }
           - { Ref: 'AWS::NoValue' }
 
   # These routes use application-level checks. Capability tokens authorize
@@ -1391,6 +1400,30 @@ Resources:
       ApiId: { Ref: BrowserApi }
       RouteKey: DELETE /guest/live/{id}
       AuthorizationType: NONE
+      Target:
+        Fn::Sub: integrations/${LiveIntegration}
+
+  AllowCollaborateLiveInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: AccountLiveEnabled
+    Properties:
+      FunctionName: { Ref: LiveFunction }
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: { Ref: 'AWS::AccountId' }
+      SourceArn:
+        Fn::Sub: 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${BrowserApi}/*/POST/live/*/collaboration'
+
+  CollaborateLiveRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: AccountLiveEnabled
+    DependsOn: AllowCollaborateLiveInvoke
+    Properties:
+      ApiId: { Ref: BrowserApi }
+      RouteKey: POST /live/{id}/collaboration
+      AuthorizationType: JWT
+      AuthorizerId: { Ref: AccountAuthorizer }
+      AuthorizationScopes: [openid, aws.cognito.signin.user.admin]
       Target:
         Fn::Sub: integrations/${LiveIntegration}
 
