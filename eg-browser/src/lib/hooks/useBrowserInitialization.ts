@@ -1,3 +1,5 @@
+import { captureSessionLink, takeSessionLink, parseSessionLink, sessionMessage } from "../onlineSessions";
+import { openOnlineSession } from "../openOnlineSession";
 import { siteConfig } from "@/lib/siteConfig";
 import {
   createSession,
@@ -46,9 +48,32 @@ export default function useBrowserInitialization() {
     dispatch(refreshLocalGenomes());
   }, [dispatch]);
 
-  // const customTracksPool = useAppSelector(selectCustomTracksPool);
-  // const currentSession = useAppSelector(selectCurrentSession);
+  // Edit tokens never enter URL query parameters or persisted state.
+  // Handle links followed within an already open browser tab, too.
   useEffect(() => {
+    const handleFragment = () => {
+      captureSessionLink();
+      const fragment = takeSessionLink();
+      if (fragment) void loadSharedSession(fragment);
+    };
+    window.addEventListener("hashchange", handleFragment);
+    return () => window.removeEventListener("hashchange", handleFragment);
+  }, []);
+
+  async function loadSharedSession(fragment: string) {
+    try {
+      await openOnlineSession(dispatch, store.getState, parseSessionLink(fragment));
+    } catch (error) {
+      dispatch(showNotice({ level: "error", message: sessionMessage(error) }));
+    }
+  }
+
+  useEffect(() => {
+    const fragment = takeSessionLink();
+    if (fragment) {
+      void loadSharedSession(fragment);
+      return;
+    }
     const searchParams = new URLSearchParams(window.location.search);
     // Messages about the link go to a banner rather than a blocking dialog, so
     // they never hold up the page that is loading underneath.
@@ -136,7 +161,7 @@ export default function useBrowserInitialization() {
         const sessionData = JSON.parse(decompressed);
 
         sessionData.id = generateUUID();
-        if (!siteConfig.remoteSessions) sessionData.bundleId = null;
+        if (siteConfig.sessionProvider !== "firebase") sessionData.bundleId = null;
 
         dispatch(upsertSession(sessionData));
         dispatch(setCurrentSession(sessionData.id));
@@ -146,9 +171,11 @@ export default function useBrowserInitialization() {
       }
     }
 
-    if (bundleId && !siteConfig.remoteSessions) {
+    if (bundleId && siteConfig.sessionProvider !== "firebase") {
       notify(
-        "Remote sessions are disabled on this site. Open the bundle on the site where it was saved, or load a session JSON file here.",
+        siteConfig.sessionProvider === "api"
+          ? "This site cannot open legacy bundles. Open the original site or load an exported session JSON file."
+          : "Remote sessions are disabled on this site. Open the bundle on the site where it was saved, or load a session JSON file here.",
         "info",
       );
       if (!genome && !sessionFile && !blob) dispatch(setCurrentSession(null));

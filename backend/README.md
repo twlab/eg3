@@ -1,28 +1,26 @@
 # Optional AWS backend
 
-The browser runs without AWS. Keep `eg-browser/public/config.json` at `{}` for a static mirror. Deploy this stack only to prepare an independent backend or test a future upgrade. It needs no VM, VPC, database password or inbound connection to a university server.
+A static mirror needs no AWS account. Leave `config.json` at `{}` to keep sessions in the browser. This AWS SAM stack offers guest sessions and TinyURL shortening independently. Both features default to off. Deploying the stack leaves the browser, Firebase and DNS unchanged. Go Live is a separate feature.
 
-## What this stack does
+## Routes and access
 
-| Component | Access and purpose |
+| Route | Purpose |
 | --- | --- |
-| API Gateway HTTP API | The only application route is `GET /health`. It returns `{"status":"ok"}`. |
-| Health Lambda | Writes logs and has no storage access. A health response verifies routing and Lambda execution only. |
-| Storage probe Lambda | An operator with `lambda:InvokeFunction` invokes it directly. It accepts no resource names or data from callers. |
-| DynamoDB | On-demand table with string keys `pk` and `sk` for metadata and a numeric `expiresAt` in Unix seconds. The probe can access only partition keys starting with `probe#`. |
-| S3 | Private bucket for compressed JSON. Public access and ACLs are blocked, TLS is required, and default encryption is SSE-S3. The probe can access only `probe/`. |
+| `GET /health` | Public liveness check. The function has no storage permissions. |
+| `POST /sessions` | Create a guest session from `session`. Returns `id`, `editToken`, `version` and `expiresAt`. |
+| `GET /sessions/{id}` | Read the current `session`, `version` and `expiresAt`. |
+| `PUT /sessions/{id}` | Replace the view using `session` and the current `version`. Returns the new version and original expiry. A stale version returns HTTP 409. |
+| `POST /short-links` | Shorten a full `?blob=` view on the caller's own browser site. The proxy rejects guest session links. |
 
-This release has no public session, TinyURL or Go Live routes. **Do not enable browser features against this API yet.** Existing sites can continue using the [Firebase compatibility settings](../docs/docs/installation.md#existing-firebase-deployments). Deploying this stack does not change Firebase, DNS, or the browser.
+All optional routes require an allowed `Origin`. Host the API on a separate HTTPS origin (such as the API Gateway URL). Browsers can omit this header on same-origin reads. Send JSON with `Content-Type: application/json` for writes.
+
+Guest sessions require no account. The browser puts the ID and edit token in the link fragment `#session=<id>.<editToken>`. Both GET and PUT on an existing session require `Authorization: Bearer <editToken>`. Anyone with the link can read the track URLs and replace the saved view. Guests cannot delete the online session or revoke a link. The session request limit is 2 MiB. The `expiresAt` timestamp is in Unix seconds.
+
+The TinyURL proxy accepts `{"url": "<full view link>"}` up to 256 KiB and returns `{"shortUrl": "<short link>"}`.
 
 ## Validate locally
 
-Run the offline tests from the repository root after the usual `yarn install --frozen-lockfile`. CI runs these checks without AWS credentials.
-
-```sh
-node --test backend/test/*.test.mjs
-```
-
-To check and package the stack, use a current [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html) with Node.js 24 runtime support.
+Run `node --test backend/test/*.test.mjs` from the repository root after `yarn install --frozen-lockfile`. CI runs these tests without AWS credentials. Package the functions with a current [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html) supporting Node.js 24.
 
 ```sh
 cd backend
@@ -30,11 +28,11 @@ sam validate --lint
 sam build
 ```
 
-The two function folders contain only JavaScript. SAM copies them without a package install. The probe uses the [AWS SDK v3 supplied by the Lambda runtime](https://docs.aws.amazon.com/lambda/latest/dg/lambda-nodejs.html#nodejs-sdk-included). Its minor version can vary by region.
+The functions use the [AWS SDK v3 supplied by Lambda](https://docs.aws.amazon.com/lambda/latest/dg/lambda-nodejs.html#nodejs-sdk-included). SAM copies the JavaScript without installing packages.
 
 ## Deploy a staging stack
 
-This step creates billable resources in your AWS account. Use a staging profile with permission to deploy CloudFormation resources and create the two execution roles. Review the account, region and proposed changes first. Run the following in `backend/` after the build.
+Deployment creates billable resources. Use a staging profile with permission to deploy CloudFormation resources and create execution roles. Run these commands in `backend/` after the build.
 
 ```sh
 export AWS_PROFILE=your-staging-profile
@@ -43,16 +41,20 @@ aws sts get-caller-identity
 sam deploy --guided --stack-name eg3-staging --region "$AWS_REGION" --capabilities CAPABILITY_IAM
 ```
 
-- For `AllowedOrigins`, enter your own browser origins separated by commas, such as `https://browser.example.edu,https://mirror.example.edu`. Omit paths and trailing slashes. The defaults cover the two official sites.
-- Keep change confirmation and rollback enabled. The health route is intentionally public. Only approve the expected resources in the intended account. The [guided deployment](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/sam-cli-command-reference-sam-deploy.html) can also create a managed S3 bucket for deployment artifacts.
-- Save the SAM settings locally to repeat the deployment with `sam build && sam deploy`. The generated `samconfig.toml` and build directory are ignored by Git.
-- Record the stack outputs. `ApiUrl` is the base URL, `HealthUrl` is the health endpoint, and `ProbeFunctionName`, `TableName` and `BucketName` identify this stack's resources.
+Review the account and region. Keep rollback and change confirmation enabled. [Guided deployment](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/sam-cli-command-reference-sam-deploy.html) can create a managed S3 bucket for artifacts. Save SAM settings locally to repeat the deployment with `sam build && sam deploy`.
 
-CORS controls which browser origins can read cross-origin responses. Anyone can call the health endpoint outside a browser. The API stage targets 5 requests per second with a burst of 10. [API Gateway throttling is best effort](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-throttling.html). Set a budget alert and monitor API requests, Lambda errors and throttles. Lambda logs expire after 14 days. The handlers do not log request bodies.
+| Parameter | Staging choice |
+| --- | --- |
+| `AllowedOrigins` | Replace the official site defaults with your exact HTTPS origins, comma-separated, e.g. `https://browser.example.edu,https://mirror.example.edu`. Omit paths and trailing slashes. |
+| `EnableSessions` | Set to `true` to publish the session routes. |
+| `TinyUrlSecretArn` | Leave empty to disable shortening or provide the full ARN of an existing secret in this region. |
+| `BrowserPath` | Match the mirror's path for shortened links, including both slashes. Defaults to `/browser/`. |
+
+**TinyURL setup.** Revoke any token previously shipped in a frontend build. Generate a fresh token with [Create TinyURL permission](https://tinyurl.com/blog/create-tinyurl-links-google-sheets/). In [AWS Secrets Manager](https://docs.aws.amazon.com/secretsmanager/latest/userguide/create_secret.html), choose **Other type of secret → Plaintext** and paste just the token, without JSON, quotes or a `Bearer` prefix. Use the default `aws/secretsmanager` key with the supplied role. [Customer-managed keys require additional decryption permission](https://docs.aws.amazon.com/secretsmanager/latest/apireference/API_GetSecretValue.html). Keep the token out of SAM parameters and public configuration. The Lambda caches the token for up to 60 seconds per instance.
 
 ## Verify the deployment
 
-These commands contact AWS. Use the same profile, region and stack name as above. Replace the example origin with one configured for the stack.
+Record the outputs `ApiUrl`, `HealthUrl`, `ProbeFunctionName`, `TableName` and `BucketName`. Use the same account, region and stack name, and substitute an allowed origin. These checks contact AWS.
 
 ```sh
 stack=eg3-staging
@@ -67,12 +69,44 @@ aws lambda invoke --function-name "$(stack_output ProbeFunctionName)" "$result"
 cat "$result"
 ```
 
-Expect HTTP 200, the configured origin in `Access-Control-Allow-Origin`, and `{"status":"ok"}`. For the [direct Lambda invocation](https://docs.aws.amazon.com/lambda/latest/dg/invocation-sync.html), check that the CLI reports no `FunctionError` and that the result contains `{"status":"ok","dynamodb":"ok","s3":"ok","cleanup":"ok"}`.
+Expect HTTP 200, the configured origin in `Access-Control-Allow-Origin` and `{"status":"ok"}`. The [private Lambda invocation](https://docs.aws.amazon.com/lambda/latest/dg/invocation-sync.html) requires `lambda:InvokeFunction`. Confirm the CLI reports no `FunctionError` and the result contains `{"status":"ok","dynamodb":"ok","s3":"ok","cleanup":"ok"}`. This probe uses separate test keys and permissions. Verify each enabled service in the browser too.
 
-The probe generates a unique test snapshot, writes it to S3, writes the pointer to DynamoDB, reads both back, compares the content and attempts cleanup. On failure, the error names the failed step. Check the function role and resource policies before retrying. Orphaned test items have a one-hour TTL and objects under `probe/` have a one-day expiration rule. Both [DynamoDB TTL](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/TTL.html) and [S3 expiration](https://docs.aws.amazon.com/AmazonS3/latest/userguide/lifecycle-expire-general-considerations.html) run asynchronously. Future session endpoints must enforce expiry on reads.
+### Connect a staging browser
+
+Publish `config.json` alongside `index.html` and reload. Use the HTTPS `ApiUrl` output and enable only the routes you deployed. The browser defaults to the API provider when a URL and remote sessions are enabled.
+
+```json
+{
+  "apiUrl": "https://api.example.edu",
+  "sessionProvider": "api",
+  "features": { "remoteSessions": true, "tinyUrl": true }
+}
+```
+
+1. With public test data, click **Save online** and **Copy session link**. Note the expiry time.
+2. Open that link in another browser, change the region and click **Update online**. Confirm the expiry time stays the same.
+3. In the original browser, try **Update online**. Check that the conflict message offers **Open latest version** and that it opens the changed region in another local copy. Use **Save a new copy online** to verify that a separate session gets a different link.
+4. Test **Share → Create TinyURL** on a public site. This sends the full view including track URLs to TinyURL. Never use sensitive data, private URLs or credentials for this check.
+
+For legacy bundles, explicitly select [Firebase](../docs/docs/installation.md#existing-firebase-deployments). The browser uses one session provider per deployment. Switching providers does not migrate data.
+
+## Limits and retention
+
+CORS limits browser access. [Non-browser clients can supply an arbitrary origin](https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html#cors). Session creation and shortening are anonymous. Daily quotas do not limit read traffic. Use budget alerts and monitor data transfer, API requests, errors and throttles. The shared stage targets 5 requests per second with a burst of 10. [Gateway throttling is best effort](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-throttling.html).
+
+Daily quotas count POST and PUT attempts, including failures after the quota check. All origins on a stack share each service's limits. IP counters use a daily hash of the source address, so users on a shared network can share a limit. Counters reset at midnight UTC. Exceeding a limit returns HTTP 429.
+
+| Service | Stack total | Per IP |
+| --- | --- | --- |
+| Session saves and updates | `SessionDailyLimit` 1000 | `SessionIpDailyLimit` 50 |
+| Shortening | `ShortLinkDailyLimit` 250 | `ShortLinkIpDailyLimit` 15 |
+
+DynamoDB stores edit token hashes and metadata. S3 stores compressed snapshots in a private encrypted bucket. Keep tokens, links and request bodies out of logs. Function logs expire after 14 days.
+
+The API denies access 90 days after creation. Updates keep the original expiry. Physical cleanup can take longer. [DynamoDB TTL](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/TTL.html) removes expired records asynchronously. Updates attempt to remove superseded objects immediately. Remaining objects under `sessions/` qualify for [S3 lifecycle expiration](https://docs.aws.amazon.com/AmazonS3/latest/userguide/lifecycle-expire-general-considerations.html) 91 days after each object was written. Abandoned probe records have a one-hour TTL and `probe/` objects expire after one day.
 
 ## Rollback and retirement
 
-For an update, review replacements carefully. To roll back a software change, build and deploy the previous revision to the same stack. The browser stays independent.
+Restore the previous browser configuration or publish `{}` to disable remote controls. The API remains reachable until you redeploy with `EnableSessions=false` and an empty `TinyUrlSecretArn`. For a software rollback, rebuild and deploy the previous revision to the same stack. Review replacements before confirming.
 
-Before deleting a staging stack, record its outputs. The table, bucket and TLS policy are [retained after stack deletion or replacement](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-deletionpolicy.html). A failed initial creation can roll back empty resources. A new stack with the same name creates new stores. Check retained resources and SAM artifacts separately for data and ongoing costs before deciding whether to remove them.
+Record outputs before removing a stack. The table, bucket and TLS policy are [retained after deletion or replacement](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-deletionpolicy.html). Recreating the stack creates new stores. Review retained data, SAM artifacts and the separately managed secret for ongoing costs.

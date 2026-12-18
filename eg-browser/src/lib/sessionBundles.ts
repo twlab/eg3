@@ -10,7 +10,7 @@ function checkId(id: string) {
 }
 
 async function bundleStore(id: string) {
-  if (!siteConfig.remoteSessions)
+  if (siteConfig.sessionProvider !== "firebase")
     throw new Error("Remote sessions are disabled");
   checkId(id);
   return import("./firebaseBundles");
@@ -26,7 +26,7 @@ export async function deleteBundleSession(bundleId: string, sessionId: string) {
 }
 
 export async function onRetrieveSession(id: string) {
-  if (!siteConfig.remoteSessions) return null;
+  if (siteConfig.sessionProvider !== "firebase") return null;
   try {
     const bundle = await (await bundleStore(id)).readBundle(id);
     if (!bundle?.sessionsInBundle) return null;

@@ -30,7 +30,7 @@ export default function ImportSession() {
       return;
     }
 
-    if (siteConfig.remoteSessions && session?.bundleId) {
+    if (siteConfig.sessionProvider === "firebase" && session?.bundleId) {
       const res = await onRetrieveSession(session.bundleId);
       if (res) {
         setBundle(res);
@@ -50,7 +50,7 @@ export default function ImportSession() {
   return (
     <div className="w-full flex justify-center mb-30">
       <div className="w-full max-w-2xl bg-white dark:bg-dark-surface gap-4   mt-4">
-        {siteConfig.remoteSessions && (
+        {siteConfig.sessionProvider === "firebase" && (
           <>
             <h1 className="text-base  font-semibold">
               Import by Session Bundle ID:
@@ -135,7 +135,7 @@ export default function ImportSession() {
 
         {error && <div className="text-red-500 text-sm mt-4">{error}</div>}
         {/* Sessions list from bundle (if available) */}
-        {siteConfig.remoteSessions && bundle?.sessionsInBundle && (
+        {siteConfig.sessionProvider === "firebase" && bundle?.sessionsInBundle && (
           <div className="mt-6">
             <div className="grid grid-cols-[1fr_auto_auto] gap-3 mt-3">
               <h1 className="text-md text-primary dark:text-dark-primary">

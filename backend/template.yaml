@@ -8,6 +8,44 @@ Parameters:
     Description: Exact HTTPS browser origins, without paths or trailing slashes.
     Default: https://epigenomegateway.wustl.edu,https://epigenomegateway.org
     AllowedPattern: 'https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?'
+  EnableSessions:
+    Type: String
+    Description: Enable 90-day guest sessions editable by anyone with the link.
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+  SessionDailyLimit:
+    Type: Number
+    Default: 1000
+    MinValue: 1
+  SessionIpDailyLimit:
+    Type: Number
+    Default: 50
+    MinValue: 1
+  TinyUrlSecretArn:
+    Type: String
+    Description: Full ARN of a Secrets Manager secret in this region containing the TinyURL token. Leave empty to disable shortening.
+    Default: ''
+    AllowedPattern: '^$|^arn:aws(-[a-z0-9-]+)?:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[a-zA-Z0-9/_+=.@-]+-[a-zA-Z0-9]{6}$'
+  BrowserPath:
+    Type: String
+    Description: Browser installation path for URLs the proxy can shorten.
+    Default: /browser/
+    AllowedPattern: '/(?:[a-zA-Z0-9_-][a-zA-Z0-9._-]*/)*'
+  ShortLinkDailyLimit:
+    Type: Number
+    Default: 250
+    MinValue: 1
+  ShortLinkIpDailyLimit:
+    Type: Number
+    Default: 15
+    MinValue: 1
+
+Conditions:
+  SessionsEnabled:
+    Fn::Equals: [{ Ref: EnableSessions }, 'true']
+  ShortLinksEnabled:
+    Fn::Not:
+      - Fn::Equals: [{ Ref: TinyUrlSecretArn }, '']
 
 Resources:
   SessionTable:
@@ -53,6 +91,11 @@ Resources:
             Prefix: probe/
             Status: Enabled
             ExpirationInDays: 1
+          # Allow the guest session to remain accessible for the full 90 days.
+          - Id: RemoveAbandonedSnapshots
+            Prefix: sessions/
+            Status: Enabled
+            ExpirationInDays: 91
 
   RequireBucketTLS:
     Type: AWS::S3::BucketPolicy
@@ -122,7 +165,16 @@ Resources:
       CorsConfiguration:
         AllowOrigins:
           Ref: AllowedOrigins
-        AllowMethods: [GET]
+        AllowMethods:
+          Fn::If:
+            - SessionsEnabled
+            - [GET, POST, PUT]
+            - Fn::If: [ShortLinksEnabled, [GET, POST], [GET]]
+        AllowHeaders:
+          Fn::If:
+            - SessionsEnabled
+            - [Authorization, Content-Type]
+            - Fn::If: [ShortLinksEnabled, [Content-Type], { Ref: 'AWS::NoValue' }]
         MaxAge: 300
 
   HealthIntegration:
@@ -170,6 +222,267 @@ Resources:
       DefaultRouteSettings:
         ThrottlingRateLimit: 5
         ThrottlingBurstLimit: 10
+
+  # These routes use application-level checks. Capability tokens authorize
+  # access to individual sessions. Neither HTTP function can invoke the probe.
+  SessionRole:
+    Type: AWS::IAM::Role
+    Condition: SessionsEnabled
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: SessionAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource:
+                  Fn::GetAtt: [FunctionLogs, Arn]
+              - Effect: Allow
+                Action: [dynamodb:PutItem, dynamodb:GetItem]
+                Resource:
+                  Fn::GetAtt: [SessionTable, Arn]
+                Condition:
+                  'ForAllValues:StringLike':
+                    dynamodb:LeadingKeys: ['session#*']
+                  'Null':
+                    dynamodb:LeadingKeys: 'false'
+              - Effect: Allow
+                Action: [dynamodb:UpdateItem]
+                Resource:
+                  Fn::GetAtt: [SessionTable, Arn]
+                Condition:
+                  'ForAllValues:StringLike':
+                    dynamodb:LeadingKeys: ['quota#sessions#*']
+                  'Null':
+                    dynamodb:LeadingKeys: 'false'
+              - Effect: Allow
+                Action: [s3:PutObject, s3:GetObject, s3:DeleteObject]
+                Resource:
+                  Fn::Sub: '${SessionBucket.Arn}/sessions/*'
+
+  SessionFunction:
+    Type: AWS::Serverless::Function
+    Condition: SessionsEnabled
+    Properties:
+      CodeUri: api/
+      Runtime: nodejs24.x
+      Handler: sessions.handler
+      Timeout: 15
+      MemorySize: 512
+      LoggingConfig:
+        LogGroup:
+          Ref: FunctionLogs
+      Role:
+        Fn::GetAtt: [SessionRole, Arn]
+      Environment:
+        Variables:
+          ALLOWED_ORIGINS:
+            Fn::Join: [',', { Ref: AllowedOrigins }]
+          TABLE_NAME:
+            Ref: SessionTable
+          BUCKET_NAME:
+            Ref: SessionBucket
+          DAILY_LIMIT:
+            Ref: SessionDailyLimit
+          IP_DAILY_LIMIT:
+            Ref: SessionIpDailyLimit
+
+  SessionIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Condition: SessionsEnabled
+    Properties:
+      ApiId:
+        Ref: BrowserApi
+      IntegrationType: AWS_PROXY
+      IntegrationMethod: POST
+      IntegrationUri:
+        Fn::GetAtt: [SessionFunction, Arn]
+      PayloadFormatVersion: '2.0'
+      TimeoutInMillis: 15500
+
+  AllowCreateSessionInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: SessionsEnabled
+    Properties:
+      FunctionName:
+        Ref: SessionFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount:
+        Ref: AWS::AccountId
+      SourceArn:
+        Fn::Sub: 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${BrowserApi}/*/POST/sessions'
+
+  CreateSessionRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: SessionsEnabled
+    DependsOn: AllowCreateSessionInvoke
+    Properties:
+      ApiId:
+        Ref: BrowserApi
+      RouteKey: POST /sessions
+      AuthorizationType: NONE
+      Target:
+        Fn::Sub: integrations/${SessionIntegration}
+
+  AllowGetSessionInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: SessionsEnabled
+    Properties:
+      FunctionName:
+        Ref: SessionFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount:
+        Ref: AWS::AccountId
+      SourceArn:
+        Fn::Sub: 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${BrowserApi}/*/GET/sessions/*'
+
+  GetSessionRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: SessionsEnabled
+    DependsOn: AllowGetSessionInvoke
+    Properties:
+      ApiId:
+        Ref: BrowserApi
+      RouteKey: GET /sessions/{id}
+      AuthorizationType: NONE
+      Target:
+        Fn::Sub: integrations/${SessionIntegration}
+
+  AllowUpdateSessionInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: SessionsEnabled
+    Properties:
+      FunctionName:
+        Ref: SessionFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount:
+        Ref: AWS::AccountId
+      SourceArn:
+        Fn::Sub: 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${BrowserApi}/*/PUT/sessions/*'
+
+  UpdateSessionRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: SessionsEnabled
+    DependsOn: AllowUpdateSessionInvoke
+    Properties:
+      ApiId:
+        Ref: BrowserApi
+      RouteKey: PUT /sessions/{id}
+      AuthorizationType: NONE
+      Target:
+        Fn::Sub: integrations/${SessionIntegration}
+
+  ShortLinkRole:
+    Type: AWS::IAM::Role
+    Condition: ShortLinksEnabled
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: ShortLinkAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource:
+                  Fn::GetAtt: [FunctionLogs, Arn]
+              - Effect: Allow
+                Action: [dynamodb:UpdateItem]
+                Resource:
+                  Fn::GetAtt: [SessionTable, Arn]
+                Condition:
+                  'ForAllValues:StringLike':
+                    dynamodb:LeadingKeys: ['quota#short-links#*']
+                  'Null':
+                    dynamodb:LeadingKeys: 'false'
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource:
+                  Ref: TinyUrlSecretArn
+
+  ShortLinkFunction:
+    Type: AWS::Serverless::Function
+    Condition: ShortLinksEnabled
+    Properties:
+      CodeUri: api/
+      Runtime: nodejs24.x
+      Handler: short-links.handler
+      Timeout: 9
+      MemorySize: 256
+      LoggingConfig:
+        LogGroup:
+          Ref: FunctionLogs
+      Role:
+        Fn::GetAtt: [ShortLinkRole, Arn]
+      Environment:
+        Variables:
+          ALLOWED_ORIGINS:
+            Fn::Join: [',', { Ref: AllowedOrigins }]
+          TABLE_NAME:
+            Ref: SessionTable
+          TINYURL_SECRET_ARN:
+            Ref: TinyUrlSecretArn
+          BROWSER_PATH:
+            Ref: BrowserPath
+          DAILY_LIMIT:
+            Ref: ShortLinkDailyLimit
+          IP_DAILY_LIMIT:
+            Ref: ShortLinkIpDailyLimit
+
+  ShortLinkIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Condition: ShortLinksEnabled
+    Properties:
+      ApiId:
+        Ref: BrowserApi
+      IntegrationType: AWS_PROXY
+      IntegrationMethod: POST
+      IntegrationUri:
+        Fn::GetAtt: [ShortLinkFunction, Arn]
+      PayloadFormatVersion: '2.0'
+      TimeoutInMillis: 9500
+
+  AllowCreateShortLinkInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: ShortLinksEnabled
+    Properties:
+      FunctionName:
+        Ref: ShortLinkFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount:
+        Ref: AWS::AccountId
+      SourceArn:
+        Fn::Sub: 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${BrowserApi}/*/POST/short-links'
+
+  CreateShortLinkRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: ShortLinksEnabled
+    DependsOn: AllowCreateShortLinkInvoke
+    Properties:
+      ApiId:
+        Ref: BrowserApi
+      RouteKey: POST /short-links
+      AuthorizationType: NONE
+      Target:
+        Fn::Sub: integrations/${ShortLinkIntegration}
 
   # The storage probe has no HTTP route. An operator invokes it through IAM.
   ProbeRole:

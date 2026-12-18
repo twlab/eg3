@@ -45,9 +45,9 @@
 
 ### Running a mirror
 
-The default `eg-browser/public/config.json` contains `{}`. A static mirror can autosave and switch local sessions, import session JSON, download a session or datahub, and share full links without a backend. To keep an existing Firebase deployment working or connect a TinyURL proxy, see [Optional settings](docs/docs/installation.md#optional-settings). Keep the site's `config.json` alongside `index.html` when upgrading.
+The default `eg-browser/public/config.json` contains `{}`. A static mirror supports local autosave, session switching, session and datahub downloads, JSON import and full Share links without a backend. Preserve your site's `config.json` alongside `index.html` when upgrading.
 
-An [optional AWS SAM stack](backend/README.md) provides an HTTP health endpoint and a private DynamoDB and S3 check. Static mirrors can skip it. The stack does not yet serve sessions, TinyURL or Go Live.
+The [optional AWS SAM stack](backend/README.md) provides remote sessions and a TinyURL proxy. Enable each service separately in the stack and in [the mirror configuration](docs/docs/installation.md#optional-settings). Anyone with a [guest session link](docs/docs/use-the-browser/manage-sessions.md#save-online) can open and update the shared view. Links expire 90 days after creation. Existing Firebase sites can explicitly select the legacy provider. Go Live remains unavailable.
 
 ### Browser layout and shortcuts
 

@@ -10,18 +10,10 @@ import {
 import TabView from "@/components/ui/tab-view/TabView";
 import Button from "@/components/ui/button/Button";
 import { QRCodeSVG } from "qrcode.react";
-import type { ITrackModel } from "wuepgg3-track";
+import { shareableView } from "@/lib/shareableView";
 import { useState, useMemo } from "react";
 
 import useMidSizeNavigationTab from "@/lib/hooks/useMidSizeNavigationTab";
-
-// A local file cannot be reopened from a link. Omit the entire composite
-// when one of its children depends on a local file.
-function usesLocalFile(track: ITrackModel): boolean {
-  const files = track.files;
-  if (track.fileObj || (Array.isArray(files) ? files.length > 0 : files)) return true;
-  return Array.isArray(track.tracks) && track.tracks.some(usesLocalFile);
-}
 
 // Keep the existing ?blob format. Avoid the function argument limit on large views.
 function encodeView(json: string): string {
@@ -49,16 +41,13 @@ export default function ShareTab() {
 
   const [shorteningFailed, setShorteningFailed] = useState(false);
   const { fullUrl, omittedLocalTracks } = useMemo(() => {
-    // Share a copy of this view. A bundle ID can also grant access to other
-    // saved sessions, and the track pool can include tracks outside this view.
-    const tracks = (session?.tracks ?? []).filter((track) => !usesLocalFile(track));
-    const view = { ...session, tracks, bundleId: null, customTracksPool: undefined };
-    const url = new URL(window.location.pathname, window.location.origin);
+    const view = session ? shareableView(session) : null;
+    const url = new URL(window.location.origin + window.location.pathname);
     if (!url.pathname.endsWith("/")) url.pathname += "/";
     url.searchParams.set("blob", encodeView(JSON.stringify(view)));
     return {
       fullUrl: url.href,
-      omittedLocalTracks: tracks.length !== (session?.tracks.length ?? 0),
+      omittedLocalTracks: view?.tracks.length !== session?.tracks.length,
     };
   }, [session]);
 

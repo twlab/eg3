@@ -17,11 +17,11 @@ example:
 | [hub](#hub) | adds the tracks of a datahub | yes |
 | [noDefaultTracks](#nodefaulttracks) | with `hub`: leaves out the default tracks | yes |
 | [sessionFile](#sessionfile) | restores a session from a session file | no |
-| [bundleId / bundle](#bundleid--bundle) | restores a saved session bundle | no |
+| [bundleId / bundle](#bundleid--bundle) | restores a legacy Firebase session bundle | no |
 | [blob](#blob) | opens the view encoded in a **Share** link | no |
 | [datahub, coordinate, …](#legacy-links-datahub-coordinate) | links made for the retired 1st-generation browser | yes |
 
-Without any parameter, or with a `genome` the Browser does not know, the genome picker is shown.
+The Browser also supports [guest session links](#guest-session-links). A plain Browser address or an unknown `genome` opens the genome picker.
 
 :::tip
 
@@ -73,12 +73,19 @@ loads the session in the given JSON session file: genome, region, tracks and the
 [Manage sessions](use-the-browser/manage-sessions.md). Like a hub, the file must be on a web server
 that anyone can read. If it cannot be loaded, a message says so and the genome picker is shown.
 
+## Guest session links
+
+An [online guest session](use-the-browser/manage-sessions.md#save-online) uses a URL fragment of the form
+`#session=<id>.<editToken>`. Anyone with the complete link can read and update the session.
+It expires 90 days after creation, even if you update it. Use **Copy session link** in the session
+panel to keep the complete address. The Browser removes the fragment from the address bar when it opens the link.
+
 ## bundleId / bundle
 
 `?bundleId=your-session-bundle-id` (or the shorter `?bundle=your-session-bundle-id`)
 
 opens a [saved session bundle](use-the-browser/manage-sessions.md#save-a-session-remotely-and-share-it)
-on the site where it was saved. If [remote sessions](installation.md#existing-firebase-deployments)
+on the site where it was saved. If [Firebase bundles](installation.md#existing-firebase-deployments)
 are disabled, the Browser displays a notice and skips the bundle lookup. You can still open a session
 JSON file or use a full [Share link](#blob).
 
@@ -91,7 +98,7 @@ link instead, see [Publish with the browser](contact.md).
 ## blob
 
 The **Full link** in [Share](use-the-browser/share-settings-help.md#share) uses `?blob=…` to encode
-a copy of the current view in the URL. It omits the session bundle ID, custom tracks outside the view and
+a copy of the current view in the URL. It omits guest edit tokens, legacy bundle IDs, custom tracks outside the view and
 tracks that depend on local files. The link can be long because it includes the track settings and URLs.
 Recipients still need access to the data at those URLs.
 

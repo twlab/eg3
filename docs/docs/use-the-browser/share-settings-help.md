@@ -12,6 +12,8 @@ To keep a panel open while you browse, click the lock at the bottom left. Drag t
 
 To share your current view, open **Share → URL** and click **Copy** beside **Full link**. The link captures the genome, region, displayed tracks and their settings. You can copy it without saving a session remotely or contacting TinyURL.
 
+The full link opens an independent copy of the current view. To let collaborators update a shared view for 90 days, use [**Save online**](manage-sessions.md#save-online) in the session panel where available. The Browser leaves the guest session link out of requests to TinyURL.
+
 :::caution
 Anyone with the link can see the view and its track URLs. Check for private addresses or access tokens before sharing. Where available, **Create TinyURL** sends the full link through the site's link service to TinyURL. Use it only for public data.
 :::
@@ -67,4 +69,4 @@ Expand **Keyboard shortcuts** to see the [keys for browsing and working with tra
 
 ## New version notice
 
-The Browser checks every few minutes, and whenever you come back to its browser tab, whether a newer version has been published. If so, a dark bar at the bottom of the window says **A new version of the browser is available.** Click **Refresh** to reload the page with the new version, or **×** to dismiss the message and keep working.
+The Browser checks every few minutes, and whenever you come back to its browser tab, whether a newer version has been published. If so, a dark bar at the bottom of the window says **A new version of the browser is available.** For a [guest session](manage-sessions.md#save-online), click **Copy session link** and keep the link before reloading. Click **Refresh** to reload the page with the new version, or **×** to dismiss the message and keep working.

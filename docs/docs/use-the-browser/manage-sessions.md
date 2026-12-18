@@ -6,24 +6,24 @@ sidebar_position: 5
 
 A session captures the genome, region, tracks and their settings, highlights and region sets in one browser view. The Browser saves the current session automatically, in your web browser's local storage, as you work. You can come back to your sessions later and switch between them.
 
-Local sessions stay in this web browser on this computer. To move a session, [download it as a file](#download-a-session-file). To share the current view, copy a [full link](share-settings-help.md#share). Sites that enable [remote sessions](#save-a-session-remotely-and-share-it) also show the bundle controls pictured below.
+Local sessions stay in this web browser on this computer. To move a session, [download it as a file](#download-a-session-file). To share the current view, copy a [full link](share-settings-help.md#share). Depending on your site, **Save/Load Session** may also offer [guest sessions](#save-online) or [legacy Firebase bundles](#save-a-session-remotely-and-share-it).
 
 ## How sessions are created
 
-A new session starts when you:
+You can start a new session in several ways.
 
-- choose a genome on the genome picker (see [Pick a genome](pick-genome.md));
-- open a link that names a genome, such as `?genome=hg38&position=chr7:27100000-27250000` (see [URL parameters](../url-params.md));
-- load a session from a bundle ID or a file on the genome picker (see [Load a session](#load-a-session));
-- duplicate a session in the session list.
+- [Pick a genome](pick-genome.md).
+- Open a link that names a genome, such as `?genome=hg38&position=chr7:27100000-27250000` (see [URL parameters](../url-params.md)).
+- Open a [guest session link](#save-online) or [load a session](#load-a-session) from a file or legacy bundle on the genome picker.
+- Duplicate a session in the session list.
 
-Reloading a link in the same browser tab goes back to the session that link created, with your changes since, instead of making a new one. Opening the same link in a new tab makes a new session.
+Reloading the page in the same tab restores your local session. Opening the same link in a new tab makes a new local copy.
 
 To start over with another genome, click the Browser logo at the far left of the top bar. This returns to the genome picker; the session you left stays in your list.
 
 ## The session button
 
-The session button sits at the right end of the top bar. A folder marks a local session and a green cloud marks a session saved remotely. Once a session has a name, the name is shown next to the icon.
+The session button sits at the right end of the top bar. A green cloud marks a session linked to an online guest session or a legacy Firebase bundle. Changes to a guest session stay local until you click **Update online**. Once a session has a name, the name is shown next to the icon.
 
 ![The session button in the top bar, for a session that is not saved remotely](./img/manage-sessions-button.png)
 
@@ -33,7 +33,7 @@ Click it to open the session panel. The panel has two tabs, **Save/Load Session*
 
 ## Switch, rename and duplicate sessions
 
-Open the session panel and click **Switch Session**. **Previous sessions** lists all the sessions stored in this web browser, with their count. Each row shows the session name ("Untitled Session" until you name it), when it was created, the number of tracks, and the genome. Sites with remote sessions enabled also show a bundle ID or "Not saved remotely". The session you are in is marked **Current**.
+Open the session panel and click **Switch Session**. **Previous sessions** lists all the sessions stored in this web browser, with their count. Each row shows the session name ("Untitled Session" until you name it), when it was created, the number of tracks, and the genome. Sites using Firebase also show a bundle ID or "Not saved remotely". The session you are in is marked **Current**.
 
 Move the mouse over a session to see more: its **View region**, the number of **Highlights**, and three buttons:
 
@@ -50,6 +50,8 @@ After you rename the current session, its name appears on the session button:
 ![A named session in the top bar](./img/manage-sessions-title.png)
 
 ## Delete sessions
+
+These steps remove local copies. A [guest session link](#save-online) still works until it expires.
 
 1. Open the session panel and click **Edit** at its top left. (The button only appears when there is a session other than the current one.)
 2. Click the sessions to delete, or **Select All**. The current session cannot be selected.
@@ -77,11 +79,34 @@ Local storage has a limited size (a few megabytes, depending on the web browser)
 - Click the notice to open the session list in selection mode and [delete](#delete-sessions) the sessions you no longer need.
 - Click its **X** to dismiss it. Nothing is deleted.
 
-If storage becomes completely full, the notice changes to "Session full. Oldest sessions will be automatically deleted." The Browser then deletes the oldest sessions, never the current one, until enough space is free. This happens when you dismiss the notice with its **X**, or when you start or switch to another session. To choose yourself what is deleted, click the notice and delete sessions before that. Sessions you want to keep for good should be [saved remotely](#save-a-session-remotely-and-share-it) or [downloaded](#download-a-session-file).
+If storage becomes completely full, the notice changes to "Session full. Oldest sessions will be automatically deleted." The Browser then deletes the oldest sessions, never the current one, until enough space is free. This happens when you dismiss the notice with its **X**, or when you start or switch to another session. To choose yourself what is deleted, click the notice and delete sessions before that. To keep a backup, [download a session file](#download-a-session-file).
+
+## Save online
+
+If **Save online** appears, you can share a guest session without an account. **Anyone with the link can see the track URLs and change the shared view.** To share an independent copy, use [Share → Full link](share-settings-help.md#share).
+
+:::warning
+Guest sessions expire **90 days after creation**. Updates keep the original expiry. You cannot delete the online session or revoke its link. At expiry the link stops working, although storage cleanup can take longer. Check for private data, restricted URLs and access tokens before saving. Share the link only with people you trust.
+:::
+
+1. Open **Sessions → Save/Load Session**. Give the session a name if you like, then click **Save online**.
+
+   ![Guest session with an optional name and a 90-day expiry warning](./img/manage-sessions-guest-save.png)
+
+2. Click **Copy session link**. Keep the link so you can reopen the shared view after closing or reloading the page.
+3. Send the link to your collaborators. The Browser omits tracks that depend on local files. Recipients need access to the remaining tracks and must install any custom genome first.
+
+![Guest session panel showing the session link, expiry and update controls](./img/manage-sessions-online.png)
+
+Opening the link loads the latest saved version into a local copy. You can explore freely. Click **Update online** to replace the shared view. Collaborators can reopen the link or click **Open latest version** to see the change.
+
+If someone saved first, the Browser prevents you from overwriting their changes. Click **Open latest version** to open another local copy and reapply your changes there. Your previous copy stays in **Switch Session**.
+
+Use **Save a new copy online** to create an independent guest session with its own link and 90-day lifetime. Your local copies remain available after the link expires. For long-term storage or views over the 2 MiB request limit, [download a session file](#download-a-session-file).
 
 ## Save a session remotely and share it
 
-Saving a session remotely stores it on the Browser's server and gives you a **session bundle ID**. A bundle can hold several saved sessions. Anyone with the bundle ID can load these sessions, on any computer.
+This section applies to sites using **legacy Firebase bundles**. Saving a session remotely gives you a **session bundle ID**. A bundle can hold several saved sessions. Anyone with the bundle ID can load these sessions, on any computer.
 
 1. Open the session panel. It opens on the **Save/Load Session** tab, which shows the current session name and its bundle ID ("Not saved remotely" for now). The same tools are in **Apps** > **Session**.
 
@@ -119,7 +144,7 @@ The following downloads are available.
 
 - **Download current session**: the current session, as a session file (`eg-session-....json`).
 - **Download as datahub**: only the tracks of the current session, as a datahub file (`eg-hub-....json`) that can be loaded like any other [datahub](../datahub/datahub.md).
-- **Download whole bundle** (after a remote save): a ZIP file, named after the bundle ID, with one JSON file per saved session.
+- **Download whole bundle** (Firebase only) saves a ZIP file named after the bundle ID with one JSON file per saved session.
 
 The **Download** button of a session in the session list also saves that session as a JSON file.
 
@@ -127,13 +152,13 @@ The **Download** button of a session in the session list also saves that session
 
 **From the genome picker.** Click the **LOAD A SESSION** tab.
 
-- On sites with remote sessions enabled, paste a bundle ID under **Import by Session Bundle ID** and click **Import**. Click **Restore** to open a session or **Delete** to remove it from the bundle.
-- Under **Import by File**, drag a session file onto the box or click it to choose the file. The session opens as a new session. If remote sessions are enabled and the file belongs to an existing bundle, the Browser lists the sessions in that bundle instead. The link **download an example JSON file** gives an example of the format.
+- On sites using Firebase, paste a bundle ID under **Import by Session Bundle ID** and click **Import**. Click **Restore** to open a session or **Delete** to remove it from the bundle.
+- Under **Import by File**, drag a session file onto the box or click it to choose the file. The session opens as a new session. If the site uses Firebase and the file belongs to an existing bundle, the Browser lists the sessions in that bundle instead. The link **download an example JSON file** gives an example of the format.
 
 ![Importing a bundle on the genome picker](./img/manage-sessions-load-bundle.png)
 
-**From an open session.** Use the **Save/Load Session** tab to choose or drop a session JSON file. On a site with remote sessions disabled, the file opens as a new local session even if it contains an old bundle ID.
+**From an open session.** Use the **Save/Load Session** tab to choose or drop a session JSON file. On a site without Firebase bundles, the file opens as a new local session even if it contains an old bundle ID.
 
-On sites with remote sessions enabled, you can also paste a **Session Bundle ID**, click **Retrieve**, and select **Restore** under **Sessions In Bundle**. Loading a file or restoring a session here can replace your current view. To keep it, [duplicate the session](#switch-rename-and-duplicate-sessions) first or load from the genome picker.
+On sites using Firebase, you can also paste a **Session Bundle ID**, click **Retrieve**, and select **Restore** under **Sessions In Bundle**. Loading a file or restoring a session here can replace your current view. To keep it, [duplicate the session](#switch-rename-and-duplicate-sessions) first or load from the genome picker.
 
-**From a link.** `?sessionFile=<URL of a session file>` opens a session file hosted on a web server. Use `?bundle=<bundle ID>` or `?bundleId=` on the site where you saved the bundle. Sites with remote sessions disabled show a notice and skip the lookup. See [URL parameters](../url-params.md).
+**From a link.** Open the entire [guest session link](../url-params.md#guest-session-links) on the site that created it. `?sessionFile=<URL of a session file>` opens a session file hosted on a web server. Use `?bundle=<bundle ID>` or `?bundleId=` on the site where you saved the bundle. Sites without Firebase bundles show a notice and skip the bundle lookup. See [URL parameters](../url-params.md).

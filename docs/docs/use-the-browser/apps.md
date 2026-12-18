@@ -118,7 +118,7 @@ Hovering over a point shows its two values and the region name. The plot's tool 
 
 ## Session
 
-**Apps** > **Session** offers the same tools as the **Save/Load Session** tab of the session panel. You can upload a session file or download the current session or its tracks as JSON. Sites with remote sessions enabled also let you save and retrieve bundles by ID.
+**Apps** > **Session** offers the same tools as the **Save/Load Session** tab of the session panel. You can upload a session file or download the current session or its tracks as JSON. Depending on the site, you may also see [Save online](manage-sessions.md#save-online) or [legacy bundle controls](manage-sessions.md#save-a-session-remotely-and-share-it).
 
 ![The Session app](./img/apps-session.png)
 

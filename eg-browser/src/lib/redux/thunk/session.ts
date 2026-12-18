@@ -123,7 +123,7 @@ export function convertSession(session: any, dispatch: any) {
     tracks: mappedTracks,
     highlights: session.highlights ?? [],
     metadataTerms: session.metadataTerms ?? [],
-    bundleId: siteConfig.remoteSessions ? session.bundleId || null : null,
+    bundleId: siteConfig.sessionProvider === "firebase" ? session.bundleId || null : null,
     regionSets: session?.regionSets ? session.regionSets : null,
     selectedRegionSet: session?.regionSetView ? session.regionSetView : null,
     overrideViewRegion: null,
@@ -217,7 +217,7 @@ export const addSessionsFromBundleId = createAsyncThunk(
 export const fetchBundle = createAsyncThunk(
   "bundle/fetchBundle",
   async (bundleId: string, thunkApi) => {
-    if (siteConfig.remoteSessions && bundleId) {
+    if (siteConfig.sessionProvider === "firebase" && bundleId) {
       try {
         const retrieveId = bundleId;
         const resBundle = await onRetrieveSession(retrieveId);

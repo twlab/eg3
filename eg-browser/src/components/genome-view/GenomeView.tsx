@@ -47,7 +47,7 @@ export default function GenomeView() {
     currentSession && currentSession.bundleId ? currentSession.bundleId : null;
 
   useEffect(() => {
-    if (siteConfig.remoteSessions && bundleId) {
+    if (siteConfig.sessionProvider === "firebase" && bundleId) {
       dispatch(fetchBundle(bundleId));
     }
   }, [bundleId, dispatch]);

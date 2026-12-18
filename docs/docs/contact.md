@@ -27,11 +27,11 @@ You can also get help from social media:
 
 ## Publish with the browser
 
-First thank you for considering publishing figures, datahubs and session links using the Browser. For best result, please put all your track files on a permenant web location (like your own web server or Amazon S3), then use `hub` or `sessionFile` URL parameter for browser hub URL. Browser URL with `hub` or `sessionFile` is permenant as long as your track files from your web server stay.
+For a publication, host the datahub or session JSON and its track files at stable, publicly accessible URLs. Link to the Browser using [`hub`](url-params.md#hub) or [`sessionFile`](url-params.md#sessionfile). Keep all of these files available so readers can reopen the view.
 
 :::danger important
 
-using `session bundle id` is not recommended as session id is suppose to be shared with trusted people, share the session Id in a public environment may result unwanted edits to your session.
+Keep guest session links and legacy Firebase bundle IDs out of publications. Anyone with either can change the saved view. Guest sessions also expire after 90 days.
 :::
 
 ## Cite the browser
