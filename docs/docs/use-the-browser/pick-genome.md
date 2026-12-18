@@ -18,7 +18,9 @@ The bar at the top also has a **Switch to 2022v.** button, which opens the previ
 
 Each card is one species. Click an assembly name in a card, for example `hg38` in the **Human** card, to open that genome. The Browser opens at the genome's default region with its default tracks (for `hg38`: the ruler, gene annotation tracks and RepeatMasker).
 
-To find a genome quickly, type part of the species or assembly name in the **Search for a genome...** box. Only the cards that match stay on the page. Here, typing `mm` leaves the mouse assemblies:
+Search by common name, scientific name when provided, or assembly ID. The search looks across site GenomeHubs and the personal collections you selected. Clear the search to return to your selected collections. For large lists, choose **Show more genomes** or **Show more assemblies** to browse additional results.
+
+Here, typing `mm` finds mouse assemblies.
 
 ![Searching for a genome](./img/pick-genome-search.png)
 
@@ -36,6 +38,10 @@ Genomes are grouped in collections. The button at the left of the search box sho
 ![The collection menu](./img/pick-genome-collections.png)
 
 Click a collection in the menu to add it to the page, and click it again to remove it. When several collections are shown, the button reads, for example, **2 Collections**, and each collection is a section that you open or close by clicking its name. The number after the name is the number of species in it. The Browser remembers which collections you chose.
+
+Site maintainers can [publish additional GenomeHubs](../installation.md#add-a-genomehub-or-a-new-assembly). For example, this demonstration mirror has a GenArk pilot hub. Searching for `Loxodonta` finds the African savanna elephant even while Tree of Life is selected. Choose `GCA_030020305.1` to open the assembly. On a site that lists it, a link ending in `?genome=GCA_030020305.1` opens the same genome.
+
+![Searching across GenomeHubs on a demonstration mirror](./img/pick-genome-hubs.png)
 
 **Create New Collection** at the bottom of the menu opens the **ADD CUSTOM GENOME** tab, where you can make your own collection (see below).
 

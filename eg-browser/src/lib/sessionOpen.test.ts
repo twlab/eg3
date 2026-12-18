@@ -1,0 +1,98 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { loadGenomeCatalog } from "./genomeCatalog";
+import { localCopy } from "./openOnlineSession";
+import { beginSessionOpen } from "./sessionOpen";
+import { displayedPosition } from "./liveView";
+import { importOneSession } from "./redux/thunk/session";
+import { upsertSession, type BrowserSession } from "./redux/slices/browserSlice";
+import type { RootState } from "./redux/createStore";
+
+const local = vi.hoisted(() => ({
+  getGenomeFromCache: vi.fn(),
+  getGenomeById: vi.fn(),
+}));
+
+vi.mock("wuepgg3-track", async () => ({
+  generateUUID: () => crypto.randomUUID(),
+  GenomeHubManager: { getInstance: () => local },
+  GenomeSerializer: (await import("wuepgg3-track/src/genome-hub/GenomeSerializer")).default,
+  getGenomeConfig: (await import("wuepgg3-track/src/models/genomes/allGenomes")).getGenomeConfig,
+  DisplayedRegionModel: (await import("wuepgg3-track/src/models/DisplayedRegionModel")).default,
+}));
+vi.mock("./redux/slices/utilitySlice", () => ({ showNotice: vi.fn() }));
+
+const id = "GCA_030020305.1";
+const genome = { id, name: id, chromosomes: [{ name: "unit.1", length: 1000 }], defaultRegion: "unit.1:20-50" };
+const view = { genomeId: id, viewRegion: "unit.1:20-50", userViewRegion: "unit.1:101-201", tracks: [] } as unknown as BrowserSession;
+const dispatch = vi.fn();
+const getState = () => ({ browser: { present: { currentSession: null } } } as RootState);
+const load = () => importOneSession({ session: view, navigatingToSession: true })(dispatch, getState, undefined).unwrap();
+const fetch = vi.fn();
+
+beforeEach(async () => {
+  vi.stubGlobal("fetch", fetch);
+  fetch.mockResolvedValueOnce(Response.json({
+    schemaVersion: 2, hubs: [{ id: "pilot", label: "Pilot", species: [{ name: "Example", assemblies: [id] }] }],
+  }));
+  await loadGenomeCatalog("https://tracks.example/hubs/index.json");
+  fetch.mockClear();
+});
+
+afterEach(async () => {
+  await loadGenomeCatalog(null);
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  vi.resetAllMocks();
+});
+
+it("opens site-only sessions from an ID, ignoring a competing cached assembly and URLs in a shared view", async () => {
+  fetch.mockResolvedValueOnce(Response.json(genome));
+  const copied = await localCopy(dispatch, { ...view, genomeUrl: "https://other.example/untrusted" } as BrowserSession);
+  expect(copied).toMatchObject({ genomeId: id, customGenome: false, chromosomes: null, viewRegion: "unit.1:101-201" });
+  expect(displayedPosition(copied)).toBe("unit.1:100-201");
+  expect(dispatch).not.toHaveBeenCalled();
+  await load();
+  expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({
+    type: upsertSession.type, payload: expect.objectContaining({ genomeId: id, viewRegion: copied.viewRegion }),
+  }));
+  expect(fetch).toHaveBeenCalledExactlyOnceWith("https://tracks.example/hubs/" + id + ".json", expect.anything());
+  expect(local.getGenomeFromCache).not.toHaveBeenCalled();
+  expect(local.getGenomeById).not.toHaveBeenCalled();
+});
+
+it("keeps a locally installed custom assembly distinct even if advertised by the site", async () => {
+  local.getGenomeById.mockResolvedValue(genome);
+  local.getGenomeFromCache.mockReturnValue(genome);
+  const copied = await localCopy(dispatch, { ...view, customGenome: true, chromosomes: genome.chromosomes });
+  expect(copied.customGenome).toBe(true);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("cannot install a custom session over a reserved assembly ID via an import", async () => {
+  local.getGenomeById.mockRejectedValue(new Error("missing"));
+  for (const genomeId of [id, "hg38"]) {
+    const session = { ...view, genomeId, customGenome: true, chromosomes: genome.chromosomes };
+    const pending = importOneSession({ session })(dispatch, getState, undefined).unwrap();
+    await expect(pending).rejects.toMatchObject({ message: "missing" });
+  }
+  expect(fetch).not.toHaveBeenCalled();
+  expect(local.getGenomeFromCache).not.toHaveBeenCalled();
+});
+
+it("rejects missing site definitions instead of installing shared chromosomes or switching to a custom genome", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  fetch.mockImplementation(async () => new Response("", { status: 404 }));
+  await expect(localCopy(dispatch, { ...view, chromosomes: genome.chromosomes })).rejects.toThrow(/genome/);
+  await expect(load()).rejects.toMatchObject({ message: expect.stringContaining("unavailable") });
+  expect(local.getGenomeById).not.toHaveBeenCalled();
+  expect(local.getGenomeFromCache).not.toHaveBeenCalled();
+  expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: upsertSession.type }));
+});
+
+it("ignores a late genome response if someone opens another session", async () => {
+  fetch.mockResolvedValueOnce(Response.json(genome));
+  const pending = load();
+  beginSessionOpen(getState);
+  await pending;
+  expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: upsertSession.type }));
+});

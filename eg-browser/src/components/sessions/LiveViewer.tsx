@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { getGenomeConfig, PortalContext, EscapeHandlerContext } from "wuepgg3-track";
+import { PortalContext, EscapeHandlerContext } from "wuepgg3-track";
+import { sessionGenome } from "@/lib/sessionOpen";
 import Workspace, { type WorkspaceStart } from "./collaboration/Workspace";
 import RequestAccess from "./collaboration/RequestAccess";
 import { siteConfig } from "@/lib/siteConfig";
@@ -57,7 +58,9 @@ function Follow({ viewer }: { viewer: ViewerKey | null }) {
         if (cancelled) return;
         if (frame && (!since || frame.version > since)) {
           const { genomeId, viewRegion, tracks, highlights } = frame.view;
-          if (!getGenomeConfig(genomeId)?.genome) {
+          const genome = await sessionGenome(genomeId);
+          if (cancelled) return;
+          if (!genome?.genome) {
             setEnded("This genome is unavailable on this site.");
             return;
           }

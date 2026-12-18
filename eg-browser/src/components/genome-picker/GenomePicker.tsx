@@ -1,3 +1,7 @@
+import { useStore } from "react-redux";
+import type { RootState } from "@/lib/redux/createStore";
+import { beginSessionOpen, sessionGenome } from "@/lib/sessionOpen";
+import { siteCatalog } from "@/lib/genomeCatalog";
 import useDebounce from "@/lib/hooks/useDebounce";
 import { createSession } from "@/lib/redux/slices/browserSlice";
 import {
@@ -26,12 +30,41 @@ import { useAppDispatch, useAppSelector } from "../../lib/redux/hooks";
 import {
   allDefaultGenomeCollections,
   GenomeSerializer,
-  getGenomeConfig,
   type SpeciesInfo,
 } from "wuepgg3-track";
 
-type GenomeName = string;
-type AssemblyName = string;
+import {
+  filterCollections,
+  pickerCollections,
+  restoreSelection,
+  type PickerCollection,
+} from "./pickerCollections";
+
+type Selection = { key: string; id: string; local: boolean };
+
+// Limit the number of React elements for both a hub of many species and a
+// single species with thousands of accessions. Search runs before paging.
+function ShowMore<T>({ items, limit, unit, render }: {
+  items: T[];
+  limit: number;
+  unit: string;
+  render: (item: T) => React.ReactNode;
+}) {
+  const [visible, setVisible] = useState(limit);
+  return (
+    <>
+      {items.slice(0, visible).map(render)}
+      {visible < items.length && (
+        <button
+          className="col-span-full text-sm text-tint hover:underline py-2"
+          onClick={() => setVisible(visible + limit)}
+        >
+          Show more {unit} ({visible} of {items.length})
+        </button>
+      )}
+    </>
+  );
+}
 
 type Props = {
   variant?: "root" | "tab";
@@ -49,6 +82,8 @@ export default function GenomePicker({
   currentCollection,
 }: Props) {
   const dispatch = useAppDispatch();
+  const store = useStore<RootState>();
+  const collections = siteCatalog?.collections ?? allDefaultGenomeCollections;
   const customCollections = useAppSelector(selectCustomCollections) ?? {};
   const focusCollection = useAppSelector(selectFocusCollection);
   const savedSelectedCollections = useAppSelector(selectSelectedCollections);
@@ -63,49 +98,39 @@ export default function GenomePicker({
     };
   }, [variant, dispatch]);
 
-  // Map custom genomes (IGenome[]) to SpeciesInfo[] for display
-  const customGenomeSpecies = useMemo<SpeciesInfo[]>(
-    () =>
-      customGenomes.map((g) => ({
-        name: g.name,
-        assemblies: [g.id],
-        logoUrl: "",
-        color: "white",
-      })),
-    [customGenomes],
+  const groups = useMemo(() => pickerCollections(
+    collections, siteCatalog?.labels, customCollections,
+    customGenomes.map(g => ({
+      name: g.name,
+      assemblies: [g.id],
+      logoUrl: "",
+      color: "white",
+    })),
+  ), [collections, customCollections, customGenomes]);
+
+  const selectedSetKeys = useMemo(
+    () => restoreSelection(groups, savedSelectedCollections ?? [], siteCatalog?.defaultHubId ?? "Tree_of_Life"),
+    [groups, savedSelectedCollections],
   );
 
-  // Merge default + custom collections, injecting CUSTOM_GENOMES when non-empty
-  const allCollections = useMemo<Record<string, SpeciesInfo[]>>(() => {
-    const merged: Record<string, SpeciesInfo[]> = {};
-    if (customGenomeSpecies.length > 0) {
-      merged["CUSTOM_GENOMES"] = customGenomeSpecies;
+  // Keep the selection in Redux so the home and navbar pickers agree. The
+  // saved uploads group may still be waiting on IndexedDB during startup.
+  useEffect(() => {
+    if (focusCollection) {
+      dispatch(setSelectedCollections(["local:" + focusCollection]));
+      dispatch(setFocusCollection(null));
+    } else if (savedSelectedCollections?.some(key =>
+      key.startsWith("local:") && !customCollections[key.slice(6)]
+    )) {
+      dispatch(setSelectedCollections([...selectedSetKeys]));
     }
-    Object.assign(
-      merged,
-      allDefaultGenomeCollections as Record<string, SpeciesInfo[]>,
-    );
-    for (const [key, genomes] of Object.entries(customCollections)) {
-      merged[key] = genomes as SpeciesInfo[];
-    }
-    return merged;
-  }, [customCollections, customGenomeSpecies]);
+  }, [dispatch, focusCollection, savedSelectedCollections, customCollections, selectedSetKeys]);
 
-  const setKeys = useMemo(() => Object.keys(allCollections), [allCollections]);
-
-  // Keys that are built-in (default collections + CUSTOM_GENOMES) vs user-created
-  const builtinKeys = useMemo(
-    () =>
-      new Set(["CUSTOM_GENOMES", ...Object.keys(allDefaultGenomeCollections)]),
-    [],
-  );
-
-  // Longest possible label — used to lock the button & menu width so they never shrink
   const longestLabel = useMemo(() => {
-    const labels = setKeys.map((k) => k.replace(/_/g, " "));
-    if (setKeys.length > 1) labels.push(`${setKeys.length} Collections`);
+    const labels = groups.map(group => group.label);
+    if (groups.length > 1) labels.push(`${groups.length} Collections`);
     return labels.reduce((a, b) => (b.length > a.length ? b : a), "");
-  }, [setKeys]);
+  }, [groups]);
 
   const [searchQuery, setSearchQuery] = useState<string>("");
   const debouncedSearchQuery = useDebounce(searchQuery, 300);
@@ -127,88 +152,20 @@ export default function GenomePicker({
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
-  const [selectedSetKeys, setSelectedSetKeysLocal] = useState<Set<string>>(
-    () => {
-      const valid = savedSelectedCollections?.filter((k) =>
-        Object.keys(allCollections).includes(k),
-      );
-      return new Set(valid?.length ? valid : [setKeys[0] ?? "Tree_of_Life"]);
-    },
-  );
-
-  const setSelectedSetKeys = (updater: (prev: Set<string>) => Set<string>) => {
-    setSelectedSetKeysLocal((prev) => {
-      const next = updater(prev);
-      dispatch(setSelectedCollections([...next]));
-      return next;
-    });
-  };
-
-  // When a focusCollection is dispatched, switch to showing only that collection
-  useEffect(() => {
-    if (!focusCollection) return;
-    setSelectedSetKeysLocal(new Set([focusCollection]));
-    dispatch(setSelectedCollections([focusCollection]));
-    dispatch(setFocusCollection(null));
-  }, [focusCollection]);
-
-  // Auto-remove CUSTOM_GENOMES from selection when it becomes empty
-  useEffect(() => {
-    if (customGenomeSpecies.length === 0) {
-      setSelectedSetKeysLocal((prev) => {
-        if (!prev.has("CUSTOM_GENOMES")) return prev;
-        const next = new Set(prev);
-        next.delete("CUSTOM_GENOMES");
-        if (next.size === 0) next.add(setKeys[0] ?? "Tree_of_Life");
-        dispatch(setSelectedCollections([...next]));
-        return next;
-      });
-    }
-  }, [customGenomeSpecies.length]);
-
-  // Keep local state in sync when Redux selectedCollections changes (e.g. after collection deleted)
-  // Also cleans up stale persisted Redux state on mount/collection change.
-  // Skip when focusCollection is pending — that effect will set the correct selection.
-  useEffect(() => {
-    if (focusCollection) return;
-    const valid = (savedSelectedCollections ?? []).filter((k) =>
-      setKeys.includes(k),
-    );
-    const cleaned = valid.length > 0 ? valid : ["Tree_of_Life"];
-    const current = savedSelectedCollections ?? [];
-    if (
-      cleaned.length !== current.length ||
-      cleaned.some((k, i) => k !== current[i])
-    ) {
-      dispatch(setSelectedCollections(cleaned));
-    }
-    setSelectedSetKeysLocal(new Set(cleaned));
-  }, [setKeys.join(","), focusCollection]);
-
-  const [expandedSections, setExpandedSections] = useState<Set<string>>(
-    () => new Set(),
-  );
-
-  // Root mode: track selected assembly for zoom-in animation
-  const [selectedPath, setSelectedPath] = useState<
-    [GenomeName, AssemblyName] | null
-  >(null);
-
+  const [collapsedSections, setCollapsedSections] = useState<Set<string>>(() => new Set());
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const [failed, setFailed] = useState<Selection | null>(null);
   const toggleCollection = (key: string) => {
-    setSelectedSetKeys((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) {
-        next.delete(key);
-      } else {
-        next.add(key);
-      }
-      return next;
-    });
-    setSelectedPath(null);
+    const next = new Set(selectedSetKeys);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    if (next.size) dispatch(setSelectedCollections([...next]));
+    setSelection(null);
+    setFailed(null);
   };
 
   const toggleSection = (key: string) => {
-    setExpandedSections((prev) => {
+    setCollapsedSections(prev => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
       else next.add(key);
@@ -216,70 +173,50 @@ export default function GenomePicker({
     });
   };
 
-  const activeCollections = useMemo(() => {
-    return setKeys
-      .filter((key) => selectedSetKeys.has(key))
-      .map((key) => ({
-        key,
-        label: key.replace(/_/g, " "),
-        genomes: allCollections[key] ?? [],
-      }));
-  }, [selectedSetKeys, allCollections, setKeys]);
-
-  // Root mode: create session via selectedPath state (skipped if onSelectGenome is provided)
+  // A slower selection must not reopen a session after the user picks another
+  // assembly, dismisses the panel or follows a new link.
   useEffect(() => {
-    if (variant !== "root" || selectedPath === null) return;
-    if (onSelectGenome) return;
-    let timeout: any;
-    const genomeConfig = getGenomeConfig(selectedPath[1]);
-    if (genomeConfig) {
-      dispatch(
-        createSession({ genome: GenomeSerializer.serialize(genomeConfig) }),
-      );
-    } else {
-      const iGenome = customGenomes.find((g) => g.id === selectedPath[1]);
-      if (iGenome) dispatch(createSession({ genome: iGenome }));
+    if (!selection) return;
+    const { id, local } = selection;
+    const active = beginSessionOpen(store.getState);
+    let cancelled = false;
+    async function open() {
+      const config = local ? null : await sessionGenome(id);
+      if (cancelled) return;
+      setSelection(null);
+      if (!active()) return;
+      const uploaded = local ? customGenomes.find(g => g.id === id) : undefined;
+      const genome = uploaded
+        ? { ...uploaded, customGenome: true }
+        : config?.genome ? GenomeSerializer.serialize(config) : null;
+      if (!genome) {
+        setFailed(selection);
+        return;
+      }
+      dispatch(createSession({ genome }));
+      if (variant === "tab") onClose?.();
     }
-    return () => clearTimeout(timeout);
-  }, [selectedPath]);
+    void open();
+    return () => { cancelled = true; };
+  }, [selection]);
 
-  // Tab mode: directly create session and close panel
-  const handlePickAssembly = (genome: SpeciesInfo, assemblyName: string) => {
-    if (onSelectGenome) {
-      onSelectGenome(genome, assemblyName);
-      return;
-    }
-    const config = getGenomeConfig(assemblyName);
-    if (config) {
-      dispatch(createSession({ genome: GenomeSerializer.serialize(config) }));
-    } else {
-      const iGenome = customGenomes.find((g) => g.id === assemblyName);
-      if (iGenome) dispatch(createSession({ genome: iGenome }));
-    }
-    if (onClose) onClose();
+  const handlePickAssembly = (group: PickerCollection, genome: SpeciesInfo, id: string) => {
+    if (onSelectGenome) return onSelectGenome(genome, id);
+    // A personal collection can hold both uploaded assemblies and links
+    // to site assemblies. Never substitute a failed site file with an upload.
+    const local = group.source === "uploads" ||
+      (group.source === "personal" && customGenomes.some(g => g.id === id && g.name === genome.name));
+    setFailed(null);
+    setSelection({ key: group.key, id, local });
   };
 
-  const filteredCollections = useMemo(() => {
-    return activeCollections.map((collection) => ({
-      ...collection,
-      genomes: collection.genomes.filter((genome) => {
-        if (!debouncedSearchQuery) return true;
-        const searchLower = debouncedSearchQuery.toLowerCase();
-        return (
-          genome.name.toLowerCase().includes(searchLower) ||
-          genome.assemblies.some((version) =>
-            version.toLowerCase().includes(searchLower),
-          )
-        );
-      }),
-    }));
-  }, [debouncedSearchQuery, activeCollections]);
-
-  const isMultiCollection = selectedSetKeys.size > 1;
-  const totalFilteredCount = filteredCollections.reduce(
-    (acc, c) => acc + c.genomes.length,
-    0,
+  const filteredCollections = useMemo(
+    () => filterCollections(groups, selectedSetKeys, debouncedSearchQuery),
+    [groups, selectedSetKeys, debouncedSearchQuery],
   );
+  const isMultiCollection = selectedSetKeys.size > 1 ||
+    filteredCollections.some(group => !selectedSetKeys.has(group.key));
+  const totalFilteredCount = filteredCollections.reduce((n, group) => n + group.genomes.length, 0);
 
   const resolveUrl = (url?: string | null): string => {
     if (!url) return placeholder;
@@ -292,6 +229,7 @@ export default function GenomePicker({
   const collectionDropdown = (
     <div className="relative" ref={dropdownRef}>
       <button
+        aria-expanded={dropdownOpen}
         onClick={() => {
           if (!dropdownOpen && dropdownRef.current) {
             const rect = dropdownRef.current.getBoundingClientRect();
@@ -302,13 +240,13 @@ export default function GenomePicker({
         className="flex items-center gap-2 pl-3 pr-2 py-1.5 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-dark-surface text-base font-medium focus:outline-none focus:ring-2 focus:ring-tint cursor-pointer"
       >
         {/* Ghost span locks the button width to the longest possible label */}
-        <span className="relative">
+        <span className="relative max-w-[min(55vw,18rem)] truncate">
           <span aria-hidden="true" className="invisible whitespace-nowrap">
             {longestLabel}
           </span>
-          <span className="absolute left-0 top-0 whitespace-nowrap">
+          <span className="absolute left-0 top-0 max-w-full truncate">
             {selectedSetKeys.size === 1
-              ? [...selectedSetKeys][0].replace(/_/g, " ")
+              ? groups.find(group => selectedSetKeys.has(group.key))?.label
               : `${selectedSetKeys.size} Collections`}
           </span>
         </span>
@@ -333,9 +271,10 @@ export default function GenomePicker({
                 position: "fixed",
                 top: dropdownPos.top,
                 left: dropdownPos.left,
+                maxWidth: `calc(100vw - ${dropdownPos.left + 8}px)`,
                 zIndex: 9999,
               }}
-              className="min-w-max rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-dark-surface shadow-lg py-1"
+              className="max-h-[60vh] overflow-y-auto w-max rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-dark-surface shadow-lg py-1"
             >
               {/* Ghost row locks the menu width to longest label + right-side indicator */}
               <div
@@ -345,14 +284,11 @@ export default function GenomePicker({
                 <span>{longestLabel}</span>
                 <CheckIcon className="w-4 h-4 flex-shrink-0" />
               </div>
-              {setKeys.map((key, i) => {
+              {groups.map(({ key, label, source }, i) => {
                 const isSelected = selectedSetKeys.has(key);
-                const isCurrent = key === currentCollection;
-                const isBuiltin = builtinKeys.has(key);
-                const prevIsBuiltin =
-                  i === 0 || builtinKeys.has(setKeys[i - 1]);
-                const showDivider = !isBuiltin && prevIsBuiltin;
-                const label = key.replace(/_/g, " ");
+                const isCurrent = source === "personal" && key === "local:" + (currentCollection ?? "");
+                const isBuiltin = source !== "personal";
+                const showDivider = !isBuiltin && i > 0 && groups[i - 1].source !== "personal";
                 return (
                   <div key={key}>
                     {showDivider && (
@@ -363,6 +299,7 @@ export default function GenomePicker({
                         if (isCurrent) return;
                         toggleCollection(key);
                       }}
+                      aria-pressed={isSelected}
                       disabled={isCurrent}
                       className={`flex items-center justify-between w-full gap-6 px-4 py-2 text-sm ${
                         isCurrent
@@ -372,7 +309,7 @@ export default function GenomePicker({
                             : "hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200"
                       }`}
                     >
-                      <span>{label}</span>
+                      <span className="min-w-0 break-words text-left">{label}</span>
                       {isCurrent ? (
                         <span className="text-xs text-tint opacity-70 font-normal">
                           current
@@ -404,328 +341,169 @@ export default function GenomePicker({
     </div>
   );
 
-  // ── ROOT VARIANT ─────────────────────────────────────────────────────────────
-  if (variant === "root") {
-    const renderGenomeCard = (genome: SpeciesInfo) => (
+  const root = variant === "root";
+  const renderCard = (group: PickerCollection, genome: SpeciesInfo) => {
+    const logo = group.source === "hub" && !genome.logoUrl ? null : resolveUrl(genome.logoUrl);
+    const key = genome.assemblies[0] ?? genome.name;
+    const buttons = (
+      <ShowMore
+        items={genome.assemblies}
+        limit={12}
+        unit="assemblies"
+        render={id => {
+          const opening = selection?.key === group.key && selection.id === id;
+          const error = failed?.key === group.key && failed.id === id;
+          return (
+            <div key={id}>
+              <button
+                disabled={opening}
+                aria-busy={opening}
+                onClick={() => handlePickAssembly(group, genome, id)}
+                className={root
+                  ? "flex w-full text-left items-center gap-2 cursor-pointer rounded-md px-2 py-0.5 hover:bg-blue-100 dark:hover:bg-blue-900 transition-colors"
+                  : "w-full text-left text-xs italic px-2 py-1 bg-gray-50 dark:bg-gray-800 hover:bg-blue-50 dark:hover:bg-dark-secondary border border-gray-200 dark:border-gray-600 rounded transition-colors"}
+                title={id}
+              >
+                {root && <ChevronRightIcon className="w-4 h-4 shrink-0" />}
+                <span className={root ? "min-w-0 break-words ml-3" : "break-all"}>
+                  {opening ? `Opening ${id}…` : id}
+                </span>
+              </button>
+              {error && (
+                <div role="alert" className="mt-1 text-sm text-red-700 dark:text-red-300">
+                  {failed.local
+                    ? "This genome could not be loaded. Check your uploaded genomes."
+                    : "The genome file is unavailable or invalid."}{" "}
+                  <button className="underline" onClick={() => handlePickAssembly(group, genome, id)}>
+                    Retry
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        }}
+      />
+    );
+
+    if (!root) {
+      return (
+        <div key={key} className="flex flex-col gap-2 p-2 rounded">
+          <div
+            className="flex items-center justify-center min-h-9 w-[140px] p-1 rounded-sm bg-center bg-cover text-center break-words outline outline-gray-200 opacity-80 hover:opacity-100"
+            style={logo ? {
+              backgroundImage: `url(${JSON.stringify(logo)})`,
+              color: genome.color || "white",
+            } : undefined}
+          >
+            <i className="leading-tight min-w-0">{genome.name}</i>
+          </div>
+          {genome.scientificName && <span className="text-xs italic break-words">{genome.scientificName}</span>}
+          <div className="flex flex-col gap-2 pt-1 w-[140px]">{buttons}</div>
+        </div>
+      );
+    }
+    return (
       <motion.div
-        key={genome.name}
+        key={key}
         style={{
           borderRadius: "12px",
           overflow: "hidden",
           boxShadow: "0 0 0 1px rgba(0,0,0,0.08), 0 2px 3px rgba(0,0,0,0.16)",
         }}
-        className={`dark:bg-dark-surface ${
-          selectedPath !== null ? "col-start-2" : ""
-        }`}
-        layout
+        className="dark:bg-dark-surface min-w-0"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
       >
-        <motion.div
-          layout
-          style={{
-            backgroundImage: `url(${resolveUrl(genome.logoUrl)})`,
-            backgroundSize: "cover",
-            backgroundPosition: "center",
-            backgroundRepeat: "no-repeat",
-            borderRadius: "12px 12px 0 0",
-          }}
-          className="h-15 w-full"
-        />
-        <motion.div className="p-4 pb-6">
-          <motion.h2
-            layout
-            className="mb-2"
-            initial={{
-              textAlign: "left",
-              fontSize: "24px",
-              lineHeight: "32px",
-            }}
-            animate={{
-              textAlign: selectedPath !== null ? "center" : "left",
-              fontSize: selectedPath !== null ? "30px" : "24px",
-              lineHeight: selectedPath !== null ? "36px" : "32px",
-            }}
-          >
-            {genome.name}
-          </motion.h2>
-          {(selectedPath === null
-            ? genome.assemblies
-            : genome.assemblies.filter((v) => v === selectedPath[1])
-          ).map((version) => (
-            <motion.button
-              layout
-              key={version}
-              className="flex w-full text-left items-center gap-2 cursor-pointer rounded-md px-2 py-0.5 hover:bg-blue-100 dark:hover:bg-blue-900 transition-colors"
-              onClick={() => {
-                if (onSelectGenome) {
-                  onSelectGenome(genome, version);
-                } else {
-                  setSelectedPath([genome.name, version]);
-                }
-              }}
-            >
-              {selectedPath === null && (
-                <ChevronRightIcon className="w-4 h-4" />
-              )}
-              <motion.span
-                className={`min-w-0 break-words ml-3 ${
-                  selectedPath !== null ? "text-center text-xl w-full" : ""
-                }`}
-              >
-                {version}
-              </motion.span>
-            </motion.button>
-          ))}
-        </motion.div>
-      </motion.div>
-    );
-
-    return (
-      <div className="max-w-4xl mx-auto px-3 pb-5">
-        <div className="flex flex-wrap items-center gap-3 my-6">
-          <h1 className="text-2xl sm:text-3xl font-medium mr-auto">
-            Please select a genome
-          </h1>
-          {collectionDropdown}
-          <div className="relative grow min-w-48 basis-72 sm:max-w-sm">
-            <input
-              type="text"
-              aria-label="Search for a genome"
-              placeholder="Search for a genome..."
-              className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-tint focus:border-transparent"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-            <MagnifyingGlassIcon className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
-          </div>
-        </div>
-
-        {isMultiCollection ? (
-          <div>
-            {filteredCollections.map((collection) => (
-              <div key={collection.key} className="mb-6">
-                <button
-                  onClick={() => toggleSection(collection.key)}
-                  className="flex items-center gap-2 mb-3 w-full text-left"
-                >
-                  <motion.div
-                    animate={{
-                      rotate: expandedSections.has(collection.key) ? 90 : 0,
-                    }}
-                    transition={{ duration: 0.2, ease: "easeInOut" }}
-                  >
-                    <ChevronRightIcon className="w-5 h-5 text-gray-600 dark:text-gray-300" />
-                  </motion.div>
-                  <span className="font-semibold text-base text-gray-800 dark:text-gray-100">
-                    {collection.label}
-                  </span>
-                  <span className="text-xs text-gray-400 ml-1">
-                    ({collection.genomes.length})
-                  </span>
-                </button>
-                <AnimatePresence initial={false}>
-                  {expandedSections.has(collection.key) && (
-                    <motion.div
-                      key="content"
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: "auto", opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.25, ease: "easeInOut" }}
-                      style={{ overflow: "hidden" }}
-                    >
-                      <div
-                        className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pb-2 ${
-                          selectedPath !== null ? "items-center" : ""
-                        }`}
-                      >
-                        {collection.genomes.map((genome) =>
-                          renderGenomeCard(genome),
-                        )}
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            ))}
-          </div>
-        ) : (
+        {logo && (
           <div
-            className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 ${
-              selectedPath !== null ? "items-center" : ""
-            }`}
-          >
-            {filteredCollections[0]?.genomes.map((genome) =>
-              renderGenomeCard(genome),
-            )}
-          </div>
+            style={{ backgroundImage: `url(${JSON.stringify(logo)})` }}
+            className="h-15 w-full bg-cover bg-center"
+          />
         )}
-
-        {totalFilteredCount === 0 && (
-          <div className="flex flex-col items-center justify-center mt-16">
-            <p className="text-xl text-gray-500">
-              {activeCollections.length === 0
-                ? "No collection selected"
-                : debouncedSearchQuery
-                  ? `No genomes found matching "${debouncedSearchQuery}"`
-                  : "No genomes found"}
+        <div className="p-4 pb-6">
+          <h2 className="mb-2 text-2xl break-words">{genome.name}</h2>
+          {genome.scientificName && (
+            <p className="-mt-1 mb-2 text-sm italic break-words text-gray-600 dark:text-gray-300">
+              {genome.scientificName}
             </p>
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  // ── TAB VARIANT (navbar compact grid) ────────────────────────────────────────
-  const renderTabCard = (genome: SpeciesInfo) => {
-    const resolved = resolveUrl(genome.logoUrl) || placeholder;
-    return (
-      <div key={genome.name} className="flex flex-col gap-2 p-2 rounded">
-        <div className="flex items-center w-full">
-          <div
-            style={{
-              backgroundImage: resolved ? `url(${resolved})` : undefined,
-              backgroundSize: "cover",
-              backgroundPosition: "center",
-              backgroundRepeat: "no-repeat",
-              opacity: resolved ? 0.8 : 1,
-              width: "140px",
-              height: "36px",
-            }}
-            onMouseEnter={(e) => {
-              if (resolved)
-                (e.currentTarget as HTMLElement).style.opacity = "1";
-            }}
-            onMouseLeave={(e) => {
-              if (resolved)
-                (e.currentTarget as HTMLElement).style.opacity = "0.8";
-            }}
-            className={
-              "z-10 rounded-sm transition-opacity relative overflow-hidden cursor-pointer flex-shrink-0 " +
-              (resolved ? "outline outline-gray-200" : "")
-            }
-          >
-            <div className="absolute inset-0 flex items-center justify-center">
-              <span
-                className="leading-tight text-center break-words w-full"
-                style={{
-                  color: resolved && genome?.color ? genome.color : "white",
-                  fontSize: "16px",
-                }}
-              >
-                <span
-                  className={
-                    resolved ? "" : "text-gray-700 dark:text-dark-primary"
-                  }
-                >
-                  <i>{genome.name}</i>
-                </span>
-              </span>
-            </div>
-          </div>
+          )}
+          {buttons}
         </div>
-        <div className="flex flex-col gap-2 pt-1" style={{ width: "140px" }}>
-          {genome.assemblies.map((v) => (
-            <button
-              key={v}
-              onClick={() => handlePickAssembly(genome, v)}
-              className="w-full text-left text-xs italic px-2 py-1 bg-gray-50 dark:bg-gray-800 hover:bg-blue-50 dark:hover:bg-dark-secondary border border-gray-200 dark:border-gray-600 rounded transition-colors"
-              title={v}
-            >
-              {v}
-            </button>
-          ))}
-        </div>
-      </div>
+      </motion.div>
     );
   };
 
-  return (
-    <div className="p-2 w-full">
-      <div className="p-2 border-b border-gray-200 dark:border-gray-600 flex gap-2 items-center">
-        {collectionDropdown}
-        <div className="relative flex-1">
-          <input
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search genomes..."
-            className="w-full px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-dark-background text-gray-800 dark:text-dark-primary outline-none focus:border-blue-400"
-            autoFocus
-          />
-        </div>
-      </div>
-
-      <div>
-        {isMultiCollection ? (
-          <div>
-            {filteredCollections.map((collection) => (
-              <div key={collection.key} className="mb-4">
-                <button
-                  onClick={() => toggleSection(collection.key)}
-                  className="flex items-center gap-1 px-2 pt-2 pb-1 w-full text-left text-xs font-semibold text-gray-500 uppercase tracking-wide"
-                >
-                  <motion.div
-                    animate={{
-                      rotate: expandedSections.has(collection.key) ? 90 : 0,
-                    }}
-                    transition={{ duration: 0.2 }}
-                  >
-                    <ChevronRightIcon className="w-3 h-3" />
-                  </motion.div>
-                  <span>{collection.label}</span>
-                  <span className="text-gray-400 ml-1">
-                    ({collection.genomes.length})
-                  </span>
-                </button>
-                <AnimatePresence initial={false}>
-                  {expandedSections.has(collection.key) && (
-                    <motion.div
-                      key="content"
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: "auto", opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.2 }}
-                      style={{ overflow: "hidden" }}
-                    >
-                      <div
-                        className="grid gap-4 p-2"
-                        style={{
-                          gridTemplateColumns:
-                            "repeat(auto-fit, minmax(150px, 1fr))",
-                        }}
-                      >
-                        {collection.genomes.map((genome) =>
-                          renderTabCard(genome),
-                        )}
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div
-            className="grid gap-4 p-2"
-            style={{
-              gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
-            }}
+  const results = filteredCollections.map(group => {
+    const expanded = !isMultiCollection || !collapsedSections.has(group.key);
+    return (
+      <div key={group.key} className={root ? "mb-6" : "mb-4"}>
+        {isMultiCollection && (
+          <button
+            aria-expanded={expanded}
+            onClick={() => toggleSection(group.key)}
+            className={root
+              ? "flex items-center gap-2 mb-3 w-full text-left font-semibold"
+              : "flex items-center gap-1 px-2 pt-2 pb-1 w-full text-left text-xs font-semibold text-gray-500 uppercase tracking-wide"}
           >
-            {filteredCollections[0]?.genomes.map((genome) =>
-              renderTabCard(genome),
-            )}
+            <ChevronRightIcon className={`h-4 w-4 transition-transform ${expanded ? "rotate-90" : ""}`} />
+            {group.label}
+            <span className="text-xs text-gray-400 ml-1">({group.genomes.length})</span>
+          </button>
+        )}
+        {expanded && (
+          <div
+            className={root ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" : "grid gap-4 p-2"}
+            style={root ? undefined : { gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}
+          >
+            <ShowMore
+              key={debouncedSearchQuery}
+              items={group.genomes}
+              limit={30}
+              unit="genomes"
+              render={genome => renderCard(group, genome)}
+            />
           </div>
         )}
       </div>
+    );
+  });
 
+  return (
+    <div className={root ? "max-w-4xl mx-auto px-3 pb-5" : "p-2 w-full"}>
+      <div className={root
+        ? "flex flex-wrap items-center gap-3 my-6"
+        : "p-2 border-b border-gray-200 dark:border-gray-600 flex flex-wrap gap-2 items-center"}
+      >
+        {root && (
+          <h1 className="text-2xl sm:text-3xl font-medium mr-auto">
+            Please select a genome
+          </h1>
+        )}
+        {collectionDropdown}
+        <div className={root ? "relative grow min-w-48 basis-72 sm:max-w-sm" : "relative flex-1 min-w-40"}>
+          <input
+            type="search"
+            aria-label="Search for a genome"
+            placeholder={siteCatalog ? "Search all hubs by species or ID" : "Search for a genome..."}
+            className={root
+              ? "w-full pl-10 pr-4 py-3 border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-tint focus:border-transparent"
+              : "w-full px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-dark-background text-gray-800 dark:text-dark-primary outline-none focus:border-blue-400"}
+            value={searchQuery}
+            onChange={e => {
+              setSearchQuery(e.target.value);
+              setCollapsedSections(new Set());
+            }}
+            autoFocus={!root}
+          />
+          {root && (
+            <MagnifyingGlassIcon className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
+          )}
+        </div>
+      </div>
+      {results}
       {totalFilteredCount === 0 && (
-        <div className="p-4 text-center text-sm text-gray-500">
-          {activeCollections.length === 0
-            ? "No collection selected"
-            : debouncedSearchQuery
-              ? `No genomes matching "${debouncedSearchQuery}"`
-              : "No genomes found"}
+        <div className={root ? "text-center mt-16 text-xl text-gray-500" : "p-4 text-center text-sm text-gray-500"}>
+          {debouncedSearchQuery ? `No genomes found matching "${debouncedSearchQuery}"` : "No genomes found"}
         </div>
       )}
     </div>

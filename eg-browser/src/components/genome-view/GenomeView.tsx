@@ -1,8 +1,7 @@
 import { siteConfig } from "@/lib/siteConfig";
-import useCurrentGenome from "@/lib/hooks/useCurrentGenome";
+import { useCurrentGenomeState } from "@/lib/hooks/useCurrentGenome";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
-import { selectCurrentSession } from "@/lib/redux/slices/browserSlice";
-import { updateCurrentSession } from "@/lib/redux/slices/browserSlice";
+import { selectCurrentSession, setCurrentSession, updateCurrentSession } from "@/lib/redux/slices/browserSlice";
 import { useEffect } from "react";
 import {
   selectDarkTheme,
@@ -37,7 +36,7 @@ export default function GenomeView() {
 
   const toolState = useAppSelector(selectToolState);
 
-  const genomeConfig = useCurrentGenome();
+  const { genome: genomeConfig, error: genomeError } = useCurrentGenomeState();
   const isNavigatorVisible = useAppSelector(selectIsNavigatorVisible);
   const isToolBarVisible = useAppSelector(selectIsToolBarVisible);
   const isScreenShotOpen = useAppSelector(selectScreenShotOpen);
@@ -94,6 +93,17 @@ export default function GenomeView() {
         }),
       );
     }
+  }
+
+  if (currentSession && genomeError) {
+    return (
+      <div role="alert" className="mx-auto max-w-xl p-6 text-center">
+        <p>Couldn’t open assembly <strong>{currentSession.genomeId}</strong>.</p>
+        <p className="my-2">Check that the genome is available on this site or in your custom genomes.</p>
+        <button type="button" className="mr-4 underline" onClick={() => window.location.reload()}>Retry</button>
+        <button type="button" className="underline" onClick={() => dispatch(setCurrentSession(null))}>Choose a genome</button>
+      </div>
+    );
   }
 
   return currentSession &&

@@ -140,7 +140,7 @@ export const allGenomes = [
   PAN028Pat,
 ];
 
-export const genomeNameToConfig = {};
+export const genomeNameToConfig: Record<string, GenomeConfig> = Object.create(null);
 for (const config of allGenomes) {
   const genomeName = config.genome.getName();
   if (genomeNameToConfig[genomeName]) {
@@ -149,11 +149,13 @@ for (const config of allGenomes) {
       `Two genomes have the same name ${genomeName}.  Refusing to continue!`,
     );
   }
-  genomeNameToConfig[genomeName] = config;
+  // Some legacy JS definitions omit empty public hub collections.
+  genomeNameToConfig[genomeName] = config as GenomeConfig;
 }
 
 export interface Genome {
   name: string;
+  scientificName?: string;
   logoUrl: string;
   assemblies: string[];
   color: string;
@@ -405,20 +407,24 @@ export const allDefaultGenomeCollections = {
   Pedigree_T2T,
 };
 
-/**
- * @param {string} genomeName - name of a genome
- * @return {GenomeConfig} the genome's configuration object, or null if no such genome exists.
- */
-export function getGenomeConfig(genomeName: string): GenomeConfig | null {
-  if (genomeNameToConfig[genomeName]) {
-    return { ...genomeNameToConfig[genomeName] };
-  } else {
-    return null;
-  }
+// Only assemblies opened from the standalone site's trusted catalog are
+// available to synchronous readers (regions, live presentations and sessions).
+// A new catalog gets a new map, so outstanding reads cannot repopulate it.
+let siteAssemblies: ReadonlyMap<string, GenomeConfig> | undefined;
+export function setSiteAssemblies(assemblies?: ReadonlyMap<string, GenomeConfig>) {
+  siteAssemblies = assemblies;
 }
 
-export function getSpeciesInfo(genomeName: string) {
-  for (const genomeList of Object.values(allDefaultGenomeCollections)) {
+export function getGenomeConfig(genomeName: string): GenomeConfig | null {
+  const config = genomeNameToConfig[genomeName] ?? siteAssemblies?.get(genomeName);
+  return config ? { ...config } : null;
+}
+
+export function getSpeciesInfo(
+  genomeName: string,
+  collections: Record<string, Genome[]> = allDefaultGenomeCollections,
+) {
+  for (const genomeList of Object.values(collections)) {
     for (const genome of genomeList) {
       if (genome.assemblies.includes(genomeName)) {
         return { name: genome.name, logo: genome.logoUrl, color: genome.color };

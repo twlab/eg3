@@ -43,8 +43,6 @@ import Session from "../root-layout/tabs/apps/destinations/Session";
 import SessionEditToggle from "./SessionEditToggle";
 
 import TabView from "@/components/ui/tab-view/TabView";
-import _ from "lodash";
-import NavigationContext from "wuepgg3-track/src/models/NavigationContext";
 
 export default function SessionList({
   onSessionClick,
@@ -639,10 +637,7 @@ function SessionListItem({
   const [copiedId, setCopiedId] = useState<boolean>(false);
   const [codeHover, setCodeHover] = useState<boolean>(false);
   const dispatch = useAppDispatch();
-  const { genome: _genomeConfig, error } = useGenome(session.genomeId);
-  const currentSession = useAppSelector(selectCurrentSession);
-  const selectedRegionSet = currentSession?.selectedRegionSet;
-  const userViewRegion = currentSession?.userViewRegion;
+  const { genome: _genomeConfig, error } = useGenome(session.genomeId, session.customGenome ?? false);
 
   // While selecting, a click picks the row rather than opening it, so the
   // detail panel would only be in the way.
@@ -675,37 +670,28 @@ function SessionListItem({
 
   const handleExport = (event: React.MouseEvent) => {
     event.stopPropagation();
-    if (!_genomeConfig) {
-      return;
-    }
     const filename = session.title
       ? `${session.title}.json`
       : `genome_${_genomeConfig?.name ?? session.genomeId}.json`;
 
-    const cloneSessionData = _.clone(session);
-    if (siteConfig.sessionProvider !== "firebase") cloneSessionData.bundleId = null;
-    const genomeConfig = GenomeSerializer.deserialize(_genomeConfig);
-    const navContext = genomeConfig.navContext as NavigationContext;
-    let setNavContext;
-    if (selectedRegionSet) {
-      if (typeof selectedRegionSet === "object") {
-        const newRegionSet = RegionSet.deserialize(selectedRegionSet);
-        setNavContext = newRegionSet.makeNavContext();
-      } else {
-        setNavContext = selectedRegionSet.makeNavContext();
-      }
+    // Use the downloaded row's coordinates even when a different assembly
+    // is open. An inactive site assembly can be exported without fetching it.
+    const position = session.userViewRegion ?? session.viewRegion;
+    let viewInterval;
+    if (_genomeConfig) {
+      const config = GenomeSerializer.deserialize(_genomeConfig);
+      const context = session.selectedRegionSet
+        ? RegionSet.deserialize(session.selectedRegionSet).makeNavContext()
+        : config.navContext;
+      viewInterval = context.parse(position ?? config.defaultRegion);
     }
-
-    const curViewInterval: any = setNavContext
-      ? userViewRegion
-        ? setNavContext.parse(userViewRegion)
-        : setNavContext.parse(genomeConfig.defaultRegion)
-      : userViewRegion
-        ? navContext.parse(userViewRegion)
-        : navContext.parse(genomeConfig.defaultRegion);
-    cloneSessionData.genomeName = session.genomeId;
-    cloneSessionData.viewInterval = curViewInterval;
-    const sessionData = JSON.stringify(cloneSessionData, null, 2);
+    const sessionData = JSON.stringify({
+      ...session,
+      genomeName: session.genomeId,
+      viewRegion: position,
+      viewInterval,
+      bundleId: siteConfig.sessionProvider === "firebase" ? session.bundleId : null,
+    }, null, 2);
     const blob = new Blob([sessionData], { type: "application/json" });
 
     const url = URL.createObjectURL(blob);
@@ -861,7 +847,7 @@ function SessionListItem({
               ·
             </span>
             <span className="min-w-0 truncate">
-              {_genomeConfig?.name ?? "…"}
+              {_genomeConfig?.name ?? session.genomeId}
             </span>
             {siteConfig.sessionProvider === "firebase" && (
               <>

@@ -61,6 +61,109 @@ The standalone Browser reads `config.json` next to `index.html` once per page lo
 
 Anyone can read this file and the values bundled into the frontend. Keep private credentials on your server. The settings control which features appear in the Browser. Enforce access permissions on the service itself.
 
+### Optional genome catalog
+
+A mirror can organize assemblies into GenomeHubs, add new assemblies and update the 67 built-in genomes without rebuilding the Browser. The catalog is independent of sign-in and online sessions. Leave `genomeCatalogUrl` unset to use the bundled definitions.
+
+1. From the repository root after installing dependencies, run the [exporter](https://github.com/twlab/eg3/blob/main/scripts/export-genomes.mjs) with a new destination directory.
+
+    ```sh
+    node scripts/export-genomes.mjs ./genomes > genome-report.tsv
+    ```
+
+    The exporter checks each definition against the loader and compares the original coordinates, tracks and search sources. The directory contains one JSON file per assembly and a small `index.json` for the picker. The report lists sizes, track counts and search tabs. The command only writes local files.
+
+2. Host the directory on a trusted HTTPS server, such as an S3 bucket or CDN. Keep assembly filenames case-sensitive, including `hg38.json`. Upload the assembly files before `index.json`. Allow anonymous GET requests from your Browser origin with CORS. Restrict writes to your site maintainers. Serve JSON as `application/json` and use `Cache-Control: no-cache` with an ETag so the server can revalidate unchanged files. If using a CDN, ensure it revalidates changes at the origin.
+
+3. Add this property to the mirror's existing `/browser/config.json`, substituting your public URL. Keep any other settings.
+
+    ```json
+    {
+      "genomeCatalogUrl": "https://data.example.org/eg3/genomes/index.json"
+    }
+    ```
+
+    For a self-contained mirror, place the `genomes` directory beside `config.json` and use `"genomeCatalogUrl": "./genomes/index.json"`. This also works over HTTP on localhost. Use HTTPS on a public site.
+
+4. Reload the Browser. Check the Network panel for `index.json`, then open hg38 and look for `hg38.json`. The Browser loads each selected primary assembly once per page and revalidates the URLs on a page reload. Searching and listing saved sessions do not fetch all the genome files. The decoded limit is 8 MiB per file, with a five-second timeout per request.
+
+If the index is unavailable or invalid, the bundled picker remains available. Built-in genomes have a bundled fallback. A new assembly with an invalid or missing file displays an error and offers a retry.
+
+#### Add a GenomeHub or a new assembly
+
+The version 2 picker index lists GenomeHubs. Each hub has a stable ID, a display label and a list of species. One assembly can appear in several hubs and always uses the same file. The **hub ID** identifies a collection. The **assembly ID** is the case-sensitive name used by direct links, sessions and Go Live.
+
+Here is a small standalone `index.json`. When extending an exported catalog, append a hub to its existing `hubs` array to keep the current choices.
+
+```json
+{
+  "schemaVersion": 2,
+  "defaultHubId": "default",
+  "hubs": [
+    {
+      "id": "default",
+      "label": "Tree of Life",
+      "species": [
+        { "name": "Human", "scientificName": "Homo sapiens", "assemblies": ["hg38"] }
+      ]
+    },
+    {
+      "id": "lab",
+      "label": "Lab genomes",
+      "species": [
+        { "name": "Example", "assemblies": ["lab_v1"] },
+        { "name": "Human", "assemblies": ["hg38"] }
+      ]
+    }
+  ]
+}
+```
+
+Place the exported `hg38.json` and a file named `lab_v1.json` next to the index. This minimal example opens with a ruler.
+
+```json
+{
+  "id": "lab_v1",
+  "chromosomes": [{ "name": "contig1", "length": 2000000 }],
+  "defaultRegion": "contig1:10001-20000"
+}
+```
+
+- Use one assembly ID per coordinate system. Keep chromosome names, lengths and order stable. Assign a new versioned ID if they change. Existing built-in definitions are checked against the bundled chromosome map.
+- Start IDs with a letter or digit. They can contain letters, numbers, underscores, dots and hyphens, up to 128 characters. Reserve `index`, `CUSTOM_GENOMES` and JavaScript prototype names. A hub may list each assembly once. Choose a unique hub ID and set `defaultHubId` to one of the hubs. If omitted, the first hub is the default.
+- Species require `name` and `assemblies`. Optionally add `scientificName` for search, `logoUrl` for the image and `color` for its text. The assembly file can include `twoBitURL`, `cytobands`, `defaultTracks`, `annotationTracks`, `publicHubList` and `publicHubData`. Use absolute HTTPS resource URLs.
+- Before publishing, run the offline check from the repository root. It reads the index and all referenced definitions without contacting the linked data servers.
+
+```sh
+node scripts/export-genomes.mjs --check ./genomes
+```
+
+Publish the genome files first and the index last. Reload the page and try `?genome=lab_v1` or search for `lab_v1` in the [genome picker](use-the-browser/pick-genome.md#genome-collections). Test the actual sequence and track URLs separately. For sharing, the receiving site must know the assembly ID. Keep older IDs available for saved views. Direct links can select listed IDs or built-in genomes. They cannot supply a replacement assembly URL.
+
+The previous version 1 index still works with its two original collection keys and all built-in assemblies. The site catalog applies to the standalone Browser. Personal uploads remain local. Comparison menus use the available local definitions for secondary assemblies.
+
+#### Publish a new gene index
+
+Upload the matching refBed, Tabix index and name index first. Prefer versioned data URLs. In `hg38.json`, update the appropriate entry under `annotationTracks.Genes`. For example, the GENCODE v50 entry uses the following URLs.
+
+```json
+{
+  "type": "refbed",
+  "name": "gencodeV50",
+  "label": "GENCODE v50",
+  "url": "https://washu-track-host.s3.amazonaws.com/public/hg38/gencode/v50/gencode.v50.annotation.refbed.gz",
+  "options": {
+    "searchIndex": "https://washu-track-host.s3.amazonaws.com/public/hg38/gencode/v50/gencode.v50.annotation.refbed.gz.names.tsv.gz"
+  }
+}
+```
+
+Keep the other track settings. `options.searchIndex` declares the name index. `indexUrl` identifies a separate Tabix coordinate index if needed. Uploading a new name index alone leaves an existing unindexed track unchanged. Place the preferred indexed track first to preload it. Other indexes load when their search tab is selected. A user can also add a remote refBed with its name index explicitly in the current view.
+
+Replace **only** `hg38.json` and reload the page. Existing sessions keep their displayed tracks and coordinates while the annotation menu and gene search use the refreshed catalog. Edit `defaultTracks` and `defaultRegion` for new views. Use complete definitions with absolute HTTPS resource URLs. Keep the assembly ID, chromosome names, lengths and order unchanged.
+
+To roll back, restore the previous JSON file or remove `genomeCatalogUrl` and reload. Sessions for site-only assemblies require the appropriate catalog to reopen.
+
 ### Online sessions
 
 To offer [guest sessions](use-the-browser/manage-sessions.md#save-online), deploy the [optional AWS backend](https://github.com/twlab/eg3/tree/main/backend) with `EnableSessions=true`. Use your stack's HTTPS `ApiUrl` output in `config.json`. Anyone with a guest link can read and update that session for 90 days from creation.

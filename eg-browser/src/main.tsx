@@ -7,7 +7,8 @@ import { captureLegacyBundle } from "./lib/legacyBundles";
 import { captureSessionLink } from "./lib/onlineSessions";
 import { captureLiveLink } from "./lib/liveApi";
 import LiveViewer from "./components/sessions/LiveViewer";
-import { loadSiteConfig } from "./lib/siteConfig";
+import { loadSiteConfig, siteConfig } from "./lib/siteConfig";
+import { loadGenomeCatalog } from "./lib/genomeCatalog";
 import { startVersionCheck } from "./versionCheck";
 
 // Remove service workers left behind by older deployments so they can't
@@ -249,9 +250,11 @@ window.addEventListener("hashchange", event => {
     window.location.reload();
   }
 }, { capture: true });
+
 const viewer = captureLiveLink();
 if (viewer !== undefined) {
-  void loadSiteConfig().then(() => {
+  void loadSiteConfig().then(async () => {
+    await loadGenomeCatalog(siteConfig.genomeCatalogUrl);
     createRoot(document.getElementById("root")!).render(<LiveViewer viewer={viewer} />);
   });
 } else if (!captureLoginCallback()) {
@@ -261,15 +264,14 @@ if (viewer !== undefined) {
     captureLegacyBundle();
     const root = document.getElementById("root")!;
     const loading = setTimeout(() => {
-      root.textContent = "Restoring sign-in…";
+      root.textContent = siteConfig.genomeCatalogUrl ? "Opening browser…" : "Restoring sign-in…";
     }, 250);
-    try {
-      await restoreSignIn();
-    } catch {
-      // An unavailable sign-in service must never block the local browser.
-    } finally {
-      clearTimeout(loading);
-      createRoot(root).render(<App />);
-    }
+    // Neither optional service should hold up the other or prevent local use.
+    await Promise.allSettled([
+      restoreSignIn(),
+      loadGenomeCatalog(siteConfig.genomeCatalogUrl),
+    ]);
+    clearTimeout(loading);
+    createRoot(root).render(<App />);
   });
 }

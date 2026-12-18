@@ -32,6 +32,7 @@ const proxy = {
   features: { tinyUrl: true },
 };
 const local = {
+  genomeCatalogUrl: null,
   legacyBundles: null,
   accounts: null,
   sessionProvider: null,
@@ -54,6 +55,31 @@ afterEach(() => {
 });
 
 describe("mirror configuration", () => {
+  it("allows a standalone HTTPS genome catalog independently of services", () => {
+    const genomeCatalogUrl = "https://example.org/genomes/index.json";
+    expect(parseSiteConfig({ genomeCatalogUrl }, false)).toEqual({ ...local, genomeCatalogUrl });
+    expect(parseSiteConfig({ ...proxy, genomeCatalogUrl }, false)).toMatchObject({
+      genomeCatalogUrl, tinyUrl: true,
+    });
+    for (const url of [false, "/index.json", "http://example.org/index.json",
+      "https://user@example.org/index.json", "https://example.org/hg38.json",
+      genomeCatalogUrl + "?token=private", genomeCatalogUrl + "#fragment"]) {
+      expect(parseSiteConfig({ genomeCatalogUrl: url }, false)).toEqual(local);
+    }
+  });
+
+  it("resolves a portable catalog against the mirror config, including localhost previews", () => {
+    const input = { genomeCatalogUrl: "./genomes/index.json" };
+    for (const host of ["http://127.0.0.1:5001", "https://mirror.example"]) {
+      expect(parseSiteConfig(input, false, host + "/browser/config.json").genomeCatalogUrl)
+        .toBe(host + "/browser/genomes/index.json");
+    }
+    expect(parseSiteConfig(input, true, "http://example.org/config.json")).toEqual(local);
+    for (const genomeCatalogUrl of ["./../index.json", "//outside.org/index.json", "./g/index.json?x"]) {
+      expect(parseSiteConfig({ genomeCatalogUrl }, false, "https://site.example/config.json")).toEqual(local);
+    }
+  });
+
   it("starts local even in a build with Firebase settings", async () => {
     vi.stubEnv("VITE_FIREBASE_KEY", "example");
     vi.stubEnv("VITE_FIREBASE_DATABASE", "https://example.firebaseio.com");

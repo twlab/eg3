@@ -1,7 +1,8 @@
 import { captureSessionLink, takeSessionLink, parseSessionLink, sessionMessage } from "../onlineSessions";
 import { parseSharedLink } from "../accountSessions";
 import { openLegacyBundle, takeLegacyBundle } from "../legacyBundles";
-import { openOnlineSession } from "../openOnlineSession";
+import { siteCatalog } from "../genomeCatalog";
+import { beginSessionOpen, openOnlineSession } from "../openOnlineSession";
 import { siteConfig } from "@/lib/siteConfig";
 import {
   createSession,
@@ -213,7 +214,9 @@ export default function useBrowserInitialization() {
 
     if (genome) {
       (async () => {
-        const genomeConfig = getGenomeConfig(genome);
+        const active = beginSessionOpen(store.getState);
+        const genomeConfig = siteCatalog ? await siteCatalog.load(genome) : getGenomeConfig(genome);
+        if (!active()) return;
 
         if (genomeConfig?.genome) {
           const genome = GenomeSerializer.serialize(genomeConfig);
@@ -303,6 +306,7 @@ export default function useBrowserInitialization() {
 
           const viewRegion = position || legacyPosition;
 
+          if (!active()) return;
           dispatch(addCustomTracksPool(hubTracks));
           const sessionId = generateUUID();
           dispatch(
@@ -316,6 +320,10 @@ export default function useBrowserInitialization() {
             }),
           );
           rememberLinkedSessionId(sessionId);
+        } else if (siteCatalog?.has(genome)) {
+          notify(`Couldn’t load the assembly file for ${genome}. Select it again in the genome picker to retry.`);
+        } else {
+          notify("The assembly in this link is unavailable on this site. Check the assembly ID or choose another genome.");
         }
       })();
     }

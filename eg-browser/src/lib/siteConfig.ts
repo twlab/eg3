@@ -14,6 +14,7 @@ interface LegacyBundles {
 // Standalone deployments read this once before React mounts. Embedded viewers
 // keep the local defaults and never probe the embedding site's config.json.
 const local = {
+  genomeCatalogUrl: null as string | null,
   legacyBundles: null as LegacyBundles | null,
   sessionProvider: null as "firebase" | "api" | null,
   tinyUrl: false,
@@ -82,8 +83,24 @@ function legacyConfig(value: unknown): LegacyBundles | null {
   return { databaseUrl: databaseUrl.replace(/\/$/, ""), readUntil };
 }
 
-export function parseSiteConfig(config: unknown, firebaseAvailable: boolean) {
-  if (!isObject(config) || !isObject(config.features)) return local;
+// A portable mirror can keep the catalog next to config.json. Relative
+// paths are resolved against that response, never a session or hub URL.
+function catalogUrl(value: unknown, configUrl?: string) {
+  if (typeof value !== "string") return null;
+  if (configUrl && /^\.\/(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*\/)*index\.json$/.test(value)) {
+    const url = new URL(value, configUrl);
+    if (url.protocol === "https:" || (url.protocol === "http:" &&
+        ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))) return url.href;
+    return null;
+  }
+  const absolute = apiBase(value);
+  return absolute?.endsWith("/index.json") ? absolute : null;
+}
+
+export function parseSiteConfig(config: unknown, firebaseAvailable: boolean, configUrl?: string) {
+  if (!isObject(config)) return local;
+  const genomeCatalogUrl = catalogUrl(config.genomeCatalogUrl, configUrl);
+  if (!isObject(config.features)) return { ...local, genomeCatalogUrl };
 
   const apiUrl = apiBase(config.apiUrl);
   // Each deployment selects a single provider. An unavailable provider must
@@ -103,6 +120,7 @@ export function parseSiteConfig(config: unknown, firebaseAvailable: boolean) {
     ? accountConfig(config.accounts)
     : null;
   return {
+    genomeCatalogUrl,
     sessionProvider,
     legacyBundles: sessionProvider === "api" ? legacyConfig(config.legacyBundles) : null,
     accounts,
@@ -126,7 +144,7 @@ export async function loadSiteConfig() {
         apiBase(import.meta.env.VITE_FIREBASE_DATABASE),
     );
     siteConfig = response.ok
-      ? parseSiteConfig(await response.json(), firebaseAvailable)
+      ? parseSiteConfig(await response.json(), firebaseAvailable, response.url)
       : local;
   } catch {
     // Static servers may return index.html for missing files.

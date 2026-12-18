@@ -31,7 +31,7 @@ interface HasBundleId {
 
 interface SessionUIProps extends HasBundleId {
   downloadsOnly?: boolean;
-  onRestoreSession: (session: object) => void;
+  onRestoreSession: (session: object) => Promise<boolean>;
   onRetrieveBundle: (newBundle: any) => void;
   updateBundle: (bundle: any) => void;
   withGenomePicker?: boolean;
@@ -237,9 +237,6 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
         currentId: sessionId,
       };
 
-      setBundle(newBundle);
-      setLastBundleId(bundle.bundleId);
-
       const curSessionId = newBundle.currentId;
       const sessionBundle = {
         ...newBundle.sessionsInBundle[`${curSessionId}`].state,
@@ -247,7 +244,14 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
 
       sessionBundle["title"] = newBundle.sessionsInBundle[curSessionId].label;
 
-      onRestoreSession(sessionBundle);
+      try {
+        if (!await onRestoreSession(sessionBundle)) return;
+      } catch {
+        setRestoreError("Could not open the genome in this session.");
+        return;
+      }
+      setBundle(newBundle);
+      setLastBundleId(bundle.bundleId);
       onRetrieveBundle(newBundle);
 
       if (!bundle?.bundleId || bundle?.bundleId.length === 0) {
@@ -495,6 +499,7 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
                   : null,
           viewInterval,
           chromosomes: object.chromosomes || null,
+          customGenome: object.customGenome,
           tracks: object.tracks,
           metadataTerms: object.metadataTerms || [],
           regionSets: object.regionSets,
@@ -510,7 +515,7 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
           title: object.title ? object.title : "Untitled Session",
         };
 
-        onRestoreSession(newBundle);
+        await onRestoreSession(newBundle);
       }
     } catch {
       setRestoreError(

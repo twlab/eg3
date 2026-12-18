@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+import { allGenomes } from "../models/genomes/allGenomes";
+import GenomeSerializer from "./GenomeSerializer";
+import { isSiteAssemblyId, parseSiteGenome } from "./SiteGenome";
+
+const id = "GCA_030020305.1";
+const contig = "JASCQS010000001.1";
+const base = {
+  id,
+  chromosomes: [{ name: "chr0", length: 200 }, { name: contig, length: 652380084 }],
+  defaultRegion: contig + ":217423001-217433000",
+};
+
+describe("site assembly validation", () => {
+  it("accepts all built-in IDs and rejects reserved keys and paths", () => {
+    for (const config of allGenomes) expect(isSiteAssemblyId(config.genome.getName())).toBe(true);
+    expect(isSiteAssemblyId("a".repeat(128))).toBe(true);
+    for (const invalid of [null, 5, "", "index", "prototype", "constructor", "toString", "__proto__",
+      "../other", "/hg38", "a#frag", "a?query", "a%2Fb", "a".repeat(129)]) {
+      expect(isSiteAssemblyId(invalid)).toBe(false);
+    }
+  });
+
+  it("opens a minimal assembly on the intended contig with a ruler", () => {
+    const config = parseSiteGenome(base, id);
+    expect(config.navContext.parse(config.defaultRegion)).toMatchObject({
+      start: 200 + 217423000, end: 200 + 217433000,
+    });
+    expect(config.defaultTracks.map(t => t.type)).toEqual(["ruler"]);
+    expect(config.annotationTracks).toEqual({});
+    expect(config.publicHubList).toEqual([]);
+    expect(config.twoBitURL).toBe("");
+  });
+
+  it("round trips a stable accession when the optional name is a species label", () => {
+    const resource = "https://data.example.org/assembly/";
+    const genes = {
+      type: "refbed", name: "Genes", url: resource + "genes.gz",
+      options: { searchIndex: resource + "genes.gz.names.tsv.gz" },
+    };
+    const genome = {
+      ...base, name: "African savanna elephant", twoBitURL: resource + "genome.2bit",
+      annotationTracks: { Genes: [genes] }, defaultTracks: [genes],
+    };
+    const config = parseSiteGenome(genome, id);
+    expect(config.genome.getName()).toBe(id);
+    expect(GenomeSerializer.serialize(config)).toMatchObject({ ...genome, name: id });
+    expect(genome.name).toBe("African savanna elephant");
+  });
+
+  it("rejects incompatible IDs, chromosomes, coordinates and resources", () => {
+    const band = { chrom: "chr0", name: "p", chromStart: 0, chromEnd: 201, gieStain: "gneg" };
+    const bed = { name: "Intervals", type: "bed", url: "https://example.org/features.gz" };
+    for (const change of [
+      { id: "another" }, { name: 100 }, { chromosomes: [] },
+      { chromosomes: [...base.chromosomes, base.chromosomes[0]] },
+      ...["", "__proto__", "constructor", "chr 2", "chr2:1-2"].map(name => ({
+        chromosomes: [...base.chromosomes, { name, length: 42 }],
+      })),
+      ...[0, -1, 1.5, "2", Number.MAX_SAFE_INTEGER].map(length => ({
+        chromosomes: [...base.chromosomes, { name: "chr2", length }],
+      })),
+      ...["chr0", "chr0:10-1", "chr0:1-201", "unknown:1-3", "chr0:0-0"].map(defaultRegion => ({
+        defaultRegion,
+      })),
+      { cytobands: { chr0: [band] } }, { cytobands: { unknown: [] } },
+      { twoBitURL: "file:///local" }, { twoBitURL: "https://user:pass@example.org/data" },
+      { defaultTracks: [{ ...bed, indexUrl: "http://example.org/features.gz.tbi" }] },
+      { defaultTracks: [{ ...bed, metadata: JSON.parse('{"__proto__":{}}') }] },
+      { annotationTracks: { Genes: [{ ...bed, options: { searchIndex: "bad" } }] } },
+      { publicHubList: [{ collection: "Test", name: "Example", url: "/relative" }] },
+    ]) expect(() => parseSiteGenome({ ...base, ...change }, id)).toThrow();
+  });
+
+  it("still requires a complete, compatible replacement for bundled assemblies", () => {
+    const original = parseSiteGenome({ ...base, twoBitURL: "https://example.org/ref.2bit" }, id);
+    const full = JSON.parse(JSON.stringify(GenomeSerializer.serialize(original)));
+    expect(parseSiteGenome(full, original).genome.getName()).toBe(id);
+    expect(() => parseSiteGenome(base, original)).toThrow();
+    expect(() => parseSiteGenome({ ...full, name: "Different" }, original)).toThrow();
+    expect(() => parseSiteGenome({ ...full, chromosomes: [...full.chromosomes].reverse() }, original)).toThrow();
+  });
+});
