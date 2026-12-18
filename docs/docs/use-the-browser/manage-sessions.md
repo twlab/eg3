@@ -152,6 +152,20 @@ If someone saved first, the Browser prevents you from overwriting their changes.
 
 Use **Save a new copy online** to create an independent guest session with its own link and 90-day lifetime. Your local copies remain available after the link expires. For long-term storage or views over the 2 MiB request limit, [download a session file](#download-a-session-file).
 
+## Open an old bundle on an upgraded site
+
+Some sites keep old Firebase links available for a limited time after switching to the new session service.
+
+1. Open the original `?bundle=` or `?bundleId=` link on the same site. If you have only an ID, choose **Load a session → Open legacy bundle** on the genome picker, paste the ID and click **Open**.
+2. The Browser opens a local copy of the last active view. If it cannot load that entry, it tries the other views and tells you when it opens a different one. For a bundle with several views, use **Legacy bundle** in **Save/Load Session** or **My sessions** to switch between them. Each view you open gets its own local copy.
+3. Choose **Save online** for an editable [guest link](#save-online) or **My sessions → Save privately** for a [private copy](#my-sessions). Repeat for each view you need. Share the new link with collaborators. The original link still points to the old bundle.
+
+![A guest chooses a view from an old bundle and can save it as a new online session](./img/legacy-bundle-import.png)
+
+Refreshing keeps your current local view. To open other entries again after refreshing, use the original link or ID. Custom genomes must already be installed. Review tracks before sharing. Some protected URLs and credentials are removed during import, so you may need to add those tracks again.
+
+The notice shows when the site will stop opening old links. Download a [session JSON file](#download-a-session-file) for long-term use. Guest links expire after 90 days and private copies expire 365 days after the last owner save. Neither extends the old link's lifetime.
+
 ## Save a session remotely and share it
 
 This section applies to sites using **legacy Firebase bundles**. Saving a session remotely gives you a **session bundle ID**. A bundle can hold several saved sessions. Anyone with the bundle ID can load these sessions, on any computer.
@@ -209,4 +223,4 @@ The **Download** button of a session in the session list also saves that session
 
 On sites using Firebase, you can also paste a **Session Bundle ID**, click **Retrieve**, and select **Restore** under **Sessions In Bundle**. Loading a file or restoring a session here can replace your current view. To keep it, [duplicate the session](#switch-rename-and-duplicate-sessions) first or load from the genome picker.
 
-**From a link.** Open the entire [guest session link](../url-params.md#guest-session-links) on the site that created it. `?sessionFile=<URL of a session file>` opens a session file hosted on a web server. Use `?bundle=<bundle ID>` or `?bundleId=` on the site where you saved the bundle. Sites without Firebase bundles show a notice and skip the bundle lookup. See [URL parameters](../url-params.md).
+**From a link.** Open the entire [guest session link](../url-params.md#guest-session-links) on the site that created it. `?sessionFile=<URL of a session file>` opens a session file hosted on a web server. Use `?bundle=<bundle ID>` or `?bundleId=` on the site where you saved the bundle. Sites that have switched providers may [open older bundles as local copies](#open-an-old-bundle-on-an-upgraded-site). Otherwise a site without legacy access shows a notice and skips the lookup. See [URL parameters](../url-params.md).

@@ -28,7 +28,7 @@ export default function NoticeBanner({
   return (
     // centered, so it does not sit on the storage banner in the right corner
     <div
-      className="fixed inset-x-0 z-50 flex justify-center px-3 pointer-events-none"
+      className="fixed inset-x-0 z-40 flex justify-center px-3 pointer-events-none"
       style={{ top }}
     >
       <AnimatePresence>

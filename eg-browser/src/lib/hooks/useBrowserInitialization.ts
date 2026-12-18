@@ -1,5 +1,6 @@
 import { captureSessionLink, takeSessionLink, parseSessionLink, sessionMessage } from "../onlineSessions";
 import { parseSharedLink } from "../accountSessions";
+import { openLegacyBundle, takeLegacyBundle } from "../legacyBundles";
 import { openOnlineSession } from "../openOnlineSession";
 import { siteConfig } from "@/lib/siteConfig";
 import {
@@ -73,8 +74,15 @@ export default function useBrowserInitialization() {
 
   useEffect(() => {
     const fragment = takeSessionLink();
+    const legacy = takeLegacyBundle();
     if (fragment) {
       void loadSharedSession(fragment);
+      return;
+    }
+    if (legacy !== undefined) {
+      void openLegacyBundle(dispatch, store.getState, legacy).catch(error => {
+        dispatch(showNotice({ level: "error", message: sessionMessage(error) }));
+      });
       return;
     }
     const searchParams = new URLSearchParams(window.location.search);

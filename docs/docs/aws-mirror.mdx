@@ -52,6 +52,8 @@ Copy the **Value** for **BrowserConfig** from **Outputs**. Use only the output o
 
 <BrowserConfigDownload />
 
+If you already use Firebase, verify saves on a test site first. To keep old links working, add [temporary read-only access](./installation.md#read-old-links-after-switching-to-aws) to the downloaded file before publishing it. Reapply this setting whenever you download a replacement.
+
 You can also save that value unchanged in a plain text file named `config.json`. Never put a password, API token, private key or AWS credentials in this public file.
 
 1. Back up your existing `config.json` and export any old online views you need. Upload the new file beside `index.html` on your **web host**. Keep the stack's session bucket private.

@@ -20,6 +20,7 @@ import {
   sessionMessage,
   subscribeViews,
 } from "@/lib/onlineSessions";
+import { LegacyBundleSelect } from "./LegacyBundlePanel";
 import { shareableView } from "@/lib/shareableView";
 
 import { getAccount, subscribeAccount } from "@/lib/accountAuth";
@@ -138,6 +139,7 @@ function OnlineView({
 
   return (
     <section className="space-y-3 rounded-lg border border-gray-200 p-3 text-primary dark:border-gray-700 dark:text-dark-primary">
+      <LegacyBundleSelect localId={session.id} />
       {signedIn && (
         <h3 className="break-words font-semibold">
           Current view · {session.genomeId}

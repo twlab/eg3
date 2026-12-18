@@ -13,21 +13,16 @@ import { readOnline, rememberView, SessionError } from "./onlineSessions";
 
 let lastOpen = 0;
 
-export async function openOnlineSession(
-  dispatch: AppDispatch,
-  getState: () => RootState,
-  key:
-    | Parameters<typeof readOnline>[0]
-    | Parameters<typeof loadAccountSession>[0],
-) {
+// A slow lookup must not take a user back from a newer link or local session.
+export function beginSessionOpen(getState: () => RootState) {
   const request = ++lastOpen;
   const initialId = selectCurrentSessionId(getState());
-  const { session: view, saved } =
-    "editToken" in key ? await readOnline(key) : await loadAccountSession(key);
-  // A slow response must not take the user back from a newer link or session.
-  if (request !== lastOpen || initialId !== selectCurrentSessionId(getState()))
-    return;
-  let session: BrowserSession;
+  return () => request === lastOpen && initialId === selectCurrentSessionId(getState());
+}
+
+export async function localCopy(dispatch: AppDispatch, view: BrowserSession & {
+  regionSetView?: BrowserSession["selectedRegionSet"];
+}): Promise<BrowserSession> {
   try {
     // Unlike an explicit JSON import, following a link must never install
     // a custom genome or overwrite one stored in the viewer's IndexedDB.
@@ -36,23 +31,19 @@ export async function openOnlineSession(
       ? null
       : await GenomeHubManager.getInstance().getGenomeById(view.genomeId);
     if (view.customGenome && !custom) throw new Error();
+    const chromosomes = view.chromosomes;
     if (
       custom &&
-      view.chromosomes &&
-      (view.chromosomes.length !== custom.chromosomes.length ||
+      chromosomes &&
+      (chromosomes.length !== custom.chromosomes.length ||
         custom.chromosomes.some(
           ({ name, length }, i) =>
-            name !== view.chromosomes[i]?.name ||
-            length !== view.chromosomes[i]?.length,
+            name !== chromosomes[i]?.name ||
+            length !== chromosomes[i]?.length,
         ))
     )
       throw new Error();
-    if (
-      request !== lastOpen ||
-      initialId !== selectCurrentSessionId(getState())
-    )
-      return;
-    session = convertSession(
+    const session: BrowserSession = convertSession(
       {
         ...view,
         chromosomes: undefined,
@@ -69,11 +60,27 @@ export async function openOnlineSession(
     session.tracks.forEach((track, index) => {
       if (view.tracks[index].genome) track.genome = view.tracks[index].genome;
     });
+    return session;
   } catch {
     throw new SessionError(
       "Could not open this view. Check that its genome is installed.",
     );
   }
+}
+
+export async function openOnlineSession(
+  dispatch: AppDispatch,
+  getState: () => RootState,
+  key:
+    | Parameters<typeof readOnline>[0]
+    | Parameters<typeof loadAccountSession>[0],
+) {
+  const active = beginSessionOpen(getState);
+  const { session: view, saved } =
+    "editToken" in key ? await readOnline(key) : await loadAccountSession(key);
+  if (!active()) return;
+  const session = await localCopy(dispatch, view);
+  if (!active()) return;
   if ("editToken" in saved) rememberView(session.id, saved);
   else rememberAccountView(session.id, saved);
   dispatch(upsertSession(session));
