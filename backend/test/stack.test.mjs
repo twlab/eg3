@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { test } from "node:test";
 import { load } from "js-yaml";
 import { accountRoutes } from "../api/accounts/service.mjs";
@@ -35,6 +35,17 @@ test("services are opt-in and the health response stays public", async () => {
     assert.doesNotMatch(invalid, secret);
   }
   assert.doesNotMatch(JSON.stringify(template.Outputs), /secret|token/i);
+});
+
+test("Lambda handlers resolve to unshadowed ES modules", () => {
+  for (const fn of ofType("AWS::Serverless::Function")) {
+    const { CodeUri, Handler } = fn.Properties;
+    const [name] = Handler.split(".");
+    const path = `${CodeUri}${name}`;
+    // Node.js 24 Lambda checks the extensionless path before trying .mjs.
+    assert.equal(existsSync(new URL(`../${path}`, import.meta.url)), false, `${path} shadows ${path}.mjs`);
+    assert.ok(statSync(new URL(`../${path}.mjs`, import.meta.url)).isFile(), `${path}.mjs`);
+  }
 });
 
 test("each route invokes only its intended handler under the same condition", () => {
@@ -104,9 +115,9 @@ test("the functions receive limits, exact origins and only their own storage ref
   const sessions = resources.SessionFunction.Properties;
   const links = resources.ShortLinkFunction.Properties;
   const accounts = resources.AccountFunction.Properties;
-  assert.equal(accounts.Handler, "accounts.handler");
-  assert.equal(sessions.Handler, "sessions.handler");
-  assert.equal(links.Handler, "short-links.handler");
+  assert.equal(accounts.Handler, "accounts-handler.handler");
+  assert.equal(sessions.Handler, "sessions-handler.handler");
+  assert.equal(links.Handler, "short-links-handler.handler");
   for (const [name, fn, extra] of [
     ["Session", accounts, { BUCKET_NAME: { Ref: "SessionBucket" } }],
     ["Session", sessions, { BUCKET_NAME: { Ref: "SessionBucket" } }],

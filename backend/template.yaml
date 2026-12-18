@@ -375,7 +375,7 @@ Resources:
     Properties:
       CodeUri: api/
       Runtime: nodejs24.x
-      Handler: sessions.handler
+      Handler: sessions-handler.handler
       Timeout: 15
       MemorySize: 512
       LoggingConfig:
@@ -524,7 +524,7 @@ Resources:
     Properties:
       CodeUri: api/
       Runtime: nodejs24.x
-      Handler: short-links.handler
+      Handler: short-links-handler.handler
       Timeout: 9
       MemorySize: 256
       LoggingConfig:
@@ -753,7 +753,7 @@ Resources:
     Properties:
       CodeUri: api/
       Runtime: nodejs24.x
-      Handler: accounts.handler
+      Handler: accounts-handler.handler
       Timeout: 15
       MemorySize: 512
       LoggingConfig:
