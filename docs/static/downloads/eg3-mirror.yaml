@@ -13,6 +13,7 @@ Metadata:
       - Label:
           default: Optional services - leave unchanged for the first test
         Parameters:
+          - SecondTestEmail
           - RememberSignIn
           - EnableLive
           - TinyUrlSecretArn
@@ -33,7 +34,15 @@ Parameters:
       - TestOnly
       - Public
     Default: TestOnly
-    Description: TestOnly limits sign-in codes to the verified sender. Guest sessions and the API are public in both modes.
+    Description: TestOnly limits sign-in codes to the verified sender and optional second test inbox. Guest sessions and the API are public in both modes.
+  SecondTestEmail:
+    Type: String
+    Default: ''
+    NoEcho: true
+    MaxLength: 254
+    AllowedPattern: ^$|^[a-zA-Z0-9_+%~-]+(?:[.][a-zA-Z0-9_+%~-]+)*@(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?[.])+[a-zA-Z]{2,63}$
+    ConstraintDescription: Leave blank or enter a single email address.
+    Description: Optional second recipient in TestOnly mode. Verify this inbox in SES first if your region is in the sandbox.
   RememberSignIn:
     Type: String
     AllowedValues:
@@ -459,7 +468,7 @@ Resources:
             }
             return true;
           }
-          function endpoint(service, routes, db2, handle, config = process.env, { quotaMethods = ["POST", "PUT"] } = {}) {
+          function endpoint(service, routes, db2, handle, config = process.env, { quotaMethods = ["POST", "PUT"], onQuotaExceeded } = {}) {
             const origins = config.ALLOWED_ORIGINS?.split(",") ?? [];
             return async (event) => {
               try {
@@ -471,10 +480,15 @@ Resources:
                 if (method !== "GET" && !/^application\/json(?:\s*;|$)/i.test(event.headers["content-type"] ?? "")) {
                   return error(415, "Expected JSON");
                 }
-                if (quotaMethods.includes(method) && !await allowWrite(db2, config, service, event.requestContext?.http?.sourceIp)) {
-                  return error(429, "Daily limit reached");
+                const address = event.requestContext?.http?.sourceIp;
+                let result;
+                if (quotaMethods.includes(method) && !await allowWrite(db2, config, service, address)) {
+                  const limit = error(429, "Daily limit reached");
+                  if (!address || !onQuotaExceeded) return limit;
+                  result = await onQuotaExceeded(event, limit);
+                } else {
+                  result = await handle(event);
                 }
-                const result = await handle(event);
                 return { ...result, headers: { ...result.headers, ...headers } };
               } catch {
                 return error(503, "Service unavailable");
@@ -910,7 +924,7 @@ Resources:
             }
             return true;
           }
-          function endpoint(service, routes, db2, handle, config = process.env, { quotaMethods = ["POST", "PUT"] } = {}) {
+          function endpoint(service, routes, db2, handle, config = process.env, { quotaMethods = ["POST", "PUT"], onQuotaExceeded } = {}) {
             const origins = config.ALLOWED_ORIGINS?.split(",") ?? [];
             return async (event) => {
               try {
@@ -922,10 +936,15 @@ Resources:
                 if (method !== "GET" && !/^application\/json(?:\s*;|$)/i.test(event.headers["content-type"] ?? "")) {
                   return error(415, "Expected JSON");
                 }
-                if (quotaMethods.includes(method) && !await allowWrite(db2, config, service, event.requestContext?.http?.sourceIp)) {
-                  return error(429, "Daily limit reached");
+                const address = event.requestContext?.http?.sourceIp;
+                let result;
+                if (quotaMethods.includes(method) && !await allowWrite(db2, config, service, address)) {
+                  const limit = error(429, "Daily limit reached");
+                  if (!address || !onQuotaExceeded) return limit;
+                  result = await onQuotaExceeded(event, limit);
+                } else {
+                  result = await handle(event);
                 }
-                const result = await handle(event);
                 return { ...result, headers: { ...result.headers, ...headers } };
               } catch {
                 return error(503, "Service unavailable");
@@ -1619,7 +1638,7 @@ Resources:
             }
             return true;
           }
-          function endpoint(service, routes, db2, handle, config = process.env, { quotaMethods = ["POST", "PUT"] } = {}) {
+          function endpoint(service, routes, db2, handle, config = process.env, { quotaMethods = ["POST", "PUT"], onQuotaExceeded } = {}) {
             const origins = config.ALLOWED_ORIGINS?.split(",") ?? [];
             return async (event) => {
               try {
@@ -1631,10 +1650,15 @@ Resources:
                 if (method !== "GET" && !/^application\/json(?:\s*;|$)/i.test(event.headers["content-type"] ?? "")) {
                   return error(415, "Expected JSON");
                 }
-                if (quotaMethods.includes(method) && !await allowWrite(db2, config, service, event.requestContext?.http?.sourceIp)) {
-                  return error(429, "Daily limit reached");
+                const address = event.requestContext?.http?.sourceIp;
+                let result;
+                if (quotaMethods.includes(method) && !await allowWrite(db2, config, service, address)) {
+                  const limit = error(429, "Daily limit reached");
+                  if (!address || !onQuotaExceeded) return limit;
+                  result = await onQuotaExceeded(event, limit);
+                } else {
+                  result = await handle(event);
                 }
-                const result = await handle(event);
                 return { ...result, headers: { ...result.headers, ...headers } };
               } catch {
                 return error(503, "Service unavailable");
@@ -1885,9 +1909,17 @@ Resources:
               return active(await store.load()) ? conflict() : missing();
             }
           }
-          async function handleAccount(event, storage2) {
+          function accountEndpoint(storage2, config = process.env) {
+            const handle = (event, limit) => handleAccount(event, storage2, limit);
+            return endpoint("accounts", accountRoutes, storage2.db, handle, config, { onQuotaExceeded: handle });
+          }
+          async function handleAccount(event, storage2, limit) {
             const route = event.routeKey;
             if (!accountRoutes.includes(route)) return missing();
+            const sharing = route === "PUT /me/sessions/{id}/sharing";
+            if (limit && !sharing) return limit;
+            const revoke = limit && parse(event, { metadataOnly: true });
+            if (limit && revoke.access !== "private") return limit;
             const shared = route.includes(" /shared/");
             const token = bearerToken(event);
             const claims = event.requestContext?.authorizer?.jwt?.claims;
@@ -1900,7 +1932,6 @@ Resources:
             if (route === "GET /me/sessions") return list(storage2, owner);
             const create = route === "POST /me/sessions";
             const deleting = route === "DELETE /me/sessions/{id}";
-            const sharing = route === "PUT /me/sessions/{id}/sharing";
             const id = create ? freshId() : event.pathParameters?.id;
             if (typeof id !== "string" || !idPattern.test(id)) return missing();
             const store = snapshotStore(storage2, id, "owned");
@@ -1916,9 +1947,10 @@ Resources:
                 return json(403, { error: "This link allows viewing only" });
               }
             }
-            const input = parse(event, { create, metadataOnly: sharing || deleting });
+            const input = revoke || parse(event, { create, metadataOnly: sharing || deleting });
             if (input.statusCode) return input;
             if (previous && Number(previous.version.N) !== input.version) return conflict();
+            if (limit && (!shareModes.includes(previous.access?.S) || !previous.shareHash?.S)) return limit;
             if (sharing || deleting) return manage(storage2, store, id, previous, input, deleting);
             if (Buffer.byteLength(input.title) > 1024 || Buffer.byteLength(input.genomeId) > 1024)
               return invalid();
@@ -1943,12 +1975,7 @@ Resources:
             tableName: process.env.TABLE_NAME,
             bucketName: process.env.BUCKET_NAME
           };
-          var handler = endpoint(
-            "accounts",
-            accountRoutes,
-            db,
-            (event) => handleAccount(event, storage)
-          );
+          var handler = accountEndpoint(storage);
           // Annotate the CommonJS export names for ESM import in node:
           0 && (module.exports = {
             handler
@@ -2303,7 +2330,7 @@ Resources:
             }
             return true;
           }
-          function endpoint(service, routes, db, handle, config = process.env, { quotaMethods = ["POST", "PUT"] } = {}) {
+          function endpoint(service, routes, db, handle, config = process.env, { quotaMethods = ["POST", "PUT"], onQuotaExceeded } = {}) {
             const origins = config.ALLOWED_ORIGINS?.split(",") ?? [];
             return async (event) => {
               try {
@@ -2315,10 +2342,15 @@ Resources:
                 if (method !== "GET" && !/^application\/json(?:\s*;|$)/i.test(event.headers["content-type"] ?? "")) {
                   return error(415, "Expected JSON");
                 }
-                if (quotaMethods.includes(method) && !await allowWrite(db, config, service, event.requestContext?.http?.sourceIp)) {
-                  return error(429, "Daily limit reached");
+                const address = event.requestContext?.http?.sourceIp;
+                let result2;
+                if (quotaMethods.includes(method) && !await allowWrite(db, config, service, address)) {
+                  const limit = error(429, "Daily limit reached");
+                  if (!address || !onQuotaExceeded) return limit;
+                  result2 = await onQuotaExceeded(event, limit);
+                } else {
+                  result2 = await handle(event);
                 }
-                const result2 = await handle(event);
                 return { ...result2, headers: { ...result2.headers, ...headers } };
               } catch {
                 return error(503, "Service unavailable");
@@ -3234,6 +3266,8 @@ Resources:
         Variables:
           TEST_EMAIL:
             Ref: SesFromEmail
+          SECOND_TEST_EMAIL:
+            Ref: SecondTestEmail
       Handler: index.handler
       Code:
         ZipFile: |
@@ -3263,8 +3297,10 @@ Resources:
           module.exports = __toCommonJS(test_email_exports);
           async function handler(event) {
             const email = event?.request?.userAttributes?.email;
-            if (!process.env.TEST_EMAIL || typeof email !== "string" || email.toLowerCase() !== process.env.TEST_EMAIL.toLowerCase()) {
-              throw new Error("Sign-in is restricted to the mirror test inbox.");
+            const { TEST_EMAIL, SECOND_TEST_EMAIL } = process.env;
+            const matches = (address) => address && typeof email === "string" && email.toLowerCase() === address.toLowerCase();
+            if (!TEST_EMAIL || !(matches(TEST_EMAIL) || matches(SECOND_TEST_EMAIL))) {
+              throw new Error("Sign-in is restricted to the configured test inboxes.");
             }
             return event;
           }

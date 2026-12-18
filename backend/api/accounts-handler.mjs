@@ -1,7 +1,6 @@
 import { DynamoDB } from "@aws-sdk/client-dynamodb";
 import { S3 } from "@aws-sdk/client-s3";
-import { endpoint } from "./request.mjs";
-import { accountRoutes, handleAccount } from "./accounts/service.mjs";
+import { accountEndpoint } from "./accounts/service.mjs";
 
 const db = new DynamoDB({ maxAttempts: 1 });
 const storage = {
@@ -11,6 +10,4 @@ const storage = {
   bucketName: process.env.BUCKET_NAME,
 };
 
-export const handler = endpoint("accounts", accountRoutes, db, (event) =>
-  handleAccount(event, storage),
-);
+export const handler = accountEndpoint(storage);

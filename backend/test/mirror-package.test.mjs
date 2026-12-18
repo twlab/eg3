@@ -77,17 +77,47 @@ test("test mode gates new accounts and outgoing codes without confirming a user"
     ["Testing", { PreSignUp: arn, CustomMessage: arn }, { Ref: "AWS::NoValue" }]);
   assert.equal(Resources.TestEmailGuard.Condition, "Testing");
   assert.deepEqual(Resources.AllowTestEmailGuard.Properties.SourceArn, { "Fn::GetAtt": ["AccountPool", "Arn"] });
-  assert.deepEqual(Resources.TestEmailGuard.Properties.Environment.Variables.TEST_EMAIL, { Ref: "SesFromEmail" });
-  const guard = bundledHandler("TestEmailGuard", { TEST_EMAIL: "owner@example.org" });
+  assert.deepEqual(Resources.TestEmailGuard.Properties.Environment.Variables, {
+    TEST_EMAIL: { Ref: "SesFromEmail" }, SECOND_TEST_EMAIL: { Ref: "SecondTestEmail" },
+  });
+  assert.doesNotMatch(JSON.stringify(Outputs), /SecondTestEmail|SECOND_TEST_EMAIL/);
+  const owner = "owner@example.org";
+  const editor = "owner+editor@example.org";
+  const one = bundledHandler("TestEmailGuard", { TEST_EMAIL: owner, SECOND_TEST_EMAIL: "" });
+  const two = bundledHandler("TestEmailGuard", { TEST_EMAIL: owner, SECOND_TEST_EMAIL: editor });
+  const missing = bundledHandler("TestEmailGuard", { SECOND_TEST_EMAIL: editor });
   for (const triggerSource of ["PreSignUp_SignUp", "CustomMessage_SignUp", "CustomMessage_Authentication", "CustomMessage_ResendCode"]) {
     const event = { triggerSource, request: { userAttributes: { email: "OWNER@example.org" } }, response: {} };
-    assert.equal(await guard(event), event);
+    assert.equal(await one(event), event);
+    assert.equal(await two(event), event);
+    event.request.userAttributes.email = editor.toUpperCase();
+    assert.equal(await two(event), event);
     assert.deepEqual(event.response, {});
-    await assert.rejects(bundledHandler("TestEmailGuard")(event));
-    event.request.userAttributes.email = "different@example.org";
-    await assert.rejects(guard(event), /restricted/);
+    await assert.rejects(one(event), /restricted/);
+    await assert.rejects(missing(event), /restricted/);
+    for (const invalid of ["", null, [editor], "owner+other@example.org", "o.wner@example.org",
+      editor + ".other", owner + "," + editor, " " + owner]) {
+      event.request.userAttributes.email = invalid;
+      await assert.rejects(one(event), /restricted/);
+      await assert.rejects(two(event), /restricted/);
+    }
   }
-  await assert.rejects(guard({}));
+  await assert.rejects(two({}));
+});
+
+test("the second test inbox is optional, masked and limited to one exact address", () => {
+  const param = Parameters.SecondTestEmail;
+  assert.equal(param.Default, "");
+  assert.equal(param.NoEcho, true);
+  assert.equal(param.MaxLength, 254);
+  const allowed = new RegExp(param.AllowedPattern);
+  for (const value of ["", "person@example.org", "Owner.Name+editor@lab.example.edu"]) {
+    assert.match(value, allowed);
+  }
+  for (const value of ["*", "*@example.org", "person@", "person@example", "person@.example.org",
+    "person @example.org", "a@example.org,b@example.org", "a@example.org b@example.org"]) {
+    assert.doesNotMatch(value, allowed);
+  }
 });
 
 test("console installs gate both Go Live presenter modes behind one opt-in", () => {

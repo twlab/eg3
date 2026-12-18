@@ -1,8 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { gunzipSync } from "node:zlib";
-import { accountRoutes, handleAccount } from "../api/accounts/service.mjs";
-import { endpoint } from "../api/request.mjs";
+import { accountEndpoint, accountRoutes } from "../api/accounts/service.mjs";
 import { handleShortLink } from "../api/short-links/service.mjs";
 
 const session = {
@@ -22,7 +21,8 @@ function reject() {
 
 // Model compare-and-swap and one-row pages. Return copies as the SDK does,
 // including a fresh row on each consistent read.
-function fixture() {
+function fixture({ ip = 50, total = 1000 } = {}) {
+  const counts = new Map();
   const rows = new Map();
   const objects = new Map();
   function check(input, key) {
@@ -78,6 +78,10 @@ function fixture() {
     },
     async updateItem(input) {
       assert.match(input.Key.pk.S, /^quota#accounts#/);
+      const key = JSON.stringify(input.Key);
+      const count = counts.get(key) ?? 0;
+      if (count >= Number(input.ExpressionAttributeValues[":limit"].N)) reject();
+      counts.set(key, count + 1);
     },
   };
   const s3 = {
@@ -96,10 +100,9 @@ function fixture() {
       objects.delete(Key);
     },
   };
-  const handler = endpoint(
-    "accounts", accountRoutes, db,
-    (event) => handleAccount(event, { db, s3, tableName: "table", bucketName: "bucket" }),
-    { TABLE_NAME: "table", ALLOWED_ORIGINS: origin, IP_DAILY_LIMIT: "50", DAILY_LIMIT: "1000" },
+  const handler = accountEndpoint(
+    { db, s3, tableName: "table", bucketName: "bucket" },
+    { TABLE_NAME: "table", ALLOWED_ORIGINS: origin, IP_DAILY_LIMIT: String(ip), DAILY_LIMIT: String(total) },
   );
   async function request(routeKey, { id, data, claims = alice, token = "dummy-access", ...overrides } = {}) {
     const response = await handler({
@@ -213,6 +216,61 @@ test("share links rotate, downgrade and revoke without exposing owner identity o
   assert.equal(f.row(id).shareHash, undefined);
   assert.equal((await read(rotated.shareToken)).code, 404);
   assert.equal(f.objects.size, 1);
+});
+
+for (const [access, limits] of [["view", { ip: 2 }], ["edit", { total: 2 }]]) {
+  test(`a full ${Object.keys(limits)[0]} quota still lets only the owner revoke an existing ${access} link`, async () => {
+    const f = fixture(limits);
+    const { id, expiresAt } = await f.create();
+    const { shareToken, version } = await f.share(id, 1, access);
+    assert.equal(version, 2);
+    const original = structuredClone(f.row(id));
+    const read = () => f.request("GET /shared/{id}", { id, token: shareToken, claims: null });
+    const data = { version, access: "private" };
+    const revoke = (options) => f.request("PUT /me/sessions/{id}/sharing", { id, data, ...options });
+    assert.equal((await f.create()).code, 429);
+    assert.equal((await f.share(id, version, "edit")).code, 429);
+    assert.equal((await f.share(id, version, "view")).code, 429);
+    assert.equal((await f.request("PUT /me/sessions/{id}", { id, data: { ...data, session } })).code, 429);
+    assert.equal((await f.request("PUT /shared/{id}", { id, token: shareToken, data: { ...data, session } })).code, 429);
+    assert.equal((await revoke({ token: null })).code, 401);
+    assert.equal((await revoke({ claims: bob })).code, 404);
+    assert.equal((await revoke({ claims: { ...alice, token_use: "id" } })).code, 401);
+    assert.equal((await revoke({ requestContext: { authorizer: { jwt: { claims: alice } } } })).code, 429);
+    assert.equal((await f.share(id, 1, "private")).code, 409);
+    assert.equal((await read()).code, 200);
+    assert.deepEqual(f.row(id), original);
+
+    const result = await revoke();
+    assert.equal(result.code, 200);
+    assert.equal(result.version, 3);
+    assert.equal(result.expiresAt, expiresAt);
+    assert.equal(result.access, "private");
+    assert.equal(f.row(id).shareHash, undefined);
+    assert.equal((await read()).code, 404);
+    assert.equal((await f.share(id, 3, "private")).code, 429);
+    assert.equal((await f.share(id, 3, "view")).code, 429);
+    assert.equal(f.row(id).version.N, "3");
+    assert.equal(f.row(id).objectKey.S, original.objectKey.S);
+    assert.equal(f.objects.size, 1);
+  });
+}
+
+test("revocation cannot bypass an unavailable quota store or a concurrent change", async () => {
+  const f = fixture({ ip: 2 });
+  const { id } = await f.create();
+  const { shareToken, version } = await f.share(id, 1, "edit");
+  const update = f.db.updateItem;
+  f.db.updateItem = async () => { throw new Error("Unavailable"); };
+  assert.equal((await f.share(id, version, "private")).code, 503);
+  f.db.updateItem = update;
+  const put = f.db.putItem;
+  f.db.putItem = async (input) => {
+    f.row(id).version.N = "3";
+    return put(input);
+  };
+  assert.equal((await f.share(id, version, "private")).code, 409);
+  assert.equal((await f.request("GET /shared/{id}", { id, token: shareToken })).code, 200);
 });
 
 test("collaborator saves preserve ownership and expiry, owner saves renew, deletion revokes access", async (t) => {
