@@ -1,12 +1,19 @@
 import { siteConfig } from "./siteConfig";
 
-// All tokens and the PKCE verifier stay in this tab's memory. Session sharing,
-// Redux, persisted browser state and the OAuth popup never receive them.
+import {
+  cookieRequest, hasSignIn, markSignIn, persistentSignInEnabled,
+  signInMarker, SignInExpired, withCookieLock,
+} from "./cookieSession";
+export { persistentSignInEnabled } from "./cookieSession";
+
+// Tokens are never serialized in app state. With the same-origin service,
+// the rotated refresh token is held exclusively in an HttpOnly cookie.
 interface Login {
   account: { email: string; sub: string };
   access: string;
   expiresAt: number;
-  refresh: string;
+  refresh?: string;
+  deadline?: number;
   pending?: Promise<string>;
 }
 
@@ -25,8 +32,16 @@ export function subscribeAccount(listener: () => void) {
   };
 }
 
+let expiryTimer: ReturnType<typeof setTimeout> | undefined;
 function replaceLogin(next: Login | null) {
+  clearTimeout(expiryTimer);
   login = next;
+  if (next?.deadline) {
+    expiryTimer = setTimeout(() => {
+      markSignIn(false);
+      forgetAccount();
+    }, next.deadline - Date.now());
+  }
   listeners.forEach((listener) => listener());
 }
 
@@ -111,8 +126,8 @@ async function oauth(parameters: Record<string, string>) {
   };
 }
 
-// Only decode tokens from direct HTTPS responses from the configured Cognito
-// origin for UI state. The API Gateway authorizer validates the JWT signature
+// Only decode tokens from Cognito or the same-origin refresh service
+// for UI state. The API Gateway authorizer validates the JWT signature
 // and Lambda independently enforces ownership on every protected request.
 function claims(jwt: string) {
   const parts = jwt.split(".");
@@ -126,12 +141,14 @@ function parseLogin(
   tokens: { AccessToken: string; IdToken: string; RefreshToken?: string },
   nonce?: string,
   previous?: Login,
+  cookie = false,
 ): Login {
   const { clientId, issuer } = config();
   try {
     const id = claims(tokens.IdToken);
     const access = claims(tokens.AccessToken);
-    const refresh = tokens.RefreshToken ?? previous?.refresh;
+    const refresh = cookie ? undefined : tokens.RefreshToken ?? previous?.refresh;
+    const deadline = cookie ? (access.auth_time + 86400) * 1000 : undefined;
     if (
       id.iss !== issuer ||
       access.iss !== issuer ||
@@ -150,13 +167,14 @@ function parseLogin(
       Math.min(id.exp, access.exp) * 1000 <= Date.now() ||
       (nonce !== undefined && id.nonce !== nonce) ||
       (previous && previous.account.sub !== id.sub) ||
-      typeof refresh !== "string" ||
-      !refresh
+      (!cookie && (typeof refresh !== "string" || !refresh)) ||
+      (cookie && (!Number.isSafeInteger(access.auth_time) || !deadline || deadline <= Date.now()))
     )
       throw new Error();
     return {
       account: previous?.account ?? { email: id.email, sub: id.sub },
-      expiresAt: access.exp * 1000,
+      expiresAt: Math.min(access.exp * 1000, deadline ?? Infinity),
+      deadline,
       access: tokens.AccessToken,
       refresh,
     };
@@ -165,32 +183,103 @@ function parseLogin(
   }
 }
 
+// Install once in the standalone browser after loading site configuration.
+// The server is the sole authority for whether the cookie is still valid.
+export async function restoreSignIn() {
+  if (!persistentSignInEnabled()) return;
+  window.addEventListener("storage", event => {
+    if (event.key !== signInMarker() && event.key !== null) return;
+    forgetAccount();
+    if (hasSignIn()) void resume();
+  });
+  window.addEventListener("online", () => {
+    if (!login && hasSignIn()) void resume();
+  });
+  window.addEventListener("pageshow", event => {
+    if (!event.persisted) return;
+    forgetAccount();
+    if (hasSignIn()) void resume();
+  });
+  if (hasSignIn()) await resume();
+}
+
+async function resume() {
+  const request = ++attempt;
+  await withCookieLock(async () => {
+    if (attempt !== request || !hasSignIn()) return;
+    try {
+      const tokens = await cookieRequest("refresh");
+      if (attempt === request && hasSignIn())
+        replaceLogin(parseLogin(tokens, undefined, undefined, true));
+    } catch (error) {
+      // A network failure must not erase the local view or revoke the cookie.
+      if (error instanceof SignInExpired && attempt === request) markSignIn(false);
+    }
+  });
+}
+
+async function finishSignIn(initial: Login, request: number) {
+  if (!persistentSignInEnabled()) {
+    replaceLogin(initial);
+    return;
+  }
+  await withCookieLock(async () => {
+    if (attempt !== request) throw new Error(cancelled);
+    const tokens = await cookieRequest("session", initial.refresh);
+    if (attempt !== request) {
+      await cookieRequest("logout").catch(() => {});
+      throw new Error(cancelled);
+    }
+    const signedIn = parseLogin(tokens, undefined, initial, true);
+    markSignIn(true);
+    replaceLogin(signedIn);
+  });
+}
+
 export async function accessToken(): Promise<string> {
   const current = login;
   if (!current) throw new Error(signedOut);
   if (Date.now() + 60000 < current.expiresAt) return current.access;
-  // Refresh once per access token even with several simultaneous requests.
-  current.pending ??= oauth({
-    grant_type: "refresh_token",
-    refresh_token: current.refresh,
-  })
+  // Refresh once per access token even with simultaneous API requests.
+  current.pending ??= (current.refresh
+    ? oauth({ grant_type: "refresh_token", refresh_token: current.refresh })
+    : withCookieLock(async () => {
+        if (login !== current) throw new SignInExpired();
+        return cookieRequest("refresh");
+      }))
     .then((tokens) => {
-      if (login !== current) throw new Error(signedOut);
-      login = parseLogin(tokens, undefined, current);
+      if (login !== current) throw new SignInExpired();
+      login = parseLogin(tokens, undefined, current, !current.refresh);
       return login.access;
     })
-    .catch(() => {
-      if (login === current) replaceLogin(null);
+    .catch((error) => {
+      if (login === current) {
+        if (!current.refresh && !(error instanceof SignInExpired)) {
+          current.pending = undefined;
+          throw new Error("Could not refresh sign-in. Please try again.");
+        }
+        if (!current.refresh) markSignIn(false);
+        forgetAccount();
+      }
       throw new Error(signedOut);
     });
   return current.pending;
 }
 
-export function signOut() {
+function forgetAccount() {
   attempt++;
-  const token = login?.refresh;
   replaceLogin(null);
-  if (token) void cognito("RevokeToken", { Token: token }).catch(() => {});
+}
+
+export function signOut() {
+  const current = login;
+  forgetAccount();
+  if (current?.refresh) {
+    void cognito("RevokeToken", { Token: current.refresh }).catch(() => {});
+  } else if (current && persistentSignInEnabled()) {
+    markSignIn(false);
+    void withCookieLock(() => cookieRequest("logout")).catch(() => {});
+  }
 }
 
 export interface EmailChallenge {
@@ -275,7 +364,7 @@ export async function confirmEmailCode(
     });
   }
   if (challenge.attempt !== attempt) throw new Error(cancelled);
-  replaceLogin(parseLogin(response.AuthenticationResult));
+  await finishSignIn(parseLogin(response.AuthenticationResult), challenge.attempt);
 }
 
 function base64Url(bytes: Uint8Array) {
@@ -392,5 +481,5 @@ export async function signInWithGoogle(): Promise<void> {
     code_verifier: verifier,
   });
   if (request !== attempt) throw new Error(cancelled);
-  replaceLogin(parseLogin(tokens, nonce));
+  await finishSignIn(parseLogin(tokens, nonce), request);
 }

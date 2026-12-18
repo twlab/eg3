@@ -30,23 +30,18 @@ import {
 import { getSerializedSize } from "@/lib/utils/storageManager";
 import tabPanelReducer from "./slices/tabPanelSlice";
 
-// Detect whether this is a fresh browser start (as opposed to a page refresh).
-// sessionStorage survives page refreshes within the same tab but is cleared
-// when the browser (or the tab) is closed, so the absence of this flag means
-// the user opened a brand-new window/tab.
-const SESSION_ACTIVE_FLAG = "eg-browser-tab-active";
-const isFreshBrowserStart =
-  typeof window !== "undefined" && !sessionStorage.getItem(SESSION_ACTIVE_FLAG);
-if (typeof window !== "undefined") {
-  sessionStorage.setItem(SESSION_ACTIVE_FLAG, "true");
-}
-
-// Transform to reduce the size of persisted browser state
-const browserTransform = createTransform(
+// Local sessions live in the shared device library. Keep the active ID
+// per tab so opening a second tab cannot reset the first tab's selection.
+const browserTransform = (storeId: string) => createTransform(
   // transform state on its way to being serialized and persisted
   (inboundState: any) => {
     // Limit the history depth further when persisting
     const { past, present, future } = inboundState;
+    try {
+      sessionStorage.setItem("eg3:active:" + storeId, present.currentSession || "");
+    } catch {
+      // The shared library may still be available.
+    }
 
     return {
       past: past.slice(-5), // Keep only last 5 past states when persisting
@@ -54,20 +49,20 @@ const browserTransform = createTransform(
       future: future.slice(0, 5), // Keep only first 5 future states when persisting
     };
   },
-  // transform state being rehydrated — clear the active session on a fresh
-  // browser start so the user always lands on the genome picker instead of
-  // resuming a stale session from a previous browser window.
   (outboundState: any) => {
-    if (isFreshBrowserStart && outboundState?.present) {
-      return {
-        ...outboundState,
-        present: {
-          ...outboundState.present,
-          currentSession: null,
-        },
-      };
+    const present = outboundState?.present;
+    if (!present) return outboundState;
+    let id: string | null = null;
+    try {
+      id = sessionStorage.getItem("eg3:active:" + storeId);
+      // Carry over an active tab from the previous version on first reload.
+      if (id === null && sessionStorage.getItem("eg-browser-tab-active"))
+        id = present.currentSession;
+    } catch {
+      // Fresh tabs and unavailable storage both start at the picker.
     }
-    return outboundState;
+    const currentSession = id && present.sessions?.entities?.[id] ? id : null;
+    return { ...outboundState, present: { ...present, currentSession } };
   },
   { whitelist: ["browser"] },
 );
@@ -375,7 +370,7 @@ export function createAppStore(config: StoreConfig = {}) {
       debug: process.env.NODE_ENV === "development",
     }),
     throttle: 1000,
-    transforms: [browserTransform],
+    transforms: [browserTransform(storeId)],
   };
 
   const persistedReducer = persistReducer<RootReducerType>(

@@ -1,5 +1,6 @@
 import { siteConfig } from "@/lib/siteConfig";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { button, danger } from "./SharingPanel";
 import { useAppDispatch } from "@/lib/redux/hooks";
 import Button from "../ui/button/Button";
 import FileInput from "../ui/input/FileInput";
@@ -7,7 +8,8 @@ import FileInput from "../ui/input/FileInput";
 import { importOneSession } from "@/lib/redux/thunk/session";
 import { deleteBundleSession, onRetrieveSession } from "@/lib/sessionBundles";
 
-export default function ImportSession() {
+export default function ImportSession({ compact = false }: { compact?: boolean }) {
+  const fileInput = useRef<HTMLInputElement>(null);
   const dispatch = useAppDispatch();
 
   const [error, setError] = useState<string | null>(null);
@@ -46,6 +48,27 @@ export default function ImportSession() {
       setError("Invalid session file. Please check the file format.");
     }
   };
+
+  if (compact) {
+    return (
+      <>
+        <input
+          ref={fileInput}
+          type="file"
+          accept=".json"
+          hidden
+          onChange={(event) => {
+            void handleFileChange(event.target.files?.[0] ?? null);
+            event.target.value = "";
+          }}
+        />
+        <button type="button" className={button} onClick={() => fileInput.current?.click()}>
+          Import JSON
+        </button>
+        {error && <p role="alert" className={danger + " w-full"}>{error}</p>}
+      </>
+    );
+  }
 
   return (
     <div className="w-full flex justify-center mb-30">

@@ -18,6 +18,7 @@ export interface NavigationPathElement {
 export type NavigationPath = NavigationPathElement[];
 
 export interface NavigationComponentProps {
+  tab?: boolean;
   params?: Record<string, string>;
 }
 
@@ -28,6 +29,7 @@ export interface NavigationDestination {
 }
 
 export interface NavigationDestinationOptions {
+  tab?: boolean;
   title?: string;
   trailing?: React.ReactNode;
 }

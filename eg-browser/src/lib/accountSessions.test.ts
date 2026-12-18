@@ -212,3 +212,47 @@ it("ignores account links on guest-only mirrors and prevents cross-account uploa
   );
   expect(http).toHaveBeenCalledTimes(1);
 });
+
+it("restores only the owner's last local version and never stores sharing secrets", async () => {
+  const storage = new Map<string, string>();
+  Object.assign(window, {
+    isSecureContext: true,
+    sessionStorage: {
+      setItem: (key: string, value: string) => storage.set(key, value),
+      getItem: (key: string) => storage.get(key),
+    },
+  });
+  reply({ ...config, accounts: { ...config.accounts, persistSignIn: true } });
+  await loadSiteConfig();
+  const owner = auth.user!;
+  rememberAccountView(session.id, { ...meta, owner: owner.sub });
+  rememberAccountView("shared", { ...meta, access: "edit", shareToken });
+  reply({ ...meta, access: "edit", shareToken, version: 2 });
+  await changeSharing(meta, "edit");
+  const dump = JSON.stringify([...storage]);
+  expect(dump).not.toContain(shareToken);
+  expect(dump).not.toContain("access-fixture");
+  expect(dump).not.toContain(meta.title);
+  auth.user = null;
+  auth.notify();
+  expect(accountView(session.id)).toBeUndefined();
+  auth.user = { sub: "somebody-else" };
+  auth.notify();
+  expect(accountView(session.id)).toBeUndefined();
+  auth.user = owner;
+  auth.notify();
+  const restored = accountView(session.id);
+  expect(restored).toMatchObject({ owner: owner.sub, id: meta.id, version: 2 });
+  expect(issuedLink(restored!)).toBeUndefined();
+  reply({ sessions: [{ ...meta, version: 3 }] });
+  await listSessions();
+  http.mockResolvedValueOnce(new Response(null, { status: 409 }));
+  await expect(saveAccountSession(session, restored)).rejects.toThrow(/online version changed/);
+  const [url, options] = http.mock.calls.at(-1)!;
+  expect(url).toBe(apiUrl + "/me/sessions/" + meta.id);
+  expect(options.method).toBe("PUT");
+  expect(JSON.parse(options.body).version).toBe(2);
+  reply({ deleted: true });
+  await removeAccountSession({ ...meta, version: 3 });
+  expect(JSON.stringify([...storage])).not.toContain(meta.id);
+});

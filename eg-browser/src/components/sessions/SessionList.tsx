@@ -40,6 +40,7 @@ import useGenome from "@/lib/hooks/useGenome";
 import Button from "../ui/button/Button";
 import { generateUUID, GenomeSerializer, RegionSet } from "wuepgg3-track";
 import Session from "../root-layout/tabs/apps/destinations/Session";
+import SessionEditToggle from "./SessionEditToggle";
 
 import TabView from "@/components/ui/tab-view/TabView";
 import _ from "lodash";
@@ -47,7 +48,9 @@ import NavigationContext from "wuepgg3-track/src/models/NavigationContext";
 
 export default function SessionList({
   onSessionClick,
+  deviceOnly = false,
 }: {
+  deviceOnly?: boolean;
   onSessionClick: (session: BrowserSession) => void;
   showImportSessionButton?: boolean;
 }) {
@@ -162,7 +165,7 @@ export default function SessionList({
   // multi-select controls then live inside the tab they belong to — Save/Load
   // names the session you are working on and has nothing to select, while
   // Switch Session heads the list and owns Edit.
-  const isTabbed = !!currentSession?.genomeId;
+  const isTabbed = !deviceOnly && !!currentSession?.genomeId;
 
   const selectionBar = editMode ? (
     <SelectionActionBar
@@ -175,7 +178,7 @@ export default function SessionList({
   ) : null;
 
   return (
-    <div ref={containerRef} className="flex flex-col h-full relative">
+    <div ref={containerRef} className={deviceOnly ? "relative" : "flex flex-col h-full relative"}>
       {!isTabbed && selectionBar ? (
         <div className="px-3 pt-2">{selectionBar}</div>
       ) : null}
@@ -184,15 +187,26 @@ export default function SessionList({
         className={
           isTabbed
             ? "flex-1 min-h-0 px-3 pt-2"
-            : "flex-1 min-h-0 overflow-y-auto px-3"
+            : deviceOnly
+              ? "min-w-0"
+              : "flex-1 min-h-0 overflow-y-auto px-3"
         }
       >
         {!isTabbed && (
           <div className="flex items-center justify-between gap-3 pb-1 pt-1">
-            <SessionListTitle
-              currentSession={null}
-              sessionCount={sessions.length}
-            />
+            {deviceOnly ? (
+              <>
+                <SessionEditToggle />
+                <span className="mr-auto text-sm">
+                  {sessions.length} local {sessions.length === 1 ? "session" : "sessions"}
+                </span>
+              </>
+            ) : (
+              <SessionListTitle
+                currentSession={null}
+                sessionCount={sessions.length}
+              />
+            )}
 
             <SessionFilterMenu
               sortPreference={sortPreference}

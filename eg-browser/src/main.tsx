@@ -2,7 +2,7 @@ import { createRoot } from "react-dom/client";
 import { useState } from "react";
 import "./index.css";
 import App from "./App.tsx";
-import { captureLoginCallback } from "./lib/accountAuth";
+import { captureLoginCallback, restoreSignIn } from "./lib/accountAuth";
 import { captureSessionLink } from "./lib/onlineSessions";
 import { loadSiteConfig } from "./lib/siteConfig";
 import { startVersionCheck } from "./versionCheck";
@@ -241,7 +241,18 @@ const testTracks2 = [
 if (!captureLoginCallback()) {
   captureSessionLink();
   startVersionCheck();
-  void loadSiteConfig().then(() => {
-    createRoot(document.getElementById("root")!).render(<App />);
+  void loadSiteConfig().then(async () => {
+    const root = document.getElementById("root")!;
+    const loading = setTimeout(() => {
+      root.textContent = "Restoring sign-in…";
+    }, 250);
+    try {
+      await restoreSignIn();
+    } catch {
+      // An unavailable sign-in service must never block the local browser.
+    } finally {
+      clearTimeout(loading);
+      createRoot(root).render(<App />);
+    }
   });
 }

@@ -3,6 +3,7 @@ interface AccountConfig {
   domain: string;
   clientId: string;
   google: boolean;
+  persistSignIn?: boolean;
 }
 
 // Standalone deployments read this once before React mounts. Embedded viewers
@@ -55,7 +56,10 @@ function accountConfig(input: unknown): AccountConfig | null {
     !domain.endsWith(".auth." + region + ".amazoncognito.com")
   )
     return null;
-  return { issuer, domain, clientId, google: input.google === true };
+  return {
+    issuer, domain, clientId, google: input.google === true,
+    ...(input.persistSignIn === true ? { persistSignIn: true } : {}),
+  };
 }
 
 export function parseSiteConfig(config: unknown, firebaseAvailable: boolean) {
