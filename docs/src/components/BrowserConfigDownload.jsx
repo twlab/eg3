@@ -10,6 +10,7 @@ function publicConfig(text) {
     if (!region || sessionProvider !== "api" || features.remoteSessions !== true ||
         features.accounts !== true || typeof features.tinyUrl !== "boolean" ||
         accounts.google !== false || typeof accounts.persistSignIn !== "boolean") return null;
+    if (features.goLive !== undefined && typeof features.goLive !== "boolean") return null;
     const { clientId, domain, issuer, persistSignIn } = accounts;
     if (typeof clientId !== "string" || !/^[a-z0-9]{1,128}$/.test(clientId) ||
         typeof issuer !== "string" ||
@@ -18,7 +19,7 @@ function publicConfig(text) {
         !domain.endsWith(`.auth.${region}.amazoncognito.com`)) return null;
     return {
       apiUrl, sessionProvider,
-      features: { remoteSessions: true, accounts: true, tinyUrl: features.tinyUrl },
+      features: { remoteSessions: true, accounts: true, tinyUrl: features.tinyUrl, goLive: features.goLive },
       accounts: { issuer, domain, clientId, google: false, persistSignIn },
     };
   } catch {

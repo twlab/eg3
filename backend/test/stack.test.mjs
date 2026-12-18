@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { load } from "js-yaml";
 import { accountRoutes } from "../api/accounts/service.mjs";
 import { authRoutes } from "../api/auth/service.mjs";
+import { liveRoutes } from "../api/live/service.mjs";
 import { handler } from "../health/index.mjs";
 
 const template = load(readFileSync(new URL("../template.yaml", import.meta.url), "utf8"));
@@ -67,9 +68,14 @@ test("each route invokes only its intended handler under the same condition", ()
     ["StartSignIn", "POST /auth/session", "Auth", "SessionCookiesEnabled"],
     ["RefreshSignIn", "POST /auth/refresh", "Auth", "SessionCookiesEnabled"],
     ["EndSignIn", "POST /auth/logout", "Auth", "SessionCookiesEnabled"],
+    ["CreateLive", "POST /live", "Live", "LiveEnabled"],
+    ["GetLive", "GET /live/{id}", "Live", "LiveEnabled"],
+    ["UpdateLive", "PUT /live/{id}", "Live", "LiveEnabled"],
+    ["EndLive", "DELETE /live/{id}", "Live", "LiveEnabled"],
   ];
   assert.deepEqual(routes.filter((row) => row[2] === "Account").map((row) => row[1]), accountRoutes);
   assert.deepEqual(routes.filter((row) => row[2] === "Auth").map((row) => row[1]), authRoutes);
+  assert.deepEqual(routes.filter((row) => row[2] === "Live").map((row) => row[1]), liveRoutes);
   assert.equal(ofType("AWS::ApiGatewayV2::Route").length, routes.length);
   assert.equal(ofType("AWS::Lambda::Permission").length, routes.length);
   assert.equal(ofType("AWS::Lambda::Url").length, 0);
@@ -92,7 +98,7 @@ test("each route invokes only its intended handler under the same condition", ()
       assert.equal(resource.Condition, condition);
     }
     assert.equal(route.Properties.RouteKey, key);
-    if (key.includes(" /me/")) {
+    if (key.includes(" /me/") || (service === "Live" && !key.startsWith("GET "))) {
       assert.equal(route.Properties.AuthorizationType, "JWT");
       assert.equal(route.Properties.AuthorizerId.Ref, "AccountAuthorizer");
       assert.deepEqual(route.Properties.AuthorizationScopes, ["openid", "aws.cognito.signin.user.admin"]);
@@ -202,6 +208,11 @@ test("execution roles isolate session data, quotas, the proxy secret and probe d
   }
   assert.deepEqual(statements("HealthFunction"), [logs]);
   assert.deepEqual(statements("AuthFunction"), [logs]);
+  assert.deepEqual(statements("LiveFunction"), [
+    logs,
+    table("live#", ["PutItem", "GetItem", "UpdateItem", "DeleteItem"]),
+    table("quota#live#", ["UpdateItem"]),
+  ]);
   assert.deepEqual(statements("StorageProbe"), [
     logs,
     table("probe#", ["PutItem", "GetItem", "DeleteItem"]),
@@ -386,6 +397,35 @@ test("passwordless email and Google use a public code-flow client and one JWT au
   assert.equal(template.Outputs.CognitoClientId.Value.Ref, "AccountClient");
   assert.equal(template.Outputs.GoogleRedirectUri.Value["Fn::Sub"],
     template.Outputs.CognitoDomain.Value["Fn::Sub"] + "/oauth2/idpresponse");
+});
+
+test("Go Live requires active account routes and only polling receives the higher rate", () => {
+  const enabled = { "Fn::Equals": [{ Ref: "EnableLive" }, "true"] };
+  assert.equal(template.Parameters.EnableLive.Default, "false");
+  assert.deepEqual(template.Conditions.LiveEnabled, {
+    "Fn::And": [{ Condition: "AccountRoutesEnabled" }, enabled],
+  });
+  const rule = template.Rules.RequireLiveAccounts;
+  assert.deepEqual(rule.RuleCondition, enabled);
+  assert.deepEqual(rule.Assertions[0].Assert, {
+    "Fn::And": [
+      { "Fn::Equals": [{ Ref: "EnableAccounts" }, "true"] },
+      { "Fn::Equals": [{ Ref: "EnableAccountRoutes" }, "true"] },
+    ],
+  });
+  const fn = resources.LiveFunction.Properties;
+  assert.equal(fn.Handler, "live-handler.handler");
+  assert.deepEqual(fn.Environment.Variables, {
+    ALLOWED_ORIGINS: { "Fn::Join": [",", { Ref: "AllowedOrigins" }] },
+    TABLE_NAME: { Ref: "SessionTable" },
+  });
+  const stage = resources.ApiStage.Properties;
+  assert.deepEqual(stage.DefaultRouteSettings, { ThrottlingRateLimit: 5, ThrottlingBurstLimit: 10 });
+  assert.deepEqual(stage.RouteSettings["Fn::If"], [
+    "LiveEnabled",
+    { "GET /live/{id}": { ThrottlingRateLimit: 25, ThrottlingBurstLimit: 50 } },
+    { Ref: "AWS::NoValue" },
+  ]);
 });
 
 test("the cookie bridge requires one trusted browser origin and active account routes", () => {

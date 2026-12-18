@@ -36,6 +36,8 @@ function specialize(value, replacements) {
     if (Object.hasOwn(choices, condition)) {
       return specialize(choices[condition] ? yes : no, replacements);
     }
+    // Preserve both branches of unresolved conditions, including AWS::NoValue.
+    return { "Fn::If": [condition, specialize(yes, replacements), specialize(no, replacements)] };
   }
   return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, specialize(v, replacements)]));
 }
@@ -80,6 +82,7 @@ export function mirrorTemplate() {
       Type: "String", AllowedValues: ["false", "true"], Default: "false",
       Description: "Set true only after configuring the three same-origin /auth/ routes for 24-hour sign-in.",
     },
+    EnableLive: params.EnableLive,
     TinyUrlSecretArn: params.TinyUrlSecretArn,
   };
   delete parameters.SesFromEmail.Default;
@@ -132,7 +135,7 @@ export function mirrorTemplate() {
   const domain = { "Fn::Sub": [outputs.CognitoDomain.Value["Fn::Sub"], { CognitoDomainPrefix: prefix }] };
   const config = {
     "Fn::Sub": [
-      '{"apiUrl":"${Url}","sessionProvider":"api","features":{"remoteSessions":true,"accounts":true,"tinyUrl":${Short}},"accounts":{"issuer":"${Issuer}","domain":"${Domain}","clientId":"${Client}","google":false,"persistSignIn":${RememberSignIn}}}',
+      '{"apiUrl":"${Url}","sessionProvider":"api","features":{"remoteSessions":true,"accounts":true,"goLive":${EnableLive},"tinyUrl":${Short}},"accounts":{"issuer":"${Issuer}","domain":"${Domain}","clientId":"${Client}","google":false,"persistSignIn":${RememberSignIn}}}',
       {
         Url: outputs.ApiUrl.Value, Issuer: outputs.CognitoIssuer.Value, Domain: domain,
         Client: outputs.CognitoClientId.Value, Short: { "Fn::If": ["ShortLinksEnabled", "true", "false"] },
@@ -146,7 +149,7 @@ export function mirrorTemplate() {
       "AWS::CloudFormation::Interface": {
         ParameterGroups: [
           { Label: { default: "Your mirror" }, Parameters: ["MirrorOrigin", "SesFromEmail", "EmailAccess"] },
-          { Label: { default: "Optional services - leave unchanged for the first test" }, Parameters: ["RememberSignIn", "TinyUrlSecretArn"] },
+          { Label: { default: "Optional services - leave unchanged for the first test" }, Parameters: ["RememberSignIn", "EnableLive", "TinyUrlSecretArn"] },
         ],
       },
     },
@@ -154,6 +157,7 @@ export function mirrorTemplate() {
     Conditions: {
       Testing: { "Fn::Equals": [ref("EmailAccess"), "TestOnly"] },
       SessionCookiesEnabled: { "Fn::Equals": [ref("RememberSignIn"), "true"] },
+      LiveEnabled: { "Fn::Equals": [ref("EnableLive"), "true"] },
       ShortLinksEnabled: source.Conditions.ShortLinksEnabled,
     },
     Resources: resources,

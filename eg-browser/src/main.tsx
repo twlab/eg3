@@ -4,6 +4,8 @@ import "./index.css";
 import App from "./App.tsx";
 import { captureLoginCallback, restoreSignIn } from "./lib/accountAuth";
 import { captureSessionLink } from "./lib/onlineSessions";
+import { captureLiveLink } from "./lib/liveApi";
+import LiveViewer from "./components/sessions/LiveViewer";
 import { loadSiteConfig } from "./lib/siteConfig";
 import { startVersionCheck } from "./versionCheck";
 
@@ -238,7 +240,20 @@ const testTracks2 = [
 
 // createRoot(document.getElementById("root")!).render(<Root />);
 // Handle the Google callback before initializing analytics or URL sessions.
-if (!captureLoginCallback()) {
+// Pasting a viewer link into an open Browser tab can be a same-document
+// navigation. Run the same pre-analytics bootstrap as a fresh tab.
+window.addEventListener("hashchange", event => {
+  if (window.location.hash.startsWith("#live=")) {
+    event.stopImmediatePropagation();
+    window.location.reload();
+  }
+}, { capture: true });
+const viewer = captureLiveLink();
+if (viewer !== undefined) {
+  void loadSiteConfig().then(() => {
+    createRoot(document.getElementById("root")!).render(<LiveViewer viewer={viewer} />);
+  });
+} else if (!captureLoginCallback()) {
   captureSessionLink();
   startVersionCheck();
   void loadSiteConfig().then(async () => {

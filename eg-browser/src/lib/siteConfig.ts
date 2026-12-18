@@ -11,6 +11,7 @@ interface AccountConfig {
 const local = {
   sessionProvider: null as "firebase" | "api" | null,
   tinyUrl: false,
+  goLive: false,
   accounts: null as AccountConfig | null,
   apiUrl: null as string | null,
 };
@@ -79,12 +80,13 @@ export function parseSiteConfig(config: unknown, firebaseAvailable: boolean) {
       sessionProvider = "api";
     }
   }
+  const accounts = sessionProvider === "api" && config.features.accounts === true
+    ? accountConfig(config.accounts)
+    : null;
   return {
     sessionProvider,
-    accounts:
-      sessionProvider === "api" && config.features.accounts === true
-        ? accountConfig(config.accounts)
-        : null,
+    accounts,
+    goLive: Boolean(accounts && config.features.goLive === true),
     tinyUrl: config.features.tinyUrl === true && apiUrl !== null,
     apiUrl,
   };

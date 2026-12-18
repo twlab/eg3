@@ -35,6 +35,7 @@ const local = {
   accounts: null,
   sessionProvider: null,
   tinyUrl: false,
+  goLive: false,
   apiUrl: null,
 };
 
@@ -158,6 +159,10 @@ describe("mirror configuration", () => {
       features: { remoteSessions: true, accounts: true },
     };
     expect(parseSiteConfig(config, false).accounts).toEqual(accounts);
+    expect(parseSiteConfig(config, false).goLive).toBe(false);
+    const enabled = { ...config, features: { ...config.features, goLive: true } };
+    expect(parseSiteConfig(enabled, false).goLive).toBe(true);
+    expect(parseSiteConfig({ ...enabled, accounts: {} }, false).goLive).toBe(false);
     expect(
       parseSiteConfig({ ...config, features: { remoteSessions: true } }, true)
         .accounts,

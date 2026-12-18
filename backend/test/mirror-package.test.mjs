@@ -23,7 +23,7 @@ test("the console download is current, self-contained and under the 1 MB upload 
   }
   const origins = [{ Ref: "MirrorOrigin" }];
   assert.deepEqual(Resources.BrowserApi.Properties.CorsConfiguration.AllowOrigins, origins);
-  for (const name of ["SessionFunction", "AccountFunction", "ShortLinkFunction"]) {
+  for (const name of ["SessionFunction", "AccountFunction", "ShortLinkFunction", "LiveFunction"]) {
     assert.deepEqual(Resources[name].Properties.Environment.Variables.ALLOWED_ORIGINS,
       { "Fn::Join": [",", origins] });
   }
@@ -90,6 +90,24 @@ test("test mode gates new accounts and outgoing codes without confirming a user"
   await assert.rejects(guard({}));
 });
 
+test("Go Live is optional in console installs and only read access uses viewer tokens", () => {
+  assert.equal(Parameters.EnableLive.Default, "false");
+  assert.deepEqual(Conditions.LiveEnabled, { "Fn::Equals": [{ Ref: "EnableLive" }, "true"] });
+  for (const id of ["LiveRole", "LiveFunction", "LiveIntegration", "GetLiveRoute"]) {
+    assert.equal(Resources[id].Condition, "LiveEnabled");
+  }
+  assert.equal(Resources.GetLiveRoute.Properties.AuthorizationType, "NONE");
+  for (const id of ["CreateLiveRoute", "UpdateLiveRoute", "EndLiveRoute"]) {
+    assert.equal(Resources[id].Condition, "LiveEnabled");
+    assert.deepEqual(Resources[id].Properties.AuthorizerId, { Ref: "AccountAuthorizer" });
+  }
+  for (const key of ["RouteSettings", "Description"]) {
+    const branches = Resources.ApiStage.Properties[key]["Fn::If"];
+    assert.equal(branches[0], "LiveEnabled");
+    assert.deepEqual(branches[2], { Ref: "AWS::NoValue" });
+  }
+});
+
 test("BrowserConfig uses the same pool and domain and exposes only public settings", () => {
   const [json, vars] = Outputs.BrowserConfig.Value["Fn::Sub"];
   assert.deepEqual(vars.Client, { Ref: "AccountClient" });
@@ -99,17 +117,17 @@ test("BrowserConfig uses the same pool and domain and exposes only public settin
   assert.deepEqual(vars.Short, { "Fn::If": ["ShortLinksEnabled", "true", "false"] });
   assert.equal(Parameters.RememberSignIn.Default, "false");
   assert.equal(Parameters.TinyUrlSecretArn.Default, "");
-  for (const enabled of [false, true]) {
+  for (const [enabled, live] of [[false, false], [true, false], [false, true], [true, true]]) {
     const values = {
       Url: "https://abc123.execute-api.us-east-1.amazonaws.com",
       Client: "client123", Issuer: "https://cognito-idp.us-east-1.amazonaws.com/us-east-1_Pool",
       Domain: "https://eg3-sample.auth.us-east-1.amazoncognito.com",
-      Short: enabled, RememberSignIn: enabled,
+      Short: enabled, RememberSignIn: enabled, EnableLive: live,
     };
     const config = JSON.parse(json.replace(/\$\{(\w+)\}/g, (_, key) => String(values[key])));
     assert.deepEqual(config, {
       apiUrl: values.Url, sessionProvider: "api",
-      features: { remoteSessions: true, accounts: true, tinyUrl: enabled },
+      features: { remoteSessions: true, accounts: true, goLive: live, tinyUrl: enabled },
       accounts: { issuer: values.Issuer, clientId: values.Client, domain: values.Domain,
         google: false, persistSignIn: enabled },
     });
