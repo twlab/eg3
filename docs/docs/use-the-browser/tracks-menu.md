@@ -129,6 +129,8 @@ Check **Flip vertically** to turn the plot upside down. The axis follows the sig
 
 If a track is slow or failed to load, right-click just that track and choose **Reload track** near the bottom of the menu. The Browser retries the data request at the current region and keeps the track settings. This action is unavailable for the ruler or a selection of several tracks.
 
+If you replace a remote indexed track at the same URL, finish uploading both files before choosing **Reload track**. The Browser requests the data and index again, bypassing its own cache. For example, a BED track uses both `sample.bed.gz` and `sample.bed.gz.tbi`. If a server or content delivery network still serves an old copy, refresh that copy there and reload the track again.
+
 Most track types share these settings.
 
 - **Track label** changes the name in the legend. Type a name and press **Enter** or click **Set**.

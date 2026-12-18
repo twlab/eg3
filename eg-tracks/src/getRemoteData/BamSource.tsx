@@ -17,7 +17,11 @@ class BamSource {
   private url: any;
   private usingProxy: boolean = false;
 
-  constructor(param, cache: RequestCache = "default") {
+  constructor(
+    param,
+    private readonly cache: RequestCache = "default",
+    private readonly indexUrl?: string | null,
+  ) {
     this.url = param;
     this.bam = null;
     this.usingProxy = false;
@@ -44,7 +48,8 @@ class BamSource {
   // through the CORS proxy. Only valid for remote (string url) sources.
   private makeBam(useProxy = false, cache: RequestCache = "default"): BamFile {
     const bamUrl = useProxy ? proxiedUrl(this.url) : this.url;
-    const baiUrl = useProxy ? proxiedUrl(this.url + ".bai") : this.url + ".bai";
+    const idx = this.indexUrl ?? this.url + ".bai";
+    const baiUrl = useProxy ? proxiedUrl(idx) : idx;
     return new BamFile({
       bamFilehandle: new RemoteFile(bamUrl, { overrides: { cache } }),
       baiFilehandle: new RemoteFile(baiUrl, { overrides: { cache } }),
@@ -80,7 +85,7 @@ class BamSource {
     // Tier 3: commit to the CORS proxy for this and future reads.
     this.usingProxy = true;
     this.header = null;
-    this.bam = this.makeBam(true);
+    this.bam = this.makeBam(true, this.cache);
     return await run(this.bam);
   }
 

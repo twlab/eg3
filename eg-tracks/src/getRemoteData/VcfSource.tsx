@@ -25,7 +25,7 @@ class VcfSource {
   constructor(
     url: string | File[],
     indexUrl: string | null = null,
-    cache: RequestCache = "default",
+    private readonly cache: RequestCache = "default",
   ) {
     this.url = url;
     this.indexUrl = indexUrl;
@@ -99,7 +99,7 @@ class VcfSource {
     this.chromNamingCache = null;
     this.header = null;
     this.parser = null;
-    this.vcf = this.makeVcf(true);
+    this.vcf = this.makeVcf(true, this.cache);
     return await run(this.vcf);
   }
 

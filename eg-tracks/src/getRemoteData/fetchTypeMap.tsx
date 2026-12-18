@@ -89,7 +89,7 @@ const ALL_TYPES = [
   ...SNP,
 ];
 
-let cachedFetchInstance: { [key: string]: any } = {};
+const cachedFetchInstance: { [key: string]: any } = {};
 
 export const fetchTypeMap: { [key: string]: any } = ALL_TYPES.reduce(
   (map, type) => {
@@ -249,7 +249,7 @@ function createFetchInstance(type: string, url: string, indexUrl: any, reload: b
   if (RMSKV2.has(type)) return new BigSourceWorkerGmod(url, cache);
   if (JASPAR.has(type)) return new BigSourceWorkerGmod(url, cache);
   if (HIC.has(type)) return new HicSource(url);
-  if (BAM.has(type)) return new BamSource(url, cache);
+  if (BAM.has(type)) return new BamSource(url, cache, indexUrl);
   throw new Error(`Unsupported track type: ${type}. `);
 }
 
@@ -258,11 +258,13 @@ async function fetchFromSource(regionData: any) {
   const indexUrl = regionData.trackModel.indexUrl || null;
   const url = regionData.trackModel.url;
 
+  // A shared data URL may have different explicit indexes or readers.
+  const key = JSON.stringify([type, url, indexUrl]);
   // A reader can itself be waiting on a stalled header or index request.
-  if (regionData.reload || !cachedFetchInstance[url]) {
-    cachedFetchInstance[url] = createFetchInstance(type, url, indexUrl, regionData.reload);
+  if (regionData.reload || !cachedFetchInstance[key]) {
+    cachedFetchInstance[key] = createFetchInstance(type, url, indexUrl, regionData.reload);
   }
-  const fetchInstance = cachedFetchInstance[url];
+  const fetchInstance = cachedFetchInstance[key];
 
   try {
     if (!fetchInstance) {
@@ -291,13 +293,13 @@ async function fetchFromSource(regionData: any) {
     }
     return await fetchInstance.getData(regionData.nav, regionData.basesPerPixel, options);
   } catch (error) {
-    if (cachedFetchInstance[url] === fetchInstance) delete cachedFetchInstance[url];
+    if (cachedFetchInstance[key] === fetchInstance) delete cachedFetchInstance[key];
     throw error;
   } finally {
     // Keep successful Hi-C readers. A late completion must never evict a
     // replacement reader opened by Reload track.
-    if (!HIC.has(type) && cachedFetchInstance[url] === fetchInstance) {
-      delete cachedFetchInstance[url];
+    if (!HIC.has(type) && cachedFetchInstance[key] === fetchInstance) {
+      delete cachedFetchInstance[key];
     }
   }
 }

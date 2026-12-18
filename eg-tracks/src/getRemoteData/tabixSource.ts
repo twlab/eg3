@@ -40,7 +40,7 @@ class TabixSource {
     url: string,
     indexUrl?: string | null,
     dataLimit = 100000,
-    cache: RequestCache = "default",
+    private readonly cache: RequestCache = "default",
   ) {
     this.url = url;
     this.indexUrl = indexUrl || url + ".tbi";
@@ -88,7 +88,7 @@ class TabixSource {
     // Tier 3: commit to the CORS proxy for this and future reads.
     this.usingProxy = true;
     this.chromNamingCache = null;
-    this.tabix = this.makeTabix(true);
+    this.tabix = this.makeTabix(true, this.cache);
     return await run(this.tabix);
   }
 
