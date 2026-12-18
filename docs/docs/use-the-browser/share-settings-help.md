@@ -44,6 +44,34 @@ For a public view, choose **Share → QR Code → Create QR code**. The Browser 
 
 Changing the region or tracks clears the code. Create a new one to share the updated view. If shortening is unavailable or fails, you can still copy the full link from **URL**.
 
+## Go Live
+
+On sites that offer **Apps → Go Live**, you can let people follow as you pan, zoom or highlight a region. Guests and signed-in users can both present. No account is required to follow. Anyone with the viewer link can see the shared view and pass the link on.
+
+### Present a view
+
+1. Open a built-in genome, exit Region Set View and choose **Apps → Go Live**.
+2. Under **Tracks to share**, select at least one track. Review every checked name, label, file URL and index URL. Share only public data. Each viewer’s browser loads the files directly from their hosts.
+3. Click **Start presentation**, then **Copy link**. Send that link to your audience. Closing the Apps panel keeps the presentation running.
+4. To change the selection, reopen **Apps → Go Live**, review the list and click **Update shared tracks**. New tracks and tracks with changed labels or URLs need your approval before viewers see them.
+5. Click **End presentation** in the top bar before signing out, reloading or closing the tab. If the request fails, check your connection and click **Retry end**.
+
+![Choose which tracks to present in Go Live](./img/live-presenter.png)
+
+Viewers see the region, visible highlights without their text tags, and supported settings such as track order, color and vertical flips. Local files, combined tracks and URLs containing credentials, query strings or fragments are excluded. Switching sessions pauses updates. Return to the original session and account to resume.
+
+**Keep the presenter tab open.** As a guest, only that tab can update or end your presentation. Reloading loses those controls. Signing in pauses a guest presentation. You can still end it from the same tab.
+
+**One link works for up to four hours.** The presenter tab checks in automatically every five minutes while the view stays still. You can explain one locus or take a break without moving the view. Keep your computer awake and connected during a workshop.
+
+If the service goes 30 minutes without a presenter update or check-in, it closes the presentation. Viewer activity cannot keep it open. Start a new presentation and share the new link if the old one expires. Use **End presentation** to revoke the link immediately. Viewers can keep any information they already received.
+
+### Follow a presentation
+
+![A read-only follower with Pause and Leave controls](./img/live-follower.png)
+
+Open the link to follow in a separate view. Click **Pause** to explore on your own. Clicking or dragging in the tracks also pauses updates. **Resume** discards local changes and catches up with the presenter. **Leave** returns to the Browser. Your actions leave the presenter’s view and your saved sessions unchanged. To rejoin after leaving or reloading, open the original link again.
+
 ## Settings
 
 ![Settings for the navigator, tool bar, legend width and dark mode](./img/share-settings-help-settings.png)

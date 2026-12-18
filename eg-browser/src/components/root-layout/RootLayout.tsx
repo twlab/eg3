@@ -19,6 +19,8 @@ import ClosePanelButton from "../sessions/ClosePanelButton";
 
 import GenomeView from "../genome-view/GenomeView";
 import NavBar from "../navbar/NavBar";
+import { LivePresenter } from "./tabs/apps/destinations/GoLive";
+import { siteConfig } from "@/lib/siteConfig";
 import {
   createSession,
   selectCurrentSessionId,
@@ -430,14 +432,16 @@ export default function RootLayout(props: AppProps) {
               ""
             ) : (
               <div ref={navBarRef}>
-                <NavBar
-                  signedIn={Boolean(account)}
-                  localPanelOpen={sessionPanel === "local"}
-                  onOpenLocal={() => setSessionPanel("local")}
-                  onOpenAccount={() => setSessionPanel("account")}
-                  sessionCount={sessionCount}
-                  isPackageMode={embedded}
-                />
+                <LivePresenter enabled={!embedded && siteConfig.goLive} owner={account?.sub}>
+                  <NavBar
+                    signedIn={Boolean(account)}
+                    localPanelOpen={sessionPanel === "local"}
+                    onOpenLocal={() => setSessionPanel("local")}
+                    onOpenAccount={() => setSessionPanel("account")}
+                    sessionCount={sessionCount}
+                    isPackageMode={embedded}
+                  />
+                </LivePresenter>
               </div>
             )}
             <StorageBanner

@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { load } from "js-yaml";
 import { accountRoutes } from "../api/accounts/service.mjs";
 import { authRoutes } from "../api/auth/service.mjs";
+import { liveRoutes } from "../api/live/service.mjs";
 import { handler } from "../health/index.mjs";
 
 const template = load(readFileSync(new URL("../template.yaml", import.meta.url), "utf8"));
@@ -49,7 +50,7 @@ test("Lambda handlers resolve to unshadowed ES modules", () => {
   }
 });
 
-test("each route invokes only its intended handler under the same condition", () => {
+test("each route invokes only its intended handler with corresponding permissions", () => {
   const routes = [
     ["Health", "GET /health", "Health", undefined],
     ["CreateSession", "POST /sessions", "Session", "SessionsEnabled"],
@@ -67,9 +68,17 @@ test("each route invokes only its intended handler under the same condition", ()
     ["StartSignIn", "POST /auth/session", "Auth", "SessionCookiesEnabled"],
     ["RefreshSignIn", "POST /auth/refresh", "Auth", "SessionCookiesEnabled"],
     ["EndSignIn", "POST /auth/logout", "Auth", "SessionCookiesEnabled"],
+    ["CreateLive", "POST /live", "Live", "AccountLiveEnabled"],
+    ["GetLive", "GET /live/{id}", "Live", "LiveEnabled"],
+    ["UpdateLive", "PUT /live/{id}", "Live", "AccountLiveEnabled"],
+    ["EndLive", "DELETE /live/{id}", "Live", "AccountLiveEnabled"],
+    ["CreateGuestLive", "POST /guest/live", "Live", "LiveEnabled"],
+    ["UpdateGuestLive", "PUT /guest/live/{id}", "Live", "LiveEnabled"],
+    ["EndGuestLive", "DELETE /guest/live/{id}", "Live", "LiveEnabled"],
   ];
   assert.deepEqual(routes.filter((row) => row[2] === "Account").map((row) => row[1]), accountRoutes);
   assert.deepEqual(routes.filter((row) => row[2] === "Auth").map((row) => row[1]), authRoutes);
+  assert.deepEqual(routes.filter((row) => row[2] === "Live").map((row) => row[1]), liveRoutes);
   assert.equal(ofType("AWS::ApiGatewayV2::Route").length, routes.length);
   assert.equal(ofType("AWS::Lambda::Permission").length, routes.length);
   assert.equal(ofType("AWS::Lambda::Url").length, 0);
@@ -82,17 +91,14 @@ test("each route invokes only its intended handler under the same condition", ()
     const route = resources[name + "Route"];
     const integration = resources[service + "Integration"];
     const permission = resources["Allow" + name + "Invoke"];
-    for (const resource of [
-      route,
-      integration,
-      permission,
-      resources[service + "Role"],
-      resources[service + "Function"],
-    ]) {
-      assert.equal(resource.Condition, condition);
+    assert.equal(route.Condition, condition);
+    assert.equal(permission.Condition, condition);
+    const serviceCondition = service === "Live" ? "LiveEnabled" : condition;
+    for (const resource of [integration, resources[service + "Role"], resources[service + "Function"]]) {
+      assert.equal(resource.Condition, serviceCondition);
     }
     assert.equal(route.Properties.RouteKey, key);
-    if (key.includes(" /me/")) {
+    if (key.includes(" /me/") || condition === "AccountLiveEnabled") {
       assert.equal(route.Properties.AuthorizationType, "JWT");
       assert.equal(route.Properties.AuthorizerId.Ref, "AccountAuthorizer");
       assert.deepEqual(route.Properties.AuthorizationScopes, ["openid", "aws.cognito.signin.user.admin"]);
@@ -156,9 +162,12 @@ test("CORS is limited to explicit HTTPS origins and throttling is enabled", () =
   }
   const cors = resources.BrowserApi.Properties.CorsConfiguration;
   assert.equal(cors.AllowOrigins.Ref, "AllowedOrigins");
+  assert.deepEqual(template.Conditions.DeleteRoutesEnabled, {
+    "Fn::Or": [{ Condition: "AccountRoutesEnabled" }, { Condition: "LiveEnabled" }],
+  });
   assert.deepEqual(cors.AllowMethods["Fn::If"], [
     "SessionsEnabled",
-    { "Fn::If": ["AccountRoutesEnabled", ["GET", "POST", "PUT", "DELETE"], ["GET", "POST", "PUT"]] },
+    { "Fn::If": ["DeleteRoutesEnabled", ["GET", "POST", "PUT", "DELETE"], ["GET", "POST", "PUT"]] },
     { "Fn::If": ["ShortLinksEnabled", ["GET", "POST"], ["GET"]] },
   ]);
   assert.deepEqual(cors.AllowHeaders["Fn::If"], [
@@ -202,6 +211,11 @@ test("execution roles isolate session data, quotas, the proxy secret and probe d
   }
   assert.deepEqual(statements("HealthFunction"), [logs]);
   assert.deepEqual(statements("AuthFunction"), [logs]);
+  assert.deepEqual(statements("LiveFunction"), [
+    logs,
+    table("live#", ["PutItem", "GetItem", "UpdateItem", "DeleteItem"]),
+    table("quota#live#", ["UpdateItem"]),
+  ]);
   assert.deepEqual(statements("StorageProbe"), [
     logs,
     table("probe#", ["PutItem", "GetItem", "DeleteItem"]),
@@ -386,6 +400,51 @@ test("passwordless email and Google use a public code-flow client and one JWT au
   assert.equal(template.Outputs.CognitoClientId.Value.Ref, "AccountClient");
   assert.equal(template.Outputs.GoogleRedirectUri.Value["Fn::Sub"],
     template.Outputs.CognitoDomain.Value["Fn::Sub"] + "/oauth2/idpresponse");
+});
+
+test("guest-only stacks publish BrowserConfig without account credentials", () => {
+  const config = template.Outputs.BrowserConfig;
+  assert.equal(config.Condition, "GuestSessionsOnly");
+  assert.deepEqual(template.Conditions.GuestSessionsOnly, {
+    "Fn::And": [{ Condition: "SessionsEnabled" }, { "Fn::Not": [{ Condition: "AccountRoutesEnabled" }] }],
+  });
+  const [json, vars] = config.Value["Fn::Sub"];
+  assert.deepEqual(vars.Short, { "Fn::If": ["ShortLinksEnabled", "true", "false"] });
+  for (const goLive of [false, true]) {
+    const apiUrl = "https://abc123.execute-api.us-east-1.amazonaws.com";
+    const values = { "BrowserApi.ApiEndpoint": apiUrl, EnableLive: goLive, Short: false };
+    assert.deepEqual(JSON.parse(json.replace(/\$\{([\w.]+)\}/g, (_, key) => String(values[key]))), {
+      apiUrl, sessionProvider: "api",
+      features: { remoteSessions: true, accounts: false, goLive, tinyUrl: false },
+    });
+  }
+});
+
+test("Go Live works without accounts and only polling receives the higher rate", () => {
+  const enabled = { "Fn::Equals": [{ Ref: "EnableLive" }, "true"] };
+  assert.equal(template.Parameters.EnableLive.Default, "false");
+  assert.deepEqual(template.Conditions.LiveEnabled, {
+    "Fn::And": [{ Condition: "SessionsEnabled" }, enabled],
+  });
+  assert.deepEqual(template.Conditions.AccountLiveEnabled, {
+    "Fn::And": [{ Condition: "LiveEnabled" }, { Condition: "AccountRoutesEnabled" }],
+  });
+  const rule = template.Rules.RequireLiveSessions;
+  assert.deepEqual(rule.RuleCondition, enabled);
+  assert.deepEqual(rule.Assertions.map(item => item.Assert), [template.Conditions.SessionsEnabled]);
+  const fn = resources.LiveFunction.Properties;
+  assert.equal(fn.Handler, "live-handler.handler");
+  assert.deepEqual(fn.Environment.Variables, {
+    ALLOWED_ORIGINS: { "Fn::Join": [",", { Ref: "AllowedOrigins" }] },
+    TABLE_NAME: { Ref: "SessionTable" },
+  });
+  const stage = resources.ApiStage.Properties;
+  assert.deepEqual(stage.DefaultRouteSettings, { ThrottlingRateLimit: 5, ThrottlingBurstLimit: 10 });
+  assert.deepEqual(stage.RouteSettings["Fn::If"], [
+    "LiveEnabled",
+    { "GET /live/{id}": { ThrottlingRateLimit: 25, ThrottlingBurstLimit: 50 } },
+    { Ref: "AWS::NoValue" },
+  ]);
 });
 
 test("the cookie bridge requires one trusted browser origin and active account routes", () => {

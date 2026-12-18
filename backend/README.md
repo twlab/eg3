@@ -1,6 +1,6 @@
 # Optional AWS backend
 
-A static mirror needs no AWS account. Leave `config.json` at `{}` to keep sessions in the browser. This AWS SAM stack offers guest sessions, optional sign-in and TinyURL shortening. All default to off. Sign-in requires guest sessions. Shortening is independent. Deploying the stack leaves the browser, Firebase and DNS unchanged. Go Live is a separate feature.
+A static mirror needs no AWS account. Leave `config.json` at `{}` to keep sessions in the browser. This AWS SAM stack offers guest sessions, sign-in, [Go Live](#go-live) and TinyURL shortening. All default to off. Sign-in and Go Live each require guest sessions. Guests can present on sites without accounts. Shortening is independent. Deploying the stack leaves the browser, Firebase and DNS unchanged.
 
 ## Install through the AWS console
 
@@ -22,6 +22,11 @@ Maintainers can regenerate the download from the repository root with `yarn pack
 | `GET /me/sessions/{id}`, `PUT /me/sessions/{id}`, `DELETE /me/sessions/{id}` | Read, replace or delete an owned view. |
 | `PUT /me/sessions/{id}/sharing` | Set `access` to `private`, `view` or `edit`. Every change revokes the old link. |
 | `GET /shared/{id}`, `PUT /shared/{id}` | Read with an active view or edit link. Only edit links allow updates. |
+| `POST /guest/live` | Start a guest presentation from `view` without an authorization header. Returns `id`, `viewerToken`, `presenterToken`, `version` and `expiresAt`. |
+| `PUT /guest/live/{id}`, `DELETE /guest/live/{id}` | Send the guest presenter token as a bearer credential. Use the same update and end payloads as signed-in presenters. |
+| `POST /live` | Start a signed-in presentation from `view`. Returns `id`, `viewerToken`, `version` and `expiresAt`. |
+| `GET /live/{id}` | Read with the viewer token. Pass `?since=<version>` for HTTP 204 when unchanged. |
+| `PUT /live/{id}`, `DELETE /live/{id}` | Send `view` and `version` to update. A PUT with only `version` checks in. DELETE with `version` ends the presentation. |
 | `POST /auth/session` | Exchange the initial Cognito refresh token for a rotated cookie and short-lived tokens. |
 | `POST /auth/refresh`, `POST /auth/logout` | Refresh the sign-in or expire the cookie and attempt revocation. Send an empty JSON object. |
 | `POST /short-links` | Shorten a full `?blob=` view on the caller's own browser site. The proxy rejects guest and account sharing links. |
@@ -143,6 +148,20 @@ To add accounts, use the `CognitoIssuer`, `CognitoDomain` and `CognitoClientId` 
 }
 ```
 
+### Go Live
+
+Both deployment paths default to `EnableLive=false`. Set `EnableSessions=true` and `EnableLive=true` for a SAM deployment. The guest-only stack outputs a ready-to-use `BrowserConfig` without requiring an email sender or Cognito. If you already use accounts, keep your account settings and add `"goLive": true` to the existing `features` object. The [console package](../docs/docs/aws-mirror.mdx#optional-changes-later) sets `features.goLive` in `BrowserConfig` from `EnableLive`. Publish the updated configuration after deployment.
+
+A guest presenter receives a private write key once. The Browser keeps it in the original tab's memory for updates and deletion. A signed-in presenter uses a Cognito access token on separate routes. A failed sign-in request never falls back to guest creation.
+
+The Browser puts the read-only key in `#live=<id>.<viewerToken>`. Viewers send `Authorization: Bearer <viewerToken>` and need no account. Treat the link as sensitive. Anyone with it can read the latest region, visible highlights and approved track details, including file and index URLs. A stale write returns HTTP 409. An ended or expired presentation returns HTTP 404.
+
+DynamoDB stores the guest presenter token hash or signed-in presenter ID, viewer token hash, version, expiry and latest compressed view under a separate `live#` key. The view limit is 240 KiB of uncompressed JSON. The live function has no S3 access. Ending deletes the item. The API also enforces two deadlines on every read and write. The absolute deadline (`expiresAt`) is four hours from creation. The connection deadline (`idleExpiresAt`) is 30 minutes after the last successful presenter update or check-in. DynamoDB uses the absolute deadline for TTL cleanup.
+
+The presenter tab sends a version-only PUT after five minutes without an update. This renews the connection deadline without changing the snapshot or advancing the version. Viewers can keep polling with the same version. Viewer activity never extends either deadline.
+
+Test [Apps → Go Live](../docs/docs/use-the-browser/share-settings-help.md#go-live) as a guest with a public track and a second window for the viewer. Change regions, pause and resume following, then end the presentation and verify that reopening the original link fails. Signing out or closing the tab cannot guarantee revocation.
+
 ### Optional sign-in across reloads
 
 The default sign-in lasts for the current page. A site that controls its own HTTPS origin can enable sign-in across refreshes and new tabs for up to 24 hours. Static mirrors can skip these steps.
@@ -169,15 +188,19 @@ For legacy bundles, explicitly select [Firebase](../docs/docs/installation.md#ex
 
 ## Limits and retention
 
-CORS limits browser access. [Non-browser clients can supply an arbitrary origin](https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html#cors). Guest creation, link access and shortening need no account. API Gateway quotas do not cover direct Cognito sign-up or email requests. Monitor [Cognito usage](https://aws.amazon.com/cognito/pricing/), [SES delivery costs](https://aws.amazon.com/ses/pricing/), Secrets Manager and DynamoDB index capacity. Daily quotas do not limit read traffic. Use budget alerts and monitor data transfer, API requests, errors and throttles. The shared stage targets 5 requests per second with a burst of 10. [Gateway throttling is best effort](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-throttling.html).
+CORS limits browser access. [Non-browser clients can supply an arbitrary origin](https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html#cors). Guest creation, link access and shortening need no account. API Gateway quotas do not cover direct Cognito sign-up or email requests. Monitor [Cognito usage](https://aws.amazon.com/cognito/pricing/), [SES delivery costs](https://aws.amazon.com/ses/pricing/), Secrets Manager and DynamoDB index capacity. Daily quotas do not limit read traffic. Use budget alerts and monitor data transfer, API requests, errors and throttles. The default gateway target is 5 requests per second with a burst of 10. The live viewer GET route targets 25 per second with a burst of 50. [Gateway throttling is best effort](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-throttling.html).
 
-Daily quotas count POST and PUT attempts, including failures after the quota check. All origins on a stack share each service's limits. IP counters use a daily hash of the source address, so users on a shared network can share a limit. Counters reset at midnight UTC. Exceeding a limit returns HTTP 429.
+Daily quotas count POST and PUT attempts, including failures after the quota check. Go Live counts only POST attempts to start presentations. All origins on a stack share each service's limits. IP counters use a daily hash of the source address, so users on a shared network can share a limit. Counters reset at midnight UTC. Exceeding a limit returns HTTP 429.
 
 | Service | Stack total | Per IP |
 | --- | --- | --- |
 | Guest saves and updates | `SessionDailyLimit` 1000 | `SessionIpDailyLimit` 50 |
 | Account saves and updates, including sharing changes (separate counters) | `SessionDailyLimit` 1000 | `SessionIpDailyLimit` 50 |
 | Shortening | `ShortLinkDailyLimit` 250 | `ShortLinkIpDailyLimit` 15 |
+| Guest Go Live starts | 500 | 10 |
+| Signed-in Go Live starts | 1000 | 20 |
+
+An active viewer polls about every two seconds and backs off to a maximum interval of 15 seconds after transient failures. Pausing stops polling. Even an unchanged view incurs API Gateway, Lambda and DynamoDB usage. Live updates and viewer reads have no daily quota. Gateway throttles and daily quotas do not cap spending.
 
 DynamoDB stores token hashes, metadata and the account owner ID where applicable. S3 stores compressed snapshots in a private encrypted bucket. Function logs expire after 14 days.
 
@@ -187,8 +210,8 @@ Guest sessions expire 90 days after creation. Owned sessions expire 365 days aft
 
 ## Rollback and retirement
 
-Publish `{}` to hide remote controls, or set `features.accounts` to `false` for just the sign-in feature. The APIs remain reachable. To pause owner and collaboration routes, redeploy with `EnableAccountRoutes=false`. Keep `EnableAccounts=true` and `EnableSessions=true` so that the pool, client, domain, index and guest routes remain. Sign-in and email requests to Cognito remain possible. An empty `TinyUrlSecretArn` disables shortening.
+Publish `{}` to hide remote controls, or set `features.accounts` to `false` to hide sign-in. Guest presentations remain available if `features.goLive` is enabled. The APIs remain reachable. To retire only Go Live, end active presentations, disable `features.goLive` and update the same stack with `EnableLive=false`. This removes the live routes but leaves saved sessions and accounts intact. To pause owner and collaboration routes, end signed-in presentations before redeploying with `EnableAccountRoutes=false`. Keep `EnableAccounts=true` and `EnableSessions=true` so that the pool, client, domain, index and guest routes remain. Sign-in and email requests to Cognito remain possible. An empty `TinyUrlSecretArn` disables shortening.
 
-**Preserve the original user pool.** Disabling `EnableAccounts`, deleting the stack or deploying a pre-account template can remove the app client and domain. The pool is retained, but re-enabling accounts creates another pool with different subject IDs. Users could lose access to existing sessions. Review the change set and roll back code with a compatible template for the same stack. A guest-only deployment can unpublish guest sessions with `EnableSessions=false`.
+**Preserve the original user pool.** Disabling `EnableAccounts`, deleting the stack or deploying a pre-account template can remove the app client and domain. The pool is retained, but re-enabling accounts creates another pool with different subject IDs. Users could lose access to existing sessions. Review the change set and roll back code with a compatible template for the same stack. A guest-only deployment can unpublish guest sessions with `EnableLive=false` and `EnableSessions=false`.
 
 Record outputs before removing a stack. The table, bucket and TLS policy are [retained after deletion or replacement](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-deletionpolicy.html). Recreating the stack creates new stores. Inventory the retained pool, data stores, SAM artifacts, SES identities and separately managed secrets. Plan retirement with access, retention and ongoing costs in mind.

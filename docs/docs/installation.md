@@ -75,7 +75,7 @@ To offer [guest sessions](use-the-browser/manage-sessions.md#save-online), deplo
 
 Serve the API on a separate origin, such as the API Gateway URL. Set `AllowedOrigins` on the stack to the exact HTTPS origins of the mirrors you serve, without paths or trailing slashes. The service checks the `Origin` header even on reads, and browsers can omit it for same-origin requests.
 
-The Browser uses the API by default when both `apiUrl` and `features.remoteSessions` are set as above. Each site uses one session provider at a time. Switching providers leaves existing data in the original service. Export any Firebase sessions you need as JSON before switching. Go Live is unavailable in this release.
+The Browser uses the API by default when both `apiUrl` and `features.remoteSessions` are set as above. Each site uses one session provider at a time. Switching providers leaves existing data in the original service. Export any Firebase sessions you need as JSON before switching.
 
 ### Optional accounts
 
@@ -102,6 +102,15 @@ Email sign-in uses one-time codes. Set `accounts.google` to `true` only after co
 For sign-in across reloads and tabs, configure the [optional same-origin sign-in proxy](https://github.com/twlab/eg3/blob/main/backend/README.md#optional-sign-in-across-reloads) and set `accounts.persistSignIn` to `true`. This keeps users signed in for up to 24 hours. Leave the setting out on static mirrors without that proxy. They can still use email sign-in for the current page.
 
 Omitting `features.accounts` keeps the 90-day guest workflow. If sign-in is enabled, users can still browse and save as guests, or [sign in to manage private sessions](use-the-browser/manage-sessions.md#my-sessions). For temporary shutdown, disable the feature on the site and use `EnableAccountRoutes=false` on the stack to preserve the user pool.
+
+### Go Live
+
+[Go Live](./use-the-browser/share-settings-help.md#go-live) lets guests and signed-in users present for up to four hours. Anyone with the viewer link can follow. The presentation closes after 30 minutes without contact from the presenter tab. Go Live is off by default and requires the standalone Browser with API sessions enabled. Accounts are optional.
+
+- **AWS console installation.** Follow [Optional changes later](./aws-mirror.mdx#optional-changes-later) to update your existing stack and publish its new **BrowserConfig**.
+- **Manual installation.** Set `EnableSessions=true` and `EnableLive=true` on the stack. A guest-only SAM installation provides a **BrowserConfig** output you can save as `config.json`. A site with accounts can add `"goLive": true` to the existing `features` object and keep all other settings.
+
+Each active viewer checks for updates about every two seconds. Review [request limits and costs](https://github.com/twlab/eg3/blob/main/backend/README.md#limits-and-retention) before inviting an audience. To disable the service, end presentations, turn off `features.goLive` and update the same stack with `EnableLive=false`. Changing only the site file leaves the API running.
 
 ### Existing Firebase deployments
 

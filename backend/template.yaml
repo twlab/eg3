@@ -31,6 +31,11 @@ Parameters:
     Default: 'true'
     AllowedValues: ['true', 'false']
     Description: When accounts are enabled, set false to unpublish account and shared routes without removing sign-in resources.
+  EnableLive:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+    Description: Enable Go Live for guests and signed-in presenters with read-only followers. Presenting and viewer polling add usage-based charges.
   SessionOrigin:
     Type: String
     Default: ''
@@ -112,6 +117,14 @@ Rules:
                     - Fn::Equals: [{ Ref: GoogleClientSecretArn }, '']
         AssertDescription: Supply both Google settings or leave both empty.
 
+  RequireLiveSessions:
+    RuleCondition:
+      Fn::Equals: [{ Ref: EnableLive }, 'true']
+    Assertions:
+      - Assert:
+          Fn::Equals: [{ Ref: EnableSessions }, 'true']
+        AssertDescription: Go Live requires EnableSessions=true.
+
   TrustedSessionOrigin:
     RuleCondition:
       Fn::Not:
@@ -136,6 +149,23 @@ Conditions:
     Fn::And:
       - Condition: AccountsEnabled
       - Fn::Equals: [{ Ref: EnableAccountRoutes }, 'true']
+  LiveEnabled:
+    Fn::And:
+      - Condition: SessionsEnabled
+      - Fn::Equals: [{ Ref: EnableLive }, 'true']
+  AccountLiveEnabled:
+    Fn::And:
+      - Condition: LiveEnabled
+      - Condition: AccountRoutesEnabled
+  DeleteRoutesEnabled:
+    Fn::Or:
+      - Condition: AccountRoutesEnabled
+      - Condition: LiveEnabled
+  GuestSessionsOnly:
+    Fn::And:
+      - Condition: SessionsEnabled
+      - Fn::Not:
+          - Condition: AccountRoutesEnabled
   SessionCookiesEnabled:
     Fn::And:
       - Condition: AccountRoutesEnabled
@@ -291,7 +321,7 @@ Resources:
         AllowMethods:
           Fn::If:
             - SessionsEnabled
-            - Fn::If: [AccountRoutesEnabled, [GET, POST, PUT, DELETE], [GET, POST, PUT]]
+            - Fn::If: [DeleteRoutesEnabled, [GET, POST, PUT, DELETE], [GET, POST, PUT]]
             - Fn::If: [ShortLinksEnabled, [GET, POST], [GET]]
         AllowHeaders:
           Fn::If:
@@ -345,6 +375,20 @@ Resources:
       DefaultRouteSettings:
         ThrottlingRateLimit: 5
         ThrottlingBurstLimit: 10
+      # The route reference ensures the polling route exists before API
+      # Gateway applies the higher read limit on a new or upgraded stage.
+      Description:
+        Fn::If:
+          - LiveEnabled
+          - Fn::Sub: 'Go Live polling route ${GetLiveRoute}'
+          - { Ref: 'AWS::NoValue' }
+      RouteSettings:
+        Fn::If:
+          - LiveEnabled
+          - 'GET /live/{id}':
+              ThrottlingRateLimit: 25
+              ThrottlingBurstLimit: 50
+          - { Ref: 'AWS::NoValue' }
 
   # These routes use application-level checks. Capability tokens authorize
   # access to individual sessions. No HTTP function can invoke the probe.
@@ -1114,6 +1158,242 @@ Resources:
       Target:
         Fn::Sub: integrations/${AccountIntegration}
 
+  # Room snapshots have their own DynamoDB keys and expiry. Presenting
+  # never requires access to saved sessions, the owner index or S3.
+  LiveRole:
+    Type: AWS::IAM::Role
+    Condition: LiveEnabled
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: LiveRooms
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource:
+                  Fn::GetAtt: [FunctionLogs, Arn]
+              - Effect: Allow
+                Action: [dynamodb:PutItem, dynamodb:GetItem, dynamodb:UpdateItem, dynamodb:DeleteItem]
+                Resource:
+                  Fn::GetAtt: [SessionTable, Arn]
+                Condition:
+                  'ForAllValues:StringLike':
+                    dynamodb:LeadingKeys: ['live#*']
+                  'Null':
+                    dynamodb:LeadingKeys: 'false'
+              - Effect: Allow
+                Action: [dynamodb:UpdateItem]
+                Resource:
+                  Fn::GetAtt: [SessionTable, Arn]
+                Condition:
+                  'ForAllValues:StringLike':
+                    dynamodb:LeadingKeys: ['quota#live#*']
+                  'Null':
+                    dynamodb:LeadingKeys: 'false'
+
+  LiveFunction:
+    Type: AWS::Serverless::Function
+    Condition: LiveEnabled
+    Properties:
+      CodeUri: api/
+      Runtime: nodejs24.x
+      Handler: live-handler.handler
+      Timeout: 6
+      MemorySize: 256
+      LoggingConfig:
+        LogGroup: { Ref: FunctionLogs }
+      Role:
+        Fn::GetAtt: [LiveRole, Arn]
+      Environment:
+        Variables:
+          ALLOWED_ORIGINS:
+            Fn::Join: [',', { Ref: AllowedOrigins }]
+          TABLE_NAME: { Ref: SessionTable }
+
+  LiveIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Condition: LiveEnabled
+    Properties:
+      ApiId: { Ref: BrowserApi }
+      IntegrationType: AWS_PROXY
+      IntegrationMethod: POST
+      IntegrationUri:
+        Fn::GetAtt: [LiveFunction, Arn]
+      PayloadFormatVersion: '2.0'
+      TimeoutInMillis: 6500
+
+  # Keep account writes behind the Cognito authorizer. Both kinds of
+  # presentations use the same read route and a separate viewer token.
+  AllowCreateLiveInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: AccountLiveEnabled
+    Properties:
+      FunctionName: { Ref: LiveFunction }
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: { Ref: 'AWS::AccountId' }
+      SourceArn:
+        Fn::Sub: 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${BrowserApi}/*/POST/live'
+
+  CreateLiveRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: AccountLiveEnabled
+    DependsOn: AllowCreateLiveInvoke
+    Properties:
+      ApiId: { Ref: BrowserApi }
+      RouteKey: POST /live
+      AuthorizationType: JWT
+      AuthorizerId: { Ref: AccountAuthorizer }
+      AuthorizationScopes: [openid, aws.cognito.signin.user.admin]
+      Target:
+        Fn::Sub: integrations/${LiveIntegration}
+
+  AllowGetLiveInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: LiveEnabled
+    Properties:
+      FunctionName: { Ref: LiveFunction }
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: { Ref: 'AWS::AccountId' }
+      SourceArn:
+        Fn::Sub: 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${BrowserApi}/*/GET/live/*'
+
+  GetLiveRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: LiveEnabled
+    DependsOn: AllowGetLiveInvoke
+    Properties:
+      ApiId: { Ref: BrowserApi }
+      RouteKey: GET /live/{id}
+      AuthorizationType: NONE
+      Target:
+        Fn::Sub: integrations/${LiveIntegration}
+
+  AllowUpdateLiveInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: AccountLiveEnabled
+    Properties:
+      FunctionName: { Ref: LiveFunction }
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: { Ref: 'AWS::AccountId' }
+      SourceArn:
+        Fn::Sub: 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${BrowserApi}/*/PUT/live/*'
+
+  UpdateLiveRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: AccountLiveEnabled
+    DependsOn: AllowUpdateLiveInvoke
+    Properties:
+      ApiId: { Ref: BrowserApi }
+      RouteKey: PUT /live/{id}
+      AuthorizationType: JWT
+      AuthorizerId: { Ref: AccountAuthorizer }
+      AuthorizationScopes: [openid, aws.cognito.signin.user.admin]
+      Target:
+        Fn::Sub: integrations/${LiveIntegration}
+
+  AllowEndLiveInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: AccountLiveEnabled
+    Properties:
+      FunctionName: { Ref: LiveFunction }
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: { Ref: 'AWS::AccountId' }
+      SourceArn:
+        Fn::Sub: 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${BrowserApi}/*/DELETE/live/*'
+
+  EndLiveRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: AccountLiveEnabled
+    DependsOn: AllowEndLiveInvoke
+    Properties:
+      ApiId: { Ref: BrowserApi }
+      RouteKey: DELETE /live/{id}
+      AuthorizationType: JWT
+      AuthorizerId: { Ref: AccountAuthorizer }
+      AuthorizationScopes: [openid, aws.cognito.signin.user.admin]
+      Target:
+        Fn::Sub: integrations/${LiveIntegration}
+
+  # Guest starts receive a private presenter token. The Lambda checks it
+  # on updates and deletes, independently of the read-only viewer link.
+  AllowCreateGuestLiveInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: LiveEnabled
+    Properties:
+      FunctionName: { Ref: LiveFunction }
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: { Ref: 'AWS::AccountId' }
+      SourceArn:
+        Fn::Sub: 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${BrowserApi}/*/POST/guest/live'
+
+  CreateGuestLiveRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: LiveEnabled
+    DependsOn: AllowCreateGuestLiveInvoke
+    Properties:
+      ApiId: { Ref: BrowserApi }
+      RouteKey: POST /guest/live
+      AuthorizationType: NONE
+      Target:
+        Fn::Sub: integrations/${LiveIntegration}
+
+  AllowUpdateGuestLiveInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: LiveEnabled
+    Properties:
+      FunctionName: { Ref: LiveFunction }
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: { Ref: 'AWS::AccountId' }
+      SourceArn:
+        Fn::Sub: 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${BrowserApi}/*/PUT/guest/live/*'
+
+  UpdateGuestLiveRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: LiveEnabled
+    DependsOn: AllowUpdateGuestLiveInvoke
+    Properties:
+      ApiId: { Ref: BrowserApi }
+      RouteKey: PUT /guest/live/{id}
+      AuthorizationType: NONE
+      Target:
+        Fn::Sub: integrations/${LiveIntegration}
+
+  AllowEndGuestLiveInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: LiveEnabled
+    Properties:
+      FunctionName: { Ref: LiveFunction }
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: { Ref: 'AWS::AccountId' }
+      SourceArn:
+        Fn::Sub: 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${BrowserApi}/*/DELETE/guest/live/*'
+
+  EndGuestLiveRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: LiveEnabled
+    DependsOn: AllowEndGuestLiveInvoke
+    Properties:
+      ApiId: { Ref: BrowserApi }
+      RouteKey: DELETE /guest/live/{id}
+      AuthorizationType: NONE
+      Target:
+        Fn::Sub: integrations/${LiveIntegration}
+
   # The storage probe has no HTTP route. An operator invokes it through IAM.
   ProbeRole:
     Type: AWS::IAM::Role
@@ -1169,6 +1449,13 @@ Resources:
             Ref: SessionTable
 
 Outputs:
+  BrowserConfig:
+    Condition: GuestSessionsOnly
+    Description: Save this value as config.json for a mirror with guest sessions and no account routes.
+    Value:
+      Fn::Sub:
+        - '{"apiUrl":"${BrowserApi.ApiEndpoint}","sessionProvider":"api","features":{"remoteSessions":true,"accounts":false,"goLive":${EnableLive},"tinyUrl":${Short}}}'
+        - Short: { Fn::If: [ShortLinksEnabled, 'true', 'false'] }
   ApiUrl:
     Value:
       Fn::GetAtt: [BrowserApi, ApiEndpoint]

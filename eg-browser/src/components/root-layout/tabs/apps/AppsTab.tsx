@@ -4,6 +4,7 @@ import NavigationStack, {
 } from "../../../core-navigation/NavigationStack";
 import DescriptiveNavigationLink from "../../../ui/navigation/DescriptiveNavigationLink";
 import GenePlot from "./destinations/GenePlot";
+import { GoLivePanel, useLiveControls } from "./destinations/GoLive";
 import ScatterPlot from "./destinations/ScatterPlot";
 import Session from "./destinations/Session";
 import Screenshot from "./destinations/Screenshot";
@@ -20,6 +21,7 @@ export default function AppsTab({
   panelCounter?: number;
   onNavigationPathChange?: (path: any) => void;
 }) {
+  const live = useLiveControls();
   const destinations: NavigationDestination[] = useMemo(
     () => [
       {
@@ -51,6 +53,11 @@ export default function AppsTab({
           tab: true,
         },
      
+      },
+      {
+        path: "go-live",
+        component: GoLivePanel,
+        options: { title: "Go Live" },
       },
       {
         path: "screenshot",
@@ -85,6 +92,10 @@ export default function AppsTab({
         <DescriptiveNavigationLink compact path="scatter-plot" title="Scatter Plot" description="Generate scatter plots for genomic data analysis" />
         {!signedIn && (
           <DescriptiveNavigationLink compact path="session" title="Session" description="Manage and share your browser sessions" />
+        )}
+        {live && (
+          <DescriptiveNavigationLink compact path="go-live" title="Go Live"
+            description={live.active ? "Manage your presentation and viewer link" : "Present this view to read-only followers"} />
         )}
         <DescriptiveNavigationLink compact path="screenshot" title="Screenshot" description="Capture and export browser views as images" />
         <DescriptiveNavigationLink compact path="fetch-sequence" title="Fetch Sequence" description="Retrieve and analyze genomic sequences" />

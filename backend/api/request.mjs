@@ -38,7 +38,9 @@ async function allowWrite(db, config, service, address) {
   return true;
 }
 
-export function endpoint(service, routes, db, handle, config = process.env) {
+export function endpoint(
+  service, routes, db, handle, config = process.env, { quotaMethods = ["POST", "PUT"] } = {},
+) {
   const origins = config.ALLOWED_ORIGINS?.split(",") ?? [];
   return async (event) => {
     try {
@@ -52,7 +54,7 @@ export function endpoint(service, routes, db, handle, config = process.env) {
       if (method !== "GET" && !/^application\/json(?:\s*;|$)/i.test(event.headers["content-type"] ?? "")) {
         return error(415, "Expected JSON");
       }
-      if ((method === "POST" || method === "PUT") &&
+      if (quotaMethods.includes(method) &&
           !(await allowWrite(db, config, service, event.requestContext?.http?.sourceIp))) {
         return error(429, "Daily limit reached");
       }

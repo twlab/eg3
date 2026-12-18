@@ -21,7 +21,8 @@ const prefix = { "Fn::Join": ["", ["eg3-", {
 // Resolve just these fixed switches and leave CloudFormation's other rules,
 // e.g. IAM policy Conditions and the opt-in short link routes, intact.
 const choices = {
-  AccountsEnabled: true, AccountRoutesEnabled: true, SessionsEnabled: true, GoogleEnabled: false,
+  AccountsEnabled: true, AccountRoutesEnabled: true, SessionsEnabled: true,
+  DeleteRoutesEnabled: true, GoogleEnabled: false,
 };
 
 function specialize(value, replacements) {
@@ -36,6 +37,8 @@ function specialize(value, replacements) {
     if (Object.hasOwn(choices, condition)) {
       return specialize(choices[condition] ? yes : no, replacements);
     }
+    // Preserve both branches of unresolved conditions, including AWS::NoValue.
+    return { "Fn::If": [condition, specialize(yes, replacements), specialize(no, replacements)] };
   }
   return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, specialize(v, replacements)]));
 }
@@ -80,6 +83,7 @@ export function mirrorTemplate() {
       Type: "String", AllowedValues: ["false", "true"], Default: "false",
       Description: "Set true only after configuring the three same-origin /auth/ routes for 24-hour sign-in.",
     },
+    EnableLive: params.EnableLive,
     TinyUrlSecretArn: params.TinyUrlSecretArn,
   };
   delete parameters.SesFromEmail.Default;
@@ -100,6 +104,9 @@ export function mirrorTemplate() {
       continue;
     }
     if (choices[resource.Condition] === true) delete resource.Condition;
+    // The console installer always has account routes, so both presenter
+    // modes follow the single Go Live switch.
+    if (resource.Condition === "AccountLiveEnabled") resource.Condition = "LiveEnabled";
     resource.Properties = specialize(resource.Properties, replacements);
     if (resource.Type === "AWS::Serverless::Function") {
       resource.Type = "AWS::Lambda::Function";
@@ -132,7 +139,7 @@ export function mirrorTemplate() {
   const domain = { "Fn::Sub": [outputs.CognitoDomain.Value["Fn::Sub"], { CognitoDomainPrefix: prefix }] };
   const config = {
     "Fn::Sub": [
-      '{"apiUrl":"${Url}","sessionProvider":"api","features":{"remoteSessions":true,"accounts":true,"tinyUrl":${Short}},"accounts":{"issuer":"${Issuer}","domain":"${Domain}","clientId":"${Client}","google":false,"persistSignIn":${RememberSignIn}}}',
+      '{"apiUrl":"${Url}","sessionProvider":"api","features":{"remoteSessions":true,"accounts":true,"goLive":${EnableLive},"tinyUrl":${Short}},"accounts":{"issuer":"${Issuer}","domain":"${Domain}","clientId":"${Client}","google":false,"persistSignIn":${RememberSignIn}}}',
       {
         Url: outputs.ApiUrl.Value, Issuer: outputs.CognitoIssuer.Value, Domain: domain,
         Client: outputs.CognitoClientId.Value, Short: { "Fn::If": ["ShortLinksEnabled", "true", "false"] },
@@ -146,7 +153,7 @@ export function mirrorTemplate() {
       "AWS::CloudFormation::Interface": {
         ParameterGroups: [
           { Label: { default: "Your mirror" }, Parameters: ["MirrorOrigin", "SesFromEmail", "EmailAccess"] },
-          { Label: { default: "Optional services - leave unchanged for the first test" }, Parameters: ["RememberSignIn", "TinyUrlSecretArn"] },
+          { Label: { default: "Optional services - leave unchanged for the first test" }, Parameters: ["RememberSignIn", "EnableLive", "TinyUrlSecretArn"] },
         ],
       },
     },
@@ -154,6 +161,7 @@ export function mirrorTemplate() {
     Conditions: {
       Testing: { "Fn::Equals": [ref("EmailAccess"), "TestOnly"] },
       SessionCookiesEnabled: { "Fn::Equals": [ref("RememberSignIn"), "true"] },
+      LiveEnabled: { "Fn::Equals": [ref("EnableLive"), "true"] },
       ShortLinksEnabled: source.Conditions.ShortLinksEnabled,
     },
     Resources: resources,
