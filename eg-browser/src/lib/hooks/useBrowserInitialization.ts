@@ -1,4 +1,5 @@
 import { captureSessionLink, takeSessionLink, parseSessionLink, sessionMessage } from "../onlineSessions";
+import { parseSharedLink } from "../accountSessions";
 import { openOnlineSession } from "../openOnlineSession";
 import { siteConfig } from "@/lib/siteConfig";
 import {
@@ -62,7 +63,8 @@ export default function useBrowserInitialization() {
 
   async function loadSharedSession(fragment: string) {
     try {
-      await openOnlineSession(dispatch, store.getState, parseSessionLink(fragment));
+      const key = fragment.startsWith("#shared=") ? parseSharedLink(fragment) : parseSessionLink(fragment);
+      await openOnlineSession(dispatch, store.getState, key);
     } catch (error) {
       dispatch(showNotice({ level: "error", message: sessionMessage(error) }));
     }

@@ -69,7 +69,7 @@ export function parseSessionLink(fragment: string): SessionKey {
 // Remove the capability before React mounts analytics or creates a share URL.
 let initialFragment: string | undefined;
 export function captureSessionLink() {
-  if (!window.location.hash.startsWith("#session=")) return;
+  if (!/^#(session|shared)=/.test(window.location.hash)) return;
   initialFragment = window.location.hash;
   window.history.replaceState(
     window.history.state,

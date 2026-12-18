@@ -1,3 +1,4 @@
+import { loadAccountSession, rememberAccountView } from "./accountSessions";
 import { getGenomeConfig, GenomeHubManager } from "wuepgg3-track";
 import type { AppDispatch, RootState } from "./redux/createStore";
 import {
@@ -15,11 +16,14 @@ let lastOpen = 0;
 export async function openOnlineSession(
   dispatch: AppDispatch,
   getState: () => RootState,
-  key: Parameters<typeof readOnline>[0],
+  key:
+    | Parameters<typeof readOnline>[0]
+    | Parameters<typeof loadAccountSession>[0],
 ) {
   const request = ++lastOpen;
   const initialId = selectCurrentSessionId(getState());
-  const { session: view, saved } = await readOnline(key);
+  const { session: view, saved } =
+    "editToken" in key ? await readOnline(key) : await loadAccountSession(key);
   // A slow response must not take the user back from a newer link or session.
   if (request !== lastOpen || initialId !== selectCurrentSessionId(getState()))
     return;
@@ -70,14 +74,21 @@ export async function openOnlineSession(
       "Could not open this view. Check that its genome is installed.",
     );
   }
-  rememberView(session.id, saved);
+  if ("editToken" in saved) rememberView(session.id, saved);
+  else rememberAccountView(session.id, saved);
   dispatch(upsertSession(session));
   dispatch(setCurrentSession(session.id));
   dispatch(
     showNotice({
       level: "info",
       message:
-        "Anyone with this link can edit the session. Changes stay local until you choose Update online in Sessions.",
+        "editToken" in saved
+          ? "Anyone with this link can edit the session. Changes stay local until you choose Update online in Sessions."
+          : "owner" in saved
+            ? "Opened your online session. Changes stay local until you save."
+            : saved.access === "edit"
+              ? "You can update the shared session from Sessions."
+              : "You have a view-only link. Your changes stay in your local copy.",
     }),
   );
 }

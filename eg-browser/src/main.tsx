@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import { useState } from "react";
 import "./index.css";
 import App from "./App.tsx";
+import { captureLoginCallback } from "./lib/accountAuth";
 import { captureSessionLink } from "./lib/onlineSessions";
 import { loadSiteConfig } from "./lib/siteConfig";
 import { startVersionCheck } from "./versionCheck";
@@ -13,8 +14,6 @@ navigator.serviceWorker
   .then((registrations) => registrations.forEach((r) => r.unregister()))
   .catch(() => {});
 
-captureSessionLink();
-startVersionCheck();
 
 const testTracks1 = [
   {
@@ -238,6 +237,11 @@ const testTracks2 = [
 // }
 
 // createRoot(document.getElementById("root")!).render(<Root />);
-void loadSiteConfig().then(() => {
-  createRoot(document.getElementById("root")!).render(<App />);
-});
+// Handle the Google callback before initializing analytics or URL sessions.
+if (!captureLoginCallback()) {
+  captureSessionLink();
+  startVersionCheck();
+  void loadSiteConfig().then(() => {
+    createRoot(document.getElementById("root")!).render(<App />);
+  });
+}

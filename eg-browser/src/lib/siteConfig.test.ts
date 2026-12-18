@@ -31,7 +31,12 @@ const proxy = {
   apiUrl: "https://api.example.org/v1/",
   features: { tinyUrl: true },
 };
-const local = { sessionProvider: null, tinyUrl: false, apiUrl: null };
+const local = {
+  accounts: null,
+  sessionProvider: null,
+  tinyUrl: false,
+  apiUrl: null,
+};
 
 async function configure(value: unknown) {
   const fetch = vi.fn().mockResolvedValueOnce(Response.json(value));
@@ -137,6 +142,42 @@ describe("mirror configuration", () => {
       "https://api.example.org/#fragment",
     ]) {
       expect(parseSiteConfig({ ...proxy, apiUrl }, true)).toEqual(local);
+    }
+  });
+
+  it("enables accounts only on an opted-in API mirror with a matching Cognito domain", () => {
+    const accounts = {
+      issuer: "https://cognito-idp.us-east-1.amazonaws.com/us-east-1_AbC123",
+      domain: "https://eg3.auth.us-east-1.amazoncognito.com",
+      clientId: "example123",
+      google: true,
+    };
+    const config = {
+      accounts,
+      apiUrl: proxy.apiUrl,
+      features: { remoteSessions: true, accounts: true },
+    };
+    expect(parseSiteConfig(config, false).accounts).toEqual(accounts);
+    expect(
+      parseSiteConfig({ ...config, features: { remoteSessions: true } }, true)
+        .accounts,
+    ).toBeNull();
+    expect(
+      parseSiteConfig({ ...config, sessionProvider: "firebase" }, true)
+        .accounts,
+    ).toBeNull();
+    for (const invalid of [
+      { domain: accounts.domain + ".example" },
+      { domain: accounts.domain.replace("us-east-1", "us-west-2") },
+      { issuer: accounts.issuer + "/redirect" },
+      { clientId: "" },
+    ]) {
+      const site = parseSiteConfig(
+        { ...config, accounts: { ...accounts, ...invalid } },
+        false,
+      );
+      expect(site.accounts).toBeNull();
+      expect(site.sessionProvider).toBe("api");
     }
   });
 

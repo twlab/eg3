@@ -1,8 +1,16 @@
+interface AccountConfig {
+  issuer: string;
+  domain: string;
+  clientId: string;
+  google: boolean;
+}
+
 // Standalone deployments read this once before React mounts. Embedded viewers
 // keep the local defaults and never probe the embedding site's config.json.
 const local = {
   sessionProvider: null as "firebase" | "api" | null,
   tinyUrl: false,
+  accounts: null as AccountConfig | null,
   apiUrl: null as string | null,
 };
 
@@ -21,6 +29,33 @@ function apiBase(value: unknown): string | null {
   } catch {
     return null;
   }
+}
+
+// Only accept the public Cognito endpoints produced by our SAM stack. A
+// malformed sign-in configuration must leave the guest service usable.
+function accountConfig(input: unknown): AccountConfig | null {
+  if (!isObject(input)) return null;
+  const { issuer, domain, clientId } = input;
+  if (
+    typeof issuer !== "string" ||
+    typeof domain !== "string" ||
+    typeof clientId !== "string" ||
+    !/^[a-z0-9]{1,128}$/.test(clientId)
+  )
+    return null;
+  const region =
+    /^https:\/\/cognito-idp\.([a-z0-9-]+)\.amazonaws\.com\/\1_[a-zA-Z0-9]+$/.exec(
+      issuer,
+    )?.[1];
+  if (
+    !region ||
+    !/^https:\/\/[a-z0-9-]+\.auth\.[a-z0-9-]+\.amazoncognito\.com$/.test(
+      domain,
+    ) ||
+    !domain.endsWith(".auth." + region + ".amazoncognito.com")
+  )
+    return null;
+  return { issuer, domain, clientId, google: input.google === true };
 }
 
 export function parseSiteConfig(config: unknown, firebaseAvailable: boolean) {
@@ -42,6 +77,10 @@ export function parseSiteConfig(config: unknown, firebaseAvailable: boolean) {
   }
   return {
     sessionProvider,
+    accounts:
+      sessionProvider === "api" && config.features.accounts === true
+        ? accountConfig(config.accounts)
+        : null,
     tinyUrl: config.features.tinyUrl === true && apiUrl !== null,
     apiUrl,
   };
