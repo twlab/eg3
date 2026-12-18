@@ -1358,7 +1358,9 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   //_________________________________________________________________________________________________________________________________
 
   function handleRetryFetchTrack(id: string | number) {
-    const model = trackManagerState.current.tracks.find(track => String(track.id) === String(id));
+    const model = trackManagerState.current.tracks.find(
+      (track: ITrackModel) => String(track.id) === String(id),
+    );
     if (model) reloadRefBed(model);
     const targets = prepareTrackReload(
       String(id),
