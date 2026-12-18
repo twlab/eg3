@@ -21,6 +21,46 @@ Parameters:
     Type: Number
     Default: 50
     MinValue: 1
+  EnableAccounts:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+    Description: Provision Cognito sign-in and account storage. Keep enabled to preserve the same user pool.
+  EnableAccountRoutes:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+    Description: When accounts are enabled, set false to unpublish account and shared routes without removing sign-in resources.
+  CognitoDomainPrefix:
+    Type: String
+    Description: Available Cognito prefix, without the regional domain suffix.
+    Default: ''
+    AllowedPattern: '^$|^(?!.*(?:aws|amazon|cognito))[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$'
+  BrowserCallbackUrls:
+    Type: CommaDelimitedList
+    Description: Exact trusted HTTPS browser URLs for sign-in and sign-out, including trailing slashes.
+    Default: https://example.invalid/browser/
+    AllowedPattern: '^https://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?/(?:[a-zA-Z0-9_-][a-zA-Z0-9._-]*/)*$'
+  SesIdentityArn:
+    Type: String
+    Description: ARN of the SES identity verified for the sign-in email sender.
+    Default: ''
+    AllowedPattern: '^$|^arn:aws(-[a-z0-9-]+)?:ses:[a-z0-9-]+:[0-9]{12}:identity/[a-zA-Z0-9_+.@%-]+$'
+  SesFromEmail:
+    Type: String
+    Description: Email address covered by the verified SES identity.
+    Default: ''
+    AllowedPattern: '^$|^[a-zA-Z0-9_+.%~-]+@[a-zA-Z0-9.-]+$'
+  GoogleClientId:
+    Type: String
+    Description: Optional Google OAuth web client ID registered for GoogleRedirectUri.
+    Default: ''
+    AllowedPattern: '^$|^[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$'
+  GoogleClientSecretArn:
+    Type: String
+    Description: Existing Secrets Manager secret containing just the Google OAuth client secret as plain text.
+    Default: ''
+    AllowedPattern: '^$|^arn:aws(-[a-z0-9-]+)?:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[a-zA-Z0-9/_+=.@-]+-[a-zA-Z0-9]{6}$'
   TinyUrlSecretArn:
     Type: String
     Description: Full ARN of a Secrets Manager secret in this region containing the TinyURL token. Leave empty to disable shortening.
@@ -40,7 +80,50 @@ Parameters:
     Default: 15
     MinValue: 1
 
+Rules:
+  RequiredAccountSettings:
+    RuleCondition:
+      Fn::Equals: [{ Ref: EnableAccounts }, 'true']
+    Assertions:
+      - Assert:
+          Fn::Equals: [{ Ref: EnableSessions }, 'true']
+        AssertDescription: Accounts require EnableSessions=true.
+      - Assert:
+          Fn::Not:
+            - Fn::Or:
+                - Fn::Equals: [{ Ref: CognitoDomainPrefix }, '']
+                - Fn::Contains: [{ Ref: BrowserCallbackUrls }, 'https://example.invalid/browser/']
+                - Fn::Equals: [{ Ref: SesIdentityArn }, '']
+                - Fn::Equals: [{ Ref: SesFromEmail }, '']
+        AssertDescription: Provide a domain prefix, callback URLs, SES identity ARN and sender address.
+      - Assert:
+          Fn::Or:
+            - Fn::And:
+                - Fn::Equals: [{ Ref: GoogleClientId }, '']
+                - Fn::Equals: [{ Ref: GoogleClientSecretArn }, '']
+            - Fn::Not:
+                - Fn::Or:
+                    - Fn::Equals: [{ Ref: GoogleClientId }, '']
+                    - Fn::Equals: [{ Ref: GoogleClientSecretArn }, '']
+        AssertDescription: Supply both Google settings or leave both empty.
+
 Conditions:
+  AccountsEnabled:
+    Fn::And:
+      - Fn::Equals: [{ Ref: EnableAccounts }, 'true']
+      - Fn::Not:
+          - Fn::Equals: [{ Ref: SesIdentityArn }, '']
+      - Fn::Not:
+          - Fn::Equals: [{ Ref: CognitoDomainPrefix }, '']
+  AccountRoutesEnabled:
+    Fn::And:
+      - Condition: AccountsEnabled
+      - Fn::Equals: [{ Ref: EnableAccountRoutes }, 'true']
+  GoogleEnabled:
+    Fn::And:
+      - Condition: AccountsEnabled
+      - Fn::Not:
+          - Fn::Equals: [{ Ref: GoogleClientId }, '']
   SessionsEnabled:
     Fn::Equals: [{ Ref: EnableSessions }, 'true']
   ShortLinksEnabled:
@@ -59,6 +142,19 @@ Resources:
           AttributeType: S
         - AttributeName: sk
           AttributeType: S
+        - Fn::If:
+            - AccountsEnabled
+            - { AttributeName: ownerSub, AttributeType: S }
+            - { Ref: 'AWS::NoValue' }
+      GlobalSecondaryIndexes:
+        Fn::If:
+          - AccountsEnabled
+          - - IndexName: ByOwner
+              KeySchema:
+                - { AttributeName: ownerSub, KeyType: HASH }
+              Projection:
+                ProjectionType: ALL
+          - { Ref: 'AWS::NoValue' }
       KeySchema:
         - AttributeName: pk
           KeyType: HASH
@@ -96,6 +192,11 @@ Resources:
             Prefix: sessions/
             Status: Enabled
             ExpirationInDays: 91
+          # Retain cleanup rules even when account endpoints are taken offline.
+          - Id: RemoveAbandonedAccountSnapshots
+            Prefix: owned/
+            Status: Enabled
+            ExpirationInDays: 366
 
   RequireBucketTLS:
     Type: AWS::S3::BucketPolicy
@@ -168,7 +269,7 @@ Resources:
         AllowMethods:
           Fn::If:
             - SessionsEnabled
-            - [GET, POST, PUT]
+            - Fn::If: [AccountRoutesEnabled, [GET, POST, PUT, DELETE], [GET, POST, PUT]]
             - Fn::If: [ShortLinksEnabled, [GET, POST], [GET]]
         AllowHeaders:
           Fn::If:
@@ -224,7 +325,7 @@ Resources:
         ThrottlingBurstLimit: 10
 
   # These routes use application-level checks. Capability tokens authorize
-  # access to individual sessions. Neither HTTP function can invoke the probe.
+  # access to individual sessions. No HTTP function can invoke the probe.
   SessionRole:
     Type: AWS::IAM::Role
     Condition: SessionsEnabled
@@ -484,6 +585,393 @@ Resources:
       Target:
         Fn::Sub: integrations/${ShortLinkIntegration}
 
+  AccountPool:
+    Type: AWS::Cognito::UserPool
+    Condition: AccountsEnabled
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      UserPoolTier: ESSENTIALS
+      IssuerConfiguration:
+        Type: ORIGINAL
+      UsernameAttributes: [email]
+      UsernameConfiguration:
+        CaseSensitive: false
+      AutoVerifiedAttributes: [email]
+      UserAttributeUpdateSettings:
+        AttributesRequireVerificationBeforeUpdate: [email]
+      VerificationMessageTemplate:
+        DefaultEmailOption: CONFIRM_WITH_CODE
+      EmailConfiguration:
+        EmailSendingAccount: DEVELOPER
+        SourceArn: { Ref: SesIdentityArn }
+        From: { Ref: SesFromEmail }
+      # Cognito requires PASSWORD in the pool policy. Browser email sign-up
+      # omits the password and signs in with the EMAIL_OTP challenge.
+      Policies:
+        SignInPolicy:
+          AllowedFirstAuthFactors: [PASSWORD, EMAIL_OTP]
+      MfaConfiguration: 'OFF'
+
+  AccountDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Condition: AccountsEnabled
+    Properties:
+      UserPoolId: { Ref: AccountPool }
+      Domain: { Ref: CognitoDomainPrefix }
+      ManagedLoginVersion: 2
+
+  GoogleProvider:
+    Type: AWS::Cognito::UserPoolIdentityProvider
+    Condition: GoogleEnabled
+    Properties:
+      UserPoolId: { Ref: AccountPool }
+      ProviderName: Google
+      ProviderType: Google
+      AttributeMapping:
+        email: email
+        email_verified: email_verified
+      ProviderDetails:
+        authorize_scopes: email profile openid
+        client_id: { Ref: GoogleClientId }
+        client_secret:
+          Fn::Sub: '{{resolve:secretsmanager:${GoogleClientSecretArn}:SecretString}}'
+
+  AccountClient:
+    Type: AWS::Cognito::UserPoolClient
+    Condition: AccountsEnabled
+    Properties:
+      UserPoolId: { Ref: AccountPool }
+      GenerateSecret: false
+      PreventUserExistenceErrors: ENABLED
+      ExplicitAuthFlows: [ALLOW_USER_AUTH]
+      EnableTokenRevocation: true
+      RefreshTokenRotation:
+        Feature: ENABLED
+        RetryGracePeriodSeconds: 5
+      RefreshTokenValidity: 24
+      AccessTokenValidity: 60
+      IdTokenValidity: 60
+      TokenValidityUnits:
+        RefreshToken: hours
+        AccessToken: minutes
+        IdToken: minutes
+      ReadAttributes: [email, email_verified]
+      # Federation must be able to populate both Google mappings. Keep
+      # Cognito's standard attribute defaults for that client configuration.
+      WriteAttributes:
+        Fn::If: [GoogleEnabled, { Ref: 'AWS::NoValue' }, [email]]
+      SupportedIdentityProviders:
+        - COGNITO
+        - Fn::If: [GoogleEnabled, { Ref: GoogleProvider }, { Ref: 'AWS::NoValue' }]
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid, email]
+      CallbackURLs: { Ref: BrowserCallbackUrls }
+      LogoutURLs: { Ref: BrowserCallbackUrls }
+
+  AccountBranding:
+    Type: AWS::Cognito::ManagedLoginBranding
+    Condition: AccountsEnabled
+    DependsOn: AccountDomain
+    Properties:
+      UserPoolId: { Ref: AccountPool }
+      ClientId: { Ref: AccountClient }
+      UseCognitoProvidedValues: true
+
+  AccountAuthorizer:
+    Type: AWS::ApiGatewayV2::Authorizer
+    Condition: AccountRoutesEnabled
+    Properties:
+      ApiId: { Ref: BrowserApi }
+      Name: AccountAccess
+      AuthorizerType: JWT
+      IdentitySource: ['$request.header.Authorization']
+      JwtConfiguration:
+        Audience: [{ Ref: AccountClient }]
+        Issuer:
+          Fn::Sub: 'https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${AccountPool}'
+
+  AccountRole:
+    Type: AWS::IAM::Role
+    Condition: AccountRoutesEnabled
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: AccountAccess
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource:
+                  Fn::GetAtt: [FunctionLogs, Arn]
+              - Effect: Allow
+                Action: [dynamodb:PutItem, dynamodb:GetItem, dynamodb:DeleteItem]
+                Resource:
+                  Fn::GetAtt: [SessionTable, Arn]
+                Condition:
+                  'ForAllValues:StringLike':
+                    dynamodb:LeadingKeys: ['owned#*']
+                  'Null':
+                    dynamodb:LeadingKeys: 'false'
+              - Effect: Allow
+                Action: dynamodb:Query
+                Resource:
+                  - Fn::GetAtt: [SessionTable, Arn]
+                  - Fn::Sub: '${SessionTable.Arn}/index/ByOwner'
+                # Restrict queries to the index's user IDs. All primary
+                # partition keys (including guest sessions) contain '#'.
+                Condition:
+                  'ForAllValues:StringNotLike':
+                    dynamodb:LeadingKeys: ['*#*']
+                  'Null':
+                    dynamodb:LeadingKeys: 'false'
+              - Effect: Allow
+                Action: [dynamodb:UpdateItem]
+                Resource:
+                  Fn::GetAtt: [SessionTable, Arn]
+                Condition:
+                  'ForAllValues:StringLike':
+                    dynamodb:LeadingKeys: ['quota#accounts#*']
+                  'Null':
+                    dynamodb:LeadingKeys: 'false'
+              - Effect: Allow
+                Action: [s3:PutObject, s3:GetObject, s3:DeleteObject]
+                Resource:
+                  Fn::Sub: '${SessionBucket.Arn}/owned/*'
+
+  AccountFunction:
+    Type: AWS::Serverless::Function
+    Condition: AccountRoutesEnabled
+    Properties:
+      CodeUri: api/
+      Runtime: nodejs24.x
+      Handler: accounts.handler
+      Timeout: 15
+      MemorySize: 512
+      LoggingConfig:
+        LogGroup: { Ref: FunctionLogs }
+      Role:
+        Fn::GetAtt: [AccountRole, Arn]
+      Environment:
+        Variables:
+          ALLOWED_ORIGINS:
+            Fn::Join: [',', { Ref: AllowedOrigins }]
+          TABLE_NAME: { Ref: SessionTable }
+          BUCKET_NAME: { Ref: SessionBucket }
+          DAILY_LIMIT: { Ref: SessionDailyLimit }
+          IP_DAILY_LIMIT: { Ref: SessionIpDailyLimit }
+
+  AccountIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Condition: AccountRoutesEnabled
+    Properties:
+      ApiId: { Ref: BrowserApi }
+      IntegrationType: AWS_PROXY
+      IntegrationMethod: POST
+      IntegrationUri:
+        Fn::GetAtt: [AccountFunction, Arn]
+      PayloadFormatVersion: '2.0'
+      TimeoutInMillis: 15500
+
+  # API Gateway accepts either access-token scope: native email OTP issues
+  # aws.cognito.signin.user.admin and the Google authorization flow uses openid.
+  # The shared routes validate separate, revocable link tokens in the handler.
+  AllowListAccountSessionsInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: AccountRoutesEnabled
+    Properties:
+      FunctionName: { Ref: AccountFunction }
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: { Ref: 'AWS::AccountId' }
+      SourceArn:
+        Fn::Sub: 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${BrowserApi}/*/GET/me/sessions'
+
+  ListAccountSessionsRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: AccountRoutesEnabled
+    DependsOn: AllowListAccountSessionsInvoke
+    Properties:
+      ApiId: { Ref: BrowserApi }
+      RouteKey: GET /me/sessions
+      AuthorizationType: JWT
+      AuthorizerId: { Ref: AccountAuthorizer }
+      AuthorizationScopes: [openid, aws.cognito.signin.user.admin]
+      Target:
+        Fn::Sub: integrations/${AccountIntegration}
+
+  AllowCreateAccountSessionInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: AccountRoutesEnabled
+    Properties:
+      FunctionName: { Ref: AccountFunction }
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: { Ref: 'AWS::AccountId' }
+      SourceArn:
+        Fn::Sub: 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${BrowserApi}/*/POST/me/sessions'
+
+  CreateAccountSessionRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: AccountRoutesEnabled
+    DependsOn: AllowCreateAccountSessionInvoke
+    Properties:
+      ApiId: { Ref: BrowserApi }
+      RouteKey: POST /me/sessions
+      AuthorizationType: JWT
+      AuthorizerId: { Ref: AccountAuthorizer }
+      AuthorizationScopes: [openid, aws.cognito.signin.user.admin]
+      Target:
+        Fn::Sub: integrations/${AccountIntegration}
+
+  AllowGetAccountSessionInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: AccountRoutesEnabled
+    Properties:
+      FunctionName: { Ref: AccountFunction }
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: { Ref: 'AWS::AccountId' }
+      SourceArn:
+        Fn::Sub: 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${BrowserApi}/*/GET/me/sessions/*'
+
+  GetAccountSessionRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: AccountRoutesEnabled
+    DependsOn: AllowGetAccountSessionInvoke
+    Properties:
+      ApiId: { Ref: BrowserApi }
+      RouteKey: GET /me/sessions/{id}
+      AuthorizationType: JWT
+      AuthorizerId: { Ref: AccountAuthorizer }
+      AuthorizationScopes: [openid, aws.cognito.signin.user.admin]
+      Target:
+        Fn::Sub: integrations/${AccountIntegration}
+
+  AllowUpdateAccountSessionInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: AccountRoutesEnabled
+    Properties:
+      FunctionName: { Ref: AccountFunction }
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: { Ref: 'AWS::AccountId' }
+      SourceArn:
+        Fn::Sub: 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${BrowserApi}/*/PUT/me/sessions/*'
+
+  UpdateAccountSessionRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: AccountRoutesEnabled
+    DependsOn: AllowUpdateAccountSessionInvoke
+    Properties:
+      ApiId: { Ref: BrowserApi }
+      RouteKey: PUT /me/sessions/{id}
+      AuthorizationType: JWT
+      AuthorizerId: { Ref: AccountAuthorizer }
+      AuthorizationScopes: [openid, aws.cognito.signin.user.admin]
+      Target:
+        Fn::Sub: integrations/${AccountIntegration}
+
+  AllowDeleteAccountSessionInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: AccountRoutesEnabled
+    Properties:
+      FunctionName: { Ref: AccountFunction }
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: { Ref: 'AWS::AccountId' }
+      SourceArn:
+        Fn::Sub: 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${BrowserApi}/*/DELETE/me/sessions/*'
+
+  DeleteAccountSessionRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: AccountRoutesEnabled
+    DependsOn: AllowDeleteAccountSessionInvoke
+    Properties:
+      ApiId: { Ref: BrowserApi }
+      RouteKey: DELETE /me/sessions/{id}
+      AuthorizationType: JWT
+      AuthorizerId: { Ref: AccountAuthorizer }
+      AuthorizationScopes: [openid, aws.cognito.signin.user.admin]
+      Target:
+        Fn::Sub: integrations/${AccountIntegration}
+
+  AllowSetSharingInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: AccountRoutesEnabled
+    Properties:
+      FunctionName: { Ref: AccountFunction }
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: { Ref: 'AWS::AccountId' }
+      SourceArn:
+        Fn::Sub: 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${BrowserApi}/*/PUT/me/sessions/*/sharing'
+
+  SetSharingRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: AccountRoutesEnabled
+    DependsOn: AllowSetSharingInvoke
+    Properties:
+      ApiId: { Ref: BrowserApi }
+      RouteKey: PUT /me/sessions/{id}/sharing
+      AuthorizationType: JWT
+      AuthorizerId: { Ref: AccountAuthorizer }
+      AuthorizationScopes: [openid, aws.cognito.signin.user.admin]
+      Target:
+        Fn::Sub: integrations/${AccountIntegration}
+
+  AllowGetSharedSessionInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: AccountRoutesEnabled
+    Properties:
+      FunctionName: { Ref: AccountFunction }
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: { Ref: 'AWS::AccountId' }
+      SourceArn:
+        Fn::Sub: 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${BrowserApi}/*/GET/shared/*'
+
+  GetSharedSessionRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: AccountRoutesEnabled
+    DependsOn: AllowGetSharedSessionInvoke
+    Properties:
+      ApiId: { Ref: BrowserApi }
+      RouteKey: GET /shared/{id}
+      AuthorizationType: NONE
+      Target:
+        Fn::Sub: integrations/${AccountIntegration}
+
+  AllowUpdateSharedSessionInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: AccountRoutesEnabled
+    Properties:
+      FunctionName: { Ref: AccountFunction }
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: { Ref: 'AWS::AccountId' }
+      SourceArn:
+        Fn::Sub: 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${BrowserApi}/*/PUT/shared/*'
+
+  UpdateSharedSessionRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: AccountRoutesEnabled
+    DependsOn: AllowUpdateSharedSessionInvoke
+    Properties:
+      ApiId: { Ref: BrowserApi }
+      RouteKey: PUT /shared/{id}
+      AuthorizationType: NONE
+      Target:
+        Fn::Sub: integrations/${AccountIntegration}
+
   # The storage probe has no HTTP route. An operator invokes it through IAM.
   ProbeRole:
     Type: AWS::IAM::Role
@@ -554,3 +1042,18 @@ Outputs:
   BucketName:
     Value:
       Ref: SessionBucket
+  CognitoIssuer:
+    Condition: AccountsEnabled
+    Value:
+      Fn::Sub: 'https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${AccountPool}'
+  CognitoClientId:
+    Condition: AccountsEnabled
+    Value: { Ref: AccountClient }
+  CognitoDomain:
+    Condition: AccountsEnabled
+    Value:
+      Fn::Sub: 'https://${CognitoDomainPrefix}.auth.${AWS::Region}.amazoncognito.com'
+  GoogleRedirectUri:
+    Condition: AccountsEnabled
+    Value:
+      Fn::Sub: 'https://${CognitoDomainPrefix}.auth.${AWS::Region}.amazoncognito.com/oauth2/idpresponse'

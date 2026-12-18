@@ -2,13 +2,14 @@ import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { load } from "js-yaml";
+import { accountRoutes } from "../api/accounts/service.mjs";
 import { handler } from "../health/index.mjs";
 
 const template = load(readFileSync(new URL("../template.yaml", import.meta.url), "utf8"));
 const { Resources: resources } = template;
 const ofType = (type) => Object.values(resources).filter((r) => r.Type === type);
 
-test("both services are opt-in and the health response stays public", async () => {
+test("services are opt-in and the health response stays public", async () => {
   const response = await handler({ body: "private", rawQueryString: "bundle=secret" });
   assert.equal(response.statusCode, 200);
   assert.equal(response.headers["cache-control"], "no-store");
@@ -43,7 +44,16 @@ test("each route invokes only its intended handler under the same condition", ()
     ["GetSession", "GET /sessions/{id}", "Session", "SessionsEnabled"],
     ["UpdateSession", "PUT /sessions/{id}", "Session", "SessionsEnabled"],
     ["CreateShortLink", "POST /short-links", "ShortLink", "ShortLinksEnabled"],
+    ["ListAccountSessions", "GET /me/sessions", "Account", "AccountRoutesEnabled"],
+    ["CreateAccountSession", "POST /me/sessions", "Account", "AccountRoutesEnabled"],
+    ["GetAccountSession", "GET /me/sessions/{id}", "Account", "AccountRoutesEnabled"],
+    ["UpdateAccountSession", "PUT /me/sessions/{id}", "Account", "AccountRoutesEnabled"],
+    ["DeleteAccountSession", "DELETE /me/sessions/{id}", "Account", "AccountRoutesEnabled"],
+    ["SetSharing", "PUT /me/sessions/{id}/sharing", "Account", "AccountRoutesEnabled"],
+    ["GetSharedSession", "GET /shared/{id}", "Account", "AccountRoutesEnabled"],
+    ["UpdateSharedSession", "PUT /shared/{id}", "Account", "AccountRoutesEnabled"],
   ];
+  assert.deepEqual(routes.filter((row) => row[2] === "Account").map((row) => row[1]), accountRoutes);
   assert.equal(ofType("AWS::ApiGatewayV2::Route").length, routes.length);
   assert.equal(ofType("AWS::Lambda::Permission").length, routes.length);
   assert.equal(ofType("AWS::Lambda::Url").length, 0);
@@ -66,6 +76,14 @@ test("each route invokes only its intended handler under the same condition", ()
       assert.equal(resource.Condition, condition);
     }
     assert.equal(route.Properties.RouteKey, key);
+    if (key.includes(" /me/")) {
+      assert.equal(route.Properties.AuthorizationType, "JWT");
+      assert.equal(route.Properties.AuthorizerId.Ref, "AccountAuthorizer");
+      assert.deepEqual(route.Properties.AuthorizationScopes, ["openid", "aws.cognito.signin.user.admin"]);
+    } else {
+      assert.equal(route.Properties.AuthorizationType, "NONE");
+      assert.equal(route.Properties.AuthorizerId, undefined);
+    }
     assert.equal(route.Properties.Target["Fn::Sub"], "integrations/${" + service + "Integration}");
     assert.equal(integration.Properties.PayloadFormatVersion, "2.0");
     assert.deepEqual(integration.Properties.IntegrationUri["Fn::GetAtt"], [
@@ -85,9 +103,12 @@ test("each route invokes only its intended handler under the same condition", ()
 test("the functions receive limits, exact origins and only their own storage references", () => {
   const sessions = resources.SessionFunction.Properties;
   const links = resources.ShortLinkFunction.Properties;
+  const accounts = resources.AccountFunction.Properties;
+  assert.equal(accounts.Handler, "accounts.handler");
   assert.equal(sessions.Handler, "sessions.handler");
   assert.equal(links.Handler, "short-links.handler");
   for (const [name, fn, extra] of [
+    ["Session", accounts, { BUCKET_NAME: { Ref: "SessionBucket" } }],
     ["Session", sessions, { BUCKET_NAME: { Ref: "SessionBucket" } }],
     [
       "ShortLink",
@@ -121,7 +142,7 @@ test("CORS is limited to explicit HTTPS origins and throttling is enabled", () =
   assert.equal(cors.AllowOrigins.Ref, "AllowedOrigins");
   assert.deepEqual(cors.AllowMethods["Fn::If"], [
     "SessionsEnabled",
-    ["GET", "POST", "PUT"],
+    { "Fn::If": ["AccountRoutesEnabled", ["GET", "POST", "PUT", "DELETE"], ["GET", "POST", "PUT"]] },
     { "Fn::If": ["ShortLinksEnabled", ["GET", "POST"], ["GET"]] },
   ]);
   assert.deepEqual(cors.AllowHeaders["Fn::If"], [
@@ -175,6 +196,24 @@ test("execution roles isolate session data, quotas, the proxy secret and probe d
     table("quota#sessions#", ["UpdateItem"]),
     objects("sessions"),
   ]);
+  assert.deepEqual(statements("AccountFunction"), [
+    logs,
+    table("owned#", ["PutItem", "GetItem", "DeleteItem"]),
+    {
+      Effect: "Allow",
+      Action: "dynamodb:Query",
+      Resource: [
+        { "Fn::GetAtt": ["SessionTable", "Arn"] },
+        { "Fn::Sub": "${SessionTable.Arn}/index/ByOwner" },
+      ],
+      Condition: {
+        "ForAllValues:StringNotLike": { "dynamodb:LeadingKeys": ["*#*"] },
+        Null: { "dynamodb:LeadingKeys": "false" },
+      },
+    },
+    table("quota#accounts#", ["UpdateItem"]),
+    objects("owned"),
+  ]);
   assert.deepEqual(statements("ShortLinkFunction"), [
     logs,
     table("quota#short-links#", ["UpdateItem"]),
@@ -216,7 +255,10 @@ test("private stores are retained and abandoned probe data expires", () => {
   assert.equal(tls.Effect, "Deny");
   assert.equal(tls.Condition.Bool["aws:SecureTransport"], "false");
   const rules = bucket.LifecycleConfiguration.Rules;
-  assert.equal(rules.length, 2);
+  assert.equal(rules.length, 3);
+  const accounts = rules.find((rule) => rule.Prefix === "owned/");
+  assert.equal(accounts.Status, "Enabled");
+  assert.equal(accounts.ExpirationInDays, 366);
   const probe = rules.find((rule) => rule.Prefix === "probe/");
   assert.equal(probe.Status, "Enabled");
   assert.equal(probe.ExpirationInDays, 1);
@@ -225,4 +267,104 @@ test("private stores are retained and abandoned probe data expires", () => {
   assert.equal(snapshots.Status, "Enabled");
   assert.equal(template.Parameters.SessionTtlDays, undefined);
   assert.equal(snapshots.ExpirationInDays, 91);
+});
+
+test("accounts require explicit configuration, but routes can be paused independently", () => {
+  const { Parameters: params, Conditions: conditions, Rules: rules } = template;
+  assert.equal(params.EnableAccounts.Default, "false");
+  assert.equal(params.EnableAccountRoutes.Default, "true");
+  assert.deepEqual(conditions.AccountsEnabled["Fn::And"][0], {
+    "Fn::Equals": [{ Ref: "EnableAccounts" }, "true"],
+  });
+  assert.deepEqual(conditions.AccountRoutesEnabled, {
+    "Fn::And": [
+      { Condition: "AccountsEnabled" },
+      { "Fn::Equals": [{ Ref: "EnableAccountRoutes" }, "true"] },
+    ],
+  });
+  assert.deepEqual(rules.RequiredAccountSettings.Assertions[0].Assert, {
+    "Fn::Equals": [{ Ref: "EnableSessions" }, "true"],
+  });
+  const redirect = new RegExp(params.BrowserCallbackUrls.AllowedPattern);
+  assert.match("https://test.example.org/browser/", redirect);
+  for (const invalid of [
+    "*", "http://test.example.org/", "https://test.example.org@other.org/",
+    "https://*.example.org/", "https://test.example.org/#token", "https://test.example.org/?code=x",
+  ]) {
+    assert.doesNotMatch(invalid, redirect);
+  }
+  for (const resource of ["AccountPool", "AccountClient", "AccountDomain", "AccountBranding"]) {
+    assert.equal(resources[resource].Condition, "AccountsEnabled");
+  }
+  assert.equal(resources.AccountPool.DeletionPolicy, "RetainExceptOnCreate");
+  assert.equal(resources.AccountPool.UpdateReplacePolicy, "Retain");
+  const table = resources.SessionTable.Properties;
+  const noValue = { Ref: "AWS::NoValue" };
+  assert.deepEqual(table.AttributeDefinitions[2]["Fn::If"], [
+    "AccountsEnabled", { AttributeName: "ownerSub", AttributeType: "S" }, noValue,
+  ]);
+  assert.deepEqual(table.GlobalSecondaryIndexes["Fn::If"], [
+    "AccountsEnabled",
+    [{
+      IndexName: "ByOwner",
+      KeySchema: [{ AttributeName: "ownerSub", KeyType: "HASH" }],
+      Projection: { ProjectionType: "ALL" },
+    }],
+    noValue,
+  ]);
+});
+
+test("passwordless email and Google use a public code-flow client and one JWT authorizer", () => {
+  const pool = resources.AccountPool.Properties;
+  assert.equal(pool.UserPoolTier, "ESSENTIALS");
+  assert.deepEqual(pool.UsernameAttributes, ["email"]);
+  assert.deepEqual(pool.AutoVerifiedAttributes, ["email"]);
+  assert.equal(pool.VerificationMessageTemplate.DefaultEmailOption, "CONFIRM_WITH_CODE");
+  assert.ok(pool.Policies.SignInPolicy.AllowedFirstAuthFactors.includes("EMAIL_OTP"));
+  assert.equal(pool.MfaConfiguration, "OFF");
+  assert.deepEqual(pool.EmailConfiguration, {
+    EmailSendingAccount: "DEVELOPER",
+    SourceArn: { Ref: "SesIdentityArn" },
+    From: { Ref: "SesFromEmail" },
+  });
+  assert.equal(resources.AccountDomain.Properties.ManagedLoginVersion, 2);
+  assert.equal(resources.AccountBranding.Properties.ClientId.Ref, "AccountClient");
+  const client = resources.AccountClient.Properties;
+  assert.equal(client.UserPoolId.Ref, "AccountPool");
+  assert.equal(client.GenerateSecret, false);
+  assert.equal(client.PreventUserExistenceErrors, "ENABLED");
+  assert.equal(client.EnableTokenRevocation, true);
+  assert.equal(client.RefreshTokenRotation.Feature, "ENABLED");
+  assert.deepEqual(client.ExplicitAuthFlows, ["ALLOW_USER_AUTH"]);
+  assert.deepEqual(client.AllowedOAuthFlows, ["code"]);
+  assert.deepEqual(client.AllowedOAuthScopes, ["openid", "email"]);
+  assert.equal(client.CallbackURLs.Ref, "BrowserCallbackUrls");
+  assert.deepEqual(client.CallbackURLs, client.LogoutURLs);
+  assert.deepEqual(client.SupportedIdentityProviders, [
+    "COGNITO",
+    { "Fn::If": ["GoogleEnabled", { Ref: "GoogleProvider" }, { Ref: "AWS::NoValue" }] },
+  ]);
+  assert.equal(resources.GoogleProvider.Condition, "GoogleEnabled");
+  const google = resources.GoogleProvider.Properties;
+  assert.equal(google.ProviderName, "Google");
+  assert.equal(google.ProviderType, "Google");
+  assert.equal(google.ProviderDetails.client_id.Ref, "GoogleClientId");
+  assert.equal(google.ProviderDetails.client_secret["Fn::Sub"],
+    "{{resolve:secretsmanager:${GoogleClientSecretArn}:SecretString}}");
+  assert.deepEqual(google.AttributeMapping, { email: "email", email_verified: "email_verified" });
+  assert.equal(resources.AccountAuthorizer.Condition, "AccountRoutesEnabled");
+  const auth = resources.AccountAuthorizer.Properties;
+  assert.equal(auth.AuthorizerType, "JWT");
+  assert.deepEqual(auth.IdentitySource, ["$request.header.Authorization"]);
+  assert.equal(pool.IssuerConfiguration.Type, "ORIGINAL");
+  assert.deepEqual(auth.JwtConfiguration.Audience, [{ Ref: "AccountClient" }]);
+  assert.deepEqual(auth.JwtConfiguration.Issuer, template.Outputs.CognitoIssuer.Value);
+  assert.equal(auth.JwtConfiguration.Issuer["Fn::Sub"],
+    "https://cognito-idp.${AWS::Region}.${AWS::URLSuffix}/${AccountPool}");
+  for (const name of ["CognitoIssuer", "CognitoClientId", "CognitoDomain", "GoogleRedirectUri"]) {
+    assert.equal(template.Outputs[name].Condition, "AccountsEnabled");
+  }
+  assert.equal(template.Outputs.CognitoClientId.Value.Ref, "AccountClient");
+  assert.equal(template.Outputs.GoogleRedirectUri.Value["Fn::Sub"],
+    template.Outputs.CognitoDomain.Value["Fn::Sub"] + "/oauth2/idpresponse");
 });
