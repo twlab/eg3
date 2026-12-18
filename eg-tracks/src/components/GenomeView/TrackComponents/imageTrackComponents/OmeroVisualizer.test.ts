@@ -55,4 +55,20 @@ describe("OMERO images", () => {
     });
     await expect(track.fetchImageData("100")).resolves.toBe(image);
   });
+
+  it("keeps a failed thumbnail request on the configured image host", async () => {
+    const fetch = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"));
+    vi.stubGlobal("fetch", fetch);
+    const warn = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const track = new OmeroSvgVisualizer({
+        ...props,
+        trackModel: { apiConfig: { thumbnailUrl: "https://images.example.org/thumb" } },
+      });
+      await expect(track.fetchImageData("sample/1")).resolves.toBeUndefined();
+      expect(fetch.mock.calls).toEqual([["https://images.example.org/thumb/sample%2F1/"]]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
 });

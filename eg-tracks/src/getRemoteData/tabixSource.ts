@@ -10,12 +10,6 @@ interface TabixRecord extends IChromosomeInterval {
   [column: number]: string;
 }
 
-const CORS_PROXY = "https://epigenome.wustl.edu/cors";
-
-function proxiedUrl(url: string): string {
-  return `${CORS_PROXY}/${url.replace(/^https?:\/\//, "")}`;
-}
-
 /**
  * A DataSource that gets BedRecords from remote bed files.  Designed to run in webworker context.  Only indexed bed
  * files supported.
@@ -28,7 +22,6 @@ class TabixSource {
   readonly dataLimit: number;
   tabix: TabixIndexedFile;
   private chromNamingCache: boolean | null = null;
-  private usingProxy = false;
 
   /**
    * Prepares to fetch data from a bed file located at the input url.  Assumes the index is located at the same url,
@@ -46,79 +39,46 @@ class TabixSource {
     this.indexUrl = indexUrl || url + ".tbi";
     this.dataLimit = dataLimit;
     // Default cache mode: reuse the browser's HTTP cache to avoid refetching.
-    this.tabix = this.makeTabix(false, cache);
+    this.tabix = this.makeTabix(cache);
   }
 
-  // Build a tabix reader with an explicit HTTP cache mode, optionally through
-  // the CORS proxy. Range requests are how tabix seeks, so `cache` controls how
-  // they interact with the browser's disk cache (see `runWithFallback`).
-  makeTabix(useProxy = false, cache: RequestCache = "default") {
-    const dataUrl = useProxy ? proxiedUrl(this.url) : this.url;
-    const idxUrl = useProxy ? proxiedUrl(this.indexUrl) : this.indexUrl;
+  private makeTabix(cache: RequestCache): TabixIndexedFile {
     return new TabixIndexedFile({
-      filehandle: new RemoteFile(dataUrl, { overrides: { cache } }),
-      tbiFilehandle: new RemoteFile(idxUrl, { overrides: { cache } }),
+      filehandle: new RemoteFile(this.url, { overrides: { cache } }),
+      tbiFilehandle: new RemoteFile(this.indexUrl, { overrides: { cache } }),
     });
   }
 
-  /**
-   * Runs a read against the preferred (cached) reader, escalating only on
-   * failure: cached -> same-origin cache-bypass (recovers from Chromium's
-   * intermittent net::ERR_CACHE_OPERATION_NOT_SUPPORTED without leaving our
-   * origin, and does not stick) -> CORS proxy (committed, since CORS is a
-   * persistent property of the URL). See BigSourceWorkerGmod for details.
-   */
-  async runWithFallback<T>(
-    run: (tabix: TabixIndexedFile) => Promise<T>,
+  // Retry a failed cached read directly, with a fresh reader for this call.
+  private async readWithCacheRetry<T>(
+    read: (reader: TabixIndexedFile) => Promise<T>,
   ): Promise<T> {
-    // Tier 1: preferred reader (cached, or proxied if already committed).
     try {
-      return await run(this.tabix);
+      return await read(this.tabix);
     } catch (error) {
-      if (this.usingProxy) throw error;
+      if (this.cache === "reload") throw error;
+      return read(this.makeTabix("reload"));
     }
-
-    // Tier 2: same origin, cache bypassed — transient, not persisted.
-    try {
-      return await run(this.makeTabix(false, "reload"));
-    } catch (error) {
-      // fall through to the proxy
-    }
-
-    // Tier 3: commit to the CORS proxy for this and future reads.
-    this.usingProxy = true;
-    this.chromNamingCache = null;
-    this.tabix = this.makeTabix(true, this.cache);
-    return await run(this.tabix);
   }
 
   async detectChromosomeNaming() {
     if (this.chromNamingCache !== null) {
       return this.chromNamingCache;
     }
-    try {
-      const naming = await this.runWithFallback(async (tabix) => {
-        const names = await tabix.getReferenceSequenceNames();
+    const naming = await this.readWithCacheRetry(async (tabix) => {
+      const names = await tabix.getReferenceSequenceNames();
 
-        const firstChrom = names[0];
-        if (!firstChrom) {
-          return false;
-        }
-        return (
-          !chromAlias[firstChrom] &&
-          Object.values(chromAlias).some((aliases) => aliases.has(firstChrom))
-        );
-      });
-      this.chromNamingCache = naming;
-      return naming;
-    } catch (error) {
-      console.error(
-        "Error detecting chromosome naming. Check URL and file format.",
+      const firstChrom = names[0];
+      if (!firstChrom) {
+        return false;
+      }
+      return (
+        !chromAlias[firstChrom] &&
+        Object.values(chromAlias).some((aliases) => aliases.has(firstChrom))
       );
-      throw new Error(
-        "Error detecting chromosome naming. Check URL and file format. ",
-      );
-    }
+    });
+    this.chromNamingCache = naming;
+    return naming;
   }
 
   /**
@@ -135,7 +95,7 @@ class TabixSource {
     const isEnsembl =
       options?.ensemblStyle ?? (await this.detectChromosomeNaming());
 
-    const dataForEachLocus = await this.runWithFallback((tabix) =>
+    const dataForEachLocus = await this.readWithCacheRetry((tabix) =>
       Promise.all(
         loci.map((locus) => {
           let chrom = isEnsembl ? locus.chr.replace("chr", "") : locus.chr;

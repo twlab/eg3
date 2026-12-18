@@ -16,7 +16,6 @@ import TrackModel from "../../../../models/TrackModel";
 import DisplayedRegionModel from "../../../../models/DisplayedRegionModel";
 import ChromosomeInterval from "../../../../models/ChromosomeInterval";
 import GeneSearchBox3D from "../../genomeNavigator/GeneSearchBox3D";
-import { CORS_PROXY } from "../imageTrackComponents/OmeroSvgVisualizer";
 import {
   chromColors,
   colorAsNumber,
@@ -886,8 +885,7 @@ class ThreedmolContainer extends React.Component<
           );
         });
       });
-      document.body.appendChild(img);
-      img.src = `${CORS_PROXY}/${imageInfo.thumbnail}`;
+      img.src = imageInfo.thumbnail;
     }
   };
 

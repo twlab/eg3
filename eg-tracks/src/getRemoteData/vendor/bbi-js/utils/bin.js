@@ -235,6 +235,10 @@ URLFetchable.prototype.fetch = function (callback, opts) {
             }
           }
         } else {
+          if (attempt === 3) {
+            // A zero status means the browser exposed no HTTP response.
+            return callback(null, new Error(req.status ? "HTTP " + req.status : "Failed to fetch"));
+          }
           return thisB.fetch(callback, {
             attempt: attempt + 1,
           });

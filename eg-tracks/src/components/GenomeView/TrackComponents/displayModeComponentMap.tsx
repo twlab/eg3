@@ -1,3 +1,4 @@
+import { TrackFetchError } from "./TrackFetchError";
 import ChromosomeInterval from "../../../models/ChromosomeInterval";
 import Feature, {
   ColoredFeature,
@@ -1612,6 +1613,7 @@ export const displayModeComponentMap: { [key: string]: any } = {
 
   error: function getError({
     trackState,
+    windowWidth = 0,
     configOptions,
     updatedLegend,
     trackModel,
@@ -1675,43 +1677,12 @@ export const displayModeComponentMap: { [key: string]: any } = {
         </div>
       </div>
     ) : (
-      <div
-        style={{
-          width: trackState.visWidth,
-          height: 40,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: "8px",
-          backgroundColor: "#fdf2f2",
-          border: "1px solid #f5c6cb",
-          borderRadius: "8px",
-          fontFamily: "Google Sans, Roboto, sans-serif",
-          fontSize: "16px",
-          color: "#721c24",
-          cursor: "pointer",
-          transition: "background-color 0.2s",
-        }}
-      >
-        <button
-          type="button"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "8px",
-            color: "inherit",
-            background: "transparent",
-            border: 0,
-            cursor: "pointer",
-            lineHeight: "normal",
-          }}
-          onClick={() => handleRetryFetchTrack(trackModel.id)}
-        >
-          <span>{errorInfo || "Something went wrong"}</span>
-          <span style={{ textDecoration: "underline" }}>Retry</span>
-          <span aria-hidden="true">↻</span>
-        </button>
-      </div>
+      <TrackFetchError
+        width={trackState.visWidth}
+        windowWidth={windowWidth}
+        message={errorInfo || "Something went wrong"}
+        onRetry={() => handleRetryFetchTrack(trackModel.id)}
+      />
     );
   },
 };

@@ -144,19 +144,14 @@ export class HicSource {
       return [];
     }
 
-    let records;
-    try {
-      records = await this.straw.getContactRecords(
-        normalization,
-        queryLocus1,
-        queryLocus2,
-        "BP",
-        binSize,
-      );
-    } catch (error) {
-      console.error("Failed to fetch contact records:", error);
-      return { error: "Failed to fetch hic data. " }; // Return an empty array or handle the error as needed
-    }
+    // Let request errors reach the track placeholder like the metadata reads.
+    const records = await this.straw.getContactRecords(
+      normalization,
+      queryLocus1,
+      queryLocus2,
+      "BP",
+      binSize,
+    );
 
     const interactions: Array<any> = [];
     for (const record of records) {

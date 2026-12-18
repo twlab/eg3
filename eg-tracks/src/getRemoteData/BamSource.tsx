@@ -1,12 +1,6 @@
 import { BamFile } from "@gmod/bam";
 import { BlobFile, RemoteFile } from "generic-filehandle";
 
-const CORS_PROXY = "https://epigenome.wustl.edu/cors";
-
-function proxiedUrl(url: string): string {
-  return `${CORS_PROXY}/${url.replace(/^https?:\/\//, "")}`;
-}
-
 /**
  * Daofeng switched to use @gmod/bam instead
  */
@@ -15,7 +9,6 @@ class BamSource {
   bam: any;
   header: any;
   private url: any;
-  private usingProxy: boolean = false;
 
   constructor(
     param,
@@ -24,12 +17,11 @@ class BamSource {
   ) {
     this.url = param;
     this.bam = null;
-    this.usingProxy = false;
     if (typeof param === "string") {
       // Default cache mode: reuse the browser's HTTP cache to avoid refetching.
-      this.bam = this.makeBam(false, cache);
+      this.bam = this.makeBam(cache);
     } else {
-      // Local blob files: read straight from memory, no HTTP cache/proxy.
+      // Local blob files: read straight from memory, no network requests.
       const baiFilehandle = new BlobFile(
         param.filter((f) => f.name.endsWith(".bai"))[0],
       );
@@ -44,56 +36,33 @@ class BamSource {
     this.header = null;
   }
 
-  // Build a remote bam reader with an explicit HTTP cache mode, optionally
-  // through the CORS proxy. Only valid for remote (string url) sources.
-  private makeBam(useProxy = false, cache: RequestCache = "default"): BamFile {
-    const bamUrl = useProxy ? proxiedUrl(this.url) : this.url;
-    const idx = this.indexUrl ?? this.url + ".bai";
-    const baiUrl = useProxy ? proxiedUrl(idx) : idx;
+  private makeBam(cache: RequestCache): BamFile {
+    const indexUrl = this.indexUrl ?? this.url + ".bai";
     return new BamFile({
-      bamFilehandle: new RemoteFile(bamUrl, { overrides: { cache } }),
-      baiFilehandle: new RemoteFile(baiUrl, { overrides: { cache } }),
+      bamFilehandle: new RemoteFile(this.url, { overrides: { cache } }),
+      baiFilehandle: new RemoteFile(indexUrl, { overrides: { cache } }),
     });
   }
 
-  /**
-   * Runs a read against the preferred (cached) reader, escalating only on
-   * failure: cached -> same-origin cache-bypass (recovers from Chromium's
-   * intermittent net::ERR_CACHE_OPERATION_NOT_SUPPORTED without leaving our
-   * origin, and does not stick) -> CORS proxy (committed). Local blob sources
-   * skip all of this. See BigSourceWorkerGmod for details.
-   */
-  private async runWithFallback<T>(run: (bam: any) => Promise<T>): Promise<T> {
-    if (typeof this.url !== "string") {
-      return run(this.bam);
-    }
-
-    // Tier 1: preferred reader (cached, or proxied if already committed).
+  // Retry a failed cached read directly, with a fresh reader for this call.
+  private async readWithCacheRetry<T>(
+    read: (reader: BamFile) => Promise<T>,
+  ): Promise<T> {
     try {
-      return await run(this.bam);
+      return await read(this.bam);
     } catch (error) {
-      if (this.usingProxy) throw error;
+      if (typeof this.url !== "string" || this.cache === "reload") throw error;
+      return read(this.makeBam("reload"));
     }
-
-    // Tier 2: same origin, cache bypassed — transient, not persisted.
-    try {
-      return await run(this.makeBam(false, "reload"));
-    } catch (error) {
-      // fall through to the proxy
-    }
-
-    // Tier 3: commit to the CORS proxy for this and future reads.
-    this.usingProxy = true;
-    this.header = null;
-    this.bam = this.makeBam(true, this.cache);
-    return await run(this.bam);
   }
 
   async getData(locusArr, basesPerPixel, options = {}) {
-    return this.runWithFallback(async (bam) => {
+    return this.readWithCacheRetry(async (bam) => {
       // @gmod/bam memoizes the parsed header internally, so this is cheap after
       // the first call and also populates `indexToChr`.
       await bam.getHeader();
+      const indexToChr = bam.indexToChr;
+      if (!indexToChr) throw new Error("Missing BAM reference sequences.");
       const promises = locusArr.map((locus) =>
         bam.getRecordsForRange(locus.chr, locus.start, locus.end),
       );
@@ -114,7 +83,7 @@ class BamSource {
         data: dataForEachSegment[index].map((r: any) => ({
           _id: r._id,
           flags: r.flags,
-          ref: bam.indexToChr[r.get("seq_id")].refName,
+          ref: indexToChr[r.get("seq_id")].refName,
           data: {
             start: r.get("start"),
             end: r.get("end"),

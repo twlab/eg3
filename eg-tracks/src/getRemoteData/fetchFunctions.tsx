@@ -5,6 +5,7 @@ import Feature from "../models/Feature";
 import { ViewExpansion } from "../models/RegionExpander";
 import DisplayedRegionModel from "../models/DisplayedRegionModel";
 import fetchTypeMap from "./fetchTypeMap";
+import { trackFetchMessage } from "./trackFetchError";
 import {
   localFetchTypeMap,
   textFetchTypeMap,
@@ -566,10 +567,9 @@ export async function fetchGenomicData(data: any[]): Promise<any> {
       }
 
       return fetchPromise.catch((error) => ({
-        error:
-          error instanceof Error
-            ? error.message
-            : `Error fetching data for track ${trackModel.name}`,
+        error: isLocalFetch
+          ? error instanceof Error ? error.message : "Could not read local file"
+          : trackFetchMessage(error, "Could not load track data"),
       }));
     }
   });
@@ -723,10 +723,7 @@ export async function fetchGenomeAlignData(data: any): Promise<any> {
           trackToDrawId[item.id] = "";
         } catch (error) {
           rawRecords = [];
-          errorType =
-            error instanceof Error
-              ? error.message
-              : `Error fetching genome align track with id ${item.id}`;
+          errorType = trackFetchMessage(error, "Could not load genome alignment");
         }
 
         fetchResults[item.id] = {

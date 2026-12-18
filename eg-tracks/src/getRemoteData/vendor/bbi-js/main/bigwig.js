@@ -885,9 +885,9 @@ export function makeBwg(data, callback, name) {
     .slice(0, 512)
     .salted()
     .fetch(
-      function (result) {
+      function (result, error) {
         if (!result) {
-          return callback(null, "Couldn't fetch file");
+          return callback(null, error || "Couldn't fetch file");
         }
 
         var header = result;
