@@ -105,10 +105,10 @@ Omitting `features.accounts` keeps the 90-day guest workflow. If sign-in is enab
 
 ### Go Live
 
-[Go Live](./use-the-browser/share-settings-help.md#go-live) lets signed-in presenters share a view for up to two hours. Guests can follow with the read-only link. This feature is off by default and requires the standalone Browser with [accounts](#optional-accounts) enabled.
+[Go Live](./use-the-browser/share-settings-help.md#go-live) lets guests and signed-in users present for up to two hours. Anyone with the viewer link can follow. Go Live is off by default and requires the standalone Browser with API sessions enabled. Accounts are optional.
 
 - **AWS console installation.** Follow [Optional changes later](./aws-mirror.mdx#optional-changes-later) to update your existing stack and publish its new **BrowserConfig**.
-- **Manual installation.** Set `EnableLive=true` on the stack with `EnableSessions`, `EnableAccounts` and `EnableAccountRoutes` all enabled. After deployment, add `"goLive": true` alongside `"remoteSessions": true` and `"accounts": true` in the existing `features` object in `config.json`. Keep the separate `accounts` object and `apiUrl`.
+- **Manual installation.** Set `EnableSessions=true` and `EnableLive=true` on the stack. A guest-only SAM installation provides a **BrowserConfig** output you can save as `config.json`. A site with accounts can add `"goLive": true` to the existing `features` object and keep all other settings.
 
 Each active viewer checks for updates about every two seconds. Review [request limits and costs](https://github.com/twlab/eg3/blob/main/backend/README.md#limits-and-retention) before inviting an audience. To disable the service, end presentations, turn off `features.goLive` and update the same stack with `EnableLive=false`. Changing only the site file leaves the API running.
 

@@ -90,16 +90,26 @@ test("test mode gates new accounts and outgoing codes without confirming a user"
   await assert.rejects(guard({}));
 });
 
-test("Go Live is optional in console installs and only read access uses viewer tokens", () => {
+test("console installs gate both Go Live presenter modes behind one opt-in", () => {
   assert.equal(Parameters.EnableLive.Default, "false");
   assert.deepEqual(Conditions.LiveEnabled, { "Fn::Equals": [{ Ref: "EnableLive" }, "true"] });
   for (const id of ["LiveRole", "LiveFunction", "LiveIntegration", "GetLiveRoute"]) {
     assert.equal(Resources[id].Condition, "LiveEnabled");
   }
   assert.equal(Resources.GetLiveRoute.Properties.AuthorizationType, "NONE");
-  for (const id of ["CreateLiveRoute", "UpdateLiveRoute", "EndLiveRoute"]) {
-    assert.equal(Resources[id].Condition, "LiveEnabled");
-    assert.deepEqual(Resources[id].Properties.AuthorizerId, { Ref: "AccountAuthorizer" });
+  assert.deepEqual(Resources.BrowserApi.Properties.CorsConfiguration.AllowMethods, ["GET", "POST", "PUT", "DELETE"]);
+  for (const verb of ["Create", "Update", "End"]) {
+    const account = Resources[verb + "LiveRoute"];
+    const guest = Resources[verb + "GuestLiveRoute"];
+    for (const route of [account, guest]) {
+      assert.equal(route.Condition, "LiveEnabled");
+      assert.equal(Resources[route.DependsOn].Condition, "LiveEnabled");
+    }
+    assert.equal(account.Properties.AuthorizationType, "JWT");
+    assert.deepEqual(account.Properties.AuthorizerId, { Ref: "AccountAuthorizer" });
+    assert.equal(guest.Properties.AuthorizationType, "NONE");
+    assert.equal(guest.Properties.AuthorizerId, undefined);
+    assert.equal(guest.Properties.RouteKey, account.Properties.RouteKey.replace("/live", "/guest/live"));
   }
   for (const key of ["RouteSettings", "Description"]) {
     const branches = Resources.ApiStage.Properties[key]["Fn::If"];

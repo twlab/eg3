@@ -432,8 +432,7 @@ export default function RootLayout(props: AppProps) {
               ""
             ) : (
               <div ref={navBarRef}>
-                <LivePresenter enabled={!embedded && siteConfig.goLive} owner={account?.sub}
-                  signIn={() => setSessionPanel("account")}>
+                <LivePresenter enabled={!embedded && siteConfig.goLive} owner={account?.sub}>
                   <NavBar
                     signedIn={Boolean(account)}
                     localPanelOpen={sessionPanel === "local"}

@@ -21,7 +21,8 @@ const prefix = { "Fn::Join": ["", ["eg3-", {
 // Resolve just these fixed switches and leave CloudFormation's other rules,
 // e.g. IAM policy Conditions and the opt-in short link routes, intact.
 const choices = {
-  AccountsEnabled: true, AccountRoutesEnabled: true, SessionsEnabled: true, GoogleEnabled: false,
+  AccountsEnabled: true, AccountRoutesEnabled: true, SessionsEnabled: true,
+  DeleteRoutesEnabled: true, GoogleEnabled: false,
 };
 
 function specialize(value, replacements) {
@@ -103,6 +104,9 @@ export function mirrorTemplate() {
       continue;
     }
     if (choices[resource.Condition] === true) delete resource.Condition;
+    // The console installer always has account routes, so both presenter
+    // modes follow the single Go Live switch.
+    if (resource.Condition === "AccountLiveEnabled") resource.Condition = "LiveEnabled";
     resource.Properties = specialize(resource.Properties, replacements);
     if (resource.Type === "AWS::Serverless::Function") {
       resource.Type = "AWS::Lambda::Function";

@@ -46,19 +46,21 @@ Changing the region or tracks clears the code. Create a new one to share the upd
 
 ## Go Live
 
-On sites that offer **Apps → Go Live**, you can let people follow as you pan, zoom or highlight a region. Only the presenter needs to sign in. Anyone with the viewer link can see the shared view and pass the link on.
+On sites that offer **Apps → Go Live**, you can let people follow as you pan, zoom or highlight a region. Guests and signed-in users can both present. No account is required to follow. Anyone with the viewer link can see the shared view and pass the link on.
 
 ### Present a view
 
-1. Open a built-in genome, exit Region Set View and choose **Apps → Go Live**. Sign in if prompted.
+1. Open a built-in genome, exit Region Set View and choose **Apps → Go Live**.
 2. Under **Tracks to share**, select at least one track. Review every checked name, label, file URL and index URL. Share only public data. Each viewer’s browser loads the files directly from their hosts.
 3. Click **Start presentation**, then **Copy link**. Send that link to your audience. Closing the Apps panel keeps the presentation running.
 4. To change the selection, reopen **Apps → Go Live**, review the list and click **Update shared tracks**. New tracks and tracks with changed labels or URLs need your approval before viewers see them.
-5. Click **End presentation** in the top bar before signing out, reloading or closing the tab. If the request fails, check your connection and sign-in, then click **Retry end**.
+5. Click **End presentation** in the top bar before signing out, reloading or closing the tab. If the request fails, check your connection and click **Retry end**.
 
 ![Choose which tracks to present in Go Live](./img/live-presenter.png)
 
 Viewers see the region, visible highlights without their text tags, and supported settings such as track order, color and vertical flips. Local files, combined tracks and URLs containing credentials, query strings or fragments are excluded. Switching sessions pauses updates. Return to the original session and account to resume.
+
+**Keep the presenter tab open.** As a guest, only that tab can update or end your presentation. Reloading loses those controls. Signing in pauses a guest presentation. You can still end it from the same tab.
 
 **The link expires two hours after you start**, even if you keep presenting. Signing out or closing the tab can leave the last view accessible until then. Ending blocks further access through the link. Viewers can keep any information they already received.
 

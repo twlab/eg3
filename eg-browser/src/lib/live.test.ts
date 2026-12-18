@@ -6,7 +6,7 @@ import { Publisher } from "./livePublisher";
 
 const api = "https://api.example.org";
 const login = vi.hoisted(() => vi.fn().mockResolvedValue("owner-jwt"));
-const account = vi.hoisted(() => vi.fn(() => ({ sub: "presenter" })));
+const account = vi.hoisted(() => vi.fn((): { sub: string } | null => ({ sub: "presenter" })));
 vi.mock("./accountAuth", () => ({ accessToken: login, getAccount: account }));
 vi.mock("./siteConfig", () => ({ siteConfig: { goLive: true, apiUrl: "https://api.example.org" } }));
 vi.mock("wuepgg3-track", () => ({
@@ -25,6 +25,7 @@ const moved: LiveView = { ...view, viewRegion: "chr2:100-200" };
 const fetchMock = vi.fn();
 
 beforeEach(() => {
+  account.mockReturnValue({ sub: "presenter" });
   vi.stubGlobal("fetch", fetchMock);
   vi.stubGlobal("window", { location: new URL("https://browser.example/browser/?bundle=private"), history: { replaceState: vi.fn() } });
 });
@@ -146,4 +147,75 @@ it("never publishes a queued update after switching away from the presenting ses
   await vi.advanceTimersByTimeAsync(2000);
   expect(fetchMock).not.toHaveBeenCalled();
   sender.stop();
+});
+
+const guest = { id: room.id, viewerToken: room.viewerToken, presenterToken: "B".repeat(43),
+  version: 1, expiresAt: room.expiresAt };
+
+it("lets a guest present and end in the original tab while sharing only a read-only link", async () => {
+  account.mockReturnValue(null);
+  fetchMock.mockResolvedValueOnce(Response.json(guest, { status: 201 }))
+    .mockResolvedValueOnce(Response.json({ version: 2, expiresAt: guest.expiresAt }))
+    .mockResolvedValueOnce(Response.json({ view: moved, version: 2, expiresAt: guest.expiresAt }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  const started = await startRoom(view, undefined);
+  expect(JSON.stringify(started)).not.toContain(guest.presenterToken);
+  expect(viewerLink(started)).toBe(viewerLink(room));
+  await expect(writeRoom({ ...started }, moved)).rejects.toMatchObject({ status: 403 });
+  await writeRoom(started, moved);
+  expect((await readRoom(started))?.view).toEqual(moved);
+  await writeRoom(started);
+  expect(login).not.toHaveBeenCalled();
+  const path = api + "/guest/live";
+  expect(fetchMock.mock.calls.map(([url, req]) => [url, req.method, req.headers.Authorization])).toEqual([
+    [path, "POST", undefined],
+    [path + "/" + room.id, "PUT", "Bearer " + guest.presenterToken],
+    [api + "/live/" + room.id, "GET", "Bearer " + guest.viewerToken],
+    [path + "/" + room.id, "DELETE", "Bearer " + guest.presenterToken],
+  ]);
+  for (const [url, req] of fetchMock.mock.calls) {
+    expect(req.credentials).toBe("omit");
+    expect(url + req.body).not.toContain(guest.presenterToken);
+    expect(url + req.body).not.toContain(guest.viewerToken);
+  }
+  expect(JSON.parse(fetchMock.mock.calls[3][1].body)).toEqual({ version: 2 });
+});
+
+it("pauses guest updates on sign-in and still permits ending with the same guest key", async () => {
+  account.mockReturnValue(null);
+  fetchMock.mockResolvedValueOnce(Response.json(guest))
+    .mockResolvedValueOnce(Response.json({ version: 2 }, { status: 409 }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  const started = await startRoom(view, undefined);
+  account.mockReturnValue({ sub: "new-account" });
+  await expect(writeRoom(started, moved)).rejects.toMatchObject({ status: 403 });
+  await writeRoom(started);
+  expect(fetchMock.mock.calls.map(([, req]) => req.method)).toEqual(["POST", "DELETE", "DELETE"]);
+  expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({ version: 2 });
+  expect(fetchMock.mock.calls[2][1].headers.Authorization).toBe("Bearer " + guest.presenterToken);
+  expect(login).not.toHaveBeenCalled();
+});
+
+it("rejects missing, malformed or reused presenter credentials", async () => {
+  account.mockReturnValue(null);
+  for (const presenterToken of [undefined, "", "short", guest.viewerToken, ".".repeat(43)]) {
+    fetchMock.mockResolvedValueOnce(Response.json({ ...guest, presenterToken }));
+    await expect(startRoom(view, undefined)).rejects.toThrow("Invalid presentation credentials");
+  }
+});
+
+it("never starts a guest presentation as a fallback for expired or changed sign-in", async () => {
+  await expect(startRoom(view, undefined)).rejects.toMatchObject({ status: 403 });
+  fetchMock.mockResolvedValueOnce(Response.json({}, { status: 401 }));
+  await expect(startRoom(view, "presenter")).rejects.toMatchObject({ status: 401 });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(fetchMock.mock.calls[0][0]).toBe(api + "/live");
+});
+
+it("distinguishes the guest daily limit from brief throttling", async () => {
+  account.mockReturnValue(null);
+  fetchMock.mockResolvedValueOnce(Response.json({ error: "Daily limit reached" }, { status: 429 }))
+    .mockResolvedValueOnce(Response.json({}, { status: 429 }));
+  await expect(startRoom(view, undefined)).rejects.toThrow("midnight UTC");
+  await expect(startRoom(view, undefined)).rejects.toThrow("Try again later");
 });

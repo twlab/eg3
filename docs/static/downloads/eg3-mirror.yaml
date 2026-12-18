@@ -47,7 +47,7 @@ Parameters:
     AllowedValues:
       - 'true'
       - 'false'
-    Description: Enable Go Live for signed-in presenters and read-only followers. Viewer polling adds usage-based charges.
+    Description: Enable Go Live for guests and signed-in presenters with read-only followers. Presenting and viewer polling add usage-based charges.
   TinyUrlSecretArn:
     Type: String
     Description: Full ARN of a Secrets Manager secret in this region containing the TinyURL token. Leave empty to disable shortening.
@@ -485,7 +485,7 @@ Resources:
 
           // api/view.mjs
           function isPrivateField(key, value) {
-            return value != null && /^(bundleId|sessionId|ownerSub|viewerToken|shareToken|access_?token|id_?token|refresh_?token|editToken|ownerToken|readToken|authorization|proxy-authorization|cookie)$/i.test(key) || typeof value === "string" && /#(?:session|shared|live)=[0-9a-f]{32}\.[A-Za-z0-9_-]{43}/i.test(value);
+            return value != null && /^(bundleId|sessionId|ownerSub|viewerToken|presenterToken|shareToken|access_?token|id_?token|refresh_?token|editToken|ownerToken|readToken|authorization|proxy-authorization|cookie)$/i.test(key) || typeof value === "string" && /#(?:session|shared|live)=[0-9a-f]{32}\.[A-Za-z0-9_-]{43}/i.test(value);
           }
           function validTrack(track) {
             if (!track || typeof track !== "object" || Array.isArray(track)) return false;
@@ -932,7 +932,7 @@ Resources:
 
           // api/view.mjs
           function isPrivateField(key, value) {
-            return value != null && /^(bundleId|sessionId|ownerSub|viewerToken|shareToken|access_?token|id_?token|refresh_?token|editToken|ownerToken|readToken|authorization|proxy-authorization|cookie)$/i.test(key) || typeof value === "string" && /#(?:session|shared|live)=[0-9a-f]{32}\.[A-Za-z0-9_-]{43}/i.test(value);
+            return value != null && /^(bundleId|sessionId|ownerSub|viewerToken|presenterToken|shareToken|access_?token|id_?token|refresh_?token|editToken|ownerToken|readToken|authorization|proxy-authorization|cookie)$/i.test(key) || typeof value === "string" && /#(?:session|shared|live)=[0-9a-f]{32}\.[A-Za-z0-9_-]{43}/i.test(value);
           }
           function validTrack(track) {
             if (!track || typeof track !== "object" || Array.isArray(track)) return false;
@@ -1645,7 +1645,7 @@ Resources:
 
           // api/view.mjs
           function isPrivateField(key, value) {
-            return value != null && /^(bundleId|sessionId|ownerSub|viewerToken|shareToken|access_?token|id_?token|refresh_?token|editToken|ownerToken|readToken|authorization|proxy-authorization|cookie)$/i.test(key) || typeof value === "string" && /#(?:session|shared|live)=[0-9a-f]{32}\.[A-Za-z0-9_-]{43}/i.test(value);
+            return value != null && /^(bundleId|sessionId|ownerSub|viewerToken|presenterToken|shareToken|access_?token|id_?token|refresh_?token|editToken|ownerToken|readToken|authorization|proxy-authorization|cookie)$/i.test(key) || typeof value === "string" && /#(?:session|shared|live)=[0-9a-f]{32}\.[A-Za-z0-9_-]{43}/i.test(value);
           }
           function validTrack(track) {
             if (!track || typeof track !== "object" || Array.isArray(track)) return false;
@@ -2331,7 +2331,7 @@ Resources:
 
           // api/view.mjs
           function isPrivateField(key, value) {
-            return value != null && /^(bundleId|sessionId|ownerSub|viewerToken|shareToken|access_?token|id_?token|refresh_?token|editToken|ownerToken|readToken|authorization|proxy-authorization|cookie)$/i.test(key) || typeof value === "string" && /#(?:session|shared|live)=[0-9a-f]{32}\.[A-Za-z0-9_-]{43}/i.test(value);
+            return value != null && /^(bundleId|sessionId|ownerSub|viewerToken|presenterToken|shareToken|access_?token|id_?token|refresh_?token|editToken|ownerToken|readToken|authorization|proxy-authorization|cookie)$/i.test(key) || typeof value === "string" && /#(?:session|shared|live)=[0-9a-f]{32}\.[A-Za-z0-9_-]{43}/i.test(value);
           }
           function validTrack(track) {
             if (!track || typeof track !== "object" || Array.isArray(track)) return false;
@@ -2452,26 +2452,23 @@ Resources:
           }
 
           // api/live/service.mjs
-          var create = "POST /live";
-          var read = "GET /live/{id}";
-          var update = "PUT /live/{id}";
-          var end = "DELETE /live/{id}";
-          var liveRoutes = [create, read, update, end];
+          var live = ["POST /live", "GET /live/{id}", "PUT /live/{id}", "DELETE /live/{id}"];
+          var guestLive = ["POST /guest/live", "PUT /guest/live/{id}", "DELETE /guest/live/{id}"];
+          var liveRoutes = [...live, ...guestLive];
           var lifetime = 2 * 60 * 60;
           var maxBytes = 240 * 1024;
           var invalid = () => json(400, { error: "Invalid presentation request" });
           var tooLarge = () => json(413, { error: "Presentation too large" });
           var missing = () => json(404, { error: "Presentation not found" });
-          function parse(event) {
+          function parse(event, method) {
             if (typeof event.body !== "string" || event.isBase64Encoded) return invalid();
             if (Buffer.byteLength(event.body) > maxBytes + 1024) return tooLarge();
             try {
               const input = JSON.parse(event.body);
               const { view, version } = input;
-              const creating = event.routeKey === create;
-              if (Object.keys(input).length !== (event.routeKey === update ? 2 : 1)) return invalid();
-              if (!creating && (!Number.isSafeInteger(version) || version < 1)) return invalid();
-              if (event.routeKey === end) return { version };
+              if (Object.keys(input).length !== (method === "PUT" ? 2 : 1)) return invalid();
+              if (method !== "POST" && (!Number.isSafeInteger(version) || version < 1)) return invalid();
+              if (method === "DELETE") return { version };
               if (!isLiveView(view)) return invalid();
               const snapshot = JSON.stringify(view);
               if (Buffer.byteLength(snapshot) > maxBytes) return tooLarge();
@@ -2495,16 +2492,21 @@ Resources:
             const view = JSON.parse((0, import_node_zlib.gunzipSync)(Item.snapshot.B, { maxOutputLength: maxBytes }));
             return json(200, { ...meta, view });
           }
-          async function present(event, db, row, id) {
+          async function present(event, db, row, { id, method, guest }) {
+            const token = bearerToken(event);
             const claims = event.requestContext?.authorizer?.jwt?.claims;
-            const owner = claims?.sub;
-            if (!bearerToken(event) || claims?.token_use !== "access" || typeof owner !== "string" || !owner.trim()) {
+            if (guest) {
+              if (method === "POST") {
+                if (claims || Object.keys(event.headers).some((key) => key.toLowerCase() === "authorization")) return invalid();
+              } else if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) return missing();
+            } else if (!token || claims?.token_use !== "access" || typeof claims.sub !== "string" || !claims.sub.trim()) {
               return json(401, { error: "Sign in required" });
             }
-            const input = parse(event);
+            const input = parse(event, method);
             if (input.statusCode) return input;
-            if (event.routeKey === create) {
+            if (method === "POST") {
               const viewerToken = freshToken();
+              const presenterToken = guest ? freshToken() : void 0;
               const expiresAt = now() + lifetime;
               await db.putItem({
                 TableName: row.TableName,
@@ -2512,18 +2514,21 @@ Resources:
                 Item: {
                   ...row.Key,
                   // Keep transient rooms out of the sparse ByOwner session index.
-                  presenterSub: { S: owner },
+                  ...guest ? { presenterHash: { S: digest(presenterToken) } } : { presenterSub: { S: claims.sub } },
                   viewerHash: { S: digest(viewerToken) },
                   expiresAt: { N: String(expiresAt) },
                   version: { N: "1" },
                   snapshot: input.snapshot
                 }
               });
-              return json(201, { id, viewerToken, version: 1, expiresAt });
+              return json(201, { id, viewerToken, presenterToken, version: 1, expiresAt });
             }
+            const owner = guest ? digest(token) : claims.sub;
+            const field = guest ? "presenterHash" : "presenterSub";
+            const other = guest ? "presenterSub" : "presenterHash";
             const condition = {
               ...row,
-              ConditionExpression: "presenterSub = :owner AND #v = :version AND expiresAt > :now",
+              ConditionExpression: `${field} = :owner AND attribute_not_exists(${other}) AND #v = :version AND expiresAt > :now`,
               ExpressionAttributeNames: { "#v": "version" },
               ExpressionAttributeValues: {
                 ":owner": { S: owner },
@@ -2533,7 +2538,7 @@ Resources:
               ReturnValuesOnConditionCheckFailure: "ALL_OLD"
             };
             try {
-              if (event.routeKey === end) {
+              if (method === "DELETE") {
                 await db.deleteItem(condition);
                 return { statusCode: 204 };
               }
@@ -2552,19 +2557,37 @@ Resources:
             } catch (error2) {
               if (error2.name !== "ConditionalCheckFailedException") throw error2;
               const item = error2.Item;
-              if (!active(item) || item.presenterSub?.S !== owner) return missing();
+              if (!active(item) || item[other] || (guest ? !matches(token, item.presenterHash?.S) : item.presenterSub?.S !== owner)) return missing();
               return json(409, { error: "Presentation changed", version: Number(item.version.N) });
             }
           }
           function liveEndpoint(db, { TABLE_NAME, ALLOWED_ORIGINS } = process.env) {
-            return endpoint("live", liveRoutes, db, (event) => {
+            function handle(event, guest2) {
+              const method = event.routeKey.split(" ")[0];
               const keys = Object.keys(event.queryStringParameters ?? {});
-              if (keys.some((key) => event.routeKey !== read || key !== "since")) return invalid();
-              const id = event.routeKey === create ? freshId() : event.pathParameters?.id;
+              if (keys.some((key) => method !== "GET" || key !== "since")) return invalid();
+              const id = method === "POST" ? freshId() : event.pathParameters?.id;
               if (typeof id !== "string" || !/^[0-9a-f]{32}$/.test(id)) return missing();
               const row = { TableName: TABLE_NAME, Key: { pk: { S: "live#" + id }, sk: { S: "room" } } };
-              return event.routeKey === read ? follow(event, db, row) : present(event, db, row, id);
-            }, { TABLE_NAME, ALLOWED_ORIGINS, DAILY_LIMIT: "1000", IP_DAILY_LIMIT: "20" }, { quotaMethods: ["POST"] });
+              return method === "GET" ? follow(event, db, row) : present(event, db, row, { id, method, guest: guest2 });
+            }
+            const signed = endpoint(
+              "live",
+              live,
+              db,
+              (event) => handle(event, false),
+              { TABLE_NAME, ALLOWED_ORIGINS, DAILY_LIMIT: "1000", IP_DAILY_LIMIT: "20" },
+              { quotaMethods: ["POST"] }
+            );
+            const guest = endpoint(
+              "live#guest",
+              guestLive,
+              db,
+              (event) => handle(event, true),
+              { TABLE_NAME, ALLOWED_ORIGINS, DAILY_LIMIT: "500", IP_DAILY_LIMIT: "10" },
+              { quotaMethods: ["POST"] }
+            );
+            return (event) => guestLive.includes(event.routeKey) ? guest(event) : signed(event);
           }
 
           // api/live-handler.mjs
@@ -2692,6 +2715,75 @@ Resources:
       AuthorizationScopes:
         - openid
         - aws.cognito.signin.user.admin
+      Target:
+        Fn::Sub: integrations/${LiveIntegration}
+  AllowCreateGuestLiveInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: LiveEnabled
+    Properties:
+      FunctionName:
+        Ref: LiveFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount:
+        Ref: AWS::AccountId
+      SourceArn:
+        Fn::Sub: arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${BrowserApi}/*/POST/guest/live
+  CreateGuestLiveRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: LiveEnabled
+    DependsOn: AllowCreateGuestLiveInvoke
+    Properties:
+      ApiId:
+        Ref: BrowserApi
+      RouteKey: POST /guest/live
+      AuthorizationType: NONE
+      Target:
+        Fn::Sub: integrations/${LiveIntegration}
+  AllowUpdateGuestLiveInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: LiveEnabled
+    Properties:
+      FunctionName:
+        Ref: LiveFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount:
+        Ref: AWS::AccountId
+      SourceArn:
+        Fn::Sub: arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${BrowserApi}/*/PUT/guest/live/*
+  UpdateGuestLiveRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: LiveEnabled
+    DependsOn: AllowUpdateGuestLiveInvoke
+    Properties:
+      ApiId:
+        Ref: BrowserApi
+      RouteKey: PUT /guest/live/{id}
+      AuthorizationType: NONE
+      Target:
+        Fn::Sub: integrations/${LiveIntegration}
+  AllowEndGuestLiveInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: LiveEnabled
+    Properties:
+      FunctionName:
+        Ref: LiveFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount:
+        Ref: AWS::AccountId
+      SourceArn:
+        Fn::Sub: arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${BrowserApi}/*/DELETE/guest/live/*
+  EndGuestLiveRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: LiveEnabled
+    DependsOn: AllowEndGuestLiveInvoke
+    Properties:
+      ApiId:
+        Ref: BrowserApi
+      RouteKey: DELETE /guest/live/{id}
+      AuthorizationType: NONE
       Target:
         Fn::Sub: integrations/${LiveIntegration}
   ProbeRole:

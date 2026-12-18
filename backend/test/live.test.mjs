@@ -17,11 +17,12 @@ const view = {
   highlights: [{ start: 10, end: 200, display: true, color: "red" }],
 };
 const moved = { ...view, viewRegion: "chr7:27000000-27200000" };
-const [create, read, update, end] = liveRoutes;
+const [create, read, update, end, guestCreate, guestUpdate, guestEnd] = liveRoutes;
 
 function fixture() {
   const rooms = new Map();
   const quotas = new Map();
+  const guestQuotas = new Map();
   function fail(Item) {
     throw Object.assign(new Error("private details"), {
       name: "ConditionalCheckFailedException", Item: structuredClone(Item),
@@ -31,9 +32,12 @@ function fixture() {
     const item = rooms.get(input.Key.pk.S);
     const values = input.ExpressionAttributeValues;
     assert.equal(input.ReturnValuesOnConditionCheckFailure, "ALL_OLD");
-    assert.equal(input.ConditionExpression, "presenterSub = :owner AND #v = :version AND expiresAt > :now");
+    const guest = input.ConditionExpression.startsWith("presenterHash =");
+    const [field, other] = guest ? ["presenterHash", "presenterSub"] : ["presenterSub", "presenterHash"];
+    assert.equal(input.ConditionExpression,
+      `${field} = :owner AND attribute_not_exists(${other}) AND #v = :version AND expiresAt > :now`);
     assert.equal(input.ExpressionAttributeNames["#v"], "version");
-    if (!item || item.presenterSub.S !== values[":owner"].S ||
+    if (!item || item[other] || item[field]?.S !== values[":owner"].S ||
         item.version.N !== values[":version"].N ||
         Number(item.expiresAt.N) <= Number(values[":now"].N)) fail(item);
     return item;
@@ -54,11 +58,12 @@ function fixture() {
     async updateItem(input) {
       const values = input.ExpressionAttributeValues;
       if (input.Key.pk.S.startsWith("quota#")) {
-        assert.match(input.Key.pk.S, /^quota#live#\d+$/);
+        assert.match(input.Key.pk.S, /^quota#live#(?:guest#)?\d+$/);
+        const counters = input.Key.pk.S.startsWith("quota#live#guest#") ? guestQuotas : quotas;
         const key = input.Key.sk.S;
-        const count = quotas.get(key) ?? 0;
+        const count = counters.get(key) ?? 0;
         if (count >= Number(values[":limit"].N)) fail();
-        quotas.set(key, count + 1);
+        counters.set(key, count + 1);
         return;
       }
       const item = check(input);
@@ -78,7 +83,7 @@ function fixture() {
   async function send(routeKey, { id, data, token = "access-token", claims = alice, query, ...rest } = {}) {
     const reply = await handler({
       routeKey,
-      headers: { "content-type": "application/json", authorization: token && "Bearer " + token, origin },
+      headers: { "content-type": "application/json", ...(token && { authorization: "Bearer " + token }), origin },
       pathParameters: { id },
       requestContext: { authorizer: { jwt: { claims } }, http: { sourceIp: "192.0.2.1" } },
       queryStringParameters: query,
@@ -90,10 +95,12 @@ function fixture() {
     return { status: reply.statusCode, ...reply.body && JSON.parse(reply.body) };
   }
   const start = () => send(create, { data: { view } });
+  const guest = (route, options) => send(route, { claims: null, token: null, ...options });
+  const startGuest = () => guest(guestCreate, { data: { view } });
   const poll = ({ id, viewerToken }, since) => send(read, {
     id, token: viewerToken, claims: null, query: since === undefined ? undefined : { since: String(since) },
   });
-  return { start, send, poll, rooms, quotas, db };
+  return { start, startGuest, guest, send, poll, rooms, quotas, guestQuotas, db };
 }
 
 test("a late viewer gets only the latest snapshot, with no private state or room credentials", async () => {
@@ -101,6 +108,7 @@ test("a late viewer gets only the latest snapshot, with no private state or room
   const room = await f.start();
   const { id, viewerToken, expiresAt } = room;
   assert.equal(room.status, 201);
+  assert.equal(room.presenterToken, undefined);
   assert.match(id, /^[0-9a-f]{32}$/);
   assert.match(viewerToken, /^[\w-]{43}$/);
   const item = f.rooms.get("live#" + id);
@@ -118,7 +126,99 @@ test("a late viewer gets only the latest snapshot, with no private state or room
   assert.equal(f.rooms.size, 1);
 });
 
-test("only the original signed-in presenter can write or end a room", async () => {
+test("guests receive separate viewer and presenter tokens once and can update and end their room", async () => {
+  const f = fixture();
+  const room = await f.startGuest();
+  const { id, viewerToken, presenterToken, expiresAt } = room;
+  assert.deepEqual(room, { status: 201, id, viewerToken, presenterToken, version: 1, expiresAt });
+  assert.match(presenterToken, /^[\w-]{43}$/);
+  assert.notEqual(presenterToken, viewerToken);
+  const item = f.rooms.get("live#" + id);
+  assert.equal(item.presenterHash.S, digest(presenterToken));
+  assert.equal(item.viewerHash.S, digest(viewerToken));
+  assert.ok(!item.presenterSub && !item.ownerSub);
+  assert.ok(!JSON.stringify(item).includes(presenterToken));
+  assert.ok(!JSON.stringify(item).includes(viewerToken));
+  assert.deepEqual(await f.poll(room), { status: 200, view, version: 1, expiresAt });
+  assert.equal((await f.poll({ id, viewerToken: presenterToken })).status, 404);
+
+  const write = view => f.guest(guestUpdate, { id, token: presenterToken, data: { version: 1, view } });
+  const close = version => f.guest(guestEnd, { id, token: presenterToken, data: { version } });
+  const [winner, stale] = await Promise.all([write(moved), write(view)]);
+  assert.deepEqual(winner, { status: 200, version: 2, expiresAt });
+  assert.deepEqual(stale, { status: 409, error: "Presentation changed", version: 2 });
+  assert.deepEqual(await close(1), stale);
+  assert.deepEqual(await f.poll(room, 1), { status: 200, view: moved, version: 2, expiresAt });
+  assert.equal((await f.poll(room, 2)).status, 204);
+  assert.equal((await close(2)).status, 204);
+  assert.equal((await f.poll(room)).status, 404);
+  assert.equal((await write(view)).status, 404);
+  assert.equal((await close(2)).status, 404);
+  assert.equal(f.rooms.size, 0);
+});
+
+test("viewer, other room and account credentials cannot cross presentation boundaries", async () => {
+  const f = fixture();
+  const { id, presenterToken, viewerToken } = await f.startGuest();
+  const other = await f.startGuest();
+  const claims = { ...alice, sub: digest(presenterToken) };
+  const account = await f.send(create, { claims, data: { view } });
+  const denied = { status: 404, error: "Presentation not found" };
+  for (const [route, signedRoute] of [[guestUpdate, update], [guestEnd, end]]) {
+    const data = route === guestUpdate ? { version: 1, view: moved } : { version: 1 };
+    for (const token of [null, "invalid", viewerToken, other.presenterToken, account.viewerToken]) {
+      assert.deepEqual(await f.guest(route, { id, token, data }), denied);
+    }
+    assert.deepEqual(await f.send(signedRoute, { id, claims, data }), denied);
+    assert.deepEqual(await f.guest(route, { id: account.id, token: presenterToken, data }), denied);
+    assert.equal((await f.guest(signedRoute, { id, token: presenterToken, data })).status, 401);
+    assert.equal((await f.guest(route, { id, data, query: { presenterToken } })).status, 400);
+  }
+  assert.deepEqual((await f.poll({ id, viewerToken })).view, view);
+  assert.deepEqual((await f.poll(account)).view, view);
+});
+
+test("guest starts reject credentials and enforce the same origin and snapshot checks", async () => {
+  const f = fixture();
+  const data = { view };
+  const headers = { origin, "content-type": "application/json" };
+  for (const authorization of ["", "invalid", "Bearer expired-access-token"]) {
+    assert.equal((await f.guest(guestCreate, { data, headers: { ...headers, Authorization: authorization } })).status, 400);
+  }
+  assert.equal((await f.guest(guestCreate, { data, claims: alice })).status, 400);
+  assert.equal((await f.guest(guestCreate, { data, headers: { ...headers, origin: "https://other.example" } })).status, 403);
+  assert.equal((await f.guest(guestCreate, { data: { view, presenterToken: "supplied" } })).status, 400);
+  assert.equal((await f.guest(guestCreate, { data: { view: { ...view, sessionId: "private" } } })).status, 400);
+  assert.equal(f.rooms.size, 0);
+});
+
+test("guest starts have separate daily limits and cannot extend the two-hour deadline", async t => {
+  let seconds = 1770000000;
+  t.mock.method(Date, "now", () => seconds * 1000);
+  const f = fixture();
+  const room = await f.startGuest();
+  const { id, presenterToken: token, expiresAt } = room;
+  assert.equal(expiresAt, seconds + 7200);
+  for (let i = 1; i < 10; i++) assert.equal((await f.startGuest()).status, 201);
+  assert.equal((await f.startGuest()).status, 429);
+  assert.equal((await f.start()).status, 201);
+  assert.deepEqual([...f.quotas.values()], [1, 1]);
+  seconds += 7199;
+  const write = version => f.guest(guestUpdate, { id, token, data: { view: moved, version } });
+  assert.equal((await write(1)).expiresAt, expiresAt);
+  assert.deepEqual((await f.poll(room)).view, moved);
+  assert.deepEqual([...f.guestQuotas.values()], [10, 10]);
+  seconds++;
+  assert.equal((await f.poll(room, 2)).status, 404);
+  assert.equal((await write(2)).status, 404);
+  assert.equal((await f.guest(guestEnd, { id, token, data: { version: 2 } })).status, 404);
+  const other = fixture();
+  other.guestQuotas.set("global", 500);
+  assert.equal((await other.startGuest()).status, 429);
+  assert.equal((await other.start()).status, 201);
+});
+
+test("only the original signed-in presenter can write or end a signed-in room", async () => {
   const f = fixture();
   const room = await f.start();
   const { id, viewerToken } = room;

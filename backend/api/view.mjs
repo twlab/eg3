@@ -2,7 +2,7 @@
 export function isPrivateField(key, value) {
   return (
     (value != null &&
-      /^(bundleId|sessionId|ownerSub|viewerToken|shareToken|access_?token|id_?token|refresh_?token|editToken|ownerToken|readToken|authorization|proxy-authorization|cookie)$/i.test(key)) ||
+      /^(bundleId|sessionId|ownerSub|viewerToken|presenterToken|shareToken|access_?token|id_?token|refresh_?token|editToken|ownerToken|readToken|authorization|proxy-authorization|cookie)$/i.test(key)) ||
     (typeof value === "string" && /#(?:session|shared|live)=[0-9a-f]{32}\.[A-Za-z0-9_-]{43}/i.test(value))
   );
 }

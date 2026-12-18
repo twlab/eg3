@@ -123,6 +123,7 @@ describe("mirror configuration", () => {
     ).toEqual({
       ...local,
       sessionProvider: "api",
+      goLive: true,
       apiUrl: "https://api.example.org/v1",
     });
     for (const provider of ["unknown", "firebase", null]) {
@@ -146,6 +147,16 @@ describe("mirror configuration", () => {
     }
   });
 
+  it("offers Go Live without accounts only on an explicitly enabled API mirror", () => {
+    const features = { remoteSessions: true, accounts: false, goLive: true };
+    const cfg = { apiUrl: proxy.apiUrl, features };
+    expect(parseSiteConfig(cfg, false)).toMatchObject({ goLive: true, accounts: null });
+    expect(parseSiteConfig({ ...cfg, sessionProvider: "firebase" }, true).goLive).toBe(false);
+    expect(parseSiteConfig({ features }, false).goLive).toBe(false);
+    expect(parseSiteConfig({ ...cfg, features: { ...features, goLive: "true" } }, false).goLive).toBe(false);
+    expect(parseSiteConfig({ ...cfg, features: { ...features, remoteSessions: false } }, false).goLive).toBe(false);
+  });
+
   it("enables accounts only on an opted-in API mirror with a matching Cognito domain", () => {
     const accounts = {
       issuer: "https://cognito-idp.us-east-1.amazonaws.com/us-east-1_AbC123",
@@ -162,7 +173,7 @@ describe("mirror configuration", () => {
     expect(parseSiteConfig(config, false).goLive).toBe(false);
     const enabled = { ...config, features: { ...config.features, goLive: true } };
     expect(parseSiteConfig(enabled, false).goLive).toBe(true);
-    expect(parseSiteConfig({ ...enabled, accounts: {} }, false).goLive).toBe(false);
+    expect(parseSiteConfig({ ...enabled, accounts: {} }, false)).toMatchObject({ accounts: null, goLive: true });
     expect(
       parseSiteConfig({ ...config, features: { remoteSessions: true } }, true)
         .accounts,

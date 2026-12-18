@@ -101,7 +101,7 @@ test("creation issues a single edit token, storing only its hash and a portable 
       id: "local-id",
       editToken: "private",
       authorization: "secret",
-      options: { flip: true, editToken: "secret" },
+      options: { flip: true, editToken: "secret", presenterToken: "live-secret" },
     }],
   });
   const { id, editToken, expiresAt } = created;

@@ -86,7 +86,7 @@ export function parseSiteConfig(config: unknown, firebaseAvailable: boolean) {
   return {
     sessionProvider,
     accounts,
-    goLive: Boolean(accounts && config.features.goLive === true),
+    goLive: sessionProvider === "api" && config.features.goLive === true,
     tinyUrl: config.features.tinyUrl === true && apiUrl !== null,
     apiUrl,
   };

@@ -13,15 +13,12 @@ interface Presentation {
   publisher: Publisher;
   sessionId: string;
   genome: string;
-  owner: string;
   approved: string[];
 }
 
 interface Controls {
   active: Presentation | null;
   busy: boolean;
-  signedIn: boolean;
-  signIn: () => void;
   paused: boolean;
   start: (keys: string[]) => void;
   error: string;
@@ -47,11 +44,10 @@ function CopyLink({ link }: { link: string }) {
 }
 
 // Mounted above the Apps panel so closing the panel never stops presenting.
-export function LivePresenter({ children, owner, signIn, enabled }: {
+export function LivePresenter({ children, owner, enabled }: {
   enabled: boolean;
   children: ReactNode;
   owner?: string;
-  signIn: () => void;
 }) {
   const session = useAppSelector(selectCurrentSession);
   const [active, setActive] = useState<Presentation | null>(null);
@@ -59,13 +55,15 @@ export function LivePresenter({ children, owner, signIn, enabled }: {
   const [error, setError] = useState("");
   const [failedEnd, setFailedEnd] = useState(false);
   const pending = useRef(false);
-  const sameView = Boolean(active && session && owner === active.owner &&
+  const presenter = active?.publisher.room.owner;
+  const canEnd = presenter === undefined || presenter === owner;
+  const sameView = Boolean(active && session && owner === presenter &&
     session.id === active.sessionId && session.genomeId === active.genome &&
     !session.selectedRegionSet && !session.customGenome);
   const paused = Boolean(active && !sameView);
 
   async function start(approved: string[]) {
-    if (!session || !owner || pending.current) return;
+    if (!session || pending.current) return;
     if (active) {
       if (sameView && !failedEnd) setActive({ ...active, approved });
       return;
@@ -78,9 +76,9 @@ export function LivePresenter({ children, owner, signIn, enabled }: {
     try {
       const room = await startRoom(view, owner);
       const publisher = new Publisher(room, view, setError);
-      setActive({ publisher, owner, sessionId: session.id, genome: session.genomeId, approved });
+      setActive({ publisher, sessionId: session.id, genome: session.genomeId, approved });
     } catch (e) {
-      setError(e instanceof LiveError ? e.message : "Could not start. Check your sign-in and connection.");
+      setError(e instanceof LiveError ? e.message : "Could not start. Check your connection and try again.");
     } finally {
       setBusy(false);
       pending.current = false;
@@ -88,7 +86,7 @@ export function LivePresenter({ children, owner, signIn, enabled }: {
   }
 
   async function end() {
-    if (!active || pending.current || active.owner !== getAccount()?.sub) return;
+    if (!active || pending.current || !canEnd) return;
     pending.current = true;
     setBusy(true);
     try {
@@ -98,7 +96,7 @@ export function LivePresenter({ children, owner, signIn, enabled }: {
       setFailedEnd(false);
     } catch {
       setFailedEnd(true);
-      setError("Updates stopped. Could not revoke the link. Check sign-in and retry.");
+      setError("Updates stopped. Could not revoke the link. Check your connection and retry.");
     } finally {
       setBusy(false);
       pending.current = false;
@@ -122,7 +120,7 @@ export function LivePresenter({ children, owner, signIn, enabled }: {
     // A browser may discard a page before the request completes. The server
     // always enforces the deadline independently of the presenter's tab.
     const leave = () => {
-      if (getAccount()?.sub === publisher.room.owner) void publisher.end().catch(() => {});
+      if (publisher.room.owner === undefined || getAccount()?.sub === publisher.room.owner) void publisher.end().catch(() => {});
     };
     window.addEventListener("pagehide", leave);
     return () => {
@@ -133,17 +131,18 @@ export function LivePresenter({ children, owner, signIn, enabled }: {
   }, [publisher]);
 
   if (!enabled) return <>{children}</>;
-  return <LiveContext.Provider value={{ active, busy, signedIn: Boolean(owner), signIn, start, paused, error }}>
+  return <LiveContext.Provider value={{ active, busy, start, paused, error }}>
     {active && (
       <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 border-b border-rose-200 bg-rose-50 px-3 py-1 text-sm text-rose-950 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-50">
         <strong role="status" className="flex items-center gap-2">
           <span aria-hidden="true" className="size-2 rounded-full bg-rose-600" />
           {busy ? "Ending…" : failedEnd ? "Stopped" : paused ? "Presentation paused" : error ? "Live update delayed" : "Presenting"}
         </strong>
-        {active.owner !== owner ? "Sign in as the original presenter to resume or end."
-          : error || (paused ? "Return to the original view to resume." : active.genome)}
-        {!failedEnd && active.owner === owner && <CopyLink link={viewerLink(active.publisher.room)} />}
-        <button type="button" disabled={busy || active.owner !== owner} onClick={end}
+        {!canEnd ? "Sign in as the original presenter to resume or end."
+          : error || (presenter !== owner ? "Sign out to resume your guest presentation, or end it here."
+            : paused ? "Return to the original view to resume." : active.genome)}
+        {!failedEnd && presenter === owner && <CopyLink link={viewerLink(active.publisher.room)} />}
+        <button type="button" disabled={busy || !canEnd} onClick={end}
           className="rounded border border-rose-400 px-2 py-0.5 font-medium disabled:opacity-50 hover:bg-rose-100 dark:hover:bg-rose-900">
           {failedEnd ? "Retry end" : "End presentation"}
         </button>
@@ -160,12 +159,8 @@ export function GoLivePanel() {
   const controls = useLiveControls();
   const session = useAppSelector(selectCurrentSession);
   if (!controls || !session) return null;
-  const { active, paused, signIn, signedIn } = controls;
-  if (!signedIn) return <div className="space-y-3 p-4 text-sm">
-    <p>Sign in to present your browser view. Anyone with your viewer link can follow without an account.</p>
-    <button className={action} onClick={signIn}>Sign in to present</button>
-  </div>;
-  if (paused) return <p className="p-4 text-sm">This view is private. Return to the original session to continue presenting.</p>;
+  const { active, paused } = controls;
+  if (paused) return <p className="p-4 text-sm">This view is private. See the presentation bar above to resume or end.</p>;
   if (session.customGenome || session.selectedRegionSet) return <p className="p-4 text-sm">
     Go Live supports built-in genomes. Exit Region Set View before presenting.
   </p>;
@@ -190,7 +185,8 @@ function TrackPreview({ controls }: { controls: Controls }) {
       </div>
       <input id="live-link" className="w-full rounded border border-gray-400 px-2 py-1.5"
         value={link} readOnly autoFocus onFocus={e => e.target.select()} />
-      <p>Anyone with this link can follow. End the presentation in the top bar to revoke it.
+      <p>Anyone with this link can follow. End the presentation in the top bar to revoke it.{" "}
+        {active.publisher.room.owner === undefined && "Keep this tab open to manage your guest presentation. "}
         The link expires at {new Date(active.publisher.room.expiresAt * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.</p>
     </> : <>
       <p>Present your location, visible highlights and selected tracks for up to two hours. Viewers can explore without changing your view.</p>

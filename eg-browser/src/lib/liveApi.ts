@@ -5,8 +5,12 @@ import { isLiveView } from "../../../backend/api/live/view.mjs";
 
 export interface ViewerKey { id: string; viewerToken: string }
 interface Revision { version: number; expiresAt: number }
-export type Room = Revision & ViewerKey & { owner: string };
+export type Room = Revision & ViewerKey & { owner: string | undefined };
 export type Frame = Revision & { view: LiveView };
+
+// The guest's write key belongs only to this page. Keep it out of the room
+// object so a copied link, saved session or serialized view cannot include it.
+const guestKeys = new WeakMap<Room, string>();
 
 export class LiveError extends Error {
   constructor(message: string, readonly status = 0, readonly version?: number) {
@@ -27,19 +31,19 @@ export function captureLiveLink(): ViewerKey | null | undefined {
   return match ? { id: match[1], viewerToken: match[2] } : null;
 }
 
-function baseUrl() {
+function baseUrl(guestWrite = false) {
   if (!siteConfig.goLive || !siteConfig.apiUrl) {
     throw new LiveError("Go Live is disabled on this site.", 403);
   }
-  return siteConfig.apiUrl + "/live";
+  return siteConfig.apiUrl + (guestWrite ? "/guest/live" : "/live");
 }
 
-async function request(url: string, token: string, method: string, body?: object) {
+async function request(url: string, token: string | undefined, method: string, body?: object) {
   const response = await fetch(url, {
     method, credentials: "omit", referrerPolicy: "no-referrer", redirect: "error", cache: "no-store",
     signal: AbortSignal.timeout(10000), keepalive: method === "DELETE",
     headers: {
-      Authorization: "Bearer " + token,
+      ...(token && { Authorization: "Bearer " + token }),
       ...(body && { "Content-Type": "application/json" }),
     },
     body: body && JSON.stringify(body),
@@ -54,7 +58,9 @@ async function request(url: string, token: string, method: string, body?: object
       404: "This presentation has ended or the link is invalid.",
       409: "The presentation changed. Try again.",
       413: "The view is too large. Share fewer tracks.",
-      429: "Too many requests. Try again later.",
+      429: data?.error === "Daily limit reached"
+        ? "Daily presentation limit reached for this network or site. It resets at midnight UTC."
+        : "Too many requests. Try again later.",
     } as Record<number, string>)[response.status];
     throw new LiveError(message || "The presentation service is unavailable.", response.status, data?.version);
   }
@@ -64,35 +70,51 @@ async function request(url: string, token: string, method: string, body?: object
   return data;
 }
 
-async function presenterToken(owner: string) {
+async function accountToken(owner: string) {
   if (getAccount()?.sub !== owner) throw new LiveError("Sign in as the original presenter.", 403);
   const token = await accessToken();
   if (getAccount()?.sub !== owner) throw new LiveError("Sign in as the original presenter.", 403);
   return token;
 }
 
-export async function startRoom(view: LiveView, owner: string): Promise<Room> {
+export async function startRoom(view: LiveView, owner: string | undefined): Promise<Room> {
   if (!isLiveView(view)) throw new LiveError("Check the shared tracks and region.");
-  const room = await request(baseUrl(), await presenterToken(owner), "POST", { view });
+  // Choose the route once. A failed account request must never start a guest room.
+  if (owner !== getAccount()?.sub) throw new LiveError("Your sign-in changed. Try again.", 403);
+  const guest = owner === undefined;
+  const room = await request(baseUrl(guest), guest ? undefined : await accountToken(owner), "POST", { view });
   if (typeof room?.id !== "string" || !/^[a-f0-9]{32}$/.test(room.id) ||
       typeof room.viewerToken !== "string" || !/^[\w-]{43}$/.test(room.viewerToken)) {
     throw new LiveError("Invalid viewer link.");
   }
-  return { ...room, owner };
+  const { id, viewerToken, version, expiresAt, presenterToken } = room;
+  const result = { id, viewerToken, version, expiresAt, owner };
+  if (guest) {
+    if (typeof presenterToken !== "string" || !/^[\w-]{43}$/.test(presenterToken) || presenterToken === viewerToken) {
+      throw new LiveError("Invalid presentation credentials.");
+    }
+    guestKeys.set(result, presenterToken);
+  }
+  return result;
 }
 
 // Only one presenter write is in flight. If its acknowledgement was lost,
 // retry once against the current owner-only revision, including when ending.
 export async function writeRoom(room: Room, view?: LiveView): Promise<void> {
-  const url = baseUrl() + "/" + room.id;
-  const token = await presenterToken(room.owner);
+  const { owner } = room;
+  const guest = owner === undefined;
+  const url = baseUrl(guest) + "/" + room.id;
+  // Signing in pauses a guest room, but this tab can still revoke its link.
+  if (guest && view && getAccount()) throw new LiveError("Guest presentation paused after sign-in.", 403);
+  const token = guest ? guestKeys.get(room) : await accountToken(owner);
+  if (!token) throw new LiveError("End the presentation in the original tab.", 403);
   for (let attempt = 0; ; attempt++) {
     try {
       const result = await request(url, token, view ? "PUT" : "DELETE", { version: room.version, view });
       if (view) room.version = result.version;
       return;
     } catch (error) {
-      if (!view && error instanceof LiveError && error.status === 404 && getAccount()?.sub === room.owner) return;
+      if (!view && error instanceof LiveError && error.status === 404 && (guest || getAccount()?.sub === owner)) return;
       if (attempt || !(error instanceof LiveError) || error.status !== 409 ||
           !Number.isSafeInteger(error.version) || !error.version || error.version <= room.version) throw error;
       room.version = error.version;

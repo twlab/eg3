@@ -51,7 +51,7 @@ For a new mirror, follow the [AWS console guide](docs/docs/aws-mirror.mdx) and [
 
 The [optional AWS SAM stack](backend/README.md) offers guest sessions, optional Cognito sign-in and an independent TinyURL proxy. Enable the features you need in the stack and in [the mirror configuration](docs/docs/installation.md#optional-settings). Anyone with a [guest session link](docs/docs/use-the-browser/manage-sessions.md#save-online) can open and update the shared view. Guest links expire 90 days after creation. Signed-in users can [manage private sessions](docs/docs/use-the-browser/manage-sessions.md#my-sessions) with revocable view or edit links. These sessions expire 365 days after the last owner save. Existing Firebase sites can explicitly select the legacy provider.
 
-With [Go Live](docs/docs/use-the-browser/share-settings-help.md#go-live) enabled, signed-in presenters can share a region, visible highlights and selected tracks for up to two hours. Anyone with the viewer link can follow without signing in. [Enable Go Live on a mirror](docs/docs/installation.md#go-live) with `EnableLive` and `features.goLive`. Both default to off.
+With [Go Live](docs/docs/use-the-browser/share-settings-help.md#go-live) enabled, guests and signed-in users can share a region, visible highlights and selected tracks for up to two hours. Anyone with the viewer link can follow without signing in. [Enable Go Live on a mirror](docs/docs/installation.md#go-live) with `EnableLive` and `features.goLive`. Both default to off.
 
 ### Browser layout and shortcuts
 
