@@ -73,6 +73,13 @@ loads the session in the given JSON session file: genome, region, tracks and the
 [Manage sessions](use-the-browser/manage-sessions.md). Like a hub, the file must be on a web server
 that anyone can read. If it cannot be loaded, a message says so and the genome picker is shown.
 
+## Account sharing links
+
+A [signed-in owner](use-the-browser/manage-sessions.md#my-sessions) can create a link with the fragment
+`#shared=<id>.<shareToken>`. Anyone with the full link can open a local copy. An edit link also permits
+updates. The Browser removes the fragment on opening. Keep the original link to return later.
+The owner can replace or revoke it at any time.
+
 ## Guest session links
 
 An [online guest session](use-the-browser/manage-sessions.md#save-online) uses a URL fragment of the form

@@ -63,7 +63,7 @@ Anyone can read this file and the values bundled into the frontend. Keep private
 
 ### Online sessions
 
-To offer [guest sessions](use-the-browser/manage-sessions.md#save-online), deploy the [optional AWS backend](https://github.com/twlab/eg3/tree/main/backend) with `EnableSessions=true`. Use your stack's HTTPS `ApiUrl` output in `config.json`. Anyone with a session link can read and update that session for 90 days from creation.
+To offer [guest sessions](use-the-browser/manage-sessions.md#save-online), deploy the [optional AWS backend](https://github.com/twlab/eg3/tree/main/backend) with `EnableSessions=true`. Use your stack's HTTPS `ApiUrl` output in `config.json`. Anyone with a guest link can read and update that session for 90 days from creation.
 
 ```json
 {
@@ -76,6 +76,28 @@ To offer [guest sessions](use-the-browser/manage-sessions.md#save-online), deplo
 Serve the API on a separate origin, such as the API Gateway URL. Set `AllowedOrigins` on the stack to the exact HTTPS origins of the mirrors you serve, without paths or trailing slashes. The service checks the `Origin` header even on reads, and browsers can omit it for same-origin requests.
 
 The Browser uses the API by default when both `apiUrl` and `features.remoteSessions` are set as above. Each site uses one session provider at a time. Switching providers leaves existing data in the original service. Export any Firebase sessions you need as JSON before switching. Go Live is unavailable in this release.
+
+### Optional accounts
+
+Sign-in requires the online session API. Enable `EnableAccounts` in the [AWS stack](https://github.com/twlab/eg3/tree/main/backend#optional-account-setup) and register your mirror's exact HTTPS address, including its trailing slash. Use the stack outputs `ApiUrl`, `CognitoIssuer`, `CognitoDomain` and `CognitoClientId` in place of the examples below.
+
+```json
+{
+  "apiUrl": "https://api.example.org",
+  "sessionProvider": "api",
+  "features": { "remoteSessions": true, "accounts": true },
+  "accounts": {
+    "issuer": "https://cognito-idp.us-east-1.amazonaws.com/us-east-1_Example",
+    "domain": "https://eg3-example.auth.us-east-1.amazoncognito.com",
+    "clientId": "example123",
+    "google": false
+  }
+}
+```
+
+Email sign-in uses one-time codes. Set `accounts.google` to `true` only after configuring Google in Cognito. Keep the Google client secret out of `config.json`. Register only trusted mirrors. A mirror receiving a sign-in can access that user's saved views.
+
+Omitting `features.accounts` keeps the 90-day guest workflow. If sign-in is enabled, users can still browse and save as guests, or [sign in to manage private sessions](use-the-browser/manage-sessions.md#my-sessions). For temporary shutdown, disable the feature on the site and use `EnableAccountRoutes=false` on the stack to preserve the user pool.
 
 ### Existing Firebase deployments
 
