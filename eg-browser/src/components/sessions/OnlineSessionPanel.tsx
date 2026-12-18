@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from "react";
+import { type ReactNode, useState, useSyncExternalStore } from "react";
 import { useStore } from "react-redux";
 import { generateUUID } from "wuepgg3-track";
 import type { RootState } from "@/lib/redux/createStore";
@@ -36,7 +36,7 @@ import {
   accessLabel,
 } from "./SharingPanel";
 
-export default function OnlineSessionPanel() {
+export default function OnlineSessionPanel({ children }: { children?: ReactNode }) {
   const session = useAppSelector(selectCurrentSession);
   const account = useSyncExternalStore(subscribeAccount, getAccount);
   return session ? (
@@ -44,16 +44,20 @@ export default function OnlineSessionPanel() {
       key={session.id + (account?.sub ?? "")}
       session={session}
       signedIn={Boolean(account)}
-    />
+    >
+      {children}
+    </OnlineView>
   ) : null;
 }
 
 function OnlineView({
   session,
   signedIn,
+  children,
 }: {
   session: BrowserSession;
   signedIn: boolean;
+  children?: ReactNode;
 }) {
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
@@ -134,6 +138,12 @@ function OnlineView({
 
   return (
     <section className="space-y-3 rounded-lg border border-gray-200 p-3 text-primary dark:border-gray-700 dark:text-dark-primary">
+      {signedIn && (
+        <h3 className="break-words font-semibold">
+          Current view · {session.genomeId}
+          {saved && session.title && ` · ${session.title}`}
+        </h3>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
         <h2 className="font-semibold uppercase tracking-wider">
           {linked
@@ -226,7 +236,7 @@ function OnlineView({
         {canWrite && !expired && !conflict && (
           <button
             type="button"
-            className={saved ? button : primary}
+            className={saved && !signedIn ? button : primary}
             disabled={busy}
             onClick={() =>
               run(save, saved ? "Online session updated." : "Saved online.")
@@ -285,6 +295,7 @@ function OnlineView({
             Save a private copy
           </button>
         )}
+        {children}
       </div>
       {sharing && owner && !expired && !conflict && (
         <SharingPanel session={linked} onChange={() => setFeedback("")} />

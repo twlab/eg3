@@ -53,7 +53,10 @@ export interface BundleProps {
   title?: string;
 }
 
-const Session: React.FC<{ tab?: boolean }> = ({ tab }) => {
+const Session: React.FC<{ tab?: boolean; downloadsOnly?: boolean }> = ({
+  tab,
+  downloadsOnly,
+}) => {
   if (tab) {
     useExpandedNavigationTab();
   }
@@ -262,6 +265,7 @@ const Session: React.FC<{ tab?: boolean }> = ({ tab }) => {
   }
   return (
     <TabSessionUI
+      downloadsOnly={downloadsOnly}
       onRestoreSession={onRestoreSession}
       onRetrieveBundle={onRetrieveBundle}
       updateBundle={onUpdateBundle}

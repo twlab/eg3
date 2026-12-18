@@ -1,3 +1,4 @@
+import { TrackFetchError } from "./TrackFetchError";
 import ChromosomeInterval from "../../../models/ChromosomeInterval";
 import Feature, {
   ColoredFeature,
@@ -1612,6 +1613,7 @@ export const displayModeComponentMap: { [key: string]: any } = {
 
   error: function getError({
     trackState,
+    windowWidth = 0,
     configOptions,
     updatedLegend,
     trackModel,
@@ -1675,53 +1677,12 @@ export const displayModeComponentMap: { [key: string]: any } = {
         </div>
       </div>
     ) : (
-      <div
-        style={{
-          width: trackState.visWidth,
-          height: 40,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: "8px",
-          backgroundColor: "#fdf2f2",
-          border: "1px solid #f5c6cb",
-          borderRadius: "8px",
-          fontFamily: "Google Sans, Roboto, sans-serif",
-          fontSize: "16px",
-          color: "#721c24",
-          cursor: "pointer",
-          transition: "background-color 0.2s",
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "row",
-            alignItems: "center",
-            gap: "2px",
-          }}
-          onClick={() => handleRetryFetchTrack(trackModel.id)}
-          onMouseEnter={(e) => {
-            (e.target as HTMLDivElement).style.backgroundColor = "#f8d7da";
-          }}
-          onMouseLeave={(e) => {
-            (e.target as HTMLDivElement).style.backgroundColor = "#fdf2f2";
-          }}
-        >
-          <span>{errorInfo ? errorInfo : "Something went wrong"}</span>
-          <span>! Refresh page or click track to try again.</span>
-          <span
-            style={{
-              marginLeft: "4px",
-              color: "#dc3545",
-              fontSize: "16px",
-              transform: "rotate(90deg)",
-            }}
-          >
-            ↻
-          </span>
-        </div>
-      </div>
+      <TrackFetchError
+        width={trackState.visWidth}
+        windowWidth={windowWidth}
+        message={errorInfo || "Something went wrong"}
+        onRetry={() => handleRetryFetchTrack(trackModel.id)}
+      />
     );
   },
 };

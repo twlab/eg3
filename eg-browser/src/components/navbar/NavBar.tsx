@@ -1,4 +1,4 @@
-import AccountButton from "../sessions/AccountButton";
+import SessionControls from "../sessions/SessionControls";
 import { accountView, subscribeSessions } from "@/lib/accountSessions";
 import { savedView, subscribeViews } from "@/lib/onlineSessions";
 import { siteConfig } from "@/lib/siteConfig";
@@ -14,8 +14,6 @@ import {
   MoonIcon,
   ArrowLeftIcon,
   MagnifyingGlassIcon,
-  FolderIcon,
-  CloudIcon,
   Bars3Icon,
   XMarkIcon,
 } from "@heroicons/react/24/outline";
@@ -54,7 +52,6 @@ import {
 } from "wuepgg3-track";
 import RegionsPanel from "./RegionsPanel";
 import type { GenomeCoordinate } from "wuepgg3-track";
-import SessionToggleButton from "../sessions/SessionToggleButton";
 
 const menuItems = [
   { tab: "tracks", label: "Tracks", icon: "🎹", color: "#076bd4" },
@@ -66,8 +63,10 @@ const menuItems = [
 
 type NavBarProps = {
   isPackageMode: boolean;
-  leftPanelOpen: boolean;
-  setLeftPanelOpen: (open: boolean) => void;
+  signedIn: boolean;
+  localPanelOpen: boolean;
+  onOpenLocal: () => void;
+  onOpenAccount: () => void;
   sessionCount: number;
 };
 
@@ -94,7 +93,7 @@ export default function NavBar(props: NavBarProps) {
     setNavigationPath(p);
   }, []);
 
-  const { isPackageMode, leftPanelOpen, setLeftPanelOpen } = props;
+  const { isPackageMode, signedIn, localPanelOpen, onOpenLocal, onOpenAccount } = props;
   const darkTheme = useAppSelector(selectDarkTheme);
 
   const _genomeConfig = useCurrentGenome();
@@ -299,40 +298,28 @@ export default function NavBar(props: NavBarProps) {
   const accountLinked = useSyncExternalStore(subscribeSessions, () =>
     Boolean(currentSession && accountView(currentSession.id)),
   );
-  const accountButton = !isPackageMode && siteConfig.accounts && <AccountButton />;
   const guestLinked = useSyncExternalStore(subscribeViews, () =>
     Boolean(currentSession && savedView(currentSession.id)),
   );
   const linked = accountLinked || guestLinked;
-  const savedRemotely =
-    linked || (siteConfig.sessionProvider === "firebase" && currentSession?.bundleId);
-  const sessionsButton = !leftPanelOpen && (
-    <button
-      className="flex items-center gap-1 rounded px-2 py-1 text-sm hover:bg-gray-100 dark:hover:bg-gray-700"
-      title={
-        linked
-          ? "Online session • Your changes stay local until you save"
-          : savedRemotely
-            ? "Saved remotely • Manage sessions"
-            : "Local session • Save or switch sessions"
-      }
-      aria-label={
-        linked ? "Sessions (online)" : savedRemotely ? "Sessions (saved remotely)" : "Sessions"
-      }
-      onClick={() => {
+  const sessionControls = (
+    <SessionControls
+      account={signedIn ? "signed-in" : !isPackageMode && siteConfig.accounts ? "guest" : "disabled"}
+      currentSession={currentSession}
+      linked={linked}
+      savedRemotely={Boolean(siteConfig.sessionProvider === "firebase" && currentSession?.bundleId)}
+      sessionCount={props.sessionCount}
+      localPanelOpen={localPanelOpen}
+      onOpenLocal={() => {
         setMobileMenuOpen(false);
-        setLeftPanelOpen(true);
+        onOpenLocal();
       }}
-    >
-      {savedRemotely ? (
-        <CloudIcon className="size-5 shrink-0 text-green-600 dark:text-green-300" />
-      ) : (
-        <FolderIcon className="size-5 shrink-0" />
-      )}
-      <span className="max-w-24 truncate xl:max-w-40">
-        {currentSession?.title || "Sessions"}
-      </span>
-    </button>
+      onOpenAccount={() => {
+        setMobileMenuOpen(false);
+        dispatch(setNavigationTab(null));
+        onOpenAccount();
+      }}
+    />
   );
   const speciesImage = genomeLogoUrl?.logo;
   const imageUrl = speciesImage?.startsWith("http")
@@ -441,8 +428,7 @@ export default function NavBar(props: NavBarProps) {
               <>
                 {menus}
                 {themeSwitch}
-                {sessionsButton}
-                {accountButton}
+                {sessionControls}
               </>
             )}
           </div>
@@ -469,15 +455,7 @@ export default function NavBar(props: NavBarProps) {
               >
                 Open 2022 browser
               </a>
-              {accountButton}
-              {!leftPanelOpen && (
-                <SessionToggleButton
-                  open={leftPanelOpen}
-                  onClick={() => setLeftPanelOpen(true)}
-                  count={props.sessionCount}
-                  textContent="Previous sessions"
-                />
-              )}
+              {sessionControls}
             </div>
           </>
         )}
@@ -493,8 +471,7 @@ export default function NavBar(props: NavBarProps) {
             >
               {menus}
               {themeSwitch}
-              {sessionsButton}
-              {accountButton}
+              {sessionControls}
             </motion.div>
           )}
         </AnimatePresence>
@@ -559,6 +536,7 @@ export default function NavBar(props: NavBarProps) {
                 )}
                 {currentTab === "apps" && (
                   <AppsTab
+                    signedIn={signedIn}
                     panelCounter={panelCounter}
                     onNavigationPathChange={handleNavigationPathChange}
                   />

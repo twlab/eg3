@@ -5,6 +5,7 @@ import {
   captureLoginCallback,
   confirmEmailCode,
   getAccount,
+  restoreSignIn,
   sendEmailCode,
   signInWithGoogle,
   signOut,
@@ -31,6 +32,7 @@ function tokens(idOverrides = {}, seconds = 3600) {
   const common = {
     iss: accounts.issuer,
     sub: "example-id",
+    auth_time: Math.floor(Date.now() / 1000),
     exp: Math.floor(Date.now() / 1000) + seconds,
   };
   const encode = (claims: object) =>
@@ -344,4 +346,110 @@ it("rejects a Google response with another request's nonce", async () => {
   );
   await expect(pending).rejects.toThrow(/Could not sign in/);
   expect(getAccount()).toBeNull();
+});
+
+async function cookieFixture() {
+  const values = new Map<string, string>();
+  const target = Object.assign(new EventTarget(), {
+    isSecureContext: true,
+    localStorage: {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+      removeItem: (key: string) => values.delete(key),
+    },
+  });
+  vi.stubGlobal("window", target);
+  await configure({ ...config, accounts: { ...accounts, persistSignIn: true } });
+  return values;
+}
+
+function pair(seconds?: number) {
+  const { AccessToken, IdToken } = tokens({}, seconds);
+  return { AccessToken, IdToken };
+}
+
+it("exchanges the email refresh token once and stores only a login marker", async () => {
+  const values = await cookieFixture();
+  const challenge = await existing();
+  ok({ AuthenticationResult: tokens() });
+  ok(pair());
+  await confirmEmailCode(challenge, "123456");
+  expect(fetchMock.mock.calls.at(-1)).toEqual([
+    "/auth/session",
+    expect.objectContaining({
+      method: "POST",
+      mode: "same-origin",
+      credentials: "same-origin",
+      redirect: "error",
+      cache: "no-store",
+      body: JSON.stringify({ refreshToken: "refresh" }),
+    }),
+  ]);
+  expect([...values]).toEqual([["eg3:login:abc123", expect.stringMatching(/^\d+$/)]]);
+  expect(getAccount()?.email).toEqual(email);
+  ok({ signedOut: true });
+  signOut();
+  expect(values.size).toBe(0);
+  expect(getAccount()).toBeNull();
+  await vi.waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith(
+    "/auth/logout", expect.objectContaining({ body: "{}", keepalive: true }),
+  ));
+});
+
+it("restores after reload, coalesces rotation and signs out on a change in another tab", async () => {
+  const values = await cookieFixture();
+  values.set("eg3:login:abc123", "1");
+  ok(pair(30));
+  await restoreSignIn();
+  expect(getAccount()?.email).toBe(email);
+  const next = pair();
+  ok(next);
+  expect(await Promise.all([accessToken(), accessToken()])).toEqual([
+    next.AccessToken, next.AccessToken,
+  ]);
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["/auth/refresh", "/auth/refresh"]);
+  values.clear();
+  window.dispatchEvent(Object.assign(new Event("storage"), { key: "eg3:login:abc123" }));
+  await expect(accessToken()).rejects.toThrow(/sign in/i);
+  expect(getAccount()).toBeNull();
+});
+
+it("distinguishes service outages from an expired cookie and skips guests", async () => {
+  const values = await cookieFixture();
+  await restoreSignIn();
+  expect(fetchMock).not.toHaveBeenCalled();
+  values.set("eg3:login:abc123", "1");
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 503 }));
+  await restoreSignIn();
+  expect(values.size).toBe(1);
+  expect(getAccount()).toBeNull();
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }));
+  await restoreSignIn();
+  expect(values.size).toBe(0);
+  expect(getAccount()).toBeNull();
+});
+
+it("expires at the original sign-in deadline even if the access token lasts longer", async () => {
+  const values = await cookieFixture();
+  vi.useFakeTimers();
+  try {
+    values.set("eg3:login:abc123", "1");
+    ok(pair(90000));
+    await restoreSignIn();
+    expect(getAccount()?.email).toBe(email);
+    vi.advanceTimersByTime(86400000);
+    expect(getAccount()).toBeNull();
+    expect(values.size).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("does not attempt cookie restoration on static mirrors or insecure pages", async () => {
+  await restoreSignIn();
+  const values = await cookieFixture();
+  values.set("eg3:login:abc123", "1");
+  Object.assign(window, { isSecureContext: false });
+  await restoreSignIn();
+  expect(fetchMock).not.toHaveBeenCalled();
 });

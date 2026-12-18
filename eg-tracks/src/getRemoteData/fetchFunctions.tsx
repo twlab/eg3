@@ -5,6 +5,7 @@ import Feature from "../models/Feature";
 import { ViewExpansion } from "../models/RegionExpander";
 import DisplayedRegionModel from "../models/DisplayedRegionModel";
 import fetchTypeMap from "./fetchTypeMap";
+import { trackFetchMessage } from "./trackFetchError";
 import {
   localFetchTypeMap,
   textFetchTypeMap,
@@ -469,6 +470,8 @@ export async function fetchGenomicData(data: any[]): Promise<any> {
       }),
     ).then((resultsArray) => ({
       fetchResults: resultsArray,
+      generation: dataItem.generation,
+      reload: dataItem.reload,
       trackDataIdx,
       genomicFetchCoord,
       trackToDrawId,
@@ -517,11 +520,13 @@ export async function fetchGenomicData(data: any[]): Promise<any> {
       if (isLocalFetch && trackModel.url === "") {
         fetchPromise = trackModel.isText
           ? textFetchTypeMap[trackModel.type]({
+              reload: dataItem.reload,
               basesPerPixel: bpRegionSize / windowWidth,
               nav: curFetchNav,
               trackModel,
             })
           : localFetchTypeMap[trackModel.type]({
+              reload: dataItem.reload,
               basesPerPixel: bpRegionSize / windowWidth,
               nav: curFetchNav,
               trackModel,
@@ -530,6 +535,7 @@ export async function fetchGenomicData(data: any[]): Promise<any> {
       } else if (!isLocalFetch) {
         if (trackModel.type in { geneannotation: "", snp: "" }) {
           fetchPromise = fetchTypeMap[trackModel.type]({
+            reload: dataItem.reload,
             genomeName:
               "genome" in trackModel.metadata
                 ? trackModel.metadata.genome
@@ -548,6 +554,7 @@ export async function fetchGenomicData(data: any[]): Promise<any> {
             );
           } else {
             fetchPromise = fetchTypeMap[trackModel.type]({
+              reload: dataItem.reload,
               basesPerPixel: bpRegionSize / windowWidth,
               nav: curFetchNav,
               trackModel,
@@ -560,10 +567,9 @@ export async function fetchGenomicData(data: any[]): Promise<any> {
       }
 
       return fetchPromise.catch((error) => ({
-        error:
-          error instanceof Error
-            ? error.message
-            : `Error fetching data for track ${trackModel.name}`,
+        error: isLocalFetch
+          ? error instanceof Error ? error.message : "Could not read local file"
+          : trackFetchMessage(error, "Could not load track data"),
       }));
     }
   });
@@ -667,6 +673,7 @@ export async function fetchGenomeAlignData(data: any): Promise<any> {
             (mode === GenomeAlignDisplayModes.AUTO && isZoomFine));
         try {
           const responds = await fetchTypeMap["genomealign"]({
+            reload: data.reload,
             nav: fetchArrNav,
             options: {
               height: 40,
@@ -716,10 +723,7 @@ export async function fetchGenomeAlignData(data: any): Promise<any> {
           trackToDrawId[item.id] = "";
         } catch (error) {
           rawRecords = [];
-          errorType =
-            error instanceof Error
-              ? error.message
-              : `Error fetching genome align track with id ${item.id}`;
+          errorType = trackFetchMessage(error, "Could not load genome alignment");
         }
 
         fetchResults[item.id] = {

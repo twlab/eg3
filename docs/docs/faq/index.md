@@ -18,16 +18,20 @@ reload button and choose **Hard Reload** (or **Empty Cache and Hard Reload**).
 
 ## Data fetch failed
 
-When a track file cannot be read, the track shows an error message instead of data. Click the
-message to try again.
+When a track file cannot be read, click **Retry** or right-click the track and choose
+**Reload track** to request fresh data and its index.
 
 ![A track whose file could not be read](./img/faq-data-fetch-failed.png)
 
-Please check that the URL to your file is correct and that the file can be downloaded without a
-password. If it is, most often your web server does not allow other web sites to read the file
-(CORS). For bigWig, bigBed, BAM and tabix-indexed files, the Browser then tries again through a WashU
-relay server (`epigenome.wustl.edu/cors`), and the error appears only when that fails too. The best
-fix is to enable CORS on your server; see [Track file formats](../tracks/file-tracks.md).
+**Possible CORS or network error** means the Browser could not read a response. Click
+[**CORS setup**](../tracks/file-tracks.md#configure-your-web-server-to-enable-cors) in the track
+to see server instructions. A network outage can produce the same message. If you see
+**File not found (HTTP 404)**, check the file and index paths first.
+
+The Browser requests files directly from the URLs you provide. Check that both the track and
+its index are accessible. A file can open in a new tab but still fail in the Browser if its server
+does not allow another site to read it. Ask the host to [enable CORS and byte-range requests](../tracks/file-tracks.md#configure-your-web-server-to-enable-cors)
+for both files, or use [local tracks](../tracks/local-tracks.md) if you have the files on your computer.
 
 ## Use HTTP or HTTPS
 

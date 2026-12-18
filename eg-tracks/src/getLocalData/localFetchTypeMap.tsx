@@ -106,7 +106,7 @@ export const textFetchTypeMap: { [key: string]: any } = TEXT_TYPES.reduce(
 );
 
 async function getTextData(regionData: any) {
-  if (!(regionData.trackModel.id in cachedLocalFetchInstance)) {
+  if (regionData.reload || !(regionData.trackModel.id in cachedLocalFetchInstance)) {
     if (
       regionData.trackModel.type === "longrange" &&
       regionData.trackModel.textConfig.subType === "AndreaGillespie"
@@ -144,7 +144,7 @@ function getLocalData(regionData: any) {
 async function fetchLocalSource(regionData: any) {
   const type = regionData.trackModel.type;
 
-  if (!(regionData.trackModel.id in cachedLocalFetchInstance)) {
+  if (regionData.reload || !(regionData.trackModel.id in cachedLocalFetchInstance)) {
     if (BIGBED.has(type)) {
       cachedLocalFetchInstance[`${regionData.trackModel.id}`] =
         new LocalBigSource(regionData.trackModel.fileObj);
@@ -174,7 +174,7 @@ async function fetchLocalSource(regionData: any) {
 }
 
 async function fetchLocalHic(regionData: any) {
-  if (!(regionData.trackModel.id in cachedLocalFetchInstance)) {
+  if (regionData.reload || !(regionData.trackModel.id in cachedLocalFetchInstance)) {
     cachedLocalFetchInstance[`${regionData.trackModel.id}`] = new HicSource(
       regionData.trackModel.fileObj,
     );

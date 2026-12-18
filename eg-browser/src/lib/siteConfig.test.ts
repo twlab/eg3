@@ -260,6 +260,8 @@ describe("TinyURL proxy", () => {
     for (const response of [
       new Response(null, { status: 503 }),
       Response.json({ shortUrl: "http://tinyurl.com/x" }),
+      Response.json({ shortUrl: "https://tinyurl.com/?blob=unshortened" }),
+      Response.json({ shortUrl: "https://tiny.one/" + "x".repeat(3000) }),
       Response.json({ shortUrl: "https://tiny.one.example/x" }),
       Response.json({ shortUrl: "https://other.example@tiny.one/x" }),
     ]) {

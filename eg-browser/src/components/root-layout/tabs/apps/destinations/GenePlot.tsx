@@ -23,12 +23,6 @@ import useExpandedNavigationTab from "../../../../../lib/hooks/useExpandedNaviga
 
 export const NUMERICAL_TRACK_TYPES = ["bigwig", "bedgraph"]; // the front UI we allow any case of types, in TrackModel only lower case
 
-interface StateProps {
-  genome: any;
-}
-
-type GeneplotProps = StateProps;
-
 const PLOT_TYPE_DESC = {
   box: "All genes and genomic intervals are tiled together, genes are always from 5' to 3' end, relative to their strands. Track data of each gene are summarized into fixed length vectors, and median value over each data point is plotted.",
   line: "One line is plotted for each gene or item, genes are always from 5' to 3', relative to their strands. Track data of each gene and item are summarized into equal length vectors.",
@@ -36,7 +30,7 @@ const PLOT_TYPE_DESC = {
     "Each row is plotted for each gene or item, genes are always from 5' to 3', relative to their strands. Track data of each gene and item are summarized into equal length vectors.",
 };
 
-const Geneplot: React.FC<GeneplotProps> = () => {
+const Geneplot: React.FC = () => {
   useExpandedNavigationTab();
   const [setName, setSetName] = useState("");
   const [trackId, setTrackId] = useState("");

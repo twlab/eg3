@@ -15,7 +15,7 @@ To share your current view, open **Share → URL** and click **Copy** beside **F
 The full link opens an independent copy of the current view. To let collaborators update a shared view for 90 days, use [**Save online**](manage-sessions.md#save-online) in the session panel where available. Signed-in users can give collaborators [view or edit access](manage-sessions.md#share-or-revoke-access) to an online session. The Browser leaves guest and account sharing links out of requests to TinyURL.
 
 :::caution
-Anyone with the link can see the view and its track URLs. Check for private addresses or access tokens before sharing. Where available, **Create TinyURL** sends the full link through the site's link service to TinyURL. Use it only for public data.
+Anyone with the link can see the view and its track URLs. Check for private addresses or access tokens before sharing. Where available, **Create TinyURL** and **Create QR code** send the full link through the site's link service to TinyURL. Use it only for public data.
 :::
 
 Recipients need access to the track data. The Browser leaves out tracks that use local files, including composite tracks with a local component. For a custom genome, recipients need to install the same genome.
@@ -26,7 +26,7 @@ Recipients need access to the track data. The Browser leaves out tracks that use
 
 To shorten a public link, click **Create TinyURL**. When the short link appears, click **Copy** beside it. If shortening fails, you can still copy the full link. The button appears only on sites with a [TinyURL proxy](../installation.md#optional-tinyurl-proxy) enabled and stays hidden on localhost and private network addresses.
 
-To email the view, select **Click here** under **Email link**. Your email application opens a new message with the link. Email, embed code and QR codes use the full link unless you have created a short link for this view.
+To email the view, select **Click here** under **Email link**. Your email application opens a new message with the link. Email and embed code use the full link until you create a short link for this view.
 
 If you change regions or tracks while **Share** is open, the full link updates automatically. A short link you already sent still opens the earlier view. Click **Create TinyURL** again to shorten the new view.
 
@@ -38,7 +38,11 @@ Open **Embed**, click **Copy embed code** and paste the `iframe` into your web p
 
 ### QR Code
 
-Open **QR Code** and scan the code with a phone to open the view. If the link is too long for a QR code, copy the full link from **URL**. If **Create TinyURL** is available and the data are public, you can shorten the link there and return to **QR Code**.
+For a public view, choose **Share → QR Code → Create QR code**. The Browser shortens the link with TinyURL and displays a code you can scan with a phone. If you already created a TinyURL for this view in **URL**, its code appears immediately. Both tabs use the same short link.
+
+![Create a QR code from a short link for a public view](./img/share-settings-help-qr.png)
+
+Changing the region or tracks clears the code. Create a new one to share the updated view. If shortening is unavailable or fails, you can still copy the full link from **URL**.
 
 ## Settings
 

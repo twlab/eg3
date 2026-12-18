@@ -13,6 +13,7 @@ import { useAppDispatch } from "@/lib/redux/hooks";
 import { removeSessionFromBundle } from "@/lib/redux/slices/hubSlice";
 import { importOneSession } from "@/lib/redux/thunk/session";
 import OnlineSessionPanel from "@/components/sessions/OnlineSessionPanel";
+import { button } from "@/components/sessions/SharingPanel";
 import { siteConfig } from "@/lib/siteConfig";
 import {
   deleteBundleSession,
@@ -28,6 +29,7 @@ interface HasBundleId {
 }
 
 interface SessionUIProps extends HasBundleId {
+  downloadsOnly?: boolean;
   onRestoreSession: (session: object) => void;
   onRetrieveBundle: (newBundle: any) => void;
   updateBundle: (bundle: any) => void;
@@ -66,6 +68,7 @@ function SectionCard({
 }
 
 const TabSessionUI: React.FC<SessionUIProps> = ({
+  downloadsOnly,
   onRestoreSession,
   onRetrieveBundle,
   withGenomePicker,
@@ -525,6 +528,18 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
       setShowFullUI(true);
     }
   };
+  if (downloadsOnly) {
+    return (
+      <>
+        <button type="button" className={button} onClick={downloadAsSession} disabled={!state}>
+          Download session JSON
+        </button>
+        <button type="button" className={button} onClick={downloadAsHub} disabled={!state}>
+          Download as datahub
+        </button>
+      </>
+    );
+  }
   if (siteConfig.sessionProvider !== "firebase") {
     const buttonStyle = { padding: "6px 12px", fontSize: "14px" };
     return (

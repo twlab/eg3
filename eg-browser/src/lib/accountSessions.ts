@@ -1,4 +1,5 @@
 import { accessToken, getAccount, subscribeAccount } from "./accountAuth";
+import { persistentSignInEnabled } from "./cookieSession";
 import { SessionError } from "./onlineSessions";
 import type { BrowserSession } from "./redux/slices/browserSlice";
 import { shareableView } from "./shareableView";
@@ -45,6 +46,7 @@ subscribeAccount(() => {
   for (const [id, view] of views) {
     if ("owner" in view) views.delete(id);
   }
+  restoreVersions();
   notify();
 });
 
@@ -172,6 +174,49 @@ function info(data: SessionInfo, expectedId?: string): SessionInfo {
   return { id, title, genomeId, access, version, expiresAt };
 }
 
+// Save just the version the user actually opened in this tab. Never
+// re-fetch it on reload: an intervening edit must still produce a 409.
+// No titles, view data, share links or credentials belong in this index.
+function indexKey() {
+  return "eg3:owned:" + siteConfig.apiUrl + ":" + siteConfig.accounts?.clientId;
+}
+
+function rememberVersions() {
+  if (!identity || !persistentSignInEnabled()) return;
+  const entries = [];
+  for (const [localId, saved] of views) {
+    if (!("owner" in saved) || saved.owner !== identity) continue;
+    const { id, version, genomeId, expiresAt, access } = saved;
+    entries.push({ localId, id, version, genomeId, expiresAt, access });
+  }
+  try {
+    window.sessionStorage.setItem(
+      indexKey(),
+      JSON.stringify({ owner: identity, entries }),
+    );
+  } catch {
+    // Storage may be unavailable. Leave this page's associations intact.
+  }
+}
+
+function restoreVersions() {
+  if (!identity || !persistentSignInEnabled()) return;
+  try {
+    const index = JSON.parse(window.sessionStorage.getItem(indexKey()) || "null");
+    if (index?.owner !== identity || !Array.isArray(index.entries)) return;
+    for (const entry of index.entries) {
+      if (typeof entry?.localId !== "string" || views.has(entry.localId)) continue;
+      const saved = info({ ...entry, title: "" });
+      if (saved.expiresAt > Date.now() / 1000)
+        views.set(entry.localId, { ...saved, owner: identity });
+    }
+  } catch {
+    // Missing or corrupt metadata leaves a local copy.
+  }
+}
+
+restoreVersions();
+
 export async function listSessions(): Promise<SessionInfo[]> {
   const data = await request({ owner: ownerId() }, "GET");
   if (!Array.isArray(data.sessions))
@@ -198,6 +243,7 @@ export async function loadAccountSession(key: {
 export function rememberAccountView(localId: string, saved: AccountView) {
   assertCurrent(saved);
   views.set(localId, saved);
+  rememberVersions();
   notify();
 }
 
@@ -260,6 +306,7 @@ export async function changeSharing(session: SessionInfo, access: Sharing) {
       views.set(localId, { ...next, owner });
     }
   }
+  rememberVersions();
   notify();
   return next;
 }
@@ -274,5 +321,6 @@ export async function removeAccountSession(session: SessionInfo) {
     if (view.id === session.id) views.delete(id);
   }
   links.delete(session.id);
+  rememberVersions();
   notify();
 }

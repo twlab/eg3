@@ -3,12 +3,6 @@ import { makeBwg } from "./vendor/bbi-js/main/bigwig";
 import { URLFetchable } from "./vendor/bbi-js/utils/bin";
 import { chromAlias } from "./fetchFunctions";
 
-const CORS_PROXY = "https://epigenome.wustl.edu/cors";
-
-function proxiedUrl(url: string): string {
-  return `${CORS_PROXY}/${url.replace(/^https?:\/\//, "")}`;
-}
-
 /**
  * Reads and gets data from bigwig or bigbed files hosted remotely.  Gets DASFeature records, which vary in schema
  * depending on the file.
@@ -18,7 +12,6 @@ function proxiedUrl(url: string): string {
 class BigSourceWorker {
   url: any;
   bigWigPromise: Promise<unknown>;
-  private usingProxy: boolean = false;
   private chromNamingCache: boolean | null = null;
 
   /**
@@ -26,15 +19,15 @@ class BigSourceWorker {
    *
    * @param {string} url - the URL from which to fetch data
    */
-  constructor(url) {
+  constructor(url, private readonly cache: RequestCache = "default") {
     this.url = url;
     // Default: reuse the browser's HTTP cache to avoid refetching.
-    this.bigWigPromise = this.loadBigWig(url);
+    this.bigWigPromise = this.loadBigWig(url, cache === "reload" ? { salt: true } : undefined);
   }
 
   // `opts.salt` makes URLFetchable append a unique query param to every range
   // request, which busts the browser's disk cache — the vendored bbi-js
-  // equivalent of `cache: "reload"` (see `runWithFallback`).
+  // equivalent of `cache: "reload"` (see `readWithCacheRetry`).
   private async loadBigWig(url: string, opts?: any): Promise<any> {
     return new Promise((resolve, reject) => {
       makeBwg(new URLFetchable(url, opts), (bigWigObj: any, error: any) => {
@@ -47,35 +40,16 @@ class BigSourceWorker {
     });
   }
 
-  /**
-   * Runs a read against the preferred (cached) reader, escalating only on
-   * failure: cached -> same-origin cache-bypass via salted URLs (recovers from
-   * Chromium's intermittent net::ERR_CACHE_OPERATION_NOT_SUPPORTED without
-   * leaving our origin, and does not stick) -> CORS proxy (committed, since
-   * CORS is a persistent property of the URL). See BigSourceWorkerGmod.
-   */
-  private async runWithFallback<T>(
-    run: (bigWigPromise: Promise<any>) => Promise<T>,
+  // Retry a failed cached read directly, with a fresh reader for this call.
+  private async readWithCacheRetry<T>(
+    read: (reader: Promise<any>) => Promise<T>,
   ): Promise<T> {
-    // Tier 1: preferred reader (cached, or proxied if already committed).
     try {
-      return await run(this.bigWigPromise);
+      return await read(this.bigWigPromise);
     } catch (error) {
-      if (this.usingProxy) throw error;
+      if (this.cache === "reload") throw error;
+      return read(this.loadBigWig(this.url, { salt: true }));
     }
-
-    // Tier 2: same origin, cache bypassed via salted URLs — transient.
-    try {
-      return await run(this.loadBigWig(this.url, { salt: true }));
-    } catch (error) {
-      // fall through to the proxy
-    }
-
-    // Tier 3: commit to the CORS proxy for this and future reads.
-    this.usingProxy = true;
-    this.chromNamingCache = null;
-    this.bigWigPromise = this.loadBigWig(proxiedUrl(this.url));
-    return await run(this.bigWigPromise);
   }
 
   async detectChromosomeNaming(): Promise<boolean | null> {
@@ -83,7 +57,7 @@ class BigSourceWorker {
       return this.chromNamingCache;
     }
     try {
-      const naming = await this.runWithFallback(async (bigWigPromise) => {
+      const naming = await this.readWithCacheRetry(async (bigWigPromise) => {
         const bigWigObj = await bigWigPromise;
         const firstChrom = Object.keys(bigWigObj.chromsToIDs || {})[0];
         if (!firstChrom) {
@@ -116,7 +90,7 @@ class BigSourceWorker {
     const isEnsembl =
       options.ensemblStyle ?? (await this.detectChromosomeNaming());
 
-    const dataForEachLocus = await this.runWithFallback(
+    const dataForEachLocus = await this.readWithCacheRetry(
       async (bigWigPromise) => {
         const bigWigObj = await bigWigPromise;
         const zoomLevel =

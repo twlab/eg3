@@ -262,13 +262,13 @@ export class TrackModel {
 
 export default TrackModel;
 
-/** A mixed selection reverses each track relative to its own current orientation. */
-export function flipTracks(tracks: TrackModel[], selected: TrackModel[]) {
+/** Update the top-level orientation of the current rows, including mixed selections. */
+export function setTrackFlip(tracks: TrackModel[], selected: TrackModel[], flipped: boolean) {
   const ids = new Set(selected.map((track) => track.id));
   return tracks.map((track) => {
-    if (!ids.has(track.id)) return track;
+    if (!ids.has(track.id) || track.flip === flipped) return track;
     const next = track.clone();
-    next.flip = !track.flip;
+    next.flip = flipped;
     return next;
   });
 }

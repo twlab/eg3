@@ -31,6 +31,11 @@ Parameters:
     Default: 'true'
     AllowedValues: ['true', 'false']
     Description: When accounts are enabled, set false to unpublish account and shared routes without removing sign-in resources.
+  SessionOrigin:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^https://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?$'
+    Description: Optional single trusted HTTPS browser origin proxying /auth/* to this API. Leave blank for in-memory sign-in.
   CognitoDomainPrefix:
     Type: String
     Description: Available Cognito prefix, without the regional domain suffix.
@@ -107,6 +112,18 @@ Rules:
                     - Fn::Equals: [{ Ref: GoogleClientSecretArn }, '']
         AssertDescription: Supply both Google settings or leave both empty.
 
+  TrustedSessionOrigin:
+    RuleCondition:
+      Fn::Not:
+        - Fn::Equals: [{ Ref: SessionOrigin }, '']
+    Assertions:
+      - Assert:
+          Fn::Equals: [{ Ref: EnableAccounts }, 'true']
+        AssertDescription: A session origin requires accounts.
+      - Assert:
+          Fn::Contains: [{ Ref: AllowedOrigins }, { Ref: SessionOrigin }]
+        AssertDescription: SessionOrigin must match one of the configured browser origins.
+
 Conditions:
   AccountsEnabled:
     Fn::And:
@@ -119,6 +136,11 @@ Conditions:
     Fn::And:
       - Condition: AccountsEnabled
       - Fn::Equals: [{ Ref: EnableAccountRoutes }, 'true']
+  SessionCookiesEnabled:
+    Fn::And:
+      - Condition: AccountRoutesEnabled
+      - Fn::Not:
+          - Fn::Equals: [{ Ref: SessionOrigin }, '']
   GoogleEnabled:
     Fn::And:
       - Condition: AccountsEnabled
@@ -678,6 +700,126 @@ Resources:
       UserPoolId: { Ref: AccountPool }
       ClientId: { Ref: AccountClient }
       UseCognitoProvidedValues: true
+
+  # Only expose through the configured browser's same-origin /auth/* proxy.
+  # The app client and refresh token authorize the Cognito calls. This role
+  # has no permissions to read user data, send email or administer users.
+  AuthRole:
+    Type: AWS::IAM::Role
+    Condition: SessionCookiesEnabled
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: WriteLogs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource:
+                  Fn::GetAtt: [FunctionLogs, Arn]
+
+  AuthFunction:
+    Type: AWS::Serverless::Function
+    Condition: SessionCookiesEnabled
+    Properties:
+      CodeUri: api/
+      Runtime: nodejs24.x
+      Handler: auth-handler.handler
+      Timeout: 10
+      MemorySize: 256
+      LoggingConfig:
+        LogGroup: { Ref: FunctionLogs }
+      Role:
+        Fn::GetAtt: [AuthRole, Arn]
+      Environment:
+        Variables:
+          SESSION_ORIGIN: { Ref: SessionOrigin }
+          CLIENT_ID: { Ref: AccountClient }
+
+  AuthIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Condition: SessionCookiesEnabled
+    Properties:
+      ApiId: { Ref: BrowserApi }
+      IntegrationType: AWS_PROXY
+      IntegrationMethod: POST
+      IntegrationUri:
+        Fn::GetAtt: [AuthFunction, Arn]
+      PayloadFormatVersion: '2.0'
+      TimeoutInMillis: 10500
+
+  AllowStartSignInInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: SessionCookiesEnabled
+    Properties:
+      FunctionName: { Ref: AuthFunction }
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: { Ref: 'AWS::AccountId' }
+      SourceArn:
+        Fn::Sub: 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${BrowserApi}/*/POST/auth/session'
+
+  StartSignInRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: SessionCookiesEnabled
+    DependsOn: AllowStartSignInInvoke
+    Properties:
+      ApiId: { Ref: BrowserApi }
+      RouteKey: POST /auth/session
+      AuthorizationType: NONE
+      Target:
+        Fn::Sub: integrations/${AuthIntegration}
+
+  AllowRefreshSignInInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: SessionCookiesEnabled
+    Properties:
+      FunctionName: { Ref: AuthFunction }
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: { Ref: 'AWS::AccountId' }
+      SourceArn:
+        Fn::Sub: 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${BrowserApi}/*/POST/auth/refresh'
+
+  RefreshSignInRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: SessionCookiesEnabled
+    DependsOn: AllowRefreshSignInInvoke
+    Properties:
+      ApiId: { Ref: BrowserApi }
+      RouteKey: POST /auth/refresh
+      AuthorizationType: NONE
+      Target:
+        Fn::Sub: integrations/${AuthIntegration}
+
+  AllowEndSignInInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: SessionCookiesEnabled
+    Properties:
+      FunctionName: { Ref: AuthFunction }
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceAccount: { Ref: 'AWS::AccountId' }
+      SourceArn:
+        Fn::Sub: 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${BrowserApi}/*/POST/auth/logout'
+
+  EndSignInRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: SessionCookiesEnabled
+    DependsOn: AllowEndSignInInvoke
+    Properties:
+      ApiId: { Ref: BrowserApi }
+      RouteKey: POST /auth/logout
+      AuthorizationType: NONE
+      Target:
+        Fn::Sub: integrations/${AuthIntegration}
 
   AccountAuthorizer:
     Type: AWS::ApiGatewayV2::Authorizer

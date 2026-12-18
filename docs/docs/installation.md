@@ -97,6 +97,8 @@ Sign-in requires the online session API. Enable `EnableAccounts` in the [AWS sta
 
 Email sign-in uses one-time codes. Set `accounts.google` to `true` only after configuring Google in Cognito. Keep the Google client secret out of `config.json`. Register only trusted mirrors. A mirror receiving a sign-in can access that user's saved views.
 
+For sign-in across reloads and tabs, configure the [optional same-origin sign-in proxy](https://github.com/twlab/eg3/blob/main/backend/README.md#optional-sign-in-across-reloads) and set `accounts.persistSignIn` to `true`. This keeps users signed in for up to 24 hours. Leave the setting out on static mirrors without that proxy. They can still use email sign-in for the current page.
+
 Omitting `features.accounts` keeps the 90-day guest workflow. If sign-in is enabled, users can still browse and save as guests, or [sign in to manage private sessions](use-the-browser/manage-sessions.md#my-sessions). For temporary shutdown, disable the feature on the site and use `EnableAccountRoutes=false` on the stack to preserve the user pool.
 
 ### Existing Firebase deployments

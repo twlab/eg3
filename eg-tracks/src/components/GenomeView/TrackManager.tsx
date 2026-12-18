@@ -19,11 +19,12 @@ import ChromosomeInterval from "../../models/ChromosomeInterval";
 import Feature from "../../models/Feature";
 import NavigationContext from "../../models/NavigationContext";
 import { trackOptionMap } from "./TrackComponents/defaultOptionsMap";
-import TrackModel, { flipTracks } from "../../models/TrackModel";
+import TrackModel, { setTrackFlip } from "../../models/TrackModel";
 import _, { throttle } from "lodash";
 import ConfigMenuComponent from "../../trackConfigs/config-menu-components.tsx/TrackConfigMenu";
 // import HighlightMenu from "./ToolComponents/HighlightMenu";
 import TrackFactory from "./TrackComponents/TrackFactory";
+import { acceptsTrackResult, type DrawProgress, prepareTrackReload } from "./trackReload";
 import { SelectableGenomeArea } from "./genomeNavigator/SelectableGenomeArea";
 import React from "react";
 import { getTrackConfig } from "../../trackConfigs/config-menu-models.tsx/getTrackConfig";
@@ -249,13 +250,17 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
 }) {
   const escapeRef = useContext(EscapeHandlerContext);
   //useRef to store data between states without re render the component
-  const completedFetchedRegion = useRef<{ [key: string]: any }>({
+  const completedFetchedRegion = useRef<DrawProgress & {
+    key: number;
+    selected?: Record<string, boolean>;
+  }>({
     key: -0,
     done: {},
     groups: {},
     selected: {},
   });
 
+  const fetchGeneration = useRef(0);
   const initialLoad = useRef(true);
   const curGenomeConfig = useRef<any>(null);
   const useFineModeNav = useRef(false);
@@ -492,6 +497,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     processQueue();
   };
   const enqueueGenomeAlignMessage = (message: { [key: string]: any }) => {
+    message.generation = fetchGeneration.current;
     if (hasGenomeAlign.current && !useFineModeNav.current) {
       genomeAlignMessageQueue.current = [message];
     } else {
@@ -530,6 +536,10 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
         const newMessage = _.cloneDeep(message[j]);
 
         for (const track of message[j].trackModelArr) {
+          // Deferred jobs can be superseded while waiting for an alignment.
+          if (!acceptsTrackResult(trackManagerState.current.caches[track.id], newMessage.generation)) {
+            continue;
+          }
           // hic tracks are fetched on the main thread (no worker) and the
           // results are handed directly to createInfiniteOnMessage. dynamichic
           // is just several hic files in `tracks`, so it takes the same path —
@@ -1346,19 +1356,20 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   //_________________________________________________________________________________________________________________________________
   //_________________________________________________________________________________________________________________________________
 
-  function handleRetryFetchTrack(id: string) {
-    const curTrack = trackManagerState.current.caches[id];
-
-    for (const cacheDataIdx in curTrack) {
-      if (isInteger(cacheDataIdx)) {
-        if ("dataCache" in trackManagerState.current.caches[id][cacheDataIdx]) {
-          delete trackManagerState.current.caches[id][cacheDataIdx].dataCache;
-        }
-      }
+  function handleRetryFetchTrack(id: string | number) {
+    const targets = prepareTrackReload(
+      String(id),
+      trackManagerState.current.caches,
+      completedFetchedRegion.current,
+      ++fetchGeneration.current,
+      dataIdx.current,
+      useFineModeNav.current,
+    );
+    if (!targets.size) return;
+    for (const key of targets) {
+      delete pendingDrawRef.current?.trackToDrawId?.[key];
     }
-
-    delete completedFetchedRegion.current.done[id];
-    queueRegionToFetch(dataIdx.current);
+    queueRegionToFetch(dataIdx.current, targets);
   }
   const handleReorder = useCallback(
     (order: Array<any>) => {
@@ -1437,13 +1448,16 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       viewportY: configMenuPos.current.viewportY,
       onConfigMenuClose: onConfigMenuClose,
       selectCount: curtracks.length,
-      onFlip() {
+      onFlip(checked: boolean) {
         // Keep the rendered rows and the session in sync, even during loading.
-        const next = flipTracks(trackManagerState.current.tracks, curtracks);
+        const next = setTrackFlip(trackManagerState.current.tracks, curtracks, checked);
         trackManagerState.current.tracks = next;
         syncTrackComponents(next);
         onTracksChange(next);
+      },
+      onReload() {
         onConfigMenuClose();
+        handleRetryFetchTrack(trackId);
       },
       configOptions: optionsObjects,
       items: commonMenuComponents,
@@ -2283,6 +2297,13 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   ) => {
     await Promise.all(
       event.data.map(async (dataItem: any) => {
+        // Each worker or main-thread job carries one row. A slow response
+        // from before Reload must not replace a newer success with old data or errors.
+        if (
+          dataItem.fetchResults.some(({ id }: { id: string | number }) =>
+            !acceptsTrackResult(trackManagerState.current.caches[id], dataItem.generation),
+          )
+        ) return;
         const trackToDrawId: { [key: string]: any } = dataItem.trackToDrawId
           ? dataItem.trackToDrawId
           : {};
@@ -2383,6 +2404,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
             }
 
             checkDrawData({
+              reload: dataItem.reload,
               trackDataIdx: dataItem.trackDataIdx,
               initial: dataItem.initial,
               trackToDrawId: cacheKeysWithData,
@@ -2428,6 +2450,9 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   const createGenomeAlignOnMessage = (
     event: MessageEvent | { [key: string]: any },
   ) => {
+    if (Object.keys(event.data.fetchResults).some((id) =>
+      !acceptsTrackResult(trackManagerState.current.caches[id], event.data.navData.generation)
+    )) return;
     const regionDrawIdx = event.data.navData.trackDataIdx;
 
     const curTrackState = {
@@ -2510,6 +2535,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                   : fetchedDragX === dragX.current)
               ) {
                 checkDrawData({
+                  reload: curTrackState.reload,
                   curDataIdx: curTrackState.trackDataIdx,
                   isInitial: undefined,
                   trackToDrawId,
@@ -2521,6 +2547,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
               }
             } else {
               checkDrawData({
+                reload: curTrackState.reload,
                 curDataIdx: curTrackState.trackDataIdx,
                 isInitial: 0,
                 trackToDrawId,
@@ -2558,6 +2585,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
             enqueueMessage(curTrackState.fetchAfterGenAlignTracks);
           }
           checkDrawData({
+            reload: curTrackState.reload,
             curDataIdx: curTrackState.trackDataIdx,
             isInitial: 0,
             trackToDrawId,
@@ -2588,6 +2616,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
           enqueueMessage(curTrackState.fetchAfterGenAlignTracks);
         }
         checkDrawData({
+          reload: curTrackState.reload,
           curDataIdx: curTrackState.trackDataIdx,
           isInitial: 0,
           trackToDrawId,
@@ -2597,7 +2626,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   };
   // MARK: queueRegion
 
-  function queueRegionToFetch(regionIdx: number) {
+  function queueRegionToFetch(regionIdx: number, reload?: Set<string>) {
     if (!curGenomeConfig.current) {
       return;
     }
@@ -2612,6 +2641,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     for (const [key, curTrackCache] of Object.entries(
       trackManagerState.current.caches,
     ) as [string, any][]) {
+      if (reload && !reload.has(key)) continue;
       let hasAllRegionData = true;
 
       for (const idx of idxArr) {
@@ -2666,6 +2696,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
             : "";
 
         for (const key in trackManagerState.current.caches) {
+          if (reload && !reload.has(key)) continue;
           const curTrackCache = trackManagerState.current.caches[key];
 
           if (
@@ -2712,6 +2743,8 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
         if (trackToFetch.length > 0) {
           const genName = curGenomeConfig.current.genome.getName();
           dataToFetchArr.push({
+            generation: fetchGeneration.current,
+            reload: Boolean(reload),
             primaryGenName: genName,
             trackModelArr: trackToFetch,
             visData: trackState.visData
@@ -2738,6 +2771,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       }
 
       for (const key in trackManagerState.current.caches) {
+        if (reload && !reload.has(key)) continue;
         trackManagerState.current.caches[key]["firstLoad"] = false;
       }
 
@@ -2763,6 +2797,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
         );
 
         enqueueGenomeAlignMessage({
+          reload: Boolean(reload),
           trackToFetch: genomeAlignTracks,
           visData: curTrackState.visData,
           genomicLoci: curTrackState.regionLoci,
@@ -2896,7 +2931,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
           (getDragX() % windowWidthRef.current) -
             (side.current === "left" ? windowWidthRef.current : 0),
         );
-        onNewRegion(curBpInterval.start, curBpInterval.end);
+        if (!newDrawData.reload) onNewRegion(curBpInterval.start, curBpInterval.end);
         const start = tmpStart - windowWidthRef.current + startViewWindow.start;
         const end = start + windowWidthRef.current;
         curViewWindow = new OpenInterval(start, end);
@@ -2989,7 +3024,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
         const haveAllGroupElements =
           groupKeyInState.length > 0 &&
           groupKeyInState.every((trackId) =>
-            fetchFinishGroupKeys.includes(trackId),
+            fetchFinishGroupKeys.includes(String(trackId)),
           );
 
         if (haveAllGroupElements) {
@@ -3260,7 +3295,9 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
 
   function initTrackFetchCache(initTrackModel: { [key: string]: any }) {
     if (!trackManagerState.current.caches[`${initTrackModel.id}`]) {
-      trackManagerState.current.caches[`${initTrackModel.id}`] = {};
+      trackManagerState.current.caches[`${initTrackModel.id}`] = {
+        generation: ++fetchGeneration.current,
+      };
     }
 
     if (initTrackModel.type === "genomealign") {
@@ -4755,6 +4792,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
 
           const genName = curGenomeConfig.current?.genome.getName();
           dataToFetchArr.push({
+            generation: fetchGeneration.current,
             primaryGenName: genName,
             trackModelArr: trackToFetch,
             visData: trackState.visData

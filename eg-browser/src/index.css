@@ -658,6 +658,12 @@ button:hover {
   font-size: 14px;
 }
 
+@container eg-browser (max-width: 799px) {
+  .browser-footer .footer-detail {
+    display: none;
+  }
+}
+
 @container eg-browser (max-width: 599px) {
   .genome-tools {
     max-width: calc(100cqw - 40px);

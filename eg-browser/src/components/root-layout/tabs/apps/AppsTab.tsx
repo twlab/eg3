@@ -11,7 +11,15 @@ import DynamicRecord from "./destinations/DynamicRecord";
 import FetchSequence from "./destinations/FetchSequence";
 import RegionSetSelector from "./destinations/region-set/RegionSetSelector";
 
-export default function AppsTab({ panelCounter, onNavigationPathChange }: { panelCounter?: number; onNavigationPathChange?: (path: any) => void }) {
+export default function AppsTab({
+  signedIn,
+  panelCounter,
+  onNavigationPathChange,
+}: {
+  signedIn: boolean;
+  panelCounter?: number;
+  onNavigationPathChange?: (path: any) => void;
+}) {
   const destinations: NavigationDestination[] = useMemo(
     () => [
       {
@@ -75,7 +83,9 @@ export default function AppsTab({ panelCounter, onNavigationPathChange }: { pane
         <DescriptiveNavigationLink compact path="region-set-view" title="Region Set View" description="View and analyze sets of genomic regions" />
         <DescriptiveNavigationLink compact path="gene-plot" title="Gene Plot" description="Create and customize gene-centric visualizations" />
         <DescriptiveNavigationLink compact path="scatter-plot" title="Scatter Plot" description="Generate scatter plots for genomic data analysis" />
-        <DescriptiveNavigationLink compact path="session" title="Session" description="Manage and share your browser sessions" />
+        {!signedIn && (
+          <DescriptiveNavigationLink compact path="session" title="Session" description="Manage and share your browser sessions" />
+        )}
         <DescriptiveNavigationLink compact path="screenshot" title="Screenshot" description="Capture and export browser views as images" />
         <DescriptiveNavigationLink compact path="fetch-sequence" title="Fetch Sequence" description="Retrieve and analyze genomic sequences" />
       </div>

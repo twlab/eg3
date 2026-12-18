@@ -5,6 +5,7 @@ import { siteConfig } from "@/lib/siteConfig";
 import {
   createSession,
   upsertSession,
+  selectCurrentSessionId,
   selectSessionById,
   setCurrentSession,
 } from "../redux/slices/browserSlice";
@@ -86,6 +87,14 @@ export default function useBrowserInitialization() {
     // session from this exact link and it still exists, go back to it (with
     // whatever the user changed since) instead of creating another copy.
     const linkedSessionId = readLinkedSessionId();
+    // The address bar may still contain the original ?genome= link after
+    // the user switches to another local or online session in this tab.
+    if (linkedSessionId && performance.getEntriesByType("navigation").some(
+      entry => (entry as PerformanceNavigationTiming).type === "reload",
+    )) {
+      const active = selectCurrentSessionId(store.getState());
+      if (active && selectSessionById(store.getState(), active)) return;
+    }
     if (
       linkedSessionId &&
       selectSessionById(store.getState(), linkedSessionId)

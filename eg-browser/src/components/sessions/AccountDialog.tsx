@@ -1,25 +1,33 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useStore } from "react-redux";
-import { UserCircleIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { XMarkIcon } from "@heroicons/react/24/outline";
 import { siteConfig } from "@/lib/siteConfig";
 import {
   type EmailChallenge,
   getAccount,
-  subscribeAccount,
+  persistentSignInEnabled,
   sendEmailCode,
   confirmEmailCode,
   signInWithGoogle,
   signOut,
 } from "@/lib/accountAuth";
 import {
+  accountView,
   listSessions,
+  subscribeSessions,
   removeAccountSession,
   type SessionInfo,
 } from "@/lib/accountSessions";
 import { openOnlineSession } from "@/lib/openOnlineSession";
 import { sessionMessage } from "@/lib/onlineSessions";
 import type { RootState } from "@/lib/redux/createStore";
-import { useAppDispatch } from "@/lib/redux/hooks";
+import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
+import { selectCurrentSessionId, setCurrentSession } from "@/lib/redux/slices/browserSlice";
+import { selectSessionEditMode } from "@/lib/redux/slices/navigationSlice";
+import Session from "../root-layout/tabs/apps/destinations/Session";
+import ImportSession from "./ImportSession";
+import OnlineSessionPanel from "./OnlineSessionPanel";
+import SessionList from "./SessionList";
 import {
   button,
   primary,
@@ -29,63 +37,77 @@ import {
   SharingPanel,
 } from "./SharingPanel";
 
-export default function AccountButton() {
-  const account = useSyncExternalStore(subscribeAccount, getAccount);
+type Close = { close: () => void };
+type Account = NonNullable<ReturnType<typeof getAccount>>;
+
+export default function AccountDialog({
+  account,
+  close,
+}: Close & { account: Account | null }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [visible, setVisible] = useState(false);
   const label = account ? "My sessions" : "Sign in";
-  const close = () => dialog.current?.close();
+
+  useEffect(() => {
+    const modal = dialog.current!;
+    modal.showModal();
+    return () => modal.close();
+  }, []);
+
+  function dismiss() {
+    // Cancel an in-flight email challenge when the user dismisses sign-in.
+    if (!getAccount()) signOut();
+    close();
+  }
 
   return (
-    <>
-      <button
-        type="button"
-        className="inline-flex shrink-0 items-center gap-1 rounded px-2 py-1 text-sm font-medium text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-gray-700"
-        onClick={() => {
-          setVisible(true);
-          dialog.current?.showModal();
-        }}
-        aria-haspopup="dialog"
-      >
-        <UserCircleIcon className="size-5" />
-        {label}
-      </button>
-      <dialog
-        ref={dialog}
-        aria-label={label}
-        onClose={() => {
-          if (!getAccount()) signOut();
-          setVisible(false);
-        }}
-        onKeyDown={(e) => e.stopPropagation()}
-        className={
-          "m-auto max-h-[85vh] max-w-[95vw] overflow-y-auto rounded-lg border border-gray-200 bg-white p-5 text-left text-sm text-gray-900 shadow-xl backdrop:bg-black/35 dark:border-gray-600 dark:bg-dark-surface dark:text-white " +
-          (account ? "w-[42rem]" : "w-[25rem]")
-        }
-      >
-        <div className="mb-3 flex items-center justify-between gap-3">
+    <dialog
+      ref={dialog}
+      aria-label={label}
+      onCancel={dismiss}
+      onKeyDown={(e) => e.stopPropagation()}
+      className={
+        "m-auto max-h-[85dvh] max-w-[95vw] overflow-y-auto rounded-lg border border-gray-200 bg-white p-3 text-left text-sm text-gray-900 shadow-xl backdrop:bg-black/35 sm:p-5 dark:border-gray-600 dark:bg-dark-surface dark:text-white " +
+        (account ? "w-[46rem]" : "w-[25rem]")
+      }
+    >
+      <div className="mb-3 flex items-center gap-2">
+        <div className="mr-auto min-w-0">
           <h2 className="text-lg font-semibold">{label}</h2>
+          {account && (
+            <p className="break-all text-xs text-gray-600 dark:text-gray-300">
+              {account.email}
+            </p>
+          )}
+        </div>
+        {account && (
           <button
             type="button"
-            aria-label="Close"
-            className="rounded p-1 hover:bg-gray-100 dark:hover:bg-gray-700"
-            onClick={close}
+            className={button + " shrink-0"}
+            onClick={() => {
+              close();
+              signOut();
+            }}
           >
-            <XMarkIcon className="size-5" />
+            Sign out
           </button>
-        </div>
-        {visible &&
-          (account ? (
-            <MySessions key={account.sub} account={account} close={close} />
-          ) : (
-            <SignIn close={close} />
-          ))}
-      </dialog>
-    </>
+        )}
+        <button
+          type="button"
+          aria-label="Close"
+          className="rounded p-1 hover:bg-gray-100 dark:hover:bg-gray-700"
+          onClick={dismiss}
+        >
+          <XMarkIcon className="size-5" />
+        </button>
+      </div>
+      {account ? (
+        <MySessions key={account.sub} account={account} close={close} />
+      ) : (
+        <SignIn close={close} />
+      )}
+    </dialog>
   );
 }
-
-type Close = { close: () => void };
 
 function SignIn({ close }: Close) {
   const [email, setEmail] = useState("");
@@ -213,29 +235,100 @@ function SignIn({ close }: Close) {
       <p className="text-xs text-gray-600 dark:text-gray-300">
         {siteConfig.accounts?.google &&
           "Use the same sign-in method each time. Google and email can create separate accounts. "}
-        Reloading signs you out. Local copies stay in this browser.
+        {persistentSignInEnabled()
+          ? "You can stay signed in across reloads for up to 24 hours. Sign out on a shared computer."
+          : "Reloading signs you out."}{" "}
+        Local copies stay in this browser.
       </p>
     </div>
   );
 }
 
-function MySessions({
+function MySessions({ account, close }: Close & { account: Account }) {
+  const dispatch = useAppDispatch();
+  const currentId = useAppSelector(selectCurrentSessionId);
+  const editing = useAppSelector(selectSessionEditMode);
+  // The storage banner opens directly into local selection, including on the picker.
+  const [onDevice, setOnDevice] = useState(editing);
+  const [refresh, setRefresh] = useState(0);
+
+  return (
+    <div className="space-y-3">
+      {currentId && (
+        <OnlineSessionPanel>
+          <Session downloadsOnly />
+        </OnlineSessionPanel>
+      )}
+      <div className="flex flex-wrap items-center gap-2 border-b border-gray-200 pb-2 dark:border-gray-600">
+        <div role="group" aria-label="Session location" className="mr-auto flex gap-1">
+          <button
+            type="button"
+            aria-pressed={!onDevice}
+            className={onDevice ? button : primary}
+            onClick={() => setOnDevice(false)}
+          >
+            Online
+          </button>
+          <button
+            type="button"
+            aria-pressed={onDevice}
+            className={onDevice ? primary : button}
+            onClick={() => setOnDevice(true)}
+          >
+            On this device
+          </button>
+        </div>
+        {!onDevice && (
+          <button
+            type="button"
+            className="px-2 py-1.5 text-blue-700 hover:underline dark:text-blue-300"
+            onClick={() => setRefresh((value) => value + 1)}
+          >
+            Refresh list
+          </button>
+        )}
+        <ImportSession compact />
+      </div>
+      {onDevice ? (
+        <SessionList
+          deviceOnly
+          onSessionClick={(session) => {
+            dispatch(setCurrentSession(session.id));
+            close();
+          }}
+        />
+      ) : (
+        <OnlineList account={account} close={close} refresh={refresh} />
+      )}
+      <p className="text-xs text-gray-600 dark:text-gray-300">
+        Signing out leaves local copies and history here. On a shared computer,
+        use a private window and close it when finished.
+      </p>
+    </div>
+  );
+}
+
+function OnlineList({
   account,
   close,
-}: Close & { account: { email: string; sub: string } }) {
+  refresh,
+}: Close & { account: Account; refresh: number }) {
   const dispatch = useAppDispatch();
+  const currentId = useAppSelector(selectCurrentSessionId);
+  const current = useSyncExternalStore(subscribeSessions, () =>
+    currentId ? accountView(currentId) : undefined,
+  );
   const store = useStore<RootState>();
   const [items, setItems] = useState<SessionInfo[]>([]);
   const [expanded, setExpanded] = useState("");
   const [deleting, setDeleting] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [refresh, setRefresh] = useState(0);
+  // Saving the current view or changing its sharing also changes this list.
   useEffect(() => {
     let live = true;
     setBusy(true);
     setError("");
-    setExpanded("");
     setDeleting("");
     listSessions()
       .then((rows) => {
@@ -250,7 +343,7 @@ function MySessions({
     return () => {
       live = false;
     };
-  }, [refresh]);
+  }, [refresh, current]);
   async function act(action: () => Promise<void>) {
     setBusy(true);
     setError("");
@@ -264,31 +357,6 @@ function MySessions({
   }
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="mr-auto break-all font-medium">{account.email}</span>
-        <button
-          type="button"
-          className="underline"
-          disabled={busy}
-          onClick={() => setRefresh((value) => value + 1)}
-        >
-          Refresh list
-        </button>
-        <button
-          type="button"
-          className={button}
-          onClick={() => {
-            close();
-            signOut();
-          }}
-        >
-          Sign out
-        </button>
-      </div>
-      <p>
-        Use <strong>Sessions</strong> in the browser to save your current view.
-        Each owner save renews the session for 365 days.
-      </p>
       {error && (
         <p role="alert" className={danger}>
           {error}
@@ -297,7 +365,7 @@ function MySessions({
       {busy && <p role="status">Working…</p>}
       {!busy && !error && !items.length && (
         <p className="rounded border border-dashed border-gray-300 p-4 text-center">
-          No saved sessions yet.
+          No sessions saved online yet.
         </p>
       )}
       {items.map((item) => (
@@ -403,10 +471,6 @@ function MySessions({
           )}
         </section>
       ))}
-      <p className="text-xs text-gray-600 dark:text-gray-300">
-        Signing out leaves local copies and history here. On a shared computer,
-        use a private window and close it when finished.
-      </p>
     </div>
   );
 }

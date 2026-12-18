@@ -125,7 +125,11 @@ The menu lists the settings for the selected track. In the example below, the sa
 
 ![Right-click menu of a bigWig track](./img/tracks-menu-context-menu.png)
 
-Choose **Flip vertically** to turn the plot upside down. The axis follows the signal and the genomic coordinates still run in the same direction. Choose it again to restore the original orientation. The setting carries over to shared views and to **Apps → Screenshot → Download SVG**. To start with a flipped track in a data hub, set [`flip`](../datahub/track_properties.md#flip) to `true`.
+Check **Flip vertically** to turn the plot upside down. The axis follows the signal and the genomic coordinates still run in the same direction. Clear the checkbox to restore the original orientation. The setting carries over to shared views and to **Apps → Screenshot → Download SVG**. To start with a flipped track in a data hub, set [`flip`](../datahub/track_properties.md#flip) to `true`.
+
+If a track is slow or failed to load, right-click just that track and choose **Reload track** near the bottom of the menu. The Browser retries the data request at the current region and keeps the track settings. This action is unavailable for the ruler or a selection of several tracks.
+
+If you replace a remote indexed track at the same URL, finish uploading both files before choosing **Reload track**. The Browser requests the data and index again, bypassing its own cache. For example, a BED track uses both `sample.bed.gz` and `sample.bed.gz.tbi`. If a server or content delivery network still serves an old copy, refresh that copy there and reload the track again.
 
 Most track types share these settings.
 
@@ -156,7 +160,7 @@ Expand **More information** near the bottom of the menu to see the track’s **D
 
 Hold **Shift** and click the tracks, then right-click one of them. For example, type 80 in **Height (pixels)** and click **Set** to make both tracks 80 pixels tall.
 
-**Flip vertically** reverses each selected track independently. In the example below, **1 flipped** means one of the two tracks is already upside down. Choosing **Flip vertically** swaps their orientations. Click **Undo** once to reverse the whole change.
+A dash in **Flip vertically** means only some of the selected tracks are upside down. Check the box to flip them all, or clear it to return them all to the original orientation. Click **Undo** once to restore the previous mix.
 
 ![Two selected bigWig tracks with opposite orientations](./img/tracks-menu-multi-select.png)
 

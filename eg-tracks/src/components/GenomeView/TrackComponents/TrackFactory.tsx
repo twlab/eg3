@@ -80,9 +80,13 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
 
   const xPos = useRef(0);
   const [legend, setLegend] = useState<any>(null);
-  const [viewComponent, setViewComponent] = useState<{
+  const [renderedView, setViewComponent] = useState<{
     [key: string]: any;
   } | null>(null);
+  // A retry resets the plot and its error boundary. Keep the sticky legend
+  // mounted so its scroll offset, height, and right-click target stay intact.
+  const generation = caches[id]?.generation;
+  const viewComponent = renderedView?.generation === generation ? renderedView : null;
 
   const [toolTip, setToolTip] = useState<any>();
   const [toolTipVisible, setToolTipVisible] = useState(false);
@@ -164,7 +168,7 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
 
       try {
         result = (
-          <ErrorBoundary errorDrawData={displayArgs} fetchError={fetchError}>
+          <ErrorBoundary key={generation} errorDrawData={displayArgs} fetchError={fetchError}>
             {result as any}
           </ErrorBoundary>
         );
@@ -176,6 +180,7 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
 
       // startTransition(() =>
       setViewComponent({
+        generation,
         component: result,
         dataIdx: cacheDataIdx,
         numHidden: numHidden,
@@ -589,8 +594,10 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
     }
   }, [isScreenShotOpen]);
 
-  // MARK: RENDER
+  // Keep the retry message upright even if the data plot is flipped.
+  const flipPlot = trackModel.flip && !fetchError.current;
 
+  // MARK: RENDER
   return (
     <div
       style={{
@@ -813,7 +820,7 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
         <div
           style={{
             position: "absolute",
-            lineHeight: 0,
+            lineHeight: fetchError.current ? "normal" : 0,
 
             transform: `translateX(${viewComponent ? viewComponent.xPos : 0}px)`,
             backgroundColor: getConfigOptions().backgroundColor,
@@ -828,11 +835,11 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
           )}
           {viewComponent ? (
             <div
-              data-track-flipped={trackModel.flip || undefined}
+              data-track-flipped={flipPlot || undefined}
               style={{
                 position: "relative",
                 overflow: "hidden",
-                transform: trackModel.flip ? "scaleY(-1)" : undefined,
+                transform: flipPlot ? "scaleY(-1)" : undefined,
               }}
             >
               {viewComponent.component}

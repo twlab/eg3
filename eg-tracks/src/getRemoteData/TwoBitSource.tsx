@@ -2,12 +2,6 @@ import { SequenceData } from "../models/SequenceData";
 import { TwoBitFile } from "@gmod/twobit";
 import { RemoteFile } from "generic-filehandle";
 
-const CORS_PROXY = "https://epigenome.wustl.edu/cors";
-
-function proxiedUrl(url: string): string {
-  return `${CORS_PROXY}/${url.replace(/^https?:\/\//, "")}`;
-}
-
 /**
  * Reads and gets data from remotely-hosted .2bit files.
  *
@@ -16,7 +10,6 @@ function proxiedUrl(url: string): string {
 class TwoBitSource {
   twobit: TwoBitFile;
   url: any;
-  private usingProxy: boolean = false;
 
   /**
    * Prepares to fetch .2bit data from a URL.
@@ -26,50 +19,24 @@ class TwoBitSource {
   constructor(url) {
     this.url = url;
     // Default cache mode: reuse the browser's HTTP cache to avoid refetching.
-    this.twobit = this.makeTwoBit();
+    this.twobit = this.makeTwoBit("default");
   }
 
-  // Build a reader with an explicit HTTP cache mode, optionally through the
-  // CORS proxy. Range requests are how .2bit seeks, so `cache` controls how
-  // they interact with the browser's disk cache (see `runWithFallback`).
-  private makeTwoBit(
-    useProxy = false,
-    cache: RequestCache = "default",
-  ): TwoBitFile {
-    const url = useProxy ? proxiedUrl(this.url) : this.url;
+  private makeTwoBit(cache: RequestCache): TwoBitFile {
     return new TwoBitFile({
-      filehandle: new RemoteFile(url, { overrides: { cache } }),
+      filehandle: new RemoteFile(this.url, { overrides: { cache } }),
     });
   }
 
-  /**
-   * Runs a read against the preferred (cached) reader, escalating only on
-   * failure: cached -> same-origin cache-bypass (recovers from Chromium's
-   * intermittent net::ERR_CACHE_OPERATION_NOT_SUPPORTED without leaving our
-   * origin, and does not stick) -> CORS proxy (committed). See
-   * BigSourceWorkerGmod for details.
-   */
-  private async runWithFallback<T>(
-    run: (twobit: TwoBitFile) => Promise<T>,
+  // Retry a failed cached read directly, with a fresh reader for this call.
+  private async readWithCacheRetry<T>(
+    read: (reader: TwoBitFile) => Promise<T>,
   ): Promise<T> {
-    // Tier 1: preferred reader (cached, or proxied if already committed).
     try {
-      return await run(this.twobit);
-    } catch (error) {
-      if (this.usingProxy) throw error;
+      return await read(this.twobit);
+    } catch {
+      return read(this.makeTwoBit("reload"));
     }
-
-    // Tier 2: same origin, cache bypassed — transient, not persisted.
-    try {
-      return await run(this.makeTwoBit(false, "reload"));
-    } catch (error) {
-      // fall through to the proxy
-    }
-
-    // Tier 3: commit to the CORS proxy for this and future reads.
-    this.usingProxy = true;
-    this.twobit = this.makeTwoBit(true);
-    return await run(this.twobit);
   }
 
   /**
@@ -79,7 +46,7 @@ class TwoBitSource {
    * @return {Promise<SequenceData[]>} - sequence in the region
    */
   async getData(region) {
-    return this.runWithFallback((twobit) =>
+    return this.readWithCacheRetry((twobit) =>
       Promise.all(
         region.getGenomeIntervals().map(async (locus) => {
           const sequence = await this.getSequenceInInterval(twobit, locus);

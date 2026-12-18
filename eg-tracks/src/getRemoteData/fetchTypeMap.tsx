@@ -89,7 +89,7 @@ const ALL_TYPES = [
   ...SNP,
 ];
 
-let cachedFetchInstance: { [key: string]: any } = {};
+const cachedFetchInstance: { [key: string]: any } = {};
 
 export const fetchTypeMap: { [key: string]: any } = ALL_TYPES.reduce(
   (map, type) => {
@@ -139,7 +139,7 @@ async function refGeneFetch(regionData: any) {
         const genRefResponse = await fetch(url, {
           method: "GET",
           mode: "cors",
-          cache: "default",
+          cache: regionData.reload ? "reload" : "default",
           credentials: "omit",
         });
 
@@ -202,7 +202,7 @@ async function snpFetch(regionData: any) {
         const response = await fetch(url, {
           headers,
           mode: "cors",
-          cache: "default",
+          cache: regionData.reload ? "reload" : "default",
         });
 
         if (!response.ok) {
@@ -239,16 +239,17 @@ async function snpFetch(regionData: any) {
 }
 
 // Build (or reuse) the data source instance for a track type.
-function createFetchInstance(type: string, url: string, indexUrl: any) {
-  if (BED_OR_TABIX.has(type)) return new TabixSource(url, indexUrl);
-  if (VCF.has(type)) return new VcfSource(url, indexUrl);
-  if (BIGBED.has(type)) return new BigSourceWorker(url);
-  if (BIG.has(type)) return new BigSourceWorkerGmod(url);
-  if (REPEATMASKER.has(type)) return new BigSourceWorker(url);
-  if (RMSKV2.has(type)) return new BigSourceWorkerGmod(url);
-  if (JASPAR.has(type)) return new BigSourceWorkerGmod(url);
+function createFetchInstance(type: string, url: string, indexUrl: any, reload: boolean) {
+  const cache = reload ? "reload" : "default";
+  if (BED_OR_TABIX.has(type)) return new TabixSource(url, indexUrl, undefined, cache);
+  if (VCF.has(type)) return new VcfSource(url, indexUrl, cache);
+  if (BIGBED.has(type)) return new BigSourceWorker(url, cache);
+  if (BIG.has(type)) return new BigSourceWorkerGmod(url, cache);
+  if (REPEATMASKER.has(type)) return new BigSourceWorker(url, cache);
+  if (RMSKV2.has(type)) return new BigSourceWorkerGmod(url, cache);
+  if (JASPAR.has(type)) return new BigSourceWorkerGmod(url, cache);
   if (HIC.has(type)) return new HicSource(url);
-  if (BAM.has(type)) return new BamSource(url);
+  if (BAM.has(type)) return new BamSource(url, cache, indexUrl);
   throw new Error(`Unsupported track type: ${type}. `);
 }
 
@@ -257,10 +258,13 @@ async function fetchFromSource(regionData: any) {
   const indexUrl = regionData.trackModel.indexUrl || null;
   const url = regionData.trackModel.url;
 
-  if (!cachedFetchInstance[url]) {
-    cachedFetchInstance[url] = createFetchInstance(type, url, indexUrl);
+  // A shared data URL may have different explicit indexes or readers.
+  const key = JSON.stringify([type, url, indexUrl]);
+  // A reader can itself be waiting on a stalled header or index request.
+  if (regionData.reload || !cachedFetchInstance[key]) {
+    cachedFetchInstance[key] = createFetchInstance(type, url, indexUrl, regionData.reload);
   }
-  const fetchInstance = cachedFetchInstance[url];
+  const fetchInstance = cachedFetchInstance[key];
 
   try {
     if (!fetchInstance) {
@@ -279,51 +283,24 @@ async function fetchFromSource(regionData: any) {
     ) {
       throw new Error("Please zoom in to see content. ");
     }
-    if (BIGBED.has(type)) {
-      return fetchInstance
-        .getData(regionData.nav, regionData.basesPerPixel, options)
-        .then((data: any) => {
-          cachedFetchInstance[url] = null;
-
-          return data;
-        })
-        .catch((error) => {
-          cachedFetchInstance[url] = null;
-          throw error;
-        });
-    } else if (HIC.has(type)) {
-      return fetchInstance
-        .getData(
-          objToInstanceAlign(regionData.visRegion),
-          regionData.basesPerPixel,
-          options,
-        )
-        .then((data: any) => {
-          // cachedFetchInstance[url] = null;
-          const fileInfos = cachedFetchInstance[url].getFileInfo();
-          const result = { data, fileInfos };
-          return result;
-        })
-        .catch((error) => {
-          cachedFetchInstance[url] = null;
-          throw error;
-        });
-    } else {
-      return fetchInstance
-        .getData(regionData.nav, regionData.basesPerPixel, options)
-        .then((data: any) => {
-          cachedFetchInstance[url] = null;
-
-          return data;
-        })
-        .catch((error) => {
-          cachedFetchInstance[url] = null;
-          throw error;
-        });
+    if (HIC.has(type)) {
+      const data = await fetchInstance.getData(
+        objToInstanceAlign(regionData.visRegion),
+        regionData.basesPerPixel,
+        options,
+      );
+      return { data, fileInfos: fetchInstance.getFileInfo() };
     }
+    return await fetchInstance.getData(regionData.nav, regionData.basesPerPixel, options);
   } catch (error) {
-    cachedFetchInstance[url] = null;
+    if (cachedFetchInstance[key] === fetchInstance) delete cachedFetchInstance[key];
     throw error;
+  } finally {
+    // Keep successful Hi-C readers. A late completion must never evict a
+    // replacement reader opened by Reload track.
+    if (!HIC.has(type) && cachedFetchInstance[key] === fetchInstance) {
+      delete cachedFetchInstance[key];
+    }
   }
 }
 

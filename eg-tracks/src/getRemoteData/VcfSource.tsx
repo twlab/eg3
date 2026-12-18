@@ -8,12 +8,6 @@ import type { Variant } from "../components/GenomeView/TrackComponents/VcfCompon
 type VcfOptions = { ensemblStyle?: boolean };
 type PlacedVariant = Variant & { start: number; end: number };
 
-const CORS_PROXY = "https://epigenome.wustl.edu/cors";
-
-function proxiedUrl(url: string): string {
-  return `${CORS_PROXY}/${url.replace(/^https?:\/\//, "")}`;
-}
-
 class VcfSource {
   header: string | null;
   vcf: TabixIndexedFile;
@@ -21,12 +15,15 @@ class VcfSource {
   url: string | File[];
   indexUrl: string | null;
   private chromNamingCache: boolean | null = null;
-  private usingProxy: boolean = false;
-  constructor(url: string | File[], indexUrl: string | null = null) {
+  constructor(
+    url: string | File[],
+    indexUrl: string | null = null,
+    private readonly cache: RequestCache = "default",
+  ) {
     this.url = url;
     this.indexUrl = indexUrl;
     if (Array.isArray(url)) {
-      // Local blob files: read straight from memory, no HTTP cache/proxy.
+      // Local blob files: read straight from memory, no network requests.
       this.vcf = new TabixIndexedFile({
         filehandle: new BlobFile(
           url.filter((f) => !f.name.endsWith(".tbi"))[0],
@@ -37,66 +34,34 @@ class VcfSource {
       });
     } else {
       // Default cache mode: reuse the browser's HTTP cache to avoid refetching.
-      this.vcf = this.makeVcf();
+      this.vcf = this.makeVcf(cache);
     }
 
     this.header = null;
     this.parser = null;
   }
 
-  // Build a remote tabix reader with an explicit HTTP cache mode, optionally
-  // through the CORS proxy. Only valid for remote (string url) sources.
-  private makeVcf(
-    useProxy = false,
-    cache: RequestCache = "default",
-  ): TabixIndexedFile {
+  private makeVcf(cache: RequestCache): TabixIndexedFile {
     if (typeof this.url !== "string") {
       throw new Error("A remote VCF reader requires a URL.");
     }
-    const dataUrl = useProxy ? proxiedUrl(this.url) : this.url;
-    const idx = this.indexUrl ?? this.url + ".tbi";
-    const idxUrl = useProxy ? proxiedUrl(idx) : idx;
+    const indexUrl = this.indexUrl ?? this.url + ".tbi";
     return new TabixIndexedFile({
-      filehandle: new RemoteFile(dataUrl, { overrides: { cache } }),
-      tbiFilehandle: new RemoteFile(idxUrl, { overrides: { cache } }),
+      filehandle: new RemoteFile(this.url, { overrides: { cache } }),
+      tbiFilehandle: new RemoteFile(indexUrl, { overrides: { cache } }),
     });
   }
 
-  /**
-   * Runs a read against the preferred (cached) reader, escalating only on
-   * failure: cached -> same-origin cache-bypass (recovers from Chromium's
-   * intermittent net::ERR_CACHE_OPERATION_NOT_SUPPORTED without leaving our
-   * origin, and does not stick) -> CORS proxy (committed). Local blob sources
-   * skip all of this. See BigSourceWorkerGmod for details.
-   */
-  private async runWithFallback<T>(
-    run: (vcf: TabixIndexedFile) => Promise<T>,
+  // Retry a failed cached read directly, with a fresh reader for this call.
+  private async readWithCacheRetry<T>(
+    read: (reader: TabixIndexedFile) => Promise<T>,
   ): Promise<T> {
-    if (Array.isArray(this.url)) {
-      return run(this.vcf);
-    }
-
-    // Tier 1: preferred reader (cached, or proxied if already committed).
     try {
-      return await run(this.vcf);
+      return await read(this.vcf);
     } catch (error) {
-      if (this.usingProxy) throw error;
+      if (typeof this.url !== "string" || this.cache === "reload") throw error;
+      return read(this.makeVcf("reload"));
     }
-
-    // Tier 2: same origin, cache bypassed — transient, not persisted.
-    try {
-      return await run(this.makeVcf(false, "reload"));
-    } catch (error) {
-      // fall through to the proxy
-    }
-
-    // Tier 3: commit to the CORS proxy for this and future reads.
-    this.usingProxy = true;
-    this.chromNamingCache = null;
-    this.header = null;
-    this.parser = null;
-    this.vcf = this.makeVcf(true);
-    return await run(this.vcf);
   }
 
   // Load (and cache, for the primary reader) the VCF header + parser.
@@ -159,7 +124,7 @@ class VcfSource {
     options?: VcfOptions,
   ) {
     try {
-      return await this.runWithFallback((vcf) =>
+      return await this.readWithCacheRetry((vcf) =>
         this.fetchSource(vcf, region, options),
       );
     } catch (error) {

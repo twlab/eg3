@@ -9,6 +9,8 @@ import GenomePicker from "../genome-picker/GenomePicker";
 import TabView from "../ui/tab-view/TabView";
 import AddCustomGenome from "../genome-hub/AddCustomGenome";
 import ImportSession from "../sessions/ImportSession";
+import AccountDialog from "../sessions/AccountDialog";
+import { getAccount, subscribeAccount } from "@/lib/accountAuth";
 import SessionList from "../sessions/SessionList";
 import StorageBanner from "../sessions/StorageBanner";
 import NoticeBanner from "../ui/NoticeBanner";
@@ -60,7 +62,7 @@ import {
   checkStorageHeadroom,
   pruneSessionsToTarget,
 } from "@/lib/redux/thunk/storage";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -98,7 +100,9 @@ export default function RootLayout(props: AppProps) {
   const browserRef = useRef<HTMLDivElement>(null);
   const embedded = !!(props.genomeName || props.tracks || props.viewRegion);
   const { clearHistory } = useUndoRedo();
-  const [leftPanelOpen, setLeftPanelOpen] = useState(false);
+  const signedInAccount = useSyncExternalStore(subscribeAccount, getAccount);
+  const account = embedded ? null : signedInAccount;
+  const [sessionPanel, setSessionPanel] = useState<"local" | "account" | null>(null);
   const navBarRef = useRef<HTMLDivElement>(null);
   const [navBarHeight, setNavBarHeight] = useState(48);
   const currentTab = useAppSelector(selectNavigationTab);
@@ -137,14 +141,14 @@ export default function RootLayout(props: AppProps) {
       }
       if (event.key !== "Escape") return;
       escapeHandlerRef.current?.();
-      if (leftPanelOpen) setLeftPanelOpen(false);
+      if (sessionPanel) setSessionPanel(null);
       if (currentTab !== null) dispatch(setNavigationTab(null));
       if (navSearchOpen) dispatch(setNavSearchOpen(false));
       dispatch(escapeTools());
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [leftPanelOpen, currentTab, navSearchOpen, dispatch, sessionId, embedded, toolbarVisible]);
+  }, [sessionPanel, currentTab, navSearchOpen, dispatch, sessionId, embedded, toolbarVisible]);
 
   // Check if running in package mode (props explicitly passed) or web mode
   const isPackageMode =
@@ -159,7 +163,7 @@ export default function RootLayout(props: AppProps) {
 
   // Reset state when session is cleared
   useEffect(() => {
-    setLeftPanelOpen(false);
+    setSessionPanel(null);
     dispatch(resetState());
     dispatch(resetUtility());
     clearHistory();
@@ -191,7 +195,7 @@ export default function RootLayout(props: AppProps) {
   // The banner's only action: show the session list already in multi-select
   // mode, so the user can pick what to delete instead of letting the oldest go.
   const handleOpenSessionsForEditing = () => {
-    setLeftPanelOpen(true);
+    setSessionPanel(account ? "account" : "local");
     dispatch(setSessionEditMode(true));
   };
   const showNavBar = isPackageMode ? isNavBarVisible : true;
@@ -427,8 +431,10 @@ export default function RootLayout(props: AppProps) {
             ) : (
               <div ref={navBarRef}>
                 <NavBar
-                  leftPanelOpen={leftPanelOpen}
-                  setLeftPanelOpen={setLeftPanelOpen}
+                  signedIn={Boolean(account)}
+                  localPanelOpen={sessionPanel === "local"}
+                  onOpenLocal={() => setSessionPanel("local")}
+                  onOpenAccount={() => setSessionPanel("account")}
                   sessionCount={sessionCount}
                   isPackageMode={embedded}
                 />
@@ -440,8 +446,11 @@ export default function RootLayout(props: AppProps) {
             />
             <NoticeBanner top={navBarHeight + 12} />
 
+            {sessionPanel && (sessionPanel === "account" || account) && (
+              <AccountDialog account={account} close={() => setSessionPanel(null)} />
+            )}
             <AnimatePresence>
-              {leftPanelOpen ? (
+              {sessionPanel === "local" && !account ? (
                 <motion.div
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
@@ -453,19 +462,19 @@ export default function RootLayout(props: AppProps) {
                     navigationPath={[]}
                     initialWidth={Math.max(375, window.innerWidth * 0.4)}
                     initialHeight={Math.max(250, window.innerHeight - navBarHeight)}
-                    onClose={() => setLeftPanelOpen(false)}
+                    onClose={() => setSessionPanel(null)}
                     header={false}
                     leading={<SessionEditToggle />}
                     actions={
                       <ClosePanelButton
-                        onClick={() => setLeftPanelOpen(false)}
+                        onClick={() => setSessionPanel(null)}
                       />
                     }
                   >
                     <SessionList
                       onSessionClick={(s) => {
                         dispatch(setCurrentSession(s.id));
-                        setLeftPanelOpen(false);
+                        setSessionPanel(null);
                       }}
                       showImportSessionButton
                     />
@@ -562,33 +571,30 @@ export default function RootLayout(props: AppProps) {
               </div>
             </div>
 
-            {props.showDisclosure === false ? (
-              ""
-            ) : (
-              <div
-                style={{
-                  textAlign: "center",
-                  color: darkTheme ? "#d1d5db" : "#666",
-                  backgroundColor: "inherit",
-                  padding: "36px",
-                }}
-              >
-                Copyright &copy; 2018-{year} Washington University in St. Louis.
-                All rights reserved.
-                <br /> Developed by the{" "}
-                <a
-                  href="http://wang.wustl.edu"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ color: darkTheme ? "#93c5fd" : "#075fc4" }}
-                >
-                  Wang Lab
-                </a>
-                <br />{" "}
-                <a style={{ color: darkTheme ? "#93c5fd" : "#075fc4" }} href="LICENSE.html">
-                  Terms and Conditions of Use
-                </a>
-              </div>
+            {props.showDisclosure !== false && (
+              <footer className="browser-footer flex shrink-0 flex-wrap items-center justify-center gap-x-3 border-t border-gray-200 px-2 py-1 text-center text-xs leading-4 text-gray-600 dark:border-gray-700 dark:text-gray-300">
+                <span>© 2018–{year} Washington University in St. Louis.</span>
+                <span>
+                  All rights reserved.
+                  <span aria-hidden="true" className="mx-2">·</span>
+                  <span className="footer-detail">Developed by the </span>
+                  <a
+                    href="http://wang.wustl.edu"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-blue-700 hover:underline dark:text-blue-300"
+                  >
+                    Wang Lab
+                  </a>
+                  <span aria-hidden="true" className="mx-2">·</span>
+                  <a
+                    href="LICENSE.html"
+                    className="text-blue-700 hover:underline dark:text-blue-300"
+                  >
+                    Terms<span className="footer-detail"> and Conditions</span> of Use
+                  </a>
+                </span>
+              </footer>
             )}
           </div>
 
