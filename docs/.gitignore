@@ -5,6 +5,7 @@
 /build
 
 # Generated files
+/static/downloads/eg3-genomehub-tools.zip
 .docusaurus
 .cache-loader
 

@@ -4,10 +4,11 @@ sidebar_position: 1
 
 # Add a new genome
 
-There are two ways to use a genome that is not in the Browser's list.
+Choose who should see the new genome.
 
-- **Without changing code:** add a custom genome from the genome picker. This is the right choice for a private or draft assembly. See [Pick a genome](../use-the-browser/pick-genome.md).
-- **In the code:** make the genome part of the Browser, so it is listed for every user. The rest of this page describes this, using mouse `mm10` as the example.
+- For a private or draft assembly, [add a custom genome](../use-the-browser/pick-genome.md) from the genome picker.
+- For everyone on a standalone mirror, [publish a GenomeHub](../genomehub.md#assembly) without rebuilding the Browser.
+- To bundle the genome with the Browser, follow the steps below using mouse `mm10` as the example.
 
 ## Prepare the genome sequence file
 

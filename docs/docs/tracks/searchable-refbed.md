@@ -178,7 +178,7 @@ If an old copy still appears, check the URLs and the files served by your host o
 
 ## Choose the default for a mirror {#catalog}
 
-Insert the <a href={useBaseUrl('/downloads/refbed/gencode-v50-hg38-entry.json')} download="gencode-v50-hg38-entry.json">example catalog object</a> in the `Genes` array of your genome's `annotationTracks.json`. For hg38 the [catalog](https://github.com/twlab/eg3/blob/main/eg-tracks/src/models/genomes/hg38/annotationTracks.json) already contains v50. For another release, update the name, label, URLs and colors, then rebuild the browser. See [Add a genome](../developer/add-genome.md).
+Insert the <a href={useBaseUrl('/downloads/refbed/gencode-v50-hg38-entry.json')} download="gencode-v50-hg38-entry.json">example catalog object</a> in the `Genes` array of your genome's `annotationTracks.json`. For hg38 the [catalog](https://github.com/twlab/eg3/blob/main/eg-tracks/src/models/genomes/hg38/annotationTracks.json) already contains v50. For another release, update the name, label, URLs and colors. On a mirror with a site catalog, [publish the updated assembly JSON](../genomehub.md#annotation). If you edit the [bundled genome](../developer/add-genome.md), rebuild the Browser.
 
 The Browser checks the active genome's catalog for refBed entries with a data URL and a valid `options.searchIndex` URL. The first indexed refBed in catalog order supplies the default search tab. Both `type` and `filetype` are accepted in the catalog. EG3 loads its name index in the background. Other catalog releases load their name indexes when you select their tabs, even if the tracks are hidden. The genome's `defaultTracks` list independently controls which tracks are drawn at startup.
 
