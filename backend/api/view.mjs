@@ -1,3 +1,12 @@
+// Check every level of a view, including nested track settings.
+export function isPrivateField(key, value) {
+  return (
+    (value != null &&
+      /^(bundleId|sessionId|editToken|ownerToken|readToken|authorization|proxy-authorization|cookie)$/i.test(key)) ||
+    (typeof value === "string" && /#session=[0-9a-f]{32}\.[A-Za-z0-9_-]{43}/i.test(value))
+  );
+}
+
 // Both public write paths accept the same portable browser view. Check the
 // shapes used by TrackModel and the renderer before persisting or forwarding.
 function validTrack(track) {

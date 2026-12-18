@@ -28,7 +28,7 @@ vi.mock("./redux/slices/utilitySlice", () => ({ showNotice: vi.fn() }));
 const key = {
   apiUrl: "https://api.example.org",
   id: "a".repeat(32),
-  readToken: "R".repeat(43),
+  editToken: "R".repeat(43),
 };
 const chromosomes = [{ name: "chr1", length: 700 }];
 const customView = {
@@ -51,7 +51,6 @@ async function open(view: unknown, switched = false) {
         session: view,
         version: 1,
         expiresAt: 2000000000,
-        access: "viewer",
       }),
     );
   vi.stubGlobal("fetch", fetch);
@@ -78,8 +77,8 @@ it("never passes remote chromosomes to the import path or puts access keys into 
   expect(inserted.chromosomes).toBe(chromosomes);
   expect(inserted.viewRegion).toBe(customView.userViewRegion);
   expect(inserted.tracks[1].genome).toBe("mm10");
-  expect(JSON.stringify(dispatch.mock.calls)).not.toContain(key.readToken);
-  expect(savedView(inserted.id)?.readToken).toBe(key.readToken);
+  expect(JSON.stringify(dispatch.mock.calls)).not.toContain(key.editToken);
+  expect(savedView(inserted.id)?.editToken).toBe(key.editToken);
 });
 
 it("leaves local genomes and sessions alone for missing or mismatched assemblies", async () => {

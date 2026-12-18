@@ -1,4 +1,4 @@
-import { captureViewerLink, takeViewerLink, parseViewerLink, sessionMessage } from "../onlineSessions";
+import { captureSessionLink, takeSessionLink, parseSessionLink, sessionMessage } from "../onlineSessions";
 import { openOnlineSession } from "../openOnlineSession";
 import { siteConfig } from "@/lib/siteConfig";
 import {
@@ -48,30 +48,30 @@ export default function useBrowserInitialization() {
     dispatch(refreshLocalGenomes());
   }, [dispatch]);
 
-  // Viewer credentials never enter URL query parameters or persisted state.
+  // Edit tokens never enter URL query parameters or persisted state.
   // Handle links followed within an already open browser tab, too.
   useEffect(() => {
     const handleFragment = () => {
-      captureViewerLink();
-      const fragment = takeViewerLink();
-      if (fragment) void loadViewer(fragment);
+      captureSessionLink();
+      const fragment = takeSessionLink();
+      if (fragment) void loadSharedSession(fragment);
     };
     window.addEventListener("hashchange", handleFragment);
     return () => window.removeEventListener("hashchange", handleFragment);
   }, []);
 
-  async function loadViewer(fragment: string) {
+  async function loadSharedSession(fragment: string) {
     try {
-      await openOnlineSession(dispatch, store.getState, parseViewerLink(fragment));
+      await openOnlineSession(dispatch, store.getState, parseSessionLink(fragment));
     } catch (error) {
       dispatch(showNotice({ level: "error", message: sessionMessage(error) }));
     }
   }
 
   useEffect(() => {
-    const fragment = takeViewerLink();
+    const fragment = takeSessionLink();
     if (fragment) {
-      void loadViewer(fragment);
+      void loadSharedSession(fragment);
       return;
     }
     const searchParams = new URLSearchParams(window.location.search);

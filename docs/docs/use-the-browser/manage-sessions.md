@@ -6,7 +6,7 @@ sidebar_position: 5
 
 A session captures the genome, region, tracks and their settings, highlights and region sets in one browser view. The Browser saves the current session automatically, in your web browser's local storage, as you work. You can come back to your sessions later and switch between them.
 
-Local sessions stay in this web browser on this computer. To move a session, [download it as a file](#download-a-session-file). To share the current view, copy a [full link](share-settings-help.md#share). Depending on your site, **Save/Load Session** may also offer [online snapshots](#save-online) or [legacy Firebase bundles](#save-a-session-remotely-and-share-it).
+Local sessions stay in this web browser on this computer. To move a session, [download it as a file](#download-a-session-file). To share the current view, copy a [full link](share-settings-help.md#share). Depending on your site, **Save/Load Session** may also offer [guest sessions](#save-online) or [legacy Firebase bundles](#save-a-session-remotely-and-share-it).
 
 ## How sessions are created
 
@@ -14,16 +14,16 @@ You can start a new session in several ways.
 
 - [Pick a genome](pick-genome.md).
 - Open a link that names a genome, such as `?genome=hg38&position=chr7:27100000-27250000` (see [URL parameters](../url-params.md)).
-- Open a viewer link or [load a session](#load-a-session) from a file, owner key or legacy bundle on the genome picker.
+- Open a [guest session link](#save-online) or [load a session](#load-a-session) from a file or legacy bundle on the genome picker.
 - Duplicate a session in the session list.
 
-Reloading a link in the same browser tab goes back to the session that link created, with your changes since, instead of making a new one. Opening the same link in a new tab makes a new session.
+Reloading the page in the same tab restores your local session. Opening the same link in a new tab makes a new local copy.
 
 To start over with another genome, click the Browser logo at the far left of the top bar. This returns to the genome picker; the session you left stays in your list.
 
 ## The session button
 
-The session button sits at the right end of the top bar. A green cloud marks a session linked to an online snapshot or a legacy Firebase bundle. Changes to a snapshot stay local until you save them. Once a session has a name, the name is shown next to the icon.
+The session button sits at the right end of the top bar. A green cloud marks a session linked to an online guest session or a legacy Firebase bundle. Changes to a guest session stay local until you click **Update online**. Once a session has a name, the name is shown next to the icon.
 
 ![The session button in the top bar, for a session that is not saved remotely](./img/manage-sessions-button.png)
 
@@ -51,7 +51,7 @@ After you rename the current session, its name appears on the session button:
 
 ## Delete sessions
 
-These steps remove local copies. To disable a viewer link, [delete the online session](#save-online).
+These steps remove local copies. A [guest session link](#save-online) still works until it expires.
 
 1. Open the session panel and click **Edit** at its top left. (The button only appears when there is a session other than the current one.)
 2. Click the sessions to delete, or **Select All**. The current session cannot be selected.
@@ -83,23 +83,26 @@ If storage becomes completely full, the notice changes to "Session full. Oldest 
 
 ## Save online
 
-If **Save online** appears, you can share a snapshot of a single view without an account. Anyone with the viewer link can read the saved view and its track URLs. Check for private data and access tokens before saving. The Browser omits tracks that depend on local files. Recipients need access to the remaining tracks. If the view uses a custom genome, they must install the same genome before opening the link.
-
-1. Open **Sessions → Save/Load Session** and click **Save online**.
-2. Click **Download owner key** and keep the `.eg3key` file somewhere private.
-3. Click **Copy viewer link** and send that link to your collaborators.
-
-![Online session panel showing the viewer link, private owner key download, expiry and update and delete controls](./img/manage-sessions-online.png)
+If **Save online** appears, you can share a guest session without an account. **Anyone with the link can see the track URLs and change the shared view.** To share an independent copy, use [Share → Full link](share-settings-help.md#share).
 
 :::warning
-Download the key before reloading or closing this page. Anyone with the file can change or delete the online session. The Browser keeps the key only in page memory and leaves it out of session JSON. If you lose it, you cannot recover owner access.
+Guest sessions expire **90 days after creation**. Updates keep the original expiry. You cannot delete the online session or revoke its link. At expiry the link stops working, although storage cleanup can take longer. Check for private data, restricted URLs and access tokens before saving. Share the link only with people you trust.
 :::
 
-**As a viewer**, open the link to get a local copy. You can explore it freely or click **Save a new copy online** to get your own link and key. Reopen the original link to see the owner's latest saved version.
+1. Open **Sessions → Save/Load Session**. Give the session a name if you like, then click **Save online**.
 
-**As the owner**, click **Update online** to replace the saved view while keeping the same link. Until then, your changes stay local. After a reload, choose **Open with owner key** in the session panel or on the genome picker's **Load a session** tab. Select your `.eg3key` file on the site where you saved the view. If another tab has updated the session, reopen the key to load the latest version and reapply your changes.
+   ![Guest session with an optional name and a 90-day expiry warning](./img/manage-sessions-guest-save.png)
 
-To disable the link, click **Delete online** and then **Confirm delete**. The link also stops working at the expiry time shown in the panel (90 days by default). Updates keep the original expiry. Local copies remain available after deletion or expiry, and server storage cleanup can take longer. For long-term use or views over the 2 MiB request limit, [download a session file](#download-a-session-file).
+2. Click **Copy session link**. Keep the link so you can reopen the shared view after closing or reloading the page.
+3. Send the link to your collaborators. The Browser omits tracks that depend on local files. Recipients need access to the remaining tracks and must install any custom genome first.
+
+![Guest session panel showing the session link, expiry and update controls](./img/manage-sessions-online.png)
+
+Opening the link loads the latest saved version into a local copy. You can explore freely. Click **Update online** to replace the shared view. Collaborators can reopen the link or click **Open latest version** to see the change.
+
+If someone saved first, the Browser prevents you from overwriting their changes. Click **Open latest version** to open another local copy and reapply your changes there. Your previous copy stays in **Switch Session**.
+
+Use **Save a new copy online** to create an independent guest session with its own link and 90-day lifetime. Your local copies remain available after the link expires. For long-term storage or views over the 2 MiB request limit, [download a session file](#download-a-session-file).
 
 ## Save a session remotely and share it
 
@@ -149,7 +152,6 @@ The **Download** button of a session in the session list also saves that session
 
 **From the genome picker.** Click the **LOAD A SESSION** tab.
 
-- For an [online snapshot](#save-online) you own, choose **Open with owner key** and select your private `.eg3key` file.
 - On sites using Firebase, paste a bundle ID under **Import by Session Bundle ID** and click **Import**. Click **Restore** to open a session or **Delete** to remove it from the bundle.
 - Under **Import by File**, drag a session file onto the box or click it to choose the file. The session opens as a new session. If the site uses Firebase and the file belongs to an existing bundle, the Browser lists the sessions in that bundle instead. The link **download an example JSON file** gives an example of the format.
 
@@ -159,4 +161,4 @@ The **Download** button of a session in the session list also saves that session
 
 On sites using Firebase, you can also paste a **Session Bundle ID**, click **Retrieve**, and select **Restore** under **Sessions In Bundle**. Loading a file or restoring a session here can replace your current view. To keep it, [duplicate the session](#switch-rename-and-duplicate-sessions) first or load from the genome picker.
 
-**From a link.** Open the entire [viewer link](../url-params.md#viewer-links) on the site that created it. `?sessionFile=<URL of a session file>` opens a session file hosted on a web server. Use `?bundle=<bundle ID>` or `?bundleId=` on the site where you saved the bundle. Sites without Firebase bundles show a notice and skip the bundle lookup. See [URL parameters](../url-params.md).
+**From a link.** Open the entire [guest session link](../url-params.md#guest-session-links) on the site that created it. `?sessionFile=<URL of a session file>` opens a session file hosted on a web server. Use `?bundle=<bundle ID>` or `?bundleId=` on the site where you saved the bundle. Sites without Firebase bundles show a notice and skip the bundle lookup. See [URL parameters](../url-params.md).

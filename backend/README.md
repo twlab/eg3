@@ -1,18 +1,22 @@
 # Optional AWS backend
 
-A static mirror needs no AWS account. Leave `config.json` at `{}` to keep sessions in the browser. This AWS SAM stack adds remote snapshots and TinyURL shortening independently. Both features default to off. Deploying the stack leaves the browser, Firebase and DNS unchanged. Go Live is a separate feature.
+A static mirror needs no AWS account. Leave `config.json` at `{}` to keep sessions in the browser. This AWS SAM stack offers guest sessions and TinyURL shortening independently. Both features default to off. Deploying the stack leaves the browser, Firebase and DNS unchanged. Go Live is a separate feature.
 
 ## Routes and access
 
 | Route | Purpose |
 | --- | --- |
 | `GET /health` | Public liveness check. The function has no storage permissions. |
-| `POST /sessions` | Create a snapshot without an account. Returns the ID, separate viewer and owner tokens, version and expiration time. |
-| `GET /sessions/{id}` | Read with either token. |
-| `PUT /sessions/{id}`, `DELETE /sessions/{id}` | Replace or delete with the owner token and current version. A stale version returns HTTP 409. |
-| `POST /short-links` | Shorten a full `?blob=` view on the caller's own browser site. The proxy rejects remote session links. |
+| `POST /sessions` | Create a guest session from `session`. Returns `id`, `editToken`, `version` and `expiresAt`. |
+| `GET /sessions/{id}` | Read the current `session`, `version` and `expiresAt`. |
+| `PUT /sessions/{id}` | Replace the view using `session` and the current `version`. Returns the new version and original expiry. A stale version returns HTTP 409. |
+| `POST /short-links` | Shorten a full `?blob=` view on the caller's own browser site. The proxy rejects guest session links. |
 
-All optional routes require an allowed `Origin`. Host the API on a separate HTTPS origin (such as the API Gateway URL). Browsers can omit this header on same-origin reads. Send JSON with `Content-Type: application/json` for writes and deletes. For session creation send the view in `session`. Updates require `session` and `version`, deletes require `version`. The session request limit is 2 MiB. Use `Authorization: Bearer <token>` for an existing session. The TinyURL proxy accepts `{"url": "<full view link>"}` up to 256 KiB and returns `{"shortUrl": "<short link>"}`.
+All optional routes require an allowed `Origin`. Host the API on a separate HTTPS origin (such as the API Gateway URL). Browsers can omit this header on same-origin reads. Send JSON with `Content-Type: application/json` for writes.
+
+Guest sessions require no account. The browser puts the ID and edit token in the link fragment `#session=<id>.<editToken>`. Both GET and PUT on an existing session require `Authorization: Bearer <editToken>`. Anyone with the link can read the track URLs and replace the saved view. Guests cannot delete the online session or revoke a link. The session request limit is 2 MiB. The `expiresAt` timestamp is in Unix seconds.
+
+The TinyURL proxy accepts `{"url": "<full view link>"}` up to 256 KiB and returns `{"shortUrl": "<short link>"}`.
 
 ## Validate locally
 
@@ -43,7 +47,6 @@ Review the account and region. Keep rollback and change confirmation enabled. [G
 | --- | --- |
 | `AllowedOrigins` | Replace the official site defaults with your exact HTTPS origins, comma-separated, e.g. `https://browser.example.edu,https://mirror.example.edu`. Omit paths and trailing slashes. |
 | `EnableSessions` | Set to `true` to publish the session routes. |
-| `SessionTtlDays` | Set the lifetime of new snapshots, 1–365 days. The default is 90. Updates keep the original expiry. |
 | `TinyUrlSecretArn` | Leave empty to disable shortening or provide the full ARN of an existing secret in this region. |
 | `BrowserPath` | Match the mirror's path for shortened links, including both slashes. Defaults to `/browser/`. |
 
@@ -80,9 +83,10 @@ Publish `config.json` alongside `index.html` and reload. Use the HTTPS `ApiUrl` 
 }
 ```
 
-1. Save a test session with public data. Download the private `.eg3key` owner file before reloading. The owner key lives only in page memory unless downloaded. Anyone with that file can change or delete the snapshot.
-2. Open the viewer link (`#session=<id>.<readToken>`) in another browser. Confirm it loads read-only. Import the owner file in the original browser after reloading, update the snapshot, reopen the viewer link and verify the change. Delete the snapshot and confirm the link can no longer load it.
-3. Test **Share → Create TinyURL** on a public site. This sends the full view including track URLs to TinyURL. Never use sensitive data, private URLs or credentials for this check.
+1. With public test data, click **Save online** and **Copy session link**. Note the expiry time.
+2. Open that link in another browser, change the region and click **Update online**. Confirm the expiry time stays the same.
+3. In the original browser, try **Update online**. Check that the conflict message offers **Open latest version** and that it opens the changed region in another local copy. Use **Save a new copy online** to verify that a separate session gets a different link.
+4. Test **Share → Create TinyURL** on a public site. This sends the full view including track URLs to TinyURL. Never use sensitive data, private URLs or credentials for this check.
 
 For legacy bundles, explicitly select [Firebase](../docs/docs/installation.md#existing-firebase-deployments). The browser uses one session provider per deployment. Switching providers does not migrate data.
 
@@ -97,9 +101,9 @@ Daily quotas count POST and PUT attempts, including failures after the quota che
 | Session saves and updates | `SessionDailyLimit` 1000 | `SessionIpDailyLimit` 50 |
 | Shortening | `ShortLinkDailyLimit` 250 | `ShortLinkIpDailyLimit` 15 |
 
-DynamoDB stores token hashes and metadata. S3 stores compressed snapshots in a private encrypted bucket. Anyone with a viewer link can read the underlying view and its track URLs. Keep tokens, links and request bodies out of logs. Function logs expire after 14 days.
+DynamoDB stores edit token hashes and metadata. S3 stores compressed snapshots in a private encrypted bucket. Keep tokens, links and request bodies out of logs. Function logs expire after 14 days.
 
-The API denies access on expiry or deletion. Physical cleanup can take longer. [DynamoDB TTL](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/TTL.html) removes expired records asynchronously. Updates and deletes attempt to remove old objects immediately. Remaining objects under `sessions/` qualify for [S3 lifecycle expiration](https://docs.aws.amazon.com/AmazonS3/latest/userguide/lifecycle-expire-general-considerations.html) 366 days after each object was written. Abandoned probe records have a one-hour TTL and `probe/` objects expire after one day.
+The API denies access 90 days after creation. Updates keep the original expiry. Physical cleanup can take longer. [DynamoDB TTL](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/TTL.html) removes expired records asynchronously. Updates attempt to remove superseded objects immediately. Remaining objects under `sessions/` qualify for [S3 lifecycle expiration](https://docs.aws.amazon.com/AmazonS3/latest/userguide/lifecycle-expire-general-considerations.html) 91 days after each object was written. Abandoned probe records have a one-hour TTL and `probe/` objects expire after one day.
 
 ## Rollback and retirement
 

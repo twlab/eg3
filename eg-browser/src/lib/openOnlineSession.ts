@@ -77,9 +77,7 @@ export async function openOnlineSession(
     showNotice({
       level: "info",
       message:
-        "ownerToken" in saved
-          ? "Opened the latest saved version. Use Sessions to update or delete it."
-          : "Opened a shared session. Your changes stay in your local copy.",
+        "Anyone with this link can edit the session. Changes stay local until you choose Update online in Sessions.",
     }),
   );
 }

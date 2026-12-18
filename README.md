@@ -47,7 +47,7 @@
 
 The default `eg-browser/public/config.json` contains `{}`. A static mirror supports local autosave, session switching, session and datahub downloads, JSON import and full Share links without a backend. Preserve your site's `config.json` alongside `index.html` when upgrading.
 
-The [optional AWS SAM stack](backend/README.md) provides remote sessions and a TinyURL proxy. Enable each service separately in the stack and in [the mirror configuration](docs/docs/installation.md#optional-settings). With the API provider, anyone with a viewer link can read the saved view. Download the private `.eg3key` owner file before reloading to retain update and delete access. Existing Firebase sites can explicitly select the legacy provider. Go Live remains unavailable.
+The [optional AWS SAM stack](backend/README.md) provides remote sessions and a TinyURL proxy. Enable each service separately in the stack and in [the mirror configuration](docs/docs/installation.md#optional-settings). Anyone with a [guest session link](docs/docs/use-the-browser/manage-sessions.md#save-online) can open and update the shared view. Links expire 90 days after creation. Existing Firebase sites can explicitly select the legacy provider. Go Live remains unavailable.
 
 ### Browser layout and shortcuts
 

@@ -1,4 +1,4 @@
-import { isBrowserView } from "../view.mjs";
+import { isBrowserView, isPrivateField } from "../view.mjs";
 
 const MAX_BODY_BYTES = 256 * 1024;
 const reply = (statusCode, body) => ({ statusCode, body: JSON.stringify(body) });
@@ -29,7 +29,7 @@ function isViewLink(url, origin, browserPath) {
 
   const json = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   const view = JSON.parse(json, (key, value) => {
-    if (value != null && /^(bundleId|sessionId|ownerToken|readToken|authorization)$/i.test(key)) {
+    if (isPrivateField(key, value)) {
       throw new Error("Private session data");
     }
     return value;

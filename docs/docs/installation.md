@@ -63,7 +63,7 @@ Anyone can read this file and the values bundled into the frontend. Keep private
 
 ### Online sessions
 
-To offer [viewer links and private owner keys](use-the-browser/manage-sessions.md#save-online), deploy the [optional AWS backend](https://github.com/twlab/eg3/tree/main/backend) with `EnableSessions=true`. Use your stack's HTTPS `ApiUrl` output in `config.json`.
+To offer [guest sessions](use-the-browser/manage-sessions.md#save-online), deploy the [optional AWS backend](https://github.com/twlab/eg3/tree/main/backend) with `EnableSessions=true`. Use your stack's HTTPS `ApiUrl` output in `config.json`. Anyone with a session link can read and update that session for 90 days from creation.
 
 ```json
 {
@@ -112,7 +112,7 @@ To enable shortening alone, use the following settings. To combine it with eithe
 }
 ```
 
-When a user clicks **Create TinyURL** in **Share**, the Browser sends `POST /short-links` under the configured base URL with a JSON body of `{"url":"<full view link>"}`. The proxy keeps the TinyURL token on the server and returns JSON such as `{"shortUrl":"https://tiny.one/example"}`. The Browser accepts HTTPS links on `tiny.one` or `tinyurl.com`. The supplied proxy accepts full `?blob=` links for the calling site and rejects online session viewer links. Users can still copy a full link if shortening is unavailable.
+When a user clicks **Create TinyURL** in **Share**, the Browser sends `POST /short-links` under the configured base URL with a JSON body of `{"url":"<full view link>"}`. The proxy keeps the TinyURL token on the server and returns JSON such as `{"shortUrl":"https://tiny.one/example"}`. The Browser accepts HTTPS links on `tiny.one` or `tinyurl.com`. The supplied proxy accepts full `?blob=` links for the calling site and rejects guest session links. Users can still copy a full link if shortening is unavailable.
 
 ### Links to the retired 1st-generation browser
 

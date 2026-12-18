@@ -1,4 +1,3 @@
-import { OpenOwnerKey } from "./OnlineSessionPanel";
 import { siteConfig } from "@/lib/siteConfig";
 import { useState } from "react";
 import { useAppDispatch } from "@/lib/redux/hooks";
@@ -97,13 +96,6 @@ export default function ImportSession() {
               </Button>
             </div>
           </>
-        )}
-        {siteConfig.sessionProvider === "api" && (
-          <section className="mb-5 rounded-lg border border-gray-200 p-3 dark:border-gray-600">
-            <h2 className="mb-1 text-base font-semibold">Manage an online session</h2>
-            <p className="mb-2 text-sm">Use your private .eg3key file to open the latest saved version.</p>
-            <OpenOwnerKey />
-          </section>
         )}
         <h1 className="text-base font-semibold">Import by File:</h1>
         <div className="flex gap-4 items-stretch">

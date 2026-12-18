@@ -10,15 +10,9 @@ Parameters:
     AllowedPattern: 'https://[a-zA-Z0-9.-]+(:[0-9]{1,5})?'
   EnableSessions:
     Type: String
-    Description: Enable the session API for this deployment.
+    Description: Enable 90-day guest sessions editable by anyone with the link.
     Default: 'false'
     AllowedValues: ['true', 'false']
-  SessionTtlDays:
-    Type: Number
-    Description: Lifetime in days for newly created sessions.
-    Default: 90
-    MinValue: 1
-    MaxValue: 365
   SessionDailyLimit:
     Type: Number
     Default: 1000
@@ -97,11 +91,11 @@ Resources:
             Prefix: probe/
             Status: Enabled
             ExpirationInDays: 1
-          # Keep this beyond the maximum lease, even when new leases get shorter.
+          # Allow the guest session to remain accessible for the full 90 days.
           - Id: RemoveAbandonedSnapshots
             Prefix: sessions/
             Status: Enabled
-            ExpirationInDays: 366
+            ExpirationInDays: 91
 
   RequireBucketTLS:
     Type: AWS::S3::BucketPolicy
@@ -174,7 +168,7 @@ Resources:
         AllowMethods:
           Fn::If:
             - SessionsEnabled
-            - [GET, POST, PUT, DELETE]
+            - [GET, POST, PUT]
             - Fn::If: [ShortLinksEnabled, [GET, POST], [GET]]
         AllowHeaders:
           Fn::If:
@@ -252,7 +246,7 @@ Resources:
                 Resource:
                   Fn::GetAtt: [FunctionLogs, Arn]
               - Effect: Allow
-                Action: [dynamodb:PutItem, dynamodb:GetItem, dynamodb:DeleteItem]
+                Action: [dynamodb:PutItem, dynamodb:GetItem]
                 Resource:
                   Fn::GetAtt: [SessionTable, Arn]
                 Condition:
@@ -296,8 +290,6 @@ Resources:
             Ref: SessionTable
           BUCKET_NAME:
             Ref: SessionBucket
-          SESSION_TTL_DAYS:
-            Ref: SessionTtlDays
           DAILY_LIMIT:
             Ref: SessionDailyLimit
           IP_DAILY_LIMIT:
@@ -387,31 +379,6 @@ Resources:
       ApiId:
         Ref: BrowserApi
       RouteKey: PUT /sessions/{id}
-      AuthorizationType: NONE
-      Target:
-        Fn::Sub: integrations/${SessionIntegration}
-
-  AllowDeleteSessionInvoke:
-    Type: AWS::Lambda::Permission
-    Condition: SessionsEnabled
-    Properties:
-      FunctionName:
-        Ref: SessionFunction
-      Action: lambda:InvokeFunction
-      Principal: apigateway.amazonaws.com
-      SourceAccount:
-        Ref: AWS::AccountId
-      SourceArn:
-        Fn::Sub: 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${BrowserApi}/*/DELETE/sessions/*'
-
-  DeleteSessionRoute:
-    Type: AWS::ApiGatewayV2::Route
-    Condition: SessionsEnabled
-    DependsOn: AllowDeleteSessionInvoke
-    Properties:
-      ApiId:
-        Ref: BrowserApi
-      RouteKey: DELETE /sessions/{id}
       AuthorizationType: NONE
       Target:
         Fn::Sub: integrations/${SessionIntegration}

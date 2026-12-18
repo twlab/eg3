@@ -21,7 +21,7 @@ example:
 | [blob](#blob) | opens the view encoded in a **Share** link | no |
 | [datahub, coordinate, …](#legacy-links-datahub-coordinate) | links made for the retired 1st-generation browser | yes |
 
-The Browser also supports [viewer links](#viewer-links) for online sessions. A plain Browser address or an unknown `genome` opens the genome picker.
+The Browser also supports [guest session links](#guest-session-links). A plain Browser address or an unknown `genome` opens the genome picker.
 
 :::tip
 
@@ -73,13 +73,12 @@ loads the session in the given JSON session file: genome, region, tracks and the
 [Manage sessions](use-the-browser/manage-sessions.md). Like a hub, the file must be on a web server
 that anyone can read. If it cannot be loaded, a message says so and the genome picker is shown.
 
-## Viewer links
+## Guest session links
 
-An [online session](use-the-browser/manage-sessions.md#save-online) uses a fragment of the form
-`#session=<id>.<readToken>`. Use **Copy viewer link** to get the complete address. Anyone with
-that link can open a local copy of the latest saved version until it expires or the owner deletes it.
-The Browser removes the fragment from the address bar as it opens the link. Keep the original link
-to revisit the online session. Always keep the owner's `.eg3key` file private.
+An [online guest session](use-the-browser/manage-sessions.md#save-online) uses a URL fragment of the form
+`#session=<id>.<editToken>`. Anyone with the complete link can read and update the session.
+It expires 90 days after creation, even if you update it. Use **Copy session link** in the session
+panel to keep the complete address. The Browser removes the fragment from the address bar when it opens the link.
 
 ## bundleId / bundle
 
@@ -99,7 +98,7 @@ link instead, see [Publish with the browser](contact.md).
 ## blob
 
 The **Full link** in [Share](use-the-browser/share-settings-help.md#share) uses `?blob=…` to encode
-a copy of the current view in the URL. It omits the session bundle ID, custom tracks outside the view and
+a copy of the current view in the URL. It omits guest edit tokens, legacy bundle IDs, custom tracks outside the view and
 tracks that depend on local files. The link can be long because it includes the track settings and URLs.
 Recipients still need access to the data at those URLs.
 

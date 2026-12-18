@@ -9,12 +9,11 @@ const storage = {
   s3: new S3({ maxAttempts: 2 }),
   tableName: process.env.TABLE_NAME,
   bucketName: process.env.BUCKET_NAME,
-  ttlDays: Number(process.env.SESSION_TTL_DAYS),
 };
 
 export const handler = endpoint(
   "sessions",
-  ["POST /sessions", "GET /sessions/{id}", "PUT /sessions/{id}", "DELETE /sessions/{id}"],
+  ["POST /sessions", "GET /sessions/{id}", "PUT /sessions/{id}"],
   db,
   (event) => handleSession(event, storage),
 );

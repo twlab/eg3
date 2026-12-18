@@ -9,7 +9,7 @@ const config = {
   IP_DAILY_LIMIT: "1",
   DAILY_LIMIT: "2",
 };
-const routes = ["POST /sessions", "PUT /sessions/{id}", "GET /sessions/{id}", "DELETE /sessions/{id}"];
+const routes = ["POST /sessions", "PUT /sessions/{id}", "GET /sessions/{id}"];
 
 function event(routeKey = routes[0], sourceIp = "192.0.2.1") {
   return {
@@ -32,13 +32,15 @@ test("rejects unknown routes, untrusted origins and non-JSON writes before charg
   const count = () => calls++;
   const request = endpoint("sessions", routes, { updateItem: count }, count, config);
   check(await request(event("POST /short-links")), 404);
+  check(await request(event("DELETE /sessions/{id}")), 404);
+  check(await request(event("GET /sessions")), 404);
   check(await request({ routeKey: "GET /sessions/{id}" }), 403);
   for (const value of ["null", origin + ".invalid", "http://mirror.example.org", origin + ":444"]) {
     const input = event();
     input.headers.origin = value;
     check(await request(input), 403);
   }
-  for (const route of ["POST /sessions", "PUT /sessions/{id}", "DELETE /sessions/{id}"]) {
+  for (const route of ["POST /sessions", "PUT /sessions/{id}"]) {
     const input = event(route);
     for (const type of [undefined, "text/plain", "application/jsonp"]) {
       input.headers["content-type"] = type;
@@ -51,7 +53,7 @@ test("rejects unknown routes, untrusted origins and non-JSON writes before charg
   assert.equal(calls, 0);
 });
 
-test("reads and deletes do not consume write quota and responses cannot enable caching", async () => {
+test("reads do not consume write quota and responses cannot enable caching", async () => {
   let charges = 0;
   const db = { updateItem: () => charges++ };
   const request = endpoint("sessions", routes, db, (input) => ({
@@ -61,10 +63,7 @@ test("reads and deletes do not consume write quota and responses cannot enable c
   }), config);
   const get = event("GET /sessions/{id}");
   delete get.headers["content-type"];
-  const del = event("DELETE /sessions/{id}");
-  for (const input of [get, del]) {
-    assert.equal(check(await request(input), 200), input.routeKey);
-  }
+  assert.equal(check(await request(get), 200), get.routeKey);
   assert.equal(charges, 0);
 });
 

@@ -42,7 +42,6 @@ test("each route invokes only its intended handler under the same condition", ()
     ["CreateSession", "POST /sessions", "Session", "SessionsEnabled"],
     ["GetSession", "GET /sessions/{id}", "Session", "SessionsEnabled"],
     ["UpdateSession", "PUT /sessions/{id}", "Session", "SessionsEnabled"],
-    ["DeleteSession", "DELETE /sessions/{id}", "Session", "SessionsEnabled"],
     ["CreateShortLink", "POST /short-links", "ShortLink", "ShortLinksEnabled"],
   ];
   assert.equal(ofType("AWS::ApiGatewayV2::Route").length, routes.length);
@@ -89,11 +88,7 @@ test("the functions receive limits, exact origins and only their own storage ref
   assert.equal(sessions.Handler, "sessions.handler");
   assert.equal(links.Handler, "short-links.handler");
   for (const [name, fn, extra] of [
-    [
-      "Session",
-      sessions,
-      { BUCKET_NAME: { Ref: "SessionBucket" }, SESSION_TTL_DAYS: { Ref: "SessionTtlDays" } },
-    ],
+    ["Session", sessions, { BUCKET_NAME: { Ref: "SessionBucket" } }],
     [
       "ShortLink",
       links,
@@ -126,7 +121,7 @@ test("CORS is limited to explicit HTTPS origins and throttling is enabled", () =
   assert.equal(cors.AllowOrigins.Ref, "AllowedOrigins");
   assert.deepEqual(cors.AllowMethods["Fn::If"], [
     "SessionsEnabled",
-    ["GET", "POST", "PUT", "DELETE"],
+    ["GET", "POST", "PUT"],
     { "Fn::If": ["ShortLinksEnabled", ["GET", "POST"], ["GET"]] },
   ]);
   assert.deepEqual(cors.AllowHeaders["Fn::If"], [
@@ -176,7 +171,7 @@ test("execution roles isolate session data, quotas, the proxy secret and probe d
   ]);
   assert.deepEqual(statements("SessionFunction"), [
     logs,
-    table("session#", ["PutItem", "GetItem", "DeleteItem"]),
+    table("session#", ["PutItem", "GetItem"]),
     table("quota#sessions#", ["UpdateItem"]),
     objects("sessions"),
   ]);
@@ -228,7 +223,6 @@ test("private stores are retained and abandoned probe data expires", () => {
 
   const snapshots = rules.find((rule) => rule.Prefix === "sessions/");
   assert.equal(snapshots.Status, "Enabled");
-  const ttl = template.Parameters.SessionTtlDays;
-  assert.ok(ttl.MinValue > 0 && ttl.Default <= ttl.MaxValue);
-  assert.ok(snapshots.ExpirationInDays > ttl.MaxValue);
+  assert.equal(template.Parameters.SessionTtlDays, undefined);
+  assert.equal(snapshots.ExpirationInDays, 91);
 });

@@ -31,7 +31,7 @@ For a publication, host the datahub or session JSON and its track files at stabl
 
 :::danger important
 
-Online session viewer links expire. Legacy Firebase bundle IDs let anyone with the ID edit the saved sessions. Keep owner keys and bundle IDs out of publications.
+Keep guest session links and legacy Firebase bundle IDs out of publications. Anyone with either can change the saved view. Guest sessions also expire after 90 days.
 :::
 
 ## Cite the browser

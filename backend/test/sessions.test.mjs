@@ -33,12 +33,12 @@ function fixture() {
     }
     assert.equal(
       input.ConditionExpression,
-      "ownerHash = :owner AND #v = :version AND expiresAt > :now",
+      "editHash = :edit AND #v = :version AND expiresAt > :now",
     );
     assert.equal(input.ExpressionAttributeNames["#v"], "version");
     if (
       previous?.version.N !== fields[":version"].N ||
-      previous.ownerHash.S !== fields[":owner"].S ||
+      previous.editHash.S !== fields[":edit"].S ||
       Number(previous.expiresAt.N) <= Number(fields[":now"].N)
     )
       rejected();
@@ -54,10 +54,6 @@ function fixture() {
       assert.equal(ConsistentRead, true);
       assert.equal(Key.sk.S, "metadata");
       return { Item: rows.get(Key.pk.S) };
-    },
-    async deleteItem(input) {
-      compare(input, input.Key.pk.S);
-      rows.delete(input.Key.pk.S);
     },
   };
   const s3 = {
@@ -85,7 +81,7 @@ function fixture() {
         body: JSON.stringify(data),
         ...overrides,
       },
-      { db, s3, tableName: "table", bucketName: "bucket", ttlDays: 30 },
+      { db, s3, tableName: "table", bucketName: "bucket" },
     );
     return { code: response.statusCode, ...JSON.parse(response.body) };
   }
@@ -93,96 +89,100 @@ function fixture() {
   return { request, create, db, s3, objects, rows };
 }
 
-test("creation stores only hashed capabilities and a compressed, portable snapshot", async () => {
+test("creation issues a single edit token, storing only its hash and a portable snapshot", async () => {
   const f = fixture();
-  const before = Math.floor(Date.now() / 1000);
   const created = await f.create({
     ...session,
     bundleId: "old-bundle",
     id: "local",
     customTracksPool: ["unrelated"],
-    ownerToken: "secret",
-    tracks: [{ ...session.tracks[0], id: "local-id", readToken: "private" }],
+    tracks: [{
+      ...session.tracks[0],
+      id: "local-id",
+      editToken: "private",
+      authorization: "secret",
+      options: { flip: true, editToken: "secret" },
+    }],
   });
-  const { id, ownerToken, readToken, expiresAt } = created;
-  assert.equal(created.code, 201);
-  assert.equal(created.version, 1);
+  const { id, editToken, expiresAt } = created;
+  assert.deepEqual(created, { code: 201, id, editToken, version: 1, expiresAt });
   assert.match(id, /^[0-9a-f]{32}$/);
-  assert.match(ownerToken, /^[a-zA-Z0-9_-]{43}$/);
-  assert.match(readToken, /^[a-zA-Z0-9_-]{43}$/);
-  assert.notEqual(ownerToken, readToken);
-  assert.ok(expiresAt >= before + 30 * 86400);
+  assert.match(editToken, /^[a-zA-Z0-9_-]{43}$/);
   const row = f.rows.get("session#" + id);
   assert.equal(row.sk.S, "metadata");
-  assert.equal(JSON.stringify(row).includes(readToken), false);
-  assert.equal(JSON.stringify(row).includes(ownerToken), false);
+  assert.match(row.editHash.S, /^[0-9a-f]{64}$/);
+  assert.equal(JSON.stringify(row).includes(editToken), false);
   assert.equal(JSON.stringify(row).includes("hg38"), false);
   assert.ok(row.objectKey.S.startsWith("sessions/" + id + "/"));
   assert.deepEqual(JSON.parse(gunzipSync(f.objects.get(row.objectKey.S))), session);
-  for (const [token, access] of [
-    [readToken, "viewer"],
-    [ownerToken, "owner"],
-  ]) {
-    assert.deepEqual(await f.request("GET", { id, token }), {
-      code: 200,
-      access,
-      session,
-      version: 1,
-      expiresAt,
-    });
-  }
+  assert.deepEqual(await f.request("GET", { id, token: editToken }), {
+    code: 200,
+    session,
+    version: 1,
+    expiresAt,
+  });
 });
 
-test("absent, malformed, unrelated and expired capabilities cannot disclose a session", async () => {
+test("absent, malformed and unrelated links cannot read or modify a session", async () => {
   const f = fixture();
-  const { id, readToken, ownerToken } = await f.create();
+  const { id, editToken } = await f.create();
   const other = await f.create();
-  const missing = await f.request("GET", { id: "0".repeat(32), token: readToken });
+  assert.notEqual(editToken, other.editToken);
+  const missing = await f.request("GET", { id: "0".repeat(32), token: editToken });
   assert.equal(missing.code, 404);
-  f.s3.getObject = async () => {
+  f.s3.getObject = f.s3.putObject = async () => {
     throw new Error("unexpected access");
   };
-  for (const token of [null, "invalid", other.ownerToken, other.readToken]) {
-    assert.deepEqual(await f.request("GET", { id, token }), missing);
+  for (const method of ["GET", "PUT"]) {
+    for (const token of [null, "invalid", other.editToken]) {
+      const data = { version: 1, session, editToken };
+      const request = { id, token, data, rawQueryString: "editToken=" + editToken };
+      assert.deepEqual(await f.request(method, request), missing);
+    }
   }
-  assert.deepEqual(await f.request("GET", { id: "../x", token: readToken }), missing);
-  f.rows.get("session#" + id).expiresAt.N = String(Math.floor(Date.now() / 1000));
-  for (const method of ["GET", "PUT", "DELETE"]) {
-    assert.deepEqual(
-      await f.request(method, { id, token: ownerToken, data: { version: 1, session } }),
-      missing,
-    );
-  }
-  assert.equal(f.objects.size, 2);
+  assert.deepEqual(await f.request("GET", { id: "../x", token: editToken }), missing);
 });
 
-test("only owners can replace and delete, preserving the reader link and original expiry", async () => {
+test("anyone with the link can update it but cannot delete it or overwrite newer versions", async () => {
   const f = fixture();
-  const { id, readToken, ownerToken, expiresAt } = await f.create();
+  const { id, editToken, expiresAt } = await f.create();
+  const link = { id, token: editToken };
   const changed = { ...session, title: "updated" };
   const data = { version: 1, session: changed };
-  for (const method of ["PUT", "DELETE"]) {
-    assert.equal((await f.request(method, { id, token: readToken, data })).code, 403);
-    assert.equal((await f.request(method, { id, token: ownerToken, data: { session } })).code, 400);
-  }
-  const owner = { id, token: ownerToken };
-  assert.deepEqual(await f.request("PUT", { ...owner, data }), {
+  assert.equal((await f.request("PUT", { ...link, data: { session } })).code, 400);
+  assert.deepEqual(await f.request("PUT", { ...link, data }), {
     code: 200,
     version: 2,
     expiresAt,
   });
+  assert.equal((await f.request("PUT", { ...link, data })).code, 409);
+  assert.equal((await f.request("DELETE", { ...link, data: { version: 2 } })).code, 404);
+  assert.deepEqual((await f.request("GET", link)).session, changed);
   assert.equal(f.objects.size, 1);
-  assert.deepEqual((await f.request("GET", { id, token: readToken })).session, changed);
-  for (const method of ["PUT", "DELETE"]) {
-    assert.equal((await f.request(method, { ...owner, data })).code, 409);
+  assert.equal(f.rows.size, 1);
+});
+
+test("the link expires 90 days from creation, even after a last-minute edit", async (t) => {
+  const f = fixture();
+  let time = Date.UTC(2026, 11, 17);
+  t.mock.method(Date, "now", () => time);
+  const { id, editToken, expiresAt } = await f.create();
+  const link = { id, token: editToken };
+  assert.equal(expiresAt, time / 1000 + 90 * 86400);
+  time = expiresAt * 1000 - 1000;
+  assert.equal((await f.request("GET", link)).code, 200);
+  const data = { version: 1, session, expiresAt: expiresAt + 86400 };
+  const saved = await f.request("PUT", { ...link, data });
+  assert.equal(saved.code, 200);
+  assert.equal(saved.expiresAt, expiresAt);
+  time += 1000;
+  for (const method of ["GET", "PUT"]) {
+    const result = await f.request(method, { ...link, data: { version: 2, session } });
+    assert.equal(result.code, 404);
   }
-  assert.deepEqual(await f.request("DELETE", { ...owner, data: { version: 2 } }), {
-    code: 200,
-    deleted: true,
-  });
-  assert.equal(f.rows.size, 0);
-  assert.equal(f.objects.size, 0);
-  assert.equal((await f.request("GET", { id, token: readToken })).code, 404);
+  // Expiry is enforced even if DynamoDB and S3 have not cleaned up yet.
+  assert.equal(f.rows.size, 1);
+  assert.equal(f.objects.size, 1);
 });
 
 test("malformed, invalid and oversized requests fail before any writes", async () => {
@@ -208,7 +208,7 @@ test("malformed, invalid and oversized requests fail before any writes", async (
 
 test("concurrent saves leave one winner and remove the losing staging object", async () => {
   const f = fixture();
-  const { id, ownerToken: token } = await f.create();
+  const { id, editToken: token } = await f.create();
   const results = await Promise.all(
     ["a", "b"].map((title) =>
       f.request("PUT", { id, token, data: { version: 1, session: { ...session, title } } }),
@@ -224,7 +224,7 @@ test("concurrent saves leave one winner and remove the losing staging object", a
 
 test("an expiry during upload blocks metadata changes and cleans the losing object", async () => {
   const f = fixture();
-  const { id, ownerToken: token } = await f.create();
+  const { id, editToken: token } = await f.create();
   const put = f.s3.putObject;
   f.s3.putObject = async (input) => {
     await put(input);
@@ -237,7 +237,7 @@ test("an expiry during upload blocks metadata changes and cleans the losing obje
 
 test("a lost commit response or SDK retry cannot delete a committed object", async () => {
   const f = fixture();
-  const { id, ownerToken: token } = await f.create();
+  const { id, editToken: token } = await f.create();
   const put = f.db.putItem;
   const save = (version) => f.request("PUT", { id, token, data: { version, session } });
   f.db.putItem = async (input) => {

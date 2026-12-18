@@ -1,21 +1,24 @@
-import { useRef, useState, useSyncExternalStore } from "react";
-import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
+import { useState, useSyncExternalStore } from "react";
 import { useStore } from "react-redux";
+import { generateUUID } from "wuepgg3-track";
 import type { RootState } from "@/lib/redux/createStore";
+import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
 import {
   type BrowserSession,
   selectCurrentSession,
+  selectCurrentSessionId,
+  setCurrentSession,
+  updateSession,
+  upsertSession,
 } from "@/lib/redux/slices/browserSlice";
 import { openOnlineSession } from "@/lib/openOnlineSession";
 import {
-  deleteOnline,
-  exportOwnerFile,
-  readOwnerFile,
   saveOnline,
   savedView,
+  SessionError,
+  sessionLink,
   sessionMessage,
   subscribeViews,
-  viewerLink,
 } from "@/lib/onlineSessions";
 import { shareableView } from "@/lib/shareableView";
 
@@ -23,58 +26,8 @@ const button =
   "rounded border border-gray-300 px-3 py-1.5 text-sm font-medium hover:bg-gray-100 disabled:opacity-50 dark:border-gray-600 dark:hover:bg-gray-700";
 const primary =
   "rounded bg-blue-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-50";
-
-export function OpenOwnerKey() {
-  const input = useRef<HTMLInputElement>(null);
-  const dispatch = useAppDispatch();
-  const store = useStore<RootState>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const openFile = async (file: File) => {
-    setError("");
-    if (file.size > 4096 || !file.name.endsWith(".eg3key")) {
-      setError("Choose a private .eg3key file.");
-      return;
-    }
-    setBusy(true);
-    try {
-      const key = readOwnerFile(await file.text());
-      await openOnlineSession(dispatch, store.getState, key);
-    } catch (reason) {
-      setError(sessionMessage(reason));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div>
-      <input
-        hidden
-        ref={input}
-        type="file"
-        accept=".eg3key"
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          event.target.value = "";
-          if (file) void openFile(file);
-        }}
-      />
-      <button
-        type="button"
-        disabled={busy}
-        className="text-sm text-blue-700 underline dark:text-blue-300"
-        onClick={() => input.current?.click()}
-      >
-        {busy ? "Opening…" : "Open with owner key"}
-      </button>
-      {error && (
-        <p className="mt-1 text-sm text-red-700 dark:text-red-300" role="alert">
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
+const field =
+  "min-w-0 rounded border border-gray-300 bg-transparent px-2 py-1.5 dark:border-gray-600";
 
 export default function OnlineSessionPanel() {
   const session = useAppSelector(selectCurrentSession);
@@ -82,180 +35,183 @@ export default function OnlineSessionPanel() {
 }
 
 function OnlineView({ session }: { session: BrowserSession }) {
+  const dispatch = useAppDispatch();
+  const store = useStore<RootState>();
   const saved = useSyncExternalStore(subscribeViews, () =>
     savedView(session.id),
   );
+  const [name, setName] = useState(session.title);
   const [busy, setBusy] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const [feedback, setFeedback] = useState("");
-  const [error, setError] = useState("");
-  const owner = saved && "ownerToken" in saved;
-  const link = saved && viewerLink(saved);
+  const [error, setError] = useState<unknown>();
+  const conflict = error instanceof SessionError && error.status === 409;
+  const expired =
+    saved &&
+    (saved.expiresAt * 1000 <= Date.now() ||
+      (error instanceof SessionError && error.status === 404));
+  const link = saved && !expired && sessionLink(saved);
   const omitted =
     shareableView(session).tracks.length !== session.tracks.length;
 
-  const run = async (action: () => Promise<void>, success: string) => {
+  async function run(action: () => Promise<void>, success = "") {
     setBusy(true);
     setFeedback("");
-    setError("");
-    setConfirmDelete(false);
     try {
       await action();
+      setError(undefined);
       setFeedback(success);
     } catch (reason) {
-      setError(sessionMessage(reason));
+      setError(reason);
     } finally {
       setBusy(false);
     }
-  };
+  }
 
-  function downloadKey() {
-    if (!saved || !owner) return;
-    const file = new Blob([exportOwnerFile(saved)], {
-      type: "application/octet-stream",
-    });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(file);
-    a.download = `eg3-${saved.id}.eg3key`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  async function save() {
+    const title = saved ? session.title : name.trim();
+    await saveOnline({ ...session, title }, saved);
+    if (title !== session.title) {
+      dispatch(updateSession({ id: session.id, changes: { title } }));
+    }
+  }
+
+  // Give the copy its own local ID so the original link remains available
+  // in Switch Session, even when copying after an edit conflict.
+  async function copyView() {
+    const copy = {
+      ...session,
+      id: generateUUID(),
+      title: session.title ? `Copy of ${session.title}` : "Session copy",
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      bundleId: null,
+    };
+    await saveOnline(copy);
+    dispatch(upsertSession(copy));
+    if (selectCurrentSessionId(store.getState()) === session.id)
+      dispatch(setCurrentSession(copy.id));
+  }
+
+  async function copyLink() {
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link);
+      setFeedback("Session link copied.");
+    } catch {
+      setFeedback("Select the session link and copy it manually.");
+    }
   }
 
   return (
     <section className="space-y-3 rounded-lg border border-gray-200 p-3 text-primary dark:border-gray-700 dark:text-dark-primary">
-      <div>
-        <h2 className="text-xs font-semibold uppercase tracking-wider">
-          {owner
-            ? "Online session"
-            : saved
-              ? "Shared with you"
-              : "Share a saved session"}
+      <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
+        <h2 className="font-semibold uppercase tracking-wider">
+          Guest session
         </h2>
-        <p className="mt-1 text-sm">
-          {owner
-            ? "Download your private owner key before leaving or reloading. You’ll need it to update or delete this session. Lost keys cannot be recovered."
-            : saved
-              ? "You have a local copy. Saving it online creates a separate session."
-              : "Save a snapshot and get a viewer link. Changes stay local until you update the online session."}
-        </p>
+        {saved && (
+          <span>
+            Version {saved.version} ·{" "}
+            {expired
+              ? "Link unavailable"
+              : `Expires ${new Date(saved.expiresAt * 1000).toLocaleString()}`}
+          </span>
+        )}
       </div>
-      {saved && link && (
-        <div className="space-y-2">
-          <p className="text-xs">
-            Version {saved.version} · Expires{" "}
-            {new Date(saved.expiresAt * 1000).toLocaleString()}
-          </p>
+      {!saved && (
+        <label className="flex flex-wrap items-center gap-2 text-sm">
+          Session name
+          <input
+            className={field + " flex-1"}
+            disabled={busy}
+            placeholder="Optional"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </label>
+      )}
+      {!expired && (
+        <p className="text-sm">
+          <strong>Anyone with the link can view and edit this session.</strong>{" "}
+          {saved
+            ? "Changes stay local until you update online. Updates keep the original expiry."
+            : "The link expires after 90 days and cannot be revoked early."}
+        </p>
+      )}
+      {link && (
+        <div>
           <div className="flex flex-wrap gap-2">
             <input
-              aria-label="Viewer link"
+              aria-label="Session link"
               readOnly
               value={link}
-              className="min-w-0 flex-1 rounded border border-gray-300 px-2 py-1 font-mono text-xs dark:border-gray-600"
-              onFocus={(e) => e.target.select()}
+              className={field + " flex-1 font-mono text-xs"}
+              onFocus={(event) => event.target.select()}
             />
             <button
               type="button"
               disabled={busy}
-              className={button}
-              onClick={async () => {
-                setError("");
-                try {
-                  await navigator.clipboard.writeText(link);
-                  setFeedback("Viewer link copied.");
-                } catch {
-                  setFeedback("Select the viewer link and copy it manually.");
-                }
-              }}
+              className={primary}
+              onClick={copyLink}
             >
-              Copy viewer link
+              Copy session link
             </button>
           </div>
-          {owner && (
-            <button type="button" className={primary} onClick={downloadKey}>
-              Download owner key
-            </button>
-          )}
+          <p className="mt-1 text-xs">
+            Keep this link to reopen the online session after you leave or
+            reload.
+          </p>
         </div>
       )}
       <p className="text-xs text-gray-600 dark:text-gray-300">
-        Anyone with the viewer link can read the saved tracks and URLs. Check
-        for private data or access tokens before saving.
+        Check track URLs for private data or access tokens before saving.
         {omitted && " Tracks that use local files are omitted."}
         {session.customGenome &&
-          " Viewers must install the same custom genome first."}
+          " Collaborators must install the same custom genome first."}
       </p>
-      {confirmDelete && owner ? (
-        <div className="space-y-2">
-          <p className="text-sm">
-            Delete the online session and disable its viewer link? Local copies
-            will remain.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              className={button + " text-red-700 dark:text-red-300"}
-              onClick={() =>
-                run(
-                  () => deleteOnline(saved),
-                  "Online session deleted. Your local copy is unchanged.",
-                )
-              }
-            >
-              Confirm delete
-            </button>
-            <button
-              type="button"
-              className={button}
-              onClick={() => setConfirmDelete(false)}
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            className={owner ? button : primary}
-            disabled={busy}
-            onClick={() =>
-              run(
-                () => saveOnline(session, saved),
-                owner
-                  ? "Online session updated."
-                  : "Saved online. Download your private owner key now.",
-              )
-            }
-          >
-            {busy
-              ? "Working…"
-              : owner
-                ? "Update online"
-                : saved
-                  ? "Save a new copy online"
-                  : "Save online"}
-          </button>
-          {owner && (
-            <button
-              type="button"
-              className={button + " text-red-700 dark:text-red-300"}
-              disabled={busy}
-              onClick={() => setConfirmDelete(true)}
-            >
-              Delete online
-            </button>
-          )}
-          <OpenOwnerKey />
-        </div>
-      )}
-      {feedback && (
-        <p className="text-sm" role="status">
-          {feedback}
+      {error != null && (
+        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+          {sessionMessage(error)}
         </p>
       )}
-      {error && (
-        <p className="text-sm text-red-700 dark:text-red-300" role="alert">
-          {error}
+      <div className="flex flex-wrap gap-2">
+        {!expired && !conflict && (
+          <button
+            type="button"
+            className={saved ? button : primary}
+            disabled={busy}
+            onClick={() =>
+              run(save, saved ? "Online session updated." : "Saved online.")
+            }
+          >
+            {saved ? "Update online" : "Save online"}
+          </button>
+        )}
+        {saved && !expired && (
+          <button
+            type="button"
+            className={conflict ? primary : button}
+            disabled={busy}
+            onClick={() =>
+              run(() => openOnlineSession(dispatch, store.getState, saved))
+            }
+          >
+            Open latest version
+          </button>
+        )}
+        {saved && (
+          <button
+            type="button"
+            className={expired ? primary : button}
+            disabled={busy}
+            onClick={() => run(copyView)}
+          >
+            Save a new copy online
+          </button>
+        )}
+      </div>
+      {(busy || feedback) && (
+        <p className="text-sm" role="status">
+          {busy ? "Working…" : feedback}
         </p>
       )}
     </section>
