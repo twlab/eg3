@@ -26,10 +26,10 @@ class BigSourceWorker {
    *
    * @param {string} url - the URL from which to fetch data
    */
-  constructor(url) {
+  constructor(url, cache: RequestCache = "default") {
     this.url = url;
     // Default: reuse the browser's HTTP cache to avoid refetching.
-    this.bigWigPromise = this.loadBigWig(url);
+    this.bigWigPromise = this.loadBigWig(url, cache === "reload" ? { salt: true } : undefined);
   }
 
   // `opts.salt` makes URLFetchable append a unique query param to every range

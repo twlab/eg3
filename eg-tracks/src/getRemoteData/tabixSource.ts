@@ -36,12 +36,17 @@ class TabixSource {
    *
    * @param {string} url - the url of the bed-like file to fetch.
    */
-  constructor(url: string, indexUrl?: string | null, dataLimit = 100000) {
+  constructor(
+    url: string,
+    indexUrl?: string | null,
+    dataLimit = 100000,
+    cache: RequestCache = "default",
+  ) {
     this.url = url;
     this.indexUrl = indexUrl || url + ".tbi";
     this.dataLimit = dataLimit;
     // Default cache mode: reuse the browser's HTTP cache to avoid refetching.
-    this.tabix = this.makeTabix();
+    this.tabix = this.makeTabix(false, cache);
   }
 
   // Build a tabix reader with an explicit HTTP cache mode, optionally through

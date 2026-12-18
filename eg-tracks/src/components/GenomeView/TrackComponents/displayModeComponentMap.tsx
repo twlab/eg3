@@ -1693,34 +1693,24 @@ export const displayModeComponentMap: { [key: string]: any } = {
           transition: "background-color 0.2s",
         }}
       >
-        <div
+        <button
+          type="button"
           style={{
             display: "flex",
-            flexDirection: "row",
             alignItems: "center",
-            gap: "2px",
+            gap: "8px",
+            color: "inherit",
+            background: "transparent",
+            border: 0,
+            cursor: "pointer",
+            lineHeight: "normal",
           }}
           onClick={() => handleRetryFetchTrack(trackModel.id)}
-          onMouseEnter={(e) => {
-            (e.target as HTMLDivElement).style.backgroundColor = "#f8d7da";
-          }}
-          onMouseLeave={(e) => {
-            (e.target as HTMLDivElement).style.backgroundColor = "#fdf2f2";
-          }}
         >
-          <span>{errorInfo ? errorInfo : "Something went wrong"}</span>
-          <span>! Refresh page or click track to try again.</span>
-          <span
-            style={{
-              marginLeft: "4px",
-              color: "#dc3545",
-              fontSize: "16px",
-              transform: "rotate(90deg)",
-            }}
-          >
-            ↻
-          </span>
-        </div>
+          <span>{errorInfo || "Something went wrong"}</span>
+          <span style={{ textDecoration: "underline" }}>Retry</span>
+          <span aria-hidden="true">↻</span>
+        </button>
       </div>
     );
   },

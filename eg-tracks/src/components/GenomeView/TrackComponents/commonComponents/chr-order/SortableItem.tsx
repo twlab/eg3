@@ -96,7 +96,8 @@ export function SortableItem({
         className="SortableItem"
         ref={setNodeRef}
         style={style}
-        {...attributes}
+        // A disabled drag handle would mark the entire row, including Retry, disabled.
+        {...(disableDnD ? {} : attributes)}
         {...listeners}
         onPointerDown={handlePointerDown}
         onContextMenu={handleContextMenu}

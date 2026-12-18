@@ -17,13 +17,13 @@ class BamSource {
   private url: any;
   private usingProxy: boolean = false;
 
-  constructor(param) {
+  constructor(param, cache: RequestCache = "default") {
     this.url = param;
     this.bam = null;
     this.usingProxy = false;
     if (typeof param === "string") {
       // Default cache mode: reuse the browser's HTTP cache to avoid refetching.
-      this.bam = this.makeBam();
+      this.bam = this.makeBam(false, cache);
     } else {
       // Local blob files: read straight from memory, no HTTP cache/proxy.
       const baiFilehandle = new BlobFile(

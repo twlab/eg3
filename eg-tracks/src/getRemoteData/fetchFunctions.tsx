@@ -469,6 +469,8 @@ export async function fetchGenomicData(data: any[]): Promise<any> {
       }),
     ).then((resultsArray) => ({
       fetchResults: resultsArray,
+      generation: dataItem.generation,
+      reload: dataItem.reload,
       trackDataIdx,
       genomicFetchCoord,
       trackToDrawId,
@@ -517,11 +519,13 @@ export async function fetchGenomicData(data: any[]): Promise<any> {
       if (isLocalFetch && trackModel.url === "") {
         fetchPromise = trackModel.isText
           ? textFetchTypeMap[trackModel.type]({
+              reload: dataItem.reload,
               basesPerPixel: bpRegionSize / windowWidth,
               nav: curFetchNav,
               trackModel,
             })
           : localFetchTypeMap[trackModel.type]({
+              reload: dataItem.reload,
               basesPerPixel: bpRegionSize / windowWidth,
               nav: curFetchNav,
               trackModel,
@@ -530,6 +534,7 @@ export async function fetchGenomicData(data: any[]): Promise<any> {
       } else if (!isLocalFetch) {
         if (trackModel.type in { geneannotation: "", snp: "" }) {
           fetchPromise = fetchTypeMap[trackModel.type]({
+            reload: dataItem.reload,
             genomeName:
               "genome" in trackModel.metadata
                 ? trackModel.metadata.genome
@@ -548,6 +553,7 @@ export async function fetchGenomicData(data: any[]): Promise<any> {
             );
           } else {
             fetchPromise = fetchTypeMap[trackModel.type]({
+              reload: dataItem.reload,
               basesPerPixel: bpRegionSize / windowWidth,
               nav: curFetchNav,
               trackModel,
@@ -667,6 +673,7 @@ export async function fetchGenomeAlignData(data: any): Promise<any> {
             (mode === GenomeAlignDisplayModes.AUTO && isZoomFine));
         try {
           const responds = await fetchTypeMap["genomealign"]({
+            reload: data.reload,
             nav: fetchArrNav,
             options: {
               height: 40,

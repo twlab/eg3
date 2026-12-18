@@ -22,7 +22,11 @@ class VcfSource {
   indexUrl: string | null;
   private chromNamingCache: boolean | null = null;
   private usingProxy: boolean = false;
-  constructor(url: string | File[], indexUrl: string | null = null) {
+  constructor(
+    url: string | File[],
+    indexUrl: string | null = null,
+    cache: RequestCache = "default",
+  ) {
     this.url = url;
     this.indexUrl = indexUrl;
     if (Array.isArray(url)) {
@@ -37,7 +41,7 @@ class VcfSource {
       });
     } else {
       // Default cache mode: reuse the browser's HTTP cache to avoid refetching.
-      this.vcf = this.makeVcf();
+      this.vcf = this.makeVcf(false, cache);
     }
 
     this.header = null;

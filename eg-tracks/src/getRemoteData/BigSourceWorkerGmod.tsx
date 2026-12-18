@@ -32,10 +32,10 @@ class BigSourceWorkerGmod {
    *
    * @param {string} url - the URL from which to fetch data
    */
-  constructor(url) {
+  constructor(url, cache: RequestCache = "default") {
     this.url = url;
     // Default cache mode: reuse the browser's HTTP cache to avoid refetching.
-    this.bw = makeBigWig(url);
+    this.bw = makeBigWig(url, cache);
     this.chromNamingCache = null;
   }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fetchDataHubTracks } from "../../util";
 import { verticalFlipTransform } from "../util";
-import TrackModel, { flipTracks } from "../TrackModel";
+import TrackModel, { setTrackFlip } from "../TrackModel";
 
 describe("vertical track orientation", () => {
   it("defaults to upright and normalizes hub options on a copy", () => {
@@ -15,7 +15,7 @@ describe("vertical track orientation", () => {
     expect(upright.flip).toBe(false);
   });
 
-  it("flips by ID and preserves edits made while the menu was open", () => {
+  it("sets mixed selections by ID and preserves edits made while the menu was open", () => {
     const first = new TrackModel({ id: 0, name: "signal", isSelected: true });
     const second = new TrackModel({
       id: "b", name: "signal", isSelected: true, flip: true,
@@ -24,13 +24,15 @@ describe("vertical track orientation", () => {
     const selected = [first, second];
     const current = [first.cloneAndSetOption("height", 120), second, other];
 
-    const next = flipTracks(current, selected);
-    expect(next.map((track) => track.flip)).toEqual([true, false, false]);
+    const next = setTrackFlip(current, selected, true);
+    expect(next.map((track) => track.flip)).toEqual([true, true, false]);
     expect(current.map((track) => track.flip)).toEqual([false, true, false]);
     expect(next[0].options?.height).toBe(120);
     expect(next[0].isSelected).toBe(true);
     expect(next[2]).toBe(other);
-    expect(flipTracks(next, selected)).toEqual(current);
+    expect(setTrackFlip(next, selected, false).map((track) => track.flip)).toEqual([
+      false, false, false,
+    ]);
   });
 
   it("reflects an exported row around its own midpoint and preserves horizontal pan", () => {

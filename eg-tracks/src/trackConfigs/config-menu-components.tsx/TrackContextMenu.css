@@ -106,10 +106,6 @@
   gap: 7px;
 }
 
-.TrackContextMenu-flip span {
-  margin-left: auto;
-}
-
 .TrackContextMenu-remove {
   color: var(--menu-danger);
 }
