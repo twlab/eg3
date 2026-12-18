@@ -1,0 +1,119 @@
+# GenArk pilot for EG3. Versioned accession and display name, separated by a tab.
+# Selected from https://hgdownload.soe.ucsc.edu/hubs/UCSC_GI.assemblyHubList.txt
+# Clawson et al. (2023) https://doi.org/10.1186/s13059-023-03057-x
+
+# Mammals
+GCA_030020305.1	African savanna elephant
+GCF_018350195.1	Tiger
+GCF_018350215.1	Lion
+GCF_017311325.1	Polar bear
+GCF_988265205.1	Harbor seal
+GCF_059928025.1	Beluga whale
+GCF_011762595.2	Bottlenose dolphin
+GCF_036321535.1	Dromedary camel
+GCF_016772045.2	Sheep
+GCA_057428545.1	Goat
+GCF_048564905.1	Alpaca
+GCA_949782905.1	Svalbard reindeer
+GCF_040802235.1	Sunda pangolin
+GCF_053883595.1	Naked mole-rat
+GCF_984569965.1	Prairie vole
+GCF_978045245.1	Ryukyu mouse
+GCF_004115215.2	Platypus
+GCF_015852505.1	Short-beaked echidna
+GCF_003287225.1	Koala
+GCA_048593225.1	Tasmanian devil
+
+# Primates
+GCF_029289425.2	Bonobo
+GCF_028858775.2	Chimpanzee
+GCF_029281585.2	Western lowland gorilla
+GCF_028885625.2	Bornean orangutan
+GCF_028885655.2	Sumatran orangutan
+GCF_028878055.3	Siamang
+GCF_037993035.2	Cynomolgus macaque
+GCF_043159975.1	Pig-tailed macaque
+GCF_048565385.1	Bolivian squirrel monkey
+GCF_040869185.1	Gelada
+GCF_040939455.1	Gray mouse lemur
+GCF_049354715.1	Common marmoset
+
+# Birds
+GCF_905368555.1	Turkey
+GCF_047663525.1	Mallard
+GCF_965231335.1	Canada goose
+GCF_036013475.1	Rock pigeon
+GCF_040807025.1	Ostrich
+GCF_036370855.1	Emu
+GCF_965638725.1	King penguin
+GCF_971803275.1	Eurasian blue tit
+GCF_023634155.1	Peregrine falcon
+GCF_987193195.1	Common pheasant
+
+# Other vertebrates
+GCF_059951505.1	Burmese python
+GCF_051295495.1	Common garter snake
+GCF_030867095.1	American alligator
+GCF_015237465.2	Green sea turtle
+GCF_009764565.3	Leatherback turtle
+GCF_051106095.1	Central bearded dragon
+GCF_964188315.1	Common wall lizard
+GCF_017654675.1	African clawed frog
+GCF_905171775.1	Common frog
+GCF_037176945.1	Coelacanth
+
+# Fish
+GCF_053564925.1	Japanese medaka
+GCF_057628025.1	Rainbow trout
+GCF_965601325.2	Atlantic salmon
+GCF_964276395.1	Three-spined stickleback
+GCF_988280905.1	Fathead minnow
+GCF_902167405.1	Atlantic cod
+GCF_022539595.1	Common clownfish
+GCF_023375975.1	Mexican tetra
+GCF_904066995.2	Guppy
+GCF_001660625.3	Channel catfish
+
+# Invertebrates
+GCF_003254395.2	Western honey bee
+GCF_910591885.1	Buff-tailed bumblebee
+GCF_030269925.1	Silkworm
+GCF_018135715.1	Monarch butterfly
+GCF_031307605.1	Red flour beetle
+GCF_016746395.2	Fruit fly (D. simulans)
+GCA_029581135.1	Caenorhabditis roundworm
+GCF_020631705.1	Water flea
+GCF_902459465.1	Common starfish
+GCF_046866305.1	California two-spot octopus
+GCF_932526225.1	Starlet sea anemone
+GCF_013753865.1	Stony coral
+GCF_038396675.1	Freshwater hydra
+GCF_018327825.1	Vase tunicate
+
+# Plants
+GCF_000309985.3	Field mustard
+GCA_910593975.1	Maize
+GCF_034140825.1	Rice
+GCF_000003195.3	Sorghum
+GCF_000004515.6	Soybean
+GCF_904849725.1	Barley
+GCF_036512215.1	Tomato
+GCF_030704535.1	Grapevine
+GCF_042453785.1	Apple
+GCF_055761805.1	Tea
+GCF_053813885.1	Cacao
+GCF_036785885.1	Arabica coffee
+GCF_055504915.1	Sacred lotus
+GCF_059467195.1	Spreading earthmoss
+GCA_039105155.1	Common liverwort
+GCA_026108075.1	Green alga
+
+# Fungi
+GCA_041683915.1	Fission yeast
+GCA_002151565.1	Milk yeast
+GCF_000182925.2	Red bread mold
+GCF_002079055.1	Wild yeast
+GCA_043290115.1	Koji mold
+GCA_000300575.2	Button mushroom
+GCF_021015755.1	Shiitake
+GCF_014466165.1	Oyster mushroom

@@ -32,7 +32,7 @@ export function bundle() {
   return outputFiles[0].text + '\n' + notices.join('\n\n') + '\n';
 }
 
-export function run(args) {
+export async function run(args) {
   const code = bundle();
   if (args[0] === 'bundle') {
     if (args.length !== 2 || !args[1].endsWith('.cjs')) throw new Error('Specify a new .cjs filename');
@@ -43,12 +43,12 @@ export function run(args) {
   try {
     const file = join(temp, 'genomehub.cjs');
     writeFileSync(file, code);
-    createRequire(import.meta.url)(file).main(args);
+    await createRequire(import.meta.url)(file).main(args);
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  run(process.argv.slice(2));
+  await run(process.argv.slice(2));
 }

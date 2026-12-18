@@ -14,11 +14,11 @@ A GenomeHub groups assemblies in the [genome picker](./use-the-browser/pick-geno
 
 <a className="button button--primary margin-bottom--md" href={useBaseUrl('/downloads/eg3-genomehub-tools.zip')} download="eg3-genomehub-tools.zip">Download GenomeHub tools (ZIP)</a>
 
-Install [Node.js 22](https://nodejs.org/), extract the ZIP and open a terminal in the folder containing `genomehub.cjs`. The commands run offline. No AWS account or Browser source code is required.
+Install [Node.js 22](https://nodejs.org/), extract the ZIP and open a terminal in the folder containing `genomehub.cjs`. Only the optional [GenArk import](#genark) needs a network connection to download missing metadata. The other commands run offline. No AWS account or Browser source code is required.
 
 ## Set up a local copy
 
-Choose one starting catalog.
+For a GenArk-only catalog, skip to [Import assemblies from UCSC GenArk](#genark). To include the built-in genomes or your existing assemblies, choose one starting catalog.
 
 - **Existing mirror** — Copy its published `index.json` and all referenced assembly JSON files into `./genomes`. Run `node genomehub.cjs verify ./genomes` to check the copy.
 - **New mirror** — Run `node genomehub.cjs export ./genomes` once to export the 67 built-in assemblies into a new directory.
@@ -40,6 +40,42 @@ Keep `source` in version control and make future edits there. A build can overwr
 | `assemblies/hg38/cytobands.json` | Bands for the chromosome ideogram |
 | `assemblies/hg38/annotationTracks.json` | Track groups in **Annotation Tracks**, including `Genes` |
 | `assemblies/hg38/publicHubs.json` | Track data hubs for this assembly, stored as `publicHubList` and `publicHubData` |
+
+## Import assemblies from UCSC GenArk {#genark}
+
+Find a versioned `GCA_` or `GCF_` accession in [UCSC GenArk](https://hgdownload.soe.ucsc.edu/hubs/). For example, import the African savanna elephant from [UCSC’s assembly hub guide](https://genome.ucsc.edu/goldenPath/help/assemblyHubHelp.html).
+
+```sh
+node genomehub.cjs genark GCA_030020305.1 ./source --cache ./genark-cache
+```
+
+A new `source` path creates a catalog containing only GenArk. With an existing source directory, the tool adds assemblies to the `genark` hub and keeps the other hubs and current default. Repeating an import preserves your edits to existing GenArk entries.
+
+### Import a list
+
+The ZIP includes `genark-pilot.tsv` with 100 assemblies from 100 eukaryotic species. To choose your own, save a UTF-8 text file with one versioned accession per line. You can add a display name after a tab and use lines beginning with `#` for comments.
+
+```sh
+node genomehub.cjs genark ./genark-pilot.tsv ./source --cache ./genark-cache
+```
+
+Keep the cache outside `source` and `genomes`. If interrupted, rerun the same command to reuse downloaded files. To recreate the hub in a new directory using only saved metadata, run the following command. A missing cache file stops the import. Only new accessions are downloaded. To make a complete cache for an existing collection, import the full list into a fresh source directory using `--cache`. If a cached entry is invalid, move both files for that accession out of the cache and retry.
+
+```sh
+node genomehub.cjs genark ./genark-pilot.tsv ./offline-source --offline ./genark-cache
+```
+
+### Check the imported assembly
+
+The importer reads the public `hub.txt` and chromosome sizes. It preserves chromosome names, order and lengths, uses the hub’s `defaultPos` for the opening region when valid, and sets `twoBitURL` to the hosted sequence. The Browser loads sequence and track data directly from UCSC as needed.
+
+[Check, build and publish](#publish) your chosen source directory. For the elephant example, open `/browser/?genome=GCA_030020305.1` on your mirror. Look for the ruler and **Simple Repeats** when available. Check **Tracks → Annotation Tracks** for supported BigBed intervals such as assembly gaps and CpG islands. For gene search, [add an indexed refBed](#annotation) on the same assembly. The importer does not convert or index UCSC gene models.
+
+On a mirror with the pilot list, try searching for `Panthera`. Search covers all hubs even when **Tree of Life** is selected.
+
+![Genome picker with Panthera search results for tiger and lion in GenArk](./use-the-browser/img/genark-search.png)
+
+Before public deployment, test remote availability, [CORS and byte-range requests](./tracks/file-tracks.md#configure-your-web-server-to-enable-cors) from your mirror. Review [UCSC’s conditions of use](https://genome.ucsc.edu/conditions.html) and the terms for each assembly and track. Credit [GenArk, Clawson et al. (2023)](https://doi.org/10.1186/s13059-023-03057-x) when using these resources.
 
 ## Update a gene annotation {#annotation}
 
@@ -102,9 +138,10 @@ Match the IDs to the filenames and folder names, including capitalization. Choos
 ```sh
 node genomehub.cjs check ./source
 node genomehub.cjs build ./source ./genomes
+node genomehub.cjs verify ./genomes
 ```
 
-`check` validates the files referenced by the source index offline. `build` repeats validation before updating local output, lists changed files and leaves unlisted files in place. Neither command uploads to S3 or tests the remote data URLs.
+`check` validates the files referenced by the source index offline. `build` repeats validation before updating local output, lists changed files and leaves unlisted files in place. `verify` checks the generated files. These commands leave uploads and testing remote URLs to the site maintainer.
 
 If validation fails, the previous output stays in place. For example, `assemblies/hg38` and `annotationTracks.Genes[0]` point to the first entry of the `Genes` array in `source/assemblies/hg38/annotationTracks.json`. If the chromosome map differs from a previously generated file, use a new versioned assembly ID. Checking against earlier site-only assemblies requires keeping a copy of the published files in `genomes`.
 

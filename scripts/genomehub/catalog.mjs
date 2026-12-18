@@ -179,6 +179,7 @@ function processCatalog(command, root, out, stage) {
     }
   }
   console.log('Validated %d assemblies across %d hubs.', parsed.ids.size, Object.keys(parsed.collections).length);
+  if (command === 'check') return index;
   if (command === 'split') {
     splitIndex(stage, index, parsed);
     renameSync(stage, out);
@@ -210,6 +211,99 @@ export function catalog(command, input, output) {
   const stage = mkdtempSync(join(parent, '.eg3-build-'));
   try {
     processCatalog(command, root, out, stage);
+  } finally {
+    rmSync(stage, { recursive: true, force: true });
+  }
+}
+
+// Stage new definitions beside the source tree. Never replace a curated
+// assembly. If another hub already has one, share its existing ID.
+export async function appendToHub(source, hubId, label, requests, load) {
+  const root = resolve(source);
+  const existing = info(root);
+  const before = existing ? catalog('check', root) : { schemaVersion: 2, defaultHubId: hubId, hubs: [] };
+  const index = structuredClone(before);
+  let hub = index.hubs.find(h => h.id === hubId);
+  const newHub = !hub;
+  const hubFile = join('hubs', hubId + '.json');
+  if (newHub) {
+    if (info(join(root, hubFile))) throw new Error('Unlisted hub file already exists: ' + hubFile);
+    hub = { id: hubId, label, species: [] };
+    index.hubs.push(hub);
+  }
+  uniqueNames(index.hubs.map(h => h.id));
+  const known = new Map();
+  for (const h of before.hubs) {
+    for (const species of h.species) {
+      for (const id of species.assemblies) known.set(id, species);
+    }
+  }
+  const listed = new Set(hub.species.flatMap(s => s.assemblies));
+  const pending = [...requests].filter(([id]) => !listed.has(id));
+  if (!pending.length) return console.log('All requested assemblies are already listed. No changes.');
+  uniqueNames(new Set([...known.keys(), ...requests.keys()]));
+
+  const stage = mkdtempSync(join(dirname(root), '.eg3-import-'));
+  try {
+    mkdirSync(join(stage, 'assemblies'));
+    const added = [];
+    const bySpecies = new Map(hub.species.map(s => [s.scientificName, s]));
+    for (const [i, [id, name]] of pending.entries()) {
+      console.log('[%d/%d] %s', i + 1, pending.length, id);
+      let species = known.get(id);
+      if (!species) {
+        const folder = join('assemblies', id);
+        if (info(join(root, folder))) throw new Error('Unlisted assembly folder already exists: ' + id);
+        try {
+          const imported = await load(id, name);
+          parseSiteGenome(imported.data, id);
+          encode(imported.data, id + '.json');
+          splitGenome(stage, imported.data);
+          imported.save?.();
+          species = imported.species;
+          added.push(folder);
+        } catch (error) {
+          throw new Error(id + ': ' + error.message);
+        }
+      }
+      const group = species.scientificName && bySpecies.get(species.scientificName);
+      if (group) group.assemblies.push(id);
+      else {
+        const entry = { ...species, name: name || species.name, assemblies: [id] };
+        hub.species.push(entry);
+        bySpecies.set(entry.scientificName, entry);
+      }
+    }
+    const parsed = parseGenomeIndex(index);
+    encode(index, 'index.json');
+    splitIndex(stage, index, parsed);
+    if (!existing) {
+      if (info(root)) throw new Error('Source directory appeared during import');
+      renameSync(stage, root);
+    } else {
+      // Long network imports must not overwrite a concurrent picker edit.
+      if (!sameContent(before, sourceIndex(root)) || (newHub && info(join(root, hubFile))) ||
+          added.some(folder => info(join(root, folder)))) {
+        throw new Error('Source changed during import. Check your edits and retry.');
+      }
+      // Only the final rename replaces an existing file. On an I/O error
+      // move our additions back out so a retry finds the original source.
+      directory(join(root, 'assemblies'));
+      const installed = [];
+      const last = newHub ? 'index.json' : hubFile;
+      try {
+        if (newHub) added.push(hubFile);
+        for (const path of added) {
+          renameSync(join(stage, path), join(root, path));
+          installed.push(path);
+        }
+        renameSync(join(stage, last), join(root, last));
+      } catch (error) {
+        for (const path of installed.reverse()) renameSync(join(root, path), join(stage, path));
+        throw error;
+      }
+    }
+    console.log('Added %d to %s. Kept %d existing entries.', pending.length, hub.label, listed.size);
   } finally {
     rmSync(stage, { recursive: true, force: true });
   }

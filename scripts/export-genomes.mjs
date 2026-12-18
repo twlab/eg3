@@ -6,4 +6,4 @@ const check = process.argv[2] === '--check';
 if (process.argv.length !== (check ? 4 : 3)) {
   throw new Error('Usage: node scripts/export-genomes.mjs NEW_DIRECTORY or --check EXISTING_DIRECTORY');
 }
-run([check ? 'verify' : 'export', process.argv.at(-1)]);
+await run([check ? 'verify' : 'export', process.argv.at(-1)]);
