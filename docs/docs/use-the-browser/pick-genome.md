@@ -39,7 +39,7 @@ Genomes are grouped in collections. The button at the left of the search box sho
 
 Click a collection in the menu to add it to the page, and click it again to remove it. When several collections are shown, the button reads, for example, **2 Collections**, and each collection is a section that you open or close by clicking its name. The number after the name is the number of species in it. The Browser remembers which collections you chose.
 
-Site maintainers can [publish additional GenomeHubs](../installation.md#add-a-genomehub-or-a-new-assembly). For example, this demonstration mirror has a GenArk pilot hub. Searching for `Loxodonta` finds the African savanna elephant even while Tree of Life is selected. Choose `GCA_030020305.1` to open the assembly. On a site that lists it, a link ending in `?genome=GCA_030020305.1` opens the same genome.
+Site maintainers can [publish additional GenomeHubs](../installation.md#add-a-genomehub-or-a-new-assembly). This demonstration mirror uses a [GenArk pilot hub](../genomehub.md#genark). Searching for `Loxodonta` finds the African savanna elephant even while Tree of Life is selected. Choose `GCA_030020305.1` to open the assembly. On a site that lists it, a link ending in `?genome=GCA_030020305.1` opens the same genome.
 
 ![Searching across GenomeHubs on a demonstration mirror](./img/pick-genome-hubs.png)
 

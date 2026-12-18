@@ -47,7 +47,7 @@ jobs:
         run: python3 -B -m unittest scripts.test_build_refbed_index
 
       - name: Test the GenomeHub publishing tools
-        run: node --test scripts/genomehub.test.mjs
+        run: node --test scripts/genomehub.test.mjs scripts/genark.test.mjs
 
       - name: Type-check the track package
         run: yarn workspace wuepgg3-track typecheck
