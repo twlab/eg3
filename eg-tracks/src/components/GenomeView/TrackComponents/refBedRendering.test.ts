@@ -4,7 +4,9 @@ import DisplayedRegionModel from "../../../models/DisplayedRegionModel";
 import Feature from "../../../models/Feature";
 import FeatureArranger from "../../../models/FeatureArranger";
 import NavigationContext from "../../../models/NavigationContext";
-import { formatDataByType } from "./displayModeComponentMap";
+import { renderToStaticMarkup } from "react-dom/server";
+import { trackOptionMap } from "./defaultOptionsMap";
+import { displayModeComponentMap, formatDataByType } from "./displayModeComponentMap";
 
 vi.mock("../TrackManager", () => ({}));
 
@@ -38,4 +40,38 @@ it("places distinct isoforms with the same span once per transcript", () => {
     { feature: { id: "tx1" } }, { feature: { id: "tx2" } },
   ]);
   expect(result.numRowsAssigned).toBe(2);
+});
+
+it("renders frozen bigGenePred records in their matching region with CDS and UTRs", () => {
+  const chr = "NC_000001.11";
+  const gene = Object.freeze({
+    start: 100, end: 200,
+    rest: ["tx1", "0", "-", "110", "190", "0", "2", "20,20,", "0,80,",
+      "Example", "cmpl", "cmpl", "0,2,", "coding", "Gene", "Example", "coding"].join("\t"),
+  });
+  const records = [{ chr, data: [gene, { ...gene, rest: "bad" }] }];
+  const regions = [[{ chr, start: 90, end: 130 }], [{ chr: "chr1", start: 90, end: 130 }]];
+  const groups = formatDataByType(records, "biggenepred", true, regions);
+  expect(groups).toMatchObject([[{
+    id: "tx1", name: "Example", strand: "-", locus: { chr, start: 100, end: 200 },
+    translated: [{ start: 110, end: 120 }, { start: 180, end: 190 }],
+    utrs: [{ start: 100, end: 110 }, { start: 190, end: 200 }],
+  }], []]);
+
+  const feature = new Feature(chr, new ChromosomeInterval(chr, 0, 500));
+  const visRegion = new DisplayedRegionModel(new NavigationContext("test", [feature]));
+  const { defaultOptions, getGenePadding, ROW_HEIGHT } = trackOptionMap.biggenepred;
+  const { component } = displayModeComponentMap.full({
+    trackModel: { id: "test", type: "biggenepred", options: {} },
+    formattedData: formatDataByType(records, "biggenepred"),
+    trackState: { visRegion, visWidth: 1000, viewWindow: { start: 200, end: 400 } },
+    configOptions: { ...defaultOptions, forceSvg: true },
+    windowWidth: 500, legendWidth: 100, getGenePadding, ROW_HEIGHT,
+  });
+  const svg = renderToStaticMarkup(component);
+  // The transcript fills the view. Its first exon ends at x=240 and
+  // its second starts at x=360. The label should sit between them.
+  expect(svg).toMatch(/<text x="244" y="9"[^>]*>Example<\/text>/);
+  expect(svg).toMatch(/<rect x="242" y="0"[^>]*opacity="1"/);
+  expect(svg).toContain("<polyline");
 });

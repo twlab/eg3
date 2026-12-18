@@ -52,6 +52,7 @@ interface LocalTrackState {
 const ONE_TRACK_FILE_LIST = [
   "bigwig",
   "bigbed",
+  "biggenepred",
   "hic",
   "biginteract",
   "g3d",
@@ -368,6 +369,7 @@ function SelectTrackType({ selectedType, onTypeChange }: SelectTrackTypeProps) {
       <optgroup label="Select only the track file (can select many)">
         <option value="bigWig">bigWig — {TYPES_DESC.bigWig}</option>
         <option value="bigBed">bigBed — {TYPES_DESC.bigBed}</option>
+        <option value="bigGenePred">bigGenePred — {TYPES_DESC.bigGenePred}</option>
         <option value="hic">HiC — {TYPES_DESC.hic}</option>
         <option value="bigInteract">bigInteract — {TYPES_DESC.bigInteract}</option>
         <option value="dynseq">dynseq — {TYPES_DESC.dynseq}</option>
@@ -592,7 +594,7 @@ export const TRACK_TYPES = supportedOnly({
   Numerical: ["bigWig", "bedGraph", "qBED"],
   Variant: ["vcf"],
   "Dynamic sequence": ["dynseq"],
-  Annotation: ["bed", "bigBed", "refBed", "bedcolor", "hammock"],
+  Annotation: ["bed", "bigBed", "bigGenePred", "refBed", "bedcolor", "hammock"],
   Peak: ["rgbpeak"],
   Categorical: ["categorical"],
   "Genome graph": ["brgfa", "graph"],
@@ -616,7 +618,8 @@ export const TYPES_DESC = {
   bedcolor: "annotationd data with color, processed by tabix in .gz format",
   hammock:
     "annotation data with scores (legacy hammock format), processed by tabix in .gz format",
-  bigBed: "anotation data",
+  bigBed: "annotation data",
+  bigGenePred: "gene models in a BigBed file (.bb)",
   repeatmasker: "repeats annotation data in bigBed format",
   refBed: "gene annotationd data, processed by tabix in .gz format",
   hic: "long range interaction data in hic format",

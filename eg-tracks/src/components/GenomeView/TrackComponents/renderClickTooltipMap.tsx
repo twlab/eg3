@@ -306,6 +306,7 @@ export const geneClickToolTipMap: { [key: string]: any } = {
     return tooltipElement;
   },
 
+  biggenepred: (props) => geneClickToolTipMap.refbed(props),
   refbed: function refGeneClickTooltip({
     gene,
     pageX,

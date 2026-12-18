@@ -40,9 +40,9 @@ Type a gene symbol such as `TP53`. Suggestions appear after three characters. Pr
 
 On hg38, **GENCODE v50** opens first. You can search it while it is hidden. To display it, open **Tracks → Annotation Tracks**, expand **hg38** and add **GENCODE v50** under **Genes**. The **Reference genes** tab searches the [original hg38 gene sets](../tracks/api-tracks.md#gene-annotation-tracks) together.
 
-For other genomes, the first [indexed refBed](../tracks/searchable-refbed.md) in the annotation catalog opens by default. If there is no preferred index, a built-in genome with a configured `geneAnnotation` track opens **Reference genes**. A genome with only indexed files shows just those files.
+For other genomes, the first searchable [refBed](../tracks/searchable-refbed.md) or [bigGenePred](../tracks/file-tracks.md#biggenepred) track in the annotation catalog opens by default. If there is no preferred index, a built-in genome with a configured `geneAnnotation` track opens **Reference genes**. A genome with only indexed files shows just those files.
 
-If you see **Gene search is unavailable**, you can still enter coordinates in **Region search**. [Add a searchable refBed track](../tracks/searchable-refbed.md#remote) for this assembly to enable search. A failed download shows **Retry** instead.
+If you see **Gene search is unavailable**, you can still enter coordinates in **Region search**. Add a searchable [refBed](../tracks/searchable-refbed.md#remote) or [bigGenePred](../tracks/file-tracks.md#biggenepred) track for this assembly to enable search. A failed download shows **Retry** instead.
 
 Choose another annotation tab to search the same text in that release. Only the first configured index loads in the background. Other files load when you select their tabs. Use the scroll buttons to see more tabs, or use the left and right arrow keys and press **Enter** to activate one. Switching from a file to **Reference genes** clears the input to keep file queries local.
 

@@ -55,6 +55,7 @@ export const possibleNumericalTracks = {
   vcf: "",
   modbed: "",
   refbed: "",
+  biggenepred: "",
   bed: "",
   hammock: "",
   repeatmasker: "",

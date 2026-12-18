@@ -50,6 +50,14 @@ function track(value: unknown): boolean {
   if (options !== undefined && (!record(options) ||
       ("label" in options && typeof options.label !== "string") ||
       ("searchIndex" in options && !resource(options.searchIndex)))) return false;
+  if (record(options) && type.toLowerCase() === "biggenepred") {
+    const { searchTrix, searchTrixIndex } = options;
+    if (searchTrix !== undefined || searchTrixIndex !== undefined) {
+      if (typeof searchTrix !== "string" || !resource(searchTrix)) return false;
+      if (searchTrixIndex !== undefined ? !resource(searchTrixIndex)
+          : !new URL(searchTrix).pathname.endsWith(".ix") || /[?#]/.test(searchTrix)) return false;
+    }
+  }
   if (queryEndpoint !== undefined && (!record(queryEndpoint) ||
       ("name" in queryEndpoint && typeof queryEndpoint.name !== "string") ||
       ("endpoint" in queryEndpoint && !resource(queryEndpoint.endpoint)))) return false;

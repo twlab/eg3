@@ -1,5 +1,6 @@
 import React, { useMemo } from "react";
 import type { PlacedFeatureGroup } from "../../../../models/FeatureArranger";
+import { FeaturePlacer } from "../../../../models/getXSpan/FeaturePlacer";
 import OpenInterval from "../../../../models/OpenInterval";
 import Gene from "../../../../models/Gene";
 import GeneAnnotation, {
@@ -27,6 +28,22 @@ interface GeneAnnotationScaffoldProps {
 }
 
 const HEIGHT = 9;
+const FEATURE_PLACER = new FeaturePlacer();
+
+// For a transcript filling the view, prefer the first gap wide enough
+// for the label. Projected spans also handle reversed and split regions.
+function labelGap(group: PlacedFeatureGroup, view: OpenInterval, width: number) {
+  const exons = group.placedFeatures.flatMap(placement => {
+    const { translated, utrs } = (placement.feature as Gene).getExonsAsFeatureSegments();
+    return FEATURE_PLACER.placeFeatureSegments(placement, [...translated, ...utrs]);
+  });
+  let start = view.start;
+  for (const { xSpan } of exons.sort((a, b) => a.xSpan.start - b.xSpan.start)) {
+    if (xSpan.start - start >= width) break;
+    start = Math.max(start, xSpan.end);
+  }
+  return start + width <= view.end ? start : view.start;
+}
 
 const GeneAnnotationScaffold: React.FC<GeneAnnotationScaffoldProps> = ({
   gene,
@@ -60,7 +77,7 @@ const GeneAnnotationScaffold: React.FC<GeneAnnotationScaffoldProps> = ({
   let labelX, textAnchor;
   let labelHasBackground = false;
 
-  const estimatedLabelWidth = gene.getName().length * HEIGHT;
+  const estimatedLabelWidth = gene.getName().length * HEIGHT + 4;
   const isBlockedLeft = xStart - estimatedLabelWidth < viewWindow.start;
   const isBlockedRight = xEnd + estimatedLabelWidth > viewWindow.end;
 
@@ -72,23 +89,21 @@ const GeneAnnotationScaffold: React.FC<GeneAnnotationScaffoldProps> = ({
     // Yay, we can put it on the right!
     labelX = xEnd + 4;
     textAnchor = "start";
-  } else {
-    // Just put it directly on top of the annotation
-    labelX = viewWindow.start + 4;
+  } else if (!isMinimal) {
+    labelX = labelGap(placedGroup, viewWindow, estimatedLabelWidth + 4) + 4;
     textAnchor = "start";
-    labelHasBackground = true; // Need to add background for contrast purposes
+    labelHasBackground = true;
   }
 
   const label = (
     <BackgroundedText
       x={labelX}
-      y={0}
-      height={9}
+      y={HEIGHT}
+      height={HEIGHT}
       fill={color}
-      dy="0.65em"
       textAnchor={textAnchor}
-      backgroundColor={backgroundColor}
-      backgroundOpacity={labelHasBackground ? 0.65 : 0}
+      backgroundColor={backgroundColor === "var(--bg-color)" ? "var(--bg-color, white)" : backgroundColor}
+      backgroundOpacity={labelHasBackground ? 1 : 0}
       italicizeText={italicizeText}
     >
       {gene.getName()}

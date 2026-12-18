@@ -91,6 +91,10 @@ Click **Use default** to fill the name index URL from the data path, or paste a 
 
 ![Remote Tracks with the optional gene search index filled in for hg38 GENCODE v50](../tracks/img/file-tracks-refbed-search.png)
 
+#### Add a bigGenePred track
+
+Choose **bigGenePred** under **Annotation** and enter the `.bb` URL. For search, supply the matching **Trix gene search URL** (`.ix`). See [bigGenePred](../tracks/file-tracks.md#biggenepred) for the index requirements and an example.
+
 #### Add a data hub
 
 A data hub is a JSON file that lists many tracks; see [datahub syntax](../datahub/datahub.md) for how to write one.

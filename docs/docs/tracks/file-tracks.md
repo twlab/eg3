@@ -19,6 +19,7 @@ Track files fall into two groups: text files and binary (or compressed and index
 
 - To add a file from a website, open **Tracks** > **Remote Tracks**, choose the **Track Type**, paste the **File URL**, pick the **Assembly**, optionally give a **Track Label** and **Options** (JSON), and click **Add Track**. For types that need an index, an **Index URL** box appears; fill it in only when the index file is not next to the data file.
 - For **refBed**, you can also supply a **Gene search index URL**. See the [Remote Tracks example with GENCODE v50](./searchable-refbed.md#remote).
+- For [bigGenePred](#biggenepred), you can supply a **Trix gene search URL** to search a remote gene track.
 - To add files from your computer, see [Local tracks](local-tracks.md) and [Local text tracks](text-tracks.md).
 - To add many tracks at once, or to set options in advance, list them in a [datahub](../datahub/datahub.md).
 
@@ -136,7 +137,7 @@ After this, copy the URL of the file and add it to the Browser.
 
 For remote tracks, host the files at reader-accessible URLs. The Browser requests compressed blocks covering the region on screen. For local viewing, use [Local Tracks](./local-tracks.md).
 
-Binary formats ([bigWig](#bigwig), [bigBed](#bigbed), [hic](#hic), [bigInteract](#biginteract)) can be used directly.
+Binary formats ([bigWig](#bigwig), [bigBed](#bigbed), [bigGenePred](#biggenepred), [hic](#hic), [bigInteract](#biginteract)) can be used directly.
 
 Text formats ([bed](#bed), [bedGraph](#bedgraph), [bedcolor](#bedcolor), [refBed](#refbed), [hammock](#hammock), [categorical](#categorical), [methylC](#methylc), [modbed](#modbed), [qBED](#qbed), [longrange](#longrange), [VCF](#vcf)) must be [compressed by bgzip and indexed by tabix](http://www.htslib.org/doc/tabix.html). The index file (suffix `.tbi`) must sit at the same URL as the `.gz` file, with `.tbi` added; otherwise give its address in **Index URL** (or `indexUrl` in a datahub).
 
@@ -220,6 +221,23 @@ bedToBigBed peaks.sorted.bed hg38.chrom.sizes peaks.bb
 ![A bigBed track of CTCF peaks](./img/file-tracks-bigbed.png)
 
 Menu items: **Display mode** (FULL, DENSITY), **Max rows (including overflow row)**, **Primary color**, **Secondary color**, **Background color**, **Always draw label**.
+
+### bigGenePred {#biggenepred}
+
+[UCSC bigGenePred](https://genome.ucsc.edu/goldenPath/help/bigGenePred.html) stores transcript models in a bigBed file (`.bb`). Choose **bigGenePred** to see exons, coding regions and strand. The file contains its own coordinate index. For [local display](./local-tracks.md), select just the `.bb` file.
+
+To search a remote track, the `.bb` file needs an extra index on the `name` field and a matching [UCSC Trix](https://genome.ucsc.edu/goldenPath/help/trix.html) pair (`.ix` and `.ixx`). All three files must allow [CORS and byte-range requests](#configure-your-web-server-to-enable-cors). The Browser fetches small sections of the files to find matching transcripts without downloading the entire annotation.
+
+1. Open **Tracks → Remote Tracks → Add Tracks**. Under **Annotation**, choose **bigGenePred** and enter the `.bb` address in **File URL**.
+2. For gene search, paste the `.ix` address into **Trix gene search URL**. Leave it blank for display only.
+3. For a plain URL ending in `genes.ix`, the Browser uses `genes.ixx` in the same directory. For signed URLs or a different path, enter the matching **Trix index URL** explicitly.
+4. Check **Assembly** and click **Add Track**. Open [Gene search](../use-the-browser/browsing-ui.md#gene-search), select the track's tab and try a gene symbol or transcript accession. Choose a result, then a transcript to jump to its location.
+
+![Adding the tiger RefSeq file and its Trix index from UCSC](./img/file-tracks-biggenepred-remote.png)
+
+Searchable terms depend on the Trix files. A numeric gene ID works only if the publisher indexed it. Try the [tiger RefSeq example](../datahub/example_datahub.md#biggenepred-tiger) on a mirror with [GenArk](../genomehub.md#genark).
+
+![Gene search and RefSeq transcripts on the tiger assembly](./img/file-tracks-biggenepred.png)
 
 ### bedcolor
 

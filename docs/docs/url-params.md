@@ -46,6 +46,8 @@ loads hg19 default tracks plus the hub provided in the URL. Only the tracks of t
 
 Use plain JSON for the [hub](datahub/datahub.md). For `refbed` tracks, `url`, `indexUrl` and
 [`options.searchIndex`](datahub/track_properties.md#search-index) can be relative to the hub URL.
+For `biggenepred`, the same applies to `url`, [`options.searchTrix` and `options.searchTrixIndex`](datahub/track_properties.md#search-trix).
+
 Use full URLs for other track types. If the hub cannot be loaded, a message says so and the genome is
 shown with its default tracks.
 

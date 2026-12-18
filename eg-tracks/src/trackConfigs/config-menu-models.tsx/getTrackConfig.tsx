@@ -66,6 +66,7 @@ export const TYPE_NAME_TO_CONFIG = {
   biginteract: BigInteractTrackConfig,
   geneannotation: GeneAnnotationTrackConfig,
   refbed: RefBedTrackConfig,
+  biggenepred: RefBedTrackConfig,
   methylc: MethylCTrackConfig,
   repeatmasker: RepeatMaskerTrackConfig,
   rmskv2: Rmskv2TrackConfig,

@@ -8,6 +8,7 @@ import ChromosomeInterval from "../models/ChromosomeInterval";
 import NavigationContext from "../models/NavigationContext";
 import DisplayedRegionModel from "../models/DisplayedRegionModel";
 import BigSourceWorker from "./BigSourceWorker";
+import BigGenePredSource from "./BigGenePredSource";
 function objToInstanceAlign(alignment: { [key: string]: any }) {
   let visRegionFeatures: Feature[] = [];
 
@@ -63,7 +64,7 @@ const BED_OR_TABIX = new Set([
   "genomealign",
 ]);
 const BIG = new Set(["boxplot", "bigwig", "dynseq", "biginteract"]);
-const BIGBED = new Set(["bigbed", "bigbedcolor"]);
+const BIGBED = new Set(["bigbed", "bigbedcolor", "biggenepred"]);
 const JASPAR = new Set(["jaspar"]);
 const REPEATMASKER = new Set(["repeatmasker"]);
 const RMSKV2 = new Set(["rmskv2"]);
@@ -90,6 +91,9 @@ const ALL_TYPES = [
 ];
 
 const cachedFetchInstance: { [key: string]: any } = {};
+// GMOD reads the entire contig tree on first use. Keep a few warm
+// readers per worker so panning across a large assembly stays responsive.
+const recentBigGenePred = new Set<string>();
 
 export const fetchTypeMap: { [key: string]: any } = ALL_TYPES.reduce(
   (map, type) => {
@@ -243,6 +247,7 @@ function createFetchInstance(type: string, url: string, indexUrl: any, reload: b
   const cache = reload ? "reload" : "default";
   if (BED_OR_TABIX.has(type)) return new TabixSource(url, indexUrl, undefined, cache);
   if (VCF.has(type)) return new VcfSource(url, indexUrl, cache);
+  if (type === "biggenepred") return new BigGenePredSource(url, cache);
   if (BIGBED.has(type)) return new BigSourceWorker(url, cache);
   if (BIG.has(type)) return new BigSourceWorkerGmod(url, cache);
   if (REPEATMASKER.has(type)) return new BigSourceWorker(url, cache);
@@ -265,6 +270,7 @@ async function fetchFromSource(regionData: any) {
     cachedFetchInstance[key] = createFetchInstance(type, url, indexUrl, regionData.reload);
   }
   const fetchInstance = cachedFetchInstance[key];
+  if (type === "biggenepred") recentBigGenePred.delete(key);
 
   try {
     if (!fetchInstance) {
@@ -296,10 +302,18 @@ async function fetchFromSource(regionData: any) {
     if (cachedFetchInstance[key] === fetchInstance) delete cachedFetchInstance[key];
     throw error;
   } finally {
-    // Keep successful Hi-C readers. A late completion must never evict a
-    // replacement reader opened by Reload track.
+    // A late completion must never evict a replacement opened by Reload track.
     if (!HIC.has(type) && cachedFetchInstance[key] === fetchInstance) {
-      delete cachedFetchInstance[key];
+      if (type === "biggenepred" && !regionData.reload) {
+        recentBigGenePred.add(key);
+        if (recentBigGenePred.size > 4) {
+          const oldest = recentBigGenePred.values().next().value!;
+          recentBigGenePred.delete(oldest);
+          delete cachedFetchInstance[oldest];
+        }
+      } else {
+        delete cachedFetchInstance[key];
+      }
     }
   }
 }

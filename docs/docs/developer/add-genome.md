@@ -93,7 +93,7 @@ Create a file called `annotationTracks.json`. It lists the tracks offered under 
 
 A `geneAnnotation` track uses the WashU reference service. For your own assembly, [create a searchable refBed](../tracks/searchable-refbed.md) and use the [example catalog entry](../tracks/searchable-refbed.md#catalog) as a template. Replace the example URLs with files matching your assembly. Both `type` and `filetype` work in the catalog.
 
-Place your preferred indexed refBed first in `Genes`. Its name index loads in the background. Other catalog indexes load when their tabs are selected. Choose [defaultTracks](#defaulttracks) separately if you also want a track drawn on startup.
+Place your preferred searchable refBed or [bigGenePred](../tracks/file-tracks.md#biggenepred) track first in `Genes`. The Browser loads its search index in the background. Other catalog indexes load when their tabs are selected. Choose [defaultTracks](#defaulttracks) separately if you also want a track drawn on startup.
 :::
 
 ### Genome configuration file

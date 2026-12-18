@@ -36,6 +36,10 @@ export function onIndexReload(url: string, refresh: () => void) {
 
 export function invalidateNames(url: string) {
   post({ type: "invalidate", url });
+  notifyIndexReload(url);
+}
+
+export function notifyIndexReload(url: string) {
   for (const notify of listeners) notify(url);
 }
 

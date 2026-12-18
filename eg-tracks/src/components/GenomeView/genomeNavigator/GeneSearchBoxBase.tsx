@@ -2,8 +2,8 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type Gene from "../../../models/Gene";
 import type { ITrackModel } from "../../../types/track-container";
 import { reloadGeneSearch } from "../../../geneSearch/isoforms";
-import { onIndexReload, preloadNames } from "../../../geneSearch/indexClient";
-import { referenceGenes, searchTrack } from "../../../geneSearch/query";
+import { onIndexReload } from "../../../geneSearch/indexClient";
+import { preloadSource, referenceGenes, searchTrack } from "../../../geneSearch/query";
 import {
   geneSearchTabs, position, sameLocus, type Choice, type Match, type SearchTab,
 } from "../../../geneSearch/sources";
@@ -128,7 +128,7 @@ function SearchPanel({
   const namesUrl = source?.namesUrl;
   useEffect(() => {
     setRefresh(undefined);
-    if (!namesUrl) return;
+    if (!namesUrl || !source) return;
     let current: AbortController | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const unsubscribe = onIndexReload(namesUrl, () => {
@@ -144,7 +144,7 @@ function SearchPanel({
       setRefresh("pending");
       // A hidden annotation has no track row. Fetch now even if the
       // search box is empty. Other releases keep their warm indexes.
-      preloadNames(namesUrl, signal).then(() => {
+      preloadSource(source, signal).then(() => {
         if (signal.aborted) return;
         setRefresh("done");
         setRetry(n => n + 1);
@@ -158,13 +158,13 @@ function SearchPanel({
       current?.abort();
       clearTimeout(timer);
     };
-  }, [namesUrl]);
+  }, [namesUrl, source]);
 
   useEffect(() => {
     // Selecting another tab before typing also warms that index. The first
     // tab is handled by the genome preload and never warms a hub on its own.
     if (selected && source && !eligible) {
-      void preloadNames(source.namesUrl, downloads.current!.signal).catch(() => {});
+      void preloadSource(source, downloads.current!.signal).catch(() => {});
     }
   }, [selected, source, eligible]);
 
@@ -177,7 +177,7 @@ function SearchPanel({
     const timer = setTimeout(async () => {
       try {
         const choices: Choice[] = source
-          ? await searchTrack(source, chromosomes, query, downloads.current!.signal)
+          ? await searchTrack(source, chromosomes, query, source.kind ? signal : downloads.current!.signal)
           : (await referenceGenes(genome, query, false, signal))
               .filter(s => typeof s === "string").map(symbol => ({ symbol, rank: 0 }));
         if (signal.aborted) return;
@@ -203,7 +203,7 @@ function SearchPanel({
   return (
     <div className={"eg-genes" + (dark ? " eg-genes-dark" : "")} style={{ color }}>
       <input type="search" role="combobox" aria-label={source ? "Gene symbol or ID" : "Gene symbol"}
-        placeholder={source ? "Gene symbol, gene ID or transcript ID" : "Gene symbol"}
+        placeholder={source?.kind === "biggenepred" ? "Gene symbol or transcript ID" : source ? "Gene symbol, gene ID or transcript ID" : "Gene symbol"}
         value={text} ref={input} autoFocus autoComplete="off" spellCheck={false}
         aria-autocomplete="list" aria-expanded={show && !!results.length}
         aria-controls={show ? listId : undefined}
@@ -254,12 +254,15 @@ function SearchPanel({
             ) : similar ? "Similar symbols" : !results.length ? "No matching genes in " + label + "." : ""}
           </div>
           <div role="listbox" aria-label="Matching genes" id={listId} className="eg-genes-hits">
-            {results.map(({ match, symbol }, i) => (
+            {results.map(({ match, symbol, trix }, i) => (
               <button type="button" key={i} id={listId + "-" + i} role="option"
                 aria-selected={active === i} onClick={() => choose(results[i])}>
                 <span><strong>{symbol}</strong>
                   {match && <small>{match.hit.matched !== symbol ? match.hit.matched : match.hit.geneId}</small>}
                 </span>
+                {trix && <span className="eg-genes-hit-meta">
+                  {trix.ids.length} transcript{trix.ids.length === 1 ? "" : "s"}
+                </span>}
                 {match && <span className="eg-genes-hit-meta">
                   {position(match.chr, match.hit.start, match.hit.end)} ({match.hit.strand})
                 </span>}
@@ -269,7 +272,7 @@ function SearchPanel({
           {state.choices.length > limit && <button type="button" className="eg-genes-more"
             onClick={() => setLimit(n => n + PAGE)}>Show more loci ({state.choices.length - limit})</button>}
         </>}
-        {choice && <IsoformSelection geneName={choice.symbol} match={choice.match}
+        {choice && <IsoformSelection geneName={choice.symbol} match={choice.match} trix={choice.trix}
           onGeneSelected={gene => {
             if (simpleMode) { setChoice(undefined); setOpen(false); }
             onGeneSelected(gene);
