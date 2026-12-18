@@ -1,3 +1,4 @@
+import { navigationInput } from "@/lib/liveView";
 import SessionControls from "../sessions/SessionControls";
 import { accountView, subscribeSessions } from "@/lib/accountSessions";
 import { savedView, subscribeViews } from "@/lib/onlineSessions";
@@ -403,7 +404,7 @@ export default function NavBar(props: NavBarProps) {
               >
                 <MagnifyingGlassIcon className="size-4 shrink-0" />
                 <span className="truncate">
-                  {currentDisplayRegionModel.currentRegionAsString()}
+                  {navigationInput(currentDisplayRegionModel.currentRegionAsString())}
                 </span>
               </button>
             )}
@@ -512,6 +513,10 @@ export default function NavBar(props: NavBarProps) {
                   currentDisplayRegionModel &&
                   genomeConfig && (
                     <RegionsPanel
+                      key={currentSession.id}
+                      tracks={currentSession.tracks}
+                      genomeId={currentSession.genomeId}
+                      customGenome={!!currentSession.customGenome}
                       selectedRegion={currentDisplayRegionModel}
                       onRegionSelected={handleNewRegionSelect}
                       contentColorSetup={{

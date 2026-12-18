@@ -27,6 +27,7 @@ import {
   normalizeLegacyHubUrl,
   parseLegacyGftk,
   parseLegacyHubText,
+  resolveRefBedUrls,
 } from "wuepgg3-track";
 import {
   addSessionsFromBundleId,
@@ -244,7 +245,8 @@ export default function useBrowserInitialization() {
               // default tracks stay, and of the hub only the tracks marked
               // `showOnHubLoad` are displayed; the rest wait in the track
               // table. `noDefaultTracks` drops the default tracks.
-              hubTracks = withIds(hubData);
+              const hubUrl = new URL(hub, window.location.href).href;
+              hubTracks = withIds(hubData.map((track: ITrackModel) => resolveRefBedUrls(track, hubUrl)));
               const tracksToShow = hubTracks.filter(
                 (t: any) => t.showOnHubLoad,
               );

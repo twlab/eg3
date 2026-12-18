@@ -1,11 +1,8 @@
-import PropTypes from "prop-types";
+import { position } from "../../../../geneSearch/sources";
+import GeneStructure from "../../genomeNavigator/GeneStructure";
 import React from "react";
 import FeatureDetail from "../commonComponents/annotation/FeatureDetail";
 import Gene from "../../../../models/Gene";
-import GeneAnnotation, {
-  DEFAULT_OPTIONS,
-  GeneDisplayOptions,
-} from "./GeneAnnotation";
 import { getDrawColors } from "./GeneAnnotationScaffold";
 import { safeParseJsonString, variableIsObject } from "../../../../models/util";
 
@@ -34,7 +31,7 @@ const GeneDetail: React.FC<GeneDetailProps> = ({ gene, queryEndpoint }) => {
   let descContent: React.ReactNode;
   if (variableIsObject(desc)) {
     let rows;
-    if (desc.hasOwnProperty("maneStat")) {
+    if (Object.prototype.hasOwnProperty.call(desc, "maneStat")) {
       rows = (
         <>
           <tr>
@@ -58,7 +55,7 @@ const GeneDetail: React.FC<GeneDetailProps> = ({ gene, queryEndpoint }) => {
             <td>Ensembl gene:</td>
             <td>
               <a
-                href={`https://www.ensembl.org/homo_sapiens/Gene/Summary?g=${desc["Ensembl gene"]}&db=core}`}
+                href={`https://www.ensembl.org/homo_sapiens/Gene/Summary?g=${desc["Ensembl gene"]}&db=core`}
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -120,20 +117,27 @@ const GeneDetail: React.FC<GeneDetailProps> = ({ gene, queryEndpoint }) => {
           <td>{value as any}</td>
         </tr>
       ));
-      descContent = (
-        <table className="table table-sm table-striped">
-          <tbody>{rows}</tbody>
-        </table>
-      );
     }
+    descContent = (
+      <table className="table table-sm table-striped">
+        <tbody>{rows}</tbody>
+      </table>
+    );
   } else {
     descContent = <i style={{ wordBreak: "break-word" }}>{desc}</i>;
   }
 
   return (
-    <div style={{ maxWidth: 400 }}>
-      {/* Assuming FeatureDetail is another component */}
-      <FeatureDetail feature={gene} queryEndpoint={queryEndpoint} />
+    <div style={{ width: "min(400px, 80vw)" }}>
+      <FeatureDetail
+        feature={gene}
+        queryEndpoint={queryEndpoint}
+        displayLocus={position(gene.locus.chr, gene.locus.start, gene.locus.end)}
+      />
+      <div style={{ padding: "4px 6px", background: "#f6fafc", color: "#28455a" }}>
+        <GeneStructure gene={gene} start={gene.locus.start} end={gene.locus.end} detail />
+        <small>Thick blue · coding exon &nbsp; Thin teal · UTR or noncoding</small>
+      </div>
       {descContent}
       <div>
         {gene.transcriptionClass && (

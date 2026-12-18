@@ -1,48 +1,31 @@
-.IsoformSelection {
-    padding: 0;
-    margin: 0;
-    font-size: smaller;
-    border-collapse: collapse;
-    display: grid;
-    grid-template-columns: auto;
+.eg-iso { overflow: hidden; font-size: 13px; font-variant-numeric: tabular-nums; container-type: inline-size; }
+.eg-iso-bar, .eg-iso-heading, .eg-iso-title, .eg-iso-key {
+  display: flex;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  align-items: center;
 }
-
-.IsoformSelection-item {
-    border: 1px solid lightgrey;
-    display: grid;
-    grid-template-columns: 80px auto auto auto;
-    grid-gap: 5px;
-    align-items: center;
+.eg-iso-bar, .eg-iso-heading {
+  background: var(--gene-subtle);
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--gene-border);
 }
-
-.IsoformSelection-collection {
-    word-wrap: break-word;
-    word-break: break-all;
-}
-
-.IsoformSelection-item:hover {
-    background-color: #fdbb84 !important;
-    cursor: pointer;
-}
-
-.IsoformSelection-item td {
-    padding: 0px 5px;
-}
-
-.IsoformSelection-description {
-    font-size: x-small;
-    min-width: 200px;
-}
-
-.IsoformSelection-item-simple {
-    border: 1px solid lightgrey;
-}
-
-.IsoformSelection-item-simple:hover {
-    background-color: #fdbb84;
-    cursor: pointer;
-}
-
-.IsoformSelection-empty-msg {
-    background-color: #a4ae86 !important;
+.eg-iso-bar > strong { font-size: 15px; }
+.eg-iso-bar > :last-child { margin-left: auto; }
+.eg-iso-bar > select { width: auto; max-width: 54%; padding-block: 3px; }
+.eg-iso-detail { padding: 9px 12px; }
+.eg-iso-title, .eg-iso-heading { justify-content: space-between; }
+.eg-iso-title { margin-bottom: 6px; }
+.eg-iso-heading { border-top: 1px solid var(--gene-border); }
+.eg-iso-heading span, .eg-iso-key, .eg-iso-info { color: var(--gene-muted); font-size: 12px; }
+.eg-iso-key span:first-child { margin-right: auto; }
+.eg-iso-key i { display: inline-block; width: 13px; height: 10px; background: var(--gene-coding); margin-right: 4px; }
+.eg-iso-key span:last-child i { height: 6px; vertical-align: 1px; background: var(--gene-utr); }
+.eg-iso-info { margin-top: 5px; max-height: 2.8em; overflow-y: auto; }
+.eg-iso-list button[data-preview] { display: grid; grid-template-columns: minmax(0, 46%) minmax(0, 1fr) 12px; }
+.eg-iso-list button[data-preview] > span:last-child { text-align: center; }
+@container (max-width: 390px) {
+  .eg-iso-list button[data-preview] { grid-template-columns: minmax(0, 1fr) 12px; }
+  .eg-iso-list .gene-structure { grid-row: 2; grid-column: 1 / -1; }
+  .eg-iso-bar > select { max-width: 100%; width: 100%; }
 }

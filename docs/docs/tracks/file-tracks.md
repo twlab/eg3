@@ -325,6 +325,24 @@ The file must be compressed by bgzip and indexed by tabix; see [Prepare track fi
 
 Menu items: **Display mode** (FULL, DENSITY), **Max rows (including overflow row)**, **Primary color**, **Secondary color**, **Background color**.
 
+#### Search a refBed track {#search-refbed}
+
+A remote refBed track needs one extra file to appear in **Gene search**. You can still display the track without it.
+
+1. [Prepare the track](#prepare-track-files) so you have `genes.refbed.gz` and its Tabix index, `genes.refbed.gz.tbi`. Download [build_refbed_index.py](https://github.com/twlab/eg3/blob/main/scripts/build_refbed_index.py) and run it in the same directory using Python 3. No extra Python packages are required.
+
+   ```sh
+   python3 build_refbed_index.py genes.refbed.gz
+   ```
+
+   The script writes `genes.refbed.gz.names.tsv.gz`. It indexes gene symbols in column 7 and transcript IDs in column 8. It also indexes gene IDs if column 12 starts with a value such as `Gene ID:ENSG00000141510.17` or contains a MANE JSON object with an `Ensembl gene` field. Each search index supports up to 32 MiB of uncompressed text and 1,500,000 search terms.
+
+2. Upload all three files to the same versioned directory. Enable [CORS](#configure-your-web-server-to-enable-cors) and byte-range requests. Serve the original bytes without HTTP recompression or a `Content-Encoding: gzip` header. When you update the annotation, rebuild both indexes and publish the three matching files under a new version.
+
+3. Open **Tracks** > **Remote Tracks**, choose `refbed` and paste the track URL in **File URL**. Paste the `.names.tsv.gz` URL in **Gene search index URL** and click **Add Track**. **Index URL** is for the Tabix file only. For a datahub, use [`options.searchIndex`](../datahub/track_properties.md#search-index).
+
+Under **Gene search**, use **Search in** to choose a track, **All indexed tracks** or **Reference genes**. Searching a single track saves downloading the other name indexes. Select a gene at the desired locus, then choose an isoform to jump to its coordinates.
+
 ### hammock
 
 `hammock` is the scored annotation format of the 1st-generation browser. It is supported so that existing files and legacy datahubs keep working; for new data, [bed](#bed) or [bedGraph](#bedgraph) are recommended.

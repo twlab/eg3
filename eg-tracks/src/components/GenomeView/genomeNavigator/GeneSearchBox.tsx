@@ -1,12 +1,12 @@
 import React, { FC } from "react";
 
 import NavigationContext from "../../../models/NavigationContext";
-// import GeneSearchBoxBase from "./GeneSearchBoxBase";
+import { position } from "../../../geneSearch/sources";
 import Gene from "../../../models/Gene";
 import GeneSearchBoxBase from "./GeneSearchBoxBase";
 
 import Genome from "../../../models/Genome";
-import type { GenomeCoordinate } from "../../../types/track-container";
+import type { GenomeCoordinate, ITrackModel } from "../../../types/track-container";
 
 interface GeneSearchBoxProps {
   navContext: NavigationContext; // The current navigation context
@@ -20,43 +20,56 @@ interface GeneSearchBoxProps {
   color: string;
   background: string;
   genomeConfig: Genome;
+  tracks?: ITrackModel[];
+  customGenome?: boolean;
+  genomeId?: string;
 }
 
 const GeneSearchBox: FC<GeneSearchBoxProps> = ({
   navContext,
   onRegionSelected,
   handleCloseModal,
-  onNewHighlight,
   doHighlight,
   color,
   background,
-  genomeConfig,
+  genomeConfig, tracks, customGenome, genomeId,
 }) => {
+  const [error, setError] = React.useState("");
   const setViewToGene = (gene: Gene) => {
-    const interval = navContext.convertGenomeIntervalToBases(
-      gene.getLocus()
-    )[0];
+    const locus = gene.getLocus();
+    const interval = navContext.convertGenomeIntervalToBases(locus)[0];
     if (interval) {
-      onRegionSelected(gene.locus.toString(), doHighlight);
-      handleCloseModal();
-    } else {
-      console.log(
-        "Gene not available in current region set view",
-        "error",
-        2000
-      );
+      const feature = navContext.convertBaseToFeatureCoordinate(interval.start).getName();
+      const target = position(feature, locus.start, locus.end);
+      let parsed;
+      try {
+        parsed = navContext.parse(target);
+      } catch {
+        // A region set may not contain the entire transcript.
+      }
+      if (parsed && parsed.start === interval.start && parsed.end === interval.end) {
+        onRegionSelected(target, doHighlight);
+        handleCloseModal();
+        return;
+      }
     }
+    setError(gene.name + " is unavailable in the current region set.");
   };
 
   return (
-    <GeneSearchBoxBase
-      onGeneSelected={setViewToGene}
-      simpleMode={false}
-      voiceInput={true}
-      color={color}
-      background={background}
-      genomeConfig={genomeConfig}
-    />
+    <>
+      {error && <div role="alert">{error}</div>}
+      <GeneSearchBoxBase
+        onGeneSelected={setViewToGene}
+        simpleMode={false}
+        tracks={tracks}
+        customGenome={customGenome}
+        genomeId={genomeId}
+        color={color}
+        background={background}
+        genomeConfig={genomeConfig}
+      />
+    </>
   );
 };
 

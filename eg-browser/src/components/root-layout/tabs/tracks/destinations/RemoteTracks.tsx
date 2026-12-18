@@ -1,4 +1,4 @@
-import React, { use, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 
 // UI Components
 import Button from "@/components/ui/button/Button";
@@ -66,8 +66,18 @@ interface TrackState {
     genome: string;
   };
   indexUrl?: string;
+  searchIndex?: string;
   queryGenome?: string;
   options?: Record<string, any>;
+}
+
+function isRemoteIndex(value: string) {
+  try {
+    const url = new URL(value);
+    return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password;
+  } catch {
+    return false;
+  }
 }
 
 function AddTracks() {
@@ -116,7 +126,10 @@ function AddTracks() {
   const typeComplete = !!trackState.type;
   const urlComplete = !!trackState.url;
   const genomeComplete = !!trackState.metadata.genome;
-  const canSubmit = typeComplete && urlComplete && genomeComplete;
+  const searchIndex = trackState.type.toLowerCase() === "refbed" ? trackState.searchIndex?.trim() : "";
+  const validIndex = !searchIndex || isRemoteIndex(searchIndex);
+  const options = searchIndex ? { ...trackState.options, searchIndex } : trackState.options ?? {};
+  const canSubmit = typeComplete && urlComplete && genomeComplete && validIndex;
 
   const handleTypeChange = (type: string) => {
     setTrackState((prev) => ({ ...prev, type }));
@@ -183,7 +196,7 @@ function AddTracks() {
         type: trackState.type,
         url: finalUrl,
         name: trackState.name,
-        options: trackState.options ?? {},
+        options,
         metadata: { genome: trackState.metadata.genome },
         id: generateUUID(),
         isSelected: false,
@@ -299,6 +312,16 @@ function AddTracks() {
             onQueryGenomeChange={handleQueryGenomeChange}
             hasError={submitAttempted && !urlComplete}
           />
+          {trackState.type.toLowerCase() === "refbed" && (
+            <label className="flex flex-col gap-1 text-sm mt-2">
+              Gene search index URL (optional)
+              <input type="url" placeholder="https://example.com/genes.refbed.gz.names.tsv.gz"
+                value={trackState.searchIndex ?? ""}
+                onChange={e => setTrackState(prev => ({ ...prev, searchIndex: e.target.value }))}
+                className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base" />
+              {!validIndex && <span className="text-red-500">Enter an HTTP or HTTPS URL.</span>}
+            </label>
+          )}
         </div>
 
         {/* 3. Assembly */}
@@ -381,31 +404,7 @@ function AddTracks() {
         ) : (
           <div className="flex gap-2">
             <Button
-              onClick={() => {
-                if (canSubmit && currentSession) {
-                  const track: ITrackModel = {
-                    type: trackState.type,
-                    url: trackState.url,
-                    name: trackState.name,
-                    options: trackState.options ?? {},
-                    metadata: { genome: trackState.metadata.genome },
-                    id: generateUUID(),
-                    isSelected: false,
-                  };
-                  if (trackState.indexUrl) {
-                    track.indexUrl = trackState.indexUrl;
-                  }
-                  if (
-                    track.type === "genomealign" ||
-                    track.type === "bigchain"
-                  ) {
-                    track.querygenome =
-                      trackState.queryGenome || currentSession.genomeId;
-                  }
-                  dispatch(addCustomTracksPool([...customTracksPool, track]));
-                  dispatch(addTracks(track));
-                }
-              }}
+              onClick={handleSubmit}
               disabled={!canSubmit}
               style={{ flex: 1, fontSize: "16px" }}
             >

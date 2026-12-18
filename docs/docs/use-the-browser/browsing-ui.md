@@ -36,15 +36,19 @@ If **Highlight search** is checked, the region you jump to is also highlighted (
 
 ### Gene search
 
-Type a gene symbol in the **Gene symbol** box. After three letters, the Browser lists gene symbols that start with what you typed:
+Type a gene symbol such as `TP53`. Suggestions appear after three characters. For a shorter symbol, press **Enter**. On a standard genome, **Reference genes** searches the built-in annotations.
 
-![Gene symbols suggested while typing](./img/browsing-ui-gene-suggestions.png)
+When you add a [refBed track with a gene search index](../tracks/file-tracks.md#search-refbed), the **Search in** menu also lets you choose that track. You can search by symbol, transcript ID or an available gene ID, with or without a version suffix. For example, try `ENST00000413465` in GENCODE v29 on hg38.
 
-Click a gene. The Browser lists its transcripts (isoforms), with the annotation they come from, their coordinates, their structure and a description:
+Choose **All indexed tracks** to compare annotations. Each track's name index downloads on first use. Selecting just one track saves bandwidth. Results appear as each index becomes available. A shared symbol at an overlapping locus on the same strand appears once with a track count. Separate loci, such as `SHOX` on X and Y, stay separate.
 
-![The transcripts of HOXA9](./img/browsing-ui-gene-isoforms.png)
+![TP53 and other matches for tp5 in four hg38 annotations](./img/browsing-ui-gene-suggestions.png)
 
-Click a transcript to go to it. The view then covers exactly the transcript. Here, **Highlight search** was checked, and we zoomed out once to see the highlighted gene in its context:
+Choose a result to see its transcripts. Use the menu next to the gene symbol to switch annotation tracks. The small diagrams share a scale within each chromosome. Hover over a transcript or move to it with the keyboard to see its structure in detail. Thick blue blocks show coding sequence, thin teal blocks show untranslated or noncoding sequence, and arrows indicate the strand.
+
+![The GENCODE v29 transcript list and detailed TP53 preview](./img/browsing-ui-gene-isoforms.png)
+
+Click a transcript to go to its exact coordinates. In the example below, **Highlight search** was checked and the view was zoomed out once to show the surrounding region.
 
 ![The view after a gene search with highlighting](./img/browsing-ui-gene-result.png)
 

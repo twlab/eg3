@@ -1,6 +1,6 @@
 import React from "react";
-import _ from "lodash";
 import AnnotationArrows from "../commonComponents/annotation/AnnotationArrows";
+import { FeatureSegment } from "../../../../models/FeatureSegment";
 import Gene from "../../../../models/Gene";
 import {
   FeaturePlacer,
@@ -50,7 +50,7 @@ const GeneAnnotation: React.FC<GeneAnnotationProps> = (props: any) => {
   ) {
     return placedSegments.map((placedSegment, index) => {
       const x = placedSegment.xSpan.start;
-      const width = Math.max(placedSegment.xSpan.getLength(), 3); // min 3 px for exon
+      const width = Math.max(placedSegment.xSpan.getLength(), 1);
       return (
         <rect
           key={index}
@@ -68,7 +68,7 @@ const GeneAnnotation: React.FC<GeneAnnotationProps> = (props: any) => {
   const placedGene = props.placedGene;
   const gene = placedGene.feature as Gene;
   const [xStart, xEnd] = placedGene.xSpan;
-  const { color, backgroundColor } = getDrawColors(gene, props.options);
+  const { color } = getDrawColors(gene, props.options);
 
   const centerY = HEIGHT / 2;
   const centerLine = (
@@ -78,7 +78,7 @@ const GeneAnnotation: React.FC<GeneAnnotationProps> = (props: any) => {
       x2={xEnd}
       y2={centerY}
       stroke={color}
-      strokeWidth={2}
+      strokeWidth={1.2}
     />
   );
 
@@ -91,45 +91,39 @@ const GeneAnnotation: React.FC<GeneAnnotationProps> = (props: any) => {
   const exonRects = _renderCenteredRects(placedTranslated, HEIGHT, color);
 
   const isToRight = gene.getIsReverseStrand() === placedGene.isReverse;
-  const intronArrows = (
-    <AnnotationArrows
-      startX={xStart}
-      endX={xEnd}
-      height={HEIGHT}
-      isToRight={isToRight}
-      color={color}
-    />
-  );
-  let _exonClipId = _.uniqueId("GeneAnnotation");
-  const exonClip = <clipPath id={_exonClipId}>{exonRects}</clipPath>;
-  const exonArrows = (
-    <AnnotationArrows
-      startX={xStart}
-      endX={xEnd}
-      height={HEIGHT}
-      isToRight={isToRight}
-      color={backgroundColor}
-      clipId={_exonClipId}
-    />
-  );
-
-  const utrArrowCover = _renderCenteredRects(
-    placedUtrs,
-    HEIGHT,
-    backgroundColor,
-    0,
-  );
-
-  const utrRects = _renderCenteredRects(placedUtrs, UTR_HEIGHT, color);
+  // Find introns before clipping. At high zoom both flanking exons may
+  // be off screen even when the intron fills the entire viewport.
+  const introns: FeatureSegment[] = [];
+  if (gene.strand === "+" || gene.strand === "-") {
+    const blocks = [...translated, ...utrs].sort(
+      (a, b) => a.relativeStart - b.relativeStart,
+    );
+    let previousEnd = blocks[0]?.relativeEnd;
+    for (const { relativeStart, relativeEnd } of blocks) {
+      if (relativeStart > previousEnd) {
+        introns.push(new FeatureSegment(gene, previousEnd, relativeStart));
+      }
+      previousEnd = Math.max(previousEnd, relativeEnd);
+    }
+  }
+  const intronArrows = FEATURE_PLACER.placeFeatureSegments(placedGene, introns)
+    .map(({ xSpan }, i) => xSpan.getLength() >= 12 && (
+      <AnnotationArrows
+        key={i}
+        startX={xSpan.start + 4}
+        endX={xSpan.end - 2}
+        height={HEIGHT}
+        isToRight={isToRight}
+        color={color}
+      />
+    ));
+  const utrRects = _renderCenteredRects(placedUtrs, UTR_HEIGHT, color, 0.78);
 
   return (
     <React.Fragment>
       {centerLine}
       {exonRects}
-      {exonClip}
       {intronArrows}
-      {exonArrows}
-      {utrArrowCover}
       {utrRects}
     </React.Fragment>
   );

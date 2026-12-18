@@ -1,3 +1,4 @@
+import { refBedGene } from "../../../geneSearch/refBed";
 import { TrackFetchError } from "./TrackFetchError";
 import ChromosomeInterval from "../../../models/ChromosomeInterval";
 import Feature, {
@@ -2011,24 +2012,17 @@ function formatRefBedData(
   initialLoad: boolean,
   regionLoci?: Array<any>,
 ) {
+  // Tabix groups already carry the assembly's requested chromosome. Only
+  // legacy flat records need aliases, e.g. "1" → "chr1" on human assemblies.
+  const grouped = isLocusGroup(genesArr[0]);
+  const records = grouped ? flattenLocusGroups(genesArr) : genesArr;
+  const toGene = (r: any) =>
+    refBedGene(r, grouped ? r.chr : normalizeChrName(r.chr), r.start, r.end);
   if (initialLoad && regionLoci && regionLoci.length > 0) {
     const regionGroups: any[][] = regionLoci.map(() => []);
 
-    for (const record of genesArr) {
-      const gene = new Gene({
-        chrom: normalizeChrName(record.chr),
-        txStart: record.start,
-        txEnd: record.end,
-        id: record[7],
-        name: record[6],
-        description: record[11] ? record[11] : "",
-        transcriptionClass: record[8],
-        exonStarts: record[9],
-        exonEnds: record[10],
-        cdsStart: Number.parseInt(record[3], 10),
-        cdsEnd: Number.parseInt(record[4], 10),
-        strand: record[5],
-      });
+    for (const record of records) {
+      const gene = toGene(record);
 
       for (let i = 0; i < regionLoci.length; i++) {
         if (
@@ -2046,23 +2040,7 @@ function formatRefBedData(
     return regionGroups;
   }
 
-  return genesArr.map(
-    (record) =>
-      new Gene({
-        chrom: normalizeChrName(record.chr),
-        txStart: record.start,
-        txEnd: record.end,
-        id: record[7],
-        name: record[6],
-        description: record[11] ? record[11] : "",
-        transcriptionClass: record[8],
-        exonStarts: record[9],
-        exonEnds: record[10],
-        cdsStart: Number.parseInt(record[3], 10),
-        cdsEnd: Number.parseInt(record[4], 10),
-        strand: record[5],
-      }),
-  );
+  return records.map(toGene);
 }
 
 function formatBedColorData(
@@ -3161,10 +3139,11 @@ export function formatDataByType(
       }
     }
   }
+  // refBed needs to distinguish assembly names from legacy file aliases.
   // matplot/dynamic/dynamicbed consume the per-locus grouped shape
   // (`{ chr, data }` per file) directly, reading chr from each group without
   // mutating records, so they skip the flattening normalize step.
-  const normalizedData = dynamicMatplotTracks.has(type)
+  const normalizedData = type === "refbed" || dynamicMatplotTracks.has(type)
     ? genesArr
     : normalizeLocusGroupedData(genesArr);
 

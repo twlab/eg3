@@ -43,6 +43,9 @@ jobs:
       - name: Test the serverless stack offline
         run: node --test backend/test/*.test.mjs
 
+      - name: Test the refBed search index builder
+        run: python3 -B -m unittest scripts.test_build_refbed_index
+
       - name: Type-check the track package
         run: yarn workspace wuepgg3-track typecheck
 
