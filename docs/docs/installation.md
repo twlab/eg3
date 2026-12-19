@@ -347,6 +347,26 @@ The main properties of `GenomeHub` are:
 | `darkMode` | Use the dark theme. |
 | `onSessionUpdate` | Function called whenever the session changes (title, view region or tracks), with the session data, or `null` when no session is active. |
 
+### Search, resizing and remote tracks in an embed
+
+With `wuepgg` 62.0.2, set `showNavBar={true}` and click the coordinate field to search by gene on an assembly with a configured gene source. Select a name and then an isoform to jump to its region.
+
+For a responsive embed, omit `width` and size the parent container. The browser follows changes to that container even when the window size stays the same.
+
+For a simple remote hub, fetch its JSON array in your app and pass it as `tracks` when mounting `GenomeHub`. The `dataHub` URL parameter belongs to the standalone browser. This example expects a flat array of track definitions with absolute file and index URLs.
+
+```js
+async function loadTracks(hubUrl) {
+  const response = await fetch(hubUrl);
+  if (!response.ok) throw new Error(`Hub request failed (HTTP ${response.status})`);
+  const tracks = await response.json();
+  if (!Array.isArray(tracks)) throw new Error("Expected a JSON array of tracks");
+  return tracks;
+}
+```
+
+If a file path is relative, resolve it against the hub URL first, for example with `new URL(track.url, hubUrl).href`. Do the same for any relative `indexUrl`. See [file hosting requirements](tracks/file-tracks.md#configure-your-web-server-to-enable-cors).
+
 The full list of properties is in the [package description](https://www.npmjs.com/package/wuepgg).
 
 ## Run the tests

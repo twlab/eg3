@@ -278,14 +278,21 @@ drawn in the [colorAboveMax](#colorabovemax) color:
 
 ### group
 
-Numerical tracks can be grouped to same group, tracks from same group will share y-axis scale settings. For example, when 2 tracks are in one group, the y-axis will both set to max value of current views of both tracks. The value is a number:
+Give bigWig or bedGraph tracks the same positive `group` number to share a Y axis. In auto mode the browser uses the visible values across those tracks. A negative value outside the visible region no longer moves the zero line.
+
+Add this `options` object to each track in the group.
 
 ```json
-    "options": { "color": "red", "group": 1 }
+{ "options": { "color": "red", "group": 1 } }
 ```
 
-In this example the two top tracks have their own scales (13 and 32); the two bottom tracks show
-the same files in group 1 and share the scale 0–32:
+For a fixed range, set the same bounds on each member. Other groups keep their own scales.
+
+```json
+{ "options": { "group": 1, "yScale": "fixed", "yMin": 0, "yMax": 32 } }
+```
+
+The two top tracks below have independent maxima of 13 and 32. The bottom two show the same files in group 1 and share the range 0–32.
 
 ![Two bigWig tracks with their own y-scales, and the same tracks in one group](./img/track-properties-group.png)
 

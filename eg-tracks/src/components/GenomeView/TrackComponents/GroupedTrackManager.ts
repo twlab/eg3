@@ -1,6 +1,5 @@
-import _ from "lodash";
 import { ScaleChoices } from "../../../models/ScaleChoices";
-import TrackModel from "../../../models/TrackModel";
+import { visibleBounds, type GroupScale } from "./commonComponents/numerical/NumericalScale";
 
 import { NumericalAggregator } from "./commonComponents/numerical/NumericalAggregator";
 import OpenInterval from "../../../models/OpenInterval";
@@ -213,19 +212,16 @@ export class GroupedTrackManager {
     dataIdx: number,
     trackManagerState: any,
     useCurRegionAggData: boolean = false,
-  ): { [groupId: number]: { scale: TrackModel; min: {}; max: {} } } {
+  ): Record<string, GroupScale> {
     if (trackData) {
-      const grouping = {}; // key: group id, value: {scale: 'auto'/'fixed', min: {trackid: xx,,,}, max: {trackid: xx,,,,}}
+      const grouping: Record<string, GroupScale> = Object.create(null);
       for (let i = 0; i < trackData.length; i++) {
-        // if (tracks[i].options.hasOwnProperty("group") && tracks[i].options.group) { // check up already done at trackContainer
-        // console.log(tracks[i]);
         const track = trackData[i];
 
         // Raw cache data is formatted into model objects here, lazily and only
         // for the track/view being aggregated (memoized by raw array). Raw
         // numerical tracks pass through unformatted.
         const data = formatCombinedData(track.data, track.trackModel?.type);
-        // const data = track.data;
 
         if (
           track.configOptions.group &&
@@ -233,76 +229,36 @@ export class GroupedTrackManager {
         ) {
           const g = track.configOptions.group;
           const tid = track.id;
-          if (track.configOptions.yScale === ScaleChoices.FIXED) {
+          // A fixed member overrides only its own group. Still aggregate every
+          // member so cached redraws and switching back to auto use fresh bins.
+          const cache = (trackManagerState.current.caches[tid][dataIdx] ??= {});
+          if (track.data && (!useCurRegionAggData || !cache.xvalues)) {
+            cache.xvalues = this.aggregator.xToValueMaker(
+              data,
+              track.visRegion,
+              width,
+              track.configOptions,
+            );
+          }
+          if (grouping[g]?.scale === ScaleChoices.FIXED) continue;
+          const { yScale, yMin, yMax } = track.configOptions;
+          if (
+            yScale === ScaleChoices.FIXED &&
+            Number.isFinite(Number(yMin)) &&
+            Number.isFinite(Number(yMax)) &&
+            Number(yMin) < Number(yMax)
+          ) {
             grouping[g] = {
               scale: ScaleChoices.FIXED,
-              min: { [tid]: track.configOptions.yMin },
-              max: { [tid]: track.configOptions.yMax },
+              min: { [tid]: Number(yMin) },
+              max: { [tid]: Number(yMax) },
             };
-            break;
-          }
-          if (track.data) {
-            let xvalues;
-
-            if (
-              trackManagerState.current.caches[tid][dataIdx]["xvalues"] &&
-              useCurRegionAggData
-            ) {
-              xvalues =
-                trackManagerState.current.caches[tid][dataIdx]["xvalues"];
-            } else {
-              xvalues = this.aggregator.xToValueMaker(
-                data,
-                track.visRegion,
-                width,
-                track.configOptions,
-              );
-              if (!trackManagerState.current.caches[tid][dataIdx]) {
-                trackManagerState.current.caches[tid][dataIdx] = {};
-              }
-              trackManagerState.current.caches[tid][dataIdx]["xvalues"] =
-                xvalues;
-            }
-            let max = 0,
-              min = 0;
-            let revmax = 0,
-              revmin = 0;
-            if (xvalues[3]) {
-              max =
-                xvalues[0] && xvalues[0].length
-                  ? _.max(xvalues[0].slice(viewWindow.start, viewWindow.end))
-                  : 1;
-
-              min =
-                xvalues[0] && xvalues[0].length
-                  ? _.min(xvalues[1].slice(viewWindow.start, viewWindow.end))
-                  : 0;
-            }
-            if (xvalues[2]) {
-              revmax =
-                xvalues[1] && xvalues[1].length
-                  ? _.max(xvalues[1].slice(viewWindow.start, viewWindow.end))
-                  : 1;
-
-              revmin =
-                xvalues[1] && xvalues[1].length
-                  ? _.min(xvalues[1].slice(viewWindow.start, viewWindow.end))
-                  : 0;
-            }
-
-            max = Math.max(max, revmax) ? Math.max(max, revmax) : 0;
-            min = Math.min(min, revmin) ? Math.min(min, revmin) : 0;
-
-            if (!grouping.hasOwnProperty(g)) {
-              grouping[g] = {
-                scale: ScaleChoices.AUTO,
-                min: { [tid]: min },
-                max: { [tid]: max },
-              };
-            } else {
-              grouping[g].min[tid] = min;
-              grouping[g].max[tid] = max;
-            }
+          } else if (track.data && cache.xvalues) {
+            const [forward, reverse] = cache.xvalues;
+            const { min, max } = visibleBounds(forward, reverse, viewWindow);
+            const group = (grouping[g] ??= { scale: ScaleChoices.AUTO, min: {}, max: {} });
+            group.min[tid] = min;
+            group.max[tid] = max;
           }
         } else if (
           track.trackModel.type in numericalTracks ||
@@ -558,11 +514,8 @@ export class GroupedTrackManager {
             }
           }
         }
-        // }
       }
-      // console.log(grouping);
-
-      return _.isEmpty(grouping) ? {} : grouping;
+      return grouping;
     }
     return {};
   }

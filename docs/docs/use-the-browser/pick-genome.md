@@ -65,21 +65,28 @@ The file contains one genome object, or an array of them. Each genome needs:
 - `chromosomes`: an array of chromosomes, each with a `name` and a `length`.
 - `defaultRegion`: the region shown when the genome is opened, for example `chr7:26733027-26803027`.
 
-Optional fields include `name`, `cytobands` (to draw chromosome ideograms), `defaultTracks` (tracks shown when the genome is opened), `annotationTracks`, `publicHubList` and `twoBitURL` (the genome sequence in 2bit format). A shortened example:
+Sequence names can be accessions such as `NC_045512.2` or contigs such as `HG002#1#contig-42`. Use the exact name in `defaultRegion`, without adding a `chr` prefix. Each name must be unique and free of spaces and colons.
+
+Optional fields include `name`, `cytobands`, `defaultTracks`, `annotationTracks`, `publicHubList` and `twoBitURL`. If you supply `cytobands`, use a declared sequence name as the key and as each band's `chrom`. Each interval must satisfy `0 ≤ chromStart < chromEnd ≤ length`.
+
+This small example opens a single contig with one band.
 
 ```json
 {
-  "name": "canFam6",
-  "id": "32a1dfb2-9b61-4879-b6bb-588686854ce9",
-  "defaultRegion": "chr7:26733027-26803027",
-  "chromosomes": [
-    { "name": "chr1", "length": 122014068 },
-    { "name": "chrX", "length": 108808365 }
-  ]
+  "name": "Example assembly",
+  "id": "example-assembly",
+  "defaultRegion": "contig-42:1-5000",
+  "chromosomes": [{ "name": "contig-42", "length": 10000 }],
+  "cytobands": {
+    "contig-42": [
+      { "chrom": "contig-42", "chromStart": 0, "chromEnd": 10000, "name": "A", "gieStain": "gneg" }
+    ]
+  },
+  "defaultTracks": [{ "type": "ruler", "name": "Ruler" }]
 }
 ```
 
-Click **View Schema** in the tab to see every field the file can have, or **download an example JSON file** to get a complete example. To make a genome available to everyone instead, it has to be added to the Browser's code: see [Add a new genome](../developer/add-genome.md).
+Click **View Schema** in the tab to see every field, or **download an example JSON file**. To publish an assembly for everyone on a site, see the [GenomeHub guide](../genomehub.md).
 
 ### Add existing genomes to a collection
 

@@ -1,6 +1,7 @@
 import { BigBed } from "@gmod/bbi";
 import { BlobFile, RemoteFile } from "generic-filehandle2";
 import { displayChrom } from "../geneSearch/sources";
+import { ZOOM_REQUIRED } from "./trackFetchError";
 import type { IChromosomeInterval } from "../models/ChromosomeInterval";
 
 export function openBigGenePred(
@@ -38,7 +39,7 @@ export default class BigGenePredSource {
     // BigBed summaries do not contain transcripts. Bound unzoomed reads
     // instead of downloading a whole chromosome for a genome-wide view.
     if (loci.reduce((sum, { start, end }) => sum + end - start, 0) > 50_000_000) {
-      throw new Error("Please zoom in to see content. ");
+      throw new Error(ZOOM_REQUIRED);
     }
     const { fileType, fieldCount, refsByName } = await this.reader.getHeader();
     if (fileType !== "bigbed" || fieldCount < 20) {

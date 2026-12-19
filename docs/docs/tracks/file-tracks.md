@@ -206,7 +206,12 @@ A larger example, with the gene track for reference:
 
 ![A bed track](./img/file-tracks-bed.png)
 
-Menu items: **Display mode** (FULL draws each item; DENSITY draws the number of items per pixel), **Max rows (including overflow row)**, **Primary color**, **Secondary color** (reverse strand), **Background color**, **Hide item less than (pixels)**, **Always draw label**. When items do not fit in the rows, the last row says how many items are hidden.
+To adjust the track height, right-click the track and check **Display mode**.
+
+- In **Full**, each item occupies a row or shares one with nearby items. Set **Max rows (including overflow row)** to limit the space used. The last row reports how many items are hidden.
+- In **Density**, the browser counts items per pixel. Set **Height (pixels)** to size the plot.
+
+Other options include **Primary color**, **Secondary color** (reverse strand), **Background color**, **Hide item less than (pixels)** and **Always draw label**.
 
 The file must be compressed by bgzip and indexed by tabix; see [Prepare track files](#prepare-track-files).
 

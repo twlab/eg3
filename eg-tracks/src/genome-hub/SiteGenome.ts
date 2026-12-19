@@ -3,13 +3,10 @@ import TrackModel from "../models/TrackModel";
 import { isSupportedTrackType } from "../models/trackTypes";
 import type { IGenome } from "../types/genome-hub";
 import GenomeSerializer from "./GenomeSerializer";
+import { reserved, validBandRange, validChromosomeName } from "./chromosomeValidation";
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function reserved(key: string) {
-  return key === "prototype" || key in Object.prototype;
 }
 
 // An assembly ID doubles as a JSON filename and an object key in sessions.
@@ -105,10 +102,7 @@ function chromosomeLengths(input: unknown, bundled?: GenomeConfig) {
   for (const [i, chromosome] of input.entries()) {
     if (!record(chromosome)) throw new Error("Invalid chromosome");
     const { name, length } = chromosome;
-    // The genome model indexes sequence names as object keys. Keep accession
-    // punctuation, but exclude reserved keys and coordinate separators.
-    if (typeof name !== "string" || !name || /[\s:\p{Cc}]/u.test(name) ||
-        reserved(name) || lengths.has(name) ||
+    if (!validChromosomeName(name) || lengths.has(name) ||
         typeof length !== "number" || !Number.isSafeInteger(length) || length <= 0) {
       throw new Error("Invalid chromosome name or length");
     }
@@ -123,8 +117,7 @@ function chromosomeLengths(input: unknown, bundled?: GenomeConfig) {
   return lengths;
 }
 
-// The custom-upload schema restricts chromosome names and stain values to
-// human conventions. Built-ins also have nonhuman contigs and stains.
+// Built-ins also have stains outside the custom-upload schema's enum.
 function validBands(cytobands: unknown, lengths: Map<string, number>, bundled?: GenomeConfig) {
   return record(cytobands) && Object.entries(cytobands).every(([chrom, bands]) => {
     // Some older assemblies list bands for an unplaced chromosome (e.g. rn4 chrY).
@@ -132,11 +125,7 @@ function validBands(cytobands: unknown, lengths: Map<string, number>, bundled?: 
     if (!length && !bundled?.cytobands?.[chrom]) return false;
     return Array.isArray(bands) && bands.every(band =>
       record(band) && band.chrom === chrom && typeof band.gieStain === "string" &&
-      typeof band.name === "string" && typeof band.chromStart === "number" &&
-      typeof band.chromEnd === "number" && Number.isSafeInteger(band.chromStart) &&
-      Number.isSafeInteger(band.chromEnd) && band.chromStart >= 0 &&
-      band.chromEnd > band.chromStart &&
-      (!length || band.chromEnd <= length));
+      typeof band.name === "string" && validBandRange(band.chromStart, band.chromEnd, length));
   });
 }
 

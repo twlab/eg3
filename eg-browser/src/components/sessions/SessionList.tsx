@@ -634,6 +634,7 @@ function SessionListItem({
   onToggleSelected?: () => void;
 }) {
   const [isHovered, setIsHovered] = useState(false);
+  const [hasFocus, setHasFocus] = useState(false);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [copiedId, setCopiedId] = useState<boolean>(false);
   const [codeHover, setCodeHover] = useState<boolean>(false);
@@ -642,7 +643,7 @@ function SessionListItem({
 
   // While selecting, a click picks the row rather than opening it, so the
   // detail panel would only be in the way.
-  const isExpanded = isHovered && !selectionMode;
+  const isExpanded = (isHovered || hasFocus) && !selectionMode;
 
   useEffect(() => {
     let timeoutId: NodeJS.Timeout;
@@ -776,6 +777,10 @@ function SessionListItem({
       onClick={handleRowClick}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
+      onFocus={() => setHasFocus(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setHasFocus(false);
+      }}
       className={[
         "flex flex-col px-3 py-2 rounded-lg overflow-hidden border transition-colors duration-150",
         isCurrent
@@ -884,6 +889,14 @@ function SessionListItem({
         <div className="flex items-center gap-1 shrink-0">
           {selectionMode ? null : (
             <>
+              <button
+                type="button"
+                className="rounded px-1.5 py-1 text-xs font-medium text-blue-700 dark:text-blue-300 cursor-pointer hover:underline focus-visible:outline"
+                aria-label={`Rename ${session.title || "Untitled Session"}`}
+                onClick={handleRename}
+              >
+                Rename
+              </button>
               <motion.div
                 animate={{ rotate: isExpanded ? 90 : 0 }}
                 transition={{ duration: 0.2 }}
@@ -952,13 +965,6 @@ function SessionListItem({
               style={COMPACT_ACTION_STYLE}
             >
               Duplicate
-            </Button>
-            <Button
-              outlined
-              onClick={handleRename}
-              style={COMPACT_ACTION_STYLE}
-            >
-              Rename
             </Button>
           </div>
         </div>

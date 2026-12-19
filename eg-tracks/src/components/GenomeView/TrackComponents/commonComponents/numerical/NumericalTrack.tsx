@@ -1,13 +1,5 @@
-import React, { useCallback, useMemo, useRef } from "react";
-
-import _ from "lodash";
-import { scaleLinear } from "d3-scale";
-import memoizeOne from "memoize-one";
-// import Track from "../Track";
-// import TrackLegend from "../TrackLegend";
-// import GenomicCoordinates from "../GenomicCoordinates";
-// import HoverTooltipContext from "../tooltip/HoverTooltipContext";
-// import configOptionMerging from "../configOptionMerging";
+import React, { useMemo } from "react";
+import { numericalAxis, numericalBounds } from "./NumericalScale";
 import { RenderTypes, DesignRenderer } from "../art/DesignRenderer";
 import { NumericalDisplayModes } from "../../../../../trackConfigs/config-menu-models.tsx/DisplayModes";
 import { DefaultAggregators } from "../../../../../models/FeatureAggregator";
@@ -16,7 +8,7 @@ import { NumericalAggregator } from "./NumericalAggregator";
 
 import TrackLegend from "../TrackLegend";
 import HoverToolTip from "../HoverToolTips/HoverToolTip";
-// import { withLogPropChanges } from "components/withLogPropChanges";
+
 interface NumericalTrackProps {
   data?: Array<any>;
   unit?: string;
@@ -54,7 +46,6 @@ export const DEFAULT_OPTIONS = {
 };
 
 const AUTO_HEATMAP_THRESHOLD = 21; // If pixel height is less than this, automatically use heatmap
-const TOP_PADDING = 2;
 
 /**
  * Track specialized in showing numerical data.
@@ -62,464 +53,150 @@ const TOP_PADDING = 2;
  * @author Chanrung(Chad) Seng, Silas Hsu
  */
 const NumericalTrack: React.FC<NumericalTrackProps> = (props) => {
-  const currentViewDataIdx = useRef(0);
-  const currentScale: any = useRef(null);
-  const currentViewWindow = useRef({ start: 0, end: 1 });
-  const currentVisualizer = useRef(null);
-  const currentViewOptions = useRef({});
-  const currentWindowWidth = useRef<number | undefined>(0);
   const {
-    data,
-    viewRegion,
-    width,
-    trackModel,
-    unit,
-    options,
-    forceSvg,
-    updatedLegend,
-    groupScale,
-    xvaluesData,
-    viewWindow,
-    dataIdx,
-    initialLoad,
-    windowWidth,
-    legendWidth,
+    data, viewRegion, width, trackModel, unit, options, forceSvg,
+    updatedLegend, groupScale, xvaluesData, viewWindow, windowWidth, legendWidth,
   } = props;
-
-  const { height, color, color2, colorAboveMax, color2BelowMin } = options;
-
+  const { height, color, color2, colorAboveMax, color2BelowMin, displayMode } = options;
   const aggregator = useMemo(() => new NumericalAggregator(), []);
-
-  let xvalues = xvaluesData
-    ? xvaluesData
-    : aggregator.xToValueMaker(data, viewRegion, width, options);
-
-  const [xToValue, xToValue2, hasReverse, hasForward] = xvalues;
-
-  const computeScales = useMemo(() => {
-    return memoizeOne((xToValue: any[], xToValue2: any[], height: number) => {
-      const { yScale, yMin, yMax } = options;
-      if (yMin >= yMax) {
-        console.log("Y-axis min must less than max", "error", 2000);
-      }
-
-      let gscale: any = {},
-        min,
-        max,
-        xValues2: Array<any> = [];
-      if (groupScale) {
-        if (trackModel.options.hasOwnProperty("group")) {
-          gscale = groupScale[trackModel.options.group];
-        }
-      }
-      if (!_.isEmpty(gscale)) {
-        max = _.max(Object.values(gscale.max));
-        min = _.min(Object.values(gscale.min));
-      } else {
-        const visibleValues = xToValue.slice(
-          props.viewWindow.start,
-          props.viewWindow.end,
-        );
-
-        max = _.max(visibleValues) || 1;
-
-        xValues2 = xToValue2.filter((x) => x);
-        min =
-          (xValues2.length
-            ? _.min(
-                xToValue2.slice(props.viewWindow.start, props.viewWindow.end),
-              )
-            : 0) || 0;
-        const maxBoth = Math.max(Math.abs(max), Math.abs(min));
-        max = maxBoth;
-        min = xValues2.length ? -maxBoth : 0;
-        if (yScale === ScaleChoices.FIXED) {
-          max = yMax ? yMax : max;
-          min = yMin !== undefined ? yMin : min;
-        }
-      }
-      if (min > max) {
-        console.log("Y-axis min should less than Y-axis max", "warning", 5000);
-        min = 0;
-      }
-
-      const zeroLine =
-        min < 0 && hasForward
-          ? TOP_PADDING + ((height - 2 * TOP_PADDING) * max) / (max - min)
-          : hasForward
-            ? height
-            : 0;
-      if (!hasForward && hasReverse) {
-        max = 0;
-      }
-
-      if (
-        xValues2.length &&
-        (yScale === ScaleChoices.AUTO ||
-          (yScale === ScaleChoices.FIXED && yMin < 0))
-      ) {
-        return {
-          axisScale: scaleLinear()
-            .domain([max, min])
-            .range([TOP_PADDING, height - TOP_PADDING])
-            .clamp(true),
-          valueToY: scaleLinear()
-            .domain([max, 0])
-            .range([TOP_PADDING, zeroLine])
-            .clamp(true),
-          valueToYReverse: scaleLinear()
-            .domain([0, min])
-            .range([0, height - zeroLine - TOP_PADDING])
-            .clamp(true),
-          valueToOpacity: scaleLinear()
-            .domain([0, max])
-            .range([0, 1])
-            .clamp(true),
-          valueToOpacityReverse: scaleLinear()
-            .domain([0, min])
-            .range([0, 1])
-            .clamp(true),
-          min,
-          max,
-          zeroLine,
-        };
-      } else {
-        return {
-          axisScale: scaleLinear()
-            .domain([max, min])
-            .range([TOP_PADDING, height])
-            .clamp(true),
-          valueToY: scaleLinear()
-            .domain([max, min])
-            .range([TOP_PADDING, height])
-            .clamp(true),
-          valueToOpacity: scaleLinear()
-            .domain([min, max])
-            .range([0, 1])
-            .clamp(true),
-          valueToYReverse: scaleLinear()
-            .domain([0, min])
-            .range([0, height - zeroLine - TOP_PADDING])
-            .clamp(true),
-          valueToOpacityReverse: scaleLinear()
-            .domain([0, min])
-            .range([0, 1])
-            .clamp(true),
-          min,
-          max,
-          zeroLine,
-        };
-      }
-    });
-  }, [options, props]);
-
-  const scales = computeScales(xToValue, xToValue2, height);
-
-  const getEffectiveDisplayMode = () => {
-    const { displayMode, height } = options;
-    if (
-      displayMode === NumericalDisplayModes.AUTO ||
-      displayMode === "density"
-    ) {
-      return height < AUTO_HEATMAP_THRESHOLD
-        ? NumericalDisplayModes.HEATMAP
-        : NumericalDisplayModes.BAR;
-    } else {
-      return displayMode;
-    }
-  };
-
-  let isDrawingBars = getEffectiveDisplayMode() === NumericalDisplayModes.BAR;
+  const [forward = [], reverse = [], hasReverse] =
+    xvaluesData ?? aggregator.xToValueMaker(data, viewRegion, width, options);
+  const groupId = options.group ?? trackModel?.options?.group;
+  const group = groupId && groupScale?.[groupId];
+  const { min, max } = numericalBounds(forward, reverse, viewWindow, options, group);
+  const axisScale = useMemo(() => numericalAxis(min, max, height), [min, max, height]);
+  const isDrawingBars =
+    displayMode === NumericalDisplayModes.AUTO || displayMode === "density"
+      ? height >= AUTO_HEATMAP_THRESHOLD
+      : displayMode === NumericalDisplayModes.BAR;
 
   const legendProps = {
-    trackModel,
-    height,
-    axisScale: scales.axisScale,
-    axisLegend: unit,
-    label: options.label,
-    forceSvg,
-    legendWidth: legendWidth,
+    trackModel, height, axisScale, axisLegend: unit, label: options.label, forceSvg, legendWidth,
   };
+  if (updatedLegend) updatedLegend.current = legendProps;
 
-  if (updatedLegend) {
-    updatedLegend.current = legendProps;
-  }
-
-  const legend =
-    forceSvg || options.packageVersion ? (
-      <div style={{ display: "flex" }}>
-        <TrackLegend {...legendProps} />
+  return (
+    <>
+      {!forceSvg && (
+        <div
+          style={{
+            display: "flex",
+            position: "absolute",
+            zIndex: 3,
+            marginLeft: options.packageVersion ? legendWidth : undefined,
+          }}
+        >
+          <HoverToolTip
+            data={forward}
+            data2={reverse}
+            windowWidth={width}
+            trackType="numerical"
+            trackModel={trackModel}
+            height={height}
+            viewRegion={viewRegion}
+            unit={unit}
+            hasReverse={hasReverse}
+            options={options}
+            legendWidth={legendWidth}
+          />
+        </div>
+      )}
+      <div style={{
+        display: "flex",
+        ...(forceSvg && { position: "relative", overflow: "hidden", width: windowWidth }),
+      }}>
+        {(forceSvg || options.packageVersion) && (
+          <div style={{ display: "flex" }}>
+            <TrackLegend {...legendProps} />
+          </div>
+        )}
+        <div style={forceSvg ? {
+          position: "relative",
+          transform: `translateX(${-viewWindow.start}px)`,
+        } : undefined}>
+          <ValuePlot
+            forward={forward}
+            reverse={hasReverse ? reverse : undefined}
+            axisScale={axisScale}
+            height={height}
+            color={color}
+            color2={color2}
+            colorAboveMax={colorAboveMax}
+            color2BelowMin={color2BelowMin}
+            isDrawingBars={isDrawingBars}
+            forceSvg={forceSvg}
+            width={width}
+          />
+        </div>
       </div>
-    ) : null;
-  let curParentStyle: any = forceSvg
-    ? {
-        position: "relative",
-
-        overflow: "hidden",
-        width: windowWidth,
-      }
-    : {};
-  let curEleStyle: any = forceSvg
-    ? { position: "relative", transform: `translateX(${-viewWindow.start}px)` }
-    : {};
-  let hoverStyle: any = options.packageVersion
-    ? { marginLeft: legendWidth }
-    : {};
-
-  let visualizer;
-
-  if (
-    initialLoad ||
-    options.forceSvg ||
-    (dataIdx === currentViewDataIdx.current &&
-      !_.isEqual(viewWindow, currentViewWindow.current) &&
-      (!(scales.max === currentScale.current?.max) ||
-        !(scales.min === currentScale.current?.min))) ||
-    scales.zeroLine !== currentScale.current?.zeroLine ||
-    dataIdx !== currentViewDataIdx.current ||
-    !_.isEqual(options, currentViewOptions.current) ||
-    windowWidth !== currentWindowWidth.current
-
-    // ||
-    // !options.usePrimaryNav
-  ) {
-    visualizer = hasReverse ? (
-      <React.Fragment>
-        {!forceSvg ? (
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "row",
-              position: "absolute",
-              zIndex: 3,
-              ...hoverStyle,
-            }}
-          >
-            <HoverToolTip
-              data={xToValue}
-              data2={xToValue2}
-              windowWidth={width}
-              trackType={"numerical"}
-              trackModel={trackModel}
-              height={height}
-              viewRegion={viewRegion}
-              unit={unit}
-              hasReverse={true}
-              options={options}
-              legendWidth={legendWidth}
-            />
-          </div>
-        ) : (
-          ""
-        )}
-
-        <div style={{ display: "flex", ...curParentStyle }}>
-          {forceSvg || options.packageVersion ? legend : ""}
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              ...curEleStyle,
-            }}
-          >
-            {xToValue && xToValue.length > 0 ? (
-              <>
-                <ValuePlot
-                  xToValue={xToValue}
-                  scales={scales}
-                  height={scales.zeroLine}
-                  color={color}
-                  colorOut={colorAboveMax}
-                  isDrawingBars={isDrawingBars}
-                  forceSvg={forceSvg}
-                  width={width}
-                  viewWindow={props.viewWindow}
-                />
-                <hr style={{ marginTop: 0, marginBottom: 0, padding: 0 }} />
-              </>
-            ) : (
-              ""
-            )}
-
-            <ValuePlot
-              xToValue={xToValue2}
-              scales={scales}
-              height={height - scales.zeroLine}
-              color={color2}
-              colorOut={color2BelowMin}
-              isDrawingBars={isDrawingBars}
-              forceSvg={forceSvg}
-              width={width}
-              viewWindow={props.viewWindow}
-            />
-          </div>
-        </div>
-      </React.Fragment>
-    ) : (
-      <React.Fragment>
-        {!forceSvg ? (
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "row",
-              position: "absolute",
-              zIndex: 3,
-              ...hoverStyle,
-            }}
-          >
-            <HoverToolTip
-              data={xToValue}
-              data2={xToValue2}
-              windowWidth={width}
-              trackType={"numerical"}
-              trackModel={trackModel}
-              height={height}
-              viewRegion={viewRegion}
-              unit={unit}
-              hasReverse={true}
-              options={options}
-            />
-          </div>
-        ) : (
-          ""
-        )}
-        <div style={{ display: "flex", ...curParentStyle }}>
-          {forceSvg || options.packageVersion ? legend : ""}
-          <div
-            style={{
-              ...curEleStyle,
-            }}
-          >
-            <ValuePlot
-              xToValue={xToValue}
-              scales={scales}
-              height={scales.zeroLine}
-              color={color}
-              colorOut={colorAboveMax}
-              isDrawingBars={isDrawingBars}
-              forceSvg={forceSvg}
-              width={width}
-              viewWindow={props.viewWindow}
-            />
-          </div>
-        </div>
-      </React.Fragment>
-    );
-  } else {
-    visualizer = currentVisualizer.current;
-  }
-  currentWindowWidth.current = windowWidth;
-  currentVisualizer.current = visualizer;
-  currentViewDataIdx.current = dataIdx;
-  currentViewWindow.current = viewWindow;
-
-  currentScale.current = scales;
-  currentViewOptions.current = options;
-  xvalues = [];
-  return visualizer;
+    </>
+  );
 };
 
-const ValuePlot = (props) => {
-  const renderPixel = useCallback(
-    (value, x) => {
-      if (!value || Number.isNaN(value)) {
-        return null;
-      }
-      const { isDrawingBars, scales, height, color, colorOut } = props;
-      const y =
-        value > 0 ? scales.valueToY(value) : scales.valueToYReverse(value);
+// Panning can reuse the plot while the bins and domain stay unchanged.
+// Use a single surface for both signs to avoid rounding two canvas heights
+// independently or adding a separator pixel to the exported geometry.
+const ValuePlot = React.memo(function ValuePlot({
+  forward, reverse, axisScale, height, color, color2,
+  colorAboveMax, color2BelowMin, isDrawingBars, forceSvg, width,
+}: {
+  forward: (number | null)[];
+  reverse?: (number | null)[];
+  axisScale: ReturnType<typeof numericalAxis>;
+  height: number;
+  color: string;
+  color2: string;
+  colorAboveMax: string;
+  color2BelowMin: string;
+  isDrawingBars: boolean;
+  forceSvg?: boolean;
+  width: number;
+}) {
+  const [max, min] = axisScale.domain();
+  const zero = axisScale(0);
+  function renderPixel(value: number | null, x: number) {
+    if (!value || !Number.isFinite(value)) return null;
+    const positive = value > 0;
+    const fill = positive ? color : color2;
+    const y = axisScale(value);
+    const barHeight = Math.abs(zero - y);
+    if (!barHeight) return null;
+    if (!isDrawingBars) {
+      const extent = Math.abs(zero - axisScale(positive ? max : min));
+      return (
+        <rect key={x} x={x} y={positive ? 0 : zero} width={1}
+          height={positive ? zero : height - zero} fill={fill} fillOpacity={barHeight / extent} />
+      );
+    }
+    const top = Math.min(y, zero);
+    if (value > max || value < min) {
+      const tip = Math.min(5, barHeight);
+      return (
+        <g key={x}>
+          <rect x={x} y={positive ? top + tip : top} width={1} height={barHeight - tip} fill={fill} />
+          <rect x={x} y={positive ? top : y - tip} width={1} height={tip}
+            fill={positive ? colorAboveMax : color2BelowMin} />
+        </g>
+      );
+    }
+    return <rect key={x} x={x} y={top} width={1} height={barHeight} fill={fill} />;
+  }
 
-      let drawY = value > 0 ? y : 0;
-      let drawHeight = value > 0 ? height - y : y;
-
-      if (isDrawingBars) {
-        if (drawHeight <= 0) {
-          return null;
-        }
-        let tipY;
-        if (value > scales.max || value < scales.min) {
-          const THRESHOLD_HEIGHT = 5; // Assuming you have a constant for this
-          drawHeight -= THRESHOLD_HEIGHT;
-          if (value > scales.max) {
-            tipY = y;
-            drawY += THRESHOLD_HEIGHT;
-          } else {
-            tipY = drawHeight;
-          }
-          return (
-            <g key={x}>
-              <rect
-                x={x}
-                y={drawY}
-                width={1}
-                height={drawHeight}
-                fill={color}
-              />
-              <rect
-                x={x}
-                y={tipY}
-                width={1}
-                height={THRESHOLD_HEIGHT}
-                fill={colorOut}
-              />
-            </g>
-          );
-        } else {
-          return (
-            <rect
-              key={x}
-              x={x}
-              y={drawY}
-              width={1}
-              height={drawHeight}
-              fill={color}
-            />
-          );
-        }
-      } else {
-        const opacity =
-          value > 0
-            ? scales.valueToOpacity(value)
-            : scales.valueToOpacityReverse(value);
-        const fillOpacity = opacity === 0 ? 1 : opacity;
-        return (
-          <rect
-            key={x}
-            x={x}
-            y={0}
-            width={1}
-            height={height}
-            fill={color}
-            fillOpacity={fillOpacity}
-          />
-        );
-      }
-    },
-    [
-      props.isDrawingBars,
-      props.scales,
-      props.height,
-      props.color,
-      props.colorOut,
-    ],
-  );
-
-  const { xToValue, height, forceSvg, width, viewWindow } = props;
-
-  return xToValue.length === 0 ? (
-    <div style={{ width: width, height: height }}></div>
-  ) : (
+  if (!forward.length) return <div style={{ width, height }} />;
+  return (
     <DesignRenderer
       type={forceSvg ? RenderTypes.SVG : RenderTypes.CANVAS}
-      width={xToValue.length}
+      width={forward.length}
       height={height}
       forceSvg={forceSvg}
-      viewWindow={viewWindow}
     >
-      {xToValue.map(renderPixel)}
+      {forward.map(renderPixel)}
+      {reverse?.map(renderPixel)}
+      {min < 0 && max > 0 && (
+        <rect x={0} y={zero - 0.5} width={forward.length} height={1} fill="gray" fillOpacity={0.3} />
+      )}
     </DesignRenderer>
   );
-};
+});
 
 export default NumericalTrack;
-// export default withLogPropChanges(withDefaultOptions(NumericalTrack));

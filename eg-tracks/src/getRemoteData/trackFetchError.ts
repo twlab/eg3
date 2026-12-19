@@ -1,6 +1,8 @@
 // A failed cross-origin fetch can look identical to DNS, TLS or connectivity
 // failures. Do not diagnose CORS from a generic fetch rejection alone.
 export const NETWORK_ERROR = "Possible CORS or network error";
+// Workers pass plain messages to the track cache, including local file reads.
+export const ZOOM_REQUIRED = "Please zoom in to see content.";
 
 export function trackFetchMessage(error: unknown, fallback: string): string {
   const message = error instanceof Error ? error.message :
