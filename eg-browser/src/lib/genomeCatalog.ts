@@ -5,40 +5,59 @@ import {
 import type { GenomeConfig } from "wuepgg3-track/src/models/genomes/GenomeConfig";
 import { parseSiteGenome } from "wuepgg3-track/src/genome-hub/SiteGenome";
 import { readGenomeJson } from "wuepgg3-track/src/genome-hub/catalog";
+import { createGenArkSource } from "wuepgg3-track/src/genome-hub/genarkSource";
+import { isGenArkId } from "wuepgg3-track/src/genome-hub/genark.mjs";
 import { parseGenomeIndex } from "./genomeHubIndex";
 
-export interface SiteCatalog extends Omit<ReturnType<typeof parseGenomeIndex>, "ids"> {
+export interface SiteCatalog extends Omit<ReturnType<typeof parseGenomeIndex>, "ids" | "ucscGenArk"> {
+  genArk?: ReturnType<typeof createGenArkSource>;
   has: (id: string) => boolean;
+  isDirectoryId: (id: string) => boolean;
   load: (id: string) => Promise<GenomeConfig | null>;
 }
 
 // Only the standalone entry point initializes this, once before React mounts.
 export let siteCatalog: SiteCatalog | undefined;
 
+// An export from before the customGenome flag may carry its own map.
+// Enabling GenArk must not reinterpret that upload as a UCSC assembly.
+export function isCustomSessionGenome(id: string, view: { customGenome?: unknown; chromosomes?: unknown }) {
+  return Boolean(view.customGenome ?? (
+    Array.isArray(view.chromosomes) && view.chromosomes.length && siteCatalog?.isDirectoryId(id)
+  ));
+}
+
 export async function loadGenomeCatalog(url: string | null) {
   siteCatalog = undefined;
   setSiteAssemblies();
   if (!url) return;
   try {
-    const { ids, ...picker } = parseGenomeIndex(await readGenomeJson(url));
+    const { ids, ucscGenArk, ...picker } = parseGenomeIndex(await readGenomeJson(url));
+    const genArk = ucscGenArk ? createGenArkSource() : undefined;
+    // A cold Share link can request a directory lookup. The source checks
+    // membership before using an accession to construct either metadata URL.
+    const isDirectoryId = (id: string) => !!genArk && isGenArkId(id) && !ids.has(id) && !genomeNameToConfig[id];
     const installed = new Map<string, GenomeConfig>();
     const requests = new Map<string, Promise<GenomeConfig | null>>();
     setSiteAssemblies(installed);
     siteCatalog = {
       ...picker,
-      has: id => ids.has(id),
+      genArk,
+      isDirectoryId,
+      has: id => ids.has(id) || isDirectoryId(id),
       async load(id) {
         if (typeof id !== "string") return null;
         const bundled = genomeNameToConfig[id];
-        // Keep old links to bundled genomes working even on a curated mirror.
-        // Never turn an unlisted query parameter or session ID into a URL.
-        if (!ids.has(id)) return bundled ?? null;
+        // A curated entry always wins, including when its file is unavailable.
+        if (!ids.has(id) && !isDirectoryId(id)) return bundled ?? null;
         let request = requests.get(id);
         if (!request) {
-          const file = new URL(encodeURIComponent(id) + ".json", url);
-          request = readGenomeJson(file.href)
-            .then(data => {
-              const config = parseSiteGenome(data, bundled ?? id);
+          const assembly = ids.has(id)
+            ? readGenomeJson(new URL(encodeURIComponent(id) + ".json", url).href)
+                .then(data => parseSiteGenome(data, bundled ?? id))
+            : genArk!.load(id);
+          request = assembly
+            .then(config => {
               if (!bundled) installed.set(id, config);
               return config;
             })

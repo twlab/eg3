@@ -1,4 +1,4 @@
-import { siteCatalog } from "./genomeCatalog";
+import { isCustomSessionGenome, siteCatalog } from "./genomeCatalog";
 import { DisplayedRegionModel, generateUUID, getGenomeConfig, RegionSet } from "wuepgg3-track";
 import { isBrowserView, isPrivateField } from "../../../backend/api/view.mjs";
 import { navigationInput } from "./liveView";
@@ -68,7 +68,7 @@ function readSets(state: RecordData) {
 }
 
 function readRegion(state: RecordData, genomeId: string, selected: ReturnType<typeof portableSet> | null) {
-  const genome = getGenomeConfig(genomeId);
+  const genome = state.customGenome ? null : getGenomeConfig(genomeId);
   const context = selected ? RegionSet.deserialize(selected).makeNavContext() : genome?.navContext;
   const interval = state.viewInterval;
   const region = state.userViewRegion ?? state.viewRegion ?? (interval == null ? state.displayRegion : null);
@@ -97,6 +97,9 @@ export async function loadLegacyView(entry: unknown) {
   if (record(entry) && record(entry.state) && !entry.state.customGenome) {
     const state = entry.state;
     const id = state.genomeId ?? state.genomeName ?? state.name ?? state.id;
+    if (typeof id === "string" && isCustomSessionGenome(id, state)) {
+      return legacyView({ ...entry, state: { ...state, customGenome: true } });
+    }
     if (typeof id === "string" && siteCatalog?.has(id) && !await siteCatalog.load(id)) {
       return invalid();
     }

@@ -91,6 +91,7 @@ const stop = viewer.on("regionChange", ({ genomeName, viewRegion }) => {
 - **File hosting** — Relative URLs in a hub resolve from the hub file. File servers must support [CORS and range reads](tracks/file-tracks.md#configure-your-web-server-to-enable-cors). Failed tracks have a retry action. Supply `onTrackError: ({ name, message }) => ...` to display the error in your site too.
 - **Controls** — Set `showNavigation: false` to use only your site's controls. Omit `windowWidth` for automatic sizing. A numeric `windowWidth` sets the plot width, excluding the label column.
 - **Assemblies** — By default the viewer loads the [WashU catalog](genomehub.md) index and just the selected assembly. Set `catalogUrl` to your own HTTPS catalog ending in `/index.json`, or pass a genome JSON object as `customGenome` to skip both requests. For a self-contained site, supply your own tracks and indexes too.
+- **UCSC GenArk** — When your catalog [enables GenArk](genomehub.md#genark-directory), the lightweight viewer also accepts versioned accessions such as `genomeName: "GCF_002007445.2"`. An accession outside the site list requires the UCSC directory and the selected assembly's hub and chromosome sizes. Site definitions take precedence.
 
 For example, this viewer draws a ruler without requesting a remote assembly or tracks.
 

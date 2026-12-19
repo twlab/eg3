@@ -136,9 +136,40 @@ try {
   assert.equal(await panel.getByText(/^SNP search$/i).count(), 0);
   assert.equal(await snp.count(), 0);
   assert.equal(snpRequests.length, 3);
+
+  // Exercise discovery from the navbar without contacting UCSC in CI.
+  const id = "GCF_002007445.2";
+  const listing = "https://hgdownload.soe.ucsc.edu/hubs/";
+  const seen = [];
+  await page.route(site + "config.json", route => route.fulfill({ json: { genomeCatalogUrl: "./genomes/index.json" } }));
+  await page.route(site + "genomes/index.json", route => route.fulfill({ json: {
+    schemaVersion: 2, hubs: [{ id: "genark", label: "GenArk", ucscGenArk: true,
+      species: [{ name: "Human", assemblies: ["hg38"] }] }],
+  } }));
+  await page.route(listing + "**", route => {
+    const file = route.request().url().split("/").pop();
+    seen.push(file);
+    const headers = { "access-control-allow-origin": "*" };
+    const files = {
+      "UCSC_GI.assemblyHubList.txt": id + "\tASM200744v3\tAiluropoda melanoleuca\tgiant panda\t9646\tmammals",
+      "hub.txt": `hub panda\nuseOneFile on\n\ngenome ${id}\nchromSizes ${id}.chrom.sizes.txt\ntwoBitPath ${id}.2bit\ndefaultPos NC_1.1:101-1000`,
+      [id + ".chrom.sizes.txt"]: "NC_1.1\t5000",
+    };
+    return files[file] ? route.fulfill({ headers, body: files[file] }) : route.abort();
+  });
+  await page.goto(site + "?genome=mm10");
+  await page.locator(".assembly-button").filter({ hasText: "mm10" }).click();
+  await page.getByLabel("Search for a genome", { exact: true }).fill("giant panda");
+  assert.deepEqual(seen, []);
+  await button("Explore UCSC GenArk").click();
+  await page.getByLabel("Filter by group").selectOption("mammals");
+  assert.deepEqual(seen, ["UCSC_GI.assemblyHubList.txt"]);
+  await page.getByText(id, { exact: true }).click();
+  await page.locator(".assembly-button").filter({ hasText: id }).waitFor();
+  assert.deepEqual(seen, ["UCSC_GI.assemblyHubList.txt", "hub.txt", id + ".chrom.sizes.txt"]);
   assert.equal(analytics, 0);
   assert.deepEqual(errors, []);
-  console.log("Passed panel navigation, docking, search, consent and mobile checks.");
+  console.log("Passed panel navigation, docking, search, GenArk, consent and mobile checks.");
 } finally {
   await browser.close();
 }

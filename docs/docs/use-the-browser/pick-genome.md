@@ -45,6 +45,20 @@ Site maintainers can [publish additional GenomeHubs](../installation.md#add-a-ge
 
 **Create New Collection** at the bottom of the menu opens the **Add custom genome** tab, where you can make your own collection (see below).
 
+## Explore UCSC GenArk {#explore-genark}
+
+On sites that enable **Explore UCSC GenArk**, use this button next to the search box to look beyond the site collections. You can also open the picker by clicking the current assembly in the top bar. Your search text carries over when you switch between the directory and **Collections**.
+
+1. Enter a common name, scientific name, assembly name or versioned accession. Try `giant panda`.
+2. Choose **Mammals** in **All groups** to narrow the results. **Legacy** marks a version that UCSC lists as superseded.
+3. Select the row with the version you need. For example, `GCF_002007445.2` opens the Jingjing v3 assembly. A link ending in `?genome=GCF_002007445.2` opens the same accession on another site with this feature enabled.
+
+![Giant panda results filtered to Mammals, with one current assembly and four legacy versions](./img/genark-directory.png)
+
+The first search downloads the [UCSC directory](https://hgdownload.soe.ucsc.edu/hubs/) into this page. Subsequent searches and filters run locally. When you pick a genome, the Browser uses the site's own definition if available. Otherwise it reads that assembly's metadata from UCSC and opens one supported gene track when available. Gene search depends on the track's indexes.
+
+If UCSC is unreachable or an assembly is incompatible, try **Retry** or return to **Collections**. A direct link or saved session for a directory-only assembly requires continued access to that accession. For a stable collection with your own tracks, see [publishing GenArk assemblies](../genomehub.md#genark).
+
 ## Add a custom genome
 
 If your genome is not in the list, you can add it yourself, as long as you have a JSON file that describes it. Custom genomes are stored in your web browser only: they are not uploaded to a server, and other people do not see them.

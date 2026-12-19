@@ -1,4 +1,6 @@
 import { parseGenomeIndex, readGenomeJson } from "../genome-hub/catalog";
+import { createGenArkSource } from "../genome-hub/genarkSource";
+import { isGenArkId } from "../genome-hub/genark.mjs";
 import { isSiteAssemblyId, parseSiteGenome } from "../genome-hub/SiteGenome";
 import type { GenomeConfig } from "../models/genomes/GenomeConfig";
 import type { IGenome } from "../types/genome-hub";
@@ -53,9 +55,12 @@ export async function loadAssembly(
   if (customGenome !== undefined) return parseSiteGenome(customGenome, genomeName);
 
   const index = publicCatalog(catalogUrl);
-  const { ids } = parseGenomeIndex(await readGenomeJson(index.href, signal));
+  const { ids, ucscGenArk } = parseGenomeIndex(await readGenomeJson(index.href, signal));
   signal?.throwIfAborted();
-  if (!ids.has(genomeName)) throw new Error(`Genome ${genomeName} is absent from the catalog`);
+  if (!ids.has(genomeName)) {
+    if (ucscGenArk && isGenArkId(genomeName)) return createGenArkSource(signal).load(genomeName);
+    throw new Error(`Genome ${genomeName} is absent from the catalog`);
+  }
 
   const file = new URL(encodeURIComponent(genomeName) + ".json", index);
   const data = await readGenomeJson(file.href, signal);

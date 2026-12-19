@@ -18,7 +18,7 @@ import {
 
 import { useStore } from "react-redux";
 import type { RootState } from "@/lib/redux/createStore";
-import { siteCatalog } from "@/lib/genomeCatalog";
+import { isCustomSessionGenome, siteCatalog } from "@/lib/genomeCatalog";
 import { beginSessionOpen } from "@/lib/sessionOpen";
 import { addCustomGenomeRemote } from "../../../../../lib/redux/thunk/genome-hub";
 import useCurrentGenome from "../../../../../lib/hooks/useCurrentGenome";
@@ -147,7 +147,8 @@ const Session: React.FC<{ tab?: boolean; downloadsOnly?: boolean }> = ({
     let newGenomeConfig: GenomeConfig | null = null;
 
     // Older Firebase mirrors restore the selected bundle in place.
-    if (!sessionBundle.customGenome && siteCatalog?.has(sessionBundle.genomeId)) {
+    const customGenome = isCustomSessionGenome(sessionBundle.genomeId, sessionBundle);
+    if (!customGenome && siteCatalog?.has(sessionBundle.genomeId)) {
       const current = beginSessionOpen(store.getState);
       newGenomeConfig = await siteCatalog.load(sessionBundle.genomeId);
       if (!current()) return false;
@@ -212,7 +213,7 @@ const Session: React.FC<{ tab?: boolean; downloadsOnly?: boolean }> = ({
         : sessionBundle.genomeId
           ? sessionBundle.genomeId
           : null,
-      customGenome: sessionBundle.customGenome,
+      customGenome,
       chromosomes: sessionBundle.chromosomes ? sessionBundle.chromosomes : null,
       createdAt: Date.now(),
       updatedAt: Date.now(),

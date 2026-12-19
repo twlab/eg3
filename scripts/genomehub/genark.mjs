@@ -1,15 +1,10 @@
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
+import { genArkBase, readGenArkAssembly } from '../../eg-tracks/src/genome-hub/genark.mjs';
 import { appendToHub } from './catalog.mjs';
 
 const limit = 8 * 1024 * 1024;
-
-function genArkBase(id) {
-  const parts = /^(GC[AF])_(\d{3})(\d{3})(\d{3})\.[1-9]\d{0,8}$/.exec(id);
-  if (!parts) throw new Error('Expected a versioned GCA or GCF accession');
-  return 'https://hgdownload.soe.ucsc.edu/hubs/' + parts.slice(1).join('/') + '/' + id + '/';
-}
 
 function localFile(path) {
   const stat = lstatSync(path, { throwIfNoEntry: false });
@@ -94,105 +89,6 @@ function requests(input) {
   return result;
 }
 
-// GenArk uses UCSC's one-file format. Only accept named, supported tracks.
-const intervals = new Map([
-  ['simpleRepeat', ['Simple repeats', '#395ca9']],
-  ['cpgIslandExt', ['CpG islands', '#00865c']],
-  ['cpgIslandExtUnmasked', ['Unmasked CpG islands', '#127474']],
-  ['assembly', ['Assembly', '#26745a']],
-  ['gap', ['Assembly gaps', '#b76b30']],
-  ['allGaps', ['All gaps', '#b76b30']],
-  ['windowMasker', ['WindowMasker', '#776396']],
-]);
-
-// RefSeq All already includes the curated and predicted subsets. Skip
-// xenoRefGene, which projects other species' mRNAs onto this assembly.
-// This order drives the Genes menu and the choice of one initial track.
-const geneModels = new Map([
-  ['ncbiRefSeq', 'RefSeq'],
-  ['ncbiGene', 'NCBI GenBank'],
-  ['ensGene', 'Ensembl'],
-  ['augustus', 'Augustus predictions'],
-]);
-
-function stanzas(text) {
-  return text.trim().split(/\r?\n[ \t]*\r?\n/).map(block => {
-    const result = Object.create(null);
-    for (const line of block.split(/\r?\n/)) {
-      const match = /^(\S+)\s+(.+)$/.exec(line.trim());
-      if (match && !match[1].startsWith('#')) result[match[1]] = match[2];
-    }
-    return result;
-  }).filter(item => Object.keys(item).length);
-}
-
-function bigBedStanza(id, lines, name) {
-  const data = lines.find(item => item.track === name && item.bigDataUrl);
-  if (!data || data.syntheticTrack === 'on') return;
-  const path = data.bigDataUrl;
-  if (/^bbi\/[A-Za-z0-9_.+-]+\.bb$/.test(path) && path.startsWith('bbi/' + id + '_')) return data;
-}
-
-function geneTracks(id, lines) {
-  const tracks = [];
-  for (const [name, label] of geneModels) {
-    const data = bigBedStanza(id, lines, name);
-    if (data?.type !== 'bigGenePred' || !data.bigDataUrl.endsWith('.' + name + '.bb')) continue;
-    const track = { type: 'biggenepred', name, label, url: genArkBase(id) + data.bigDataUrl };
-    // Trix resolves terms to names in the BigBed's extra index. Require both
-    // declarations and a matching accession, assembly and track basename.
-    const trix = data.bigDataUrl.replace(/^bbi\//, 'ixIxx/').replace(/\.bb$/, '.ix');
-    if (data.searchIndex?.split(',').includes('name') && data.searchTrix === trix) {
-      track.options = { searchTrix: genArkBase(id) + trix };
-    }
-    tracks.push(track);
-  }
-  return tracks;
-}
-
-function annotationTracks(id, lines) {
-  const tracks = [];
-  for (const [name, [label, color]] of intervals) {
-    const data = bigBedStanza(id, lines, name);
-    if (!data || !/^bigBed [3-6](?:\s|$)/.test(data.type)) continue;
-    tracks.push({ type: 'bigbed', name, label, url: genArkBase(id) + data.bigDataUrl, options: { color, height: 40 } });
-  }
-  return tracks;
-}
-
-async function assembly(read, id, label) {
-  const [header, genome, ...lines] = stanzas(await read(id));
-  if (header?.useOneFile !== 'on' || genome?.genome !== id || lines.some(s => s.genome) ||
-      genome.twoBitPath !== id + '.2bit' || genome.chromSizes !== id + '.chrom.sizes.txt') {
-    throw new Error('Expected the version-matched GenArk hub, sequence and chromosome map');
-  }
-  const raw = await read(id, true);
-  const chromosomes = raw.trim().split(/\r?\n/).map((line, i) => {
-    const match = /^(\S+)\s+(\d+)$/.exec(line.trim());
-    if (!match) throw new Error('Invalid chromosome sizes at line ' + (i + 1));
-    return { name: match[1], length: Number(match[2]) };
-  });
-  const name = label || header.shortLabel || genome.description || id;
-  const ruler = { type: 'ruler', name: 'Ruler' };
-  const tracks = annotationTracks(id, lines);
-  const genes = geneTracks(id, lines);
-  const defaultTracks = [
-    ruler,
-    ...genes.slice(0, 1),
-    ...tracks.filter(track => track.name === 'simpleRepeat'),
-  ];
-  return {
-    species: { name, scientificName: genome.scientificName, assemblies: [id] },
-    data: {
-      id, name, defaultRegion: genome.defaultPos, chromosomes,
-      twoBitURL: genArkBase(id) + genome.twoBitPath,
-      defaultTracks,
-      annotationTracks: { Ruler: [ruler], ...(genes.length ? { Genes: genes } : {}), 'Genome Annotation': tracks },
-      publicHubList: [], publicHubData: {}, cytobands: {},
-    },
-  };
-}
-
 export async function importGenArk(input, source, mode, cache) {
   const list = requests(input);
   if (cache && (resolve(cache) + sep).startsWith(resolve(source) + sep)) {
@@ -200,6 +96,6 @@ export async function importGenArk(input, source, mode, cache) {
   }
   const { read, save } = metadataReader(cache, mode === '--offline');
   await appendToHub(source, 'genark', 'GenArk', list, async (id, name) => ({
-    ...await assembly(read, id, name), save,
+    ...await readGenArkAssembly(read, id, name), save,
   }));
 }

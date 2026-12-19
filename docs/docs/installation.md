@@ -73,6 +73,8 @@ To use the [WashU catalog](https://github.com/twlab/eg3-genomes), add the follow
 
 WashU publishes updates to Tree of Life, T2T Pedigree and GenArk through [its catalog workflow](https://github.com/twlab/eg3-genomes/blob/main/docs/publishing.md). Reload the Browser to pick up changes. Sessions on catalog-only assemblies depend on that catalog. Hosting your own copy gives you control over which releases reach your users.
 
+A version 2 hub can enable [on-demand UCSC GenArk search](./genomehub.md#genark-directory) with `"ucscGenArk": true`. This adds an **Explore UCSC GenArk** button. The directory loads only when a user explores it or opens a directory-only assembly. Mirror operators can omit this field to use only the curated catalog.
+
 For regular updates to your own catalog, [download the GenomeHub tools](./genomehub.md) to edit hubs, chromosomes and annotation tracks in separate files. You can start with your existing catalog or export the built-in assemblies. The tools package needs only Node.js 22. Once you have the generated `genomes` directory, continue at step 2 below.
 
 1. From the repository root after installing dependencies, run the [exporter](https://github.com/twlab/eg3/blob/main/scripts/export-genomes.mjs) with a new destination directory.

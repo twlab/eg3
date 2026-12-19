@@ -4,6 +4,7 @@ import { sessionPosition } from "./sessionPosition";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { loadGenomeCatalog, siteCatalog } from "./genomeCatalog";
 import { localCopy } from "./openOnlineSession";
+import { loadLegacyView } from "./legacyView";
 import { beginSessionOpen } from "./sessionOpen";
 import { displayedPosition, navigationInput } from "./liveView";
 import { convertSession, importOneSession } from "./redux/thunk/session";
@@ -81,6 +82,30 @@ it("cannot install a custom session over a reserved assembly ID via an import", 
   }
   expect(fetch).not.toHaveBeenCalled();
   expect(local.getGenomeFromCache).not.toHaveBeenCalled();
+});
+
+it("keeps explicit and legacy chromosome uploads local when GenArk is enabled", async () => {
+  fetch.mockResolvedValueOnce(Response.json({
+    schemaVersion: 2, hubs: [{ id: "pilot", label: "Pilot", ucscGenArk: true,
+      species: [{ name: "Example", assemblies: [id] }] }],
+  }));
+  await loadGenomeCatalog("https://tracks.example/hubs/index.json");
+  fetch.mockClear();
+  const genomeId = "GCA_123456789.1";
+  for (const customGenome of [true, undefined]) {
+    const session = { ...view, genomeId, customGenome, chromosomes: genome.chromosomes };
+    await importOneSession({ session })(dispatch, getState, undefined).unwrap();
+    expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({
+      type: upsertSession.type, payload: expect.objectContaining({ genomeId, customGenome: true }),
+    }));
+    dispatch.mockClear();
+  }
+  const upload = { ...view, genomeId, chromosomes: genome.chromosomes };
+  local.getGenomeById.mockResolvedValue({ ...genome, id: genomeId, name: genomeId });
+  local.getGenomeFromCache.mockReturnValue({ ...genome, id: genomeId, name: genomeId });
+  expect((await localCopy(dispatch, upload)).customGenome).toBe(true);
+  expect((await loadLegacyView({ state: upload })).customGenome).toBe(true);
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 it("rejects missing site definitions instead of installing shared chromosomes or switching to a custom genome", async () => {

@@ -93,3 +93,19 @@ it("aborts pending work before fetching another file", async () => {
   await expect(loadAssembly(id, { signal: controller.signal })).rejects.toMatchObject({ name: "AbortError" });
   expect(fetch).toHaveBeenCalledTimes(1);
 });
+
+it("opens a directory assembly only through an opted-in catalog", async () => {
+  const other = "GCF_002007445.2";
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json(catalog))
+    .mockResolvedValueOnce(Response.json({ ...catalog, hubs: [{ ...catalog.hubs[0], ucscGenArk: true }] }))
+    .mockResolvedValueOnce(new Response(other + "\tASM200744v3\tAiluropoda melanoleuca\tgiant panda\t9646\tmammals"))
+    .mockResolvedValueOnce(new Response(`hub panda\nuseOneFile on\n\ngenome ${other}\nchromSizes ${other}.chrom.sizes.txt\ntwoBitPath ${other}.2bit\ndefaultPos NC_1.1:100-500`))
+    .mockResolvedValueOnce(new Response("NC_1.1\t5000"));
+  vi.stubGlobal("fetch", fetch);
+  await expect(loadAssembly(other)).rejects.toThrow("absent");
+  expect(fetch).toHaveBeenCalledTimes(1);
+  const config = await loadAssembly(other);
+  expect(config.genome.getName()).toBe(other);
+  expect(config.defaultTracks.map(track => track.name)).toEqual(["Ruler"]);
+  expect(fetch).toHaveBeenCalledTimes(5);
+});

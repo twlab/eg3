@@ -57,6 +57,16 @@ For **hg19**, use `"assembly": "GRCh37"` with the same species. EG3 uses the [En
 - New assemblies and custom uploads default to no SNP search. Enable it only after checking that Ensembl has variation data for that species on the **same assembly**. Check the exact `assembly_name` in a known variant's mappings. Sharing a species name alone is insufficient. For example, GRCh38 coordinates cannot be used on T2T-CHM13.
 - Rebuild the catalog, reload the genome and [test a known ID](./use-the-browser/browsing-ui.md#snp-search). The Browser checks the assembly, chromosome and coordinate bounds before offering a location. This setting controls ID lookup independently of the SNP display track.
 
+## Enable on-demand GenArk search {#genark-directory}
+
+To let users [explore UCSC GenArk](./use-the-browser/pick-genome.md#explore-genark) without importing every assembly, add `"ucscGenArk": true` alongside `id`, `label` and `species` in one existing version 2 hub, for example `source/hubs/genark.json`. Keep its species list. [Rebuild and publish](#publish) the index. Older Browser versions ignore the optional field. Omit it or set it to `false` on every hub to keep a mirror limited to its own catalog.
+
+- The picker loads the [UCSC directory](https://hgdownload.soe.ucsc.edu/hubs/UCSC_GI.assemblyHubList.txt) once per page on **Explore UCSC GenArk** or when opening a directory-only accession. Ordinary startup and searches of your site collections skip it. Only the selected assembly needs its `hub.txt` and chromosome sizes. The directory is about 6 MB and changes as UCSC adds assemblies.
+- Allow HTTPS reads from `hgdownload.soe.ucsc.edu` in your site's content security policy. Directory and hub requests omit credentials and referrers. Search terms stay in the browser. The directory has a 16 MiB decoded limit, each metadata file has an 8 MiB limit, and each UCSC metadata request times out after 30 seconds.
+- The Browser verifies membership and the exact accession version, validates chromosome sizes, region and tracks, and uses the same supported annotations as the importer below. Site JSON takes priority even when a listed file fails to load. UCSC availability, file compatibility and search indexes vary by assembly.
+
+Try `?genome=GCF_002007445.2` on your mirror and check that `?genome=hg38` still uses your usual tracks. Links and sessions for directory-only assemblies depend on UCSC and the catalog setting. Import an assembly into your site catalog to keep a reviewed definition, customize defaults or offer it to older clients. For a fully self-hosted setup you also need to host the linked sequence, track and index files under their applicable terms.
+
 ## Import assemblies from UCSC GenArk {#genark}
 
 Find a versioned `GCA_` or `GCF_` accession in [UCSC GenArk](https://hgdownload.soe.ucsc.edu/hubs/). For example, import the African savanna elephant from [UCSC’s assembly hub guide](https://genome.ucsc.edu/goldenPath/help/assemblyHubHelp.html).
