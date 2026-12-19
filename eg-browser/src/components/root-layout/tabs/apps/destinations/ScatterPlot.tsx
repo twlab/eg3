@@ -11,7 +11,7 @@ import {
   GenomeSerializer,
 } from "wuepgg3-track";
 
-import Plot from "./Plot";
+import { lazy, Suspense } from "react";
 
 import Button from "@/components/ui/button/Button";
 
@@ -26,6 +26,8 @@ import useExpandedNavigationTab from "../../../../../lib/hooks/useExpandedNaviga
 // Redux
 import { selectCurrentSession } from "@/lib/redux/slices/browserSlice";
 import { useAppSelector } from "@/lib/redux/hooks";
+
+const Plot = lazy(() => import("./Plot"));
 
 const ScatterPlot: React.FC = () => {
   useExpandedNavigationTab();
@@ -456,7 +458,9 @@ const ScatterPlot: React.FC = () => {
             </div>
           </div>
           <div>
-            <Plot data={[data]} layout={layout} />
+            <Suspense fallback={<div role="status">Loading tool…</div>}>
+              <Plot data={[data]} layout={layout} />
+            </Suspense>
           </div>
         </>
       ) : (

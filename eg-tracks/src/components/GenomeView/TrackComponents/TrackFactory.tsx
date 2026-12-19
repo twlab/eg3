@@ -16,7 +16,8 @@ import _ from "lodash";
 import MetadataIndicator from "./commonComponents/MetadataIndicator";
 import Loading from "./commonComponents/Loading";
 import "./commonComponents/loading.css";
-import { geneClickToolTipMap } from "./renderClickTooltipMap";
+import { createClickTooltipMap, geneClickToolTipMap as defaultTooltips } from "./renderClickTooltipMap";
+import { PagePortalContext } from "../../../lib/PortalContext";
 import HiddenIndicator from "./commonComponents/HiddenIndicator";
 import { groupTracksArrMatPlot } from "./CommonTrackStateChangeFunctions.tsx/cacheFetchedData";
 import VerticalDivider from "./commonComponents/VerticalDivider";
@@ -50,6 +51,12 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
   selectedRegionSet,
   legendWidth,
 }) {
+  const pagePortal = React.useContext(PagePortalContext);
+  const geneClickToolTipMap = React.useMemo(
+    () => pagePortal ? createClickTooltipMap(pagePortal) : defaultTooltips,
+    [pagePortal],
+  );
+
   function getConfigOptions() {
     try {
       const globalCfg = trackManagerState.current.globalConfig;
@@ -238,7 +245,7 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
       );
     }
     setToolTipVisible(true);
-    setToolTip(ReactDOM.createPortal(currtooltip, document.body));
+    setToolTip(ReactDOM.createPortal(currtooltip, pagePortal ?? document.body));
   }
 
   function renderTooltipModbed(
@@ -290,7 +297,7 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
             ✕
           </button>
         </div>,
-        document.body,
+        pagePortal ?? document.body,
       );
     }
     setToolTipVisible(true);

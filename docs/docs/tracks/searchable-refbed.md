@@ -12,6 +12,8 @@ With a searchable **refBed** track, you can find a gene by symbol or ID, compare
 
 ## Try GENCODE v50 on hg38
 
+To put this same track and search on your website, [download the gene explorer example](../embedding.md#javascript).
+
 1. Open [Human hg38](https://epigenomegateway.wustl.edu/browser/?genome=hg38) and click the coordinates in the top bar to open **Regions**. The **GENCODE v50** tab works even when the track is hidden.
 2. Type `TP53` and select **TP53**. The v50 example has **40 isoforms**. Hover over a transcript to see its exons, strand and description. Click a transcript to jump to its coordinates.
 3. To see the gene models on the genome, open **Tracks → Annotation Tracks**, expand **hg38** and click **+** beside **GENCODE v50** under **Genes**.

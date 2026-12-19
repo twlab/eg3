@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Gene explorer · WashU Epigenome Browser</title>
+  <style>
+    body { margin:0; background:#f5f7f8; color:#183346; font:16px/1.55 system-ui,sans-serif; }
+    main { max-width:1200px; margin:clamp(16px,5vw,64px) auto; padding:0 4vw; }
+    header,nav,footer { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+    header { border-bottom:1px solid #cbd8de; padding-bottom:18px; }
+    header strong { font-size:1.1rem; }
+    header span,footer { font-size:.9rem; color:#476376; }
+    h1 { font-size:clamp(2rem,4vw,2.75rem); letter-spacing:-.04em; margin:0; }
+    p { margin:0; }
+    nav { margin:28px 0 18px; }
+    nav button { border:1px solid #b6c9d2; color:#25495c; font:600 .93rem system-ui; cursor:pointer;
+      background:white; padding:9px 15px; border-radius:5px; }
+    nav button[aria-pressed="true"] { background:#075f70; color:white; border-color:#075f70; }
+    nav button:hover { box-shadow:0 0 0 2px #a7d2d8; }
+    #viewer { background:white; border-radius:6px; min-height:150px; }
+    #viewer > [role=status] { padding:18px; }
+    a { color:#096477; text-underline-offset:3px; }
+    footer { margin:18px 0; }
+    output { font:14px ui-monospace,monospace; }
+  </style>
+</head>
+<body>
+  <main>
+    <header><strong>Gene explorer</strong><span>Human · hg38 · GENCODE v50</span></header>
+    <nav aria-label="Example genes">
+      <div><h1 id="symbol">TP53</h1><p id="name">Tumor protein p53</p></div>
+      <div>
+        <button data-region="chr17:7660000-7690000" data-name="Tumor protein p53" aria-pressed="true">TP53</button>
+        <button data-region="chr7:55000000-55220000" data-name="Epidermal growth factor receptor" aria-pressed="false">EGFR</button>
+        <button data-region="chr17:43040000-43130000" data-name="BRCA1 DNA repair associated" aria-pressed="false">BRCA1</button>
+      </div>
+    </nav>
+    <div id="viewer"></div>
+    <footer>
+      <output aria-label="Current position"></output>
+      <a id="open" target="_blank" rel="noopener noreferrer">Open region in the full WashU browser ↗</a>
+    </footer>
+  </main>
+  <script type="module">
+    import { createBrowser } from "./embed.js";
+
+    const container = document.querySelector("#viewer");
+    const buttons = Array.from(document.querySelectorAll("[data-region]"));
+    buttons.forEach(button => button.disabled = true);
+    try {
+      const browser = await createBrowser(container, {
+        genomeName: "hg38",
+        viewRegion: buttons[0].dataset.region,
+        dataHub: "./gencode-v50-hg38.json",
+      });
+
+      function showPosition({ genomeName, viewRegion }) {
+        // A search or a pan may move off the currently selected gene.
+        const [chr, start, end] = viewRegion.split(/[:-]/);
+        const center = (Number(start) + Number(end)) / 2;
+        const selected = buttons.find(button => {
+          const [chromosome, left, right] = button.dataset.region.split(/[:-]/);
+          return chromosome === chr && center >= Number(left) && center <= Number(right);
+        });
+        buttons.forEach(button => button.setAttribute("aria-pressed", String(button === selected)));
+        document.querySelector("#symbol").textContent = selected?.textContent ?? chr;
+        document.querySelector("#name").textContent = selected?.dataset.name ?? "Custom region";
+        document.querySelector("output").value = viewRegion;
+        const query = new URLSearchParams({ genome: genomeName, position: viewRegion });
+        document.querySelector("#open").href = "https://epigenomegateway.wustl.edu/browser/?" + query;
+      }
+      showPosition(browser.getView());
+      browser.on("regionChange", showPosition);
+
+      for (const button of buttons) {
+        button.disabled = false;
+        button.addEventListener("click", () => browser.setRegion(button.dataset.region));
+      }
+    } catch (error) {
+      container.textContent = "Could not start the viewer. Check the assembly and data hub.";
+      console.error(error);
+    }
+  </script>
+</body>
+</html>

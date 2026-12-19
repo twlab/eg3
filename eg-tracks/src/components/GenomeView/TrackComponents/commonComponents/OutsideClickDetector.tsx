@@ -20,7 +20,8 @@ const OutsideClickDetector: React.FC<OutsideClickDetectorProps> = ({
   const detectOutsideClick = (event: MouseEvent) => {
     if (
       nodeRef.current &&
-      !nodeRef.current.contains(event.target as Node) &&
+      // A shadow root retargets event.target to the host for document listeners.
+      !event.composedPath().includes(nodeRef.current) &&
       onOutsideClick
     ) {
       onOutsideClick();

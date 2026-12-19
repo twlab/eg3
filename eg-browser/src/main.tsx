@@ -1,7 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { useState } from "react";
 import "./index.css";
-import App from "./App.tsx";
+import { StandaloneApp as App } from "./App.tsx";
 import { captureLoginCallback, restoreSignIn } from "./lib/accountAuth";
 import { captureLegacyBundle } from "./lib/legacyBundles";
 import { captureSessionLink } from "./lib/onlineSessions";

@@ -31,7 +31,8 @@ This documentation describes the current generation of the Browser, available si
 | build a link that opens the Browser on my data | [URL parameters](url-params.md) |
 | compare genomes | [Comparative browsing](use-the-browser/comparative-browsing.md) |
 | view 3D genome structure | [3D structure](tracks/3d.md) |
-| run my own copy, or embed the Browser in my web application | [Run your own copy](installation.md) |
+| embed a gene panel or the full browser | [Embed the Browser](embedding.md) |
+| run my own copy | [Run your own copy](installation.md) |
 | add a genome or a track type to the code | [Developer guide](developer/add-genome.md) |
 
 ## History

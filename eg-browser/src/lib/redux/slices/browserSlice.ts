@@ -254,13 +254,7 @@ const browserSessionSelectors = browserSessionAdapter.getSelectors(
   (state: RootState) => state.browser.present.sessions,
 );
 
-export const selectCurrentSession = (state: RootState) =>
-  state.browser.present.currentSession
-    ? browserSessionSelectors.selectById(
-        state,
-        state.browser.present.currentSession,
-      )
-    : null;
+export { selectCurrentSession } from "../../sessionPosition";
 export const selectSessions = browserSessionSelectors.selectAll;
 export const selectSessionById = browserSessionSelectors.selectById;
 

@@ -42,7 +42,7 @@ For remote tracks, [host the files](../tracks/file-tracks.md) where the Browser 
 
 - In **Tracks** > **Remote Tracks** > **Add Data Hubs**, enter a **Remote Hub URL** and click **Load Hub**. Alternatively, drop a JSON file on **Upload Hub File**. For an uploaded hub, use full URLs for the data and indexes. Both options also accept [JSON5](https://json5.org/).
 - To share a link, use the [`hub` URL parameter](../url-params.md) with a JSON or JSON5 hub, for example `https://epigenomegateway.wustl.edu/browser/?genome=mm10&hub=https://your.host/your.hub.json`. In these links, data files, coordinate indexes and gene search indexes can use paths relative to the hub file.
-- For React applications, see [loading a hub in an embed](../installation.md#search-resizing-and-remote-tracks-in-an-embed).
+- For a gene page or a React application, see [loading a hub in an embed](../embedding.md#choose-tracks-and-assemblies).
 - If the track files themselves are on your computer, use **Tracks** > **Local Tracks** > **Add Local Hub**. See [Local tracks](../tracks/local-tracks.md).
 
 The tracks of the hub that are not displayed are listed in **Tracks** > **Track Facet Table**,

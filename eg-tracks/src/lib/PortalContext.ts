@@ -8,3 +8,7 @@ import { createContext } from "react";
 const PortalContext = createContext<HTMLElement | null>(null);
 
 export default PortalContext;
+
+// Popovers positioned with page coordinates need a target outside the
+// scrollable track area. Each full embed provides its own scoped overlay.
+export const PagePortalContext = createContext<HTMLElement | null>(null);

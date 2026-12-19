@@ -67,6 +67,7 @@ const menuItems = [
 
 type NavBarProps = {
   isPackageMode: boolean;
+  allowPicker: boolean;
   signedIn: boolean;
   localPanelOpen: boolean;
   onOpenLocal: () => void;
@@ -139,8 +140,9 @@ export default function NavBar(props: NavBarProps) {
     return preferredGeneSource(_genomeConfig.annotationTracks, _genomeConfig.name, _genomeConfig.id);
   }, [_genomeConfig, currentSession?.genomeId]);
   useEffect(() => {
-    if (preferredIndex) return scheduleGeneIndex(preferredIndex);
-  }, [preferredIndex]);
+    // An embed may show only a local track. Defer remote indexes to explicit searches.
+    if (!isPackageMode && preferredIndex) return scheduleGeneIndex(preferredIndex);
+  }, [isPackageMode, preferredIndex]);
 
   useEffect(() => {
     if (!currentSession) {
@@ -342,7 +344,7 @@ export default function NavBar(props: NavBarProps) {
       }}
     />
   );
-  const speciesImage = genomeLogoUrl?.logo;
+  const speciesImage = isPackageMode ? undefined : genomeLogoUrl?.logo;
   const imageUrl = speciesImage?.startsWith("http")
     ? speciesImage
     : import.meta.env.BASE_URL + speciesImage;
@@ -358,7 +360,7 @@ export default function NavBar(props: NavBarProps) {
         ref={navRef}
         className="browser-header relative flex flex-wrap items-center gap-2 border-b border-gray-300 bg-white px-2 py-1 sm:px-4 dark:border-gray-600 dark:bg-dark-secondary"
       >
-        {currentSession && !isPackageMode && (
+        {currentSession && props.allowPicker && (
           <button
             onClick={goHome}
             title="Back to genome selection"
@@ -370,7 +372,7 @@ export default function NavBar(props: NavBarProps) {
         <button
           className="relative h-8 w-10 shrink-0 disabled:cursor-default"
           title="WashU Epigenome Browser"
-          disabled={!currentSession || isPackageMode}
+          disabled={!currentSession || !props.allowPicker}
           onClick={goHome}
         >
           <img
@@ -393,8 +395,8 @@ export default function NavBar(props: NavBarProps) {
           >
             {_genomeConfig?.name && (
               <button
-                disabled={isPackageMode}
-                title={isPackageMode ? _genomeConfig.name : "Choose a genome"}
+                disabled={!props.allowPicker}
+                title={props.allowPicker ? "Choose a genome" : _genomeConfig.name}
                 aria-label={`${genomeLogoUrl?.name ?? ""} ${_genomeConfig.id}`.trim()}
                 aria-expanded={currentTab === "tab-genome-picker"}
                 className="browser-menu-button assembly-button truncate bg-gray-100 dark:bg-gray-700"

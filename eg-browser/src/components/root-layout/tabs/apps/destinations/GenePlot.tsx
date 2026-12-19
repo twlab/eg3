@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import _ from "lodash";
-import Plot from "./Plot";
+import { lazy, Suspense } from "react";
 
 import {
   ColorPicker,
@@ -20,6 +20,8 @@ import { selectCurrentSession } from "@/lib/redux/slices/browserSlice";
 import useCurrentGenome from "@/lib/hooks/useCurrentGenome";
 
 import useExpandedNavigationTab from "../../../../../lib/hooks/useExpandedNavigationTab";
+
+const Plot = lazy(() => import("./Plot"));
 
 export const NUMERICAL_TRACK_TYPES = ["bigwig", "bedgraph"]; // the front UI we allow any case of types, in TrackModel only lower case
 
@@ -361,7 +363,7 @@ const Geneplot: React.FC = () => {
       l: 180,
     },
   };
-  const config = {
+  const config: React.ComponentProps<typeof Plot>["config"] = {
     toImageButtonOptions: {
       format: "svg",
       filename: "gene_plot",
@@ -440,7 +442,9 @@ const Geneplot: React.FC = () => {
             </div>
           </div>
           <div style={{ marginLeft: "-150px" }}>
-            <Plot data={data[plotType]} layout={layout} config={config} />
+            <Suspense fallback={<div role="status">Loading tool…</div>}>
+              <Plot data={data[plotType]} layout={layout} config={config} />
+            </Suspense>
           </div>
         </>
       ) : (

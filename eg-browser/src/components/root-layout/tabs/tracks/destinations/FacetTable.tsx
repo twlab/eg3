@@ -221,7 +221,6 @@ const FacetTable: React.FC<FacetTableProps> = ({
     } else {
       setState((prevState) => ({ ...prevState, columnList: newList }));
     }
-    setColNumber();
   };
 
   const removeChild = (list: any[], parentName: string) => {
@@ -465,18 +464,6 @@ const FacetTable: React.FC<FacetTableProps> = ({
     );
   };
 
-  const setColNumber = () => {
-    let colNum = Math.max(1, state.columnList.length);
-    document.documentElement.style.setProperty(
-      "--colNum",
-      (colNum + 1).toString(),
-    );
-  };
-
-  // update column number when column list length or panel size changes
-  useEffect(() => {
-    setColNumber();
-  }, [state.columnList.length]);
   useEffect(() => {
     return () => {
       if (setIsModalOpen)
@@ -622,7 +609,10 @@ const FacetTable: React.FC<FacetTableProps> = ({
             <div>{renderHeaderSelection(true)}</div>
           </div>
           <div className="facet-outer">
-            <div className="facet-content">
+            <div
+              className="facet-content"
+              style={{ "--colNum": Math.max(1, state.columnList.length) + 1 } as React.CSSProperties}
+            >
               <div className="facet-holder"></div>
               {renderColumnHeaders(state.columnList)}
               {renderRowHeaders(state.rowList)}

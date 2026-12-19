@@ -4,10 +4,10 @@
   "private": true,
   "scripts": {
     "docusaurus": "docusaurus",
-    "start": "node ../scripts/package-genomehub.mjs && docusaurus start",
-    "build": "node ../scripts/package-genomehub.mjs && docusaurus build",
+    "start": "node ../scripts/package-genomehub.mjs && node ../eg-browser/scripts/package-embed.mjs && docusaurus start",
+    "build": "node ../scripts/package-genomehub.mjs && node ../eg-browser/scripts/package-embed.mjs && docusaurus build",
     "swizzle": "docusaurus swizzle",
-    "deploy": "node ../scripts/package-genomehub.mjs && docusaurus deploy",
+    "deploy": "node ../scripts/package-genomehub.mjs && node ../eg-browser/scripts/package-embed.mjs && docusaurus deploy",
     "clear": "docusaurus clear",
     "serve": "docusaurus serve",
     "write-translations": "docusaurus write-translations",

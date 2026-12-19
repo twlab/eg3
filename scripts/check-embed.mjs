@@ -1,0 +1,123 @@
+// Exercise the downloads exactly as a host site would. All data requests are intercepted.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { build } from "esbuild";
+import { unzipSync } from "fflate";
+import { chromium } from "playwright-core";
+
+const downloads = "docs/static/downloads/embed/";
+const { version } = JSON.parse(await readFile("eg-browser/embed/package.json"));
+const site = await mkdtemp(path.resolve(process.env.EG3_TEST_PARENT ?? "dist", "test-"));
+const pkg = path.join(site, "node_modules/wuepgg");
+await mkdir(pkg, { recursive: true });
+execFileSync("tar", ["-xzf", downloads + `wuepgg-${version}.tgz`, "--strip-components", "1", "-C", pkg]);
+const zip = unzipSync(await readFile(downloads + "eg3-embed.zip"));
+assert.ok(zip["index.html"] && zip["gencode-v50-hg38.json"] && zip["iframe.html"]);
+assert.deepEqual(Buffer.from(zip["embed.js"]), await readFile(path.join(pkg, "embed.js")));
+
+await writeFile(path.join(site, "host.tsx"), `
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { GenomeHub } from "wuepgg";
+import { GenomeViewer } from "wuepgg/viewer";
+import { createBrowser } from "wuepgg/embed";
+import "wuepgg/style.css";
+const root = createRoot(document.querySelector("main")!);
+const tracks = [{type:"ruler",name:"Ruler"}];
+const customGenome = {id:"tiny",chromosomes:[{name:"chr1",length:9000}],defaultRegion:"chr1:11-3500"};
+root.render(<StrictMode>
+  <GenomeHub genomeName="hg38" tracks={tracks} viewRegion="chr17:7660000-7690000" height={300} />
+  <GenomeHub genomeName="mm10" tracks={tracks} viewRegion="chr1:2000000-2030000" height={300} />
+  <GenomeViewer genomeName="tiny" customGenome={customGenome} />
+</StrictMode>);
+async function start() {
+  const host = document.querySelector("aside")!;
+  const options = {genomeName:"tiny",customGenome};
+  const first = await createBrowser(host,options);
+  first.destroy();
+  const viewer = await createBrowser(host,{...options,tracks:[...tracks,{type:"geneAnnotation",name:"features"}]});
+  first.destroy();
+  viewer.on("regionChange", view => document.title = view.viewRegion);
+  Object.assign(window,{viewer});
+}
+void start();
+`);
+const tsc = createRequire(path.resolve("eg-browser/package.json")).resolve("typescript/bin/tsc");
+execFileSync("node", [tsc, "--strict", "--noEmit", "--skipLibCheck", "--noUncheckedSideEffectImports",
+  "--jsx", "react-jsx", "--module", "esnext", "--target", "es2020", "--moduleResolution", "bundler",
+  path.join(site, "host.tsx")], { stdio: "inherit" });
+await writeFile(path.join(site, "ssr.mjs"), `
+import { createElement } from "react";
+import { renderToString } from "react-dom/server";
+import { GenomeViewer, GenomeHub } from "wuepgg";
+import { createBrowser } from "wuepgg/embed";
+for (const C of [GenomeViewer, GenomeHub]) renderToString(createElement(C,{genomeName:"hg38"}));
+if (typeof createBrowser !== "function") throw Error("Missing JavaScript entry");
+`);
+execFileSync("node", [path.join(site, "ssr.mjs")], { stdio: "inherit" });
+
+const result = await build({
+  absWorkingDir: site, entryPoints: ["host.tsx"], bundle: true, write: false,
+  format: "esm", jsx: "automatic", outfile: "host.js", define: { "process.env.NODE_ENV": '"development"' },
+});
+const files = new Map(result.outputFiles.map(f => ["/" + path.basename(f.path), Buffer.from(f.contents)]));
+const chrome = process.env.CHROME_PATH;
+const browser = await chromium.launch(chrome ? { executablePath: chrome } : { channel: "chrome" });
+try {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(15000);
+  const errors = [];
+  page.on("pageerror", e => { console.error(e.message); errors.push(e.message); });
+  await page.route("**/*", route => {
+    const { hostname, pathname } = new URL(route.request().url());
+    if (hostname === "localhost") {
+      if (pathname === "/") return route.fulfill({ contentType: "text/html", body: `<!doctype html>
+        <link rel="stylesheet" href="/host.css"><h1>Outside</h1><main></main><aside></aside>
+        <script type="module" src="/host.js"></script>` });
+      if (files.has(pathname)) return route.fulfill({
+        contentType: pathname.endsWith(".css") ? "text/css" : "text/javascript", body: files.get(pathname),
+      });
+    }
+    if (hostname === "lambda.epigenomegateway.org" && pathname.endsWith("/genes/features/queryRegion")) {
+      return route.fulfill({ headers: { "access-control-allow-origin": "*" }, json: [{
+        name: "Marker", id: "TX", chrom: "chr1", strand: "+", txStart: 400, txEnd: 650,
+        cdsStart: 450, cdsEnd: 620, exonStarts: "400", exonEnds: "650",
+      }] });
+    }
+    if (hostname === "tracks.invalid") return route.abort();
+    errors.push("Unexpected request to " + hostname);
+    return route.abort();
+  });
+  await page.goto("http://localhost:5111/");
+  const rulers = page.locator("main .eg-browser");
+  await rulers.first().getByText("7670K", { exact: true }).first().waitFor();
+  await rulers.last().getByText("2010K", { exact: true }).first().waitFor();
+  assert.deepEqual(await page.locator(".region-button").allTextContents(), ["chr17:7660000-7690000", "chr1:2000000-2030000"]);
+  assert.equal(await rulers.first().evaluate(el => el.clientHeight), 300);
+  assert.equal(await page.locator("h1").evaluate(el => getComputedStyle(el).fontSize), "32px");
+  await page.locator("main .wuepgg-viewer svg").first().waitFor();
+  const panel = page.locator("aside");
+  await panel.getByText("Marker", { exact: true }).first().waitFor();
+  const bounds = await panel.locator("svg").evaluateAll(nodes => nodes
+    .map(node => node.getBoundingClientRect()).filter(r => r.width > 200).map(r => [r.x, r.width]));
+  assert.ok(bounds.length >= 2);
+  assert.deepEqual(bounds.at(-1), bounds[0], "Ruler and annotation must have identical plot bounds");
+  await panel.getByRole("button", { name: "Zoom in" }).click();
+  assert.equal(await page.title(), "chr1:884-2628");
+  await page.evaluate(() => window.viewer.setRegion("chr1:1000-3000"));
+  const firstTick = panel.locator("svg text.svg-text-bg").first();
+  await firstTick.waitFor();
+  assert.ok(await firstTick.evaluate(node => node.getBoundingClientRect().left >=
+    node.ownerSVGElement.getBoundingClientRect().left - 1), "Ruler must not clip leading digits");
+  await page.evaluate(() => window.viewer.setTracks([{ type: "bigwig", url: "https://tracks.invalid/track.bw?demo=1" }]));
+  await panel.getByRole("button", { name: "Retry" }).waitFor();
+  await page.evaluate(() => window.viewer.destroy());
+  assert.equal(await panel.locator(".wuepgg-viewer").count(), 0);
+  assert.deepEqual(errors, []);
+  console.log("Passed packed React, JavaScript, types, SSR, isolation, alignment, failure and teardown checks.");
+} finally {
+  await browser.close();
+}

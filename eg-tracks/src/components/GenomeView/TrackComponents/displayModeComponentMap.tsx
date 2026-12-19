@@ -892,7 +892,9 @@ export const displayModeComponentMap: { [key: string]: any } = {
     if (svgHeight) {
       svgHeight.current = height;
     }
-    const legend = configOptions.forceSvg ? (
+    // The package renderer owns the label column as well as the SVG.
+    // Without it, annotations start one legend width before the ruler.
+    const legend = configOptions.forceSvg || configOptions.packageVersion ? (
       <TrackLegend {...legendProps} />
     ) : null;
 

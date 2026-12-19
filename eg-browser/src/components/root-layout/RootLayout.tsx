@@ -78,8 +78,10 @@ import { useEmbeddedSession } from "@/lib/hooks/useEmbeddedSession";
 import { AppProps } from "../../App";
 import { shortcutTool } from "./shortcuts";
 
-export default function RootLayout(props: AppProps) {
-  const embedded = !!(props.genomeName || props.tracks || props.viewRegion || props.dataHub || props.dataHubUrl);
+export default function RootLayout(props: AppProps & { standalone?: boolean }) {
+  const embedded = !props.standalone;
+  const persistent = !embedded || props.storeConfig?.enablePersistence === true;
+  const allowPicker = !(props.genomeName || props.tracks || props.viewRegion || props.dataHub || props.dataHubUrl);
 
   const [portalContainer, setPortalContainer] = useState<HTMLDivElement | null>(
     null,
@@ -166,6 +168,7 @@ export default function RootLayout(props: AppProps) {
   const sessionCount = sessions.length;
   const lastPruneTrigger = useRef({ count: sessionCount, id: sessionId });
   useEffect(() => {
+    if (!persistent) return;
     const previous = lastPruneTrigger.current;
     const sessionAdded = sessionCount > previous.count;
     const sessionSwitched = sessionId !== previous.id;
@@ -178,7 +181,7 @@ export default function RootLayout(props: AppProps) {
     // raises the early warning when sessions pile up and takes it back down
     // once the user has deleted enough to be comfortable again.
     dispatch(checkStorageHeadroom());
-  }, [storageFull, sessionCount, sessionId, dispatch]);
+  }, [persistent, storageFull, sessionCount, sessionId, dispatch]);
 
   // The banner's only action: show the session list already in multi-select
   // mode, so the user can pick what to delete instead of letting the oldest go.
@@ -218,7 +221,7 @@ export default function RootLayout(props: AppProps) {
     props.darkMode,
   ]);
 
-  useBrowserInitialization(embedded, sessionId);
+  useBrowserInitialization(embedded, sessionId, persistent);
   const hub = useEmbeddedSession(props, sessionId);
 
   if (workspace) return <Workspace {...workspace} close={() => setWorkspace(undefined)} />;
@@ -228,11 +231,15 @@ export default function RootLayout(props: AppProps) {
       <PortalContext.Provider value={portalContainer}>
         <div
           ref={browserRef}
-          className={`eg-browser h-screen flex flex-col ${darkTheme ? "dark" : ""}`}
+          className={`eg-browser flex flex-col ${embedded ? "" : "h-screen"} ${darkTheme ? "dark" : ""}`}
           data-theme={darkTheme ? "dark" : "light"}
-          style={{ position: "relative", overflowX: "hidden" }}
+          style={{
+            position: "relative",
+            overflowX: "hidden",
+            ...(embedded && { width: props.width, maxWidth: "100%", height: props.height }),
+          }}
         >
-          {props.showDisclosure === false ? "" : <GoogleAnalytics />}
+          {!embedded && <GoogleAnalytics />}
           {hub.loading && <div role="status" className="px-3 py-1 text-sm">Loading data hub…</div>}
           {hub.error && (
             <div role="alert" className="px-3 py-1 text-sm">
@@ -258,6 +265,7 @@ export default function RootLayout(props: AppProps) {
                     onOpenAccount={() => setSessionPanel("account")}
                     sessionCount={sessionCount}
                     isPackageMode={embedded}
+                    allowPicker={allowPicker}
                   />
                 </LivePresenter>
               </div>
@@ -316,7 +324,7 @@ export default function RootLayout(props: AppProps) {
                     zIndex: 5,
                   }}
                 >
-                  {!sessionId && !embedded ? (
+                  {!sessionId && allowPicker ? (
                     <TabView<"picker" | "add" | "import">
                       centerTabs
                       selectedTab={genomePickerTab}
@@ -410,7 +418,7 @@ export default function RootLayout(props: AppProps) {
                   </a>
                   <span aria-hidden="true" className="mx-2">·</span>
                   <a
-                    href="LICENSE.html"
+                    href={embedded ? "https://epigenomegateway.wustl.edu/browser/LICENSE.html" : "LICENSE.html"}
                     className="text-blue-700 hover:underline dark:text-blue-300"
                   >
                     Terms<span className="footer-detail"> and Conditions</span> of Use
