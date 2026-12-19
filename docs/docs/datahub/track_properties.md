@@ -10,7 +10,7 @@ sidebar_position: 3
 
 | kind | types |
 | --- | --- |
-| annotation | `bed`, `bedcolor`, `bigbed`, `bigbedcolor`, `refbed`, `hammock`, `geneAnnotation`, `categorical`, `repeatmasker`, `rmskv2`, `jaspar`, `snp`, `vcf` |
+| annotation | `bed`, `bedcolor`, `bigbed`, `bigbedcolor`, `biggenepred`, `refbed`, `hammock`, `geneAnnotation`, `categorical`, `repeatmasker`, `rmskv2`, `jaspar`, `snp`, `vcf` |
 | numerical | `bigWig`, `bedGraph`, `qBED`, `boxplot`, `dynseq`, `matplot` |
 | methylation | `methylC`, `modbed` |
 | interaction | `hic`, `longrange`, `bigInteract` |
@@ -65,7 +65,7 @@ Each user-provided `url` must link to a publicly available website, without pass
 
 :::info note
 
-`url` can use a path relative to the datahub URL. Say you have a file `a.bigWig` next to your datahub `http://your.host/your.hub.json`: the `url` of its track can be either `http://your.host/a.bigWig` or just `a.bigWig`. Relative paths work when the hub is loaded by its URL from **Tracks** > **Remote Tracks** > **Add Data Hubs**. For `refbed` tracks, relative paths also work with the [`hub` URL parameter](../url-params.md). Use full URLs for other track types with this parameter and for all tracks in hubs uploaded as files.
+`url` can use a path relative to the datahub URL. Say you have a file `a.bigWig` next to your datahub `http://your.host/your.hub.json`: the `url` of its track can be either `http://your.host/a.bigWig` or just `a.bigWig`. Relative paths work when the hub is loaded by its URL from **Tracks** > **Remote Tracks** > **Add Data Hubs**. For `refbed` and `biggenepred` tracks, relative paths also work with the [`hub` URL parameter](../url-params.md). Use full URLs for other track types with this parameter and for all tracks in hubs uploaded as files.
 :::
 
 ## indexUrl
@@ -206,6 +206,12 @@ For a hub loaded by URL, all three paths resolve relative to the hub JSON. This 
 ]
 ```
 
+### searchTrix and searchTrixIndex {#search-trix}
+
+*Optional for remote `biggenepred` tracks.* Set `options.searchTrix` to the matching `.ix` URL to enable [gene search](../tracks/file-tracks.md#biggenepred). The `.bb` file must have an extra index on `name`. Omit both options for display only.
+
+A plain `genes.ix` URL implies `genes.ixx` in the same folder. Set `options.searchTrixIndex` to the full `.ixx` URL if the `.ix` address has a query string, a fragment or a different suffix, or if the two files have different paths. For a hub loaded by URL, relative paths resolve against the hub JSON. For **Upload Hub File**, use full URLs as in the [tiger example](./example_datahub.md#biggenepred-tiger).
+
 ### color
 
 `color` is used to define the color for each track. A color name, RGB values, or hex color code can be used. For more about color name or RGB please see [https://www.w3schools.com/css/css_colors.asp](https://www.w3schools.com/css/css_colors.asp).
@@ -290,7 +296,7 @@ the same files in group 1 and share the scale 0–32:
 | type | display mode |
 | --- | --- |
 | bigWig, bedGraph | *auto* (default), *bar*, *heatmap* |
-| bed, bigBed, refBed, geneAnnotation, repeatmasker | *full* (default), *density* |
+| bed, bigBed, bigGenePred, refBed, geneAnnotation, repeatmasker | *full* (default), *density* |
 | hic, longrange, bigInteract | *heatmap* (default), *arc*, *flatarc*, *square* |
 
 In *auto* mode a numerical track is drawn as bars, or as a heatmap when the track is very short.

@@ -69,9 +69,13 @@ node genomehub.cjs genark ./genark-pilot.tsv ./offline-source --offline ./genark
 
 The importer reads the public `hub.txt` and chromosome sizes. It preserves chromosome names, order and lengths, uses the hub’s `defaultPos` for the opening region when valid, and sets `twoBitURL` to the hosted sequence. The Browser loads sequence and track data directly from UCSC as needed.
 
-[Check, build and publish](#publish) your chosen source directory. For the elephant example, open `/browser/?genome=GCA_030020305.1` on your mirror. Look for the ruler and **Simple Repeats** when available. Check **Tracks → Annotation Tracks** for supported BigBed intervals such as assembly gaps and CpG islands. For gene search, [add an indexed refBed](#annotation) on the same assembly. The importer does not convert or index UCSC gene models.
+[Check, build and publish](#publish) your chosen source directory. For the elephant example, open `/browser/?genome=GCA_030020305.1` on your mirror. Look for the ruler and **Simple Repeats** when available. Check **Tracks → Annotation Tracks** for supported BigBed intervals such as assembly gaps and CpG islands.
 
-On a mirror with the pilot list, try searching for `Panthera`. Search covers all hubs even when **Tree of Life** is selected.
+For a new assembly, the importer opens **RefSeq** by default when available, otherwise **NCBI GenBank** if present. Look under **Tracks → Annotation Tracks → Genes** for additional tracks such as **Ensembl** and **Augustus predictions**. The Browser can search [bigGenePred](./tracks/file-tracks.md#biggenepred) tracks when GenArk lists both the `name` index and matching Trix files. Augustus predictions in the pilot are display only. You can [add a searchable refBed](#annotation) for any assembly.
+
+To update previously imported assemblies, import the same list into a fresh directory such as `offline-source` above. For each assembly, compare the files under `assemblies/<ID>/`. Copy the desired `Genes` entries from `annotationTracks.json` and any tracks you want visible at startup into `defaultTracks` in `genome.json`. [Check and rebuild](#publish) your original source directory.
+
+On a mirror with the pilot list, try searching for `Panthera`. Search covers all hubs even when **Tree of Life** is selected. Open tiger (`GCF_018350195.1`) and try [searching RefSeq for `TP53`](./datahub/example_datahub.md#biggenepred-tiger).
 
 ![Genome picker with Panthera search results for tiger and lion in GenArk](./use-the-browser/img/genark-search.png)
 

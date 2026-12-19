@@ -1,4 +1,5 @@
 import { preloadNames, searchNames } from "./indexClient";
+import { preloadTrix, searchTrix } from "./trix";
 import { displayChrom } from "./sources";
 import type { Choice, Source } from "./sources";
 
@@ -15,9 +16,17 @@ export async function referenceGenes(genome: string, q: string, exact: boolean, 
 
 // Only the first catalog index gets background work. A failed preload is
 // retried on explicit search and never triggers a different tab or service.
-export function scheduleGeneIndex(url: string) {
+export async function preloadSource(source: Source | string, signal: AbortSignal) {
+  if (typeof source !== "string" && source.kind === "biggenepred") {
+    await preloadTrix(source, signal);
+  } else {
+    await preloadNames(typeof source === "string" ? source : source.namesUrl, signal);
+  }
+}
+
+export function scheduleGeneIndex(source: Source | string) {
   const ctrl = new AbortController();
-  const start = () => { void preloadNames(url, ctrl.signal).catch(() => {}); };
+  const start = () => { void preloadSource(source, ctrl.signal).catch(() => {}); };
   if (typeof window.requestIdleCallback === "function") {
     const token = window.requestIdleCallback(start, { timeout: 1500 });
     return () => { window.cancelIdleCallback(token); ctrl.abort(); };
@@ -31,6 +40,7 @@ const chrOrder = new Intl.Collator(undefined, { numeric: true });
 export async function searchTrack(
   source: Source, chromosomes: object, query: string, signal: AbortSignal,
 ): Promise<Choice[]> {
+  if (source.kind === "biggenepred") return searchTrix(source, query, signal);
   const hits = await searchNames(source.namesUrl, query, signal);
   const choices: Choice[] = [];
   for (const hit of hits) {

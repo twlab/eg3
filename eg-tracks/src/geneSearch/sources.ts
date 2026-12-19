@@ -6,7 +6,13 @@ export function isRefBed(track: Partial<ITrackModel>) {
   return typeof type === "string" && type.toLowerCase() === "refbed";
 }
 
+export function isBigGenePred(track: Partial<ITrackModel>) {
+  const type = track.type || track.filetype;
+  return typeof type === "string" && type.toLowerCase() === "biggenepred";
+}
+
 export interface Source {
+  kind?: "biggenepred";
   label: string;
   url: string;
   indexUrl: string;
@@ -26,7 +32,15 @@ function webUrl(value: unknown, base?: string) {
 // Resolve the names and coordinate indexes relative to the hub, even when
 // the data itself lives in a different directory or bucket.
 export function resolveRefBedUrls(track: ITrackModel, hub: string): ITrackModel {
-  if (!isRefBed(track) || !hub) return track;
+  if (!hub) return track;
+  if (isBigGenePred(track)) {
+    const options = { ...track.options };
+    for (const key of ["searchTrix", "searchTrixIndex"]) {
+      if (options[key]) options[key] = webUrl(options[key], hub) ?? options[key];
+    }
+    return { ...track, url: webUrl(track.url, hub) ?? track.url, options };
+  }
+  if (!isRefBed(track)) return track;
   const searchIndex = track.options?.searchIndex;
   return {
     ...track,
@@ -47,6 +61,18 @@ export function refBedUrls(track: Partial<ITrackModel>) {
   return { url, indexUrl: webUrl(track.indexUrl) || url + ".tbi", namesUrl };
 }
 
+export function geneSearchUrls(track: Partial<ITrackModel>): Omit<Source, "label"> | undefined {
+  if (!isBigGenePred(track)) return refBedUrls(track);
+  if (track.isText || track.fileObj) return;
+  const url = webUrl(track.url);
+  const namesUrl = webUrl(track.options?.searchTrix);
+  if (!url || !namesUrl) return;
+  const override = track.options?.searchTrixIndex;
+  const indexUrl = override !== undefined ? webUrl(override)
+    : new URL(namesUrl).pathname.endsWith(".ix") && !/[?#]/.test(namesUrl) ? namesUrl + "x" : undefined;
+  if (indexUrl) return { kind: "biggenepred", url, namesUrl, indexUrl };
+}
+
 function matchesGenome(track: Partial<ITrackModel>, genome: string, genomeId?: string) {
   const assembly = track.metadata?.genome || track.genome;
   return !assembly || assembly === genome || assembly === genomeId;
@@ -58,16 +84,16 @@ export function searchSources(tracks: Partial<ITrackModel>[], genome: string, ge
   const labels = new Map<string, number>();
   for (const track of tracks) {
     if (!matchesGenome(track, genome, genomeId)) continue;
-    const urls = refBedUrls(track);
+    const urls = geneSearchUrls(track);
     if (!urls) continue;
     const { url, indexUrl, namesUrl } = urls;
-    const key = JSON.stringify([url, indexUrl, namesUrl]);
+    const key = JSON.stringify([urls.kind, url, indexUrl, namesUrl]);
     if (seen.has(key)) continue;
     seen.add(key);
-    const name = String(track.options?.label || track.label || track.name || "refBed");
+    const name = String(track.options?.label || track.label || track.name || (urls.kind ? "bigGenePred" : "refBed"));
     const n = (labels.get(name) ?? 0) + 1;
     labels.set(name, n);
-    sources.push({ url, indexUrl, namesUrl, label: n > 1 ? name + " (" + n + ")" : name });
+    sources.push({ ...urls, label: n > 1 ? name + " (" + n + ")" : name });
   }
   return sources;
 }
@@ -79,7 +105,13 @@ export interface Match {
   chr: string;
 }
 
+export interface TrixMatch {
+  source: Source;
+  ids: string[];
+}
+
 export interface Choice {
+  trix?: TrixMatch;
   symbol: string;
   rank: number;
   match?: Match;
@@ -98,8 +130,12 @@ function catalogTracks(catalog: unknown): Partial<ITrackModel>[] {
   return Object.values(catalog).flatMap(catalogTracks);
 }
 
+export function preferredGeneSource(catalog: unknown, genome: string, genomeId?: string) {
+  return searchSources(catalogTracks(catalog), genome, genomeId)[0];
+}
+
 export function preferredGeneIndex(catalog: unknown, genome: string, genomeId?: string) {
-  return searchSources(catalogTracks(catalog), genome, genomeId)[0]?.namesUrl;
+  return preferredGeneSource(catalog, genome, genomeId)?.namesUrl;
 }
 
 export function geneSearchTabs(

@@ -70,6 +70,18 @@ function boxLabelPadding(name: string, xSpan: OpenInterval, options?: any) {
   return 9 + estimatedLabelWidth;
 }
 
+function geneTrackOptions() {
+  return {
+    defaultOptions: {
+      ...defaultGeneAnnotationTrack,
+      ...defaultNumericalTrack,
+      ...defaultAnnotationTrack,
+    },
+    getGenePadding: (gene: Feature) => gene.getName().length * 9,
+    ROW_HEIGHT: 9 + ROW_VERTICAL_PADDING,
+  };
+}
+
 export const trackOptionMap: { [key: string]: any } = {
   ruler: {
     defaultOptions: {
@@ -100,34 +112,15 @@ export const trackOptionMap: { [key: string]: any } = {
       boxLabelPadding(getFeatureName(feature, "bigbedcolor"), xSpan, options),
     ROW_HEIGHT: 9 + ROW_VERTICAL_PADDING,
   },
-  geneannotation: {
-    defaultOptions: {
-      ...defaultGeneAnnotationTrack,
-      ...defaultNumericalTrack,
-      ...defaultAnnotationTrack,
-    },
-    getGenePadding: function getGenePadding(gene) {
-      return gene.getName().length * 9;
-    },
-    ROW_HEIGHT: 9 + ROW_VERTICAL_PADDING,
-  },
+  geneannotation: geneTrackOptions(),
   genomealign: {
     defaultOptions: {
       ...defaultGenomeAlignTrack,
       displayMode: GenomeAlignDisplayModes.AUTO,
     },
   },
-  refbed: {
-    defaultOptions: {
-      ...defaultGeneAnnotationTrack,
-      ...defaultNumericalTrack,
-      ...defaultAnnotationTrack,
-    },
-    getGenePadding: function getGenePadding(gene) {
-      return gene.getName().length * 9;
-    },
-    ROW_HEIGHT: 9 + ROW_VERTICAL_PADDING,
-  },
+  refbed: geneTrackOptions(),
+  biggenepred: geneTrackOptions(),
   bed: {
     defaultOptions: {
       ...defaultBedTrack,

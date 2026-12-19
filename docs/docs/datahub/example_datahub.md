@@ -225,6 +225,28 @@ available for a genome are listed in **Tracks** > **Annotation Tracks**.
 A `bed` track reads a bgzip-compressed, tabix-indexed file: the index (`bed.gz.tbi`) must sit next
 to the file.
 
+## Example bigGenePred track {#biggenepred-tiger}
+
+On a mirror with the [GenArk pilot assemblies](../genomehub.md#genark), open tiger (`GCF_018350195.1`). If **RefSeq** is already visible, go straight to **Gene search**. Otherwise, save this array as `tiger-refseq.json` and select it under **Tracks → Remote Tracks → Add Data Hubs → Upload Hub File**.
+
+```json
+[
+  {
+    "type": "biggenepred",
+    "name": "ncbiRefSeq",
+    "label": "RefSeq",
+    "url": "https://hgdownload.soe.ucsc.edu/hubs/GCF/018/350/195/GCF_018350195.1/bbi/GCF_018350195.1_P.tigris_Pti1_mat1.1.ncbiRefSeq.bb",
+    "options": {
+      "searchTrix": "https://hgdownload.soe.ucsc.edu/hubs/GCF/018/350/195/GCF_018350195.1/ixIxx/GCF_018350195.1_P.tigris_Pti1_mat1.1.ncbiRefSeq.ix"
+    },
+    "genome": "GCF_018350195.1",
+    "showOnHubLoad": true
+  }
+]
+```
+
+In [Gene search](../use-the-browser/browsing-ui.md#gene-search), choose **RefSeq**, enter `TP53` and select a result to see its transcripts. Click a transcript to open that region. The [bigGenePred track](../tracks/file-tracks.md#biggenepred) uses [`options.searchTrix`](./track_properties.md#search-trix) to find names and the `.bb` file to retrieve transcripts.
+
 ## Example refbed track
 
 ### Searchable GENCODE v50 on hg38

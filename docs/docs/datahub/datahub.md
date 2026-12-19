@@ -41,7 +41,7 @@ Set `"showOnHubLoad": true` on each track you want to display immediately. To tr
 For remote tracks, [host the files](../tracks/file-tracks.md) where the Browser can read them. You can upload the hub JSON from your computer or host the JSON as well.
 
 - In **Tracks** > **Remote Tracks** > **Add Data Hubs**, enter a **Remote Hub URL** and click **Load Hub**. Alternatively, drop a JSON file on **Upload Hub File**. For an uploaded hub, use full URLs for the data and indexes. Both options also accept [JSON5](https://json5.org/).
-- To share a link, use the [`hub` URL parameter](../url-params.md) with a plain JSON hub, for example `https://epigenomegateway.wustl.edu/browser/?genome=mm10&hub=https://your.host/your.hub.json`. For `refbed` tracks, [all three file paths](./track_properties.md#search-index) can be relative to the hub URL. Use full URLs for other track types in these links.
+- To share a link, use the [`hub` URL parameter](../url-params.md) with a plain JSON hub, for example `https://epigenomegateway.wustl.edu/browser/?genome=mm10&hub=https://your.host/your.hub.json`. The data and index paths for [refBed](./track_properties.md#search-index) and [bigGenePred](./track_properties.md#search-trix) can be relative to the hub URL. Use full URLs for other track types in these links.
 - If the track files themselves are on your computer, use **Tracks** > **Local Tracks** > **Add Local Hub**. See [Local tracks](../tracks/local-tracks.md).
 
 The tracks of the hub that are not displayed are listed in **Tracks** > **Track Facet Table**,

@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import Gene from "../../../models/Gene";
+import { bigGenePredIsoforms } from "../../../geneSearch/bigGenePredIsoforms";
 import { loadIsoforms } from "../../../geneSearch/isoforms";
 import { referenceGenes } from "../../../geneSearch/query";
-import { displayChrom, position, type Match } from "../../../geneSearch/sources";
+import { displayChrom, position, type Match, type TrixMatch } from "../../../geneSearch/sources";
 import GeneStructure from "./GeneStructure";
 import "./IsoformSelection.css";
 
@@ -14,6 +15,7 @@ interface IsoformSelectionProps {
   color: string;
   background: string;
   match?: Match;
+  trix?: TrixMatch;
   onBack?: () => void;
 }
 
@@ -82,7 +84,7 @@ function TranscriptList({ genes, dark, simpleMode, onSelect }: {
 }
 
 export default function IsoformSelection({
-  genomeConfig, geneName, onGeneSelected, color, background, match, onBack, simpleMode,
+  genomeConfig, geneName, onGeneSelected, color, background, match, trix, onBack, simpleMode,
 }: IsoformSelectionProps) {
   const [genes, setGenes] = useState<Gene[]>();
   const [failed, setFailed] = useState(false);
@@ -95,6 +97,7 @@ export default function IsoformSelection({
     setGenes(undefined);
     setFailed(false);
     async function load() {
+      if (trix) return bigGenePredIsoforms(trix, chromosomes, signal);
       if (match) return loadIsoforms(match, signal);
       const rows = await referenceGenes(genome, geneName, true, signal);
       return rows.flatMap(record => {
@@ -106,20 +109,23 @@ export default function IsoformSelection({
       if (!signal.aborted) setGenes(result);
     }).catch(() => { if (!signal.aborted) setFailed(true); });
     return () => ctrl.abort();
-  }, [genome, chromosomes, geneName, match, retry]);
+  }, [genome, chromosomes, geneName, match, trix, retry]);
 
   const dark = color?.toLowerCase() === "#e2e8f0" || color === "white";
   return (
     <div className={"eg-iso" + (dark ? " eg-genes-dark" : "")} style={{ color, background }}>
       <div className="eg-iso-bar">
         {onBack && <button type="button" onClick={onBack}>‹ Results</button>}
-        <strong>{geneName}</strong>
+        <strong>{trix && genes?.length && genes.every(g => g.name === genes[0].name) ? genes[0].name : geneName}</strong>
         {match && <span>{position(match.chr, match.hit.start, match.hit.end)}</span>}
       </div>
       {failed ? <div role="alert">Could not load transcripts.{" "}
+        {trix && "Check the BigBed name index and matching Trix files. "}
         <button type="button" onClick={() => setRetry(n => n + 1)}>Retry</button></div>
         : !genes ? <div role="status">Loading transcripts…</div>
-        : !genes.length ? <div role="status">{match
+        : !genes.length ? <div role="status">{trix
+          ? "No matching transcripts on this assembly. Check the BigBed and Trix files."
+          : match
           ? "No matching transcripts. Check that the refBed and both indexes are from the same release."
           : "No transcripts in this genome for " + geneName + "."}</div>
         : <TranscriptList simpleMode={simpleMode} genes={genes} dark={dark} onSelect={onGeneSelected} />}

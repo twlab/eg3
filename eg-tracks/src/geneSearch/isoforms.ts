@@ -3,8 +3,10 @@ import { RemoteFile } from "generic-filehandle";
 import type { ITrackModel } from "../types/track-container";
 import type Gene from "../models/Gene";
 import { fromLocus } from "./refBed";
-import { invalidateNames } from "./indexClient";
-import { refBedUrls, type Match, type Source } from "./sources";
+import { invalidateTrix } from "./trix";
+import { geneReader } from "./bigGenePredIsoforms";
+import { invalidateNames, notifyIndexReload } from "./indexClient";
+import { geneSearchUrls, type Match, type Source } from "./sources";
 
 // Separate from the renderer's downsampled view. Only open the chosen
 // track, and retire old readers so many files don't retain chunk caches.
@@ -23,11 +25,18 @@ function reader(url: string, indexUrl: string, reload = false) {
 }
 
 export function reloadRefBed(track: ITrackModel) {
-  const urls = refBedUrls(track);
+  const urls = geneSearchUrls(track);
   if (urls) reloadGeneSearch(urls);
 }
 
-export function reloadGeneSearch({ url, indexUrl, namesUrl }: Omit<Source, "label">) {
+export function reloadGeneSearch(source: Omit<Source, "label">) {
+  const { url, indexUrl, namesUrl } = source;
+  if (source.kind === "biggenepred") {
+    geneReader(url, true);
+    invalidateTrix(source);
+    notifyIndexReload(namesUrl);
+    return;
+  }
   reader(url, indexUrl, true);
   invalidateNames(namesUrl);
 }

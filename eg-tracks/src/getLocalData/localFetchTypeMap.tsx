@@ -5,6 +5,7 @@ import TextSource from "./localTextSource";
 import BedTextSource from "./BedTextSource";
 import LongrangeAndreaTextSource from "./LongrangeAndreaTextSource";
 import LocalBigSource from "./LocalBigSource";
+import BigGenePredSource from "../getRemoteData/BigGenePredSource";
 import { HicSource } from "../getRemoteData/hicSource";
 import Feature from "../models/Feature";
 import ChromosomeInterval from "../models/ChromosomeInterval";
@@ -57,7 +58,7 @@ const BED_OR_TABIX = new Set([
   "methylc",
 ]);
 const BIG = new Set(["bigwig", "dynseq", "biginteract"]);
-const BIGBED = new Set(["bigbed"]);
+const BIGBED = new Set(["bigbed", "biggenepred"]);
 const HIC = new Set(["hic"]);
 
 // Every supported local track type routes through getLocalData; the strategy is
@@ -145,7 +146,10 @@ async function fetchLocalSource(regionData: any) {
   const type = regionData.trackModel.type;
 
   if (regionData.reload || !(regionData.trackModel.id in cachedLocalFetchInstance)) {
-    if (BIGBED.has(type)) {
+    if (type === "biggenepred") {
+      cachedLocalFetchInstance[`${regionData.trackModel.id}`] =
+        new BigGenePredSource(regionData.trackModel.fileObj);
+    } else if (BIGBED.has(type)) {
       cachedLocalFetchInstance[`${regionData.trackModel.id}`] =
         new LocalBigSource(regionData.trackModel.fileObj);
     } else if (BIG.has(type)) {

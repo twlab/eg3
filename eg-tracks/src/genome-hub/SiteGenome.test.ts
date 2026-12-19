@@ -48,6 +48,19 @@ describe("site assembly validation", () => {
     expect(genome.name).toBe("African savanna elephant");
   });
 
+  it("validates public bigGenePred search resources without requiring them for display", () => {
+    const bb = { name: "Genes", type: "biggenepred", url: "https://example.org/genes.bb" };
+    const parse = (options: object) => parseSiteGenome({ ...base, defaultTracks: [{ ...bb, options }] }, id);
+    const searchTrix = "https://example.org/genes.ix";
+    expect(() => parse({})).not.toThrow();
+    expect(() => parse({ searchTrix })).not.toThrow();
+    expect(() => parse({ searchTrix: searchTrix + "?v=1", searchTrixIndex: searchTrix + "x?v=1" })).not.toThrow();
+    for (const options of [{ searchTrix: searchTrix + "?v=1" }, { searchTrixIndex: searchTrix + "x" },
+      { searchTrix, searchTrixIndex: "file:///local" }, { searchTrix: "https://user@host/names.ix" }]) {
+      expect(() => parse(options)).toThrow();
+    }
+  });
+
   it("rejects incompatible IDs, chromosomes, coordinates and resources", () => {
     const band = { chrom: "chr0", name: "p", chromStart: 0, chromEnd: 201, gieStain: "gneg" };
     const bed = { name: "Intervals", type: "bed", url: "https://example.org/features.gz" };

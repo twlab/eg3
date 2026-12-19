@@ -4860,6 +4860,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
             if (
               cache.trackType === "geneannotation" ||
               cache.trackType === "refbed" ||
+              cache.trackType === "biggenepred" ||
               cache.trackType in numericalTracks ||
               cache.trackType === "matplot" ||
               cache.trackType === "dynamic" ||

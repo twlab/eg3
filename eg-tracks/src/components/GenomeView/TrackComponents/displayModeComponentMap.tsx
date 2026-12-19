@@ -1,4 +1,5 @@
 import { refBedGene } from "../../../geneSearch/refBed";
+import { bigGenePredGene } from "../../../geneSearch/bigGenePred";
 import { TrackFetchError } from "./TrackFetchError";
 import ChromosomeInterval from "../../../models/ChromosomeInterval";
 import Feature, {
@@ -201,14 +202,9 @@ function makeAnnotationElementMap(context: any) {
     ));
   }
   return {
-    geneannotation: (
-      placedGroup: any,
-      y: number,
-      isLastRow: boolean,
-      index: number,
-    ) => getAnnotationElement(placedGroup, y, isLastRow, index),
-    refbed: (placedGroup: any, y: number, isLastRow: boolean, index: number) =>
-      getAnnotationElement(placedGroup, y, isLastRow, index),
+    geneannotation: getAnnotationElement,
+    refbed: getAnnotationElement,
+    biggenepred: getAnnotationElement,
     bed: (placedGroup: any, y: number, isLastRow: boolean, index: number) =>
       getBedAnnotationElement(placedGroup, y, isLastRow, index),
     hammock: function renderHammock(
@@ -634,7 +630,8 @@ const FullVisualizer: React.FC<any> = ({
     const rowIndex = Math.min(placedGroup.row, maxRowIndex);
     const y = rowIndex * rowHeight + TOP_PADDING;
 
-    return getAnnotationElementMap[`${trackModel.type}`](
+    const type = trackModel.type as keyof typeof getAnnotationElementMap;
+    return getAnnotationElementMap[type](
       placedGroup,
       y,
       rowIndex === maxRowIndex,
@@ -1927,11 +1924,14 @@ function formatGeneAnnotationData(
   initialLoad: boolean,
   regionLoci?: Array<any>,
 ) {
-  if (initialLoad && regionLoci && regionLoci.length > 0) {
-    const regionGroups: any[][] = regionLoci.map(() => []);
+  return groupGenes(genesArr.map(record => new Gene(record)), initialLoad, regionLoci);
+}
 
-    for (const record of genesArr) {
-      const gene = new Gene(record);
+function groupGenes(genes: Gene[], initialLoad: boolean, regionLoci?: Array<any>) {
+  if (initialLoad && regionLoci && regionLoci.length > 0) {
+    const regionGroups: Gene[][] = regionLoci.map(() => []);
+
+    for (const gene of genes) {
       for (let i = 0; i < regionLoci.length; i++) {
         if (
           checkOverlapWithRegionGroup(
@@ -1948,7 +1948,7 @@ function formatGeneAnnotationData(
     return regionGroups;
   }
 
-  return genesArr.map((record) => new Gene(record));
+  return genes;
 }
 function formatRepeatMasker(
   genesArr: any[],
@@ -2018,29 +2018,20 @@ function formatRefBedData(
   const records = grouped ? flattenLocusGroups(genesArr) : genesArr;
   const toGene = (r: any) =>
     refBedGene(r, grouped ? r.chr : normalizeChrName(r.chr), r.start, r.end);
-  if (initialLoad && regionLoci && regionLoci.length > 0) {
-    const regionGroups: any[][] = regionLoci.map(() => []);
+  return groupGenes(records.map(toGene), initialLoad, regionLoci);
+}
 
-    for (const record of records) {
-      const gene = toGene(record);
-
-      for (let i = 0; i < regionLoci.length; i++) {
-        if (
-          checkOverlapWithRegionGroup(
-            gene.locus.chr,
-            gene.locus.start,
-            gene.locus.end,
-            regionLoci[i],
-          )
-        ) {
-          regionGroups[i].push(gene);
-        }
-      }
-    }
-    return regionGroups;
+function formatBigGenePredData(
+  records: any[],
+  initialLoad: boolean,
+  regionLoci?: Array<any>,
+) {
+  const genes: Gene[] = [];
+  for (const record of records) {
+    const gene = bigGenePredGene(record, record.chr);
+    if (gene) genes.push(gene);
   }
-
-  return records.map(toGene);
+  return groupGenes(genes, initialLoad, regionLoci);
 }
 
 function formatBedColorData(
@@ -3022,6 +3013,7 @@ const formatFunctions: {
   repeatmasker: formatRepeatMasker,
   rmskv2: formatRmskv2Masker,
   refbed: formatRefBedData,
+  biggenepred: formatBigGenePredData,
   bed: formatBedData,
   // hammock renders straight from its raw records (see rawRenderTracks)
   hammock: (genesArr: any[]) => genesArr,

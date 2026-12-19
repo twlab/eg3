@@ -4,7 +4,7 @@ import React, { useMemo, useState } from "react";
 import Button from "@/components/ui/button/Button";
 import TabView from "@/components/ui/tab-view/TabView";
 import FacetTable from "./FacetTable";
-import { refBedSearchIndex } from "./refBedSearchIndex";
+import { remoteTrackSearch } from "./remoteTrackSearch";
 import FileInput from "@/components/ui/input/FileInput";
 import { generateUUID, isSupportedTrackType } from "wuepgg3-track";
 // Redux Imports
@@ -62,14 +62,16 @@ interface TrackState {
   type: string;
   url: string;
   name: string;
-  urlError: string;
   metadata: {
     genome: string;
   };
   indexUrl?: string;
   searchIndex?: string | null;
+  searchTrix?: string;
+  searchTrixIndex?: string;
   queryGenome?: string;
   options?: Record<string, any>;
+  optionsText?: string;
 }
 
 function AddTracks() {
@@ -89,7 +91,6 @@ function AddTracks() {
     type: TRACK_TYPES.Numerical[0],
     url: "",
     name: "",
-    urlError: "",
     metadata: { genome: currentSession?.genomeId ?? "" },
     queryGenome: "",
   });
@@ -119,15 +120,19 @@ function AddTracks() {
   const urlComplete = !!trackState.url.trim();
   const genomeComplete = !!trackState.metadata.genome;
   const searchIndexId = React.useId();
-  const search = trackState.type.toLowerCase() === "refbed" ? refBedSearchIndex(trackState) : null;
-  const canSubmit = typeComplete && urlComplete && genomeComplete && (!search || search.valid);
+  const { refBed: search, trix, options, valid } = remoteTrackSearch(trackState);
+  const canSubmit = typeComplete && urlComplete && genomeComplete && valid;
 
   const handleTypeChange = (type: string) => {
-    setTrackState((prev) => ({ ...prev, type }));
+    setTrackState(prev => ({
+      ...prev, type, indexUrl: undefined, searchIndex: undefined,
+      searchTrix: undefined, searchTrixIndex: undefined,
+    }));
+    setSubmitted(false);
   };
 
   const handleUrlChange = (url: string) => {
-    setTrackState((prev) => ({ ...prev, url, urlError: "" }));
+    setTrackState((prev) => ({ ...prev, url }));
     setSubmitted(false);
   };
 
@@ -150,9 +155,9 @@ function AddTracks() {
   const handleOptionsChange = (value: string) => {
     try {
       const options = JSON5.parse(value) as Record<string, any>;
-      setTrackState((prev) => ({ ...prev, options }));
+      setTrackState((prev) => ({ ...prev, options, optionsText: value }));
     } catch {
-      setTrackState((prev) => ({ ...prev, options: undefined }));
+      setTrackState((prev) => ({ ...prev, options: undefined, optionsText: value }));
     }
   };
 
@@ -164,7 +169,7 @@ function AddTracks() {
           behavior: "smooth",
           block: "center",
         });
-      } else if (!urlComplete) {
+      } else if (!urlComplete || !valid) {
         urlSectionRef.current?.scrollIntoView({
           behavior: "smooth",
           block: "center",
@@ -184,15 +189,15 @@ function AddTracks() {
           ? `https://${rawUrl}`
           : rawUrl;
       const track: ITrackModel = {
-        type: trackState.type,
+        type: trix ? "biggenepred" : trackState.type,
         url: finalUrl,
-        name: trackState.name,
-        options: search?.options ?? trackState.options ?? {},
+        name: trackState.name || (trix ? "bigGenePred" : ""),
+        options,
         metadata: { genome: trackState.metadata.genome },
         id: generateUUID(),
         isSelected: false,
       };
-      if (trackState.indexUrl) {
+      if (needsIndex && trackState.indexUrl) {
         track.indexUrl = trackState.indexUrl;
       }
       if (track.type === "genomealign" || track.type === "bigchain") {
@@ -210,7 +215,6 @@ function AddTracks() {
       type: TRACK_TYPES.Numerical[0],
       url: "",
       name: "",
-      urlError: "",
       metadata: { genome: currentSession?.genomeId ?? "" },
       queryGenome: "",
     });
@@ -291,7 +295,8 @@ function AddTracks() {
           <TrackFileUrl
             url={trackState.url}
             indexUrl={trackState.indexUrl}
-            urlError={trackState.urlError}
+            urlError={trix?.fileError ?? ""}
+            isBigGenePred={!!trix}
             showIndex={needsIndex}
             isRefBed={!!search}
             showQueryGenome={
@@ -302,8 +307,55 @@ function AddTracks() {
             onUrlChange={handleUrlChange}
             onIndexUrlChange={handleIndexUrlChange}
             onQueryGenomeChange={handleQueryGenomeChange}
-            hasError={submitAttempted && !urlComplete}
+            hasError={!!trix?.fileError || (submitAttempted && !urlComplete)}
           />
+          {trix && (
+            <div className="flex flex-col gap-1 text-sm mt-2">
+              <label htmlFor={searchIndexId}>Trix gene search URL (.ix, optional)</label>
+              <input
+                id={searchIndexId}
+                type="url"
+                placeholder="https://example.com/genes.ix"
+                value={trix.value}
+                onChange={e => {
+                  const searchTrix = e.currentTarget.value;
+                  setTrackState(prev => ({ ...prev, searchTrix, searchTrixIndex: undefined }));
+                }}
+                aria-invalid={!!trix.error}
+                aria-describedby={searchIndexId + "-hint"}
+                className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base"
+              />
+              <span id={searchIndexId + "-hint"} className={trix.error ? "text-red-500" : "opacity-70"}>
+                {trix.error || "Search requires matching Trix files and a name index inside the .bb file."}
+              </span>
+              {(trix.value.trim() || trix.indexValue || trix.indexError) && (
+                <>
+                  <label className="mt-1" htmlFor={searchIndexId + "-ixx"}>
+                    Trix index URL (.ixx{trix.suggested ? ", optional" : ""})
+                  </label>
+                  <input
+                    id={searchIndexId + "-ixx"}
+                    type="url"
+                    placeholder={trix.suggested || "https://example.com/genes.ixx"}
+                    value={trix.indexValue}
+                    onChange={e => {
+                      const searchTrixIndex = e.currentTarget.value;
+                      setTrackState(prev => ({ ...prev, searchTrixIndex }));
+                    }}
+                    aria-invalid={!!trix.indexError}
+                    aria-required={!!trix.value && !trix.suggested}
+                    aria-describedby={searchIndexId + "-ixx-hint"}
+                    className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base"
+                  />
+                  <span id={searchIndexId + "-ixx-hint"} className={trix.indexError ? "text-red-500" : "opacity-70"}>
+                    {trix.indexError || (trix.suggested
+                      ? "Leave blank to use the matching .ixx file in the same folder."
+                      : "Use the URL of the matching .ixx file.")}
+                  </span>
+                </>
+              )}
+            </div>
+          )}
           {search && (
             <div className="flex flex-col gap-1 text-sm mt-2">
               <div className="flex flex-wrap items-center justify-between gap-1">
@@ -400,7 +452,7 @@ function AddTracks() {
               optional · JSON
             </span>
           </p>
-          <ConfigureTrack onOptionsChange={handleOptionsChange} />
+          <ConfigureTrack value={trackState.optionsText ?? ""} onOptionsChange={handleOptionsChange} />
         </div>
 
         {/* Actions */}
@@ -480,6 +532,7 @@ interface TrackFileUrlProps {
   urlError: string;
   showIndex: boolean;
   isRefBed: boolean;
+  isBigGenePred: boolean;
   showQueryGenome?: boolean;
   queryGenome?: string;
   onUrlChange: (url: string) => void;
@@ -494,6 +547,7 @@ function TrackFileUrl({
   urlError,
   showIndex,
   isRefBed,
+  isBigGenePred,
   showQueryGenome,
   queryGenome,
   onUrlChange,
@@ -506,7 +560,9 @@ function TrackFileUrl({
       <input
         type="text"
         aria-label="File URL"
-        placeholder={isRefBed ? "https://example.com/genes.refbed.gz" : "https://example.com/track.bigWig"}
+        aria-invalid={hasError}
+        placeholder={isBigGenePred ? "https://example.com/genes.bb"
+          : isRefBed ? "https://example.com/genes.refbed.gz" : "https://example.com/track.bigWig"}
         className={`w-full border rounded-lg px-3 py-1.5 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base focus:outline-none focus:ring-2 focus:ring-secondary ${hasError
           ? "border-red-400 focus:ring-red-400"
           : "border-gray-300 dark:border-gray-600"
@@ -578,12 +634,14 @@ function TrackLabel({ name, onNameChange, onEnterPress }: TrackLabelProps) {
 }
 
 interface ConfigureTrackProps {
+  value: string;
   onOptionsChange: (value: string) => void;
 }
 
-function ConfigureTrack({ onOptionsChange }: ConfigureTrackProps) {
+function ConfigureTrack({ value, onOptionsChange }: ConfigureTrackProps) {
   return (
     <textarea
+      value={value}
       rows={2}
       placeholder='{ "color": "blue", "height": 20 }'
       className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3  bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base focus:outline-none focus:ring-2 focus:ring-secondary font-mono resize-none"
@@ -794,7 +852,7 @@ export const TRACK_TYPES = supportedOnly({
   Numerical: ["bigWig", "bedGraph", "qBED"],
   Variant: ["vcf"],
   "Dynamic sequence": ["dynseq"],
-  Annotation: ["bed", "bigBed", "refBed", "bedcolor", "hammock"],
+  Annotation: ["bed", "bigBed", "refBed", "bigGenePred", "bedcolor", "hammock"],
   Peak: ["rgbpeak"],
   Categorical: ["categorical"],
   // "Transcription Factor": ["jaspar"],
@@ -845,7 +903,8 @@ export const TYPES_DESC = {
   bedcolor: "annotationd data with color, processed by tabix in .gz format",
   hammock:
     "annotation data with scores (legacy hammock format), processed by tabix in .gz format",
-  bigBed: "anotation data",
+  bigBed: "annotation data",
+  bigGenePred: "gene annotations in bigBed format (.bb)",
   repeatmasker: "repeats annotation data in bigBed format",
   refBed: "gene annotation data, processed by tabix in .gz format",
   hic: "long range interaction data in hic format",

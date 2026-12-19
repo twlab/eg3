@@ -76,6 +76,53 @@ test('an offline accession becomes a site assembly with the original coordinates
     track.type === 'bigbed' && track.url === base + 'bbi/' + first + '_test.simpleRepeat.bb'));
 });
 
+function gene(id, name) {
+  return `
+    track ${name}
+    type bigGenePred
+    bigDataUrl bbi/${id}_test.${name}.bb
+    searchIndex name
+    searchTrix ixIxx/${id}_test.${name}.ix
+`;
+}
+
+test('imports native gene models in catalog order, with one default and matching Trix files', () => {
+  const { cache, run, load, read, write } = workspace();
+  cache(first, hub(first) + ['xenoRefGene', 'ensGene', 'ncbiRefSeqPredicted', 'ncbiRefSeq', 'ncbiRefSeqCurated']
+    .map(name => gene(first, name)).join(''));
+  cache(second, hub(second) + gene(second, 'ncbiGene'));
+  write('list.tsv', first + '\n' + second + '\n');
+  load('list.tsv');
+  run('build', 'source', 'genomes');
+  run('verify', 'genomes');
+  const genome = read('genomes/' + first + '.json');
+  assert.deepEqual(genome.defaultTracks.map(t => t.name), ['Ruler', 'ncbiRefSeq', 'simpleRepeat']);
+  assert.deepEqual(genome.annotationTracks.Genes, [
+    ['ncbiRefSeq', 'RefSeq'], ['ensGene', 'Ensembl'],
+  ].map(([name, label]) => ({
+    type: 'biggenepred', name, label, url: base + 'bbi/' + first + '_test.' + name + '.bb',
+    options: { searchTrix: base + 'ixIxx/' + first + '_test.' + name + '.ix' },
+  })));
+  assert.deepEqual(genome.defaultTracks[1], genome.annotationTracks.Genes[0]);
+  assert.equal(read('genomes/' + second + '.json').defaultTracks[1].name, 'ncbiGene');
+});
+
+test('omits unsafe gene paths and keeps predictions and unindexed models available for display', () => {
+  const { cache, load, read } = workspace();
+  cache(first, hub(first) +
+    gene(first, 'ncbiRefSeq').replace('bbi/', 'https://unexpected.example/') +
+    gene(first, 'ncbiGene').replace('bbi/' + first, 'bbi/' + second) +
+    gene(first, 'ensGene').replace('searchIndex name', 'searchIndex name2') +
+    gene(first, 'augustus').replace('ixIxx/', 'https://unexpected.example/') +
+    gene(first, 'xenoRefGene'));
+  load(first);
+  const genome = read('source/assemblies/' + first + '/genome.json');
+  const { Genes } = read('source/assemblies/' + first + '/annotationTracks.json');
+  assert.deepEqual(genome.defaultTracks.map(t => t.type), ['ruler', 'bigbed']);
+  assert.deepEqual(Genes.map(t => t.name), ['ensGene', 'augustus']);
+  assert.ok(Genes.every(t => !t.options?.searchTrix));
+});
+
 test('an accession list adds new species while preserving an edited assembly on a repeat import', () => {
   const { cache, run, load, read, write } = workspace();
   run('export', 'original');

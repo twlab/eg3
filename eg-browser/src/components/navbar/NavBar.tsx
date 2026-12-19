@@ -49,7 +49,7 @@ import SettingsTab from "../root-layout/tabs/SettingsTab";
 import type { NavigationPath } from "../core-navigation/NavigationStack";
 import {
   GenomeSerializer,
-  preferredGeneIndex,
+  preferredGeneSource,
   scheduleGeneIndex,
   DisplayedRegionModel,
   RegionSet,
@@ -136,7 +136,7 @@ export default function NavBar(props: NavBarProps) {
   // annotations are visible. During a switch the prior genome can linger.
   const preferredIndex = useMemo(() => {
     if (!_genomeConfig || _genomeConfig.id !== currentSession?.genomeId) return;
-    return preferredGeneIndex(_genomeConfig.annotationTracks, _genomeConfig.name, _genomeConfig.id);
+    return preferredGeneSource(_genomeConfig.annotationTracks, _genomeConfig.name, _genomeConfig.id);
   }, [_genomeConfig, currentSession?.genomeId]);
   useEffect(() => {
     if (preferredIndex) return scheduleGeneIndex(preferredIndex);

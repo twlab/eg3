@@ -1398,3 +1398,5 @@ export const geneClickToolTipMap: { [key: string]: any } = {
     );
   },
 };
+
+geneClickToolTipMap.biggenepred = geneClickToolTipMap.refbed;

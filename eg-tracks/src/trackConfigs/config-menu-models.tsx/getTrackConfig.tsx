@@ -66,6 +66,7 @@ export const TYPE_NAME_TO_CONFIG = {
   biginteract: BigInteractTrackConfig,
   geneannotation: GeneAnnotationTrackConfig,
   refbed: RefBedTrackConfig,
+  biggenepred: RefBedTrackConfig,
   methylc: MethylCTrackConfig,
   repeatmasker: RepeatMaskerTrackConfig,
   rmskv2: Rmskv2TrackConfig,
@@ -129,7 +130,9 @@ if (process.env.NODE_ENV !== "production") {
 export function getTrackConfig(trackModel: TrackModel): TrackConfig {
   let type = trackModel.type || trackModel.filetype || "";
   type = type.toLowerCase();
-  const TrackConfigSubtype = TYPE_NAME_TO_CONFIG[type];
+  const TrackConfigSubtype = Object.prototype.hasOwnProperty.call(TYPE_NAME_TO_CONFIG, type)
+    ? TYPE_NAME_TO_CONFIG[type as keyof typeof TYPE_NAME_TO_CONFIG]
+    : undefined;
   if (TrackConfigSubtype) {
     return new TrackConfigSubtype(trackModel);
   } else {

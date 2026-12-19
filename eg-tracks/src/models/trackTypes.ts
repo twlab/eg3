@@ -18,6 +18,7 @@ export const SUPPORTED_TRACK_TYPES: readonly string[] = [
   "bigbed",
   "bigbedcolor",
   "refbed",
+  "biggenepred",
   "hammock",
   "geneannotation",
   "categorical",

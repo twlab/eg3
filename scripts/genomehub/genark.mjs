@@ -94,8 +94,7 @@ function requests(input) {
   return result;
 }
 
-// GenArk uses UCSC's one-file format. Only the named interval tracks have
-// directly compatible EG3 renderers. Ignore containers and synthetic tracks.
+// GenArk uses UCSC's one-file format. Only accept named, supported tracks.
 const intervals = new Map([
   ['simpleRepeat', ['Simple repeats', '#395ca9']],
   ['cpgIslandExt', ['CpG islands', '#00865c']],
@@ -104,6 +103,15 @@ const intervals = new Map([
   ['gap', ['Assembly gaps', '#b76b30']],
   ['allGaps', ['All gaps', '#b76b30']],
   ['windowMasker', ['WindowMasker', '#776396']],
+]);
+
+// RefSeq All already includes the curated and predicted subsets. Skip
+// xenoRefGene, which projects other species' mRNAs onto this assembly.
+const geneModels = new Map([
+  ['ncbiRefSeq', 'RefSeq'],
+  ['ncbiGene', 'NCBI GenBank'],
+  ['ensGene', 'Ensembl'],
+  ['augustus', 'Augustus predictions'],
 ]);
 
 function stanzas(text) {
@@ -117,14 +125,36 @@ function stanzas(text) {
   }).filter(item => Object.keys(item).length);
 }
 
+function bigBedStanza(id, lines, name) {
+  const data = lines.find(item => item.track === name && item.bigDataUrl);
+  if (!data || data.syntheticTrack === 'on') return;
+  const path = data.bigDataUrl;
+  if (/^bbi\/[A-Za-z0-9_.+-]+\.bb$/.test(path) && path.startsWith('bbi/' + id + '_')) return data;
+}
+
+function geneTracks(id, lines) {
+  const tracks = [];
+  for (const [name, label] of geneModels) {
+    const data = bigBedStanza(id, lines, name);
+    if (data?.type !== 'bigGenePred' || !data.bigDataUrl.endsWith('.' + name + '.bb')) continue;
+    const track = { type: 'biggenepred', name, label, url: genArkBase(id) + data.bigDataUrl };
+    // Trix resolves terms to names in the BigBed's extra index. Require both
+    // declarations and a matching accession, assembly and track basename.
+    const trix = data.bigDataUrl.replace(/^bbi\//, 'ixIxx/').replace(/\.bb$/, '.ix');
+    if (data.searchIndex?.split(',').includes('name') && data.searchTrix === trix) {
+      track.options = { searchTrix: genArkBase(id) + trix };
+    }
+    tracks.push(track);
+  }
+  return tracks;
+}
+
 function annotationTracks(id, lines) {
   const tracks = [];
   for (const [name, [label, color]] of intervals) {
-    const data = lines.find(item => item.track === name && item.bigDataUrl);
-    if (!data || !/^bigBed [3-6](?:\s|$)/.test(data.type) || data.syntheticTrack === 'on') continue;
-    const path = data.bigDataUrl;
-    if (!/^bbi\/[A-Za-z0-9_.+-]+\.bb$/.test(path) || !path.startsWith('bbi/' + id + '_')) continue;
-    tracks.push({ type: 'bigbed', name, label, url: genArkBase(id) + path, options: { color, height: 40 } });
+    const data = bigBedStanza(id, lines, name);
+    if (!data || !/^bigBed [3-6](?:\s|$)/.test(data.type)) continue;
+    tracks.push({ type: 'bigbed', name, label, url: genArkBase(id) + data.bigDataUrl, options: { color, height: 40 } });
   }
   return tracks;
 }
@@ -144,13 +174,20 @@ async function assembly(read, id, label) {
   const name = label || header.shortLabel || genome.description || id;
   const ruler = { type: 'ruler', name: 'Ruler' };
   const tracks = annotationTracks(id, lines);
-  const defaultTracks = [ruler, ...tracks.filter(track => track.name === 'simpleRepeat')];
+  const genes = geneTracks(id, lines);
+  const native = genes.find(track => track.name === 'ncbiRefSeq' || track.name === 'ncbiGene');
+  const defaultTracks = [
+    ruler,
+    ...(native ? [native] : []),
+    ...tracks.filter(track => track.name === 'simpleRepeat'),
+  ];
   return {
     species: { name, scientificName: genome.scientificName, assemblies: [id] },
     data: {
       id, name, defaultRegion: genome.defaultPos, chromosomes,
       twoBitURL: genArkBase(id) + genome.twoBitPath,
-      defaultTracks, annotationTracks: { Ruler: [ruler], 'Genome Annotation': tracks },
+      defaultTracks,
+      annotationTracks: { Ruler: [ruler], ...(genes.length ? { Genes: genes } : {}), 'Genome Annotation': tracks },
       publicHubList: [], publicHubData: {}, cytobands: {},
     },
   };
