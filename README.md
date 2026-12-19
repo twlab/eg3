@@ -94,9 +94,35 @@ See [Run your own copy](https://epgg.github.io/installation) in the documentatio
 
 ## Embed EG3 on a website
 
-Try the [runnable examples](https://github.com/twlab/embed-eg3) or see [Embed the Browser](docs/docs/embedding.md) for the HTML iframe, a single-file JavaScript viewer and React components. The [gene explorer](eg-browser/embed/index.html) connects a host page to GENCODE v50. The embedding package has its own version. The documentation downloads include the `63.0.0-preview.3` package. The existing npm release 62.0.2 lacks these APIs and may forward failed BigWig requests to a proxy.
+Use an [HTML iframe](docs/docs/embedding.md#html-iframe) to display a public locus with no installation. For a gene panel you control, install the embedding package in your JavaScript or React project.
 
-From a checkout with dependencies installed, run `yarn package:embed` to create the standalone ZIP and npm preview tarball in `docs/static/downloads/embed/`. Run `yarn test:embed` with Google Chrome installed, or set `CHROME_PATH` to a Chromium executable. It exercises the actual downloads against synthetic data without contacting track hosts. No publish step is involved.
+```sh
+npm install @twlab/eg
+```
+
+With a bundler, put `<div id="viewer"></div>` in your page and run this module after the element exists.
+
+```js
+import { createBrowser } from "@twlab/eg/embed";
+
+async function start() {
+  const viewer = await createBrowser(document.getElementById("viewer"), {
+    genomeName: "hg38",
+    viewRegion: "chr17:7660000-7690000",
+  });
+  console.log(viewer.getView());
+}
+
+start().catch(console.error);
+```
+
+For React, import `GenomeViewer` from `@twlab/eg/viewer` for the gene panel or `GenomeHub` from `@twlab/eg/browser` with `@twlab/eg/style.css` for the full Browser. See the [embedding guide](docs/docs/embedding.md) for the downloadable package, standalone JavaScript, GENCODE v50 gene search and [runnable examples](https://github.com/twlab/embed-eg3).
+
+When redistributing the viewer, include `LICENSE.txt` and `THIRD_PARTY_NOTICES.txt` from the package or standalone ZIP.
+
+**Upgrading from `wuepgg`?** Follow the [migration guide](docs/docs/installation.md#existing-react-installations-on-6202). Keep private or signed URLs out of `wuepgg` 62.0.2, which may forward failed BigWig requests to a proxy.
+
+From a checkout with dependencies installed, run `yarn package:embed` to create the standalone ZIP and npm tarball in `docs/static/downloads/embed/`. Run `yarn test:embed` with Google Chrome installed, or set `CHROME_PATH` to a Chromium executable. It exercises the actual downloads against synthetic data without contacting track hosts. Neither command publishes to npm. See the [release checklist](eg-browser/embed/RELEASING.md) for the manual publish step.
 
 ## Questions or feedbacks?
 

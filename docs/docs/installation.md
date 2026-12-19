@@ -304,27 +304,35 @@ Links published for the 1st-generation browser use the path `/legacy/`. To keep 
 
 ## Use the Browser in your own web application
 
-For new projects, use the [embedding guide](embedding.md) to download the v63 preview, try the JavaScript example or embed the hosted Browser. The [example application](https://github.com/twlab/embed-eg3) includes the preview package. Each preview instance is independent and stores its view in memory by default.
+For a public locus, paste the [HTML iframe](embedding.md#html-iframe) into your page. For an interactive viewer inside your application, install the package in your project directory.
+
+```sh
+npm install @twlab/eg
+```
+
+You can also [install the downloaded tarball](embedding.md#install-the-package) or [download the standalone JavaScript viewer](embedding.md#without-a-bundler). None of these options require hosting a copy of the Browser or running a session backend.
+
+| Choose this for | Import | Styles |
+| --- | --- | --- |
+| [JavaScript with your own controls](embedding.md#with-a-bundler) | `import { createBrowser } from "@twlab/eg/embed"` | Included |
+| [React gene panel](embedding.md#gene-panel) | `import { GenomeViewer } from "@twlab/eg/viewer"` | Included |
+| [React Browser with menus](embedding.md#full-browser) | `import { GenomeHub } from "@twlab/eg/browser"` | `import "@twlab/eg/style.css"` |
+
+The React components use the host application's React and React DOM (18 or 19). For a working project, see the [example application](https://github.com/twlab/embed-eg3).
 
 ### Existing React installations on 62.0.2
 
 :::warning
-Version 62.0.2 may forward failed BigWig requests, including query parameters, to a proxy. Avoid private or signed URLs on this version.
+`wuepgg` 62.0.2 may forward failed BigWig requests, including query parameters, to a proxy. Avoid private or signed URLs on this version.
 :::
 
-The Browser is published on the NPM registry as the React component [`wuepgg`](https://www.npmjs.com/package/wuepgg).
-
-Install the package (React 18 or 19 is required):
-
-```sh
-npm install wuepgg
-```
-
-Import the `GenomeHub` component and its style sheet, and render it:
+To migrate, install `@twlab/eg`, replace your `wuepgg` imports and remove the old stylesheet import. For the full Browser, use both imports below. The package root also exports `GenomeHub` and `GenomeViewer`.
 
 ```jsx
-import { GenomeHub } from "wuepgg";
-import "wuepgg/style.css";
+"use client";
+
+import { GenomeHub } from "@twlab/eg/browser";
+import "@twlab/eg/style.css";
 
 const tracks = [
   { type: "ruler", name: "Ruler" },
@@ -334,10 +342,10 @@ const tracks = [
 export default function Browser() {
   return (
     <GenomeHub
-      storeConfig={{ storeId: "genome-1" }}
       genomeName="hg19"
-      viewRegion={{ genomeCoordinate: "chr7:27053397-27373765" }}
+      viewRegion="chr7:27053397-27373765"
       tracks={tracks}
+      height={600}
       showGenomeNavigator={true}
       showNavBar={true}
       showToolBar={true}
@@ -346,14 +354,21 @@ export default function Browser() {
 }
 ```
 
-The main properties of `GenomeHub` are:
+Check that the browser opens the expected position, displays the same tracks and handles a region change. Once all imports have moved, run `npm uninstall wuepgg`.
+
+**Review storage before upgrading.** Each embed now starts with independent in-memory state by default. To save sessions on your site's origin, set `storeConfig={{ storeId: "genome-1", enablePersistence: true }}`. Use a distinct ID for each independent persistent viewer. Persistence can store track URLs on the visitor's device.
+
+### Full Browser properties
+
+These settings apply to `GenomeHub`. The lightweight React component uses the [JavaScript viewer options](embedding.md#choose-tracks-and-assemblies).
 
 | Property | Description |
 | --- | --- |
-| `storeConfig` | State settings of this instance. `storeId` names the instance; give each instance on a page its own id. By default the state is kept in the web browser's storage; set `enablePersistence: false` to start fresh every time. |
+| `storeConfig` | Reusing a `storeId` shares state between instances with the same persistence setting. Set `enablePersistence: true` to store local sessions. |
 | `genomeName` | Genome assembly to load, for example `"hg38"` or `"mm10"`. |
-| `viewRegion` | Region to display first, for example `"chr7:27053397-27373765"`. |
+| `viewRegion` | Region to display, for example `"chr7:27053397-27373765"`. The legacy object form `{ genomeCoordinate: "chr7:27053397-27373765" }` also works. |
 | `tracks` | Tracks to display, written the same way as tracks in a [datahub](datahub/datahub.md). |
+| `dataHub` | A remote JSON or JSON5 hub. Tracks marked `showOnHubLoad` appear alongside inline tracks. |
 | `showGenomeNavigator`, `showNavBar`, `showToolBar` | Show the genome navigator, the navigation bar and the toolbar. |
 | `width`, `height` | Size of the component in pixels. |
 | `darkMode` | Use the dark theme. |
@@ -361,15 +376,11 @@ The main properties of `GenomeHub` are:
 
 ### Search, resizing and remote tracks in an embed
 
-With `wuepgg` 62.0.2, set `showNavBar={true}` and click the coordinate field to search by gene on an assembly with a configured gene source. Select a name and then an isoform to jump to its region.
+Set `showNavBar={true}` and click the coordinate field to search by gene on an assembly with a configured gene source. Select a name and then an isoform to jump to its region.
 
 For a responsive embed, omit `width` and size the parent container. The browser follows changes to that container even when the window size stays the same.
 
-#### Loading a hub in the source build
-
-[Download and install the v63 preview](embedding.md#react) before trying this example.
-
-The current EG3 source adds a `dataHub` prop to `GenomeHub`. The published `wuepgg` 62.0.2 package still needs the [array approach](#loading-a-hub-with-wuepgg-6202) below.
+#### Loading a hub with @twlab/eg {#loading-a-hub-in-the-source-build}
 
 Download the [GENCODE v50 example hub](datahub/example_datahub.md#searchable-gencode-v50-on-hg38) and serve it at `/hubs/gencode-v50-hg38.json` on your site. The Browser loads the hub next to the ruler and follows the width of its parent.
 
@@ -387,11 +398,11 @@ Download the [GENCODE v50 example hub](datahub/example_datahub.md#searchable-gen
 - Omit `tracks` to display just the hub. Set `"showOnHubLoad": true` on each track to show at startup. To add another track, open **Tracks → Remote Tracks → Available Tracks** and click the count in the table.
 - Use a JSON or JSON5 array. Relative paths for data files, coordinate indexes and gene search indexes resolve from the hub file. The [file host](tracks/file-tracks.md#configure-your-web-server-to-enable-cors) must allow your site to read them.
 - Changing `dataHub` cancels the previous request. A failed request leaves the inline tracks available and shows **Retry**. The alias `dataHubUrl` also works. If both are supplied, `dataHub` takes precedence.
-- Give each viewer its own `storeId`. An explicitly configured viewer ignores the host page’s query parameters. A standalone browser link uses [`?genome=…&hub=…`](url-params.md#hub).
+- Omit `storeId` for independent in-memory views. An explicitly configured viewer ignores the host page’s query parameters. A standalone browser link uses [`?genome=…&hub=…`](url-params.md#hub).
 
 #### Loading a hub with wuepgg 62.0.2
 
-Fetch the hub in your app and pass the resulting array as `tracks` when mounting `GenomeHub`. This example expects a flat array of track definitions with absolute file and index URLs. To display only the rows marked for startup, filter the array with `tracks.filter(track => track.showOnHubLoad)`.
+If you still maintain an old `wuepgg` integration, fetch the hub in your app and pass the resulting array as `tracks` when mounting `GenomeHub`. This example expects a flat array of track definitions with absolute file and index URLs. To display only the rows marked for startup, filter the array with `tracks.filter(track => track.showOnHubLoad)`.
 
 ```js
 async function loadTracks(hubUrl) {
@@ -405,7 +416,7 @@ async function loadTracks(hubUrl) {
 
 If a file path is relative, resolve it against the hub URL first, for example with `new URL(track.url, hubUrl).href`. Do the same for any relative `indexUrl`. See [file hosting requirements](tracks/file-tracks.md#configure-your-web-server-to-enable-cors).
 
-The full list of properties is in the [package description](https://www.npmjs.com/package/wuepgg).
+The [legacy package description](https://www.npmjs.com/package/wuepgg) covers `wuepgg`. For current examples, see the [embedding guide](embedding.md).
 
 ## Run the tests
 

@@ -1,7 +1,7 @@
 // Exercise the downloads exactly as a host site would. All data requests are intercepted.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { build } from "esbuild";
@@ -11,20 +11,48 @@ import { chromium } from "playwright-core";
 const downloads = "docs/static/downloads/embed/";
 const { version } = JSON.parse(await readFile("eg-browser/embed/package.json"));
 const site = await mkdtemp(path.resolve(process.env.EG3_TEST_PARENT ?? "dist", "test-"));
-const pkg = path.join(site, "node_modules/wuepgg");
-await mkdir(pkg, { recursive: true });
-execFileSync("tar", ["-xzf", downloads + `wuepgg-${version}.tgz`, "--strip-components", "1", "-C", pkg]);
+const pkg = path.join(site, "node_modules/@twlab/eg");
+const archive = path.resolve(downloads, `twlab-eg-${version}.tgz`);
+// Install like a host application. The JavaScript entry needs no peer
+// dependencies and the tarball must install with the network disabled.
+await writeFile(path.join(site, "package.json"), '{"private":true,"type":"module"}');
+execFileSync("npm", ["install", "--offline", "--ignore-scripts", "--no-audit", "--no-fund",
+  "--cache", path.join(site, ".npm-cache"), "--no-package-lock", archive], { cwd: site });
+const manifest = JSON.parse(await readFile(path.join(pkg, "package.json")));
+assert.equal(manifest.name, "@twlab/eg");
+assert.equal(manifest.version, version);
+assert.ok(!manifest.private && !manifest.scripts);
+assert.equal(manifest.publishConfig.access, "public");
+for (const peer of ["react", "react-dom"]) {
+  assert.equal(manifest.peerDependenciesMeta[peer].optional, true);
+}
+// Compile the copy-and-paste JavaScript example with a common bundler target.
+// This also checks that the standalone import has no external dependencies.
+const readme = await readFile(path.join(pkg, "README.md"), "utf8");
+const example = readme.match(/^```js\n([\s\S]+?)\n```/m)?.[1];
+assert.ok(example, "Missing JavaScript quick start");
+const standalone = await build({
+  stdin: { contents: example, resolveDir: site }, bundle: true, write: false,
+  format: "esm", target: "es2020", metafile: true,
+});
+assert.deepEqual(Object.keys(standalone.metafile.inputs).map(file => path.basename(file)).sort(),
+  ["<stdin>", "embed.js"]);
 const zip = unzipSync(await readFile(downloads + "eg3-embed.zip"));
 assert.ok(zip["index.html"] && zip["gencode-v50-hg38.json"] && zip["iframe.html"]);
-assert.deepEqual(Buffer.from(zip["embed.js"]), await readFile(path.join(pkg, "embed.js")));
+const credits = Buffer.from(zip["THIRD_PARTY_NOTICES.txt"]).toString();
+assert.match(credits, /^react@\d/m);
+assert.match(credits, /^bbi-js\//m);
+for (const name of ["embed.js", "LICENSE.txt", "THIRD_PARTY_NOTICES.txt"]) {
+  assert.deepEqual(Buffer.from(zip[name]), await readFile(path.join(pkg, name)));
+}
 
 await writeFile(path.join(site, "host.tsx"), `
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { GenomeHub } from "wuepgg";
-import { GenomeViewer } from "wuepgg/viewer";
-import { createBrowser } from "wuepgg/embed";
-import "wuepgg/style.css";
+import { GenomeHub } from "@twlab/eg/browser";
+import { GenomeViewer } from "@twlab/eg/viewer";
+import { createBrowser } from "@twlab/eg/embed";
+import "@twlab/eg/style.css";
 const root = createRoot(document.querySelector("main")!);
 const tracks = [{type:"ruler",name:"Ruler"}];
 const customGenome = {id:"tiny",chromosomes:[{name:"chr1",length:9000}],defaultRegion:"chr1:11-3500"};
@@ -52,8 +80,8 @@ execFileSync("node", [tsc, "--strict", "--noEmit", "--skipLibCheck", "--noUnchec
 await writeFile(path.join(site, "ssr.mjs"), `
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
-import { GenomeViewer, GenomeHub } from "wuepgg";
-import { createBrowser } from "wuepgg/embed";
+import { GenomeViewer, GenomeHub } from "@twlab/eg";
+import { createBrowser } from "@twlab/eg/embed";
 for (const C of [GenomeViewer, GenomeHub]) renderToString(createElement(C,{genomeName:"hg38"}));
 if (typeof createBrowser !== "function") throw Error("Missing JavaScript entry");
 `);
