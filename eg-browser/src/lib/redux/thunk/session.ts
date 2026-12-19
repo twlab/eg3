@@ -1,11 +1,10 @@
+import { restorePosition } from "@/lib/restorePosition";
 import { siteConfig } from "@/lib/siteConfig";
 import type { RootState } from "../createStore";
 import { beginSessionOpen, matchesCustomGenome, sessionGenome } from "@/lib/sessionOpen";
 import { siteCatalog } from "@/lib/genomeCatalog";
 import {
-  GenomeCoordinate,
   ITrackModel,
-  DisplayedRegionModel,
   GenomeSerializer,
   GenomeHubManager,
   getGenomeConfig,
@@ -30,7 +29,6 @@ function sessionGenomeId(session: any) {
 
 export function convertSession(session: any, dispatch: any, site: GenomeConfig | null) {
   let newGenomeConfig = site;
-  let coordinate: GenomeCoordinate | null = null;
   const curGenomeName = sessionGenomeId(session);
   if (session.userViewRegion) session = { ...session, viewRegion: session.userViewRegion };
   const tracks = session.tracks
@@ -55,32 +53,11 @@ export function convertSession(session: any, dispatch: any, site: GenomeConfig |
     }
   }
 
-  if (
-    newGenomeConfig &&
-    session.viewRegion &&
-    typeof session.viewRegion === "object"
-  ) {
-    coordinate = new DisplayedRegionModel(
-      newGenomeConfig?.navContext,
-      session.viewRegion._startBase,
-      session.viewRegion._endBase,
-    ).currentRegionAsString() as GenomeCoordinate | null;
-  } else if (newGenomeConfig && session?.viewRegion) {
-    coordinate = session.viewRegion;
-  } else if (newGenomeConfig && session?.viewInterval) {
-    coordinate = new DisplayedRegionModel(
-      newGenomeConfig?.navContext,
-      session.viewInterval.start,
-      session.viewInterval.end,
-    ).currentRegionAsString() as GenomeCoordinate | null;
-  } else if (newGenomeConfig && newGenomeConfig.defaultRegion) {
-    coordinate = newGenomeConfig.defaultRegion;
-  }
-
   if (!newGenomeConfig) {
     throw new Error("Invalid session file format, could not parse view region");
   }
 
+  const coordinate = restorePosition(session, newGenomeConfig);
   const mappedTracks = tracks.map((track: any) => {
     return {
       ...track,

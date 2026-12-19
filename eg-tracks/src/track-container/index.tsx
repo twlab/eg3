@@ -10,7 +10,6 @@ import NavigationContext from "../models/NavigationContext";
 import DisplayedRegionModel from "../models/DisplayedRegionModel";
 import GenomeSerializer from "../genome-hub/GenomeSerializer";
 import RegionSet from "../models/RegionSet";
-import { FeatureSegment } from "../models/FeatureSegment";
 
 /**
  * TrackContainerRepresentable serves as the boundary between the new serializable TrackModel and the previous
@@ -249,95 +248,40 @@ export function TrackContainerRepresentable({
 
     [onTracksChange, convertTrackModelToITrackModel, selectedRegionSet],
   );
-  function currentRegionAsString(segments: FeatureSegment[]): string {
-    if (segments.length === 1) {
-      return segments[0].toString();
-    } else {
-      const first = segments[0];
-      const last = segments[segments.length - 1];
-
-      return first.toStringWithOther(last);
-    }
-  }
-  const handleNewRegion = useCallback(
-    (startbase: number, endbase: number) => {
-      let newCoordinate;
-      if (selectedRegionSet) {
-        let setNavContext;
-        if (typeof selectedRegionSet === "object") {
-          const newRegionSet = RegionSet.deserialize(selectedRegionSet);
-          setNavContext = newRegionSet.makeNavContext();
-        } else {
-          setNavContext = selectedRegionSet.makeNavContext();
-        }
-        setNavContext._isRegionSet = true;
-
-        const genomeFeatureSegment: Array<FeatureSegment> =
-          setNavContext.getFeaturesInInterval(startbase, endbase);
-
-        newCoordinate = currentRegionAsString(
-          genomeFeatureSegment,
-        ) as GenomeCoordinate;
-      } else {
-        const genomeFeatureSegment: Array<FeatureSegment> =
-          genomeConfig.navContext.getFeaturesInInterval(startbase, endbase);
-        newCoordinate = currentRegionAsString(
-          genomeFeatureSegment,
-        ) as GenomeCoordinate;
-      }
-
-      onNewRegion(newCoordinate);
+  // Scroll events can land between bases. Snap in context space before
+  // splitting the interval into features and producing a navigation string.
+  const regionForInput = useCallback(
+    (start: number, end: number) => {
+      const context = selectedRegionSet
+        ? RegionSet.deserialize(selectedRegionSet).makeNavContext()
+        : genomeConfig.navContext;
+      return new DisplayedRegionModel(context, start, end);
     },
-    [onNewRegion, selectedRegionSet],
+    [genomeConfig, selectedRegionSet],
+  );
+  const handleNewRegion = useCallback(
+    (start: number, end: number) => {
+      onNewRegion(regionForInput(start, end).currentRegionAsInput());
+    },
+    [onNewRegion, regionForInput],
   );
   const handleSetRegion = useCallback(
     (set: RegionSet | null) => {
-      let coordinate: GenomeCoordinate | null = null;
-      if (set) {
-        const newVisData: any = new DisplayedRegionModel(set.makeNavContext());
-        coordinate =
-          newVisData.currentRegionAsString() as GenomeCoordinate | null;
-      } else {
-        coordinate = genomeConfig.defaultRegion;
-      }
+      const coordinate = set
+        ? new DisplayedRegionModel(set.makeNavContext()).currentRegionAsInput()
+        : genomeConfig.defaultRegion;
       onSetSelected(set, coordinate);
     },
-    [onNewRegion],
+    [genomeConfig, onSetSelected],
   );
   const handleNewRegionSelect = useCallback(
     (startbase: number, endbase: number, highlightSearch: boolean = false) => {
-      let newCoordinate;
-
-      if (selectedRegionSet) {
-        let setNavContext;
-        if (typeof selectedRegionSet === "object") {
-          const newRegionSet = RegionSet.deserialize(selectedRegionSet);
-          setNavContext = newRegionSet.makeNavContext();
-        } else {
-          setNavContext = selectedRegionSet.makeNavContext();
-        }
-        setNavContext._isRegionSet = true;
-
-        const genomeFeatureSegment: Array<FeatureSegment> =
-          setNavContext.getFeaturesInInterval(startbase, endbase);
-
-        newCoordinate = currentRegionAsString(
-          genomeFeatureSegment,
-        ) as GenomeCoordinate;
-      } else {
-        const genomeFeatureSegment: Array<FeatureSegment> =
-          genomeConfig.navContext.getFeaturesInInterval(startbase, endbase);
-        newCoordinate = currentRegionAsString(
-          genomeFeatureSegment,
-        ) as GenomeCoordinate;
-      }
-
-      onNewRegionSelect(newCoordinate as GenomeCoordinate);
+      const region = regionForInput(startbase, endbase);
+      onNewRegionSelect(region.currentRegionAsInput());
 
       if (highlightSearch) {
         const newHightlight = {
-          start: startbase,
-          end: endbase,
+          ...region.getContextCoordinates().serialize(),
           display: true,
           color: "rgba(0, 123, 255, 0.25)",
           tag: "",
@@ -347,8 +291,7 @@ export function TrackContainerRepresentable({
       }
     },
     [
-      selectedRegionSet,
-      genomeConfig,
+      regionForInput,
       onNewRegionSelect,
       highlights,
       onNewHighlight,

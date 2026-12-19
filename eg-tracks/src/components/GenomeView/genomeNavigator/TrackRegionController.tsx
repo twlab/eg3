@@ -36,7 +36,7 @@ const TrackRegionController: FC<TrackRegionControllerProps> = ({
   padding,
 }) => {
   const [showModal, setShowModal] = useState(false);
-  const coordinates = selectedRegion.currentRegionAsString();
+  const coordinates = selectedRegion.currentRegionAsInput();
 
   return (
     <div

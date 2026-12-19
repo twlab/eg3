@@ -1,4 +1,3 @@
-import { navigationInput } from "@/lib/liveView";
 import React, { useRef, useState, KeyboardEvent } from "react";
 
 import type { GenomeCoordinate, ITrackModel } from "wuepgg3-track";
@@ -75,7 +74,7 @@ const RegionsPanel: React.FC<RegionsPanelProps> = ({
   };
 
   const { color, background } = contentColorSetup;
-  const coordinates = navigationInput(selectedRegion.currentRegionAsString());
+  const coordinates = selectedRegion.currentRegionAsInput();
 
   return (
     <div className="px-4 py-2 flex flex-col gap-3" onClick={(e) => e.stopPropagation()}>

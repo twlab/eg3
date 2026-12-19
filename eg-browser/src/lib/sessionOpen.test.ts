@@ -1,3 +1,4 @@
+import { getGenomeConfig } from "wuepgg3-track";
 import { readSessionGenome } from "./hooks/useGenome";
 import { sessionPosition } from "./sessionPosition";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -5,7 +6,7 @@ import { loadGenomeCatalog, siteCatalog } from "./genomeCatalog";
 import { localCopy } from "./openOnlineSession";
 import { beginSessionOpen } from "./sessionOpen";
 import { displayedPosition, navigationInput } from "./liveView";
-import { importOneSession } from "./redux/thunk/session";
+import { convertSession, importOneSession } from "./redux/thunk/session";
 import { upsertSession, type BrowserSession } from "./redux/slices/browserSlice";
 import type { RootState } from "./redux/createStore";
 
@@ -17,6 +18,7 @@ const local = vi.hoisted(() => ({
 vi.mock("wuepgg3-track", async () => ({
   generateUUID: () => crypto.randomUUID(),
   GenomeHubManager: { getInstance: () => local },
+  RegionSet: (await import("wuepgg3-track/src/models/RegionSet")).default,
   GenomeSerializer: (await import("wuepgg3-track/src/genome-hub/GenomeSerializer")).default,
   getGenomeConfig: (await import("wuepgg3-track/src/models/genomes/allGenomes")).getGenomeConfig,
   DisplayedRegionModel: (await import("wuepgg3-track/src/models/DisplayedRegionModel")).default,
@@ -139,4 +141,36 @@ it("keeps an inactive catalog session lazy and lets a missing assembly be retrie
   await expect(readSessionGenome(id, false, siteCatalog)).rejects.toThrow(/assembly/);
   expect((await readSessionGenome(id, false, siteCatalog))?.id).toBe(id);
   expect(local.getGenomeById).not.toHaveBeenCalled();
+});
+
+it("restores zero-based offsets once and preserves navigation strings and live coordinates", () => {
+  const config = getGenomeConfig("hg38")!;
+  const restore = (fields: object) =>
+    convertSession({ genomeId: "hg38", tracks: [], ...fields }, dispatch, config);
+  for (const fields of [
+    { viewRegion: { _startBase: 99, _endBase: 200 } },
+    { viewInterval: { start: 99, end: 200 } },
+    { viewRegion: "chr1:100-200", viewInterval: { start: 99, end: 200 } },
+    { viewRegion: "chr1:1-50", userViewRegion: "chr1:100-200" },
+  ]) {
+    const session = restore(fields);
+    expect(session.viewRegion).toBe("chr1:100-200");
+    expect(restore(session).userViewRegion).toBe("chr1:100-200");
+    expect(displayedPosition(session)).toBe("chr1:99-200");
+    expect(navigationInput(displayedPosition(session)!)).toBe(session.viewRegion);
+  }
+});
+
+it("interprets saved offsets in the selected set, including a single named feature", () => {
+  const set = {
+    genomeName: "hg38", name: "set", flankingStrategy: { type: 0, upstream: 0, downstream: 0 },
+    features: [{ name: "promoter", strand: "+", locus: { chr: "chr7", start: 1000, end: 2000 } }],
+  };
+  for (const field of ["regionSetView", "selectedRegionSet"]) {
+    const session = convertSession({
+      genomeId: "hg38", tracks: [], [field]: set, viewInterval: { start: 10, end: 100 },
+    }, dispatch, getGenomeConfig("hg38")!);
+    expect(session.viewRegion).toBe("promoter:1011-1100");
+    expect(session.selectedRegionSet).toEqual(set);
+  }
 });
