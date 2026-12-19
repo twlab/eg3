@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "./components/ui/panel/panels.css";
 
 body {
   font-family: -apple-system, BlinkMacSystemFont, sans-serif;
@@ -577,30 +578,9 @@ button:hover {
   display: none;
 }
 
-.eg-browser .genome-picker-tabs {
-  align-items: stretch;
-  background: rgba(128, 128, 128, .07);
-  box-shadow: 0 2px 4px rgb(0 0 0 / 15%);
-}
-
-.eg-browser .genome-picker-tabs button {
-  border-radius: 0;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  padding-block: 14px;
-  background: transparent;
-  box-shadow: none;
-  font-weight: 500;
-  letter-spacing: .02em;
-}
-
-.eg-browser .genome-picker-tabs button[aria-pressed="true"] {
-  border-bottom-color: currentColor;
-}
-
 .eg-browser .browser-header {
   padding-block: 7px;
-  border-bottom-color: transparent;
+  border-bottom-color: var(--panel-line);
 }
 
 .eg-browser .browser-menus {

@@ -11,6 +11,11 @@ import {
   updateCurrentSession,
 } from "@/lib/redux/slices/browserSlice";
 import {
+  AdjustmentsHorizontalIcon,
+  QuestionMarkCircleIcon,
+  ShareIcon,
+  Squares2X2Icon,
+  QueueListIcon,
   SunIcon,
   MoonIcon,
   ArrowLeftIcon,
@@ -58,11 +63,11 @@ import RegionsPanel from "./RegionsPanel";
 import type { GenomeCoordinate } from "wuepgg3-track";
 
 const menuItems = [
-  { tab: "tracks", label: "Tracks", icon: "🎹", color: "#076bd4" },
-  { tab: "apps", label: "Apps", icon: "🔧", color: "#21833a" },
-  { tab: "settings", label: "Settings", icon: "⚙", color: "#087d91" },
-  { tab: "share", label: "Share", icon: "📨", color: "#ca3443" },
-  { tab: "help", label: "Help", icon: "📖", color: "#ffc107" },
+  { tab: "tracks", label: "Tracks", icon: QueueListIcon, color: "#1666b2" },
+  { tab: "apps", label: "Apps", icon: Squares2X2Icon, color: "#24774b" },
+  { tab: "settings", label: "Settings", icon: AdjustmentsHorizontalIcon, color: "#087285" },
+  { tab: "share", label: "Share", icon: ShareIcon, color: "#b63242" },
+  { tab: "help", label: "Help", icon: QuestionMarkCircleIcon, color: "#915600" },
 ] as const;
 
 type NavBarProps = {
@@ -88,6 +93,7 @@ export default function NavBar(props: NavBarProps) {
   const currentSession: BrowserSession | null =
     useAppSelector(selectCurrentSession);
 
+  const [keepSearch, setKeepSearch] = useState(false);
   const [panelCounter, setPanelCounter] = useState(0);
   const incrementPanelCounter = useCallback(() => {
     setPanelCounter((c) => c + 1);
@@ -152,6 +158,7 @@ export default function NavBar(props: NavBarProps) {
   }, [currentSession]);
   useEffect(() => {
     setNavigationPath([]);
+    setKeepSearch(false);
   }, [currentTab]);
 
   useEffect(() => {
@@ -290,20 +297,17 @@ export default function NavBar(props: NavBarProps) {
     return species.name ? species : getSpeciesInfo(_genomeConfig.id);
   }, [_genomeConfig, currentSession?.customGenome]);
 
-  const menus = menuItems.map(({ tab, label, icon, color }) => {
+  const menus = menuItems.map(({ tab, label, icon: Icon, color }) => {
     if (isPackageMode && tab === "share") return null;
     return (
       <button
         key={tab}
-        className="browser-menu-button shrink-0"
+        className="browser-menu-button browser-command shrink-0"
         aria-expanded={currentTab === tab}
-        style={{
-          background: color,
-          color: tab === "help" ? "#222" : "white",
-        }}
+        style={{ "--command-color": color } as React.CSSProperties}
         onClick={(event) => openTab(tab, event)}
       >
-        <span aria-hidden="true">{icon}</span>
+        <Icon width={17} aria-hidden="true" />
         {label}
       </button>
     );
@@ -489,7 +493,7 @@ export default function NavBar(props: NavBarProps) {
         <AnimatePresence>
           {currentSession && isSmallScreen && mobileMenuOpen && (
             <motion.div
-              className="absolute top-full left-0 right-0 z-50 flex flex-wrap items-center gap-2 border-b border-gray-300 bg-white p-3 shadow-lg dark:bg-dark-background"
+              className="eg-mobile-menu absolute top-full left-0 right-0 z-50 flex flex-wrap items-center gap-2 border-b border-gray-300 bg-white p-3 shadow-lg dark:bg-dark-background"
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
@@ -506,7 +510,7 @@ export default function NavBar(props: NavBarProps) {
         <AnimatePresence>
           {currentTab !== null && currentSession !== null && (
             <motion.div
-              className={`absolute ${
+              className={`eg-menu-anchor absolute ${
                 isSmallScreen ? "top-full left-0 right-0" : ""
               } bg-transparent z-50`}
               style={
@@ -525,9 +529,13 @@ export default function NavBar(props: NavBarProps) {
               transition={{ duration: 0.1 }}
             >
               <ResizablePanel
-                title={currentTab || undefined}
-                initialWidth={250}
-                initialHeight={300}
+                key={currentTab}
+                title={currentTab === "tab-genome-picker" ? "Choose a genome"
+                  : currentTab === "regions" ? "Find a region"
+                  : currentTab.charAt(0).toUpperCase() + currentTab.slice(1)}
+                onPinChange={currentTab === "regions" ? setKeepSearch : undefined}
+                initialWidth={280}
+                initialHeight={currentTab === "help" ? 326 : currentTab === "settings" ? 250 : 300}
                 onClose={() => dispatch(setNavigationTab(null))}
                 onIncrement={incrementPanelCounter}
                 navigationPath={navigationPath}
@@ -549,7 +557,7 @@ export default function NavBar(props: NavBarProps) {
                         color: darkTheme ? "#e2e8f0" : "#222",
                       }}
                       genomeConfig={genomeConfig as any}
-                      onClose={() => dispatch(setNavigationTab(null))}
+                      onClose={() => { if (!keepSearch) dispatch(setNavigationTab(null)); }}
                     />
                   )}
                 {currentTab === "tab-genome-picker" && (

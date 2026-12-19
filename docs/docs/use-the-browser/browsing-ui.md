@@ -24,7 +24,7 @@ This page describes the main window of the Browser once a genome is open, and ho
 
 The text in the tool bar, for example `150.0 Kb in 1124px, 1px equals 133 bp`, gives the size of the region shown, the width of the track area in pixels, and how many base pairs one pixel covers.
 
-The menus of the top bar and the tool bar open as panels. Close a panel with the **×** at its top right, by pressing Esc, or by clicking outside it. The switch at the bottom left of a panel pins it, so that it stays open when you click elsewhere. Drag the bottom-right corner to resize the panel.
+The menus of the top bar and the tool bar open as panels. Close a panel with the **×** at its top right, by pressing Esc, or by clicking outside it. Select **Keep open** in the title bar to leave a panel open when you click elsewhere. Opening another menu resets this choice. Drag the bottom-right corner to resize the panel.
 
 ## Jump to a gene, SNP or region
 

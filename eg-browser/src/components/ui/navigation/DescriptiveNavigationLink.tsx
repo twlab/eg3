@@ -8,6 +8,7 @@ export default function DescriptiveNavigationLink({
   onClick,
   params,
   compact = false,
+  icon: Icon,
 }: {
   title: string;
   description?: string;
@@ -15,6 +16,7 @@ export default function DescriptiveNavigationLink({
   onClick?: () => void;
   params?: Record<string, string>;
   compact?: boolean;
+  icon?: typeof ChevronRightIcon;
 }) {
   const { push } = useNavigation();
 
@@ -28,13 +30,11 @@ export default function DescriptiveNavigationLink({
 
   if (compact) {
     return (
-      <div
-        onClick={handleClick}
-        className="flex items-center justify-between px-2 py-1 hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer text-base"
-      >
-        <div className="text-primary dark:text-dark-primary font-sm">{title}</div>
-        <ChevronRightIcon className="h-5 w-5 text-gray-500 dark:text-gray-300" />
-      </div>
+      <button type="button" className="eg-menu-row" title={description} onClick={handleClick}>
+        {Icon && <Icon className="eg-menu-icon" aria-hidden="true" />}
+        <span>{title}</span>
+        <ChevronRightIcon className="eg-menu-arrow" aria-hidden="true" />
+      </button>
     );
   }
 

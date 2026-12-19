@@ -137,6 +137,7 @@ export default function NavigationStack({
             style={{
               width,
               height,
+              visibility: path.length ? "hidden" : "visible",
               // transform: path.length > 0 ? "translateX(-33%)" : "translateX(0)",
               // opacity: path.length > 0 ? 0.3 : 1,
               // transition: "transform 220ms ease, opacity 220ms ease",
@@ -158,7 +159,7 @@ export default function NavigationStack({
                 style={{
                   width,
                   height,
-                  // transform,
+                  visibility: idx === path.length - 1 ? "visible" : "hidden",
                   // transition: "transform 220ms ease",
                 }}
               >

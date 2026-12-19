@@ -1,4 +1,13 @@
 import { useMemo } from "react";
+import {
+  BookmarkSquareIcon,
+  CameraIcon,
+  ChartBarIcon,
+  CodeBracketIcon,
+  MapIcon,
+  PresentationChartLineIcon,
+  SignalIcon,
+} from "@heroicons/react/24/outline";
 import NavigationStack, {
   NavigationDestination,
 } from "../../../core-navigation/NavigationStack";
@@ -86,19 +95,21 @@ export default function AppsTab({
 
   return (
     <NavigationStack destinations={destinations} panelCounter={panelCounter} onPathChange={onNavigationPathChange}>
-      <div className="flex flex-col divide-y divide-gray-200 dark:divide-gray-800">
-        <DescriptiveNavigationLink compact path="region-set-view" title="Region Set View" description="View and analyze sets of genomic regions" />
-        <DescriptiveNavigationLink compact path="gene-plot" title="Gene Plot" description="Create and customize gene-centric visualizations" />
-        <DescriptiveNavigationLink compact path="scatter-plot" title="Scatter Plot" description="Generate scatter plots for genomic data analysis" />
+      <div className="flex flex-col">
+        <DescriptiveNavigationLink compact icon={MapIcon} path="region-set-view" title="Region Set View" description="View and analyze sets of genomic regions" />
+        <DescriptiveNavigationLink compact icon={ChartBarIcon} path="gene-plot" title="Gene Plot" description="Create and customize gene-centric visualizations" />
+        <DescriptiveNavigationLink compact icon={PresentationChartLineIcon} path="scatter-plot" title="Scatter Plot" description="Generate scatter plots for genomic data analysis" />
+        <div role="separator" className="eg-menu-separator" />
         {!signedIn && (
-          <DescriptiveNavigationLink compact path="session" title="Session" description="Manage and share your browser sessions" />
+          <DescriptiveNavigationLink compact icon={BookmarkSquareIcon} path="session" title="Session" description="Manage and share your browser sessions" />
         )}
         {live && (
-          <DescriptiveNavigationLink compact path="go-live" title="Go Live"
+          <DescriptiveNavigationLink compact icon={SignalIcon} path="go-live" title="Go Live"
             description={live.active ? "Manage your presentation and viewer link" : "Present this view to read-only followers"} />
         )}
-        <DescriptiveNavigationLink compact path="screenshot" title="Screenshot" description="Capture and export browser views as images" />
-        <DescriptiveNavigationLink compact path="fetch-sequence" title="Fetch Sequence" description="Retrieve and analyze genomic sequences" />
+        {(!signedIn || live) && <div role="separator" className="eg-menu-separator" />}
+        <DescriptiveNavigationLink compact icon={CameraIcon} path="screenshot" title="Screenshot" description="Capture and export browser views as images" />
+        <DescriptiveNavigationLink compact icon={CodeBracketIcon} path="fetch-sequence" title="Fetch Sequence" description="Retrieve and analyze genomic sequences" />
       </div>
     </NavigationStack>
   );

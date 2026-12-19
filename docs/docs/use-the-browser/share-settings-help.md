@@ -6,7 +6,7 @@ sidebar_position: 6
 
 Open **Settings**, **Share** or **Help** from the top bar. On small screens, open **Menu** first.
 
-To keep a panel open while you browse, click the lock at the bottom left. Drag the bottom-right corner to resize the panel. Press **Esc** or click **×** to close it. Clicking outside also closes an unpinned panel.
+Select **Keep open** in the title bar to leave a panel open while you browse. Opening another menu resets this choice. Drag the bottom-right corner to resize the panel. Press **Esc** or click **×** to close it. Clicking outside also closes an unpinned panel.
 
 ## Share
 

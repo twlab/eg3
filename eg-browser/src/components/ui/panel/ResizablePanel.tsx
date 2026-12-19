@@ -2,8 +2,6 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import {
   ChevronLeftIcon,
   XMarkIcon,
-  LockClosedIcon,
-  LockOpenIcon,
 } from "@heroicons/react/24/outline";
 import { useAppDispatch, useAppSelector } from "../../../lib/redux/hooks";
 import {
@@ -71,17 +69,13 @@ export default function ResizablePanel(props: ResizablePanelProps) {
   const [translate, setTranslate] = useState({ x: 0, y: 0 });
   const dragOffset = useRef({ x: 0, y: 0 });
   const [viewport, setViewport] = useState(viewportSize);
-  const [headerHover, setHeaderHover] = useState(false);
   const [isResizing, setIsResizing] = useState(false);
   const [pinned, setPinned] = useState(false);
 
   const togglePin = (e: React.PointerEvent | React.MouseEvent) => {
     e.stopPropagation();
-    setPinned((prev) => {
-      const next = !prev;
-      props.onPinChange?.(next);
-      return next;
-    });
+    setPinned(!pinned);
+    props.onPinChange?.(!pinned);
   };
 
   const dragState = useRef<{
@@ -468,236 +462,61 @@ export default function ResizablePanel(props: ResizablePanelProps) {
     transform: `translate(${translate.x}px, ${translate.y}px)`,
     position: "relative",
     pointerEvents: "auto",
-    // background: isResizing ? "transparent" : undefined,
-    color: "var(--text, #111827)",
     display: "flex",
     flexDirection: "column",
     boxSizing: "border-box",
     minWidth: 0,
     maxWidth: Math.min(maxWidth ?? Infinity, viewport.width),
     maxHeight: Math.min(maxHeight ?? Infinity, viewport.height),
-    borderRadius: 5,
-    overflow: "hidden",
-    boxShadow: "0 6px 18px rgba(0,0,0,0.12)",
+    zIndex: 51,
   };
 
-  const headerBg = headerHover
-    ? "linear-gradient(180deg, rgba(60,140,200,0.72), rgba(60,140,200,0.22))"
-    : "linear-gradient(180deg, rgba(31, 169, 255, 0.56), rgba(135,206,250,0.14))";
-
-  // change resize box opacity and content style
-  const contentStyle: React.CSSProperties = {
-    // padding: 12,
-    minWidth: 0,
-    opacity: isResizing ? 0.9 : 1,
-    transition: "opacity 200ms linear",
-    pointerEvents: isResizing ? "none" : undefined,
-    willChange: "opacity",
-  };
+  const destination = navigationPath[navigationPath.length - 1]?.path;
+  const heading = destination
+    ? destination.split("-").map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(" ")
+    : title;
 
   return (
-    <div
-      ref={panelRef}
-      style={{ ...panelStyle, zIndex: 51 }}
-      className="shadow-lg bg-white dark:bg-dark-background"
-    >
-      <div
-        className="flex items-center justify-between px-2 relative transition-all"
-        style={{
-          // paddingTop: 1,
-          // paddingBottom: 1,
-          cursor: "move",
-          userSelect: "none",
-          touchAction: "none",
-          background: headerBg,
-
-          backdropFilter: headerHover
-            ? "blur(10px) saturate(150%)"
-            : "blur(8px) saturate(130%)",
-          WebkitBackdropFilter: headerHover
-            ? "blur(10px) saturate(150%)"
-            : "blur(8px) saturate(130%)",
-        }}
-        onPointerDown={onHeaderPointerDown}
-        onMouseEnter={() => setHeaderHover(true)}
-        onMouseLeave={() => setHeaderHover(false)}
-      >
-        <div
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            top: 0,
-            height: 8,
-            pointerEvents: "none",
-            borderTopLeftRadius: 5,
-            borderTopRightRadius: 5,
-            background: headerHover
-              ? "linear-gradient(180deg, rgba(255,255,255,0.9), rgba(255,255,255,0))"
-              : "linear-gradient(180deg, rgba(255,255,255,0.90), rgba(255,255,255,0))",
-          }}
-        />
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          {leading ? (
-            // The bar is a drag handle, so keep pointer-downs on the controls
-            // from starting a drag.
-            <div
-              className="flex items-center gap-2"
-              onPointerDown={(e) => e.stopPropagation()}
-            >
-              {leading}
-            </div>
-          ) : null}
-          {navigationPath.length > 0 ? (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                props.onIncrement?.();
-              }}
-              onPointerDown={(e) => e.stopPropagation()}
-              className="p-1 rounded-full hover:bg-blue-600 hover:text-white dark:hover:bg-blue-800/60 dark:text-blue-200 transition-colors"
-              title="Increment counter"
-              aria-label="Back"
-            >
-              <ChevronLeftIcon className="h-4 w-4" aria-hidden="true" />
-            </button>
-          ) : (
-            ""
-          )}
-          <div className="flex items-center">
-            <strong className="text-md text-gray-900 dark:text-dark-primary font-semibold">
-              {title ? title.charAt(0).toUpperCase() + title.slice(1) : title}
-
-              {navigationPath.length > 0 &&
-              navigationPath[navigationPath.length - 1]?.path
-                ? ` / ${String(navigationPath[navigationPath.length - 1].path)
-                    .split("-")
-                    .map((s) =>
-                      s ? s.charAt(0).toUpperCase() + s.slice(1) : s,
-                    )
-                    .join(" ")}`
-                : ""}
-            </strong>
-          </div>
-        </div>
-        {header || actions ? (
-          <div className="flex items-center gap-2">
-            {actions ? (
-              // The bar is a drag handle, so keep pointer-downs on the controls
-              // from starting a drag.
-              <div
-                className="flex items-center gap-2"
-                onPointerDown={(e) => e.stopPropagation()}
-              >
-                {actions}
-              </div>
-            ) : null}
-            {header ? (
-              <>
-                <span className="text-sm text-gray-700 dark:text-dark-primary">
-                  <kbd
-                    className="px-1 font-mono"
-                    style={{
-                      backgroundColor: "var(--foreground)",
-                      color: "var(--background)",
-                      opacity: 0.7,
-                    }}
-                  >
-                    Esc
-                  </kbd>{" "}
-                  to close
-                </span>
-
-                <button
-                  onClick={onClose}
-                  onPointerDown={(e) => e.stopPropagation()}
-                  aria-label="Close"
-                  title="Close"
-                  className="rounded-md text-red-600 hover:bg-red-100 dark:hover:bg-red-700 transition-colors duration-150"
-                >
-                  <XMarkIcon className="w-5 h-5" />
-                </button>
-              </>
-            ) : null}
-          </div>
+    <div ref={panelRef} style={panelStyle} className="eg-panel" role="region" aria-label={heading}>
+      <div className="eg-panel-bar" onPointerDown={onHeaderPointerDown}>
+        {leading && <div onPointerDown={event => event.stopPropagation()}>{leading}</div>}
+        {destination ? (
+          <button type="button" className="eg-panel-icon" title={"Back to " + title} aria-label="Back"
+            onClick={props.onIncrement} onPointerDown={event => event.stopPropagation()}>
+            <ChevronLeftIcon width={18} aria-hidden="true" />
+          </button>
         ) : (
-          <div
-            style={{
-              height: 8,
-            }}
-          ></div>
+          <svg className="eg-panel-grip" width="9" height="16" viewBox="0 0 9 16" aria-hidden="true">
+            <path stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" d="M2 3h0m0 5h0m0 5h0M7 3h0m0 5h0m0 5h0" />
+          </svg>
         )}
+        <strong title={heading}>{heading}</strong>
+        <div className="eg-panel-actions" onPointerDown={event => event.stopPropagation()}>
+          <button type="button" className="eg-panel-pin" aria-pressed={pinned}
+            title={pinned ? "Close on outside click" : "Stay open when you click outside this panel"}
+            onClick={togglePin}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill={pinned ? "currentColor" : "none"}
+              stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M6 3h12M8 3v7l-4 4v2h16v-2l-4-4V3M12 16v6" />
+            </svg>
+            Keep open
+          </button>
+          {actions}
+          {header && (
+            <button type="button" className="eg-panel-icon" onClick={onClose}
+              aria-label="Close" title="Close (Esc)">
+              <XMarkIcon width={18} aria-hidden="true" />
+            </button>
+          )}
+        </div>
       </div>
-      <div className="flex-1 overflow-auto" style={contentStyle}>
+      <div className="eg-panel-content" style={isResizing ? { opacity: 0.9, pointerEvents: "none" } : undefined}>
         {children}
       </div>
-      <div className="flex flex-row items-center justify-between mt-auto bg-[rgb(237,242,246)] dark:bg-dark-surface">
-        {/* Pin toggle — Switch-style pill */}
-        <button
-          type="button"
-          aria-label="Pin panel"
-          aria-pressed={pinned}
-          title={
-            pinned
-              ? "Pinned: outside clicks won't close"
-              : "Click to pin (prevent outside-click close)"
-          }
-          onClick={togglePin}
-          onPointerDown={(e) => e.stopPropagation()}
-          className="flex items-center cursor-pointer transition-colors duration-300 ml-2"
-          style={{
-            width: 40,
-            height: 22,
-            borderRadius: 11,
-            padding: 2,
-            backgroundColor: pinned ? "#3b82f6" : "#d1d5db",
-            flexShrink: 0,
-          }}
-        >
-          <span
-            className="flex items-center justify-center transition-all duration-300"
-            style={{
-              width: 18,
-              height: 18,
-              borderRadius: "50%",
-              backgroundColor: "white",
-              transform: pinned ? "translateX(18px)" : "translateX(0px)",
-              boxShadow: "0 1px 3px rgba(0,0,0,0.2)",
-            }}
-          >
-            {pinned ? (
-              <LockClosedIcon
-                style={{ width: 10, height: 10, color: "#3b82f6" }}
-              />
-            ) : (
-              <LockOpenIcon
-                style={{ width: 10, height: 10, color: "#9ca3af" }}
-              />
-            )}
-          </span>
-        </button>
-
-        <div
-          onPointerDown={onResizePointerDown}
-          className="rounded cursor-se-resize flex items-center justify-center"
-          style={{
-            touchAction: "none",
-            height: 22,
-            width: 27,
-          }}
-        >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            viewBox="0 0 18 18"
-            aria-hidden="true"
-          >
-            <path
-              fill="currentColor"
-              className="text-gray-500 dark:text-gray-400"
-              d="M14.228 16.227a1 1 0 0 1-.707-1.707l1-1a1 1 0 0 1 1.416 1.414l-1 1a1 1 0 0 1-.707.293zm-5.638 0a1 1 0 0 1-.707-1.707l6.638-6.638a1 1 0 0 1 1.416 1.414l-6.638 6.638a1 1 0 0 1-.707.293zm-5.84 0a1 1 0 0 1-.707-1.707L14.52 2.043a1 1 0 1 1 1.415 1.414L3.457 15.934a1 1 0 0 1-.707.293z"
-            />
-          </svg>
-        </div>
+      <div onPointerDown={onResizePointerDown} className="eg-panel-resize" title="Drag to resize">
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+          <path stroke="currentColor" strokeWidth="1.6" d="M2 12 12 2m-5 10 5-5" />
+        </svg>
       </div>
     </div>
   );
