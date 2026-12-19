@@ -61,6 +61,13 @@ Parameters:
     Description: Email address covered by the verified SES identity.
     Default: ''
     AllowedPattern: '^$|^[a-zA-Z0-9_+.%~-]+@[a-zA-Z0-9.-]+$'
+  TestEmail:
+    Type: String
+    Default: ''
+    NoEcho: true
+    MaxLength: 254
+    AllowedPattern: '^$|^[a-zA-Z0-9_+%~-]+(?:[.][a-zA-Z0-9_+%~-]+)*@(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?[.])+[a-zA-Z]{2,63}$'
+    Description: Restrict Cognito registration and sign-in codes to this inbox during testing. Leave blank for public access.
   GoogleClientId:
     Type: String
     Description: Optional Google OAuth web client ID registered for GoogleRedirectUri.
@@ -138,6 +145,11 @@ Rules:
         AssertDescription: SessionOrigin must match one of the configured browser origins.
 
 Conditions:
+  Testing:
+    Fn::And:
+      - Condition: AccountsEnabled
+      - Fn::Not:
+          - Fn::Equals: [{ Ref: TestEmail }, '']
   AccountsEnabled:
     Fn::And:
       - Fn::Equals: [{ Ref: EnableAccounts }, 'true']
@@ -687,6 +699,12 @@ Resources:
         SignInPolicy:
           AllowedFirstAuthFactors: [PASSWORD, EMAIL_OTP]
       MfaConfiguration: 'OFF'
+      LambdaConfig:
+        Fn::If:
+          - Testing
+          - PreSignUp: { Fn::GetAtt: [TestEmailGuard, Arn] }
+            CustomMessage: { Fn::GetAtt: [TestEmailGuard, Arn] }
+          - { Ref: 'AWS::NoValue' }
 
   AccountDomain:
     Type: AWS::Cognito::UserPoolDomain
@@ -1480,6 +1498,32 @@ Resources:
             Ref: SessionBucket
           TABLE_NAME:
             Ref: SessionTable
+
+  # Only this pool can invoke the guard. Its role can write logs only.
+  TestEmailGuard:
+    Type: AWS::Serverless::Function
+    Condition: Testing
+    Properties:
+      CodeUri: mirror/
+      Handler: test-email.handler
+      Runtime: nodejs24.x
+      Timeout: 3
+      MemorySize: 128
+      Role: { Fn::GetAtt: [HealthRole, Arn] }
+      LoggingConfig: { LogGroup: { Ref: FunctionLogs } }
+      Environment:
+        Variables:
+          TEST_EMAIL: { Ref: TestEmail }
+
+  AllowTestEmailGuard:
+    Type: AWS::Lambda::Permission
+    Condition: Testing
+    Properties:
+      Action: lambda:InvokeFunction
+      Principal: cognito-idp.amazonaws.com
+      FunctionName: { Ref: TestEmailGuard }
+      SourceAccount: { Ref: 'AWS::AccountId' }
+      SourceArn: { Fn::GetAtt: [AccountPool, Arn] }
 
 Outputs:
   BrowserConfig:

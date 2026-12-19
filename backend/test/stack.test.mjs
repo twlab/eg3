@@ -81,7 +81,7 @@ test("each route invokes only its intended handler with corresponding permission
   assert.deepEqual(routes.filter((row) => row[2] === "Auth").map((row) => row[1]), authRoutes);
   assert.deepEqual(routes.filter((row) => row[2] === "Live").map((row) => row[1]), liveRoutes);
   assert.equal(ofType("AWS::ApiGatewayV2::Route").length, routes.length);
-  assert.equal(ofType("AWS::Lambda::Permission").length, routes.length);
+  assert.equal(ofType("AWS::Lambda::Permission").length, routes.length + 1); // Plus the optional Cognito guard.
   assert.equal(ofType("AWS::Lambda::Url").length, 0);
   for (const fn of ofType("AWS::Serverless::Function")) {
     assert.equal(fn.Properties.Events, undefined);
@@ -494,4 +494,30 @@ test("the cookie bridge requires one trusted browser origin and active account r
     CLIENT_ID: { Ref: "AccountClient" },
   });
   assert.equal(resources.BrowserApi.Properties.CorsConfiguration.AllowCredentials, undefined);
+});
+
+test("one optional test inbox protects registration and later codes on the same pool", () => {
+  const param = template.Parameters.TestEmail;
+  assert.equal(param.Default, "");
+  assert.equal(param.NoEcho, true);
+  assert.match("one+test@example.org", new RegExp(param.AllowedPattern));
+  assert.doesNotMatch("one@example.org,two@example.org", new RegExp(param.AllowedPattern));
+  assert.deepEqual(template.Conditions.Testing["Fn::And"], [
+    { Condition: "AccountsEnabled" },
+    { "Fn::Not": [{ "Fn::Equals": [{ Ref: "TestEmail" }, ""] }] },
+  ]);
+  const guard = resources.TestEmailGuard;
+  assert.equal(guard.Condition, "Testing");
+  assert.deepEqual(guard.Properties.Role, resources.HealthFunction.Properties.Role);
+  assert.deepEqual(guard.Properties.Environment.Variables, { TEST_EMAIL: { Ref: "TestEmail" } });
+  const trigger = { "Fn::GetAtt": ["TestEmailGuard", "Arn"] };
+  assert.deepEqual(resources.AccountPool.Properties.LambdaConfig["Fn::If"], [
+    "Testing", { PreSignUp: trigger, CustomMessage: trigger }, { Ref: "AWS::NoValue" },
+  ]);
+  assert.equal(resources.AllowTestEmailGuard.Condition, "Testing");
+  assert.deepEqual(resources.AllowTestEmailGuard.Properties, {
+    Action: "lambda:InvokeFunction", Principal: "cognito-idp.amazonaws.com",
+    FunctionName: { Ref: "TestEmailGuard" }, SourceAccount: { Ref: "AWS::AccountId" },
+    SourceArn: { "Fn::GetAtt": ["AccountPool", "Arn"] },
+  });
 });
