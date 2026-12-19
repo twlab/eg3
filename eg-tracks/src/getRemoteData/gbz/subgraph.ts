@@ -1,5 +1,7 @@
 import { axisOf, overBubble, readsSite, siteReads, stepsBetweenOf } from "./pointer";
 import { adjacencyOf, clustersOf, handleOf, leaksInGraph, nodeOfHandle, sealStops, sealedInterior } from "./sites";
+import { plainSets } from "./sets";
+import type { PlainSets, SetRead, TraceTables } from "./sets";
 import {
   edgeIsCanonical,
   encodeNode,
@@ -9,7 +11,7 @@ import {
   nodeId,
   pathIsCanonical,
 } from "./codec";
-import type { Pos } from "./codec";
+import type { PathAnchor, Pos } from "./codec";
 import { locateHaplotypes } from "./locate";
 import type { Located } from "./locate";
 import { GbzRecord } from "./record";
@@ -159,8 +161,6 @@ export interface Carriers {
   total: number;
   /** Node id -> how many of them visit it. */
   nodes: Record<string, number>;
-  /** alleleKey -> how many of them take that allele. */
-  alleles: Record<string, number>;
   /** Rule D (PLAN-nested.md, PLAN-bubble-sites.md in eg3/claude-memory):
       at each site a kept walk reads with a bubble (its anchor before and
       anchor after; the code's word: junction), what every haplotype reads
@@ -319,12 +319,6 @@ function repeatedWalks(paths: JsonPath[]): Map<JsonPath, JsonPath> {
     else list.push(path);
   }
   return firstOf;
-}
-
-export function alleleKey(ids: string[]): string {
-  const forward = ids.join(">");
-  const backward = [...ids].reverse().join(">");
-  return forward < backward ? forward : backward;
 }
 
 /* ── Node sides ────────────────────────────────────────────────────────
@@ -541,6 +535,9 @@ export function queryInterval(
 
   /* ── Recover the walks through the subgraph ──────────────────────── */
   const extracted = extractPaths(records, refStart);
+  /* The walks the steps below change (followed on, joined, cut): the shown
+     haplotypes' where walks are followed on, none otherwise. */
+  let touched: (info: PathInfo) => boolean = () => false;
   /* for alt paths, if we didn't find an anchor,
    because we indexed alt path every 100 nodes so chance a ref query interval might not cover an anchor,
    for the alt paths without anchors, we walk their 
@@ -577,6 +574,7 @@ export function queryInterval(
       }
       return !keep || keep.has(`${own.sample}#${own.haplotype}`);
     };
+    touched = extend;
     walkOn(
       extracted,
       records,
@@ -601,9 +599,13 @@ export function queryInterval(
       const crossing = new Set<string>();
       for (const info of extracted.paths) {
         if (info === walk || info.pathHandle === null) continue;
-        if (!info.path.some((handle) => onWalk.has(nodeId(handle)))) continue;
+        /* Only the shown haplotypes are asked about below: the name first,
+           so that no other walk's steps are worked out (extractPaths). */
         const own = nameOf(info.pathHandle);
-        if (own) crossing.add(`${own.sample}#${own.haplotype}`);
+        if (!own) continue;
+        const key = `${own.sample}#${own.haplotype}`;
+        if (!keep.has(key) || crossing.has(key)) continue;
+        if (info.path.some((handle) => onWalk.has(nodeId(handle)))) crossing.add(key);
       }
       const shown = [...keep].filter(
         (key) => key !== `${path.sample}#${path.haplotype}` && !crossing.has(key),
@@ -644,8 +646,29 @@ export function queryInterval(
     }
   }
 
-  const json = writeJson(source, records, extracted, path, refStart);
+  /* Written with their steps: the walks of the shown haplotypes and of the
+     reference's sample - every walk when none is picked. Any other walk is
+     written without them; the tally gives them to the few it reads one at a
+     time (countCarriers), and reads the rest in sets from the records. */
+  const shownKeys = query.haplotypes ? new Set(query.haplotypes) : null;
+  const out: Written = {
+    written: new Map(),
+    light: new Map(),
+    whole: (named) => !shownKeys || !named || named.sample === path.sample || shownKeys.has(`${named.sample}#${named.haplotype}`),
+  };
+  const json = writeJson(source, records, extracted, path, refStart, out);
   const kept = query.haplotypes ? keepHaplotypes(json, query.haplotypes) : json;
+  /* A walk the reply holds always has its steps. `out.whole` names the same
+     walks as keepHaplotypes by its own writing of the key, so none is
+     without them today; this holds should the two ever differ. */
+  if (kept !== json) {
+    for (const one of kept.paths) {
+      const info = out.light.get(one);
+      if (!info) continue;
+      one.path = stepsWritten(info);
+      out.light.delete(one);
+    }
+  }
   const around = query.haplotypes ? aroundKept(json, kept) : undefined;
   /* Where the reference reads each kept node off the window's walk (the
      pointer places every step by it, pointer.ts): a node the extraction
@@ -666,7 +689,8 @@ export function queryInterval(
     }
   }
   const beyond = query.walkOn && extracted.refId !== null ? referenceBeyond(cache, source, path, extracted.paths[extracted.refId], [query.start, query.end], kept, referenceAt) : undefined;
-  const tally = () => countCarriers(json, kept, around ? Object.keys(around.lengths) : [], cache, Number(source.tags?.().chains ?? 0) > 0, referenceAt);
+  const traced = { tables: extracted.tables, written: out.written, light: out.light, touched };
+  const tally = () => countCarriers(json, kept, around ? Object.keys(around.lengths) : [], cache, Number(source.tags?.().chains ?? 0) > 0, referenceAt, traced);
   if (query.tally === "later") {
     /* The rows do not wait for the tally (PLAN-rows-first.md): it is kept
        to be run when asked for, on exactly what it would have run on. */
@@ -977,11 +1001,8 @@ function referenceElsewhere(
 }
 
 /**
- * How many haplotypes - over every walk in `all` - take each node and each
- * allele of `kept`: the nodes it holds, and the alleles its walks take.
- * An allele is a walk leaving the reference walk and coming back to it, or
- * jumping between two reference nodes the reference does not walk between
- * (see alleleKey).
+ * How many haplotypes - over every walk in `all` - take each node of
+ * `kept`, and what they read at each site its walks read with a bubble.
  */
 function countCarriers(
   all: SubgraphJson,
@@ -990,63 +1011,24 @@ function countCarriers(
   cache?: RecordCache,
   chains = false,
   placedAt: Record<string, number> = {},
+  /* The fetch's trace of the band's records, to read in sets the walks the
+     pointer reads the plain way (sets.ts): `written` the walk written for
+     each trace, `light` the walks written without their steps (writeJson),
+     which are given them here where the pointer still reads the walk,
+     `touched` the walks changed after they were traced. Without it every
+     walk is read by the pointer, one at a time. */
+  traced?: { tables: TraceTables<PathInfo>; written: Map<PathInfo, JsonPath>; light: Map<JsonPath, PathInfo>; touched: (info: PathInfo) => boolean },
 ): Carriers {
   const reference = all.paths.find((path) => path.is_reference);
-  const refIndex = new Map<string, number>();
-  reference?.path.forEach((step, index) => {
-    if (!refIndex.has(step.id)) refIndex.set(step.id, index);
-  });
 
-  /* Each allele a walk takes, handed to `take` as the ids it runs through
-     - only those leaving from a node `from` admits, so a walk costs a
-     lookup a step and builds no key for an allele nobody asked about. */
-  const eachAllele = (
-    path: JsonPath,
-    from: (id: string) => boolean,
-    take: (walk: string[]) => void,
-  ) => {
-    const steps = path.path;
-    for (let i = 0; i + 1 < steps.length; i++) {
-      const here = refIndex.get(steps[i].id);
-      if (here === undefined) continue;
-      const next = refIndex.get(steps[i + 1].id);
-      if (next !== undefined) {
-        /* Two reference nodes the reference does not walk between. */
-        if (Math.abs(next - here) !== 1 && from(steps[i].id)) {
-          take([steps[i].id, steps[i + 1].id]);
-        }
-        continue;
-      }
-      /* Off the reference walk, to where it comes back. */
-      let back = i + 1;
-      while (back < steps.length && !refIndex.has(steps[back].id)) back += 1;
-      if (back < steps.length && from(steps[i].id)) {
-        take(steps.slice(i, back + 1).map((step) => step.id));
-      }
-      i = back - 1;
-    }
-  };
-
-  /* What is counted: the kept nodes, and the alleles the kept walks take -
-     with the nodes those start or end at, the only places a walk can
-     leave from to take one. */
-  type Tally = { count: number; last: number; who?: number[] };
+  /* What is counted: the kept nodes. */
+  /* `first` and `seq`: where a version comes in its site's list - by its
+     first reader (the haplotype's place, then the walk's), then by when it
+     was made. */
+  type Tally = { count: number; last: number; who?: number[]; first?: number; seq?: number };
   const nodeTallies = new Map<string, Tally>();
   for (const id in kept.nodes) nodeTallies.set(id, { count: 0, last: -1 });
   for (const id of alsoNodes) nodeTallies.set(id, { count: 0, last: -1 });
-  const alleleTallies = new Map<string, Tally>();
-  const ends = new Set<string>();
-  for (const path of kept.paths) {
-    eachAllele(
-      path,
-      () => true,
-      (walk) => {
-        alleleTallies.set(alleleKey(walk), { count: 0, last: -1 });
-        ends.add(walk[0]);
-        ends.add(walk[walk.length - 1]);
-      },
-    );
-  }
 
   /* Rule D: the sites the kept walks read with a bubble, by the pointer's
      own pass over each walk (pointer.ts), so the versions tallied are the
@@ -1091,6 +1073,59 @@ function countCarriers(
     }
   }
   const sites = [...junctions.values()];
+
+  /* A haplotype's walks read together, so it counts once for anything it
+     reaches more than once: whatever it last counted is marked with it. */
+  const byHaplotype = new Map<string, JsonPath[]>();
+  for (const path of all.paths) {
+    const key = haplotypeKey(path);
+    const walks = byHaplotype.get(key);
+    if (walks) walks.push(path);
+    else byHaplotype.set(key, [path]);
+  }
+
+  /* The walks read in sets (sets.ts): those the fetch traced and left as
+     traced, of a named haplotype that is not the reference's sample, which
+     the pointer would read the plain way. Every other walk - a shown
+     haplotype's, followed on; one with a stretch on the other strand or a
+     further pass - is read by the pointer below, as all of them were. */
+  const ORDER = 4194304;
+  let plain: PlainSets | null = null;
+  const inSets = new Set<JsonPath>();
+  const rankOfPath = new Map<JsonPath, number>();
+  let hapOfTrace = new Int32Array(0);
+  let rankOfTrace = new Int32Array(0);
+  if (traced && reference) {
+    const { tables, written, touched } = traced;
+    const hapOfKey = new Map<string, number>();
+    for (const key of byHaplotype.keys()) hapOfKey.set(key, hapOfKey.size);
+    all.paths.forEach((path, rank) => rankOfPath.set(path, rank));
+    const eligible = new Uint8Array(tables.infoOf.length);
+    hapOfTrace = new Int32Array(tables.infoOf.length).fill(-1);
+    rankOfTrace = new Int32Array(tables.infoOf.length).fill(-1);
+    const pathOfTrace: Array<JsonPath | null> = new Array(tables.infoOf.length).fill(null);
+    tables.infoOf.forEach((info, id) => {
+      if (!info || info.pathHandle === null || touched(info)) return;
+      const path = written.get(info);
+      if (!path || path.is_reference) return;
+      const key = haplotypeKey(path);
+      if (refSample !== null && key.split("#")[0] === refSample) return;
+      eligible[id] = 1;
+      hapOfTrace[id] = hapOfKey.get(key)!;
+      rankOfTrace[id] = rankOfPath.get(path)!;
+      pathOfTrace[id] = path;
+    });
+    if (eligible.includes(1)) {
+      const sets = plainSets(tables, axis.steps, axis.indexes, (id) => elsewhere[id] !== undefined, eligible);
+      for (let id = 0; id < sets.plain.length; id++) if (sets.plain[id]) inSets.add(pathOfTrace[id]!);
+      if (inSets.size) plain = sets;
+    }
+  }
+  /* A walk written without its steps (writeJson) and not read in sets is
+     read by the pointer below: it is given its steps now. */
+  if (traced) {
+    for (const [path, info] of traced.light) if (!inSets.has(path)) path.path = stepsWritten(info);
+  }
 
   /* The seal of each pair, and of each cluster of overlapping pairs, in the
      graph: the band's edges first, then every interior node's record (the
@@ -1141,19 +1176,40 @@ function countCarriers(
     }
     return bySite;
   };
-  const allPairs: Array<{ k0: number; k1: number }> = [];
+  /* Each pair with the first walk that reads it (`walk`, its place among the
+     band's walks) and where in that walk (`sub`): the pairs are listed in
+     the order the walks come to them. */
+  const allPairs: Array<{ k0: number; k1: number; walk: number; sub: number }> = [];
   /* A walk that repeats an earlier one takes that walk's reads (repeatedWalks): the pointer's
      pass is of the steps alone. Its pairs are not listed again: they are the earlier walk's,
      and what is made of the list - the different pairs in the order they first come
      (distinctPairs), and their clusters (sites.ts clustersOf) - is the same without them. */
-  const walksRead = all.paths.filter((path) => !path.is_reference);
+  const walksRead = all.paths.filter((path) => !path.is_reference && !inSets.has(path));
   const firstOf = repeatedWalks(walksRead);
   const repeated = new Set(firstOf.values());
   for (const path of walksRead) {
     const first = firstOf.get(path);
     const reads = first ? readsOf.get(first)! : siteReads(axis, stepsOf(path));
     readsOf.set(path, reads);
-    if (!first) for (const b of reads.bubbles) allPairs.push({ k0: b.k0, k1: b.k1 });
+    if (!first) {
+      const walk = plain ? rankOfPath.get(path)! : 0;
+      for (let sub = 0; sub < reads.bubbles.length; sub++) allPairs.push({ k0: reads.bubbles[sub].k0, k1: reads.bubbles[sub].k1, walk, sub });
+    }
+  }
+  if (plain) {
+    /* The pairs the sets' walks read: a walk read by sets comes to its pairs in rising order. */
+    const sets = plain;
+    for (const list of sets.pairs.values()) {
+      let walk = Infinity;
+      for (const read of list) {
+        if (!read.n) continue;
+        sets.each(read, (id) => {
+          if (rankOfTrace[id] < walk) walk = rankOfTrace[id];
+        });
+      }
+      if (walk < Infinity) allPairs.push({ k0: list[0].k0, k1: list[0].k1, walk, sub: list[0].k0 });
+    }
+    allPairs.sort((a, b) => a.walk - b.walk || a.sub - b.sub);
   }
   const keptKeys = new Set(sites.map((site) => `${site.k0}>${site.k1}`));
   type MergedTally = { k0: number; k1: number; pairs: string[]; source: MergedSite["source"]; refLen: number; versions: Map<string, VersionTally>; straight: Tally; partial: Tally };
@@ -1230,22 +1286,19 @@ function countCarriers(
   }
   const refKeyBetween = (k0: number, k1: number) => axis.steps.slice(k0 + 1, k1).map((step) => `${step.id}${step.reverse ? "-" : "+"}`).join(" ");
 
-  /* A haplotype's walks read together, so it counts once for anything it
-     reaches more than once: whatever it last counted is marked with it. */
-  const byHaplotype = new Map<string, JsonPath[]>();
-  for (const path of all.paths) {
-    const key = haplotypeKey(path);
-    const walks = byHaplotype.get(key);
-    if (walks) walks.push(path);
-    else byHaplotype.set(key, [path]);
-  }
   let haplotype = 0;
+  /* With walks read in sets, every entry keeps who has counted in it: the
+     sets' walks are added after, and a haplotype counts once. */
   const tally = (entry: Tally | undefined) => {
     if (!entry || entry.last === haplotype) return;
     entry.last = haplotype;
     entry.count += 1;
-    entry.who?.push(haplotype);
+    if (plain) (entry.who ??= []).push(haplotype);
+    else entry.who?.push(haplotype);
   };
+  /* The walk being read, as a version's or a reading's first reader; and how many were made. */
+  let reading = 0;
+  let made = 0;
   /* Who reads each allele, where the band has few enough sites: every
      version's tally and every site's straight one keeps its haplotypes'
      indexes. */
@@ -1266,13 +1319,8 @@ function countCarriers(
   type Step = { node: string; reverse: boolean };
   type Versions = Map<string, VersionTally>;
   const stepsKey = (steps: Step[]) => steps.map((step) => `${step.node}${step.reverse ? "-" : "+"}`).join(" ");
-  const nodesAndAlleles = (path: JsonPath, count: (entry: Tally | undefined) => void) => {
+  const nodesRead = (path: JsonPath, count: (entry: Tally | undefined) => void) => {
     for (const step of path.path) count(nodeTallies.get(step.id));
-    eachAllele(
-      path,
-      (id) => ends.has(id),
-      (walk) => count(alleleTallies.get(alleleKey(walk))),
-    );
   };
   /* The reference's own steps between a merged site's ends, spelled once a site. */
   const refKeyOf = new Map<object, string>();
@@ -1330,7 +1378,7 @@ function countCarriers(
     let version = versions.get(key);
     if (!version) {
       const nodes = steps.map((step) => ({ id: step.node, reverse: step.reverse }));
-      version = { ...fresh(), nodes, bases: nodes.reduce((n, node) => n + (all.nodes[node.id] ?? "").length, 0) };
+      version = { ...fresh(), nodes, bases: nodes.reduce((n, node) => n + (all.nodes[node.id] ?? "").length, 0), first: reading, seq: made++ };
       versions.set(key, version);
     }
     tally(version);
@@ -1356,15 +1404,17 @@ function countCarriers(
     const ofReferenceSample = refSample !== null && key.split("#")[0] === refSample;
     if (!ofReferenceSample) versionTotal += 1;
     for (const path of walks) {
+      if (inSets.has(path)) continue;
+      if (plain) reading = haplotype * ORDER + rankOfPath.get(path)!;
       /* The walk whose steps this one has: itself, unless it repeats an earlier one. */
       const first = firstOf.get(path) ?? path;
       const once = !repeated.has(first);
-      if (once) nodesAndAlleles(path, tally);
+      if (once) nodesRead(path, tally);
       else {
         let added = addedNodes.get(first);
         if (!added) {
           const list: Added = [];
-          nodesAndAlleles(first, (entry) => {
+          nodesRead(first, (entry) => {
             if (entry) list.push(entry);
           });
           addedNodes.set(first, (added = list));
@@ -1390,6 +1440,128 @@ function countCarriers(
       }
     }
     haplotype += 1;
+  }
+
+  /* The walks read in sets, added to the same tallies: at each site the sets
+     that read it their own way (its versions), those with another bubble
+     over it, and those that go straight across; at each merged site every
+     way from its first anchor to its last; and each kept node's walks. A
+     haplotype already counted in an entry is not counted again. */
+  const stamp = new Int32Array(byHaplotype.size + 1);
+  let token = 0;
+  const open = (entry: Tally) => {
+    token += 1;
+    if (entry.who) for (const h of entry.who) stamp[h] = token;
+  };
+  const add = (entry: Tally, id: number, list: boolean) => {
+    const h = hapOfTrace[id];
+    if (stamp[h] === token) return;
+    stamp[h] = token;
+    entry.count += 1;
+    if (list) (entry.who ??= []).push(h);
+  };
+  const orderOf = (id: number) => hapOfTrace[id] * ORDER + rankOfTrace[id];
+  const stepsOfTrail = (trail: number[]): Step[] => trail.map((h) => ({ node: String(nodeId(h)), reverse: isReverse(h) }));
+  const mergedWays = new Map<object, SetRead[]>();
+  if (plain) {
+    const sets = plain;
+    /* A set's version of a site, counted; its walks marked in `mark` as reading the site this way. */
+    const readVersion = (versions: Versions, read: SetRead, mark: Int32Array, value: number) => {
+      const steps = stepsOfTrail(read.trail);
+      const key = stepsKey(steps);
+      let version = versions.get(key);
+      if (!version) {
+        const nodes = steps.map((step) => ({ id: step.node, reverse: step.reverse }));
+        version = { ...fresh(), nodes, bases: nodes.reduce((n, node) => n + (all.nodes[node.id] ?? "").length, 0), first: Infinity, seq: made++ };
+        versions.set(key, version);
+      }
+      const entry = version;
+      open(entry);
+      sets.each(read, (id) => {
+        mark[id] = value;
+        add(entry, id, listWho);
+        const order = orderOf(id);
+        if (order < entry.first!) entry.first = order;
+      });
+    };
+    /* The pairs some set's walk reads, by their first anchor, with the highest second anchor up to each. */
+    const over = [...sets.pairs.values()]
+      .filter((list) => list.some((read) => read.n))
+      .map((list) => ({ k0: list[0].k0, k1: list[0].k1, list }))
+      .sort((a, b) => a.k0 - b.k0 || a.k1 - b.k1);
+    const reach: number[] = [];
+    let highest = -Infinity;
+    for (const q of over) {
+      if (q.k1 > highest) highest = q.k1;
+      reach.push(highest);
+    }
+    /* Each pair with a bubble over the stretch between two steps: it starts before k1 and ends after k0 (pointer.ts overBubble). */
+    const eachOver = (k0: number, k1: number, fn: (q: (typeof over)[number]) => void) => {
+      let lo = 0;
+      let hi = over.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (over[mid].k0 < k1) lo = mid + 1;
+        else hi = mid;
+      }
+      for (let i = lo - 1; i >= 0 && reach[i] > k0; i--) if (over[i].k1 > k0) fn(over[i]);
+    };
+    const ownAt = new Int32Array(sets.plain.length);
+    sites.forEach((site, s) => {
+      const mark = s + 1;
+      for (const read of sets.pairs.get(keyOfSite.get(site)!) ?? []) if (read.n) readVersion(site.versions, read, ownAt, mark);
+      open(site.others);
+      eachOver(site.k0, site.k1, (q) => {
+        if (q.k0 === site.k0 && q.k1 === site.k1) return;
+        for (const read of q.list) {
+          if (!read.n) continue;
+          sets.each(read, (id) => {
+            if (ownAt[id] !== mark) add(site.others, id, false);
+          });
+        }
+      });
+      open(site.straight);
+      sets.eachStraight(site.k0, site.k1, (id) => add(site.straight, id, listWho));
+    });
+    const bothAt = new Int32Array(sets.plain.length);
+    mergedSites.forEach((site, m) => {
+      const mark = m + 1;
+      const ways = sets.between(site.k0, site.k1);
+      mergedWays.set(site, ways);
+      const refKey = refKeyBetween(site.k0, site.k1);
+      for (const read of ways) {
+        if (stepsKey(stepsOfTrail(read.trail)) !== refKey) {
+          readVersion(site.versions, read, bothAt, mark);
+          continue;
+        }
+        open(site.straight);
+        sets.each(read, (id) => {
+          bothAt[id] = mark;
+          add(site.straight, id, listWho);
+        });
+      }
+      open(site.partial);
+      eachOver(site.k0, site.k1, (q) => {
+        for (const read of q.list) {
+          if (!read.n) continue;
+          sets.each(read, (id) => {
+            if (bothAt[id] !== mark) add(site.partial, id, false);
+          });
+        }
+      });
+    });
+    for (const [id, entry] of nodeTallies) {
+      open(entry);
+      entry.count += sets.countAtNode(Number(id), hapOfTrace, stamp, token);
+    }
+    /* The versions in the order their first readers come, and each list of readers in rising order. */
+    const byNumber = (a: number, b: number) => a - b;
+    for (const site of [...sites, ...mergedSites]) {
+      site.versions = new Map([...site.versions].sort((a, b) => a[1].first! - b[1].first! || a[1].seq! - b[1].seq!));
+      if (!listWho) continue;
+      site.straight.who?.sort(byNumber);
+      for (const version of site.versions.values()) version.who?.sort(byNumber);
+    }
   }
 
   /* Sealed sites inside the alleles (PLAN-site-marks.md, step 2). From each site's versions: a
@@ -1544,8 +1716,9 @@ function countCarriers(
       if (entry.last === reader) return;
       entry.last = reader;
       entry.count += 1;
+      if (plain) (entry.who ??= []).push(reader);
     };
-    const readInner = (inner: InnerTally[], steps: Array<{ node: string; reverse: boolean }>) => {
+    const readInner = (inner: InnerTally[], steps: Array<{ node: string; reverse: boolean }>, reach: (entry: Tally) => void = tallyReader) => {
       const nodes = steps.map((s) => ({ id: s.node, reverse: s.reverse }));
       const at = onceIn(nodes);
       for (const site of inner) {
@@ -1554,15 +1727,17 @@ function countCarriers(
         if (i === undefined || j === undefined || j <= i) continue;
         const mid = nodes.slice(i + 1, j);
         const key = mid.map(handOf).join(" ");
-        let reading = site.readings.get(key);
-        if (!reading) site.readings.set(key, (reading = { count: 0, last: -1, nodes: mid, bases: mid.reduce((n, node) => n + (all.nodes[node.id] ?? "").length, 0) }));
-        tallyReader(reading);
+        let found = site.readings.get(key);
+        if (!found) site.readings.set(key, (found = { count: 0, last: -1, nodes: mid, bases: mid.reduce((n, node) => n + (all.nodes[node.id] ?? "").length, 0), first: reading, seq: made++ }));
+        reach(found);
       }
     };
     for (const [key, walks] of byHaplotype) {
       const ofReferenceSample = refSample !== null && key.split("#")[0] === refSample;
       if (!ofReferenceSample) {
         for (const path of walks) {
+          if (inSets.has(path)) continue;
+          if (plain) reading = reader * ORDER + rankOfPath.get(path)!;
           const reads = readsOf.get(path) ?? siteReads(axis, stepsOf(path));
           const own = ownSteps(path);
           const mineBySite = bubblesOf(reads);
@@ -1579,6 +1754,34 @@ function countCarriers(
       }
       reader += 1;
     }
+    if (plain) {
+      /* The sets' walks: each set's version read once, and its walks counted in what it reads. */
+      const sets = plain;
+      const readSet = (inner: InnerTally[], read: SetRead) => {
+        let order = Infinity;
+        sets.each(read, (id) => {
+          const o = orderOf(id);
+          if (o < order) order = o;
+        });
+        reading = order;
+        readInner(inner, stepsOfTrail(read.trail), (entry) => {
+          if (order < entry.first!) entry.first = order;
+          open(entry);
+          sets.each(read, (id) => add(entry, id, true));
+        });
+      };
+      for (const site of sitesInside) {
+        const inner = innerOfSite.get(site)!;
+        for (const read of sets.pairs.get(keyOfSite.get(site)!) ?? []) if (read.n) readSet(inner, read);
+      }
+      for (const site of mergedInside) {
+        const inner = innerOfSite.get(site)!;
+        for (const read of mergedWays.get(site) ?? []) readSet(inner, read);
+      }
+      for (const inner of innerOfSite.values()) {
+        for (const site of inner) site.readings = new Map([...site.readings].sort((a, b) => a[1].first! - b[1].first! || a[1].seq! - b[1].seq!));
+      }
+    }
   }
   /** A site's inner sites as sent: those read two or more ways, readings commonest first. */
   const innerField = (site: object): { inner?: InnerSite[] } => {
@@ -1593,14 +1796,14 @@ function countCarriers(
   };
 
   /** A version as sent: its readers' indexes where they were kept. */
-  const sent = ({ nodes, bases, count, who }: VersionTally) => ({ nodes, bases, count, ...(who ? { who } : {}) });
+  const sent = ({ nodes, bases, count, who }: VersionTally) => ({ nodes, bases, count, ...(listWho && who ? { who } : {}) });
   const versions: Record<string, JunctionVersions> = {};
   const versionNodes: Record<string, string> = {};
   const merged: Record<string, MergedSite> = {};
   for (const site of mergedSites) {
     const key = `${axis.steps[site.k0].id}>${axis.steps[site.k1].id}`;
     const list = [...site.versions.values()].sort((a, b) => b.count - a.count || a.nodes.length - b.nodes.length);
-    merged[key] = { pairs: site.pairs, source: site.source, refLen: site.refLen, versions: list.map(sent), straight: site.straight.count, ...(site.straight.who ? { straightWho: site.straight.who } : {}), partial: site.partial.count, ...innerField(site) };
+    merged[key] = { pairs: site.pairs, source: site.source, refLen: site.refLen, versions: list.map(sent), straight: site.straight.count, ...(listWho && site.straight.who ? { straightWho: site.straight.who } : {}), partial: site.partial.count, ...innerField(site) };
     for (const version of list) {
       if (version.bases > VERSION_BASES_CAP) continue;
       for (const node of version.nodes) {
@@ -1611,7 +1814,7 @@ function countCarriers(
   for (const entry of sites) {
     const key = `${axis.steps[entry.k0].id}>${axis.steps[entry.k1].id}`;
     const list = [...entry.versions.values()].sort((a, b) => b.count - a.count || a.nodes.length - b.nodes.length);
-    versions[key] = { versions: list.map(sent), straight: entry.straight.count, ...(entry.straight.who ? { straightWho: entry.straight.who } : {}), others: entry.others.count, refLen: entry.refLen, sealed: entry.sealed, ...innerField(entry) };
+    versions[key] = { versions: list.map(sent), straight: entry.straight.count, ...(listWho && entry.straight.who ? { straightWho: entry.straight.who } : {}), others: entry.others.count, refLen: entry.refLen, sealed: entry.sealed, ...innerField(entry) };
     for (const version of list) {
       if (version.bases > VERSION_BASES_CAP) continue;
       for (const node of version.nodes) {
@@ -1628,7 +1831,6 @@ function countCarriers(
   return {
     total: byHaplotype.size,
     nodes: counts(nodeTallies),
-    alleles: counts(alleleTallies),
     ...(junctions.size ? { versions, versionTotal, versionNodes, ...(listWho ? { versionWho: [...byHaplotype.keys()] } : {}) } : {}),
     ...(mergedSites.length ? { merged } : {}),
   };
@@ -1737,30 +1939,35 @@ function nameWalksPastEdge(paths: PathInfo[], cache: RecordCache): void {
 
 /**
  * Stitches the GBWT positions in the subgraph back into walks. Every position
- * with no predecessor inside the subgraph starts one; following successors
- * from there recovers a haplotype's traversal of this window.
+ * with no predecessor inside the subgraph starts one; its successors, one
+ * after another, are a haplotype's traversal of this window.
  *
  * The GBWT stores every path twice, as it reads and mirrored (last node
  * first, every node flipped), so every walk is here in both forms and one is
  * kept, the canonical one (codec.ts pathIsCanonical, by the first and last
  * handle), as gbz-base keeps it. A walk that starts and ends on forward
  * handles is always the kept form, and its mirror starts on the other strand
- * of the node it ends on. So the forward handles' starts are traced first,
- * and a reverse handle's starts are not traced at all when there are exactly
+ * of the node it ends on. So the forward handles' starts are taken first,
+ * and a reverse handle's starts are not taken at all when there are exactly
  * as many of them as such walks ending on its node: they are those walks'
  * mirrors, every one of which would be dropped. Where there are more, some
  * are walks that start on a reverse handle and end on a forward one, whose
- * two forms both start reversed, and all the handle's starts are traced
+ * two forms both start reversed, and all the handle's starts are taken
  * (PLAN-speed.md section 2; the walks and their order are unchanged).
  *
  * The records are numbered in the order of their handles and their walks
- * kept as lists of numbers (GbzRecord.visits), so a step of a trace reads
- * three array places: a wide band holds millions of steps.
+ * kept as the record stores them, in runs: so many walks in a row that take
+ * the same edge, which land in a row in the next record (GbzRecord.runsInto).
+ * A wide band holds millions of steps in some tens of thousands of runs, so
+ * the walks are not followed one at a time: the records are crossed in order
+ * and each run hands its walks on to the next record at once (see the sweep
+ * below, PLAN-one-walk.md fixes 4b and 4c). A walk's own list of steps is
+ * made only when it is asked for.
  */
 function extractPaths(
   records: Map<number, GbzRecord>,
   refStart: { pos: Pos; nodeOffset: number; seqOffset: number },
-): { paths: PathInfo[]; refId: number | null; refOffset: number | null } {
+): { paths: PathInfo[]; refId: number | null; refOffset: number | null; tables: TraceTables<PathInfo> } {
   /* Insertion order of `records` is the order handles were added, but the
      Rust side iterates a BTreeMap. Sort so the walks come out in the same
      order and the JSON can be compared directly. */
@@ -1769,163 +1976,366 @@ function extractPaths(
   const indexOf = new Map<number, number>();
   for (let i = 0; i < count; i++) indexOf.set(handles[i], i);
 
-  /* By record: the record, its node's length, and for the walk at each
-     offset the edge it takes and the offset it lands at; by record and
-     edge, the record the edge leads to, -1 where that is not in the
-     subgraph or the walk ends (the endmarker); and whether a walk inside
-     the subgraph leads to each offset. */
+  /* By record: the record, its node's length, its runs (TraceTables); by
+     record and edge, the record the edge leads to, -1 where that is not in
+     the subgraph or the walk ends (the endmarker). */
   const recordAt: GbzRecord[] = new Array(count);
   const lengthAt: number[] = new Array(count);
-  const edgeAt: Int32Array[] = new Array(count);
-  const landsAt: Int32Array[] = new Array(count);
   const targetAt: Int32Array[] = new Array(count);
-  const hasPredecessor: Uint8Array[] = new Array(count);
+  /* By record and visit, the walk that goes through it; by walk, the one
+     kept from it (sets.ts TraceTables): the tally reads walks in sets by these. */
+  const walkOf: Int32Array[] = new Array(count);
+  const infoOf: Array<PathInfo | null> = [];
+  /* One list for every record's visits, each record's its own stretch of it. */
+  const firstVisit = new Int32Array(count + 1);
+  const runFirst = new Int32Array(count + 1);
+  const edgeList: number[] = [];
+  const lenList: number[] = [];
+  let maxEdges = 0;
   for (let i = 0; i < count; i++) {
     const record = records.get(handles[i])!;
-    const { edge, offset } = record.visits();
     recordAt[i] = record;
     lengthAt[i] = record.sequenceLength;
-    edgeAt[i] = edge;
-    landsAt[i] = offset;
     targetAt[i] = Int32Array.from(record.edges, (one) => (one.node === ENDMARKER ? -1 : (indexOf.get(one.node) ?? -1)));
-    hasPredecessor[i] = new Uint8Array(edge.length);
+    if (record.edges.length > maxEdges) maxEdges = record.edges.length;
+    runFirst[i] = edgeList.length;
+    firstVisit[i + 1] = firstVisit[i] + record.runsInto(edgeList, lenList);
   }
+  runFirst[count] = edgeList.length;
+  const runEdge = Int32Array.from(edgeList);
+  const runLen = Int32Array.from(lenList);
+  const runFrom = new Int32Array(runEdge.length);
+  const runLands = new Int32Array(runEdge.length);
+  const visits = firstVisit[count];
+  const traceOf = new Int32Array(visits).fill(-1);
+  for (let i = 0; i < count; i++) walkOf[i] = traceOf.subarray(firstVisit[i], firstVisit[i + 1]);
+  /* Where each run starts in its record and where it lands in the next;
+     `led`: a walk inside the subgraph leads to the visit. A run that lands
+     past the next record's walks leads to none there. */
+  const led = new Uint8Array(visits);
+  const landing = new Int32Array(maxEdges);
   for (let i = 0; i < count; i++) {
-    const edge = edgeAt[i];
-    const lands = landsAt[i];
+    const edges = recordAt[i].edges;
+    for (let e = 0; e < edges.length; e++) landing[e] = edges[e].offset;
     const target = targetAt[i];
-    for (let offset = 0; offset < edge.length; offset++) {
-      const to = target[edge[offset]];
-      if (to >= 0 && lands[offset] < hasPredecessor[to].length) hasPredecessor[to][lands[offset]] = 1;
+    let from = 0;
+    for (let r = runFirst[i], stop = runFirst[i + 1]; r < stop; r++) {
+      const e = runEdge[r];
+      const n = runLen[r];
+      runFrom[r] = from;
+      runLands[r] = landing[e];
+      const to = target[e];
+      if (to >= 0) {
+        const a = firstVisit[to] + landing[e];
+        const b = Math.min(a + n, firstVisit[to + 1]);
+        if (b > a) led.fill(1, a, b);
+      }
+      landing[e] += n;
+      from += n;
     }
   }
+  const tables: TraceTables<PathInfo> = { handles, indexOf, runFirst, runEdge, runLen, runFrom, runLands, targetAt, walkOf, infoOf };
+  /* The visit that follows visit `w` of record `at` (visits numbered through
+     all the records), its record left in `stepTo`. OUT: the walk ends or
+     leaves the subgraph here. PAST: it lands past the next record's walks
+     (`stepTo` that record, `stepLands` where). */
+  const OUT = -1;
+  const PAST = -2;
+  let stepTo = -1;
+  let stepLands = 0;
+  const after = (at: number, w: number): number => {
+    const visit = w - firstVisit[at];
+    const r = runHolding(tables, at, visit);
+    stepTo = targetAt[at][runEdge[r]];
+    stepLands = runLands[r] + (visit - runFrom[r]);
+    if (stepTo < 0) return OUT;
+    const next = firstVisit[stepTo] + stepLands;
+    return next < firstVisit[stepTo + 1] ? next : PAST;
+  };
+  const refRecord = indexOf.get(refStart.pos.node);
+  const refVisit =
+    refRecord !== undefined && refStart.pos.offset >= 0 && refStart.pos.offset < firstVisit[refRecord + 1] - firstVisit[refRecord]
+      ? firstVisit[refRecord] + refStart.pos.offset
+      : -1;
 
-  /* The walks kept, each with where it started, so they can be given back
-     in the order of their starts whatever order they were traced in. */
-  const kept: Array<{ handle: number; offset: number; info: PathInfo; isRef: boolean }> = [];
-  let refOffset: number | null = null;
-  let refFound = false;
-  /* By handle, how many walks that start and end on forward handles end
-     there: each one's mirror starts on the handle's other strand. */
-  const forwardEnds = new Map<number, number>();
-
-  const trace = (first: number, offset: number): void => {
-    const handle = handles[first];
-    let at = first;
-    let visit = offset;
-    let isRef = false;
-    const walk: number[] = [];
-    let len = 0;
-
-    /* The walk is one GBWT sequence, so a single anchor anywhere on it names
-       the whole walk. Only sampled occurrences carry one, so take the first
-       we meet and remember where it sat: `prefix` is the bp of the walk
-       before that node, `nodeLen` the length of the node itself. */
-    let anchorSeqId: number | null = null;
-    let anchorBp = 0;
-    let anchorPrefix = 0;
-    let anchorNodeLen = 0;
-    let exit: Pos | null = null;
-
+  /* ── The walks, carried record by record, run by run ────────────────
+     A walk is not followed alone from its start to its end. The records
+     are crossed in order (sweep), and each run hands its walks' numbers,
+     and the bases each has read so far, to the visits they land on: one
+     copy of a stretch of the list. Where the next record lies ahead in the
+     order its visits are taken up when its turn comes. Where it lies
+     behind - a walk that turns back, changes strand, or runs against the
+     order - each walk of the run is followed alone from there until it is
+     ahead again or ends. Every visit belongs to one walk, so the marks are
+     the same whatever the order; the order only decides how much is
+     followed alone (measured 2026-12-18: none on the HLA band, whose
+     10.2 million visits are 69,030 runs). */
+  const basesAt = new Int32Array(visits);
+  const turn = new Int32Array(count);
+  /** By walk: its first visit and its record, and its last (where it ends,
+      leaves, or lands past the next record's walks) and its record. */
+  const startOf: number[] = [];
+  const startAt: number[] = [];
+  const endOf: number[] = [];
+  const endAt: number[] = [];
+  /** The records of one strand, in the direction most of their edges run. */
+  const orderOf = (reverse: boolean): number[] => {
+    const own: number[] = [];
+    let up = 0;
+    let down = 0;
+    for (let i = 0; i < count; i++) {
+      if (isReverse(handles[i]) !== reverse) continue;
+      own.push(i);
+      const target = targetAt[i];
+      for (let e = 0; e < target.length; e++) {
+        const to = target[e];
+        if (to < 0 || isReverse(handles[to]) !== reverse) continue;
+        if (to > i) up += 1;
+        else if (to < i) down += 1;
+      }
+    }
+    return up >= down ? own : own.reverse();
+  };
+  /** One walk followed alone from visit `w` of record `at`, which is marked,
+      until it is ahead of turn `k` or ends. The sweep calls it from the
+      record being crossed, so `w` is where the sweep has got to: a walk that
+      comes back into that record at a later visit is ahead too, and is
+      taken up there (without this it was followed a second time: the same
+      values, and work that grew with every loop a walk made; the review of
+      2026-12-18). */
+  const chase = (w: number, at: number, k: number): void => {
+    const home = at;
+    const reached = w;
+    const id = traceOf[w];
+    let bases = basesAt[w];
     for (;;) {
-      const record = recordAt[at];
-      const nodeLen = lengthAt[at];
-      if (anchorSeqId === null) {
-        const found = record.anchorAt(visit);
-        if (found) {
-          anchorSeqId = found.seqId;
-          anchorBp = found.bpOffset;
-          anchorPrefix = len;
-          anchorNodeLen = nodeLen;
+      const next = after(at, w);
+      if (next < 0) {
+        endOf[id] = w;
+        endAt[id] = at;
+        return;
+      }
+      bases += lengthAt[at];
+      traceOf[next] = id;
+      basesAt[next] = bases;
+      if (turn[stepTo] > k || (stepTo === home && next > reached)) return;
+      w = next;
+      at = stepTo;
+    }
+  };
+  /** The records of `order` crossed once. A visit no walk leads to starts a
+      walk (on the records `begins` marks, where given). A walk numbered
+      under `floor` is an earlier sweep's and is whole already: handing it
+      on again writes what is there, and it is not followed or ended again. */
+  const sweep = (order: number[], begins: Uint8Array | null, floor: number): void => {
+    turn.fill(-1);
+    for (let k = 0; k < order.length; k++) turn[order[k]] = k;
+    for (let k = 0; k < order.length; k++) {
+      const i = order[k];
+      const base = firstVisit[i];
+      if (!begins || begins[i]) {
+        for (let v = base, end = firstVisit[i + 1]; v < end; v++) {
+          if (traceOf[v] >= 0 || led[v]) continue;
+          traceOf[v] = startOf.push(v) - 1;
+          startAt.push(i);
+          endOf.push(-1);
+          endAt.push(-1);
         }
       }
-      if (handles[at] === refStart.pos.node && visit === refStart.pos.offset) {
-        refOffset = walk.length;
-        refFound = true;
-        isRef = true;
+      const len = lengthAt[i];
+      const target = targetAt[i];
+      for (let r = runFirst[i], stop = runFirst[i + 1]; r < stop; r++) {
+        const a = base + runFrom[r];
+        const n = runLen[r];
+        const to = target[runEdge[r]];
+        /* How many of the run's walks land on a visit of the next record. */
+        let m = 0;
+        if (to >= 0) {
+          const b = firstVisit[to] + runLands[r];
+          m = Math.max(0, Math.min(n, firstVisit[to + 1] - b));
+          if (turn[to] > k) {
+            /* Ahead: the run handed on at once. */
+            if (m > 0) {
+              traceOf.copyWithin(b, a, a + m);
+              for (let j = 0; j < m; j++) basesAt[b + j] = basesAt[a + j] + len;
+            }
+          } else {
+            for (let v = a; v < a + m; v++) if (traceOf[v] >= floor) chase(v, i, k);
+          }
+        }
+        /* The rest end here: the walk ends, leaves, or lands past the next record's walks. */
+        for (let v = a + m; v < a + n; v++) {
+          const id = traceOf[v];
+          if (id < floor) continue;
+          endOf[id] = v;
+          endAt[id] = i;
+        }
       }
-      walk.push(handles[at]);
-      len += nodeLen;
-      /* A position past the record's walks has nowhere to go on to. */
-      if (visit >= edgeAt[at].length) break;
-      const edge = edgeAt[at][visit];
-      const to = targetAt[at][edge];
-      const lands = landsAt[at][visit];
-      if (to < 0) {
-        /* Where the sequence goes after this node, if it goes on out of the
-           subgraph rather than ending. */
-        const node = record.edges[edge].node;
-        if (node !== ENDMARKER) exit = { node, offset: lands };
-        break;
-      }
-      at = to;
-      visit = lands;
-    }
-
-    /* Project the anchor back to the start of the fragment. A walk through
-       fewer nodes than the sampling interval can miss every anchor; it keeps
-       `exit`, and nameWalksPastEdge follows its sequence on to one. */
-    let pathHandle: number | null = null;
-    let fragmentStart: number | null = null;
-    if (anchorSeqId !== null) {
-      pathHandle = Math.floor(anchorSeqId / 2);
-      fragmentStart = fragmentStartFrom(
-        anchorSeqId,
-        anchorBp,
-        anchorPrefix,
-        anchorNodeLen,
-        len,
-      );
-    }
-
-    const last = walk[walk.length - 1];
-    if (!isReverse(handle) && !isReverse(last)) {
-      forwardEnds.set(last, (forwardEnds.get(last) ?? 0) + 1);
-    }
-
-    if (isRef || pathIsCanonical(walk)) {
-      kept.push({
-        handle,
-        offset,
-        isRef,
-        info: {
-          path: walk,
-          len,
-          pathHandle,
-          fragmentStart,
-          backward: anchorSeqId !== null && anchorSeqId % 2 === 1,
-          start: { node: handle, offset },
-          exit,
-        },
-      });
     }
   };
-  /** Every start on a record traced: its positions with no predecessor. */
-  const traceStarts = (at: number): void => {
-    const led = hasPredecessor[at];
-    for (let offset = 0; offset < led.length; offset++) {
-      if (!led[offset]) trace(at, offset);
+  /** The record a walk's last visit lands past (PAST), or -1; `stepLands` where. */
+  const pastOf = (id: number): number => (after(endAt[id], endOf[id]) === PAST ? stepTo : -1);
+  const lastOf = (id: number): number => {
+    const past = pastOf(id);
+    return past >= 0 ? handles[past] : handles[endAt[id]];
+  };
+  /** The walk through the reference's start, among the walks numbered from `from`. */
+  let refWalk = -1;
+  const findRef = (from: number): void => {
+    if (refWalk >= 0) return;
+    if (refVisit >= 0 && traceOf[refVisit] >= 0) {
+      refWalk = traceOf[refVisit];
+      return;
+    }
+    for (let id = from; id < startOf.length; id++) {
+      const past = pastOf(id);
+      if (past >= 0 && handles[past] === refStart.pos.node && stepLands === refStart.pos.offset) {
+        refWalk = id;
+        return;
+      }
     }
   };
 
-  for (let at = 0; at < count; at++) if (!isReverse(handles[at])) traceStarts(at);
+  /* The forward handles' starts first. By handle, how many walks that start
+     and end on forward handles end there: each one's mirror starts on the
+     handle's other strand. */
+  sweep(orderOf(false), null, 0);
+  const forwardEnds = new Map<number, number>();
+  for (let id = 0; id < startOf.length; id++) {
+    const last = lastOf(id);
+    if (!isReverse(last)) forwardEnds.set(last, (forwardEnds.get(last) ?? 0) + 1);
+  }
+  findRef(0);
+  /* A reverse handle's starts: left where they are exactly those mirrors. */
+  const begins = new Uint8Array(count);
   const skipped: number[] = [];
+  let some = false;
   for (let at = 0; at < count; at++) {
     if (!isReverse(handles[at])) continue;
-    const led = hasPredecessor[at];
     let starts = 0;
-    for (let offset = 0; offset < led.length; offset++) if (!led[offset]) starts += 1;
+    for (let v = firstVisit[at]; v < firstVisit[at + 1]; v++) if (!led[v]) starts += 1;
     if (!starts) continue;
     const mirrors = forwardEnds.get(encodeNode(nodeId(handles[at]), false)) ?? 0;
     if (starts === mirrors) skipped.push(at);
-    else traceStarts(at);
+    else {
+      begins[at] = 1;
+      some = true;
+    }
+  }
+  let reverseOrder: number[] | null = null;
+  if (some) {
+    const from = startOf.length;
+    sweep((reverseOrder = orderOf(true)), begins, from);
+    findRef(from);
   }
   /* A reference path stored against the canonical direction is the mirror
-     of a walk kept above, and was skipped with the others: traced after all,
-     as it was before the skipping. */
-  if (!refFound) for (const at of skipped) traceStarts(at);
+     of a walk kept above, and was skipped with the others: carried after
+     all, as it was before the skipping. */
+  if (refWalk < 0 && skipped.length) {
+    begins.fill(0);
+    for (const at of skipped) begins[at] = 1;
+    const from = startOf.length;
+    sweep(reverseOrder ?? orderOf(true), begins, from);
+    findRef(from);
+  }
 
-  kept.sort((a, b) => a.handle - b.handle || a.offset - b.offset);
+  /* The walk is one GBWT sequence, so a single anchor anywhere on it names
+     the whole walk. Only sampled occurrences carry one: by walk, the first
+     along it (the fewest bases before it), with those bases and the length
+     of its node. */
+  const walks = startOf.length;
+  const anchorOf: Array<PathAnchor | null> = new Array(walks).fill(null);
+  const prefixOf = new Int32Array(walks);
+  const nodeLenOf = new Int32Array(walks);
+  for (let i = 0; i < count; i++) {
+    const anchors = recordAt[i].pathAnchors;
+    if (!anchors.length) continue;
+    const own = firstVisit[i + 1] - firstVisit[i];
+    for (const anchor of anchors) {
+      if (!(anchor.nodeOffset >= 0 && anchor.nodeOffset < own)) continue;
+      const v = firstVisit[i] + anchor.nodeOffset;
+      const id = traceOf[v];
+      if (id < 0) continue;
+      if (anchorOf[id] === null || basesAt[v] < prefixOf[id]) {
+        anchorOf[id] = anchor;
+        prefixOf[id] = basesAt[v];
+        nodeLenOf[id] = lengthAt[i];
+      }
+    }
+  }
+
+  /* The walks kept, in the order of their starts. A walk's steps are worked
+     out when first asked for (stepsFrom): the reference's, a shown
+     haplotype's, and the few the tally's pointer still reads. */
+  const kept: Array<{ start: number; info: PathInfo; isRef: boolean }> = [];
+  let refOffset: number | null = null;
+  for (let id = 0; id < walks; id++) {
+    infoOf.push(null);
+    const start = startOf[id];
+    const first = startAt[id];
+    const offset = start - firstVisit[first];
+    const handle = handles[first];
+    const end = endOf[id];
+    const at = endAt[id];
+    const past = after(at, end) === PAST ? stepTo : -1;
+    const lands = stepLands;
+    let len = basesAt[end] + lengthAt[at];
+    let anchor = anchorOf[id];
+    let anchorPrefix = prefixOf[id];
+    let anchorNodeLen = nodeLenOf[id];
+    let exit: Pos | null = null;
+    if (past >= 0) {
+      /* A position past the next record's walks has nowhere to go on to:
+         its node is the walk's last. */
+      if (!anchor) {
+        const found = recordAt[past].anchorAt(lands);
+        if (found) {
+          anchor = found;
+          anchorPrefix = len;
+          anchorNodeLen = lengthAt[past];
+        }
+      }
+      len += lengthAt[past];
+    } else {
+      /* Where the sequence goes after this node, if it goes on out of the
+         subgraph rather than ending. */
+      const node = recordAt[at].edges[runEdge[runHolding(tables, at, end - firstVisit[at])]].node;
+      if (node !== ENDMARKER) exit = { node, offset: lands };
+    }
+    const isRef = id === refWalk;
+    if (isRef) {
+      /* The steps of the walk before the reference's start. */
+      let before = 0;
+      let w = start;
+      let record = first;
+      while (w !== refVisit) {
+        const next = after(record, w);
+        if (next < 0) break;
+        w = next;
+        record = stepTo;
+        before += 1;
+      }
+      refOffset = w === refVisit ? before : before + 1;
+    }
+    const last = past >= 0 ? handles[past] : handles[at];
+    if (!isRef && !pathIsCanonical([handle, last])) continue;
+    /* Project the anchor back to the start of the fragment. A walk through
+       fewer nodes than the sampling interval can miss every anchor; it keeps
+       `exit`, and nameWalksPastEdge follows its sequence on to one. */
+    const info = {
+      len,
+      pathHandle: anchor ? Math.floor(anchor.seqId / 2) : null,
+      fragmentStart: anchor ? fragmentStartFrom(anchor.seqId, anchor.bpOffset, anchorPrefix, anchorNodeLen, len) : null,
+      backward: anchor !== null && anchor.seqId % 2 === 1,
+      start: { node: handle, offset },
+      exit,
+    } as PathInfo;
+    stepsWhenRead(info, tables, first, offset);
+    infoOf[id] = info;
+    kept.push({ start, isRef, info });
+  }
+
+  kept.sort((a, b) => a.start - b.start);
   const paths: PathInfo[] = [];
   let refId: number | null = null;
   for (const walk of kept) {
@@ -1933,7 +2343,75 @@ function extractPaths(
     paths.push(walk.info);
   }
 
-  return { paths, refId, refOffset };
+  return { paths, refId, refOffset, tables };
+}
+
+/** Gives a walk its `path`: its steps, made the first time they are read
+    (stepsFrom) and kept; a write replaces them. Made here and not inside
+    extractPaths, so that it holds the lists the tally reads anyway and none
+    of that function's working ones (the review of 2026-12-18: 13 bytes a
+    visit were kept until the tally ran). */
+function stepsWhenRead(info: PathInfo, tables: TraceTables<PathInfo>, first: number, offset: number): void {
+  let steps: number[] | null = null;
+  Object.defineProperty(info, "path", {
+    enumerable: true,
+    configurable: true,
+    get: () => (steps ??= stepsFrom(tables, first, offset)),
+    set: (value: number[]) => {
+      steps = value;
+    },
+  });
+}
+
+/** The run of record `at` that holds its visit `visit`. */
+function runHolding(tables: TraceTables<PathInfo>, at: number, visit: number): number {
+  const { runFirst, runFrom } = tables;
+  let low = runFirst[at];
+  let high = runFirst[at + 1] - 1;
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    if (runFrom[mid] <= visit) low = mid;
+    else high = mid - 1;
+  }
+  return low;
+}
+
+/** A walk's steps, followed from its first visit through the records' runs
+    until it ends, leaves the subgraph, or lands past a record's walks. */
+function stepsFrom(tables: TraceTables<PathInfo>, first: number, offset: number): number[] {
+  const { handles, runEdge, runFrom, runLands, targetAt, walkOf } = tables;
+  const walk: number[] = [];
+  let at = first;
+  let visit = offset;
+  for (;;) {
+    walk.push(handles[at]);
+    if (visit >= walkOf[at].length) break;
+    const r = runHolding(tables, at, visit);
+    const to = targetAt[at][runEdge[r]];
+    if (to < 0) break;
+    visit = runLands[r] + (visit - runFrom[r]);
+    at = to;
+  }
+  return walk;
+}
+
+/** What writeJson notes for the tally: the walk written for each traced one
+    (a walk given twice is written once); the walks written without their
+    steps, with the trace to take them from; and `whole`, whether a walk of
+    this path is written with its steps. */
+interface Written {
+  written: Map<PathInfo, JsonPath>;
+  light: Map<JsonPath, PathInfo>;
+  whole: (named: GbzPath | undefined) => boolean;
+}
+
+/** A walk's steps as written: in its own path's direction (see toJson). */
+function stepsWritten(info: PathInfo): JsonPath["path"] {
+  const steps = info.backward ? [...info.path].reverse() : info.path;
+  return steps.map((handle) => ({
+    id: String(nodeId(handle)),
+    is_reverse: isReverse(handle) !== info.backward,
+  }));
 }
 
 function writeJson(
@@ -1946,6 +2424,7 @@ function writeJson(
   },
   refPath: GbzPath,
   refStart: { pos: Pos; nodeOffset: number; seqOffset: number },
+  out?: Written,
 ): SubgraphJson {
   const handles = [...records.keys()].sort((a, b) => a - b);
 
@@ -2020,20 +2499,18 @@ function writeJson(
        read forwards: a contig read backwards, or the middle of an inversion
        - HG002#1 at chr14:54,815,000, where a wider window has it on the
        reverse strand. Not as gbz-base's `query` writes it, for these. */
-    const steps = info.backward ? [...info.path].reverse() : info.path;
+    const named =
+      info.pathHandle !== null ? names.get(info.pathHandle) : undefined;
+    const whole = id === refId || !out || out.whole(named);
     const value: JsonPath = {
       name,
-      path: steps.map((handle) => ({
-        id: String(nodeId(handle)),
-        is_reverse: isReverse(handle) !== info.backward,
-      })),
+      path: whole ? stepsWritten(info) : [],
       is_reference: id === refId,
       backward: info.backward,
       length: info.len,
     };
+    if (!whole) out!.light.set(value, info);
     if (info.pathHandle !== null) value.path_handle = String(info.pathHandle);
-    const named =
-      info.pathHandle !== null ? names.get(info.pathHandle) : undefined;
     const meta = named ?? (id === refId ? refPath : undefined);
     if (meta) {
       value.sample = meta.sample;
@@ -2075,14 +2552,9 @@ function writeJson(
     const info = infos[refId];
     const start = refPath.fragment + refInterval.start;
     const end = refPath.fragment + refInterval.end;
-    paths.push(
-      toJson(
-        info,
-        refId,
-        `${refPath.sample}#${refPath.haplotype}#${refPath.contig}[${start}-${end}]`,
-        refPath.fragment,
-      ),
-    );
+    const value = toJson(info, refId, `${refPath.sample}#${refPath.haplotype}#${refPath.contig}[${start}-${end}]`, refPath.fragment);
+    out?.written.set(info, value);
+    paths.push(value);
   }
 
   /* The counter advances on every non-reference walk, named or not, matching
@@ -2121,7 +2593,9 @@ function writeJson(
     } else {
       name = `unknown#${anonymousHaplotype}#${refPath.contig}[0-${info.len}]`;
     }
-    paths.push(toJson(info, id, name, fragment));
+    const value = toJson(info, id, name, fragment);
+    out?.written.set(info, value);
+    paths.push(value);
     anonymousHaplotype += 1;
   }
 

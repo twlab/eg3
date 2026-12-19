@@ -106,6 +106,27 @@ export class GbzRecord {
   }
 
   /**
+   * The record's runs as they are stored, added to two lists: `edge`, the
+   * edge so many walks in a row take, and `len`, how many. Returns how many
+   * walks the record holds. The walks of a run land in a row in the next
+   * record: the first at the edge's own offset plus the walks that earlier
+   * runs of the same edge held (see visits). The path extraction works on
+   * these as they are: a band's ten million visits are some seventy
+   * thousand runs (PLAN-one-walk.md fix 4c).
+   */
+  runsInto(edge: number[], len: number[]): number {
+    let total = 0;
+    const iter = new RLEIter(this.bwt, this.edges.length);
+    for (let run = iter.next(); run !== null; run = iter.next()) {
+      if (run.value >= this.edges.length) throw new Error(`Record ${this.handle} has no edge ${run.value}`);
+      edge.push(run.value);
+      len.push(run.len);
+      total += run.len;
+    }
+    return total;
+  }
+
+  /**
    * `decompress` as two lists of numbers, with no object per walk: for the
    * walk at each offset, which of `edges` it takes (`edge`) and the offset
    * it lands at in that edge's record (`offset`). The path extraction keeps
