@@ -74,7 +74,8 @@ const GeneAnnotationScaffold: React.FC<GeneAnnotationScaffoldProps> = ({
     />
   );
 
-  let labelX, textAnchor;
+  let labelX: number | undefined;
+  let textAnchor: "start" | "end" | undefined;
   let labelHasBackground = false;
 
   const estimatedLabelWidth = gene.getName().length * HEIGHT + 4;

@@ -630,7 +630,8 @@ const FullVisualizer: React.FC<any> = ({
     const rowIndex = Math.min(placedGroup.row, maxRowIndex);
     const y = rowIndex * rowHeight + TOP_PADDING;
 
-    return getAnnotationElementMap[`${trackModel.type}`](
+    const type = trackModel.type as keyof typeof getAnnotationElementMap;
+    return getAnnotationElementMap[type](
       placedGroup,
       y,
       rowIndex === maxRowIndex,
