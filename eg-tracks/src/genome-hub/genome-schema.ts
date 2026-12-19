@@ -1,4 +1,6 @@
 import Ajv from "ajv";
+import type { IGenome } from "../types/genome-hub";
+import { validBandRange, validChromosomeName } from "./chromosomeValidation";
 
 export const genomeDataSchema = {
   type: "object",
@@ -19,35 +21,32 @@ export const genomeDataSchema = {
     },
     cytobands: {
       type: "object",
-      patternProperties: {
-        "^chr([0-9]+|[XYM])$": {
-          type: "array",
-          items: {
-            type: "object",
-            required: ["chrom", "chromStart", "chromEnd", "name", "gieStain"],
-            properties: {
-              chrom: { type: "string" },
-              chromStart: { type: "integer", minimum: 0 },
-              chromEnd: { type: "integer", minimum: 1 },
-              name: { type: "string" },
-              gieStain: {
-                type: "string",
-                enum: [
-                  "gneg",
-                  "gpos25",
-                  "gpos50",
-                  "gpos75",
-                  "gpos100",
-                  "acen",
-                  "gvar",
-                  "stalk",
-                ],
-              },
+      additionalProperties: {
+        type: "array",
+        items: {
+          type: "object",
+          required: ["chrom", "chromStart", "chromEnd", "name", "gieStain"],
+          properties: {
+            chrom: { type: "string" },
+            chromStart: { type: "integer", minimum: 0 },
+            chromEnd: { type: "integer", minimum: 1 },
+            name: { type: "string" },
+            gieStain: {
+              type: "string",
+              enum: [
+                "gneg",
+                "gpos25",
+                "gpos50",
+                "gpos75",
+                "gpos100",
+                "acen",
+                "gvar",
+                "stalk",
+              ],
             },
           },
         },
       },
-      additionalProperties: false,
     },
     defaultRegion: { type: "string" },
     defaultTracks: {
@@ -117,6 +116,33 @@ export const genomeFileSchema = {
   items: genomeDataSchema,
 };
 
+// JSON Schema checks each band structurally. Its key and interval depend on
+// the chromosome list in this genome, which varies from assembly to assembly.
+function chromosomeError({ chromosomes, cytobands }: Pick<IGenome, "chromosomes" | "cytobands">) {
+  const lengths = new Map<string, number>();
+  for (const [i, { name, length }] of chromosomes.entries()) {
+    if (!validChromosomeName(name) || lengths.has(name)) {
+      return { instancePath: `/chromosomes/${i}/name`, message: "Invalid or duplicate chromosome name" };
+    }
+    lengths.set(name, length);
+  }
+  for (const chrom of Object.keys(cytobands ?? {})) {
+    const path = "/cytobands/" + chrom.replace(/~/g, "~0").replace(/\//g, "~1");
+    const length = lengths.get(chrom);
+    if (length === undefined) {
+      return { instancePath: path, message: "Cytoband key must match a declared chromosome" };
+    }
+    for (const [i, band] of cytobands[chrom].entries()) {
+      if (band.chrom !== chrom) {
+        return { instancePath: `${path}/${i}/chrom`, message: "Must match the cytoband key" };
+      }
+      if (!validBandRange(band.chromStart, band.chromEnd, length)) {
+        return { instancePath: `${path}/${i}`, message: "Expected 0 ≤ chromStart < chromEnd ≤ chromosome length" };
+      }
+    }
+  }
+}
+
 export function validateGenomeData(data: any): {
   valid: boolean;
   errors?: any[];
@@ -129,9 +155,16 @@ export function validateGenomeData(data: any): {
   const allErrors: any[] = [];
 
   items.forEach((item, i) => {
-    const valid = validate(item);
-    if (!valid) {
-      const prefixed = (validate.errors || []).map((e) => ({
+    validate(item);
+    const errors = [...(validate.errors ?? [])];
+    // The upload dialog treats extra fields as warnings. They must not
+    // bypass the chromosome checks on an otherwise well-formed genome.
+    if (errors.every(e => e.keyword === "additionalProperties")) {
+      const error = chromosomeError(item);
+      if (error) errors.push({ ...error, keyword: "chromosomes", schemaPath: "#/properties/chromosomes", params: {} });
+    }
+    if (errors.length) {
+      const prefixed = errors.map((e) => ({
         ...e,
         instancePath:
           items.length > 1 ? `[${i}]${e.instancePath}` : e.instancePath,
