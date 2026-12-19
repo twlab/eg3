@@ -25,6 +25,8 @@ interface ResizablePanelProps {
   maxHeight?: number;
   onClose?: () => void;
   onIncrement?: () => void;
+  docked?: boolean;
+  onDockChange?: (docked: boolean) => void;
   onPinChange?: (pinned: boolean) => void;
   children?: React.ReactNode;
   navigationPath: { path: string }[];
@@ -53,6 +55,8 @@ export default function ResizablePanel(props: ResizablePanelProps) {
     minHeight = 250,
     maxHeight,
     onClose,
+    docked = false,
+    onDockChange,
     navigationPath,
     children,
     header,
@@ -170,9 +174,8 @@ export default function ResizablePanel(props: ResizablePanelProps) {
 
   // Close on outside click when not pinned
   useEffect(() => {
-    if (!onClose) return;
+    if (!onClose || pinned || docked) return;
     const handleOutsideClick = (e: PointerEvent) => {
-      if (pinned) return;
       if (excludeRefs?.some((r) => r.current?.contains(e.target as Node)))
         return;
       if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
@@ -182,7 +185,7 @@ export default function ResizablePanel(props: ResizablePanelProps) {
     document.addEventListener("pointerdown", handleOutsideClick);
     return () =>
       document.removeEventListener("pointerdown", handleOutsideClick);
-  }, [pinned, onClose, excludeRefs]);
+  }, [pinned, docked, onClose, excludeRefs]);
 
   // overlay helpers: lightweight DOM element updated via rAF
   const createGhost = (left: number, top: number, w: number, h: number) => {
@@ -309,32 +312,55 @@ export default function ResizablePanel(props: ResizablePanelProps) {
     );
   }, [mode, initialWidth, initialHeight, minWidth, minHeight]);
 
-  useEffect(() => {
-    const onResize = () => setViewport(viewportSize());
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
+  // An embed may occupy just part of the page. The consent row, when
+  // present, also takes up space outside the workspace.
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    const workspace = panel?.closest<HTMLElement>(".eg-workspace");
+    const host = panel?.closest<HTMLElement>(".eg-browser");
+    const header = panel?.closest<HTMLElement>(".browser-header");
+    const measure = () => {
+      const { width, height } = viewportSize();
+      const available = Math.min(host?.clientHeight || height, workspace?.clientHeight || height);
+      setViewport({
+        width: Math.min(width, workspace?.clientWidth || width),
+        height: Math.min(height, Math.max(0, available - (header?.offsetHeight ?? 0))),
+      });
+    };
+    const observer = new ResizeObserver(measure);
+    for (const element of [host, workspace, header]) {
+      if (element) observer.observe(element);
+    }
+    measure();
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
   }, []);
 
   // Measure after layout: the anchor itself may move when the navbar wraps or
   // the toolbar reflows. Never turn an automatic correction into a user drag.
   useLayoutEffect(() => {
     const panel = panelRef.current;
-    if (!panel || dragState.current?.dragging || resizeState.current?.resizing)
+    if (docked || !panel || dragState.current?.dragging || resizeState.current?.resizing)
       return;
     const rect = panel.getBoundingClientRect();
-    const left = rect.left - translate.x;
-    const top = rect.top - translate.y;
-    const x = Math.max(
-      -left,
-      Math.min(dragOffset.current.x, viewport.width - left - rect.width),
-    );
-    const y = Math.max(
-      -top,
-      Math.min(dragOffset.current.y, viewport.height - top - rect.height),
-    );
+    // Prefer the visible part of the host. If the page scrolls a small
+    // embed partly off screen, keep the whole panel inside that embed.
+    const host = panel.closest(".eg-workspace")?.getBoundingClientRect();
+    const clamp = (offset: number, origin: number, size: number, start: number, end: number, limit: number) => {
+      const first = Math.min(Math.max(0, start), end - size);
+      const last = Math.min(end, limit) - size;
+      return Math.max(first - origin, Math.min(offset, last - origin));
+    };
+    const x = clamp(dragOffset.current.x, rect.left - translate.x, rect.width,
+      host?.left ?? 0, host?.right ?? window.innerWidth, window.innerWidth);
+    const y = clamp(dragOffset.current.y, rect.top - translate.y, rect.height,
+      host?.top ?? 0, host?.bottom ?? window.innerHeight, window.innerHeight);
     if (Math.abs(x - translate.x) > 0.5 || Math.abs(y - translate.y) > 0.5)
       setTranslate({ x, y });
-  }, [viewport, width, height, title, children, translate]);
+  }, [viewport, width, height, title, children, translate, docked]);
 
   useEffect(() => {
     const onPointerMove = (ev: PointerEvent) => {
@@ -457,17 +483,17 @@ export default function ResizablePanel(props: ResizablePanelProps) {
   };
 
   const panelStyle: React.CSSProperties = {
-    width: typeof width === "number" ? `${width}px` : width,
-    height: typeof height === "number" ? `${height}px` : height,
-    transform: `translate(${translate.x}px, ${translate.y}px)`,
+    width: docked ? "100%" : width,
+    height: docked ? "100%" : height,
+    transform: docked ? undefined : `translate(${translate.x}px, ${translate.y}px)`,
     position: "relative",
     pointerEvents: "auto",
     display: "flex",
     flexDirection: "column",
     boxSizing: "border-box",
     minWidth: 0,
-    maxWidth: Math.min(maxWidth ?? Infinity, viewport.width),
-    maxHeight: Math.min(maxHeight ?? Infinity, viewport.height),
+    maxWidth: docked ? undefined : Math.min(maxWidth ?? Infinity, viewport.width),
+    maxHeight: docked ? undefined : Math.min(maxHeight ?? Infinity, viewport.height),
     zIndex: 51,
   };
 
@@ -478,21 +504,21 @@ export default function ResizablePanel(props: ResizablePanelProps) {
 
   return (
     <div ref={panelRef} style={panelStyle} className="eg-panel" role="region" aria-label={heading}>
-      <div className="eg-panel-bar" onPointerDown={onHeaderPointerDown}>
+      <div className="eg-panel-bar" onPointerDown={docked ? undefined : onHeaderPointerDown}>
         {leading && <div onPointerDown={event => event.stopPropagation()}>{leading}</div>}
         {destination ? (
           <button type="button" className="eg-panel-icon" title={"Back to " + title} aria-label="Back"
             onClick={props.onIncrement} onPointerDown={event => event.stopPropagation()}>
             <ChevronLeftIcon width={18} aria-hidden="true" />
           </button>
-        ) : (
+        ) : !docked && (
           <svg className="eg-panel-grip" width="9" height="16" viewBox="0 0 9 16" aria-hidden="true">
             <path stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" d="M2 3h0m0 5h0m0 5h0M7 3h0m0 5h0m0 5h0" />
           </svg>
         )}
         <strong title={heading}>{heading}</strong>
         <div className="eg-panel-actions" onPointerDown={event => event.stopPropagation()}>
-          <button type="button" className="eg-panel-pin" aria-pressed={pinned}
+          {!docked && <button type="button" className="eg-panel-pin" aria-pressed={pinned}
             title={pinned ? "Close on outside click" : "Stay open when you click outside this panel"}
             onClick={togglePin}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill={pinned ? "currentColor" : "none"}
@@ -500,7 +526,20 @@ export default function ResizablePanel(props: ResizablePanelProps) {
               <path d="M6 3h12M8 3v7l-4 4v2h16v-2l-4-4V3M12 16v6" />
             </svg>
             Keep open
-          </button>
+          </button>}
+          {onDockChange && (
+            <button type="button" className="eg-panel-dock"
+              title={docked ? "Return to a floating panel" : "Keep open beside the tracks"}
+              onClick={() => onDockChange(!docked)}>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20"
+                fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
+                <rect x="2" y="3" width="16" height="14" rx="2" />
+                <path d="M12 3v14" />
+                <path fill="currentColor" stroke="none" d="M13 4h4v12h-4z" opacity=".35" />
+              </svg>
+              {docked ? "Undock" : "Dock right"}
+            </button>
+          )}
           {actions}
           {header && (
             <button type="button" className="eg-panel-icon" onClick={onClose}
@@ -513,11 +552,11 @@ export default function ResizablePanel(props: ResizablePanelProps) {
       <div className="eg-panel-content" style={isResizing ? { opacity: 0.9, pointerEvents: "none" } : undefined}>
         {children}
       </div>
-      <div onPointerDown={onResizePointerDown} className="eg-panel-resize" title="Drag to resize">
+      {!docked && <div onPointerDown={onResizePointerDown} className="eg-panel-resize" title="Drag to resize">
         <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
           <path stroke="currentColor" strokeWidth="1.6" d="M2 12 12 2m-5 10 5-5" />
         </svg>
-      </div>
+      </div>}
     </div>
   );
 }

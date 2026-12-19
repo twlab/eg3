@@ -10,7 +10,9 @@ Tracks are added from the **Tracks** tab of the navigation bar. Once a track is 
 
 ## The Tracks tab
 
-Click **Tracks** in the navigation bar to open the Tracks panel. Each entry opens a page of the panel; use the `<` arrow at the top left of the panel to go back, and the red cross (or the `Esc` key) to close the panel.
+Click **Tracks** and choose an entry. Use the back arrow to return to the list. Press **Esc** or click **×** to close the panel.
+
+To add several tracks while watching the results, open a page such as **Annotation Tracks** and choose [**Dock right**](browsing-ui.md#work-with-panels) on a wide screen. If you enter a URL in **Remote Tracks**, you can dock or undock without retyping it.
 
 ![The Tracks tab](./img/tracks-menu-tab.png)
 

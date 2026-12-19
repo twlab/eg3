@@ -13,10 +13,10 @@ This page describes the main window of the Browser once a genome is open, and ho
 1. **Top bar.** On small screens, open **Menu** to find the controls after the region button.
    - The back arrow and Browser logo return you to the start page.
    - The genome button (here **Human/hg38**) opens the [genome picker](pick-genome.md#switch-to-another-genome).
-   - The region button (here `chr7:27099999-27250000`) opens **Regions** to [jump to a gene, SNP or region](#jump-to-a-gene-snp-or-region).
+   - The region button (here `chr7:27099999-27250000`) opens **Find a region** to [jump to a gene, SNP or region](#jump-to-a-gene-snp-or-region).
    - [Tracks](tracks-menu.md) and [Apps](apps.md) open their respective menus.
    - [Settings, Share and Help](share-settings-help.md) sit beside the theme switch.
-   - **Sessions** opens the [session panel](manage-sessions.md). The folder icon changes to a cloud for sessions linked to an online guest session or a legacy Firebase bundle.
+   - **Sessions** opens the [session panel](manage-sessions.md). The folder icon changes to a cloud for linked online sessions. If you sign in, use **My sessions** to manage your views.
 2. **Genome navigator.** The chromosome ideogram with its bands and a coordinate scale. A thin green line or box marks the region shown in the tracks. See [Genome navigator](#genome-navigator).
 3. **Tool bar.** Tools to move, zoom, reorder and highlight, undo and redo, the size of the current view, and the **Metadata** button. See [Tool bar](#tool-bar).
 4. **Track legends.** The name of each track. Their width can be changed in [Settings](share-settings-help.md#settings).
@@ -24,13 +24,23 @@ This page describes the main window of the Browser once a genome is open, and ho
 
 The text in the tool bar, for example `150.0 Kb in 1124px, 1px equals 133 bp`, gives the size of the region shown, the width of the track area in pixels, and how many base pairs one pixel covers.
 
-The menus of the top bar and the tool bar open as panels. Close a panel with the **×** at its top right, by pressing Esc, or by clicking outside it. Select **Keep open** in the title bar to leave a panel open when you click elsewhere. Opening another menu resets this choice. Drag the bottom-right corner to resize the panel.
+## Work with panels
+
+Click a menu to open a floating panel. Drag its title bar to move it or its bottom-right corner to resize it. Click outside the panel to dismiss it. Press **Esc** or click **×** to close it even when it stays open.
+
+- **Keep open** lets you click the tracks while the panel floats above them. Select it again to turn it off. Opening another menu resets this choice.
+- **Dock right** places **Find a region** or a page inside **Tracks** beside the data. The tracks resize to fit. You can jump between genes or add tracks while keeping the panel in view.
+- **Undock** brings the panel back to its floating position with your input and **Keep open** choice intact. Use the back arrow in a Tracks page to return to the floating menu.
+
+Docking is available in the standalone Browser at widths of 960 pixels or more. On smaller screens and in embedded viewers, use **Keep open**.
+
+![The hg38 tracks beside a docked Find a region panel](./img/browsing-ui-dock.png)
 
 ## Jump to a gene, SNP or region
 
-Click the region button in the top bar to open the **Regions** panel. It has three ways to go to a place in the genome.
+Click the region button in the top bar to open the **Find a region** panel. It has three ways to go to a place in the genome.
 
-![The Regions panel](./img/browsing-ui-regions-panel.png)
+![Find a region with Keep open and Dock right in the title bar](./img/browsing-ui-regions-panel.png)
 
 If **Highlight search** is checked, the region you jump to is also highlighted (see [Highlight regions](#highlight-regions)).
 
@@ -87,7 +97,7 @@ The genome navigator shows a larger part of the genome around the current region
 - **Turn the mouse wheel** over the navigator to zoom the navigator in or out. This also does not change the tracks.
 - If the current region is outside the part shown in the navigator, an arrow labeled **GOTO** at its edge brings it back into view.
 
-To leave more room for tracks, hide the navigator with **Show Navigator** in [Settings](share-settings-help.md#settings).
+To leave more room for tracks, hide the navigator with **Genome navigator** in [Settings](share-settings-help.md#settings).
 
 ## Tool bar
 
@@ -116,7 +126,7 @@ The drag, reorder, zoom-in and highlight tools are modes: the selected one has a
 When no tool is selected, dragging in the track area does nothing. Click ✋ or press Alt+H to get the drag tool back.
 :::
 
-The whole tool bar can be hidden with **Show Tool Bar** in [Settings](share-settings-help.md#settings).
+The whole tool bar can be hidden with **Toolbar** in [Settings](share-settings-help.md#settings).
 
 ### Reorder tracks
 

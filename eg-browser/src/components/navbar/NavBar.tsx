@@ -24,7 +24,7 @@ import {
   XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { AnimatePresence, motion } from "framer-motion";
-import { useState, useEffect, useMemo, useCallback, useRef, useSyncExternalStore } from "react";
+import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef, useSyncExternalStore } from "react";
 
 import Logo from "../../assets/logo.png";
 import useSmallScreen from "../../lib/hooks/useSmallScreen";
@@ -93,6 +93,10 @@ export default function NavBar(props: NavBarProps) {
   const currentSession: BrowserSession | null =
     useAppSelector(selectCurrentSession);
 
+  const anchorRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLElement | null>(null);
+  const keyboardOpen = useRef(false);
+  const [dockedTab, setDockedTab] = useState<NavigationRoute | null>(null);
   const [keepSearch, setKeepSearch] = useState(false);
   const [panelCounter, setPanelCounter] = useState(0);
   const incrementPanelCounter = useCallback(() => {
@@ -106,6 +110,31 @@ export default function NavBar(props: NavBarProps) {
 
   const { isPackageMode, signedIn, localPanelOpen, onOpenLocal, onOpenAccount } = props;
   const darkTheme = useAppSelector(selectDarkTheme);
+  // Dock the working view, never the short list of commands. Changing
+  // layout keeps the existing form mounted, including unsaved input.
+  const canDock = !isPackageMode && !isSmallScreen && (
+    currentTab === "regions" || (currentTab === "tracks" && navigationPath.length > 0)
+  );
+  const docked = canDock && dockedTab === currentTab;
+
+  useEffect(() => {
+    if (!canDock || currentTab !== dockedTab) setDockedTab(null);
+  }, [canDock, currentTab, dockedTab]);
+
+  useLayoutEffect(() => {
+    const panel = anchorRef.current;
+    if (currentTab && keyboardOpen.current) {
+      keyboardOpen.current = false;
+      if (!panel?.contains(document.activeElement)) {
+        panel?.querySelector<HTMLElement>(".eg-menu-row, input:not([disabled]), summary, .eg-panel-content button")
+          ?.focus();
+      }
+    } else if (!currentTab && panel?.contains(document.activeElement)) {
+      const trigger = triggerRef.current;
+      if (trigger?.isConnected) trigger.focus();
+      else navRef.current?.querySelector<HTMLElement>('[title="Menu"]')?.focus();
+    }
+  }, [currentTab]);
 
   const _genomeConfig = useCurrentGenome();
 
@@ -273,6 +302,8 @@ export default function NavBar(props: NavBarProps) {
   );
 
   const openTab = (tab: NavigationRoute, e: React.MouseEvent) => {
+    triggerRef.current = e.currentTarget as HTMLElement;
+    keyboardOpen.current = e.detail === 0 && currentTab !== tab;
     setMobileMenuOpen(false);
     if (navRef.current) {
       const btnRect = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -339,6 +370,7 @@ export default function NavBar(props: NavBarProps) {
       localPanelOpen={localPanelOpen}
       onOpenLocal={() => {
         setMobileMenuOpen(false);
+        dispatch(setNavigationTab(null));
         onOpenLocal();
       }}
       onOpenAccount={() => {
@@ -510,11 +542,13 @@ export default function NavBar(props: NavBarProps) {
         <AnimatePresence>
           {currentTab !== null && currentSession !== null && (
             <motion.div
+              ref={anchorRef}
+              data-docked={docked || undefined}
               className={`eg-menu-anchor absolute ${
                 isSmallScreen ? "top-full left-0 right-0" : ""
               } bg-transparent z-50`}
               style={
-                !isSmallScreen && tabAnchorLeft != null && tabAnchorTop != null
+                !docked && !isSmallScreen && tabAnchorLeft != null && tabAnchorTop != null
                   ? ({
                       left: `${tabAnchorLeft}px`,
                       top: `${tabAnchorTop}px`,
@@ -533,6 +567,8 @@ export default function NavBar(props: NavBarProps) {
                 title={currentTab === "tab-genome-picker" ? "Choose a genome"
                   : currentTab === "regions" ? "Find a region"
                   : currentTab.charAt(0).toUpperCase() + currentTab.slice(1)}
+                docked={docked}
+                onDockChange={canDock ? active => setDockedTab(active ? currentTab : null) : undefined}
                 onPinChange={currentTab === "regions" ? setKeepSearch : undefined}
                 initialWidth={280}
                 initialHeight={currentTab === "help" ? 326 : currentTab === "settings" ? 250 : 300}
@@ -557,7 +593,7 @@ export default function NavBar(props: NavBarProps) {
                         color: darkTheme ? "#e2e8f0" : "#222",
                       }}
                       genomeConfig={genomeConfig as any}
-                      onClose={() => { if (!keepSearch) dispatch(setNavigationTab(null)); }}
+                      onClose={() => { if (!keepSearch && !docked) dispatch(setNavigationTab(null)); }}
                     />
                   )}
                 {currentTab === "tab-genome-picker" && (

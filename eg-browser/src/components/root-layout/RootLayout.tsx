@@ -232,12 +232,14 @@ export default function RootLayout(props: AppProps & { standalone?: boolean }) {
         <div
           ref={browserRef}
           className={`eg-browser flex flex-col ${embedded ? "" : "h-screen"} ${darkTheme ? "dark" : ""}`}
+          data-standalone={!embedded || undefined}
           data-theme={darkTheme ? "dark" : "light"}
           style={{
             position: "relative",
             overflowX: "hidden",
+            "--eg-nav-height": `${navBarHeight}px`,
             ...(embedded && { width: props.width, maxWidth: "100%", height: props.height }),
-          }}
+          } as React.CSSProperties}
         >
           {hub.loading && <div role="status" className="px-3 py-1 text-sm">Loading data hub…</div>}
           {hub.error && (

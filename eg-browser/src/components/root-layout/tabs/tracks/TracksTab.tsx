@@ -24,7 +24,7 @@ export default function TracksTab({ panelCounter, onNavigationPathChange }: { pa
   const destinations: NavigationDestination[] = useMemo(
     () => [
       {
-        path: "annotation",
+        path: "annotation-tracks",
         component: AnnotationTracks,
         options: {
           title: "Annotation Tracks",
@@ -79,7 +79,7 @@ export default function TracksTab({ panelCounter, onNavigationPathChange }: { pa
   return (
     <NavigationStack destinations={destinations} panelCounter={panelCounter} onPathChange={onNavigationPathChange}>
       <div className="flex flex-col">
-        <DescriptiveNavigationLink compact icon={RectangleStackIcon} path="annotation" title="Annotation Tracks" description="View and manage genomic annotation tracks like genes, transcripts, and regulatory elements" />
+        <DescriptiveNavigationLink compact icon={RectangleStackIcon} path="annotation-tracks" title="Annotation Tracks" description="View and manage genomic annotation tracks like genes, transcripts, and regulatory elements" />
         <DescriptiveNavigationLink compact icon={GlobeAltIcon} path="public-data-hubs" title="Public Data Hubs" description="Connect to public genomic data repositories and track collections" />
         <DescriptiveNavigationLink compact icon={TableCellsIcon} path="track-facet-table" title="Track Facet Table" description="Organize and filter tracks using customizable categories and metadata" />
         <div role="separator" className="eg-menu-separator" />

@@ -10,13 +10,14 @@ declare global {
   }
 }
 
-const analyticsId = typeof window !== "undefined" &&
-  window.location.origin === "https://epigenomegateway.wustl.edu" ? "G-KSVNDZFZSM" : null;
+const analyticsOrigin = "https://epigenomegateway.wustl.edu";
 
-function startAnalytics(id: string) {
+function startAnalytics() {
+  const id = "G-KSVNDZFZSM";
   // Returning from a workspace can remount the standalone browser.
   if (document.getElementById("eg3-analytics")) return;
   window.dataLayer = window.dataLayer || [];
+  // eslint-disable-next-line prefer-rest-params -- gtag queues Arguments objects.
   window.gtag = function () { window.dataLayer.push(arguments); };
   window.gtag("consent", "default", { analytics_storage: "granted" });
   window.gtag("js", new Date());
@@ -31,12 +32,13 @@ function startAnalytics(id: string) {
 export default function GoogleAnalytics() {
   const dispatch = useAppDispatch();
   const status = useAppSelector(selectCookieConsentStatus);
+  const enabled = typeof window !== "undefined" && window.location.origin === analyticsOrigin;
 
   useEffect(() => {
-    if (analyticsId && status === "granted") startAnalytics(analyticsId);
-  }, [status]);
+    if (enabled && status === "granted") startAnalytics();
+  }, [enabled, status]);
 
-  if (!analyticsId || (status && status !== "pending")) return null;
+  if (!enabled || status === "granted" || status === "denied") return null;
 
   return (
     <section className="consent-bar" aria-label="Analytics cookies">
