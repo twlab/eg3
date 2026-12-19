@@ -1,3 +1,4 @@
+export { readRemoteHub, type HubTrack } from "./models/remoteHub";
 export * from "./track-container";
 export * from "./genome-hub";
 export { scheduleGeneIndex } from "./geneSearch/query";

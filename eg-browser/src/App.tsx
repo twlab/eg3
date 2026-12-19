@@ -23,6 +23,10 @@ export interface AppProps {
   genomeName?: string;
   /** Array of track configurations to render. */
   tracks?: Array<any>;
+  /** Remote JSON or JSON5 data hub. Display tracks marked showOnHubLoad. */
+  dataHub?: string;
+  /** Alias for dataHub. */
+  dataHubUrl?: string;
   /** Optional window width in pixels for responsive layout. */
   windowWidth?: number;
   /** Chromosome list or mapping used by the genome picker. */
@@ -54,6 +58,8 @@ export default function App({
   viewRegion,
   genomeName,
   tracks,
+  dataHub,
+  dataHubUrl,
   showGenomeNavigator,
   showNavBar,
   showToolBar,
@@ -70,6 +76,8 @@ export default function App({
         viewRegion={viewRegion}
         genomeName={genomeName}
         tracks={tracks}
+        dataHub={dataHub}
+        dataHubUrl={dataHubUrl}
         showGenomeNavigator={showGenomeNavigator}
         showNavBar={showNavBar}
         showToolBar={showToolBar}
