@@ -10,7 +10,6 @@ export const download = new URL("../../docs/static/downloads/eg3-mirror.yaml", i
 
 const ref = Ref => ({ Ref });
 const sub = value => ({ "Fn::Sub": value });
-const arn = name => ({ "Fn::GetAtt": [name, "Arn"] });
 const origin = ref("MirrorOrigin");
 const callback = sub("${MirrorOrigin}/browser/");
 const prefix = { "Fn::Join": ["", ["eg3-", {
@@ -81,7 +80,7 @@ export function mirrorTemplate() {
     },
     SecondTestEmail: {
       Type: "String", Default: "", NoEcho: true, MaxLength: 254,
-      AllowedPattern: "^$|^[a-zA-Z0-9_+%~-]+(?:[.][a-zA-Z0-9_+%~-]+)*@(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?[.])+[a-zA-Z]{2,63}$",
+      AllowedPattern: params.TestEmail.AllowedPattern,
       ConstraintDescription: "Leave blank or enter a single email address.",
       Description: "Optional second recipient in TestOnly mode. Verify this inbox in SES first if your region is in the sandbox.",
     },
@@ -99,6 +98,7 @@ export function mirrorTemplate() {
     SesIdentityArn: sub("arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${SesFromEmail}"),
     CognitoDomainPrefix: prefix,
     SessionOrigin: origin,
+    TestEmail: ref("SesFromEmail"),
     BrowserPath: params.BrowserPath.Default,
   };
   for (const name of ["SessionDailyLimit", "SessionIpDailyLimit", "ShortLinkDailyLimit", "ShortLinkIpDailyLimit"]) {
@@ -120,29 +120,7 @@ export function mirrorTemplate() {
     }
   }
 
-  // Only the pool can invoke this function. Its execution role can write
-  // logs but cannot send email, access storage or modify a Cognito user.
-  resources.TestEmailGuard = {
-    Type: "AWS::Lambda::Function", Condition: "Testing",
-    Properties: inlineFunction({
-      ...sourceFunctionSettings(resources.HealthFunction.Properties),
-      CodeUri: "mirror/", Handler: "test-email.handler",
-      Environment: { Variables: {
-        TEST_EMAIL: ref("SesFromEmail"), SECOND_TEST_EMAIL: ref("SecondTestEmail"),
-      } },
-    }),
-  };
-  resources.AllowTestEmailGuard = {
-    Type: "AWS::Lambda::Permission", Condition: "Testing",
-    Properties: {
-      Action: "lambda:InvokeFunction", Principal: "cognito-idp.amazonaws.com",
-      FunctionName: ref("TestEmailGuard"), SourceAccount: ref("AWS::AccountId"),
-      SourceArn: arn("AccountPool"),
-    },
-  };
-  resources.AccountPool.Properties.LambdaConfig = {
-    "Fn::If": ["Testing", { PreSignUp: arn("TestEmailGuard"), CustomMessage: arn("TestEmailGuard") }, ref("AWS::NoValue")],
-  };
+  resources.TestEmailGuard.Properties.Environment.Variables.SECOND_TEST_EMAIL = ref("SecondTestEmail");
 
   const domain = { "Fn::Sub": [outputs.CognitoDomain.Value["Fn::Sub"], { CognitoDomainPrefix: prefix }] };
   const config = {
@@ -180,10 +158,6 @@ export function mirrorTemplate() {
       ProbeFunctionName: outputs.ProbeFunctionName,
     },
   };
-}
-
-function sourceFunctionSettings({ Runtime, Timeout, MemorySize, Role, LoggingConfig }) {
-  return { Runtime, Timeout, MemorySize, Role, LoggingConfig };
 }
 
 export function renderTemplate() {

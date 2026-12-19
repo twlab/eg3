@@ -9,8 +9,7 @@
     "test": "vitest run",
     "build2": "tsc -b && vite build",
     "lint": "eslint .",
-    "deploy": "aws s3 sync ./dist/ s3://epigenomegateway.org/browser/ --delete --exclude config.json",
-    "postdeploy": "aws cloudfront create-invalidation --distribution-id E1MGKYTP7KY77B --paths \"/browser/*\"",
+    "deploy": "node scripts/deploy.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
