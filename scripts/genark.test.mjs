@@ -71,16 +71,18 @@ test('an offline accession becomes a site assembly with the original coordinates
   assert.deepEqual(genome.chromosomes, [
     { name: 'scaffold.2', length: 4000 }, { name: 'scaffold.1', length: 8000 },
   ]);
-  assert.equal(genome.defaultTracks[0].type, 'ruler');
+  assert.deepEqual(genome.defaultTracks.map(t => t.name), ['Ruler', 'simpleRepeat']);
   assert.ok(genome.defaultTracks.some(track =>
     track.type === 'bigbed' && track.url === base + 'bbi/' + first + '_test.simpleRepeat.bb'));
 });
 
-function gene(id, name) {
-  return `
+function gene(id, name, indexed = true) {
+  const model = `
     track ${name}
     type bigGenePred
-    bigDataUrl bbi/${id}_test.${name}.bb
+    bigDataUrl bbi/${id}_test.${name}.bb`;
+  if (!indexed) return model + '\n';
+  return `${model}
     searchIndex name
     searchTrix ixIxx/${id}_test.${name}.ix
 `;
@@ -90,7 +92,7 @@ test('imports native gene models in catalog order, with one default and matching
   const { cache, run, load, read, write } = workspace();
   cache(first, hub(first) + ['xenoRefGene', 'ensGene', 'ncbiRefSeqPredicted', 'ncbiRefSeq', 'ncbiRefSeqCurated']
     .map(name => gene(first, name)).join(''));
-  cache(second, hub(second) + gene(second, 'ncbiGene'));
+  cache(second, hub(second) + gene(second, 'ensGene') + gene(second, 'ncbiGene'));
   write('list.tsv', first + '\n' + second + '\n');
   load('list.tsv');
   run('build', 'source', 'genomes');
@@ -104,7 +106,8 @@ test('imports native gene models in catalog order, with one default and matching
     options: { searchTrix: base + 'ixIxx/' + first + '_test.' + name + '.ix' },
   })));
   assert.deepEqual(genome.defaultTracks[1], genome.annotationTracks.Genes[0]);
-  assert.equal(read('genomes/' + second + '.json').defaultTracks[1].name, 'ncbiGene');
+  assert.deepEqual(read('genomes/' + second + '.json').defaultTracks.map(t => t.name),
+    ['Ruler', 'ncbiGene', 'simpleRepeat']);
 });
 
 test('omits unsafe gene paths and keeps predictions and unindexed models available for display', () => {
@@ -118,9 +121,24 @@ test('omits unsafe gene paths and keeps predictions and unindexed models availab
   load(first);
   const genome = read('source/assemblies/' + first + '/genome.json');
   const { Genes } = read('source/assemblies/' + first + '/annotationTracks.json');
-  assert.deepEqual(genome.defaultTracks.map(t => t.type), ['ruler', 'bigbed']);
+  assert.deepEqual(genome.defaultTracks.map(t => t.name), ['Ruler', 'ensGene', 'simpleRepeat']);
+  assert.deepEqual(genome.defaultTracks[1], Genes[0]);
   assert.deepEqual(Genes.map(t => t.name), ['ensGene', 'augustus']);
   assert.ok(Genes.every(t => !t.options?.searchTrix));
+});
+
+test('opens Augustus when it is the only model, without inventing a search index', () => {
+  const { cache, run, load, read } = workspace();
+  cache(first, hub(first) + gene(first, 'augustus', false));
+  load(first);
+  run('build', 'source', 'genomes');
+  const { defaultTracks, annotationTracks } = read('genomes/' + first + '.json');
+  assert.deepEqual(defaultTracks.map(t => t.name), ['Ruler', 'augustus', 'simpleRepeat']);
+  assert.deepEqual(defaultTracks[1], {
+    type: 'biggenepred', name: 'augustus', label: 'Augustus predictions',
+    url: base + 'bbi/' + first + '_test.augustus.bb',
+  });
+  assert.deepEqual(annotationTracks.Genes, [defaultTracks[1]]);
 });
 
 test('an accession list adds new species while preserving an edited assembly on a repeat import', () => {

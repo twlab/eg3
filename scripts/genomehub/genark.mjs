@@ -107,6 +107,7 @@ const intervals = new Map([
 
 // RefSeq All already includes the curated and predicted subsets. Skip
 // xenoRefGene, which projects other species' mRNAs onto this assembly.
+// This order drives the Genes menu and the choice of one initial track.
 const geneModels = new Map([
   ['ncbiRefSeq', 'RefSeq'],
   ['ncbiGene', 'NCBI GenBank'],
@@ -175,10 +176,9 @@ async function assembly(read, id, label) {
   const ruler = { type: 'ruler', name: 'Ruler' };
   const tracks = annotationTracks(id, lines);
   const genes = geneTracks(id, lines);
-  const native = genes.find(track => track.name === 'ncbiRefSeq' || track.name === 'ncbiGene');
   const defaultTracks = [
     ruler,
-    ...(native ? [native] : []),
+    ...genes.slice(0, 1),
     ...tracks.filter(track => track.name === 'simpleRepeat'),
   ];
   return {
