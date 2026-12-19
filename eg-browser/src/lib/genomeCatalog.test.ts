@@ -62,6 +62,7 @@ it("loads only the selected built-in, sharing the request across views and reval
   const [a, b] = await Promise.all([siteCatalog!.load("rn4"), siteCatalog!.load("rn4")]);
   expect(a).toBe(b);
   expect(a!.defaultRegion).toBe("chr1:1200-1400");
+  expect(getGenomeConfig("rn4")!.defaultRegion).toBe("chr1:1200-1400");
   expect(a!.defaultTracks[0].name).toBe("Site ruler");
   expect(preferredGeneIndex(a!.annotationTracks, "rn4")).toBe(names);
   expect(preferredGeneIndex(bundled.annotationTracks, "rn4")).toBeUndefined();

@@ -11,7 +11,8 @@ import {
 import FacetTable from "./FacetTable";
 import { PlusIcon, CheckIcon, XMarkIcon } from "@heroicons/react/24/solid";
 import { InformationCircleIcon } from "@heroicons/react/24/outline";
-import { getGenomeConfig, ITrackModel } from "wuepgg3-track";
+import { ITrackModel } from "wuepgg3-track";
+import { useQueryGenomes } from "@/lib/hooks/useQueryGenomes";
 
 import {
   addPublicTracksPool,
@@ -34,6 +35,7 @@ export default function PublicDataHubs() {
   const publicTracksPool = useAppSelector(selectPublicTracksPool);
   const dispatch = useAppDispatch();
   const currentSession = useAppSelector(selectCurrentSession);
+  const queryGenomes = useQueryGenomes(currentSession?.tracks, _genomeConfig?.id);
   const [searchQuery, setSearchQuery] = useState("");
   const [loadingHubs, setLoadingHubs] = useState<{ [key: string]: boolean }>(
     {},
@@ -74,7 +76,7 @@ export default function PublicDataHubs() {
       if (currentSession?.tracks) {
         for (let track of currentSession.tracks) {
           if (track.querygenome && track.querygenome !== _genomeConfig?.id) {
-            const secondGenomeConfig = getGenomeConfig(track.querygenome);
+            const secondGenomeConfig = queryGenomes.get(track.querygenome);
             const secondHub = secondGenomeConfig?.publicHubList;
             if (secondHub) {
               const mapped = secondHub.map((x: any) => ({
@@ -88,7 +90,7 @@ export default function PublicDataHubs() {
       }
     }
     return allSecondaryGenomes.flat();
-  }, [currentSession?.tracks]);
+  }, [currentSession?.tracks, _genomeConfig?.id, queryGenomes]);
 
   const groupedHubs = useMemo(() => {
     const combinedHubs = [...selectedGenomeHub, ...secondaryGenomesHub];

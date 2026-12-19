@@ -1,4 +1,4 @@
-import { isCustomSessionGenome, siteCatalog } from "./genomeCatalog";
+import { hasSiteGenome, isCustomSessionGenome, loadSiteGenome } from "./genomeCatalog";
 import { DisplayedRegionModel, generateUUID, getGenomeConfig, RegionSet } from "wuepgg3-track";
 import { isBrowserView, isPrivateField } from "../../../backend/api/view.mjs";
 import { navigationInput } from "./liveView";
@@ -100,7 +100,7 @@ export async function loadLegacyView(entry: unknown) {
     if (typeof id === "string" && isCustomSessionGenome(id, state)) {
       return legacyView({ ...entry, state: { ...state, customGenome: true } });
     }
-    if (typeof id === "string" && siteCatalog?.has(id) && !await siteCatalog.load(id)) {
+    if (typeof id === "string" && hasSiteGenome(id) && !await loadSiteGenome(id)) {
       return invalid();
     }
   }

@@ -93,8 +93,19 @@ function hub(value: unknown) {
     (!("oldHubFormat" in value) || typeof value.oldHubFormat === "boolean");
 }
 
-function chromosomeLengths(input: unknown, bundled?: GenomeConfig) {
-  const original = bundled?.genome._chromosomes;
+// Standalone sites carry this small compatibility record instead of a second
+// copy of every chromosome map. Only the build supplies these values.
+export interface BundledIdentity {
+  id: string;
+  chromosomes: string;
+  extraBands: string[];
+  snpSearch?: GenomeConfig["snpSearch"];
+}
+
+type Reference = GenomeConfig | BundledIdentity;
+
+function chromosomeLengths(input: unknown, bundled?: Reference) {
+  const original = bundled && "genome" in bundled ? bundled.genome._chromosomes : undefined;
   if (!Array.isArray(input) || !input.length || (original && original.length !== input.length)) {
     throw new Error("Incompatible chromosome map");
   }
@@ -119,11 +130,12 @@ function chromosomeLengths(input: unknown, bundled?: GenomeConfig) {
 }
 
 // Built-ins also have stains outside the custom-upload schema's enum.
-function validBands(cytobands: unknown, lengths: Map<string, number>, bundled?: GenomeConfig) {
+function validBands(cytobands: unknown, lengths: Map<string, number>, bundled?: Reference) {
   return record(cytobands) && Object.entries(cytobands).every(([chrom, bands]) => {
     // Some older assemblies list bands for an unplaced chromosome (e.g. rn4 chrY).
     const length = lengths.get(chrom);
-    if (!length && !bundled?.cytobands?.[chrom]) return false;
+    if (!length && !(bundled && ("genome" in bundled
+        ? bundled.cytobands?.[chrom] : bundled.extraBands.includes(chrom)))) return false;
     return Array.isArray(bands) && bands.every(band =>
       record(band) && band.chrom === chrom && typeof band.gieStain === "string" &&
       typeof band.name === "string" && validBandRange(band.chromStart, band.chromEnd, length));
@@ -132,7 +144,7 @@ function validBands(cytobands: unknown, lengths: Map<string, number>, bundled?: 
 
 function validate(
   input: Record<string, unknown>,
-  bundled?: GenomeConfig,
+  bundled?: Reference,
 ): asserts input is Record<string, unknown> & IGenome {
   checkKeys(input);
   const lengths = chromosomeLengths(input.chromosomes, bundled);
@@ -158,8 +170,23 @@ function validate(
 
 /** Use the bundled definition when one exists, otherwise the catalog ID. */
 export function parseSiteGenome(input: unknown, expected: GenomeConfig | string): GenomeConfig {
-  const bundled = typeof expected === "string" ? undefined : expected;
-  const id = typeof expected === "string" ? expected : expected.genome.getName();
+  return parseDefinition(input, typeof expected === "string" ? expected : expected.genome.getName(),
+    typeof expected === "string" ? undefined : expected);
+}
+
+// Verify the same ordered (name, length) pairs as the synchronous reader.
+// No site data is installed until this promise resolves.
+export async function parseCatalogReplacement(input: unknown, expected: BundledIdentity) {
+  const config = parseDefinition(input, expected.id, expected);
+  const pairs = config.genome._chromosomes.map(c => [c.getName(), c.getLength()]);
+  const bytes = new TextEncoder().encode(JSON.stringify(pairs));
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  const hex = Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
+  if (hex !== expected.chromosomes) throw new Error("Incompatible chromosome map");
+  return config;
+}
+
+function parseDefinition(input: unknown, id: string, bundled?: Reference): GenomeConfig {
   if (!isSiteAssemblyId(id) || !record(input) || input.id !== id ||
       (bundled && input.name !== id) ||
       ("name" in input && (typeof input.name !== "string" || !input.name.trim()))) {

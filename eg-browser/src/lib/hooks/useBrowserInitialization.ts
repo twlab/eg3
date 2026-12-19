@@ -1,7 +1,7 @@
 import { captureSessionLink, takeSessionLink, parseSessionLink, sessionMessage } from "../onlineSessions";
 import { parseSharedLink } from "../accountSessions";
 import { openLegacyBundle, takeLegacyBundle } from "../legacyBundles";
-import { siteCatalog } from "../genomeCatalog";
+import { hasSiteGenome, loadSiteGenome } from "../genomeCatalog";
 import { beginSessionOpen, openOnlineSession } from "../openOnlineSession";
 import { siteConfig } from "@/lib/siteConfig";
 import {
@@ -21,7 +21,6 @@ import {
   convertLegacyHub,
   GenomeCoordinate,
   GenomeSerializer,
-  getGenomeConfig,
   getLegacyVocabularyUrls,
   ITrackModel,
   LegacyVocabulary,
@@ -227,7 +226,7 @@ export default function useBrowserInitialization(embedded: boolean, sessionId: s
     if (genome) {
       (async () => {
         const active = beginSessionOpen(store.getState);
-        const genomeConfig = siteCatalog ? await siteCatalog.load(genome) : getGenomeConfig(genome);
+        const genomeConfig = await loadSiteGenome(genome);
         if (!active()) return;
 
         if (genomeConfig?.genome) {
@@ -327,7 +326,7 @@ export default function useBrowserInitialization(embedded: boolean, sessionId: s
             }),
           );
           rememberLinkedSessionId(sessionId);
-        } else if (siteCatalog?.has(genome)) {
+        } else if (hasSiteGenome(genome)) {
           notify(`Couldn’t load the assembly file for ${genome}. Select it again in the genome picker to retry.`);
         } else {
           notify("The assembly in this link is unavailable on this site. Check the assembly ID or choose another genome.");

@@ -1,7 +1,8 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { allGenomes, genomeNameToConfig } from "../models/genomes/allGenomes";
 import GenomeSerializer from "./GenomeSerializer";
-import { isSiteAssemblyId, parseSiteGenome } from "./SiteGenome";
+import { isSiteAssemblyId, parseCatalogReplacement, parseSiteGenome } from "./SiteGenome";
 
 const id = "GCA_030020305.1";
 const contig = "JASCQS010000001.1";
@@ -48,6 +49,29 @@ describe("site assembly validation", () => {
       expect(GenomeSerializer.deserialize(wrong).snpSearch).toBeUndefined();
     },
   );
+
+  it("checks ordered chromosome identities without loading a second copy of the genome", async () => {
+    const config = genomeNameToConfig.hg38;
+    const original = GenomeSerializer.serialize(config);
+    const { snpSearch, ...data }: typeof original = JSON.parse(JSON.stringify(original));
+    const pairs = data.chromosomes.map(c => [c.name, c.length]);
+    const expected = {
+      id: "hg38", snpSearch, extraBands: [],
+      chromosomes: createHash("sha256").update(JSON.stringify(pairs)).digest("hex"),
+    };
+    const restored = await parseCatalogReplacement(data, expected);
+    expect(restored.snpSearch).toEqual(snpSearch);
+    expect((await parseCatalogReplacement({ ...data, snpSearch: false }, expected)).snpSearch).toBe(false);
+    for (const chromosomes of [
+      data.chromosomes.slice().reverse(),
+      data.chromosomes.map(c => ({ ...c, length: c.length + 1 })),
+      [...data.chromosomes, { name: "extra", length: 1 }],
+    ]) {
+      await expect(parseCatalogReplacement({ ...data, chromosomes }, expected)).rejects.toThrow(/chromosome/);
+    }
+    await expect(parseCatalogReplacement({ ...data, twoBitURL: "" }, expected)).rejects.toThrow(/twoBit/);
+    await expect(parseCatalogReplacement({ ...data, name: "hg19" }, expected)).rejects.toThrow(/identity/);
+  });
 
   it("preserves an explicitly enabled species on a new assembly", () => {
     const snpSearch = { species: "mus_musculus", assembly: "GRCm39" };

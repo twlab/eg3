@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
+
+// Run against the standalone build. Unit tests use the synchronous library,
+// so only the compiled browser exercises the generated manifest and assets.
+export async function checkStartup(browser, dist, site) {
+  const genomes = path.join(dist, "assets/genomes");
+  const hg38 = readdirSync(genomes).find(name => /^hg38-\w+\.json$/.test(name));
+  assert.ok(hg38);
+  const assembly = JSON.parse(readFileSync(path.join(genomes, hg38), "utf8"));
+  const catalog = "https://catalog.example.test/";
+  const index = { schemaVersion: 2, hubs: [{
+    id: "test", label: "Test", species: [{ name: "Human", assemblies: ["hg38"] }],
+  }] };
+
+  for (const scenario of ["picker", "site", "incompatible", "mirror"]) {
+    const page = await browser.newPage({ serviceWorkers: "block" });
+    const errors = [], files = [], scripts = [], requests = [];
+    page.on("pageerror", e => errors.push(e.message));
+    page.setDefaultTimeout(10000);
+    await page.route("**/*", route => {
+      const url = route.request().url();
+      if (url === site + "config.json") {
+        return route.fulfill({ json: scenario === "mirror" ? {} : { genomeCatalogUrl: catalog + "index.json" } });
+      }
+      if (url.startsWith(catalog)) {
+        const name = url.slice(catalog.length);
+        requests.push(name);
+        const headers = { "access-control-allow-origin": "*" };
+        if (name === "index.json") return route.fulfill({ json: index, headers });
+        if (name === "hg38.json") {
+          const json = { ...assembly, defaultRegion: "chr1:11234-21234" };
+          if (scenario === "incompatible") json.chromosomes = [...assembly.chromosomes].reverse();
+          return route.fulfill({ json, headers });
+        }
+      }
+      if (!url.startsWith(site)) return route.abort();
+      const file = path.resolve(dist, new URL(url).pathname.slice("/browser/".length) || "index.html");
+      if (!file.startsWith(dist + path.sep)) return route.abort();
+      if (path.dirname(file) === genomes) files.push(path.basename(file));
+      if (file.endsWith(".js")) scripts.push(file);
+      return route.fulfill({ path: file });
+    });
+
+    try {
+      await page.goto(site + (scenario === "picker" ? "" : "?genome=hg38"));
+      if (scenario === "picker") {
+        await page.getByLabel("Search for a genome", { exact: true }).waitFor();
+        assert.ok(!scripts.some(file => file.includes("track-container")));
+      } else {
+        await page.locator(".TrackLegend-wrap").first().waitFor();
+        const position = await page.locator(".region-button").innerText();
+        assert.equal(position.includes("chr1:11234-21234"), scenario === "site", position);
+      }
+      assert.ok(!scripts.some(file => /3Dmol-min|ThreedmolContainer/.test(file)));
+      assert.deepEqual(files, ["mirror", "incompatible"].includes(scenario) ? [hg38] : []);
+      assert.deepEqual(requests, scenario === "mirror" ? [] :
+        scenario === "picker" ? ["index.json"] : ["index.json", "hg38.json"]);
+      assert.deepEqual(errors, []);
+      const bytes = scripts.reduce((total, file) => total + statSync(file).size, 0);
+      console.log(`Startup (${scenario}): ${bytes} JS bytes, ${files.length} fallback assemblies`);
+    } finally {
+      await page.close();
+    }
+  }
+}

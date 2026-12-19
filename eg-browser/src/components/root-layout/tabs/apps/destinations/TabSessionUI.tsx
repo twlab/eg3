@@ -4,7 +4,6 @@ import {
   ArrowTurnDownLeftIcon,
 } from "@heroicons/react/24/outline";
 
-import JSZip from "jszip";
 import _ from "lodash";
 import { motion, AnimatePresence } from "framer-motion";
 import { AppStateSaver, generateUUID, HELP_LINKS } from "wuepgg3-track";
@@ -205,10 +204,15 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
     downloadSession(true);
   };
 
-  const downloadWholeBundle = () => {
+  const downloadWholeBundle = async () => {
     const { sessionsInBundle, bundleId } = bundle;
     if (_.isEmpty(sessionsInBundle)) {
       console.log("Session bundle is empty, skipping...", "error", 2000);
+      return;
+    }
+    const JSZip = await import("jszip").then(module => module.default, () => null);
+    if (!JSZip) {
+      setSaveError("Couldn’t load the ZIP exporter. Reload the page and try again.");
       return;
     }
     const zip = new JSZip();

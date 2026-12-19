@@ -6,7 +6,6 @@ import {
   ColorPicker,
   COLORS,
   HELP_LINKS,
-  fetchTypeMap,
   ChromosomeInterval,
   NumericalFeature,
   RegionSet,
@@ -185,6 +184,12 @@ const Geneplot: React.FC = () => {
     }
     // const trackConfig = getTrackConfig(trackModel);
 
+    const fetchTypeMap = await import("wuepgg3-track/src/getRemoteData/fetchTypeMap")
+      .then(module => module.fetchTypeMap, () => null);
+    if (!fetchTypeMap) {
+      setPlotMsg("Couldn’t load the track readers. Reload the page and try again.");
+      return;
+    }
     const set = getSetByName(setName);
 
     const flankedFeatures = set.features.map((feature) =>

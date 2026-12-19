@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { getGenomeConfig } from "wuepgg3-track";
+import { useQueryGenomes } from "@/lib/hooks/useQueryGenomes";
 import CollectionView, {
   ICollectionViewDataSource,
 } from "@/components/ui/collection/CollectionView";
@@ -17,6 +17,7 @@ export default function AnnotationTracks() {
   const dispatch = useAppDispatch();
   const session = useAppSelector(selectCurrentSession);
   const genomeConfig = useCurrentGenome();
+  const queryGenomes = useQueryGenomes(session?.tracks, genomeConfig?.id);
   const [expandedGenomes, setExpandedGenomes] = useState<Set<string>>(
     new Set([genomeConfig?.name].filter(Boolean) as string[]),
   );
@@ -100,7 +101,7 @@ export default function AnnotationTracks() {
           queryGenome !== genomeConfig.name &&
           !querySet.has(queryGenome)
         ) {
-          const queryGenomeConfig = getGenomeConfig(queryGenome);
+          const queryGenomeConfig = queryGenomes.get(queryGenome);
           const queryAnnotationTracks =
             queryGenomeConfig?.annotationTracks || {};
           querySet.add(queryGenome);
@@ -147,7 +148,7 @@ export default function AnnotationTracks() {
     }
 
     return resultArr;
-  }, [genomeConfig, session?.tracks]);
+  }, [genomeConfig, session?.tracks, queryGenomes]);
 
   const handleSelect = (item: ICollectionViewDataSource<any>) => {
     const track = { ...item.data };

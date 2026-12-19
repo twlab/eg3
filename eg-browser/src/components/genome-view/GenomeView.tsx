@@ -21,8 +21,7 @@ import {
   ITrackModel,
   RegionSet,
 } from "wuepgg3-track";
-// import "wuepgg3-track/style.css";
-import { TrackContainerRepresentable } from "wuepgg3-track";
+import TrackContainerRepresentable from "./TrackRenderer";
 import Toolbar from "./toolbar/Toolbar";
 
 import { TrackPlaceHolder } from "../root-layout/tabs/tracks/destinations/TrackPlaceHolder";

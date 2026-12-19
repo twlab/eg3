@@ -1,21 +1,21 @@
-// Worker message handler - only set up when we're actually in a worker context
+import { fetchGenomeAlignData, fetchGenomicData } from "./fetchFunctions";
 
-import { fetchGenomicData } from "./fetchFunctions";
+export type FetchWorkerRequest =
+  | { kind: "tracks"; payload: Record<string, unknown>[] }
+  | { kind: "alignment"; payload: Record<string, unknown> };
 
-// Check if we're in a Web Worker
 if (
   typeof self !== "undefined" &&
   "postMessage" in self &&
   "onmessage" in self &&
   typeof (self as any).importScripts !== "undefined"
 ) {
-  self.onmessage = async (event: MessageEvent) => {
+  self.onmessage = async ({ data }: MessageEvent<FetchWorkerRequest>) => {
     try {
-      let results = await fetchGenomicData(event.data);
-      if (results) {
-        postMessage(results);
-      }
-      results = null;
+      const result = data.kind === "alignment"
+        ? await fetchGenomeAlignData(data.payload)
+        : await fetchGenomicData(data.payload);
+      postMessage(result);
     } catch (error) {
       postMessage({
         error: error instanceof Error ? error.message : "Unknown error",
