@@ -20,6 +20,19 @@ import useBaseUrl from '@docusaurus/useBaseUrl';
 The downloads on this page come from the same EG3 source as the documentation. The published npm version 62.0.2 lacks these new entry points and can forward a failing BigWig URL to a proxy. Keep private and signed URLs out of that version.
 :::
 
+## Run the examples locally
+
+The [example repository](https://github.com/twlab/embed-eg3) includes the preview package, a React gene panel, the full React Browser, plain JavaScript and a click-to-load iframe. Use Node.js 22 to run the examples. No npm account is needed.
+
+```sh
+git clone https://github.com/twlab/embed-eg3.git
+cd embed-eg3
+npm ci
+npm run dev
+```
+
+Open the local address printed by Vite. Choose **EGFR** to change the region, then **Find gene** to search for TP53 and select a transcript. The example uses public hg38 tracks over the network.
+
 ## JavaScript
 
 <a className="button button--primary margin-bottom--md" href={useBaseUrl('/downloads/embed/eg3-embed.zip')} download>Download the viewer and examples (ZIP)</a>
@@ -95,9 +108,9 @@ const viewer = await createBrowser(document.querySelector("#viewer"), {
 
 ## React
 
-<a className="button button--primary margin-bottom--md" href={useBaseUrl('/downloads/embed/wuepgg-63.0.0-preview.2.tgz')} download>Download the React package (TGZ)</a>
+<a className="button button--primary margin-bottom--md" href={useBaseUrl('/downloads/embed/wuepgg-63.0.0-preview.3.tgz')} download>Download the React package (TGZ)</a>
 
-Save the tarball in your React 18 or 19 project. Install it with `npm install ./wuepgg-63.0.0-preview.2.tgz`. The package includes TypeScript declarations and ES modules. Use a client component for interactive views. Server rendering returns a loading message until the component mounts.
+Save the tarball in your React 18 or 19 project. Install it with `npm install ./wuepgg-63.0.0-preview.3.tgz`. The package includes TypeScript declarations and ES modules. Use a client component for interactive views. Server rendering returns a loading message until the component mounts.
 
 For the lightweight component, copy `node_modules/wuepgg/gencode-v50-hg38.json` into your site's public directory. The same options as JavaScript work as props. The viewer keeps its styles inside a shadow root.
 

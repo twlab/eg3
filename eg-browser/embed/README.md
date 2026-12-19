@@ -1,6 +1,10 @@
 # WashU Epigenome Browser
 
+Embed a locus on a public page with an HTML iframe, add a gene panel with JavaScript or React, or include the full Browser in a React app. See [working examples](https://github.com/twlab/embed-eg3) and the [embedding guide](https://github.com/twlab/eg3/blob/main/docs/docs/embedding.md).
+
 ## Try the gene explorer
+
+Use the extracted ZIP or the installed package directory for the steps below. If you have an EG3 source checkout, run `yarn install --frozen-lockfile` and `yarn package:embed` from its root, then change to `docs/static/downloads/embed/`. The source directory alone lacks the compiled viewer.
 
 Serve this directory with a static web server, for example `python3 -m http.server 8000`. Visit [localhost:8000](http://localhost:8000/). Click TP53, EGFR or BRCA1 to change the region. Select **Find gene** for GENCODE v50 search and transcript selection.
 
@@ -22,6 +26,21 @@ Serve this directory with a static web server, for example `python3 -m http.serv
 
 ## React applications
 
-Install the matching preview tarball in a React 18 or 19 application. Import `GenomeViewer` from `wuepgg/viewer` for a lightweight inline view. The full `GenomeHub` from `wuepgg/browser` requires `import "wuepgg/style.css"`. Plain JavaScript applications can import `createBrowser` from `wuepgg/embed` without installing React.
+Save the [preview tarball](https://github.com/twlab/embed-eg3/tree/main/vendor) in a React 18 or 19 project. Run `npm install ./wuepgg-63.0.0-preview.3.tgz` and copy `node_modules/wuepgg/gencode-v50-hg38.json` into the site's public directory.
 
-See the [embedding guide](https://epgg.github.io/embedding) for options, events, examples and hosting requirements.
+```jsx
+import { GenomeViewer } from "wuepgg/viewer";
+
+export function GenePanel({ position = "chr17:7660000-7690000" }) {
+  return (
+    <GenomeViewer
+      genomeName="hg38"
+      viewRegion={position}
+      dataHub="/gencode-v50-hg38.json"
+      onRegionChange={view => console.log(view.viewRegion)}
+    />
+  );
+}
+```
+
+Change `position` to navigate the same panel. For the full Browser with menus, use `GenomeHub` from `wuepgg/browser` and import `wuepgg/style.css`. JavaScript applications with a bundler can import `createBrowser` from `wuepgg/embed` without installing React.
