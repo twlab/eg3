@@ -121,7 +121,7 @@ function Follow({ viewer }: { viewer: ViewerKey | null }) {
         {ended || (paused ? "Paused · Exploring locally" : message)}
       </strong>
       {!ended && session && <>
-        <span className="break-all font-mono text-sm">{session.genomeId} {coordinate}</span>
+        <span className="break-all font-mono text-sm">{session.genomeId} {coordinate && navigationInput(coordinate)}</span>
         {collaboration && siteConfig.accounts && viewer && <RequestAccess viewer={viewer} join={(sub, initial) => {
           setWorkspace({ identity: { id: viewer.id, sub }, initial });
         }} />}

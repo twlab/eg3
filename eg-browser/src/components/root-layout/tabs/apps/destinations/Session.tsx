@@ -1,3 +1,4 @@
+import { sessionPosition } from "@/lib/sessionPosition";
 import { useAppDispatch, useAppSelector } from "../../../../../lib/redux/hooks";
 import {
   selectCurrentSession,
@@ -93,7 +94,9 @@ const Session: React.FC<{ tab?: boolean; downloadsOnly?: boolean }> = ({
     const regionSets = currentSession.regionSets;
     const tracks = currentSession.tracks;
     const selectedRegionSet = currentSession?.selectedRegionSet;
-    const userViewRegion = currentSession?.userViewRegion;
+    const userViewRegion = selectedRegionSet
+      ? currentSession.userViewRegion
+      : sessionPosition(currentSession);
 
     const genomeConfig = GenomeSerializer.deserialize(_genomeConfig);
     const navContext = genomeConfig.navContext as NavigationContext;

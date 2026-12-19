@@ -1,3 +1,4 @@
+import { sessionPosition } from "@/lib/sessionPosition";
 import { loadAccountSession, rememberAccountView } from "./accountSessions";
 import { GenomeHubManager } from "wuepgg3-track";
 import { beginSessionOpen, matchesCustomGenome, sessionGenome } from "./sessionOpen";
@@ -32,7 +33,9 @@ export async function localCopy(dispatch: AppDispatch, view: BrowserSession & {
         ...view,
         chromosomes: undefined,
         customGenome: Boolean(custom),
-        viewRegion: view.userViewRegion || view.viewRegion,
+        viewRegion: view.selectedRegionSet || view.regionSetView
+          ? view.userViewRegion || view.viewRegion
+          : sessionPosition(view),
         regionSetView: view.selectedRegionSet ?? view.regionSetView,
       },
       dispatch,

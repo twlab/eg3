@@ -2,11 +2,14 @@
 
 ## 63.0.0
 
-- Restored the classic layout, simplified track menus and reduced the footer to one or two lines.
-- Right-click a track to flip it vertically or reload its data and index. SVG exports preserve the flip.
-- Track requests go directly to the file host. If the browser cannot read a response, use **Retry** or follow **CORS setup** in the track.
-- Mirrors can run without a backend or enable online sessions and email sign-in. Signed-in users can manage local and online sessions together in **My sessions**.
-- Sites can enable TinyURL with a server-side token. **Share** creates a QR code from the short link for the current view.
+- Restored the classic layout with clearer track menus and a smaller footer. Right-click a track to flip it vertically or reload its data and indexes. SVG exports preserve the flip.
+- Tracks load directly from their hosts. If a request fails, use **Retry** or follow the **CORS setup** link on the track.
+- Search [indexed refBed tracks](docs/docs/tracks/searchable-refbed.md) by gene symbol or ID, compare isoforms and jump to a transcript. Try GENCODE v50 on hg38. The **Reference genes** tab keeps the original search available.
+- Browse multiple [GenomeHubs](docs/docs/genomehub.md) and open GenArk assemblies by accession. Sites can update genomes without rebuilding the Browser. EG3 displays UCSC bigGenePred tracks directly and supports gene search when compatible indexes are available.
+- Static mirrors still work without a backend. Sites can enable [online sessions](docs/docs/use-the-browser/manage-sessions.md) with editable 90-day guest links and email sign-in for private sessions. Owners can issue and revoke view or edit links. Existing Firebase sites can keep old bundles readable while users save new copies to AWS.
+- Saved views keep their original locus if the site later changes the assembly's opening region. If a site assembly is unavailable, the Browser offers a retry and keeps same-named custom genomes separate.
+- With [Go Live](docs/docs/use-the-browser/share-settings-help.md#go-live) enabled, guests and signed-in presenters can share selected tracks for up to four hours. Signed-in hosts can approve other signed-in users to edit tracks in **Collaboration**.
+- Sites can enable TinyURL with a server-side token. **Share** creates a QR code from the shortened view link.
 
 ## 62.0.0
 

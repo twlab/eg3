@@ -1,8 +1,10 @@
+import { readSessionGenome } from "./hooks/useGenome";
+import { sessionPosition } from "./sessionPosition";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { loadGenomeCatalog } from "./genomeCatalog";
+import { loadGenomeCatalog, siteCatalog } from "./genomeCatalog";
 import { localCopy } from "./openOnlineSession";
 import { beginSessionOpen } from "./sessionOpen";
-import { displayedPosition } from "./liveView";
+import { displayedPosition, navigationInput } from "./liveView";
 import { importOneSession } from "./redux/thunk/session";
 import { upsertSession, type BrowserSession } from "./redux/slices/browserSlice";
 import type { RootState } from "./redux/createStore";
@@ -95,4 +97,46 @@ it("ignores a late genome response if someone opens another session", async () =
   beginSessionOpen(getState);
   await pending;
   expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: upsertSession.type }));
+});
+
+it("keeps saved coordinates when site defaults change and agrees with Go Live", async () => {
+  const restored = { ...view, userViewRegion: null, overrideViewRegion: null };
+  const updated = { ...genome, defaultRegion: "unit.1:500-800" };
+  fetch.mockResolvedValueOnce(Response.json(updated));
+  const assembly = await readSessionGenome(id, false, siteCatalog);
+  expect(assembly?.defaultRegion).toBe(updated.defaultRegion);
+  expect(sessionPosition(restored)).toBe(view.viewRegion);
+  expect(displayedPosition(restored)).toBe("unit.1:19-50");
+  expect(navigationInput(displayedPosition(restored)!)).toBe(restored.viewRegion);
+  const overridden = { ...restored, overrideViewRegion: view.userViewRegion };
+  expect(sessionPosition(overridden)).toBe(overridden.overrideViewRegion);
+  expect(sessionPosition({ ...overridden, userViewRegion: view.viewRegion })).toBe(view.viewRegion);
+  expect((await localCopy(dispatch, overridden)).viewRegion).toBe(overridden.overrideViewRegion);
+});
+
+it("never substitutes an uploaded assembly on reload, Share or import when the index is missing", async () => {
+  await loadGenomeCatalog(null);
+  local.getGenomeById.mockResolvedValue(genome);
+  local.getGenomeFromCache.mockReturnValue(genome);
+  await expect(readSessionGenome(id, false, siteCatalog)).rejects.toThrow(/assembly/);
+  await expect(load()).rejects.toMatchObject({ message: expect.stringContaining("unavailable") });
+  expect(local.getGenomeFromCache).not.toHaveBeenCalled();
+  expect(local.getGenomeById).not.toHaveBeenCalled();
+  expect((await readSessionGenome("hg38", false, siteCatalog))?.id).toBe("hg38");
+  expect(await readSessionGenome(id, true, siteCatalog)).toEqual(genome);
+  const session = { ...view, chromosomes: genome.chromosomes };
+  await importOneSession({ session })(dispatch, getState, undefined).unwrap();
+  expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({
+    type: upsertSession.type, payload: expect.objectContaining({ genomeId: id, customGenome: true }),
+  }));
+});
+
+it("keeps an inactive catalog session lazy and lets a missing assembly be retried", async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  expect(await readSessionGenome(id, false)).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+  fetch.mockResolvedValueOnce(new Response("", { status: 404 })).mockResolvedValueOnce(Response.json(genome));
+  await expect(readSessionGenome(id, false, siteCatalog)).rejects.toThrow(/assembly/);
+  expect((await readSessionGenome(id, false, siteCatalog))?.id).toBe(id);
+  expect(local.getGenomeById).not.toHaveBeenCalled();
 });

@@ -7,6 +7,20 @@ import {
 } from "wuepgg3-track";
 import { siteCatalog, type SiteCatalog } from "../genomeCatalog";
 
+export async function readSessionGenome(
+  genomeId: string,
+  customGenome: boolean,
+  catalog?: SiteCatalog,
+) {
+  // An uploaded assembly can reuse a site's ID. A missing catalog must never
+  // silently change the coordinate system of a saved view or a Share link.
+  if (customGenome) return GenomeHubManager.getInstance().getGenomeById(genomeId);
+  const config = catalog ? await catalog.load(genomeId) : getGenomeConfig(genomeId);
+  if (config?.genome) return GenomeSerializer.serialize(config);
+  if (!catalog && siteCatalog?.has(genomeId)) return null; // Inactive session row.
+  throw new Error("The site's assembly is missing or invalid.");
+}
+
 export default function useGenome(
   genomeId: string,
   customGenome: boolean = false,
@@ -23,18 +37,7 @@ export default function useGenome(
     setGenome(null);
     if (!genomeId) return;
 
-    async function read() {
-      if (!customGenome) {
-        const config = catalog ? await catalog.load(genomeId) : getGenomeConfig(genomeId);
-        if (config?.genome) return GenomeSerializer.serialize(config);
-        if (siteCatalog?.has(genomeId)) {
-          if (!catalog) return null; // Inactive device-session row.
-          throw new Error("The site's assembly file is missing or invalid.");
-        }
-      }
-      return GenomeHubManager.getInstance().getGenomeById(genomeId);
-    }
-    void read().then(
+    void readSessionGenome(genomeId, customGenome, catalog).then(
       data => { if (!cancelled) setGenome(data); },
       error => { if (!cancelled) setError(error); },
     );

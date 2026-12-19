@@ -50,7 +50,7 @@ On sites that offer **Apps → Go Live**, you can let people follow as you pan, 
 
 ### Present a view
 
-1. Open a built-in genome, exit Region Set View and choose **Apps → Go Live**.
+1. Open a built-in genome or one from the [site catalog](../installation.md#optional-genome-catalog), exit Region Set View and choose **Apps → Go Live**.
 2. Under **Tracks to share**, select at least one track. Review every checked name, label, file URL and index URL. Share only public data. Each viewer’s browser loads the files directly from their hosts.
 3. Click **Start presentation**, then **Copy link**. Send that link to your audience. Closing the Apps panel keeps the presentation running.
 4. To change the selection, reopen **Apps → Go Live**, review the list and click **Update shared tracks**. New tracks and tracks with changed labels or URLs need your approval before viewers see them.
@@ -78,7 +78,7 @@ Use **Collaboration** when you want colleagues to add or change tracks together.
 
 #### Host a collaboration
 
-1. Sign in, open a built-in genome and choose **Apps → Go Live → Collaboration**.
+1. Sign in, open a built-in genome or one from the site catalog and choose **Apps → Go Live → Collaboration**.
 2. Review the selected tracks and their URLs. Choose **Start collaboration** to open a temporary workspace. Your other tracks and original session stay separate.
 3. Click **Copy viewer link** and send it to your group. Only share public data. Anyone with the link can see the shared tracks and load their files.
 4. Open **People** to review requests. Check the eight-character code with the person directly before clicking **Approve**. They choose their own display name, so a name alone cannot confirm their identity. You can **Decline** a request or **Revoke** editing at any time.

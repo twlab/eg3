@@ -1,3 +1,4 @@
+import { sessionPosition } from "@/lib/sessionPosition";
 import { siteConfig } from "@/lib/siteConfig";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
 import {
@@ -676,7 +677,9 @@ function SessionListItem({
 
     // Use the downloaded row's coordinates even when a different assembly
     // is open. An inactive site assembly can be exported without fetching it.
-    const position = session.userViewRegion ?? session.viewRegion;
+    const position = session.selectedRegionSet
+      ? session.userViewRegion ?? session.viewRegion
+      : sessionPosition(session);
     let viewInterval;
     if (_genomeConfig) {
       const config = GenomeSerializer.deserialize(_genomeConfig);

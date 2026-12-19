@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
-import { legacyView } from "./legacyView";
+import { loadGenomeCatalog } from "./genomeCatalog";
+import { legacyView, loadLegacyView } from "./legacyView";
 
 // Use the real coordinate and region set implementations without mounting
 // the renderer or loading the remote track libraries in Node.
@@ -103,4 +104,26 @@ it("rejects invalid entries instead of inventing tracks or intervals", () => {
     { state: { ...state, viewRegion: "missing:5-100" } },
     { state: { ...state, regionSets, regionSetViewIndex: 2 } },
   ]) expect(() => legacyView(value)).toThrow();
+});
+
+it("loads only the selected site assembly before restoring a legacy interval", async () => {
+  const id = "GCA_030020305.1";
+  const base = "https://tracks.example/catalog/";
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json({
+    schemaVersion: 2, hubs: [{ id: "pilot", label: "GenArk", species: [
+      { name: "Example", assemblies: [id, "hg38"] },
+    ] }],
+  })).mockResolvedValueOnce(Response.json({
+    id, chromosomes: [{ name: "unit.1", length: 1000 }], defaultRegion: "unit.1:1-100",
+  }));
+  vi.stubGlobal("fetch", fetch);
+  try {
+    await loadGenomeCatalog(base + "index.json");
+    const entry = { state: { ...state, genomeName: id, genomeUrl: "https://wrong.example/file" } };
+    expect((await loadLegacyView(entry)).viewRegion).toBe("unit.1:121-720");
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([base + "index.json", base + id + ".json"]);
+  } finally {
+    await loadGenomeCatalog(null);
+    vi.unstubAllGlobals();
+  }
 });

@@ -43,6 +43,10 @@
 
 * the Browser is now running on your computer at <http://localhost:5173/browser/>
 
+### Releasing v63
+
+Follow the [release checklist](docs/release-63.md) to test a combined browser and catalog preview, publish the matching site settings and roll back if needed. The [editable WashU GenomeHub catalog](https://github.com/twlab/eg3-genomes) has a separate publication workflow.
+
 ### Running a mirror
 
 The default `eg-browser/public/config.json` contains `{}`. A static mirror supports local autosave, session switching, session and datahub downloads, JSON import and full Share links without a backend. Preserve your site's `config.json` alongside `index.html` when upgrading.

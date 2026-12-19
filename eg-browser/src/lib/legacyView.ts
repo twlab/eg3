@@ -1,3 +1,4 @@
+import { siteCatalog } from "./genomeCatalog";
 import { DisplayedRegionModel, generateUUID, getGenomeConfig, RegionSet } from "wuepgg3-track";
 import { isBrowserView, isPrivateField } from "../../../backend/api/view.mjs";
 import { navigationInput } from "./liveView";
@@ -88,6 +89,19 @@ function readRegion(state: RecordData, genomeId: string, selected: ReturnType<ty
       !Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start >= end ||
       end > context.getTotalBases()) return invalid();
   return navigationInput(new DisplayedRegionModel(context, start, end).currentRegionAsString());
+}
+
+// An interval is a pair of offsets in the assembly's chromosome map. Resolve
+// only the selected entry, and only through this site's trusted catalog.
+export async function loadLegacyView(entry: unknown) {
+  if (record(entry) && record(entry.state) && !entry.state.customGenome) {
+    const state = entry.state;
+    const id = state.genomeId ?? state.genomeName ?? state.name ?? state.id;
+    if (typeof id === "string" && siteCatalog?.has(id) && !await siteCatalog.load(id)) {
+      return invalid();
+    }
+  }
+  return legacyView(entry);
 }
 
 // Open a single entry as an unassociated view. The caller checks custom
