@@ -1,3 +1,4 @@
+import type { ConnectedHub } from "../../ucscConnection";
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 import { RootState } from "../createStore";
 import { ITrackModel } from "wuepgg3-track";
@@ -5,6 +6,7 @@ import { ITrackModel } from "wuepgg3-track";
 export const hubSlice = createSlice({
   name: "hub",
   initialState: {
+    ucscHubs: [] as ConnectedHub[],
     publicTracksPool: [] as ITrackModel[],
     customTracksPool: [] as ITrackModel[],
     savedDeleteTrackList: [] as ITrackModel[],
@@ -22,6 +24,14 @@ export const hubSlice = createSlice({
     },
   },
   reducers: {
+    connectUcscHub: (state, { payload }: PayloadAction<ConnectedHub>) => {
+      const index = state.ucscHubs.findIndex(hub => hub.id === payload.id);
+      if (index < 0) state.ucscHubs.push(payload);
+      else state.ucscHubs[index] = payload;
+    },
+    disconnectUcscHub: (state, { payload }: PayloadAction<string>) => {
+      state.ucscHubs = state.ucscHubs.filter(hub => hub.id !== payload);
+    },
     addPublicTracksPool: (state, action: PayloadAction<ITrackModel[]>) => {
       state.publicTracksPool = action.payload;
     },
@@ -71,6 +81,7 @@ export const hubSlice = createSlice({
       state.savedDeleteTrackList = action.payload;
     },
     resetState: (state) => {
+      state.ucscHubs = [];
       state.publicTracksPool = [];
       state.customTracksPool = [];
       state.savedDeleteTrackList = [];
@@ -86,6 +97,8 @@ export const hubSlice = createSlice({
   },
 });
 export const {
+  connectUcscHub,
+  disconnectUcscHub,
   addPublicTracksPool,
   addCustomTracksPool,
   updateScreenShotData,
@@ -97,6 +110,7 @@ export const {
   updateSavedDeleteTrackList,
 } = hubSlice.actions;
 
+export const selectUcscHubs = (state: RootState) => state.hub.ucscHubs;
 export const selectPublicTracksPool = (state: RootState) =>
   state.hub.publicTracksPool;
 export const selectCustomTracksPool = (state: RootState) =>

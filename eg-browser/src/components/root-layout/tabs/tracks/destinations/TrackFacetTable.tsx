@@ -7,10 +7,12 @@ import {
   updateCurrentSession,
 } from "@/lib/redux/slices/browserSlice";
 import {
+  selectUcscHubs,
   selectCustomTracksPool,
   selectPublicTracksPool,
 } from "@/lib/redux/slices/hubSlice";
-import { TrackModel } from "wuepgg3-track";
+import { type ITrackModel } from "wuepgg3-track";
+import { hubModels, type ConnectedHub } from "@/lib/ucscConnection";
 import { useMemo } from "react";
 
 export default function TrackFacetTable() {
@@ -34,9 +36,17 @@ export default function TrackFacetTable() {
   );
 }
 
+function useFacetTracks(source: ConnectedHub["source"]) {
+  const pool = useAppSelector(source === "public" ? selectPublicTracksPool : selectCustomTracksPool);
+  const hubs = useAppSelector(selectUcscHubs);
+  return useMemo(() => [
+    ...pool, ...hubs.filter(hub => hub.source === source).flatMap(hub => hubModels(hub)),
+  ], [hubs, pool, source]);
+}
+
 function PublicTracks() {
   const dispatch = useAppDispatch();
-  const publicTracksPool = useAppSelector(selectPublicTracksPool);
+  const publicTracksPool = useFacetTracks("public");
   const currentSession = useAppSelector(selectCurrentSession);
 
   const addedTrackUrls = useMemo(() => {
@@ -49,7 +59,7 @@ function PublicTracks() {
     }
   }, [currentSession]);
 
-  function onTracksAdded(tracks: TrackModel[]) {
+  function onTracksAdded(tracks: ITrackModel[]) {
     if (currentSession) {
       dispatch(
         updateCurrentSession({
@@ -72,7 +82,7 @@ function PublicTracks() {
 
 function CustomTracks() {
   const dispatch = useAppDispatch();
-  const customTracksPool = useAppSelector(selectCustomTracksPool);
+  const customTracksPool = useFacetTracks("custom");
   const currentSession = useAppSelector(selectCurrentSession);
 
   const addedTrackUrls = useMemo(() => {
@@ -85,7 +95,7 @@ function CustomTracks() {
     }
   }, [currentSession]);
 
-  function onTracksAdded(tracks: TrackModel[]) {
+  function onTracksAdded(tracks: ITrackModel[]) {
     if (currentSession) {
       dispatch(
         updateCurrentSession({

@@ -44,8 +44,16 @@ loads the hg19 genome default tracks
 
 loads hg19 default tracks plus the hub provided in the URL. Only the tracks of the hub that have `showOnHubLoad` set as `true` are displayed; the other tracks of the hub can be added later from the track table.
 
-Use a JSON or JSON5 array for the [hub](datahub/datahub.md). In a `hub` link, relative paths for `url` and `indexUrl` resolve from the hub file, including for tracks inside a composite track.
+For a WashU hub, use a JSON or JSON5 array as described in [datahub syntax](datahub/datahub.md). In a `hub` link, relative paths for `url` and `indexUrl` resolve from the hub file, including for tracks inside a composite track.
 The same applies to [`options.searchIndex`](datahub/track_properties.md#search-index) for refBed and [`options.searchTrix` and `options.searchTrixIndex`](datahub/track_properties.md#search-trix) for bigGenePred.
+
+For a [UCSC hub](use-the-browser/tracks-menu.md#connect-a-ucsc-hub-by-url), use its HTTPS URL and the matching assembly. For example, try the following query on the browser page.
+
+```text
+?genome=hg38&hub=https%3A%2F%2Fs3.mpi-bn.mpg.de%2Fdata-tobias-ucsc%2Fhub.txt
+```
+
+Open **Tracks → Connected UCSC hubs → TOBIAS footprint prediction · hg38** to choose tracks. The genome opens with its usual default tracks. A UCSC hub link connects its track list and waits for your selection. Pasted and linked UCSC hub addresses go directly to the file host.
 
 If the hub cannot be loaded, a message explains the problem and the genome opens with its default tracks.
 

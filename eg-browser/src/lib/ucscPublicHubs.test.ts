@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { listUcscHubs, loadUcscHub, type UcscHub } from "./ucscPublicHubs";
+import { convertUcscTracks, listUcscHubs, loadUcscHub, type UcscHub } from "./ucscPublicHubs";
 
 const hub: UcscHub = {
   url: "http://ftp.ebi.ac.uk/pub/databases/gencode/update_trackhub/hub.txt",
@@ -57,12 +57,13 @@ it("uses legacy hub URLs only as encoded UCSC IDs and never copies executable or
   });
   expect(request).toHaveBeenCalledTimes(1);
   expect(request).toHaveBeenCalledWith(
-    "https://api.genome.ucsc.edu/list/tracks?hubUrl=" + encodeURIComponent(hub.url) + ";genome=hg38;trackLeavesOnly=1",
+    "https://api.genome.ucsc.edu/list/tracks?hubUrl=" + encodeURIComponent(hub.url) + ";genome=hg38",
     expect.objectContaining({ credentials: "omit", referrerPolicy: "no-referrer", signal }),
   );
   expect(skipped).toBe(0);
   expect(tracks[0]).toEqual({
     url: file("hg38.bb"), type: "bigbedcolor", name: "GENCODE Updates", showOnHubLoad: false,
+    groupPath: [hub.name], defaultSelected: true,
     metadata: { Group: hub.name, Sample: hub.name, Assay: "bigBed", "UCSC track": "GENCODE_Human_Updates", Description: hub.name },
   });
   expect(tracks[1]).toMatchObject({ type: "bigbed", name: "JASPAR2026_TFBS_hg38" });
@@ -117,7 +118,7 @@ it("skips unsupported formats, containers, CRAM, and non-public URLs or indexes"
       "https://[::1]/e.bw", "https://user:pass@tracks.example.org/f.bw", file("g.bw?token=abc"),
     ].map(bigDataUrl => ({ type: "bigWig", bigDataUrl })),
   };
-  expect(await load(bad)).toEqual({ tracks: [], skipped: Object.keys(bad).length });
+  expect(await load(bad)).toEqual({ tracks: [], skipped: Object.keys(bad).length, insecure: 1 });
 });
 
 it("rejects missing or mismatched listings, HTTP errors and cancellations without retries", async () => {
@@ -133,4 +134,114 @@ it("rejects missing or mismatched listings, HTTP errors and cancellations withou
   await expect(listUcscHubs(signal)).rejects.toThrow(/429/);
   await expect(listUcscHubs(signal)).rejects.toBe(aborted);
   expect(request).toHaveBeenCalledTimes(5);
+});
+
+it("keeps usable description links separate from directory labels", async () => {
+  const descriptor = { hubUrl: hub.url, shortLabel: hub.name, dbList: "hg38," };
+  request.mockResolvedValueOnce(Response.json({ publicHubs:
+    [file("info.html"), "javascript:alert(1)", "https://user:pass@tracks.example.org/secret"]
+      .map(descriptionUrl => ({ ...descriptor, descriptionUrl })),
+  }));
+  const list = await listUcscHubs(signal);
+  expect(list.map(item => item.descriptionUrl)).toEqual([file("info.html"), undefined, undefined]);
+});
+
+it("resolves out-of-order trackDb definitions, group labels and inherited display settings without network access", () => {
+  const rows = {
+    second: {
+      bigDataUrl: file("two.bw"), parent: "signal off", priority: "20",
+      color: "64,128,254", autoScale: "on", subGroups: "view=sig cell=mg",
+    },
+    first: {
+      bigDataUrl: file("one.bw"), parent: "signal on", priority: "10",
+      shortLabel: "A-01", longLabel: "Astrocyte 1", subGroups: "view=sig cell=ast",
+    },
+    signal: {
+      parent: "peaks", view: "sig", shortLabel: "Signal", longLabel: "ATAC signals",
+      type: "bigWig", color: "0,0,255", maxHeightPixels: "400:40:8",
+    },
+    peaks: {
+      parent: "brain", compositeTrack: "on", shortLabel: "ATAC", visibility: "full",
+      type: "bigBed 3", color: "0,255,0", altColor: "255,0,0", viewLimits: "-2:5",
+      subGroup1: "cell Cell_Type ast=Astrocytes mg=Microglia", subGroup2: "view Views sig=ReadDepth",
+    },
+    brain: { superTrack: "on show", shortLabel: "Brain", group: "regulation" },
+  };
+  const result = convertUcscTracks(hub, rows);
+  expect(request).not.toHaveBeenCalled();
+  expect(result.skipped).toBe(0);
+  expect(result.tracks).toHaveLength(2);
+  const [one, two] = result.tracks;
+  expect(one).toMatchObject({
+    name: "A-01", type: "bigwig", defaultSelected: true, showOnHubLoad: false,
+    groupPath: ["regulation", "Brain", "ATAC", "ATAC signals"],
+    metadata: {
+      Group: "ATAC signals", Description: "Astrocyte 1", Assay: "ReadDepth",
+      Sample: "Astrocytes", "UCSC Cell Type": "Astrocytes", "UCSC track": "first",
+    },
+  });
+  expect(one.options).toEqual({
+    color: "#0000ff", color2: "#ff0000", height: 40, yScale: "fixed", yMin: -2, yMax: 5,
+  });
+  expect(two).toMatchObject({ name: "second", defaultSelected: false, metadata: { Sample: "Microglia" } });
+  expect(two.options).toEqual({ color: "#4080fe", color2: "#ff0000", height: 40 });
+});
+
+it("maps nested public API records just like a native composite, excluding containers from skipped counts", async () => {
+  const sample = { ...row("bigWig", "mg.bw"), parent: "mg on", shortLabel: "MG-08_S5_10x", superTrack: "on show" };
+  const settings = { container: "multiWig", visibility: "full", group: "hub_123", longLabel: "ATAC-seq track Microglia" };
+  const unsupported = { ...row("bigMaf", "other.bb"), parent: "mg" };
+  const insecure = { ...row("bigWig", "http"), parent: "mg", bigDataUrl: "http://tracks.example.org/http.bw" };
+  const native = convertUcscTracks(hub, { sample, unsupported, insecure, mg: settings });
+  const publicResult = await load({ mg: { ...settings, sample, unsupported, insecure } });
+  expect(publicResult).toEqual(native);
+  expect(publicResult.skipped).toBe(2);
+  expect(publicResult.insecure).toBe(1);
+  expect(publicResult.tracks[0]).toMatchObject({
+    groupPath: ["ATAC-seq track Microglia"], name: "MG-08_S5_10x", defaultSelected: true,
+  });
+  const blocked = await load({ mg: { ...settings, insecure } });
+  expect(blocked.tracks).toEqual([]);
+  expect(blocked.preview).toMatchObject([{ name: "insecure", groupPath: ["ATAC-seq track Microglia"] }]);
+  expect(JSON.stringify(blocked)).not.toContain("http://");
+  expect(publicResult.preview).toBeUndefined();
+});
+
+it("respects closed supertracks, hidden composites and explicit subtrack selection", () => {
+  const { tracks } = convertUcscTracks(hub, {
+    super: { superTrack: "on", shortLabel: "Super" },
+    closed: { ...row("bigBed", "s.bb"), superTrack: "super", visibility: "dense" },
+    composite: { compositeTrack: "on", visibility: "hide", itemRgb: "on" },
+    hidden: { ...row("bigBed", "h.bb"), parent: "composite on", visibility: "full" },
+    visible: { ...row("bigWig", "v.bw"), visibility: "full" },
+  });
+  expect(tracks.map(t => t.defaultSelected)).toEqual([false, false, true]);
+  expect(tracks[0].groupPath).toEqual(["Super"]);
+  expect(tracks[1].type).toBe("bigbedcolor");
+  expect(tracks.every(t => !t.showOnHubLoad)).toBe(true);
+});
+
+it("ignores cyclic parent chains and unusable track settings without hiding independent tracks", () => {
+  const { tracks, skipped } = convertUcscTracks(hub, {
+    a: { parent: "b", compositeTrack: "on" }, b: { parent: "a", compositeTrack: "on" },
+    circular: { ...row("bigBed", "a.bb"), parent: "a on" },
+    safe: { ...row("bigWig", "signal.bw"), color: "999,55,66", maxHeightPixels: "10:999999:8", viewLimits: "2:1" },
+  });
+  expect(skipped).toBe(1);
+  expect(tracks).toHaveLength(1);
+  expect(tracks[0].name).toBe("safe");
+  expect(tracks[0].options).toBeUndefined();
+});
+
+it("accepts development files only when the browser, hub and file share the same loopback origin", () => {
+  const origin = "http://localhost:5173";
+  vi.stubGlobal("location", { origin });
+  const rows = {
+    local: { type: "bigWig", bigDataUrl: origin + "/demo.bw" },
+    unrelated: { type: "bigWig", bigDataUrl: "http://localhost:8888/private.bw" },
+  };
+  expect(convertUcscTracks(hub, rows).tracks).toHaveLength(0);
+  const own = convertUcscTracks({ ...hub, url: origin + "/hub.txt" }, rows);
+  expect(own.tracks.map(track => track.name)).toEqual(["local"]);
+  expect(own.skipped).toBe(1);
 });

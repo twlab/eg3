@@ -39,8 +39,11 @@ export async function readRemoteHub(path: string, signal?: AbortSignal): Promise
   const url = webUrl(path, document.baseURI);
   const response = await fetch(url, { signal });
   if (!response.ok) throw new Error(`Hub request failed (HTTP ${response.status}).`);
-  const data = JSON5.parse(await response.text());
+  return parseRemoteHub(await response.text(), response.url || url);
+}
+
+export function parseRemoteHub(text: string, base: string): HubTrack[] {
+  const data = JSON5.parse(text);
   if (!Array.isArray(data)) throw new Error("Expected an array of tracks.");
-  const base = response.url || url;
   return data.map(item => readTrack(item, base));
 }

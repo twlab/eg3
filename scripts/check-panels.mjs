@@ -178,41 +178,168 @@ try {
     if (directories === 1) return route.fulfill({ status: 503, headers: cors });
     return route.fulfill({ headers: cors, json: { publicHubs: [
       { hubUrl, shortLabel: "Heart", longLabel: "Cardiac atlas", dbList: "hg38,mm10," },
+      { hubUrl: hubUrl + ".old", shortLabel: "Archive", dbList: "hg38," },
+      { hubUrl: hubUrl + ".slow", shortLabel: "Slow", dbList: "hg38," },
       { hubUrl: hubUrl + ".other", shortLabel: "Other", dbList: "hg19,hg380," },
     ] } });
   });
-  await page.route("https://api.genome.ucsc.edu/list/tracks?*", route => {
-    listings++;
+  let releaseSlow;
+  const slow = new Promise(resolve => { releaseSlow = resolve; });
+  await page.route("https://api.genome.ucsc.edu/list/tracks?*", async route => {
     const url = decodeURIComponent(route.request().url());
-    assert.ok(url.endsWith("hubUrl=" + hubUrl + ";genome=hg38;trackLeavesOnly=1"));
+    if (url.includes(".old;")) {
+      return route.fulfill({ headers: cors, json: { hubUrl: hubUrl + ".old", hg38: {
+        old: { shortLabel: "Archive signal", type: "bigWig", bigDataUrl: "http://tracks.example.org/old.bw" },
+      } } });
+    }
+    if (url.includes(".slow;")) {
+      await slow;
+      return route.fulfill({ headers: cors, json: { hubUrl: hubUrl + ".slow", hg38: {
+        slow: { shortLabel: "Slow signal", type: "bigWig", bigDataUrl: "https://tracks.example.org/slow.bw" },
+      } } });
+    }
+    listings++;
+    assert.ok(url.endsWith("hubUrl=" + hubUrl + ";genome=hg38"));
     return route.fulfill({ headers: cors, json: { hubUrl, hg38: {
       signal: { shortLabel: "Heart signal", type: "bigWig", bigDataUrl: "https://tracks.example.org/heart.bw" },
       unsupported: { type: "bigMaf", bigDataUrl: "https://tracks.example.org/other.bb" },
     } } });
   });
-  await page.goto(site + "?genome=hg38");
+  // Keep one initial signal pending while selecting a new one. Initial rendering
+  // must not swallow later edits. Use a WashU JSON5 hub to exercise both formats.
+  const initial = "https://initial.example.org/";
+  let finishInitial;
+  const hold = new Promise(resolve => { finishInitial = resolve; });
+  await page.route(initial + "hub.json", route => route.fulfill({ headers: cors,
+    body: "[{type:'ruler',name:'Ruler',showOnHubLoad:true},{type:'bigwig',name:'Pending',url:'slow.bw',showOnHubLoad:true}]",
+  }));
+  await page.route(initial + "slow.bw*", async route => {
+    await hold;
+    return route.abort();
+  });
+  const initialRequest = page.waitForRequest(initial + "slow.bw*");
+  await page.goto(site + "?genome=hg38&noDefaultTracks=1&hub=" + encodeURIComponent(initial + "hub.json"));
+  await initialRequest;
   await tracks.click();
   await button("Public Data Hubs").click();
-  assert.equal(await button("WashU").getAttribute("aria-pressed"), "true");
+  await panel.getByLabel("Search hubs", { exact: true }).waitFor();
+  assert.equal(await button("UCSC").count(), 0);
   assert.equal(directories, 0);
-  await button("UCSC").click();
+  await button("Back").click();
+  await button("UCSC Hubs").click();
   await panel.getByRole("button", { name: "Retry", exact: true }).click();
   await button("Load Heart for hg38").waitFor();
   assert.equal(await button("Load Other for hg38").count(), 0);
   assert.equal(listings, 0);
+  const currentOnly = page.getByLabel("Current genome only");
+  await currentOnly.uncheck();
+  await panel.getByText("Other", { exact: true }).waitFor();
+  assert.equal(await button("Load Other for hg38").count(), 0);
+  await currentOnly.check();
   const hubSearch = page.getByLabel("Search hubs", { exact: true });
   await hubSearch.fill("brain");
   await panel.getByText("No hubs match your search.").waitFor();
   await hubSearch.fill("cardiac");
   await button("Load Heart for hg38").click();
   await panel.getByText("Skipped 1 duplicate or unsupported entry.").waitFor();
-  await panel.locator(".facet-item").filter({ hasText: "0/1" }).waitFor();
-  await button("WashU").click();
-  await button("UCSC").click();
-  assert.equal(await button("Loaded Heart for hg38").isDisabled(), true);
+  const heart = page.getByRole("checkbox", { name: "Heart signal" });
+  await heart.waitFor();
+  await button("Back").click();
+  await hubSearch.fill("");
+  const isSlow = request => request.url().includes(".slow;");
+  const pending = page.waitForRequest(isSlow);
+  const aborted = page.waitForEvent("requestfailed", isSlow);
+  await button("Load Slow for hg38").click();
+  await pending;
+  await button("Reopen Heart for hg38").click();
+  releaseSlow();
+  await aborted;
+  await heart.waitFor();
   assert.equal(directories, 2);
   assert.equal(listings, 1);
   assert.equal(signals, 0);
+  await button("Back").click();
+  await button("Load Archive for hg38").click();
+  await panel.getByText("Metadata only.", { exact: true }).waitFor();
+  await button("Details for Archive signal").click();
+  assert.equal(await panel.getByRole("checkbox").count(), 0);
+  assert.equal(await panel.getByRole("link", { name: /bigwig file/i }).count(), 0);
+  assert.equal(await button("Add selected").count(), 0);
+  await button("Back").click();
+  await button("Add hub from URL").click();
+  await panel.getByLabel("Remote Hub URL").waitFor();
+  await panel.getByText("UCSC track hubs", { exact: true }).waitFor();
+  await button("Back").click();
+  await button("Back").click();
+  await button("Track Facet Table").click();
+  await panel.locator(".facet-item").filter({ hasText: "0/1" }).first().waitFor();
+  await button("Back").click();
+
+  // Native hub metadata is fetched directly, including nested relative paths.
+  // Only a selection should start the data reader, never a hidden sibling.
+  const custom = "https://custom.example.org/hub.txt";
+  const metadata = {
+    "/hub.txt": "hub lab\nshortLabel Lab\ngenomesFile genomes.txt",
+    "/genomes.txt": "genome hg19\ntrackDb wrong.txt\n\ngenome hg38\ntrackDb hg38/trackDb.txt",
+    "/hg38/trackDb.txt": "track set\nshortLabel Samples\ncompositeTrack on\ntype bigWig\n\ninclude assays/signals.txt",
+    "/hg38/assays/signals.txt": ["One", "Two"].map(name =>
+      "track " + name + "\nparent set\nshortLabel Signal " + name + "\nbigDataUrl ../" + name + ".bw"
+    ).join("\n\n"),
+  };
+  const requests = [];
+  await page.route("https://custom.example.org/**", route => {
+    const file = new URL(route.request().url()).pathname;
+    requests.push(file);
+    return metadata[file] ? route.fulfill({ headers: cors, body: metadata[file] }) : route.abort();
+  });
+  await remote.click();
+  await button("Add Data Hubs").click();
+  const address = panel.getByLabel("Remote Hub URL");
+  await address.fill(custom);
+  await address.press("Enter");
+  const one = page.getByRole("checkbox", { name: "Signal One" });
+  const two = page.getByRole("checkbox", { name: "Signal Two" });
+  await one.waitFor();
+  await button("Collapse all").click();
+  await one.waitFor({ state: "hidden" });
+  await button("Expand all").click();
+  await button("Details for Signal One").click();
+  assert.equal(await panel.getByRole("link", { name: /bigwig file/i }).getAttribute("href"),
+    "https://custom.example.org/hg38/One.bw");
+  const trackSearch = panel.getByLabel("Search tracks in this hub");
+  await trackSearch.fill("One");
+  await button("Select all in Samples").click();
+  await trackSearch.fill("");
+  assert.equal(await one.isChecked(), true);
+  assert.equal(await two.isChecked(), false);
+  assert.deepEqual(requests, Object.keys(metadata));
+  assert.equal(listings, 1);
+  const firstData = page.waitForRequest("https://custom.example.org/hg38/One.bw");
+  await button("Add 1 track").click();
+  await firstData;
+  finishInitial();
+  await panel.getByText("Added 1", { exact: true }).waitFor();
+  assert.equal(await one.isDisabled(), true);
+  await button("Back").click();
+  await button("Back").click();
+  const reopenLab = button("Lab · hg38");
+  await reopenLab.click();
+  assert.equal(await one.isDisabled(), true);
+  await button("Disconnect hub").click();
+  await remote.waitFor();
+  assert.equal(await reopenLab.count(), 0);
+  assert.ok(!requests.includes("/hg38/Two.bw"));
+  assert.equal(signals, 0);
+
+  // A direct link connects the hub but leaves loading files to the user.
+  requests.length = 0;
+  await page.goto(site + "?genome=hg38&hub=" + encodeURIComponent(custom));
+  await tracks.click();
+  await reopenLab.click();
+  await one.waitFor();
+  assert.equal(await one.isChecked(), false);
+  assert.deepEqual(requests.filter(file => file.endsWith(".txt")), Object.keys(metadata));
+  assert.equal(listings, 1);
 
   // Exercise discovery from the navbar without contacting UCSC in CI.
   const id = "GCF_002007445.2";
@@ -284,7 +411,7 @@ try {
   assert.deepEqual(seen, ["UCSC_GI.assemblyHubList.txt", "hub.txt", id + ".chrom.sizes.txt"]);
   assert.equal(analytics, 0);
   assert.deepEqual(errors, []);
-  console.log("Passed version and update checks, panel navigation, docking, search, public hubs, GenArk, HPRC, consent and mobile checks.");
+  console.log("Passed version and update checks, panel navigation, docking, search, public and custom UCSC hubs, GenArk, HPRC, consent and mobile checks.");
 } finally {
   await browser.close();
 }

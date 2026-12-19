@@ -1,4 +1,6 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigation, type NavigationComponentProps } from "@/components/core-navigation/NavigationStack";
+import { openBrowserHub } from "@/lib/ucscConnection";
 
 // UI Components
 import Button from "@/components/ui/button/Button";
@@ -15,6 +17,7 @@ import {
   updateCurrentSession,
 } from "@/lib/redux/slices/browserSlice";
 import {
+  connectUcscHub,
   addCustomTracksPool,
   selectCustomTracksPool,
 } from "@/lib/redux/slices/hubSlice";
@@ -27,19 +30,17 @@ import JSON5 from "json5";
 // wuepgg3-track Imports
 import {
   ITrackModel,
-  Json5Fetcher,
-  TrackModel,
-  mapUrl,
   DataHubParser,
   HELP_LINKS,
   readFileAsText,
 } from "wuepgg3-track";
 import useCurrentGenome from "@/lib/hooks/useCurrentGenome";
 import useMidSizeNavigationTab from "@/lib/hooks/useMidSizeNavigationTab";
-export default function RemoteTracks() {
+export default function RemoteTracks({ params }: NavigationComponentProps) {
   useMidSizeNavigationTab();
   return (
     <TabView
+      initialTab={params?.hub ? "add-data-hubs" : "add-tracks"}
       tabs={[
         {
           label: "Add Tracks",
@@ -49,7 +50,7 @@ export default function RemoteTracks() {
         {
           label: "Add Data Hubs",
           value: "add-data-hubs",
-          component: <AddDataHubs />,
+          component: <AddDataHubs expanded={params?.hub} />,
         },
       ]}
     />
@@ -75,7 +76,6 @@ interface TrackState {
 }
 
 function AddTracks() {
-  useMidSizeNavigationTab();
   const currentSession = useAppSelector(selectCurrentSession);
   const customTracksPool = useAppSelector(selectCustomTracksPool);
   const [submitted, setSubmitted] = React.useState(false);
@@ -222,7 +222,7 @@ function AddTracks() {
     setSubmitAttempted(false);
   };
 
-  function onTracksAdded(tracks: TrackModel[]) {
+  function onTracksAdded(tracks: ITrackModel[]) {
     dispatch(
       updateCurrentSession({
         tracks: [...currentSession!.tracks, ...tracks],
@@ -652,62 +652,46 @@ function ConfigureTrack({ value, onOptionsChange }: ConfigureTrackProps) {
 
 // MARK: - Add Data Hubs
 
-function AddDataHubs() {
-  useMidSizeNavigationTab();
+function AddDataHubs({ expanded }: { expanded?: string }) {
   const dispatch = useAppDispatch();
-  const session = useAppSelector(selectCurrentSession);
-  const [inputUrl, setInputUrl] = useState<any>("");
+  const { push } = useNavigation();
+  const currentSession = useAppSelector(selectCurrentSession);
+  const [inputUrl, setInputUrl] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
   const customTracksPool = useAppSelector(selectCustomTracksPool);
-  const currentSession = useAppSelector(selectCurrentSession);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => {
+    setIsLoading(false);
+    setError("");
+    return () => request.current?.abort();
+  }, [currentSession?.id, currentSession?.genomeId]);
 
   const loadHub = async () => {
+    if (!inputUrl.trim() || !currentSession || isLoading) return;
+    const controller = new AbortController();
+    request.current = controller;
     setIsLoading(true);
-    let json;
+    setError("");
     try {
-      json = await new Json5Fetcher().get(mapUrl(inputUrl)!);
-      if (!Array.isArray(json)) {
-        setIsLoading(false);
-        setError("Error: data hub should be an array of JSON object.");
-        return;
+      const { ucsc, washu } = await openBrowserHub(inputUrl, currentSession.genomeId, controller.signal);
+      if (controller.signal.aborted) return;
+      if (ucsc) {
+        dispatch(connectUcscHub(ucsc));
+        push({ path: "choose-tracks", params: { id: ucsc.id, expanded: expanded || "" } });
+      } else {
+        const tracks = new DataHubParser().getTracksInHub(washu, "Custom hub");
+        const defaults = tracks.filter(track => track.showOnHubLoad);
+        if (defaults.length) dispatch(addTracks(defaults));
+        dispatch(addCustomTracksPool([...customTracksPool, ...tracks]));
       }
-    } catch (err: any) {
-      setIsLoading(false);
-      const status = err?.status
-        ? ` (${err.status} ${err.statusText ?? ""})`.trimEnd()
-        : "";
-      setError(`Cannot load the hub${status}. Check the URL and try again.`);
-      return;
+    } catch (err) {
+      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Could not load this hub.");
+    } finally {
+      if (!controller.signal.aborted) setIsLoading(false);
     }
-
-    const lastSlashIndex = inputUrl.lastIndexOf("/");
-    const hubBase = inputUrl.substring(0, lastSlashIndex).trimEnd();
-    const parser = new DataHubParser();
-    const tracks = await parser.getTracksInHub(
-      json,
-      "Custom hub",
-      "",
-      false,
-      0,
-      hubBase,
-    );
-
-    if (tracks) {
-      const tracksToShow = tracks.filter((track) => track.showOnHubLoad);
-      if (tracksToShow.length > 0) {
-        dispatch(
-          updateCurrentSession({
-            tracks: [...session!.tracks, ...tracksToShow],
-          }),
-        );
-      }
-
-      setIsLoading(false);
-      setError(""); // onHubUpdated([], [...tracks], "custom");
-    }
-    dispatch(addCustomTracksPool([...customTracksPool, ...tracks]));
   };
+
   const handleFileUpload = async (file: File | null) => {
 
     if (!file) {
@@ -725,7 +709,7 @@ function AddDataHubs() {
       if (tracksToShow.length > 0) {
         dispatch(
           updateCurrentSession({
-            tracks: [...session!.tracks, ...tracksToShow],
+            tracks: [...currentSession!.tracks, ...tracksToShow],
           }),
         );
       }
@@ -743,7 +727,7 @@ function AddDataHubs() {
       return new Set();
     }
   }, [currentSession]);
-  function onTracksAdded(tracks: TrackModel[]) {
+  function onTracksAdded(tracks: ITrackModel[]) {
     dispatch(
       updateCurrentSession({
         tracks: [...currentSession!.tracks, ...tracks],
@@ -784,14 +768,21 @@ function AddDataHubs() {
             </a>
           </div>
           <input
-            placeholder="https://example.com/hub.json"
+            aria-label="Remote Hub URL"
+            placeholder="https://example.org/hub.txt"
+            disabled={isLoading}
+            onKeyDown={event => { if (event.key === "Enter") void loadHub(); }}
             type="text"
             className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base focus:outline-none focus:ring-2 focus:ring-secondary"
             value={inputUrl}
             onChange={(e) => setInputUrl(e.target.value)}
           />
+          <p className="text-xs text-gray-600 dark:text-gray-300">
+            Supports WashU JSON and <strong>UCSC track hubs</strong> (hub.txt, genomes.txt or trackDb.txt).
+            A standalone trackDb uses {currentSession?.genomeId}.
+          </p>
           <Button
-            active={!!inputUrl && !isLoading}
+            active={!!inputUrl.trim() && !isLoading}
             onClick={loadHub}
             style={{
               // backgroundColor: "black",
@@ -802,7 +793,7 @@ function AddDataHubs() {
           >
             {isLoading ? "Loading…" : "Load Hub"}
           </Button>
-          {error && <p className="text-sm text-red-500">{error}</p>}
+          {error && <p role="alert" className="text-sm text-red-600 dark:text-red-300">{error}</p>}
         </div>
 
         <div className="flex items-center gap-3">

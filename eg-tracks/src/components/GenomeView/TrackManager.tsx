@@ -25,6 +25,7 @@ import _, { throttle } from "lodash";
 import ConfigMenuComponent from "../../trackConfigs/config-menu-components.tsx/TrackConfigMenu";
 // import HighlightMenu from "./ToolComponents/HighlightMenu";
 import TrackFactory from "./TrackComponents/TrackFactory";
+import { shouldSyncTracks } from "./trackSync";
 import { acceptsTrackResult, type DrawProgress, prepareTrackReload } from "./trackReload";
 import { SelectableGenomeArea } from "./genomeNavigator/SelectableGenomeArea";
 import React from "react";
@@ -3559,7 +3560,9 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     if (preload.current) {
       preloadedTracks.current[`${trackId}`] = "";
       if (
-        Object.keys(preloadedTracks.current).length === trackComponents.length
+        trackManagerState.current.tracks.every(
+          (track: TrackModel) => String(track.id) in preloadedTracks.current,
+        )
       ) {
         preloadedTracks.current = {};
         preload.current = false;
@@ -4451,14 +4454,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     if (!initialLoad.current && tracks && tracks.length === 0) {
       setTrackComponents([]);
     } else if (
-      (!initialLoad.current &&
-        tracks &&
-        !tracks.every((item) => item.waitToUpdate)) ||
-      (initialLoad.current &&
-        tracks.every((item) => item.changeConfigInitial)) ||
-      (initialLoad.current &&
-        tracks.length > 0 &&
-        trackManagerState.current.tracks.length === 0)
+      shouldSyncTracks(tracks, trackManagerState.current.caches, initialLoad.current)
     ) {
       const filteredTracks = tracks.filter(
         (trackModel) => trackModel.type !== "g3d",
