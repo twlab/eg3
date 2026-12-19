@@ -12,7 +12,7 @@ import {
   setCurrentSession,
 } from "../redux/slices/browserSlice";
 import { useAppDispatch } from "../redux/hooks";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useStore } from "react-redux";
 import type { RootState } from "../redux/createStore";
 import { showNotice } from "../redux/slices/utilitySlice";
@@ -41,6 +41,16 @@ import { refreshLocalGenomes } from "../redux/thunk/genome-hub";
 export default function useBrowserInitialization(embedded: boolean, sessionId: string | null, persistent: boolean) {
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
+
+  // A fresh direct link may arrive in a tab with a different active session.
+  // Keep its ID in storage, but don't mount its navigator or start fetching
+  // its tracks while we open the requested genome. Reloads retain edits.
+  const [openingGenome, setOpeningGenome] = useState(() => {
+    if (embedded || !sessionId || readLinkedSessionId()) return false;
+    const target = new URLSearchParams(window.location.search).get("genome");
+    const previous = selectSessionById(store.getState(), sessionId);
+    return !!target && !!previous && previous.genomeId !== target && hasSiteGenome(target);
+  });
 
   // RootLayout resets the track table on every session switch. Install the
   // linked hub after that reset, only for the view that requested it.
@@ -89,10 +99,12 @@ export default function useBrowserInitialization(embedded: boolean, sessionId: s
     const fragment = takeSessionLink();
     const legacy = takeLegacyBundle();
     if (fragment) {
+      setOpeningGenome(false);
       void loadSharedSession(fragment);
       return;
     }
     if (legacy !== undefined) {
+      setOpeningGenome(false);
       void openLegacyBundle(dispatch, store.getState, legacy).catch(error => {
         dispatch(showNotice({ level: "error", message: sessionMessage(error) }));
       });
@@ -331,9 +343,16 @@ export default function useBrowserInitialization(embedded: boolean, sessionId: s
         } else {
           notify("The assembly in this link is unavailable on this site. Check the assembly ID or choose another genome.");
         }
-      })();
+      })().finally(() => setOpeningGenome(false));
     }
   }, [embedded]);
+
+  function keepPreviousSession() {
+    // Invalidate the pending navigation even if its hub finishes much later.
+    beginSessionOpen(store.getState);
+    setOpeningGenome(false);
+  }
+  return { openingGenome, keepPreviousSession };
 }
 
 // Which session this tab created from the link in its address bar. Kept in

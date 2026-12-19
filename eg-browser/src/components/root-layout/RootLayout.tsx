@@ -107,14 +107,6 @@ export default function RootLayout(props: AppProps & { standalone?: boolean }) {
     setPortalContainer(el);
   }, []);
   const year = useMemo(() => new Date().getFullYear(), []);
-  useEffect(() => {
-    const el = navBarRef.current;
-    if (!el) return;
-    const observer = new ResizeObserver(() => setNavBarHeight(el.offsetHeight));
-    observer.observe(el);
-    setNavBarHeight(el.offsetHeight);
-    return () => observer.disconnect();
-  }, [workspace]);
 
   // Escape closes the session panel and/or the active nav tab, the search bar,
   // and unselects all toggle tools (drag is unaffected).
@@ -221,9 +213,26 @@ export default function RootLayout(props: AppProps & { standalone?: boolean }) {
     props.darkMode,
   ]);
 
-  useBrowserInitialization(embedded, sessionId, persistent);
+  const { openingGenome, keepPreviousSession } = useBrowserInitialization(embedded, sessionId, persistent);
   const hub = useEmbeddedSession(props, sessionId);
 
+  useEffect(() => {
+    const el = navBarRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setNavBarHeight(el.offsetHeight));
+    observer.observe(el);
+    setNavBarHeight(el.offsetHeight);
+    return () => observer.disconnect();
+  }, [workspace, openingGenome]);
+
+  if (openingGenome) return (
+    <div className="flex items-center justify-center gap-4 p-6 text-sm">
+      <span role="status">Opening genome…</span>
+      <button type="button" className="underline" onClick={keepPreviousSession}>
+        Keep previous session
+      </button>
+    </div>
+  );
   if (workspace) return <Workspace {...workspace} close={() => setWorkspace(undefined)} />;
 
   return (

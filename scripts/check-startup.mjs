@@ -60,6 +60,44 @@ export async function checkStartup(browser, dist, site) {
       assert.deepEqual(errors, []);
       const bytes = scripts.reduce((total, file) => total + statSync(file).size, 0);
       console.log(`Startup (${scenario}): ${bytes} JS bytes, ${files.length} fallback assemblies`);
+
+      if (scenario === "mirror") {
+        // Navigating to a new link in the same tab must not re-fetch hg38.
+        // Reload the new view and inspect the inactive row without opening it.
+        const mouse = readdirSync(genomes).find(name => /^mm10-\w+\.json$/.test(name));
+        assert.ok(mouse);
+        const active = page.locator(".assembly-button").filter({ hasText: "mm10" });
+        await page.goto(site + "?genome=mm10");
+        await active.waitFor();
+        await page.locator(".TrackLegend-wrap").first().waitFor();
+        assert.deepEqual(files, [hg38, mouse]);
+        await page.reload();
+        await active.waitFor();
+        await page.getByRole("button", { name: "Sessions", exact: true }).click();
+        await page.getByText("Switch Session", { exact: true }).click();
+        const human = page.getByText("hg38", { exact: true }).first();
+        await human.waitFor();
+        assert.deepEqual(files, [hg38, mouse, mouse]);
+        await human.click();
+        await page.locator(".assembly-button").filter({ hasText: "hg38" }).waitFor();
+        assert.deepEqual(files, [hg38, mouse, mouse, hg38]);
+
+        // A slow link can be dismissed without losing the previous view.
+        const delayed = site + "assets/genomes/mm39-*.json";
+        let resume;
+        const paused = new Promise(resolve => { resume = resolve; });
+        await page.route(delayed, async route => {
+          await paused;
+          return route.fallback();
+        });
+        const received = page.waitForResponse(delayed);
+        await page.goto(site + "?genome=mm39");
+        await page.getByRole("button", { name: "Keep previous session" }).click();
+        resume();
+        await received;
+        await page.locator(".assembly-button").filter({ hasText: "hg38" }).waitFor();
+        assert.deepEqual(errors, []);
+      }
     } finally {
       await page.close();
     }
