@@ -144,6 +144,7 @@ try {
   await page.route(site + "config.json", route => route.fulfill({ json: { genomeCatalogUrl: "./genomes/index.json" } }));
   await page.route(site + "genomes/index.json", route => route.fulfill({ json: {
     schemaVersion: 2, hubs: [{ id: "genark", label: "GenArk", ucscGenArk: true,
+      hprcRelease2: { HG00438: { hap1: "GCA_018472595.2", hap2: "GCA_018471515.2", population: "CHS" } },
       species: [{ name: "Human", assemblies: ["hg38"] }] }],
   } }));
   await page.route(listing + "**", route => {
@@ -159,7 +160,26 @@ try {
   });
   await page.goto(site + "?genome=mm10");
   await page.locator(".assembly-button").filter({ hasText: "mm10" }).click();
-  await page.getByLabel("Search for a genome", { exact: true }).fill("giant panda");
+  let manifests = 0;
+  await page.route("https://epigenome.humanpangenome.org/data/tracks.tsv", route => {
+    manifests++;
+    const rows = [1, 2].map(hap => ["HG00438", "assembly", 12, "{}", JSON.stringify({
+      coordinate: "hg38", querygenome: "HG00438_" + hap, type: "genomealign",
+      url: "https://hprc-epigenome.s3.us-east-2.amazonaws.com/samples/HG00438/hap" + hap + "_vs_hg38.gz",
+    })].join("\t"));
+    return route.fulfill({ headers: { "access-control-allow-origin": "*" },
+      body: ["sample_id\tdata_type\tsize_bytes\tdata_attributes\tbrowser_attributes", ...rows].join("\n") });
+  });
+  const pickerSearch = page.getByLabel("Search for a genome", { exact: true });
+  await pickerSearch.fill("HPRC");
+  await button("Compare epigenomes for HG00438").waitFor();
+  assert.equal(manifests, 0);
+  await button("Compare epigenomes for HG00438").click();
+  await button("Open comparison · 2 HPRC tracks").waitFor();
+  await page.getByLabel("Align both haplotypes to").selectOption("t2t-chm13-v2.0");
+  await page.getByText(/Both haplotype alignments are required/).waitFor();
+  assert.equal(manifests, 1);
+  await pickerSearch.fill("giant panda");
   assert.deepEqual(seen, []);
   await button("Explore UCSC GenArk").click();
   await page.getByLabel("Filter by group").selectOption("mammals");
@@ -169,7 +189,7 @@ try {
   assert.deepEqual(seen, ["UCSC_GI.assemblyHubList.txt", "hub.txt", id + ".chrom.sizes.txt"]);
   assert.equal(analytics, 0);
   assert.deepEqual(errors, []);
-  console.log("Passed panel navigation, docking, search, GenArk, consent and mobile checks.");
+  console.log("Passed panel navigation, docking, search, GenArk, HPRC, consent and mobile checks.");
 } finally {
   await browser.close();
 }

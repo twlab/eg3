@@ -67,6 +67,29 @@ To let users [explore UCSC GenArk](./use-the-browser/pick-genome.md#explore-gena
 
 Try `?genome=GCF_002007445.2` on your mirror and check that `?genome=hg38` still uses your usual tracks. Links and sessions for directory-only assemblies depend on UCSC and the catalog setting. Import an assembly into your site catalog to keep a reviewed definition, customize defaults or offer it to older clients. For a fully self-hosted setup you also need to host the linked sequence, track and index files under their applicable terms.
 
+### HPRC Release 2 {#hprc}
+
+For the [paired sample picker](./use-the-browser/pick-genome.md#hprc), include these fields in the same version 2 hub. Keep its existing `id`, `label` and `species`. The example enables one sample.
+
+```json
+{
+  "ucscGenArk": true,
+  "hprcRelease2": {
+    "HG00438": {
+      "hap1": "GCA_018472595.2",
+      "hap2": "GCA_018471515.2",
+      "population": "CHS"
+    }
+  }
+}
+```
+
+Use one entry per sample and two unique versioned GenBank accessions per entry. The three-letter population code is optional. The [EG3 catalog](https://github.com/twlab/eg3-genomes#hprc-pangenome) includes the collection and refresh instructions. Preserve the release order, including the [HPRC assignment corrections](https://github.com/human-pangenomics/hprc_intermediate_assembly/blob/main/data_tables/README.md#known-issues). Rebuild and publish the index. Omit `hprcRelease2` to keep GenArk search alone.
+
+- The sample list comes from the catalog. Pinned accessions skip the directory download. The browser reads the selected assembly's metadata and native tracks from [UCSC](https://hgdownload.soe.ucsc.edu/hubs/HPRC/index.html) unless your site provides that assembly.
+- **Compare epigenomes** loads the [portal track table](https://epigenome.humanpangenome.org/data/tracks.tsv) on demand and reuses it for this page. It requires both alignments for the selected sample and reference. Use the standard `hg38` and `t2t-chm13-v2.0` reference definitions. The browser uses the portal's query IDs and alignments for these tracks. It does not copy portal tracks onto the UCSC assemblies.
+- Allow HTTPS reads from `epigenome.humanpangenome.org`, `hprc-epigenome.s3.us-east-2.amazonaws.com` and `hprc-epigenome.s3.amazonaws.com` in addition to UCSC. See the [HPRC epigenome data registry](https://registry.opendata.aws/hprc-epigenome/) for source details and terms.
+
 ## Import assemblies from UCSC GenArk {#genark}
 
 Find a versioned `GCA_` or `GCF_` accession in [UCSC GenArk](https://hgdownload.soe.ucsc.edu/hubs/). For example, import the African savanna elephant from [UCSC’s assembly hub guide](https://genome.ucsc.edu/goldenPath/help/assemblyHubHelp.html).
@@ -97,7 +120,7 @@ The importer reads the public `hub.txt` and chromosome sizes. It preserves chrom
 
 [Check, build and publish](#publish) your chosen source directory. For the elephant example, open `/browser/?genome=GCA_030020305.1` on your mirror. In the pilot, the elephant opens with **Augustus predictions** between the ruler and **Simple repeats**. Check **Tracks → Annotation Tracks** for supported BigBed intervals such as assembly gaps and CpG islands.
 
-For each new assembly, the importer opens one gene track if available. It checks **RefSeq**, **NCBI GenBank**, **Ensembl** and **Augustus predictions** in that order. To add another model, open **Tracks → Annotation Tracks**, expand the assembly and click **+** beside the track under **Genes**.
+For each new assembly, the importer opens one gene track if available. For HPRC Release 2, it first checks CAT and Liftoff genes and also opens native ONT methylation where available. The general gene priority is **RefSeq**, **NCBI GenBank**, **Ensembl** and **Augustus predictions** in that order. To add another model, open **Tracks → Annotation Tracks**, expand the assembly and click **+** beside the track under **Genes**.
 
 The Browser can search [bigGenePred](./tracks/file-tracks.md#biggenepred) tracks when GenArk lists both the `name` index and matching Trix files. Augustus predictions in the pilot are display only. You can [add a searchable refBed](#annotation) for any assembly.
 

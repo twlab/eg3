@@ -96,6 +96,35 @@ function annotationTracks(id, lines) {
   return tracks;
 }
 
+// UCSC publishes these Release 2 tracks under each human assembly's own
+// directory. The gene files have extra indexes but no matching Trix files.
+/**
+ * @param {string} id
+ * @param {Record<string, string>[]} lines
+ */
+function hprcTracks(id, lines) {
+  const base = genArkBase(id) + 'contrib/hprc2annot/';
+  const genes = [];
+  for (const [name, label, file] of [
+    ['hprcCatGenes', 'CAT Genes', 'catGenes.bb'],
+    ['hprcLiftoffGenes', 'Liftoff Genes', 'liftoffGenes.bb'],
+  ]) {
+    const data = lines.find(item => item.track === name);
+    if (data?.type === 'bigGenePred' && data.syntheticTrack !== 'on' &&
+        data.bigDataUrl === 'contrib/hprc2annot/' + file) {
+      genes.push({ type: 'biggenepred', name, label, url: base + file });
+    }
+  }
+  const methylation = lines.find(item => item.track === 'hprcMethylation');
+  const signals = methylation?.type === 'bigWig 0 100' && methylation.syntheticTrack !== 'on' &&
+    methylation.bigDataUrl === 'contrib/hprc2annot/methylation.bw' ? [{
+      type: 'bigwig', name: 'hprcMethylation', label: 'HPRC ONT methylation (%)',
+      url: base + 'methylation.bw',
+      options: { color: '#097994', height: 50, yScale: 'fixed', yMin: 0, yMax: 100 },
+    }] : [];
+  return { genes, signals };
+}
+
 /**
  * Read the hub and chromosome map. Callers validate the result with parseSiteGenome.
  * @param {(id: string, sizes?: boolean) => Promise<string>} read Read hub.txt by default, chromosome sizes when true.
@@ -117,10 +146,12 @@ export async function readGenArkAssembly(read, id, label) {
   const name = label || header.shortLabel || genome.description || id;
   const ruler = { type: 'ruler', name: 'Ruler' };
   const tracks = annotationTracks(id, lines);
-  const genes = geneTracks(id, lines);
+  const hprc = genome.taxId === '9606' ? hprcTracks(id, lines) : { genes: [], signals: [] };
+  const genes = [...hprc.genes, ...geneTracks(id, lines)];
   const defaultTracks = [
     ruler,
     ...genes.slice(0, 1),
+    ...hprc.signals,
     ...tracks.filter(track => track.name === 'simpleRepeat'),
   ];
   return {
@@ -129,7 +160,12 @@ export async function readGenArkAssembly(read, id, label) {
       id, name, defaultRegion: genome.defaultPos, chromosomes,
       twoBitURL: genArkBase(id) + genome.twoBitPath,
       defaultTracks,
-      annotationTracks: { Ruler: [ruler], ...(genes.length ? { Genes: genes } : {}), 'Genome Annotation': tracks },
+      annotationTracks: {
+        Ruler: [ruler],
+        ...(genes.length ? { Genes: genes } : {}),
+        ...(hprc.signals.length ? { HPRC: hprc.signals } : {}),
+        'Genome Annotation': tracks,
+      },
       publicHubList: [], publicHubData: {}, cytobands: {},
     },
   };

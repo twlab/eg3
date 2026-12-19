@@ -1,7 +1,8 @@
 import { useStore } from "react-redux";
 import type { RootState } from "@/lib/redux/createStore";
+import { selectCurrentSession, sessionPosition } from "@/lib/sessionPosition";
 import { beginSessionOpen, sessionGenome } from "@/lib/sessionOpen";
-import { siteCatalog } from "@/lib/genomeCatalog";
+import { HPRC_COLLECTION, siteCatalog } from "@/lib/genomeCatalog";
 import useDebounce from "@/lib/hooks/useDebounce";
 import { createSession } from "@/lib/redux/slices/browserSlice";
 import {
@@ -34,6 +35,7 @@ import {
   PagePortalContext,
   GenomeSerializer,
   type SpeciesInfo,
+  type ITrackModel,
 } from "wuepgg3-track";
 
 import {
@@ -44,8 +46,14 @@ import {
 } from "./pickerCollections";
 
 import GenArkResults from "./GenArkResults";
+import HprcResults from "./HprcResults";
 
-type Selection = { key: string; id: string; local: boolean };
+type Selection = {
+  key: string;
+  id: string;
+  local: boolean;
+  comparison?: { sample: string; tracks: ITrackModel[] };
+};
 
 // Limit the number of React elements for both a hub of many species and a
 // single species with thousands of accessions. Search runs before paging.
@@ -185,7 +193,7 @@ export default function GenomePicker({
   // assembly, dismisses the panel or follows a new link.
   useEffect(() => {
     if (!selection) return;
-    const { id, local } = selection;
+    const { id, local, comparison } = selection;
     const active = beginSessionOpen(store.getState);
     let cancelled = false;
     async function open() {
@@ -201,7 +209,22 @@ export default function GenomePicker({
         setFailed(selection);
         return;
       }
-      dispatch(createSession({ genome }));
+      if (comparison) {
+        const defaults = genome.defaultTracks ?? [];
+        const ruler = defaults.find(t => t.type === "ruler");
+        const gene = defaults.find(t => ["geneannotation", "refbed", "biggenepred"].includes(t.type?.toLowerCase() ?? ""));
+        const current = selectCurrentSession(store.getState());
+        const position = current && !current.customGenome && current.genomeId === id && !current.selectedRegionSet
+          ? sessionPosition(current) : null;
+        dispatch(createSession({
+          genome,
+          viewRegion: position ?? undefined,
+          title: `HPRC · ${comparison.sample} · ${id}`,
+          additionalTracks: [...(ruler ? [ruler] : []), ...(gene ? [{ ...gene, options: { ...gene.options, maxRows: 4 } }] : []), ...comparison.tracks],
+        }));
+      } else {
+        dispatch(createSession({ genome }));
+      }
       if (variant === "tab") onClose?.();
     }
     void open();
@@ -219,7 +242,15 @@ export default function GenomePicker({
   };
 
   const filteredCollections = useMemo(
-    () => filterCollections(groups, selectedSetKeys, debouncedSearchQuery),
+    () => {
+      const matches = filterCollections(groups, selectedSetKeys, debouncedSearchQuery);
+      // The picker is multi-select. Keep a selected HPRC collection above
+      // the long default collection when both are open.
+      if (selectedSetKeys.has(HPRC_COLLECTION)) {
+        matches.sort((a, b) => Number(b.key === HPRC_COLLECTION) - Number(a.key === HPRC_COLLECTION));
+      }
+      return matches;
+    },
     [groups, selectedSetKeys, debouncedSearchQuery],
   );
   const isMultiCollection = selectedSetKeys.size > 1 ||
@@ -455,7 +486,20 @@ export default function GenomePicker({
             <span className="text-xs text-gray-400 ml-1">({group.genomes.length})</span>
           </button>
         )}
-        {expanded && (
+        {expanded && group.key === HPRC_COLLECTION && (
+          <HprcResults
+            key={debouncedSearchQuery}
+            samples={group.genomes}
+            selection={selection?.key === group.key ? selection : null}
+            failed={failed?.key === group.key ? failed : null}
+            onPick={(sample, id) => handlePickAssembly(group, sample, id)}
+            onCompare={onSelectGenome ? undefined : (sample, id, tracks) => {
+              setFailed(null);
+              setSelection({ key: group.key, id, local: false, comparison: { sample, tracks } });
+            }}
+          />
+        )}
+        {expanded && group.key !== HPRC_COLLECTION && (
           <div
             className={root ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" : "grid gap-4 p-2"}
             style={root ? undefined : { gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}
@@ -498,7 +542,7 @@ export default function GenomePicker({
           <input
             type="search"
             aria-label="Search for a genome"
-            placeholder={exploring ? "Species, assembly or accession" : siteCatalog ? "Search all hubs by species or ID" : "Search for a genome..."}
+            placeholder={exploring ? "Species, assembly or accession" : siteCatalog?.hprc ? "Search species, sample or ID" : siteCatalog ? "Search all hubs by species or ID" : "Search for a genome..."}
             className={root
               ? "w-full pl-10 pr-4 py-1.5 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-tint focus:border-transparent"
               : "w-full px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-dark-background text-gray-800 dark:text-dark-primary outline-none focus:border-blue-400"}

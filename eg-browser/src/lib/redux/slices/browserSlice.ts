@@ -55,6 +55,7 @@ export const browserSlice = createSlice({
       action: PayloadAction<{
         id?: string;
         genome: IGenome;
+        title?: string;
         viewRegion?: GenomeCoordinate;
         additionalTracks?: ITrackModel[];
         width?: null | number;
@@ -86,7 +87,7 @@ export const browserSlice = createSlice({
         id: id ? id : generateUUID(),
         createdAt: Date.now(),
         updatedAt: Date.now(),
-        title: "",
+        title: action.payload.title ?? "",
         bundleId: null,
         customGenome: genome.customGenome ? genome.customGenome : null,
         chromosomes:

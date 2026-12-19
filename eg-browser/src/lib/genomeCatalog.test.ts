@@ -300,3 +300,42 @@ it("retries directory failures and rejects unknown IDs and inconsistent metadata
   expect((await siteCatalog!.load(panda))?.genome.getName()).toBe(panda);
   expect(fetch).toHaveBeenCalledTimes(8);
 });
+
+const pair = { hap1: "GCA_018472595.2", hap2: "GCA_018471515.2", population: "CHS" };
+const paired = (hprcRelease2: unknown, ucscGenArk = true) => ({
+  ...v2, hubs: [{ ...v2.hubs[0], ucscGenArk, hprcRelease2 }],
+});
+
+it("keeps a pinned HPRC pair in order and reads only that haplotype's UCSC resources", async () => {
+  const fetch = mockCatalog(paired({ HG00438: pair }))
+    .mockResolvedValueOnce(new Response(hubText.split(panda).join(pair.hap2)))
+    .mockResolvedValueOnce(new Response("NC_1.1\t5000"));
+  await loadGenomeCatalog(catalog);
+  expect(siteCatalog!.collections["remote:hprc"]).toMatchObject([
+    { name: "HG00438", population: "CHS", assemblies: [pair.hap1, pair.hap2] },
+  ]);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect((await siteCatalog!.load(pair.hap2))?.genome.getName()).toBe(pair.hap2);
+  const path = host + "GCA/018/471/515/" + pair.hap2 + "/";
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+    catalog, path + "hub.txt", path + pair.hap2 + ".chrom.sizes.txt",
+  ]);
+});
+
+it("rejects duplicate, missing and unversioned haplotypes and respects disabled discovery", async () => {
+  for (const input of [
+    { HG00438: { hap1: pair.hap1 } }, { HG00438: { ...pair, hap2: pair.hap1 } },
+    { HG00438: { ...pair, hap2: "GCA_018471515" } }, { HG00438: pair, HG00439: pair },
+    { ["../HG00438"]: pair }, { HG00438: { ...pair, population: 7 } },
+  ]) {
+    const fetch = mockCatalog(paired(input));
+    await loadGenomeCatalog(catalog);
+    expect(siteCatalog).toBeUndefined();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  }
+  const fetch = mockCatalog(paired({ HG00438: pair }, false));
+  await loadGenomeCatalog(catalog);
+  expect(siteCatalog!.hprc).toBeUndefined();
+  expect(await siteCatalog!.load(pair.hap1)).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(1);
+});

@@ -39,7 +39,7 @@ Keep the cache outside the source and published directories. Rerun after an inte
 
 The importer reads the hub description and chromosome sizes. Sequence and track files stay on UCSC’s servers. [Build the catalog](#build-the-catalog) and test the ruler, Simple Repeats when available and other BigBed annotations on your mirror.
 
-New assemblies open one gene track if available. The importer checks RefSeq, NCBI GenBank, Ensembl and Augustus predictions in that order. Additional models remain available under **Tracks → Annotation Tracks → Genes**. The importer enables bigGenePred search when GenArk lists the `name` index and matching Trix files. Augustus predictions in the pilot are display only. On tiger (`GCF_018350195.1`), try `TP53` in the RefSeq search tab.
+New assemblies open one gene track if available. For HPRC Release 2, the importer first checks CAT and Liftoff and also opens native ONT methylation where available. The general gene priority is RefSeq, NCBI GenBank, Ensembl and Augustus predictions in that order. Additional models remain available under **Tracks → Annotation Tracks → Genes**. The importer enables bigGenePred search when GenArk lists the `name` index and matching Trix files. Augustus predictions in the pilot are display only. On tiger (`GCF_018350195.1`), try `TP53` in the RefSeq search tab.
 
 To update an existing assembly, import it into a fresh directory. Under `assemblies/<ID>/`, merge the desired `Genes` entries in `annotationTracks.json` and `defaultTracks` in `genome.json` into your original source, then rebuild.
 

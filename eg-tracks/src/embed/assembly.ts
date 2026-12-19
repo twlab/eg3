@@ -55,10 +55,10 @@ export async function loadAssembly(
   if (customGenome !== undefined) return parseSiteGenome(customGenome, genomeName);
 
   const index = publicCatalog(catalogUrl);
-  const { ids, ucscGenArk } = parseGenomeIndex(await readGenomeJson(index.href, signal));
+  const { ids, ucscGenArk, hprc } = parseGenomeIndex(await readGenomeJson(index.href, signal));
   signal?.throwIfAborted();
   if (!ids.has(genomeName)) {
-    if (ucscGenArk && isGenArkId(genomeName)) return createGenArkSource(signal).load(genomeName);
+    if (ucscGenArk && isGenArkId(genomeName)) return createGenArkSource(signal, hprc).load(genomeName);
     throw new Error(`Genome ${genomeName} is absent from the catalog`);
   }
 

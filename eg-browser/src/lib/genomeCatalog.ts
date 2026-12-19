@@ -18,6 +18,7 @@ export interface SiteCatalog extends Omit<ReturnType<typeof parseGenomeIndex>, "
 
 // Only the standalone entry point initializes this, once before React mounts.
 export let siteCatalog: SiteCatalog | undefined;
+export const HPRC_COLLECTION = "remote:hprc";
 
 // An export from before the customGenome flag may carry its own map.
 // Enabling GenArk must not reinterpret that upload as a UCSC assembly.
@@ -33,7 +34,11 @@ export async function loadGenomeCatalog(url: string | null) {
   if (!url) return;
   try {
     const { ids, ucscGenArk, ...picker } = parseGenomeIndex(await readGenomeJson(url));
-    const genArk = ucscGenArk ? createGenArkSource() : undefined;
+    const genArk = ucscGenArk ? createGenArkSource(undefined, picker.hprc) : undefined;
+    if (picker.hprc) {
+      picker.collections[HPRC_COLLECTION] = picker.hprc;
+      picker.labels[HPRC_COLLECTION] = "HPRC Pangenome";
+    }
     // A cold Share link can request a directory lookup. The source checks
     // membership before using an accession to construct either metadata URL.
     const isDirectoryId = (id: string) => !!genArk && isGenArkId(id) && !ids.has(id) && !genomeNameToConfig[id];

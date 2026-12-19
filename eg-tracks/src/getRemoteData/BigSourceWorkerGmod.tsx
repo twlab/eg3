@@ -1,5 +1,6 @@
 import { BigWig } from "@gmod/bbi";
 import { RemoteFile } from "generic-filehandle2";
+import { hprcContig, isHprcTrack } from "./hprcContig";
 import { chromAlias } from "./fetchFunctions";
 
 // Build a bbi reader with an explicit HTTP cache mode. bbi reads bigwig/bigbed
@@ -79,20 +80,25 @@ class BigSourceWorkerGmod {
    * @override
    */
   async getData(loci, basesPerPixel, options) {
-    const isEnsembl =
-      options.ensemblStyle ?? (await this.detectChromosomeNaming());
+    const hprc = isHprcTrack(this.url, "bigwig");
+    const isEnsembl = !hprc && (options.ensemblStyle ?? (await this.detectChromosomeNaming()));
 
-    const dataForEachLocus = await this.readWithCacheRetry((bw) =>
-      Promise.all(
+    const dataForEachLocus = await this.readWithCacheRetry(async (bw) => {
+      const refs = hprc ? (await bw.getHeader()).refsByName : null;
+      return Promise.all(
         loci.map((locus) => {
+          if (refs) {
+            const name = hprcContig(locus.chr, refs);
+            return name ? bw.getFeatures(name, locus.start, locus.end) : [];
+          }
           let chrom = isEnsembl ? locus.chr.replace("chr", "") : locus.chr;
           if (chrom === "M") {
             chrom = "MT";
           }
           return bw.getFeatures(chrom, locus.start, locus.end);
         }),
-      ),
-    );
+      );
+    });
 
     // Return one group per locus carrying the locus chr once, instead of
     // stamping chr onto every feature. The chr is reattached when formatting.

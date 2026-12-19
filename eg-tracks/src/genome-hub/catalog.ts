@@ -1,5 +1,6 @@
 import type { Genome as Species } from "../models/genomes/allGenomes";
 import { isSiteAssemblyId } from "./SiteGenome";
+import { isGenArkId } from "./genark.mjs";
 
 export async function readGenomeJson(url: string, signal?: AbortSignal): Promise<unknown> {
   return JSON.parse(await readGenomeText(url, "json", signal));
@@ -27,7 +28,7 @@ function decodeGenArk(bytes: Uint8Array) {
 }
 
 export async function readGenomeText(
-  url: string, kind: "json" | "directory" | "hub" | "sizes", signal?: AbortSignal,
+  url: string, kind: "json" | "directory" | "hub" | "sizes" | "hprc", signal?: AbortSignal,
 ): Promise<string> {
   let limit = (kind === "directory" ? 16 : 8) * 1024 * 1024;
   const timeout = AbortSignal.timeout(kind === "json" ? 5000 : 30000);
@@ -97,6 +98,23 @@ function readSpecies(input: unknown, seen: Set<string>, legacy: boolean): Specie
   return { name, scientificName, logoUrl, color, assemblies };
 }
 
+// HPRC R2 is a paired view of UCSC accessions, not a set of sibling JSON files.
+// Keep the ordered pairs from the HPRC release table. GenArk common names
+// can contain alternate sample IDs or outdated parental labels.
+function readHprcPairs(input: unknown): Species[] {
+  if (!object(input) || !Object.keys(input).length) throw new Error("Missing HPRC sample pairs");
+  const seen = new Set<string>();
+  return Object.entries(input).map(([sample, pair]) => {
+    if (!/^(HG|NA)(?:[0-9]{3}|[0-9]{5})$/.test(sample) || !object(pair)) throw new Error("Invalid HPRC sample");
+    const { hap1, hap2, population } = pair;
+    if (!isGenArkId(hap1) || !isGenArkId(hap2) || !hap1.startsWith("GCA_") || !hap2.startsWith("GCA_") ||
+        (population !== undefined && (typeof population !== "string" || !/^[A-Z]{3}$/.test(population)))) {
+      throw new Error("Invalid HPRC sample pair for " + sample);
+    }
+    return { ...readSpecies({ name: sample, assemblies: [hap1, hap2] }, seen, false), population };
+  });
+}
+
 // V1 mirrors the complete original picker. V2 allows arbitrary hub membership
 // and references one canonical sibling JSON file per case-sensitive assembly ID.
 export function parseGenomeIndex(index: unknown, legacyCollections?: Record<string, Species[]>) {
@@ -120,6 +138,7 @@ export function parseGenomeIndex(index: unknown, legacyCollections?: Record<stri
   const labels: Record<string, string> = Object.create(null);
   const ids = new Set<string>();
   let ucscGenArk = false;
+  let hprc: Species[] | undefined;
   for (const hub of hubs) {
     if (!object(hub) || !isSiteAssemblyId(hub.id) || hub.id === "CUSTOM_GENOMES" ||
         hub.id in collections || !label(hub.label) || !Array.isArray(hub.species) ||
@@ -129,6 +148,10 @@ export function parseGenomeIndex(index: unknown, legacyCollections?: Record<stri
     if (!legacy && hub.ucscGenArk !== undefined) {
       if (typeof hub.ucscGenArk !== "boolean") throw new Error("Expected a boolean ucscGenArk setting");
       if (hub.ucscGenArk) ucscGenArk = true;
+    }
+    if (!legacy && hub.ucscGenArk === true && hub.hprcRelease2 !== undefined) {
+      if (hprc) throw new Error("Repeated HPRC collection");
+      hprc = readHprcPairs(hub.hprcRelease2);
     }
     const seen = new Set<string>();
     const species = hub.species.map(item => readSpecies(item, seen, legacy));
@@ -152,5 +175,5 @@ export function parseGenomeIndex(index: unknown, legacyCollections?: Record<stri
   if (typeof defaultHubId !== "string" || !(defaultHubId in collections)) {
     throw new Error("Unknown default hub");
   }
-  return { collections, labels, defaultHubId, ids, ucscGenArk };
+  return { collections, labels, defaultHubId, ids, ucscGenArk, hprc };
 }
