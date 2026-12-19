@@ -89,23 +89,24 @@ export class HicSource {
    * bin size exists, because the input was too small or invalid, returns the smallest bin size.
    *
    * @param {DisplayedRegionModel} region - the region
-   * @returns {number} the index of the recommended bin size for the region
+   * @returns {number} the recommended bin size for the region
    */
   getAutoBinSize(region, options) {
-    const SORTED_BIN_SIZES = this.metadata.resolutions;
+    // hictk conversions may list fine bins first. The reader needs the original
+    // header order, so sort a copy for automatic resolution selection.
+    const binSizes = [...this.metadata.resolutions].sort((a, b) => b - a);
     let regionLength = region.getWidth();
 
     if (options && options.fetchViewWindowOnly === true) {
       regionLength = regionLength / 3;
     }
-    for (const binSize of SORTED_BIN_SIZES) {
-      // SORTED_BIN_SIZES must be sorted from largest to smallest!
+    for (const binSize of binSizes) {
       if (MIN_BINS_PER_REGION * binSize < regionLength) {
         return binSize;
       }
     }
 
-    return SORTED_BIN_SIZES[SORTED_BIN_SIZES.length - 1];
+    return binSizes[binSizes.length - 1];
   }
 
   /**

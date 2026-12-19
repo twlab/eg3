@@ -357,7 +357,10 @@ class NavigationContext {
       Math.max(0, Math.round(start) - 1),
       Math.round(end),
     );
-    return this.convertGenomeIntervalToBases(locus)[0];
+    // Region sets can contain two named features at the same locus, even on
+    // opposite strands. Resolve the named one, not the first genomic overlap.
+    const overlap = new FeatureSegment(current).getGenomeOverlap(locus);
+    return overlap ? this.convertFeatureSegmentToContextCoordinates(overlap) : undefined;
   }
   // below is the version from Vincent
   // parse(str: string): OpenInterval {

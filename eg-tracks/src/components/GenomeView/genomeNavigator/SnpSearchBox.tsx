@@ -3,7 +3,6 @@ import _ from "lodash";
 
 import NavigationContext from "../../../models/NavigationContext";
 
-import ChromosomeInterval from "../../../models/ChromosomeInterval";
 import type { GenomeCoordinate } from "../../../types/track-container";
 
 const DEBOUNCE_INTERVAL = 250;
@@ -106,23 +105,10 @@ const SnpSearchBox: React.FC<SnpSearchBoxProps> = ({
   );
 
   const setViewToSnp = (mapping: SnpMapping) => {
-    const chrInterval = new ChromosomeInterval(
-      `chr${mapping.seq_region_name}`,
-      mapping.start - 1,
-      mapping.end
-    );
-
-
-    if (chrInterval) {
-      onRegionSelected(chrInterval.toString(), doHighlight)
-
-    } else {
-      console.log(
-        "SNP not available in current region set view",
-        "error",
-        2000
-      );
-    }
+    // Ensembl already supplies one-based inclusive coordinates. Insertions
+    // have start = end + 1 and are shown at their preceding reference base.
+    const start = Math.min(mapping.start, mapping.end);
+    onRegionSelected(`chr${mapping.seq_region_name}:${start}-${mapping.end}`, doHighlight);
   };
 
   const renderSNP = (snp: SnpResult) => (

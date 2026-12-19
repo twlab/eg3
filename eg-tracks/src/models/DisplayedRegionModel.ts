@@ -1,3 +1,4 @@
+import { navigationInput } from "./navigationInput";
 import OpenInterval from "./OpenInterval";
 import NavigationContext from "./NavigationContext";
 import { FeatureSegment } from "./FeatureSegment";
@@ -173,8 +174,8 @@ class DisplayedRegionModel {
    * Additionally, one can specify the focal point of the zoom as the number of region widths from the left edge.  By
    * default this is 0.5, which is the center of the region.
    *
-   * Note that due to rounding, zoom() is approximate; a zoom(2) followed by a zoom(0.5) may still change the region
-   * boundaries by a base or two.
+   * A fractional target width must round to whole bases. Quantize the focal
+   * offset the same way in both directions so repeated zooms do not creep.
    *
    * Returns `this`.
    *
@@ -187,21 +188,25 @@ class DisplayedRegionModel {
       throw new RangeError("Zoom factor must be greater than 0");
     }
 
-    const newWidth = this.getWidth() * factor;
-    const focalBase = this.getWidth() * focalPoint + this._startBase!;
-    const newFocalBase = newWidth * focalPoint + this._startBase!;
-    const panAmount = focalBase - newFocalBase;
-
-    // Raw start and end: not rounded or checked to be within the genome
-    const rawStart = this._startBase! + panAmount;
-    const rawEnd = this._startBase! + newWidth + panAmount;
-
-    this.setRegion(rawStart, rawEnd);
+    const width = this.getWidth();
+    const newWidth = Math.max(1, Math.round(width * factor));
+    // Round offsets, not the two absolute endpoints. For an odd-width view
+    // the latter would round a half-base tie to the right in both directions.
+    const anchor = this._startBase! + Math.round(width * focalPoint);
+    const start = anchor - Math.round(newWidth * focalPoint);
+    this.setRegion(start, start + newWidth);
     return this;
   }
 
   /**
-   * @return {string} the currently displayed region in human-readable form
+   * Coordinate suitable for the search field, session state and NavigationContext.parse.
+   */
+  currentRegionAsInput() {
+    return navigationInput(this.currentRegionAsString());
+  }
+
+  /**
+   * Raw feature boundaries, including the zero-based start used by Go Live.
    */
   currentRegionAsString(): string {
     const segments = this.getFeatureSegments();

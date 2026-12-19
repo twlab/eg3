@@ -88,9 +88,7 @@ const RegionSetSelector: React.FC = () => {
   function onSetSelected(set: RegionSet | null) {
     let coordinate: GenomeCoordinate | null = null;
     if (set) {
-      const newVisData: any = new DisplayedRegionModel(set.makeNavContext());
-      coordinate =
-        newVisData.currentRegionAsString() as GenomeCoordinate | null;
+      coordinate = new DisplayedRegionModel(set.makeNavContext()).currentRegionAsInput();
     } else {
       if (genomeConfig) {
         coordinate = genomeConfig.defaultRegion;

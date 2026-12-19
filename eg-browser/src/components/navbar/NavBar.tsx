@@ -1,5 +1,4 @@
 import { sessionPosition } from "@/lib/sessionPosition";
-import { navigationInput } from "@/lib/liveView";
 import SessionControls from "../sessions/SessionControls";
 import { accountView, subscribeSessions } from "@/lib/accountSessions";
 import { savedView, subscribeViews } from "@/lib/onlineSessions";
@@ -428,7 +427,7 @@ export default function NavBar(props: NavBarProps) {
               >
                 <MagnifyingGlassIcon className="size-4 shrink-0" />
                 <span className="truncate">
-                  {navigationInput(currentDisplayRegionModel.currentRegionAsString())}
+                  {currentDisplayRegionModel.currentRegionAsInput()}
                 </span>
               </button>
             )}

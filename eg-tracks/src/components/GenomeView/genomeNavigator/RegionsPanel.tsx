@@ -78,7 +78,7 @@ const RegionsPanel: React.FC<RegionsPanelProps> = ({
     };
 
     const { color, background } = contentColorSetup;
-    const coordinates = selectedRegion.currentRegionAsString();
+    const coordinates = selectedRegion.currentRegionAsInput();
 
     return <div
         style={MODAL_STYLE.overlay}

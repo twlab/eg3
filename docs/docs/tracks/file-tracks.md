@@ -691,6 +691,15 @@ Other common items: **Height (pixels)**, **Score scale** (**AUTO**, or **FIXED**
 
 `.hic` files are made by [Juicer](https://github.com/aidenlab/juicer/wiki/Data). They can be used directly.
 
+If you have a Cooler file, [hictk](https://hictk.readthedocs.io/en/stable/format_conversion.html) can convert it once to `.hic`. Use the command for your input file.
+
+```sh
+hictk convert sample.cool sample.hic
+hictk convert multiresolution.mcool multiresolution.hic
+```
+
+Open the result as **HiC** in [Local Tracks](./local-tracks.md), or place it on a web server or S3 with [CORS and byte-range support](#configure-your-web-server-to-enable-cors). This workflow needs the original file. A HiGlass tileset ID by itself cannot be converted. You do not need to run a HiGlass server.
+
 ![A Hi-C track in heatmap mode](./img/file-tracks-hic.png)
 
 Hi-C tracks have extra menu items: **Bin size** (**AUTO** picks one for the zoom level; or choose 10M down to 1K), **Normalization** (**NONE**, **VC**, **VC_SQRT**, **KR**), **Max Score percentile**, **Max value filter**, **Min value filter**, **Data in current view (no expansion)**, **Both anchors in view window**, and **Scale with height**. In **ARC** and **FLATARC** modes there is also a line width.

@@ -1,3 +1,4 @@
+import { sessionPosition } from "@/lib/sessionPosition";
 import React, { useState, useRef, useEffect, useMemo } from "react";
 import {
   DisplayedRegionModel,
@@ -23,7 +24,9 @@ export const FetchSequence: React.FC = () => {
   useExpandedNavigationTab();
   const currentSession = useAppSelector(selectCurrentSession);
   const _genomeConfig = useCurrentGenome();
-  const userViewRegion = currentSession?.userViewRegion;
+  const userViewRegion = currentSession?.selectedRegionSet
+    ? currentSession.userViewRegion
+    : currentSession && sessionPosition(currentSession);
 
   const genomeConfig = useMemo(
     () => (_genomeConfig ? GenomeSerializer.deserialize(_genomeConfig) : null),
@@ -34,9 +37,7 @@ export const FetchSequence: React.FC = () => {
     if (currentSession && genomeConfig) {
       let newViewRegion;
       try {
-        const userViewRegion = currentSession?.userViewRegion;
         const selectedRegionSet: any = currentSession?.selectedRegionSet;
-        const overrideViewRegion = currentSession?.overrideViewRegion;
         if (userViewRegion) {
           if (selectedRegionSet) {
             let setNavContext;
@@ -58,10 +59,6 @@ export const FetchSequence: React.FC = () => {
               userViewRegion as GenomeCoordinate,
             );
           }
-        } else if (overrideViewRegion) {
-          newViewRegion = genomeConfig.navContext.parse(
-            overrideViewRegion as GenomeCoordinate,
-          );
         } else {
           newViewRegion = genomeConfig.navContext.parse(
             genomeConfig.defaultRegion,
@@ -78,7 +75,7 @@ export const FetchSequence: React.FC = () => {
         return new DisplayedRegionModel(genomeConfig.navContext);
       }
     }
-  }, [genomeConfig, userViewRegion]);
+  }, [genomeConfig, userViewRegion, currentSession?.selectedRegionSet]);
 
   const twoBitSourceRef = useRef<TwoBitSource | null>(null);
   const handleClearCurrentSeq = () => {
@@ -179,7 +176,7 @@ export const FetchSequence: React.FC = () => {
     // if (selectedRegion.getWidth() > SEQ_LIMIT) {
     //   return renderOversize();
     // }
-    const region = selectedRegion.currentRegionAsString();
+    const region = selectedRegion.currentRegionAsInput();
     const seq = currentRegionSeq ? `>${region}\n${currentRegionSeq}` : "";
     return (
       <div>

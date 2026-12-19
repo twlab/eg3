@@ -65,9 +65,5 @@ export function displayedPosition(session: BrowserSession) {
   }
 }
 
-// FeatureSegment.toString reports the displayed zero-based start, whereas
-// NavigationContext.parse subtracts one on single-chromosome input only.
-export function navigationInput(region: string): GenomeCoordinate {
-  return region.replace(/:(\d+)-(\d+)$/, (_, start, end) =>
-    ":" + (Number(start) + 1) + "-" + end) as GenomeCoordinate;
-}
+// Live snapshots keep their existing zero-based wire format.
+export { navigationInput } from "wuepgg3-track/src/models/navigationInput";

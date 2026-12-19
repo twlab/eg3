@@ -1,3 +1,4 @@
+import { restorePosition } from "@/lib/restorePosition";
 import { sessionPosition } from "@/lib/sessionPosition";
 import { useAppDispatch, useAppSelector } from "../../../../../lib/redux/hooks";
 import {
@@ -22,7 +23,6 @@ import { beginSessionOpen } from "@/lib/sessionOpen";
 import { addCustomGenomeRemote } from "../../../../../lib/redux/thunk/genome-hub";
 import useCurrentGenome from "../../../../../lib/hooks/useCurrentGenome";
 import {
-  DisplayedRegionModel,
   GenomeCoordinate,
   GenomeSerializer,
   getGenomeConfig,
@@ -145,7 +145,6 @@ const Session: React.FC<{ tab?: boolean; downloadsOnly?: boolean }> = ({
   //provide data to genomeTracks to new current bundle session
   async function onRestoreSession(sessionBundle: any) {
     let newGenomeConfig: GenomeConfig | null = null;
-    let coordinate: GenomeCoordinate | null = null;
 
     // Older Firebase mirrors restore the selected bundle in place.
     if (!sessionBundle.customGenome && siteCatalog?.has(sessionBundle.genomeId)) {
@@ -203,25 +202,9 @@ const Session: React.FC<{ tab?: boolean; downloadsOnly?: boolean }> = ({
         );
       }
     }
-    if (
-      newGenomeConfig &&
-      sessionBundle.viewRegion &&
-      typeof sessionBundle.viewRegion === "object"
-    ) {
-      coordinate = new DisplayedRegionModel(
-        newGenomeConfig?.navContext,
-        sessionBundle.viewRegion._startBase,
-        sessionBundle.viewRegion._endBase,
-      ).currentRegionAsString() as GenomeCoordinate | null;
-    } else if (newGenomeConfig && sessionBundle.viewRegion !== undefined) {
-      coordinate = sessionBundle.viewRegion;
-    } else if (newGenomeConfig && sessionBundle.viewInterval) {
-      coordinate = new DisplayedRegionModel(
-        newGenomeConfig?.navContext,
-        sessionBundle.viewInterval.start,
-        sessionBundle.viewInterval.end,
-      ).currentRegionAsString() as GenomeCoordinate | null;
-    }
+    const coordinate = newGenomeConfig
+      ? restorePosition(sessionBundle, newGenomeConfig)
+      : null;
 
     const session = {
       genomeId: newGenomeConfig
@@ -242,7 +225,7 @@ const Session: React.FC<{ tab?: boolean; downloadsOnly?: boolean }> = ({
       })),
       highlights: sessionBundle.highlights ?? [],
       metadataTerms: sessionBundle.metadataTerms ?? [],
-      selectedRegionSet: sessionBundle.regionSetView ?? null,
+      selectedRegionSet: sessionBundle.regionSetView ?? sessionBundle.selectedRegionSet ?? null,
       regionSets: sessionBundle.regionSets ?? [],
     };
 
