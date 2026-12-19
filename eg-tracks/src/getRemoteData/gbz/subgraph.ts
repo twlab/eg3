@@ -276,6 +276,51 @@ function reverseComplementOf(s: string): string {
   return out;
 }
 
+/**
+ * For each walk that repeats an earlier one, step for step, that earlier walk
+ * (the first with those steps). What the tally reads of a walk - the
+ * pointer's pass over it, the nodes and alleles it takes, the sites it reads
+ * and how - is of its steps alone, so walks with the same steps are read
+ * once (countCarriers). In a dense band most walks are a repeat: of the
+ * 5,196 walks of 464 haplotypes in the band of chr6:32,360,000-32,380,000,
+ * 548 are different. Found by a hash of the steps and then compared step by
+ * step, so two walks are the same only when every step is.
+ */
+function repeatedWalks(paths: JsonPath[]): Map<JsonPath, JsonPath> {
+  const firstOf = new Map<JsonPath, JsonPath>();
+  const byHash = new Map<number, JsonPath[]>();
+  const same = (a: JsonPath["path"], b: JsonPath["path"]) => {
+    if (a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (a[i].id !== b[i].id || !a[i].is_reverse !== !b[i].is_reverse) return false;
+    }
+    return true;
+  };
+  for (const path of paths) {
+    /* Of each step: its id's length and last three characters (where neighbouring nodes'
+       ids differ), and its strand. Cheaper than the id read as a number, and the comparison
+       below is what decides. */
+    let hash = path.path.length | 0;
+    for (const step of path.path) {
+      const id = step.id;
+      const n = id.length;
+      hash = Math.imul(hash ^ ((id.charCodeAt(n - 1) | (id.charCodeAt(n - 2) << 7) | (id.charCodeAt(n - 3) << 14) | (n << 21)) * 2 + (step.is_reverse ? 1 : 0)), 16777619);
+    }
+    const list = byHash.get(hash);
+    if (!list) {
+      byHash.set(hash, [path]);
+      continue;
+    }
+    const first = list.find((other) => same(other.path, path.path));
+    /* The same walk listed twice (the worker never does) is not its own repeat: it is read
+       again, as every walk was before. */
+    if (first === path) continue;
+    if (first) firstOf.set(path, first);
+    else list.push(path);
+  }
+  return firstOf;
+}
+
 export function alleleKey(ids: string[]): string {
   const forward = ids.join(">");
   const backward = [...ids].reverse().join(">");
@@ -1097,11 +1142,18 @@ function countCarriers(
     return bySite;
   };
   const allPairs: Array<{ k0: number; k1: number }> = [];
-  for (const path of all.paths) {
-    if (path.is_reference) continue;
-    const reads = siteReads(axis, stepsOf(path));
+  /* A walk that repeats an earlier one takes that walk's reads (repeatedWalks): the pointer's
+     pass is of the steps alone. Its pairs are not listed again: they are the earlier walk's,
+     and what is made of the list - the different pairs in the order they first come
+     (distinctPairs), and their clusters (sites.ts clustersOf) - is the same without them. */
+  const walksRead = all.paths.filter((path) => !path.is_reference);
+  const firstOf = repeatedWalks(walksRead);
+  const repeated = new Set(firstOf.values());
+  for (const path of walksRead) {
+    const first = firstOf.get(path);
+    const reads = first ? readsOf.get(first)! : siteReads(axis, stepsOf(path));
     readsOf.set(path, reads);
-    for (const b of reads.bubbles) allPairs.push({ k0: b.k0, k1: b.k1 });
+    if (!first) for (const b of reads.bubbles) allPairs.push({ k0: b.k0, k1: b.k1 });
   }
   const keptKeys = new Set(sites.map((site) => `${site.k0}>${site.k1}`));
   type MergedTally = { k0: number; k1: number; pairs: string[]; source: MergedSite["source"]; refLen: number; versions: Map<string, VersionTally>; straight: Tally; partial: Tally };
@@ -1207,76 +1259,134 @@ function countCarriers(
   /* Each site's key, once: the walks are asked for their bubbles by it. */
   const keyOfSite = new Map<object, string>();
   for (const site of sites) keyOfSite.set(site, siteKey(site.k0, site.k1));
+  /* What one walk adds to the tallies, in the order it adds it: an entry counted (`count`), or
+     a version of a site - made by its first reader - counted (`read`). Told to whoever asks,
+     so a walk other walks repeat is read once, what it adds written down, and that played back
+     for each of them: the same counts and the same versions made in the same order. */
+  type Step = { node: string; reverse: boolean };
+  type Versions = Map<string, VersionTally>;
+  const stepsKey = (steps: Step[]) => steps.map((step) => `${step.node}${step.reverse ? "-" : "+"}`).join(" ");
+  const nodesAndAlleles = (path: JsonPath, count: (entry: Tally | undefined) => void) => {
+    for (const step of path.path) count(nodeTallies.get(step.id));
+    eachAllele(
+      path,
+      (id) => ends.has(id),
+      (walk) => count(alleleTallies.get(alleleKey(walk))),
+    );
+  };
+  /* The reference's own steps between a merged site's ends, spelled once a site. */
+  const refKeyOf = new Map<object, string>();
+  const sitesRead = (path: JsonPath, count: (entry: Tally | undefined) => void, read: (versions: Versions, key: string, steps: Step[]) => void) => {
+    const reads = readsOf.get(path) ?? siteReads(axis, stepsOf(path));
+    /* The reference steps the walk reaches, from its lowest anchor or
+       bubble to its highest. A site wholly at or beyond either end is one
+       the walk does not reach - no bubble of it can be the site's or
+       overlap it, and it anchors no step past its own ends - so readsSite
+       would answer "none", and it is passed over unasked: a walk covers a
+       part of the band, and every site was asked of every walk. */
+    let lowest = Infinity;
+    let highest = -Infinity;
+    for (const k of reads.anchors) {
+      if (k < lowest) lowest = k;
+      if (k > highest) highest = k;
+    }
+    for (const b of reads.bubbles) {
+      if (b.k0 < lowest) lowest = b.k0;
+      if (b.k1 > highest) highest = b.k1;
+    }
+    const mineBySite = bubblesOf(reads);
+    for (const site of sites) {
+      if (site.k1 <= lowest || site.k0 >= highest) continue;
+      /* Its own bubbles at the site, if it has any: then it reads the site its own way
+         (readsSite's "own"), and each is tallied. */
+      const mine = mineBySite.get(keyOfSite.get(site)!);
+      const how = mine ? "own" : readsSite(reads, site.k0, site.k1);
+      if (how === "straight") count(site.straight);
+      else if (how === "others") count(site.others);
+      if (!mine) continue;
+      for (const bubble of mine) read(site.versions, stepsKey(bubble.version), bubble.version);
+    }
+    /* The merged sites: the walk's steps between the outer anchors. */
+    const own = ownSteps(path);
+    for (const site of mergedSites) {
+      const between = stepsBetweenOf(reads, own, site.k0, site.k1);
+      if (!between) {
+        /* One of its bubbles lies over part of the site (pointer.ts overBubble). */
+        if (overBubble(reads.bubbles, site.k0, site.k1)) count(site.partial);
+        continue;
+      }
+      const versionKey = stepsKey(between);
+      let refKey = refKeyOf.get(site);
+      if (refKey === undefined) refKeyOf.set(site, (refKey = refKeyBetween(site.k0, site.k1)));
+      if (versionKey === refKey) {
+        count(site.straight);
+        continue;
+      }
+      read(site.versions, versionKey, between);
+    }
+  };
+  /* A version counted: made when its first reader comes. */
+  const countVersion = (versions: Versions, key: string, steps: Step[]) => {
+    let version = versions.get(key);
+    if (!version) {
+      const nodes = steps.map((step) => ({ id: step.node, reverse: step.reverse }));
+      version = { ...fresh(), nodes, bases: nodes.reduce((n, node) => n + (all.nodes[node.id] ?? "").length, 0) };
+      versions.set(key, version);
+    }
+    tally(version);
+  };
+  /* What a repeated walk adds, written down once: its nodes and alleles, and its sites. */
+  class VersionRead {
+    constructor(
+      readonly versions: Versions,
+      readonly key: string,
+      readonly steps: Step[],
+    ) {}
+  }
+  type Added = Array<Tally | VersionRead>;
+  const addedNodes = new Map<JsonPath, Added>();
+  const addedSites = new Map<JsonPath, Added>();
+  const play = (added: Added) => {
+    for (const one of added) {
+      if (one instanceof VersionRead) countVersion(one.versions, one.key, one.steps);
+      else tally(one);
+    }
+  };
   for (const [key, walks] of byHaplotype) {
     const ofReferenceSample = refSample !== null && key.split("#")[0] === refSample;
     if (!ofReferenceSample) versionTotal += 1;
     for (const path of walks) {
-      for (const step of path.path) tally(nodeTallies.get(step.id));
-      eachAllele(
-        path,
-        (id) => ends.has(id),
-        (walk) => tally(alleleTallies.get(alleleKey(walk))),
-      );
+      /* The walk whose steps this one has: itself, unless it repeats an earlier one. */
+      const first = firstOf.get(path) ?? path;
+      const once = !repeated.has(first);
+      if (once) nodesAndAlleles(path, tally);
+      else {
+        let added = addedNodes.get(first);
+        if (!added) {
+          const list: Added = [];
+          nodesAndAlleles(first, (entry) => {
+            if (entry) list.push(entry);
+          });
+          addedNodes.set(first, (added = list));
+        }
+        play(added);
+      }
       if (!junctions.size || ofReferenceSample) continue;
-      const reads = readsOf.get(path) ?? siteReads(axis, stepsOf(path));
-      /* The reference steps the walk reaches, from its lowest anchor or
-         bubble to its highest. A site wholly at or beyond either end is one
-         the walk does not reach - no bubble of it can be the site's or
-         overlap it, and it anchors no step past its own ends - so readsSite
-         would answer "none", and it is passed over unasked: a walk covers a
-         part of the band, and every site was asked of every walk. */
-      let lowest = Infinity;
-      let highest = -Infinity;
-      for (const k of reads.anchors) {
-        if (k < lowest) lowest = k;
-        if (k > highest) highest = k;
-      }
-      for (const b of reads.bubbles) {
-        if (b.k0 < lowest) lowest = b.k0;
-        if (b.k1 > highest) highest = b.k1;
-      }
-      const mineBySite = bubblesOf(reads);
-      for (const site of sites) {
-        if (site.k1 <= lowest || site.k0 >= highest) continue;
-        /* Its own bubbles at the site, if it has any: then it reads the site its own way
-           (readsSite's "own"), and each is tallied. */
-        const mine = mineBySite.get(keyOfSite.get(site)!);
-        const how = mine ? "own" : readsSite(reads, site.k0, site.k1);
-        if (how === "straight") tally(site.straight);
-        else if (how === "others") tally(site.others);
-        if (!mine) continue;
-        for (const read of mine) {
-          const versionKey = read.version.map((step) => `${step.node}${step.reverse ? "-" : "+"}`).join(" ");
-          let version = site.versions.get(versionKey);
-          if (!version) {
-            const nodes = read.version.map((step) => ({ id: step.node, reverse: step.reverse }));
-            version = { ...fresh(), nodes, bases: nodes.reduce((n, node) => n + (all.nodes[node.id] ?? "").length, 0) };
-            site.versions.set(versionKey, version);
-          }
-          tally(version);
+      if (once) sitesRead(path, tally, countVersion);
+      else {
+        let added = addedSites.get(first);
+        if (!added) {
+          const list: Added = [];
+          sitesRead(
+            first,
+            (entry) => {
+              if (entry) list.push(entry);
+            },
+            (versions, versionKey, steps) => list.push(new VersionRead(versions, versionKey, steps)),
+          );
+          addedSites.set(first, (added = list));
         }
-      }
-      /* The merged sites: the walk's steps between the outer anchors. */
-      const own = ownSteps(path);
-      for (const site of mergedSites) {
-        const between = stepsBetweenOf(reads, own, site.k0, site.k1);
-        if (!between) {
-          /* One of its bubbles lies over part of the site (pointer.ts overBubble). */
-          if (overBubble(reads.bubbles, site.k0, site.k1)) tally(site.partial);
-          continue;
-        }
-        const versionKey = between.map((step) => `${step.node}${step.reverse ? "-" : "+"}`).join(" ");
-        if (versionKey === refKeyBetween(site.k0, site.k1)) {
-          tally(site.straight);
-          continue;
-        }
-        let version = site.versions.get(versionKey);
-        if (!version) {
-          const nodes = between.map((step) => ({ id: step.node, reverse: step.reverse }));
-          version = { ...fresh(), nodes, bases: nodes.reduce((n, node) => n + (all.nodes[node.id] ?? "").length, 0) };
-          site.versions.set(versionKey, version);
-        }
-        tally(version);
+        play(added);
       }
     }
     haplotype += 1;
@@ -1425,6 +1535,10 @@ function countCarriers(
     if (inner.length) innerOfSite.set(site, inner);
   }
   if (innerOfSite.size) {
+    /* The sites that have sites inside, in the lists' order: every site was looked up for
+       every walk, and few have any. */
+    const sitesInside = sites.filter((site) => innerOfSite.has(site));
+    const mergedInside = mergedSites.filter((site) => innerOfSite.has(site));
     let reader = 0;
     const tallyReader = (entry: Tally) => {
       if (entry.last === reader) return;
@@ -1452,14 +1566,12 @@ function countCarriers(
           const reads = readsOf.get(path) ?? siteReads(axis, stepsOf(path));
           const own = ownSteps(path);
           const mineBySite = bubblesOf(reads);
-          for (const site of sites) {
-            const inner = innerOfSite.get(site);
-            if (!inner) continue;
+          for (const site of sitesInside) {
+            const inner = innerOfSite.get(site)!;
             for (const read of mineBySite.get(keyOfSite.get(site)!) ?? []) readInner(inner, read.version);
           }
-          for (const site of mergedSites) {
-            const inner = innerOfSite.get(site);
-            if (!inner) continue;
+          for (const site of mergedInside) {
+            const inner = innerOfSite.get(site)!;
             const between = stepsBetweenOf(reads, own, site.k0, site.k1);
             if (between) readInner(inner, between);
           }
