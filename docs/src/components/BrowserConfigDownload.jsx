@@ -35,7 +35,11 @@ function publicConfig(text) {
 
 export default function BrowserConfigDownload() {
   const [text, setText] = useState("");
+  const [washu, setWashu] = useState(false);
   const config = publicConfig(text);
+  if (config && washu) {
+    config.genomeCatalogUrl = "https://washu-track-host.s3.amazonaws.com/public/eg3/genomes/index.json";
+  }
   const invalid = Boolean(text.trim() && !config);
   return (
     <div className="card padding--md margin-bottom--lg" style={{ border: "1px solid var(--ifm-color-emphasis-300)" }}>
@@ -52,6 +56,12 @@ export default function BrowserConfigDownload() {
         {invalid && <small className="text--danger">Copy the whole BrowserConfig value, including the opening and closing braces. Leave out the label.</small>}
         {config && <small>Check that this matches your stack’s ApiUrl before downloading. <strong>{config.apiUrl}</strong></small>}
       </div>
+      <label className="margin-top--sm">
+        <input type="checkbox" checked={washu} onChange={event => setWashu(event.target.checked)} />{" "}
+        Include WashU’s published GenomeHubs
+      </label>
+      <small>Loads Tree of Life, T2T Pedigree and GenArk from WashU’s public catalog.
+        The catalog updates independently of your site.</small>
       <div className="margin-top--sm">
         {config ? (
           <a className="button button--primary" download="config.json"
@@ -59,7 +69,7 @@ export default function BrowserConfigDownload() {
             Download config.json
           </a>
         ) : <button className="button button--primary" type="button" disabled>Download config.json</button>}
-        {text && <button type="button" className="button button--link" onClick={() => setText("")}>Clear</button>}
+        {(text || washu) && <button type="button" className="button button--link" onClick={() => { setText(""); setWashu(false); }}>Clear</button>}
       </div>
     </div>
   );

@@ -185,7 +185,9 @@ export function GoLivePanel() {
   const { active, paused } = controls;
   if (paused) return <p className="p-4 text-sm">This view is private. See the presentation bar above to resume or end.</p>;
   if (session.customGenome || session.selectedRegionSet) return <p className="p-4 text-sm">
-    Go Live supports built-in genomes. Exit Region Set View before presenting.
+    {session.customGenome
+      ? "To present, choose a built-in genome or one from this site’s catalog."
+      : "Exit Region Set View before presenting."}
   </p>;
   return <TrackPreview key={session.id + (active?.publisher.room.id ?? "")} controls={controls} />;
 }

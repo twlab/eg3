@@ -1,3 +1,4 @@
+import { sessionPosition } from "@/lib/sessionPosition";
 import { DisplayedRegionModel, getGenomeConfig } from "wuepgg3-track";
 import type { GenomeCoordinate, IHighlightInterval, ITrackModel } from "wuepgg3-track";
 import type { BrowserSession } from "./redux/slices/browserSlice";
@@ -54,7 +55,7 @@ export function displayedPosition(session: BrowserSession) {
   const config = getGenomeConfig(session.genomeId);
   if (!config || session.customGenome || session.selectedRegionSet) return null;
   try {
-    const input = session.userViewRegion || session.overrideViewRegion || session.viewRegion || config.defaultRegion;
+    const input = sessionPosition(session) || config.defaultRegion;
     const region = config.navContext.parse(input);
     if (!region) return null;
     return new DisplayedRegionModel(config.navContext, region.start, region.end)

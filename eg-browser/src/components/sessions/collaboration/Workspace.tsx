@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Provider } from "react-redux";
-import { EscapeHandlerContext, PortalContext } from "wuepgg3-track";
+import { EscapeHandlerContext, PortalContext, type GenomeCoordinate } from "wuepgg3-track";
 import { getAccount, subscribeAccount } from "@/lib/accountAuth";
 import { savePrivateCopy } from "@/lib/accountSessions";
 import { call, changeShared, workspaceView, type Edit, type Identity, type Permission, type SharedState } from "@/lib/collaboration";
@@ -225,6 +225,7 @@ function WorkspaceContent({ identity, initial, room, close }: Props) {
     <button className="co-btn" onClick={() => close("Editing stopped.")}>Leave workspace</button>
   </div>;
 
+  const label = navigationInput(position || view.viewRegion);
   return <div className="eg-browser co-workspace">
     <header className="co-bar">
       <strong className="co-title"><span />Collaboration</strong>
@@ -232,7 +233,7 @@ function WorkspaceContent({ identity, initial, room, close }: Props) {
       <span>{view.genomeId}</span>
       {host && session ? <form onSubmit={event => {
         event.preventDefault();
-        const region = navigationInput(destination.trim().replace(/,/g, ""));
+        const region = destination.trim().replace(/,/g, "") as GenomeCoordinate;
         if (!destination.trim() || !displayedPosition({ ...session, userViewRegion: region })) {
           setMessage("Enter a valid genomic region."); return;
         }
@@ -240,10 +241,10 @@ function WorkspaceContent({ identity, initial, room, close }: Props) {
         dispatch(updateSession({ id: session.id, changes: { viewRegion: region, userViewRegion: region } }));
         setDestination("");
       }} className="co-locus">
-        <input aria-label="Shared region" className="region-button" placeholder={position || view.viewRegion}
+        <input aria-label="Shared region" className="region-button" placeholder={label}
           value={destination} onChange={e => setDestination(e.target.value)} />
         <button className="co-btn">Go</button>
-      </form> : <span className="font-mono">{position || view.viewRegion}</span>}
+      </form> : <span className="font-mono">{label}</span>}
       {!host && (explore ? <button className="co-btn primary" onClick={() => setExplore(false)}>Follow host</button>
         : <span className="text-xs">Following host</span>)}
       <div className="co-actions">

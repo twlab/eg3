@@ -65,7 +65,15 @@ Anyone can read this file and the values bundled into the frontend. Keep private
 
 A mirror can organize assemblies into GenomeHubs, add new assemblies and update the 67 built-in genomes without rebuilding the Browser. The catalog is independent of sign-in and online sessions. Leave `genomeCatalogUrl` unset to use the bundled definitions.
 
-For regular updates, [download the GenomeHub tools](./genomehub.md) to edit hubs, chromosomes and annotation tracks in separate files. You can start with your existing catalog or export the built-in assemblies. The tools package needs only Node.js 22. Once you have the generated `genomes` directory, continue at step 2 below.
+To use the [WashU catalog](https://github.com/twlab/eg3-genomes), add the following line inside your existing `config.json` object. Keep the other settings and separate JSON properties with commas. The [AWS mirror form](./aws-mirror.mdx) can include this setting when you download a new configuration.
+
+```text
+"genomeCatalogUrl": "https://washu-track-host.s3.amazonaws.com/public/eg3/genomes/index.json"
+```
+
+WashU publishes updates to Tree of Life, T2T Pedigree and GenArk through [its catalog workflow](https://github.com/twlab/eg3-genomes/blob/main/docs/publishing.md). Reload the Browser to pick up changes. Sessions on catalog-only assemblies depend on that catalog. Hosting your own copy gives you control over which releases reach your users.
+
+For regular updates to your own catalog, [download the GenomeHub tools](./genomehub.md) to edit hubs, chromosomes and annotation tracks in separate files. You can start with your existing catalog or export the built-in assemblies. The tools package needs only Node.js 22. Once you have the generated `genomes` directory, continue at step 2 below.
 
 1. From the repository root after installing dependencies, run the [exporter](https://github.com/twlab/eg3/blob/main/scripts/export-genomes.mjs) with a new destination directory.
 

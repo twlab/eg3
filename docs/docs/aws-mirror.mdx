@@ -51,13 +51,15 @@ Use the same address to send and receive the first code. This works in the SES s
 
 Copy the **Value** for **BrowserConfig** from **Outputs**. Use only the output of your own trusted stack. The API address determines where users send their session data.
 
+Select **Include WashU’s published GenomeHubs** to follow the [WashU catalog](./installation.md#optional-genome-catalog). Leave it unchecked for the bundled genomes or to configure your own catalog.
+
 <BrowserConfigDownload />
 
 If you already use Firebase, verify saves on a test site first. To keep old links working, add [temporary read-only access](./installation.md#read-old-links-after-switching-to-aws) to the downloaded file before publishing it. Reapply this setting whenever you download a replacement.
 
 You can also save that value unchanged in a plain text file named `config.json`. Never put a password, API token, private key or AWS credentials in this public file.
 
-1. Back up your existing `config.json` and export any old online views you need. Upload the new file beside `index.html` on your **web host**. Keep the stack's session bucket private.
+1. Back up your existing `config.json` and export any old online views you need. When replacing a configuration, preserve your own `genomeCatalogUrl` and [legacy bundle settings](./installation.md#read-old-links-after-switching-to-aws) if applicable. Upload the new file beside `index.html` on your **web host**. Keep the stack's session bucket private.
 2. Open `https://genome.example.edu/browser/config.json` on your domain. Check that it returns the file directly and that `apiUrl` matches **ApiUrl** in your stack. Clear your CDN's cached copy if necessary.
 3. Reload `/browser/` and open a genome. You should see **Sign in** on the top bar. Preserve this file when updating the Browser.
 

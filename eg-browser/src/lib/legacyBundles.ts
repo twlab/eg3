@@ -1,4 +1,4 @@
-import { legacyView } from "./legacyView";
+import { loadLegacyView } from "./legacyView";
 import { beginSessionOpen, localCopy } from "./openOnlineSession";
 import { SessionError } from "./onlineSessions";
 import type { AppDispatch, RootState } from "./redux/createStore";
@@ -84,7 +84,9 @@ async function openEntry(dispatch: AppDispatch, getState: () => RootState,
     dispatch(setCurrentSession(entry.localId));
     return;
   }
-  const session = await localCopy(dispatch, legacyView(entry.source));
+  const view = await loadLegacyView(entry.source);
+  if (!active()) return;
+  const session = await localCopy(dispatch, view);
   if (!active()) return;
   checkAccess();
   entry.localId = session.id;

@@ -68,6 +68,28 @@ describe("mirror configuration", () => {
     }
   });
 
+  it("enables a catalog, guest saves, email sign-in, Live and the old-link bridge together", () => {
+    const accounts = {
+      issuer: "https://cognito-idp.us-east-1.amazonaws.com/us-east-1_AbC123",
+      domain: "https://eg3.auth.us-east-1.amazoncognito.com",
+      clientId: "example123", google: false, persistSignIn: true,
+    };
+    const legacyBundles = { databaseUrl: "https://archive.firebaseio.com", readUntil: "2028-01-01" };
+    const genomeCatalogUrl = "https://example.org/catalog/index.json";
+    const config = {
+      genomeCatalogUrl, accounts, legacyBundles,
+      apiUrl: "https://api.example.org", sessionProvider: "api",
+      features: { remoteSessions: true, accounts: true, goLive: true },
+    };
+    expect(parseSiteConfig(config, false)).toEqual({
+      genomeCatalogUrl, accounts, legacyBundles, apiUrl: config.apiUrl,
+      sessionProvider: "api", goLive: true, tinyUrl: false,
+    });
+    expect(parseSiteConfig({ ...config, genomeCatalogUrl: "bad URL" }, false)).toEqual({
+      ...parseSiteConfig(config, false), genomeCatalogUrl: null,
+    });
+  });
+
   it("resolves a portable catalog against the mirror config, including localhost previews", () => {
     const input = { genomeCatalogUrl: "./genomes/index.json" };
     for (const host of ["http://127.0.0.1:5001", "https://mirror.example"]) {

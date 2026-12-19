@@ -134,6 +134,12 @@ export const importOneSession = createAsyncThunk(
     const id = sessionGenomeId(session);
     const site = session.customGenome ? null : await sessionGenome(id);
     if (thunkApi.signal.aborted || (active && !active())) return;
+    // Only explicit custom views and older exports that include their own
+    // chromosomes may use a local assembly when the site catalog is offline.
+    if (!site && !session.customGenome &&
+        (session.customGenome === false || !session.chromosomes?.length)) {
+      throw new Error("The session's genome is unavailable on this site.");
+    }
     if (!site && (siteCatalog?.has(id) || getGenomeConfig(id))) {
       if (!session.customGenome) throw new Error("The session's genome is unavailable on this site.");
       // A custom session may refer to a locally installed genome with the

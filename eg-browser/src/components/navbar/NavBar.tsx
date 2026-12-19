@@ -1,3 +1,4 @@
+import { sessionPosition } from "@/lib/sessionPosition";
 import { navigationInput } from "@/lib/liveView";
 import SessionControls from "../sessions/SessionControls";
 import { accountView, subscribeSessions } from "@/lib/accountSessions";
@@ -165,7 +166,9 @@ export default function NavBar(props: NavBarProps) {
       try {
         const userViewRegion = currentSession?.userViewRegion;
         const selectedRegionSet: any = currentSession?.selectedRegionSet;
-        const overrideViewRegion = currentSession?.overrideViewRegion;
+        const overrideViewRegion = selectedRegionSet
+          ? currentSession.overrideViewRegion
+          : sessionPosition(currentSession);
         if (userViewRegion) {
           if (selectedRegionSet) {
             let setNavContext;
@@ -211,6 +214,7 @@ export default function NavBar(props: NavBarProps) {
     currentSession?.userViewRegion,
     currentSession?.selectedRegionSet,
     currentSession?.overrideViewRegion,
+    currentSession?.viewRegion,
     genomeConfig,
   ]);
 

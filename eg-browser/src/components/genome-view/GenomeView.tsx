@@ -1,3 +1,4 @@
+import { sessionPosition } from "@/lib/sessionPosition";
 import { siteConfig } from "@/lib/siteConfig";
 import { useCurrentGenomeState } from "@/lib/hooks/useCurrentGenome";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
@@ -131,7 +132,9 @@ export default function GenomeView() {
       selectedRegionSet={currentSession?.selectedRegionSet}
       setScreenshotData={setScreenshotData}
       isScreenShotOpen={isScreenShotOpen}
-      overrideViewRegion={currentSession?.overrideViewRegion}
+      overrideViewRegion={currentSession.selectedRegionSet
+        ? currentSession.overrideViewRegion
+        : sessionPosition(currentSession)}
       currentState={currentState}
       darkTheme={darkTheme}
       width={currentSession.width}
