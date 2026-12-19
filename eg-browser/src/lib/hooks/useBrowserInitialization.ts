@@ -39,7 +39,7 @@ import { generateUUID } from "wuepgg3-track";
 import { addCustomTracksPool } from "../redux/slices/hubSlice";
 import { refreshLocalGenomes } from "../redux/thunk/genome-hub";
 
-export default function useBrowserInitialization(embedded: boolean, sessionId: string | null) {
+export default function useBrowserInitialization(embedded: boolean, sessionId: string | null, persistent: boolean) {
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
 
@@ -59,8 +59,8 @@ export default function useBrowserInitialization(embedded: boolean, sessionId: s
   // a persisted custom genome in the picker resolves to nothing (no session is
   // created) until the user opens a hub panel or uploads another genome.
   useEffect(() => {
-    dispatch(refreshLocalGenomes());
-  }, [dispatch]);
+    if (persistent) dispatch(refreshLocalGenomes());
+  }, [dispatch, persistent]);
 
   // Edit tokens never enter URL query parameters or persisted state.
   // Handle links followed within an already open browser tab, too.

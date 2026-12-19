@@ -1,0 +1,26 @@
+{
+  "name": "wuepgg",
+  "version": "63.0.0-preview.2",
+  "private": true,
+  "description": "WashU Epigenome Browser for JavaScript and React",
+  "type": "module",
+  "license": "SEE LICENSE IN LICENSE.txt",
+  "repository": "github:twlab/eg3",
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": { "types": "./index.d.ts", "import": "./index.js" },
+    "./embed": { "types": "./embed.d.ts", "import": "./embed.js" },
+    "./viewer": { "types": "./viewer.d.ts", "import": "./viewer.js" },
+    "./browser": { "types": "./browser.d.ts", "import": "./browser.js" },
+    "./style.css": { "types": "./style.d.ts", "default": "./style.css" }
+  },
+  "peerDependencies": {
+    "react": "^18.0.0 || ^19.0.0",
+    "react-dom": "^18.0.0 || ^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": { "optional": true },
+    "react-dom": { "optional": true }
+  }
+}

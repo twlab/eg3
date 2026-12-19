@@ -1,6 +1,6 @@
 import { Provider } from "react-redux";
 import { PersistGate } from "redux-persist/integration/react";
-import { getOrCreateStore, StoreConfig } from "./createStore";
+import { createAppStore, getOrCreateStore, StoreConfig } from "./createStore";
 import { useEffect, useMemo } from "react";
 
 export interface AppProviderProps {
@@ -13,12 +13,13 @@ export default function AppProvider({
   storeConfig,
 }: AppProviderProps) {
   const storeId = storeConfig?.storeId;
-  const enablePersistence = storeConfig?.enablePersistence;
+  const enablePersistence = storeConfig?.enablePersistence ?? false;
 
-  const { store, persistor } = useMemo(
-    () => getOrCreateStore({ storeId, enablePersistence }),
-    [storeId, enablePersistence]
-  );
+  const { store, persistor } = useMemo(() => {
+    // Anonymous embeds must not share state or keep track URLs alive after unmount.
+    if (!storeId && !enablePersistence) return createAppStore({ enablePersistence: false });
+    return getOrCreateStore({ storeId: storeId || "eg3-embed", enablePersistence });
+  }, [storeId, enablePersistence]);
 
   // redux-persist throttles writes. Flush a just-edited view even when
   // the user refreshes immediately to retry a slow track.
@@ -38,11 +39,11 @@ export default function AppProvider({
 
   if (!persistor) {
     // No persistence enabled, use plain Provider
-    return <Provider store={store}>{children}</Provider>;
+    return <Provider key={storeId} store={store}>{children}</Provider>;
   }
 
   return (
-    <Provider store={store}>
+    <Provider key={storeId} store={store}>
       <PersistGate loading={null} persistor={persistor}>
         {children}
       </PersistGate>

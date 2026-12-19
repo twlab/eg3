@@ -1,561 +1,227 @@
-import { memo, useEffect, useRef, useState } from "react";
-import { TrackModel } from "../models/TrackModel";
+import { memo, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import isEqual from "lodash/isEqual";
 import { getGenomeConfig } from "../models/genomes/allGenomes";
-import {
-  ChromosomeInterval,
-  DisplayedRegionModel,
-  getDisplayModeFunction,
-  interactionTracks,
-  OpenInterval,
-  trackOptionMap,
-} from "../models";
-import { GenomeCoordinate } from "../types";
-import NavigationContext from "../models/NavigationContext";
-import { fetchGenomicData } from "../getRemoteData/fetchFunctions";
-import { HicSource } from "../getRemoteData/hicSource";
-// import { testCustomGenome } from "./testCustomGenome";
-import { GenomeSerializer } from "../genome-hub";
-import "./GenomeView/track.css";
-import { geneClickToolTipMap } from "./GenomeView/TrackComponents/renderClickTooltipMap";
-import ReactDOM from "react-dom";
-import BamSource from "../getRemoteData/BamSource";
+import type { GenomeConfig } from "../models/genomes/GenomeConfig";
+import type DisplayedRegionModel from "../models/DisplayedRegionModel";
+import OpenInterval from "../models/OpenInterval";
 import { generateUUID } from "../util";
-/**
- * Configuration for a single track in GenomeViewer.
- * @property {string} type - The type of the track (required).
- * @property {string} url - Data source URL for the track.
- * @property {string} name - Name of the track.
- * @property {object} options - Additional options for the track.
- * @property {boolean} flip - Flip the drawing vertically.
- */
-export interface TracksProps {
-  url?: string;
-  name?: string;
-  options?: { [key: string]: any };
-  flip?: boolean;
-  type: string;
-  showOnHubLoad?: boolean;
-  metadata?: { [key: string]: any };
-}
-/**
- * Props for the GenomeViewer component.
- * @property {string} genomeName - Name of the genome to display.
- * @property {TracksProps[]} tracks - Array of track configuration objects (datahub).
- * @property {string} viewRegion - Genomic region to display as a string.
- * @property {number} windowWidth - Width of the track.
- * @property {any} customGenome - Optional custom genome object.
- */
-interface GenomeViewerProps {
+import PortalContext from "../lib/PortalContext";
+import { trackFetchMessage, ZOOM_REQUIRED } from "../getRemoteData/trackFetchError";
+import { getDisplayModeFunction, interactionTracks } from "./GenomeView/TrackComponents/displayModeComponentMap";
+import { trackOptionMap } from "./GenomeView/TrackComponents/defaultOptionsMap";
+import { createClickTooltipMap } from "./GenomeView/TrackComponents/renderClickTooltipMap";
+import { TrackFetchError } from "./GenomeView/TrackComponents/TrackFetchError";
+import {
+  viewerModel,
+  viewerRegion,
+  watchViewerTrack,
+  type TracksProps,
+  type ViewerRequest,
+  type ViewerResult,
+} from "./viewerData";
+import "./GenomeView/track.css";
+
+export type { TracksProps } from "./viewerData";
+
+export interface GenomeViewerProps {
   genomeName: string;
-  tracks: TracksProps[];
+  /** Omit to display the assembly's default tracks. */
+  tracks?: TracksProps[];
   viewRegion?: string;
+  /** Plot width excluding the legend. By default the viewer fits its container. */
   windowWidth?: number;
-  customGenome?: any;
+  customGenome?: GenomeConfig;
+  onTrackError?: (error: { name: string; message: string }) => void;
 }
 
-const DEFAULT_WINDOW_WIDTH = 1200;
 const LEGEND_WIDTH = 120;
-/**
- * GenomeViewer visualizes a section of a genome as a track
- */
-const GenomeViewer: React.FC<GenomeViewerProps> = memo(function GenomeViewer({
-  genomeName,
-  tracks,
-  viewRegion,
-  windowWidth,
-}) {
-  const latestGenomeKey = useRef(genomeName);
-  const [viewerElement, setViewerElement] = useState<any>(null);
-  const [toolTip, setToolTip] = useState<any>(null);
-  const [toolTipVisible, setToolTipVisible] = useState(false);
-  const fetchInstances = useRef<{ [key: string]: any }>({});
 
-  const block = useRef<HTMLInputElement>(null);
-  function onClose() {
-    setToolTip(null);
-  }
-
-  // MARK:Con/Reg/Opt
-  function getConfig() {
-    // if (testCustomGenome) {
-    //   try {
-    //     return GenomeSerializer.deserialize(testCustomGenome);
-    //   } catch {
-    //     return null;
-    //   }
-    // }
-    if (genomeName) {
-      return getGenomeConfig(genomeName);
+function usePlotWidth(container: HTMLElement | null, width?: number) {
+  const [measured, setMeasured] = useState(0);
+  useEffect(() => {
+    if (!container || width) return;
+    function measure() {
+      const size = container!.clientWidth;
+      if (size > 0) setMeasured(Math.max(1, size - LEGEND_WIDTH));
     }
-    return null;
-  }
-
-  function getRegion(genomeConfig: any) {
-    if (viewRegion) return viewRegion;
-    if (genomeConfig?.defaultRegion) return genomeConfig.defaultRegion;
-    return null;
-  }
-  function validateInputs(region: any): string | null {
-    if (!region) {
-      return "Invalid region";
+    measure();
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(measure);
+      observer.observe(container);
+      return () => observer.disconnect();
     }
-    if (!tracks || !Array.isArray(tracks) || tracks.length === 0) {
-      return "Invalid data source";
-    }
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [container, width]);
+  return width || measured;
+}
 
-    return null;
-  }
-  function getOptions(type: string, userOptions?: any) {
-    const defaults = trackOptionMap[type]?.defaultOptions || {};
-    return userOptions
-      ? {
-          ...defaults,
-          ...userOptions,
-          packageVersion: true,
-          trackManagerRef: interactionTracks.has(type) ? block.current : null,
-        }
-      : {
-          ...defaults,
-          packageVersion: true,
-          trackManagerRef: interactionTracks.has(type) ? block.current : null,
-        };
-  }
-  function getTrackModels(genomeConfig: any, genomeViewId: string) {
-    let trackModelArr: TrackModel[] = [];
-    if (customElements && genomeConfig.defaultTracks && !tracks) {
-      trackModelArr = genomeConfig.defaultTracks
-        .map((track, idx) => {
-          if (track.type) {
-            track.id = `${genomeViewId}-${idx}`;
-            track.options = getOptions(
-              track.type,
-              track.options ? track.options : {},
-            );
-            return track;
-          }
-          return undefined;
-        })
-        .filter(Boolean); // removes undefined entries
-    }
-    // Create TrackModel array for each data source
-    else
-      trackModelArr = tracks.map(
-        (track, idx) =>
-          new TrackModel({
-            type: track.type,
-            name: track.name
-              ? track.name
-              : track.type === "ruler"
-                ? "ruler"
-                : `track ${idx + 1}`,
-            url: track.url,
-            options: getOptions(track.type, track.options),
-            flip: track.flip,
-            id: generateUUID(),
-          }),
-      );
+interface RowProps {
+  track: TracksProps;
+  index: number;
+  config: GenomeConfig;
+  region: DisplayedRegionModel;
+  width: number;
+  container: HTMLElement;
+  onTrackError?: GenomeViewerProps["onTrackError"];
+}
 
-    trackModelArr.forEach((track) => {
-      if (track.type === "hic") {
-        if (!fetchInstances.current[`${track.id}`]) {
-          fetchInstances.current[`${track.id}`] = new HicSource(track.url);
-        }
-      } else if (track.type === "dynamichic") {
-        track.tracks?.map((_item: any, index: string | number) => {
-          fetchInstances.current[`${track.id}` + "subtrack" + `${index}`] =
-            new HicSource(track.tracks![index].url);
-        });
-      } else if (
-        track.type in
-        { matplot: "", dynamic: "", dynamicbed: "", dynamiclongrange: "" }
-      ) {
-        track.tracks?.map((trackModel: any, index: any) => {
-          trackModel.id = `${track.id}` + "subtrack" + `${index}`;
-        });
-      } else if (track.type === "bam") {
-        fetchInstances.current[`${track.id}`] = new BamSource(track.url);
-      }
+// One slow or missing track must not block the ruler or other rows.
+function ViewerRow({ track, index, config, region, width, container, onTrackError }: RowProps) {
+  // Inline track definitions are common in JSX. Reuse the same request across
+  // parent renders when only the JavaScript object identity changed.
+  const [definition, setDefinition] = useState(track);
+  if (!isEqual(track, definition)) setDefinition(track);
+  const [result, setResult] = useState<ViewerResult>();
+  const [retry, setRetry] = useState<ViewerRequest>();
+  const [tooltip, setTooltip] = useState<ReactNode>(null);
+  const report = useRef(onTrackError);
+  useEffect(() => { report.current = onTrackError; }, [onTrackError]);
+  const model = useMemo(() => {
+    const type = definition.type.toLowerCase();
+    const defaults = trackOptionMap[type]?.defaultOptions;
+    return viewerModel(definition, index, generateUUID(), {
+      ...defaults,
+      trackManagerRef: interactionTracks.has(type) ? container : null,
     });
+  }, [definition, index, container]);
 
-    return trackModelArr;
-  }
-  // MARK: View/Track
-
-  function createViewRegionData(
-    genomeConfig: any,
-    region: any,
-
-    width: number,
-    trackModels: TrackModel[],
-  ) {
-    const navContext = genomeConfig.navContext as NavigationContext;
-    const parsedRegion = genomeConfig.navContext.parse(
-      region as GenomeCoordinate,
-    );
-
-    const bpRegionSize = parsedRegion.end - parsedRegion.start;
-    return {
-      genomeConfig,
-      primaryGenName: genomeConfig.genome?.getName?.() || genomeName,
-      bpRegionSize,
-      windowWidth: width,
-      basesByPixel: bpRegionSize / width,
-      genomicLoci: [ChromosomeInterval.parse(region)],
-      trackModelArr: trackModels,
-      viewWindow: new OpenInterval(0, width),
-      visData: {
-        visWidth: width,
-        visRegion: new DisplayedRegionModel(
-          navContext,
-          parsedRegion.start,
-          parsedRegion.end,
-        ),
-        viewWindow: new OpenInterval(0, width),
-        viewWindowRegion: new DisplayedRegionModel(
-          navContext,
-          parsedRegion.start,
-          parsedRegion.end,
-        ),
-      },
-    };
-  }
-
-  // MARK: Fetch/format
-  async function fetchDrawData(
-    viewRegionData: any,
-    width: number,
-    prevFetchResults?: any,
-  ) {
-    if (!prevFetchResults) {
-      const results = await fetchGenomicData([viewRegionData]);
-      const fetchPromises: Array<Promise<void>> = [];
-      results[0].fetchResults.forEach((track) => {
-        if (track.trackModel.type === "hic") {
-          fetchPromises.push(
-            fetchInstances.current[`${track.trackModel.id}`]
-              .getData(
-                viewRegionData.visData.visRegion,
-                viewRegionData.basesByPixel,
-                track.trackModel.options,
-              )
-              .then((res: any) => {
-                track.result = res;
-              }),
-          );
-        } else if (track.trackModel.type === "bam") {
-          fetchPromises.push(
-            fetchInstances.current[`${track.trackModel.id}`]
-              .getData(viewRegionData.genomicLoci)
-              .then((res: any) => {
-                track.result = res;
-              }),
-          );
-        }
-      });
-      await Promise.all(fetchPromises);
-
-      const trackData = results[0].fetchResults.map((item) => {
-        const trackState = {
-          viewWindow: viewRegionData.viewWindow,
-          startWindow: 0,
-          visData: viewRegionData.visData,
-          visRegion: viewRegionData.visData.visRegion,
-          visWidth: width,
-        };
-
-        function renderTooltip(event, gene) {
-          const genomeConfig = viewRegionData.genomeConfig;
-          let currtooltip;
-          try {
-            currtooltip = geneClickToolTipMap[`${item.trackModel.type}`]({
-              gene,
-              feature: gene,
-              snp: gene,
-              vcf: gene,
-              trackModel: item.trackModel,
-              pageX: event.pageX,
-              pageY: event.pageY,
-              name: genomeConfig.genome._name,
-              onClose: onClose,
-              isThereG3dTrack: false,
-              setShow3dGene: null,
-              configOptions: item.trackModel.options,
-            });
-          } catch (err) {
-            currtooltip = (
-              <div
-                style={{
-                  position: "absolute",
-                  left: event.pageX,
-                  top: event.pageY,
-                  background: "#fff0f0",
-                  border: "1px solid red",
-                  padding: "8px",
-                  zIndex: 1001,
-                  borderRadius: 4,
-                }}
-              >
-                <span style={{ color: "red" }}>
-                  Tooltip error: {String(err)}
-                </span>
-                <button style={{ marginLeft: 8 }} onClick={onClose}>
-                  ✕
-                </button>
-              </div>
-            );
-          }
-          setToolTipVisible(true);
-          setToolTip(ReactDOM.createPortal(currtooltip, document.body));
-        }
-
-        function renderTooltipModbed(
-          event,
-          feature,
-          bs,
-          type,
-          onCount = "",
-          onPct = "",
-          total = "",
-        ) {
-          let currtooltip;
-          try {
-            if (type === "norm") {
-              currtooltip = geneClickToolTipMap["normModbed"]({
-                bs,
-                pageX: event.pageX,
-                pageY: event.pageY,
-                feature,
-                onClose,
-              });
-            } else {
-              currtooltip = geneClickToolTipMap["barModbed"]({
-                feature,
-                pageX: event.pageX,
-                pageY: event.pageY,
-                onCount,
-                onPct,
-                total,
-                onClose,
-              });
-            }
-          } catch (err) {
-            currtooltip = ReactDOM.createPortal(
-              <div
-                style={{
-                  position: "absolute",
-                  left: event.pageX,
-                  top: event.pageY,
-                  background: "#fff0f0",
-                  border: "1px solid red",
-                  padding: "8px",
-                  zIndex: 1001,
-                  borderRadius: 4,
-                }}
-              >
-                <span style={{ color: "red" }}>
-                  Tooltip error: {String(err)}
-                </span>
-                <button style={{ marginLeft: 8 }} onClick={onClose}>
-                  ✕
-                </button>
-              </div>,
-              document.body,
-            );
-          }
-          setToolTipVisible(true);
-          setToolTip(currtooltip);
-        }
-
-        return {
-          genomeName: viewRegionData.primaryGenName,
-          genesArr: item.result,
-          trackState,
-          windowWidth: width,
-          configOptions: item.trackModel.options,
-          basesByPixel: viewRegionData.basesByPixel,
-          trackModel: item.trackModel,
-          getGenePadding:
-            trackOptionMap[`${item.trackModel.type}`]?.getGenePadding,
-          ROW_HEIGHT: trackOptionMap[`${`${item.trackModel.type}`}`].ROW_HEIGHT,
-          genomeConfig: viewRegionData.genomeConfig,
-          renderTooltip:
-            item.trackModel.type === "modbed"
-              ? renderTooltipModbed
-              : renderTooltip,
-        };
-      });
-
-      return trackData;
-    } else {
-      const trackData = prevFetchResults.map((item) => {
-        const trackState = {
-          viewWindow: viewRegionData.viewWindow,
-          startWindow: 0,
-          visData: viewRegionData.visData,
-          visRegion: viewRegionData.visData.visRegion,
-          visWidth: width,
-        };
-        return {
-          genomeName: viewRegionData.primaryGenName,
-          genesArr: item.genesArr,
-          trackState,
-          windowWidth: width,
-          configOptions: item.trackModel.options,
-          basesByPixel: viewRegionData.basesByPixel,
-          trackModel: item.trackModel,
-          getGenePadding:
-            trackOptionMap[`${item.trackModel.type}`]?.getGenePadding,
-          ROW_HEIGHT: trackOptionMap[`${item.trackModel.type}`].ROW_HEIGHT,
-          genomeConfig: viewRegionData.genomeConfig,
-        };
-      });
-      return trackData;
-    }
-  }
-
-  // MARK: CreateSvg
-  function createGenomeViewElement(genomeDrawData: any) {
-    return genomeDrawData.map((item) => {
-      // The shared renderer formats raw records lazily. Give it a copy so a
-      // resize reuses the original records instead of formatting models twice.
-      const svgResult = getDisplayModeFunction({
-        ...item,
-        legendWidth: LEGEND_WIDTH,
-      });
-
-      return (
-        <div
-          key={item.trackModel.id}
-          data-track-flipped-row={item.trackModel.flip || undefined}
-          style={{
-            borderBottom: "1px solid #d3d3d3",
-            width: (windowWidth || DEFAULT_WINDOW_WIDTH) + LEGEND_WIDTH,
-          }}
-        >
-          {svgResult &&
-          typeof svgResult === "object" &&
-          Object.prototype.hasOwnProperty.call(svgResult, "numHidden")
-            ? svgResult.component
-            : svgResult}
-        </div>
-      );
-    });
-  }
-
-  async function updateViewerElement({
-    genomeConfig,
+  // Most readers return raw records for the interval. Only binned readers and
+  // scale-dependent zoom prompts need a new request when the container resizes.
+  const sourceWidth = ["hic", "dynamichic", "bigbed", "bigbedcolor", "repeatmasker", "rmskv2", "jaspar"]
+    .includes(model.type) ? width : undefined;
+  const request = useMemo(() => ({
     region,
+    model,
+    genomeName: config.genome.getName(),
     width,
-    genomeKey,
-    prevGenomeDrawData,
-  }) {
-    const checkInput = validateInputs(region);
-    if (checkInput) {
-      setViewerElement(checkInput);
-      return;
+    reload: retry?.region === region && retry.model === model,
+  }), [config, model, region, sourceWidth, retry]);
+
+  useEffect(() => {
+    setTooltip(null);
+    return watchViewerTrack(request, setResult);
+  }, [request]);
+
+  const current = result?.request === request ? result : null;
+  const drawn = useMemo(() => {
+    if (!current || current.error) return { error: current?.error };
+    const viewWindow = new OpenInterval(0, width);
+    const visData = { visWidth: width, visRegion: region, viewWindow, viewWindowRegion: region };
+    const options = trackOptionMap[model.type];
+    const onClose = () => setTooltip(null);
+    function renderTooltip(
+      event: MouseEvent, feature: any, bs?: unknown, mode?: string,
+      onCount?: number, onPct?: number, total?: number,
+    ) {
+      const type = model.type === "modbed"
+        ? mode === "bar" ? "barModbed" : "normModbed"
+        : model.type;
+      const render = createClickTooltipMap(container)[type];
+      if (!render) return;
+      const bounds = container.getBoundingClientRect();
+      setTooltip(render({
+        feature,
+        gene: feature,
+        snp: feature,
+        vcf: feature,
+        bs, onCount, onPct, total,
+        trackModel: model,
+        pageX: event.clientX - bounds.left,
+        pageY: event.clientY - bounds.top,
+        name: request.genomeName,
+        onClose,
+        isThereG3dTrack: false,
+        configOptions: model.options,
+      }));
     }
 
-    const trackModels = getTrackModels(genomeConfig, genomeKey);
-    const viewRegionData = createViewRegionData(
-      genomeConfig,
-      region,
-      width,
-      trackModels,
-    );
-    const genomeDrawData = await fetchDrawData(
-      viewRegionData,
-      width,
-      prevGenomeDrawData,
-    );
-    const element = createGenomeViewElement(genomeDrawData);
-
-    setViewerElement({
-      element,
-      genomeDrawData,
-      genomeConfig,
-      genomeKey,
-    });
-  } // MARK: UseEffects
-  useEffect(() => {
-    async function handle() {
-      latestGenomeKey.current = generateUUID();
-      const genomeConfig = getConfig();
-      if (!genomeConfig) {
-        setViewerElement("Invalid genome");
-        return;
-      }
-      const region = getRegion(genomeConfig);
-      const width = windowWidth || DEFAULT_WINDOW_WIDTH;
-
-      await updateViewerElement({
-        genomeConfig,
-        region,
-        width,
-        genomeKey: latestGenomeKey.current,
-        prevGenomeDrawData: undefined,
+    try {
+      // The shared renderer formats records lazily. Rebuild its draw state on
+      // resize and keep the fetched records and tooltip handlers intact.
+      const svg = getDisplayModeFunction({
+        genomeName: request.genomeName,
+        genomeConfig: config,
+        genesArr: current.records,
+        trackState: { ...visData, visData, startWindow: 0 },
+        trackModel: model,
+        windowWidth: width,
+        legendWidth: LEGEND_WIDTH,
+        basesByPixel: region.getWidth() / width,
+        configOptions: model.options,
+        getGenePadding: options?.getGenePadding,
+        ROW_HEIGHT: options?.ROW_HEIGHT,
+        renderTooltip,
+        onClose,
+        onHideToolTip: onClose,
       });
+      return { element: svg && "numHidden" in svg ? svg.component : svg };
+    } catch (error) {
+      return { error: trackFetchMessage(error, "Could not draw track data") };
     }
-    handle();
-  }, [genomeName, customElements]);
-  // MARK: NonInit UE
+  }, [current, request, config, model, region, container, width]);
+
+  const error = drawn.error;
   useEffect(() => {
-    if (viewerElement && latestGenomeKey.current === viewerElement.genomeKey) {
-      async function handle() {
-        const genomeConfig = viewerElement.genomeConfig;
-        const region = getRegion(genomeConfig);
-        const width = windowWidth || DEFAULT_WINDOW_WIDTH;
-
-        await updateViewerElement({
-          genomeConfig,
-          region,
-          width,
-          genomeKey: viewerElement.genomeKey,
-          prevGenomeDrawData: undefined,
-        });
-      }
-      handle();
+    if (error && error !== ZOOM_REQUIRED) {
+      report.current?.({ name: model.name, message: error });
     }
-  }, [viewRegion, tracks]);
+  }, [error, model]);
 
-  useEffect(() => {
-    if (viewerElement && latestGenomeKey.current === viewerElement.genomeKey) {
-      async function handle() {
-        const genomeConfig = viewerElement.genomeConfig;
-        const region = getRegion(genomeConfig);
-        const width = windowWidth || DEFAULT_WINDOW_WIDTH;
-
-        await updateViewerElement({
-          genomeConfig,
-          region,
-          width,
-          genomeKey: viewerElement.genomeKey,
-          prevGenomeDrawData: viewerElement.genomeDrawData,
-        });
-      }
-      handle();
-    }
-  }, [windowWidth]);
-
-  // MARK: Render
   return (
     <div
-      ref={block}
-      style={{
-        display: "flex",
-
-        position: "relative",
-      }}
+      data-track-flipped-row={(!error && model.flip) || undefined}
+      style={{ borderBottom: "1px solid #d3d3d3", width: width + LEGEND_WIDTH }}
     >
-      {!viewerElement ? (
-        ""
-      ) : typeof viewerElement === "string" ? (
-        <div style={{ color: "red" }}>{viewerElement}</div>
-      ) : (
-        <div>
-          <div className={toolTipVisible ? "visible" : "hidden"}>{toolTip}</div>
-          {viewerElement.element}
+      {!current ? (
+        <div role="status">Loading {model.label}…</div>
+      ) : error ? (
+        <div style={{ display: "flex", alignItems: "center" }}>
+          <span style={{ width: LEGEND_WIDTH, overflowWrap: "anywhere" }}>{model.label}</span>
+          <TrackFetchError
+            width={width}
+            windowWidth={width}
+            message={error}
+            onRetry={() => setRetry(request)}
+          />
         </div>
+      ) : (
+        <>{drawn.element}{tooltip}</>
       )}
+    </div>
+  );
+}
+
+const GenomeViewer = memo(function GenomeViewer({
+  genomeName, tracks, viewRegion, windowWidth, customGenome, onTrackError,
+}: GenomeViewerProps) {
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
+  const width = usePlotWidth(container, windowWidth);
+  const config = useMemo(() => customGenome ?? getGenomeConfig(genomeName), [customGenome, genomeName]);
+  const region = useMemo(() => config && viewerRegion(config, viewRegion ?? config.defaultRegion), [config, viewRegion]);
+  const rows = tracks ?? config?.defaultTracks;
+  if (!config) return <div role="alert">Invalid genome</div>;
+  if (!region) return <div role="alert">Invalid region</div>;
+  if (!Array.isArray(rows) || rows.some(row => typeof row?.type !== "string")) {
+    return <div role="alert">Invalid data source</div>;
+  }
+
+  return (
+    <div ref={setContainer} style={{ position: "relative", minWidth: 0, width: "100%" }}>
+      <PortalContext.Provider value={container}>
+        {container && width > 0 && rows.map((track, index) => (
+          <ViewerRow
+            key={track.id ?? index}
+            track={track}
+            index={index}
+            config={config}
+            region={region}
+            width={width}
+            container={container}
+            onTrackError={onTrackError}
+          />
+        ))}
+      </PortalContext.Provider>
     </div>
   );
 });

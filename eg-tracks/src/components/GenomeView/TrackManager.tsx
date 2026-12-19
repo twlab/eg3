@@ -54,6 +54,7 @@ import OutsideClickDetector from "./TrackComponents/commonComponents/OutsideClic
 import MetadataSelectionMenu from "./ToolComponents/MetadataSelectionMenu";
 import { ChevronRightIcon } from "@primer/octicons-react";
 import EscapeHandlerContext from "../../lib/EscapeHandlerContext";
+import { PagePortalContext } from "../../lib/PortalContext";
 import { fetchGenomicData } from "../../getRemoteData/fetchFunctions";
 import { LinearDrawingModel } from "../../models";
 
@@ -250,6 +251,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   darkTheme,
 }) {
   const escapeRef = useContext(EscapeHandlerContext);
+  const embedded = Boolean(useContext(PagePortalContext));
   //useRef to store data between states without re render the component
   const completedFetchedRegion = useRef<DrawProgress & {
     key: number;
@@ -688,10 +690,10 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     ignoreScrollRef.current = true;
     const anchor = scrollAnchorPx();
     root.scrollLeft = anchor;
-    // The browser snaps scrollLeft, so what lands is not exactly the anchor.
-    // Fold that residual into dragXBase the way recenterBand does, otherwise
-    // getDragX() reports a phantom offset before anything has been dragged.
-    dragXBase.current += root.scrollLeft - anchor;
+    // Recompute from the intended drag (zero on reset, scaled on resize).
+    // StrictMode can replay cleanup before the scroll runway has a width.
+    // Accumulating that early, clamped scrollLeft would pan by 30 view widths.
+    dragXBase.current = dragX.current + (root.scrollLeft - anchor);
     lastScrollLeft.current = root.scrollLeft;
     lastProcSlRef.current = root.scrollLeft;
     applyScrollTransforms();
@@ -3869,14 +3871,6 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       parentElement.addEventListener("mouseleave", handleMouseLeave);
       window.addEventListener("scroll", clearCachedRect, true);
     }
-    if (scrollPanEnabled && !document.getElementById("eg-scroll-style")) {
-      const styleEl = document.createElement("style");
-      styleEl.id = "eg-scroll-style";
-      styleEl.textContent =
-        "[data-eg-scroll-root]::-webkit-scrollbar{display:none;width:0;height:0}";
-      document.head.appendChild(styleEl);
-    }
-
     if (genomeConfig) {
       curGenomeConfig.current = _.cloneDeep(genomeConfig);
       prevWindowWidth.current = windowWidthRef.current;
@@ -3897,7 +3891,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       initializeTracks();
       preload.current = true;
 
-      if (scrollPanEnabled) {
+      if (scrollPanEnabled && !embedded) {
         (window as any).__egScroll = {
           mode: "A",
           get commits() {
@@ -3936,7 +3930,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
         clearTimeout(scrollIdleTimer.current);
         scrollIdleTimer.current = null;
       }
-      if (scrollPanEnabled) {
+      if (scrollPanEnabled && !embedded) {
         if ((window as any).__egScroll) {
           delete (window as any).__egScroll;
         }
@@ -4741,13 +4735,6 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     stateSize.current = currentState.limit;
     stateIdx.current = currentState.index;
   }, [currentState]);
-
-  useEffect(() => {
-    const toolbarContainer = document.getElementById("toolbar-container");
-    if (toolbarContainer) {
-      toolbarContainer.style.visibility = configMenu ? "hidden" : "visible";
-    }
-  }, [configMenu]);
 
   // MARK: viewWIndow useeffect
   useEffect(() => {

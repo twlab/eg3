@@ -1,6 +1,7 @@
+import { useEffect, useState } from "react";
 import RootLayout from "./components/root-layout/RootLayout";
 import AppProvider from "./lib/redux/AppProvider";
-import { GenomeCoordinate } from "wuepgg3-track";
+import { PagePortalContext, type GenomeCoordinate } from "wuepgg3-track";
 import "./index.css";
 import { StoreConfig } from "./lib/redux/createStore";
 import { SessionData } from "./lib/hooks/useSessionData";
@@ -10,15 +11,14 @@ import SessionDataMonitor from "./components/SessionDataMonitor";
  * Props for the `App` component.
  */
 export interface AppProps {
-  /** Config for state, storeId: uniqueid for the GenomeHub component, can persist state by default or disable by setting `enablePersistence` to `false`   */
+  /** Each embed owns an in-memory store. Set storeId to share it and enablePersistence to save locally. */
   storeConfig?: StoreConfig;
 
   /** Initial view region. String or object with `genomeCoordinate`. */
   viewRegion?:
-  | string
-  | { genomeCoordinate: string | GenomeCoordinate }
-  | null
-  | undefined;
+    | string
+    | { genomeCoordinate: string | GenomeCoordinate }
+    | null;
   /** Genome name to load, e.g. 'hg38'. */
   genomeName?: string;
   /** Array of track configurations to render. */
@@ -37,8 +37,7 @@ export interface AppProps {
   showNavBar?: boolean;
   /** Show the toolbar controls. */
   showToolBar?: boolean;
-
-
+  /** Show the credit and terms footer. */
   showDisclosure?: boolean;
   /** Desired app width in pixels. */
   width?: number;
@@ -48,54 +47,38 @@ export interface AppProps {
   onSessionUpdate?: (data: SessionData | null) => void;
 }
 
-/**
- * Main application component.
- *
- * Example usage: <App storeConfig={...} genomeName="hg38" />
- */
-export default function App({
-  storeConfig,
-  viewRegion,
-  genomeName,
-  tracks,
-  dataHub,
-  dataHubUrl,
-  showGenomeNavigator,
-  showNavBar,
-  showToolBar,
-
-  showDisclosure,
-  darkMode, height, width,
-  onSessionUpdate
-}: AppProps) {
+/** Website entry point. Keep the existing session library and tab restore behavior. */
+export function StandaloneApp() {
   return (
-    // <MotionConfig transition={snappyTransition}>
-    <AppProvider storeConfig={storeConfig}>
-      {onSessionUpdate ? <SessionDataMonitor onSessionUpdate={onSessionUpdate} /> : null}
-      <RootLayout
-        viewRegion={viewRegion}
-        genomeName={genomeName}
-        tracks={tracks}
-        dataHub={dataHub}
-        dataHubUrl={dataHubUrl}
-        showGenomeNavigator={showGenomeNavigator}
-        showNavBar={showNavBar}
-        showToolBar={showToolBar}
-
-        showDisclosure={showDisclosure}
-        darkMode={darkMode}
-        width={width}
-        height={height}
-
-      />
+    <AppProvider storeConfig={{ storeId: "root", enablePersistence: true }}>
+      <RootLayout standalone />
     </AppProvider>
-    // </MotionConfig>
   );
 }
 
-// const snappyTransition: any = {
-//   type: "spring",
-//   damping: 35,
-//   stiffness: 400,
-//   mass: 0.8,
-// };
+/** Package entry point. Host pages own their URL and storage, even without initial props. */
+export default function App(props: AppProps) {
+  const [overlay] = useState(() => {
+    if (typeof document === "undefined") return null;
+    const target = document.createElement("div");
+    target.className = "wuepgg-browser";
+    target.style.display = "contents";
+    return target;
+  });
+  useEffect(() => {
+    if (!overlay) return;
+    document.body.appendChild(overlay);
+    return () => overlay.remove();
+  }, [overlay]);
+
+  return (
+    <div className="wuepgg-browser">
+      <PagePortalContext.Provider value={overlay}>
+        <AppProvider storeConfig={props.storeConfig}>
+          {props.onSessionUpdate && <SessionDataMonitor onSessionUpdate={props.onSessionUpdate} />}
+          <RootLayout {...props} standalone={false} />
+        </AppProvider>
+      </PagePortalContext.Provider>
+    </div>
+  );
+}

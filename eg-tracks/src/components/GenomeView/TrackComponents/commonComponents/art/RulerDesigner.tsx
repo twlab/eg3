@@ -150,7 +150,7 @@ export class RulerDesigner {
         elements.push(getTickElement(x));
         const numberToDisplay = (base / unit.size).toFixed(unit.digits);
         if (numberToDisplay > "0") {
-          elements.push(getTextElement(x, numberToDisplay + unit.name));
+          elements.push(getTextElement(x, numberToDisplay + unit.name, width));
         }
 
         x += xPerTick;
@@ -248,13 +248,17 @@ export class RulerElementFactory {
    * @param {string} text - label for the tick
    * @return {JSX.Element}
    */
-  majorTickText(x, text) {
+  majorTickText(x: number, text: string, width: number) {
+    // Keep the leading digits of an edge label inside an unpadded SVG.
+    // Only the anchor changes. The tick stays at its genomic coordinate.
+    const half = text.length * this.fontSize * 0.35;
+    const textAnchor = x < half ? "start" : width - x < half ? "end" : "middle";
     return (
       <text
         key={"text" + x}
         x={x}
         y={this.fontSize + 2}
-        style={{ textAnchor: "middle", fontSize: this.fontSize }}
+        style={{ textAnchor, fontSize: this.fontSize }}
         className="svg-text-bg"
       >
         {text}

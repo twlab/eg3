@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TP53 · EG3 embed example</title>
+  <style>
+    body {margin:0;background:#f7fafb;color:#1d3342;font:16px/1.5 system-ui,sans-serif}
+    main {max-width:1320px;margin:auto;padding:clamp(16px,4vw,52px)}
+    header {display:flex;gap:18px;flex-wrap:wrap;justify-content:space-between;align-items:baseline;margin-bottom:22px}
+    h1 {font-size:clamp(1.45rem,3vw,2.25rem);letter-spacing:-.04em;margin:0}
+    h1 span {font-size:.53em;letter-spacing:0;color:#526776;font-weight:500}
+    a {color:#126473;text-underline-offset:4px}
+    #eg3 {background:white;box-shadow:0 1px 4px #18365212;border:1px solid #cad7df;border-radius:10px;overflow:hidden}
+    #eg3-start {text-align:center;padding:clamp(30px,9vw,90px) 20px}
+    p {color:#526776;margin:12px 0}
+    button {font:inherit;color:white;background:#10646e;border:0;cursor:pointer;border-radius:6px;padding:10px 20px;font-weight:600}
+    button:hover {background:#0b5058}
+    button:focus-visible {outline:3px solid #0d8798;outline-offset:4px}
+    footer {margin-top:24px;font-size:.93rem}
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>TP53 <span>Human hg38 · chr17:7660000–7690000</span></h1>
+      <a href="https://epigenomegateway.wustl.edu/browser/?genome=hg38&amp;position=chr17:7660000-7690000" target="_blank" rel="noopener noreferrer">Open full browser ↗</a>
+    </header>
+
+    <!-- Copy this section and the script below. Use public coordinates and files. -->
+    <section id="eg3" aria-label="WashU Epigenome Browser">
+      <div id="eg3-start">
+        <button type="button" id="eg3-load">Explore TP53</button>
+        <p>Loads the WashU browser and public genome tracks when you click.</p>
+      </div>
+      <template>
+        <iframe title="WashU Epigenome Browser — TP53 on hg38"
+          src="https://epigenomegateway.wustl.edu/browser/?genome=hg38&amp;position=chr17:7660000-7690000"
+          style="display:block;border:0;width:100%;height:clamp(480px,76vh,900px)"
+          referrerpolicy="no-referrer" allowfullscreen></iframe>
+      </template>
+    </section>
+    <script>
+      const host = document.querySelector("#eg3");
+      host.querySelector("button").addEventListener("click", () => {
+        const frame = host.querySelector("template").content.cloneNode(true);
+        host.replaceChildren(frame);
+        host.querySelector("iframe").focus();
+      }, { once: true });
+    </script>
+    <!-- End of embed. -->
+
+    <footer>Example for a public locus page. The browser runs on the WashU site. The surrounding page needs no npm packages or React installation.</footer>
+  </main>
+</body>
+</html>

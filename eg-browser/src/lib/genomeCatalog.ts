@@ -4,6 +4,7 @@ import {
 } from "wuepgg3-track/src/models/genomes/allGenomes";
 import type { GenomeConfig } from "wuepgg3-track/src/models/genomes/GenomeConfig";
 import { parseSiteGenome } from "wuepgg3-track/src/genome-hub/SiteGenome";
+import { readGenomeJson } from "wuepgg3-track/src/genome-hub/catalog";
 import { parseGenomeIndex } from "./genomeHubIndex";
 
 export interface SiteCatalog extends Omit<ReturnType<typeof parseGenomeIndex>, "ids"> {
@@ -14,39 +15,12 @@ export interface SiteCatalog extends Omit<ReturnType<typeof parseGenomeIndex>, "
 // Only the standalone entry point initializes this, once before React mounts.
 export let siteCatalog: SiteCatalog | undefined;
 
-async function readJson(url: string, limit: number) {
-  const response = await fetch(url, {
-    cache: "no-cache",
-    credentials: "omit",
-    redirect: "error",
-    referrerPolicy: "no-referrer",
-    signal: AbortSignal.timeout(5000),
-  });
-  if (!response.ok || !response.body) throw new Error("Missing genome data");
-  // Content-Length may describe the compressed file. Bound the decoded bytes.
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder("utf-8", { fatal: true });
-  let text = "";
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      limit -= value.byteLength;
-      if (limit < 0) throw new Error("Genome data too large");
-      text += decoder.decode(value, { stream: true });
-    }
-    return JSON.parse(text + decoder.decode());
-  } finally {
-    void reader.cancel().catch(() => {});
-  }
-}
-
 export async function loadGenomeCatalog(url: string | null) {
   siteCatalog = undefined;
   setSiteAssemblies();
   if (!url) return;
   try {
-    const { ids, ...picker } = parseGenomeIndex(await readJson(url, 8 * 1024 * 1024));
+    const { ids, ...picker } = parseGenomeIndex(await readGenomeJson(url));
     const installed = new Map<string, GenomeConfig>();
     const requests = new Map<string, Promise<GenomeConfig | null>>();
     setSiteAssemblies(installed);
@@ -62,7 +36,7 @@ export async function loadGenomeCatalog(url: string | null) {
         let request = requests.get(id);
         if (!request) {
           const file = new URL(encodeURIComponent(id) + ".json", url);
-          request = readJson(file.href, 8 * 1024 * 1024)
+          request = readGenomeJson(file.href)
             .then(data => {
               const config = parseSiteGenome(data, bundled ?? id);
               if (!bundled) installed.set(id, config);

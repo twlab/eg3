@@ -21,7 +21,8 @@ import {
 const BACKGROUND_COLOR = "rgba(173, 216, 230, 0.9)"; // lightblue with opacity adjustment
 
 const ARROW_SIZE = 16;
-export const geneClickToolTipMap: { [key: string]: any } = {
+// Keep both the anchor and the popover inside an embedded viewer's root.
+const tooltipRenderers = (container?: HTMLElement) => ({
   bigbed: function bedClickToolTip({
     feature,
     pageX,
@@ -101,13 +102,13 @@ export const geneClickToolTipMap: { [key: string]: any } = {
                     onMouseDown={(e) => e.stopPropagation()}
                   />
                 </>,
-                document.body,
+                container ?? document.body,
               )}
             </div>
           )}
         </Popper>
       </Manager>,
-      document.body,
+      container ?? document.body,
     );
   },
   bigbedcolor: function bedClickToolTip({
@@ -189,13 +190,13 @@ export const geneClickToolTipMap: { [key: string]: any } = {
                     onMouseDown={(e) => e.stopPropagation()}
                   />
                 </>,
-                document.body,
+                container ?? document.body,
               )}
             </div>
           )}
         </Popper>
       </Manager>,
-      document.body,
+      container ?? document.body,
     );
   },
 
@@ -295,7 +296,7 @@ export const geneClickToolTipMap: { [key: string]: any } = {
                     </OutsideClickDetector>
                   </div>
                 </>,
-                document.body,
+                container ?? document.body,
               )}
             </div>
           )}
@@ -404,13 +405,13 @@ export const geneClickToolTipMap: { [key: string]: any } = {
                     onMouseDown={(e) => e.stopPropagation()}
                   />
                 </>,
-                document.body,
+                container ?? document.body,
               )}
             </div>
           )}
         </Popper>
       </Manager>,
-      document.body,
+      container ?? document.body,
     );
   },
 
@@ -490,13 +491,13 @@ export const geneClickToolTipMap: { [key: string]: any } = {
                     onMouseDown={(e) => e.stopPropagation()}
                   />
                 </>,
-                document.body,
+                container ?? document.body,
               )}
             </div>
           )}
         </Popper>
       </Manager>,
-      document.body,
+      container ?? document.body,
     );
   },
 
@@ -579,13 +580,13 @@ export const geneClickToolTipMap: { [key: string]: any } = {
                     onMouseDown={(e) => e.stopPropagation()}
                   />
                 </>,
-                document.body,
+                container ?? document.body,
               )}
             </div>
           )}
         </Popper>
       </Manager>,
-      document.body,
+      container ?? document.body,
     );
   },
 
@@ -667,13 +668,13 @@ export const geneClickToolTipMap: { [key: string]: any } = {
                     onMouseDown={(e) => e.stopPropagation()}
                   />
                 </>,
-                document.body,
+                container ?? document.body,
               )}
             </div>
           )}
         </Popper>
       </Manager>,
-      document.body,
+      container ?? document.body,
     );
   },
 
@@ -777,13 +778,13 @@ export const geneClickToolTipMap: { [key: string]: any } = {
                     onMouseDown={(e) => e.stopPropagation()}
                   />
                 </>,
-                document.body,
+                container ?? document.body,
               )}
             </div>
           )}
         </Popper>
       </Manager>,
-      document.body,
+      container ?? document.body,
     );
   },
 
@@ -857,13 +858,13 @@ export const geneClickToolTipMap: { [key: string]: any } = {
                     onMouseDown={(e) => e.stopPropagation()}
                   />
                 </>,
-                document.body,
+                container ?? document.body,
               )}
             </div>
           )}
         </Popper>
       </Manager>,
-      document.body,
+      container ?? document.body,
     );
   },
 
@@ -948,13 +949,13 @@ export const geneClickToolTipMap: { [key: string]: any } = {
                     }}
                   />
                 </>,
-                document.body,
+                container ?? document.body,
               )}
             </div>
           )}
         </Popper>
       </Manager>,
-      document.body,
+      container ?? document.body,
     );
   },
 
@@ -1028,13 +1029,13 @@ export const geneClickToolTipMap: { [key: string]: any } = {
                     }}
                   />
                 </>,
-                document.body,
+                container ?? document.body,
               )}
             </div>
           )}
         </Popper>
       </Manager>,
-      document.body,
+      container ?? document.body,
     );
   },
 
@@ -1112,13 +1113,13 @@ export const geneClickToolTipMap: { [key: string]: any } = {
                     }}
                   />
                 </>,
-                document.body,
+                container ?? document.body,
               )}
             </div>
           )}
         </Popper>
       </Manager>,
-      document.body,
+      container ?? document.body,
     );
   },
 
@@ -1186,13 +1187,13 @@ export const geneClickToolTipMap: { [key: string]: any } = {
                     }}
                   />
                 </>,
-                document.body,
+                container ?? document.body,
               )}
             </div>
           )}
         </Popper>
       </Manager>,
-      document.body,
+      container ?? document.body,
     );
   },
 
@@ -1264,13 +1265,13 @@ export const geneClickToolTipMap: { [key: string]: any } = {
                     }}
                   />
                 </>,
-                document.body,
+                container ?? document.body,
               )}
             </div>
           )}
         </Popper>
       </Manager>,
-      document.body,
+      container ?? document.body,
     );
   },
 
@@ -1330,7 +1331,7 @@ export const geneClickToolTipMap: { [key: string]: any } = {
           )}
         </Popper>
       </Manager>,
-      document.body,
+      container ?? document.body,
     );
   },
 
@@ -1394,9 +1395,14 @@ export const geneClickToolTipMap: { [key: string]: any } = {
           )}
         </Popper>
       </Manager>,
-      document.body,
+      container ?? document.body,
     );
   },
-};
+});
 
-geneClickToolTipMap.biggenepred = geneClickToolTipMap.refbed;
+export function createClickTooltipMap(container?: HTMLElement): Record<string, any> {
+  const map = tooltipRenderers(container);
+  return { ...map, biggenepred: map.refbed };
+}
+
+export const geneClickToolTipMap = createClickTooltipMap();

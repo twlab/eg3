@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import ScreenshotUI from "./ScreenshotUI";
+import { lazy, Suspense } from "react";
 import {
   selectScreenShotData,
   selectScreenShotOpen,
@@ -12,6 +12,8 @@ import {
   selectDarkTheme,
   selectTrackLegendWidth,
 } from "@/lib/redux/slices/settingsSlice";
+
+const ScreenshotUI = lazy(() => import("./ScreenshotUI"));
 
 export default function Screenshot() {
   useExpandedNavigationTab();
@@ -49,23 +51,25 @@ export default function Screenshot() {
 
   return Object.keys(screenShotData).length > 0 && isOpen ? (
     <div>
-      <ScreenshotUI
-        highlights={screenShotData.highlights}
-        needClip={true}
-        legendWidth={legendWidth}
-        primaryView={screenShotData.primaryView}
-        darkTheme={
-          darkTheme !== null || darkTheme !== undefined ? darkTheme : false
-        }
-        viewWindow={screenShotData.viewWindow}
-        tracks={screenShotData.tracks}
-        trackData={screenShotData.trackData}
-        metadataTerms={[]}
-        retakeScreenshot={retakeScreenshot}
-        windowWidth={screenShotData.windowWidth}
-        xOffset={screenShotData.xOffset}
-        selectedRegionSet={screenShotData.selectedRegionSet}
-      />
+      <Suspense fallback={<div role="status">Loading tool…</div>}>
+        <ScreenshotUI
+          highlights={screenShotData.highlights}
+          needClip={true}
+          legendWidth={legendWidth}
+          primaryView={screenShotData.primaryView}
+          darkTheme={
+            darkTheme !== null || darkTheme !== undefined ? darkTheme : false
+          }
+          viewWindow={screenShotData.viewWindow}
+          tracks={screenShotData.tracks}
+          trackData={screenShotData.trackData}
+          metadataTerms={[]}
+          retakeScreenshot={retakeScreenshot}
+          windowWidth={screenShotData.windowWidth}
+          xOffset={screenShotData.xOffset}
+          selectedRegionSet={screenShotData.selectedRegionSet}
+        />
+      </Suspense>
     </div>
   ) : (
     <div> No tracks in view </div>

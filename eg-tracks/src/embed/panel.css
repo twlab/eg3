@@ -1,0 +1,39 @@
+:host { display: block; min-width: 0; }
+section {
+  color-scheme: light;
+  font: 14px/1.4 system-ui, sans-serif;
+  color: #203b50;
+  background: white;
+  text-align: left;
+  border: 1px solid #c8d6df;
+  border-radius: 6px;
+}
+* { box-sizing: border-box; }
+.nav, .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.nav {
+  padding: 7px 9px;
+  border-radius: 6px 6px 0 0;
+  background: #f4f8fa;
+  border-bottom: 1px solid #d7e1e7;
+}
+.nav strong { padding: 0 5px; font-size: 13px; overflow-wrap: anywhere; }
+.nav input, .nav button {
+  min-height: 32px;
+  background: white;
+  color: inherit;
+  border: 1px solid #b9cbd6;
+  border-radius: 4px;
+  font: inherit;
+  padding: 4px 9px;
+}
+.nav input { min-width: 0; flex: 1 1 175px; font: 13px ui-monospace, monospace; }
+.nav button { cursor: pointer; min-width: 32px; }
+.nav button:hover, .nav button[aria-expanded=true] { background: #dceeed; }
+.nav button[type=submit] { background: #096477; border-color: #096477; color: white; }
+:focus-visible { outline: 2px solid #047c94; outline-offset: 1px; }
+section > [role=alert] { padding: 6px 10px; color: #9c301c; }
+.search { padding: 10px; max-width: 680px; }
+.search button { font: inherit; background: none; border: 0; }
+.hidden { display: none; }
+.TrackLegend-label { padding: 3px 6px; font-size: 11px; line-height: 1.2; }
+.TrackLegend-chrLabel { padding-right: 14px; }

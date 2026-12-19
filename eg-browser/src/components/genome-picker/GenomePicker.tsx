@@ -23,12 +23,13 @@ import {
   MagnifyingGlassIcon,
 } from "@heroicons/react/24/outline";
 import { AnimatePresence, motion } from "framer-motion";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import placeholder from "../../assets/placeholder.png";
 import { useAppDispatch, useAppSelector } from "../../lib/redux/hooks";
 import {
   allDefaultGenomeCollections,
+  PagePortalContext,
   GenomeSerializer,
   type SpeciesInfo,
 } from "wuepgg3-track";
@@ -81,6 +82,7 @@ export default function GenomePicker({
   onSelectGenome,
   currentCollection,
 }: Props) {
+  const pagePortal = useContext(PagePortalContext);
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
   const collections = siteCatalog?.collections ?? allDefaultGenomeCollections;
@@ -336,14 +338,16 @@ export default function GenomePicker({
             </motion.div>
           )}
         </AnimatePresence>,
-        document.body,
+        pagePortal ?? document.body,
       )}
     </div>
   );
 
   const root = variant === "root";
   const renderCard = (group: PickerCollection, genome: SpeciesInfo) => {
-    const logo = group.source === "hub" && !genome.logoUrl ? null : resolveUrl(genome.logoUrl);
+    // Embedded pickers stay local until a visitor selects an assembly.
+    const logo = pagePortal || (group.source === "hub" && !genome.logoUrl)
+      ? null : resolveUrl(genome.logoUrl);
     const key = genome.assemblies[0] ?? genome.name;
     const buttons = (
       <ShowMore

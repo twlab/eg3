@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useMemo, useRef, useState } from "react";
+import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import _ from "lodash";
 import { ITrackContainerState } from "../../types";
 import FlexLayout from "flexlayout-react";
@@ -74,7 +74,7 @@ const GenomeRoot: React.FC<ITrackContainerState> = memo(function GenomeRoot({
     [tracks],
   );
 
-  // Initialize workers based on tracks when they change
+  // Update the optional 3D layout when tracks change.
   useEffect(() => {
     if (tracks.length > 0 && has3dTracks) {
       const curG3dTracks = findAllG3dTabs(layout.current);
@@ -232,61 +232,38 @@ const GenomeRoot: React.FC<ITrackContainerState> = memo(function GenomeRoot({
     return result;
   }
 
-  // Eagerly init workers synchronously so the render condition sees them on the first render.
-  // The useEffect below still handles adding workers when tracks grow beyond MAX_WORKERS.
-  if (
-    tracks.some((t) => t.type === "genomealign") &&
-    !fetchGenomeAlignWorker.current
-  ) {
-    fetchGenomeAlignWorker.current = {
-      fetchWorker: new FetchGenomeAlignWorker(),
-      hasOnMessage: false,
-    };
-  }
-
-  if (tracks.length > 0 && infiniteScrollWorkers.current.worker.length === 0) {
-    const normalCount = Math.min(tracks.length, MAX_WORKERS);
-    for (let i = 0; i < normalCount; i++) {
-      infiniteScrollWorkers.current.worker.push({
-        fetchWorker: new FetchDataWorker(),
+  // TrackManager queues its first requests in a passive effect. Start the
+  // workers before that effect, including after a StrictMode cleanup/replay.
+  // Creating workers in render leaks them when React discards a render.
+  useLayoutEffect(() => {
+    if (!fetchGenomeAlignWorker.current && tracks.some(t => t.type === "genomealign")) {
+      fetchGenomeAlignWorker.current = {
+        fetchWorker: new FetchGenomeAlignWorker(),
         hasOnMessage: false,
-        processingCount: 0,
-      });
+      };
     }
-  }
 
-  useEffect(() => {
-    genomeConfig.defaultTracks = tracks;
-
-    return () => {
-      // Terminate all infinite scroll workers
-
-      if (infiniteScrollWorkers.current) {
-        infiniteScrollWorkers.current.worker.forEach((workerObj) => {
-          workerObj.fetchWorker.terminate();
+    const workers = infiniteScrollWorkers.current.worker;
+    if (workers.length === 0) {
+      const count = Math.min(tracks.length, MAX_WORKERS);
+      for (let i = 0; i < count; i++) {
+        workers.push({
+          fetchWorker: new FetchDataWorker(),
+          hasOnMessage: false,
+          processingCount: 0,
         });
-
-        infiniteScrollWorkers.current = {
-          worker: [],
-        };
       }
+    }
+  }, [tracks]);
 
-      // Terminate genome align worker
-      if (fetchGenomeAlignWorker.current) {
-        fetchGenomeAlignWorker.current.fetchWorker.terminate();
-      }
-      fetchGenomeAlignWorker.current = null;
-
-      // Clear all other refs
-
-      layout.current = _.cloneDeep(initialLayout);
-      g3dTracks.current = [];
-
-      // Reset state to initial values
-
-      setModel(FlexLayout.Model.fromJson(_.cloneDeep(initialLayout)));
-      setShow3dGene(undefined);
-    };
+  // Keep in-flight work across track edits. Release it only at unmount.
+  useLayoutEffect(() => () => {
+    for (const { fetchWorker } of infiniteScrollWorkers.current.worker) {
+      fetchWorker.terminate();
+    }
+    infiniteScrollWorkers.current.worker = [];
+    fetchGenomeAlignWorker.current?.fetchWorker.terminate();
+    fetchGenomeAlignWorker.current = null;
   }, []);
 
   return (

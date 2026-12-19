@@ -54,7 +54,7 @@ function useHub(url: string | undefined, genome: string | undefined) {
 export function useEmbeddedSession(props: AppProps, sessionId: string | null) {
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
-  const { genomeName, tracks, viewRegion, width, height } = props;
+  const { genomeName, tracks, viewRegion } = props;
   const url = props.dataHub ?? props.dataHubUrl;
   const hub = useHub(url, genomeName);
   const region = (typeof viewRegion === "string" ? viewRegion : viewRegion?.genomeCoordinate) as GenomeCoordinate | undefined;
@@ -68,7 +68,7 @@ export function useEmbeddedSession(props: AppProps, sessionId: string | null) {
   } | null>(null);
 
   useEffect(() => {
-    if (!genomeName || (!tracks && !url && !last.current)) return;
+    if (!genomeName) return;
     const previous = last.current;
     // Mount the initial rows together. Otherwise a fast response can arrive
     // while TrackManager is still drawing the initial inline tracks.
@@ -79,37 +79,39 @@ export function useEmbeddedSession(props: AppProps, sessionId: string | null) {
     const newGenome = previous?.genome !== genomeName;
     const newTracks = newGenome || previous?.visible !== visible || !isEqual(previous?.tracks, tracks);
     const newRegion = newGenome || previous?.region !== region;
-    const config = newGenome ? getGenomeConfig(genomeName) : null;
-    const genome = !newGenome ? null : (config
+    const useDefaults = !tracks?.length && !url;
+    const needGenome = newGenome || (newTracks && useDefaults) || (newRegion && !region);
+    const config = needGenome ? getGenomeConfig(genomeName) : null;
+    const genome = !needGenome ? null : (config
       ? GenomeSerializer.serialize(config)
       : GenomeHubManager.getInstance().getGenomeFromCache(genomeName));
     if (newGenome && !genome) return;
 
     const id = session?.id ?? generateUUID();
     last.current = { id, genome: genomeName, region, tracks, visible };
+    const initialTracks = useDefaults ? genome?.defaultTracks : tracks;
     const displayed = newTracks ? [
-      ...(tracks ?? []).map(track => ({ ...track, id: track.id || generateUUID() })),
+      ...(initialTracks ?? []).map(track => ({ ...track, id: track.id || generateUUID() })),
       ...visible,
     ] : undefined;
     if (!session && genome) {
       dispatch(createSession({
         id, genome: url ? { ...genome, defaultTracks: [] } : genome,
-        viewRegion: region, additionalTracks: displayed, width, height,
+        viewRegion: region, additionalTracks: displayed,
       }));
       return;
     }
     if (!session) return;
     const position = region ?? genome?.defaultRegion ?? null;
-    // Loading a hub and resizing the host must not reset a pan or zoom.
-    if (newTracks || newRegion || session.width !== (width ?? null) || session.height !== (height ?? null)) {
+    // RootLayout owns the outer dimensions. Resizing must not rewrite view history.
+    if (newTracks || newRegion) {
       dispatch(updateSession({ id, changes: {
         ...(newGenome && { genomeId: genomeName }),
         ...(newRegion && { viewRegion: position, userViewRegion: position, overrideViewRegion: position }),
         ...(displayed && { tracks: displayed }),
-        width: width ?? null, height: height ?? null,
       } }));
     }
-  }, [dispatch, store, genomeName, tracks, region, visible, width, height, url, hub.loading]);
+  }, [dispatch, store, genomeName, tracks, region, visible, url, hub.loading]);
 
   // The session change resets the track table. Populate it afterwards.
   useEffect(() => {

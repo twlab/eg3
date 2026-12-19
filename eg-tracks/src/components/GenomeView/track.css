@@ -8,6 +8,12 @@
   --light-container-color: white;
 }
 
+[data-eg-scroll-root]::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
 /* HTML: <div class="loader"></div> */
 .loader {
   width: 4px;

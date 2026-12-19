@@ -92,29 +92,11 @@ The root `resolutions` keep Vitest on the same Vite version as both workspaces a
 
 See [Run your own copy](https://epgg.github.io/installation) in the documentation for building, deploying and settings.
 
-## Use the Browser as a module in your web application
+## Embed EG3 on a website
 
-* install the package from the NPM registry (React 18 or 19 is required)
+See [Embed the Browser](docs/docs/embedding.md) for the HTML iframe, a single-file JavaScript viewer and React components. The [gene explorer](eg-browser/embed/index.html) connects a host page to GENCODE v50. The v63 preview APIs are available in the downloads built with the documentation. The existing npm release 62.0.2 lacks these APIs and may forward failed BigWig requests to a proxy.
 
-    ```bash
-    npm install wuepgg
-    ```
-
-* import the component and its style sheet
-
-    ```jsx
-    import { GenomeHub } from "wuepgg";
-    import "wuepgg/style.css";
-
-    <GenomeHub
-      storeConfig={{ storeId: "genome-1" }}
-      genomeName="hg19"
-      viewRegion={{ genomeCoordinate: "chr7:27053397-27373765" }}
-      tracks={[{ type: "ruler", name: "Ruler" }]}
-    />
-    ```
-
-* an example application is available at [twlab/embed-eg3](https://github.com/twlab/embed-eg3), and the full list of properties is in the [package description](https://www.npmjs.com/package/wuepgg)
+From a checkout with dependencies installed, run `yarn package:embed` to create the standalone ZIP and npm preview tarball in `docs/static/downloads/embed/`. Run `yarn test:embed` with Google Chrome installed, or set `CHROME_PATH` to a Chromium executable. It exercises the actual downloads against synthetic data without contacting track hosts. No publish step is involved.
 
 ## Questions or feedbacks?
 

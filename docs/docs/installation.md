@@ -300,6 +300,14 @@ Links published for the 1st-generation browser use the path `/legacy/`. To keep 
 
 ## Use the Browser in your own web application
 
+For new projects, use the [embedding guide](embedding.md) to download the v63 preview, try the JavaScript example or embed the hosted Browser. Each preview instance is independent and stores its view in memory by default.
+
+### Existing React installations on 62.0.2
+
+:::warning
+Version 62.0.2 may forward failed BigWig requests, including query parameters, to a proxy. Avoid private or signed URLs on this version.
+:::
+
 The Browser is published on the NPM registry as the React component [`wuepgg`](https://www.npmjs.com/package/wuepgg). An example application is available at [twlab/embed-eg3](https://github.com/twlab/embed-eg3).
 
 Install the package (React 18 or 19 is required):
@@ -354,6 +362,8 @@ With `wuepgg` 62.0.2, set `showNavBar={true}` and click the coordinate field to 
 For a responsive embed, omit `width` and size the parent container. The browser follows changes to that container even when the window size stays the same.
 
 #### Loading a hub in the source build
+
+[Download and install the v63 preview](embedding.md#react) before trying this example.
 
 The current EG3 source adds a `dataHub` prop to `GenomeHub`. The published `wuepgg` 62.0.2 package still needs the [array approach](#loading-a-hub-with-wuepgg-6202) below.
 

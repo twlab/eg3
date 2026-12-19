@@ -5,7 +5,7 @@ import {
   createMigrate,
   createTransform,
 } from "redux-persist";
-import storage from "redux-persist/lib/storage";
+import createWebStorage from "redux-persist/lib/storage/createWebStorage";
 import undoable from "redux-undo";
 import { isEqual, omit } from "lodash";
 
@@ -298,15 +298,14 @@ const undoableConfig = {
 
 export interface StoreConfig {
   /**
-   * Unique identifier for this store instance.
-   * Used to namespace the persisted state in localStorage.
-   * If not provided, a default key will be used.
+   * Use the same ID and persistence setting to intentionally share a store.
+   * With persistence enabled, this also names the localStorage key.
    */
   storeId?: string;
 
   /**
-   * Whether to enable persistence for this store.
-   * Default: true
+   * Opt in to saving sessions and settings on the host origin.
+   * Defaults to false for embedded GenomeHub instances.
    */
   enablePersistence?: boolean;
 }
@@ -342,14 +341,6 @@ export function createAppStore(config: StoreConfig = {}) {
       middleware: (getDefaultMiddleware) =>
         getDefaultMiddleware({
           serializableCheck: false,
-        }).concat((store) => (next) => (action) => {
-          // console.log("Dispatching action:", action.type, action);
-          // if (action.type === "browser/updateCurrentSession") {
-          //   console.trace("Call stack for updateCurrentSession:");
-          // }
-          const result = next(action);
-          // console.log('Next state:', store.getState());
-          return result;
         }),
     });
 
@@ -363,7 +354,8 @@ export function createAppStore(config: StoreConfig = {}) {
   // Create a store with persistence
   const persistConfig = {
     key: storeId,
-    storage: createStorageWithErrorHandling(storage, storeRef),
+    // Even constructing the storage adapter writes a probe on the host origin.
+    storage: createStorageWithErrorHandling(createWebStorage("local"), storeRef),
     blacklist: ["navigation", "hub", "genomeHub", "utility", "undoRedo"],
     version: 2,
     migrate: createMigrate(migrations, {
@@ -383,14 +375,6 @@ export function createAppStore(config: StoreConfig = {}) {
     middleware: (getDefaultMiddleware) =>
       getDefaultMiddleware({
         serializableCheck: false,
-      }).concat((store) => (next) => (action) => {
-        // console.log('Dispatching action:', action.type, action);
-        // if (action.type === 'browser/updateCurrentSession' || action.type === 'navigation/setNavigationTab') {
-        //   console.trace('Call stack for updateCurrentSession:');
-        // }
-        const result = next(action);
-        // console.log('Next state:', store.getState());
-        return result;
       }),
   });
 

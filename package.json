@@ -9,12 +9,15 @@
   ],
   "packageManager": "yarn@1.22.22",
   "scripts": {
+    "test:embed": "node scripts/check-embed.mjs",
+    "package:embed": "node eg-browser/scripts/package-embed.mjs",
     "package:mirror": "node backend/mirror/package.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.25.0",
     "fflate": "^0.8.1",
-    "js-yaml": "^4.1.1"
+    "js-yaml": "^4.1.1",
+    "playwright-core": "1.56.1"
   },
   "resolutions": {
     "**/@docusaurus/core/tinypool": "^2.2.0",
