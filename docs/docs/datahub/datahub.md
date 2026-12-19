@@ -4,7 +4,9 @@ sidebar_position: 1
 
 # Datahub syntax
 
-A datahub is a [JSON](http://json.org/) file describing a set of tracks
+Already have a UCSC `hub.txt`, `genomes.txt` or `trackDb.txt` file? [Connect it by URL](../use-the-browser/tracks-menu.md#connect-a-ucsc-hub-by-url) to select tracks directly. You can keep your existing files.
+
+A WashU datahub is a [JSON](http://json.org/) file describing a set of tracks
 in the browser. A datahub file is an array of tracks, which are also
 defined in JSON syntax:
 

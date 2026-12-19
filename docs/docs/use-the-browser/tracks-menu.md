@@ -40,11 +40,11 @@ If the view also shows a genome comparison track, the annotation tracks of the o
 
 **Tracks → Public Data Hubs** opens the **WashU** collection for your assembly. You can also choose **UCSC** to search its public directory. When comparing genomes, check the assembly shown beside a hub or in its group heading.
 
+#### WashU collections
+
 1. Search by project name, collection or description. Click the information icon (ⓘ) for details.
 2. Select `+` beside a hub. A green check mark means its tracks are available in the facet table at the top of the panel. Some WashU hubs open selected default tracks.
 3. Choose a count in the [facet table](#track-facet-table) to browse the matching tracks. Use `+` beside an individual track to display it.
-
-#### WashU collections
 
 On hg38, search for **tissue and cell** to explore atlases including Eye, Heart, MASLD and SEAHORSE. **SPN Epigenome** is a subset of the larger **BICAN Basal Ganglia** collection. On mm10, those two projects share a listing. Search for **TaRGET-II** on mm10 to filter mouse exposure studies by tissue, assay, exposure, age or sex.
 
@@ -54,17 +54,42 @@ Project availability depends on the genome catalog used by your site. The [WashU
 
 #### UCSC public hubs
 
-Choose **UCSC** to fetch the [UCSC public directory](https://genome.ucsc.edu/cgi-bin/hgHubConnect). Only hubs listing your assembly appear. For example, choose hg38, search for **GENCODE Annotation Updates**, and select `+`. The browser requests that hub’s track list from the [UCSC API](https://genome.ucsc.edu/goldenPath/help/api.html). You choose which tracks to display.
+1. Open **hg38** and choose **Tracks → Public Data Hubs → UCSC**. The browser requests the [public directory](https://genome.ucsc.edu/cgi-bin/hgHubConnect) from the [UCSC API](https://genome.ucsc.edu/goldenPath/help/api.html) when you open this tab.
+2. Search for **TOBIAS** by name. You can also search descriptions and assembly IDs. Clear **Current genome only** to see other assemblies. To load one of those hubs, first open a genome it supports.
+3. Choose **Browse** next to **TOBIAS footprint prediction**. This loads the track list. You can inspect a hub without downloading its signal or annotation data.
 
-![UCSC public hubs filtered by annotation on hg38](./img/tracks-menu-hubs-ucsc.png)
+![UCSC public directory for hg38 with names, descriptions and assembly lists](./img/tracks-menu-hubs-ucsc.png)
 
-Track counts appear after the list loads. EG3 skips duplicate files and entries without a supported HTTPS file. Supported types include bigWig, bigBed, bigGenePred, bigInteract, Hi-C, BAM and indexed VCF or BED. Some hubs have no compatible entries.
+#### Choose UCSC tracks
 
-When you add a track, your browser reads the file directly from its provider. A provider can allow UCSC to access the data while blocking requests from your browser. If a track reports a possible CORS error, see the [file hosting guide](../tracks/file-tracks.md). If the directory is unavailable, use **Retry** or switch back to **WashU**.
+1. Expand **TOBIAS footprint scores**. Check **2C** and **8C**. Use the information icon beside a track to check its description, metadata and file URL.
+2. Click **Add 2 tracks**. Close the panel or dock it beside the genome to compare the signals. The example shows `chr7:27052000-27340000` on hg38 with other annotations hidden.
+
+![Two footprint scores selected in the TOBIAS hub](./img/tracks-menu-ucsc-picker.png)
+
+![The 2C and 8C bigWig signals displayed on hg38](./img/tracks-menu-ucsc-tracks.png)
+
+For larger hubs, search by sample, group, assay or other metadata. **All** and **None** apply to the matching tracks in a group, including its subgroups. Clearing the search keeps your selections. **Hub defaults** selects tracks based on the hub’s visibility settings when available. Review the selection before clicking **Add**. Tracks already on screen are checked and disabled.
+
+To add more tracks, reopen the hub under **Tracks → Connected UCSC hubs**. **Disconnect hub** removes the listing and its facet table entries. Displayed tracks stay in the session. The list of connected hubs clears when you reload or switch sessions.
+
+#### Connect a UCSC hub by URL
+
+Choose **Add hub from URL** in the UCSC directory or **Tracks → Remote Tracks → Add Data Hubs**. Paste the HTTPS address of a [UCSC track hub](https://genome.ucsc.edu/goldenPath/help/hgTrackHubHelp.html) into **Remote Hub URL** and click **Load Hub**. To try the example above, paste this URL on hg38.
+
+```text
+https://s3.mpi-bn.mpg.de/data-tobias-ucsc/hub.txt
+```
+
+EG3 reads pasted hubs directly from their hosts. It follows `genomesFile`, the current assembly’s `trackDb` and nested `include` files. Relative paths resolve from the file that declares them. A single-file hub or a `genomes.txt` URL also works. For a standalone `trackDb.txt`, check the current genome yourself because the file may have no assembly declaration. You can also share a [link to the picker’s hub](../url-params.md#hub).
+
+EG3 translates common group, label, color, scale and visibility settings. It skips duplicate files and unsupported entries. Supported formats include bigWig, bigBed, bigNarrowPeak, bigGenePred, bigInteract, Hi-C, BAM and indexed VCF or BED. Specialized UCSC displays may differ.
+
+When you add a track, your browser reads the file directly from its provider. **Metadata only** means all data URLs use HTTP. You can still search the groups and read sample details. Some providers allow the UCSC server to read files but block web browsers. Data and indexes need HTTPS, [CORS and byte-range support](../tracks/file-tracks.md#configure-your-web-server-to-enable-cors). For pasted hubs, all the linked metadata files also need HTTPS and CORS. If the directory is unavailable, use **Retry** or paste a hub URL.
 
 ### Track Facet Table
 
-The facet table organizes the tracks of the loaded hubs by their metadata. It appears at the top of the **Public Data Hubs** panel after a hub is loaded, and it is always available from **Tracks > Track Facet Table**. That page has two tabs: **Public**, for the public hubs you loaded, and **Custom**, for tracks and hubs you added from **Remote Tracks**.
+The facet table organizes the tracks of the loaded hubs by their metadata. Open **Tracks → Track Facet Table**. **Public** lists WashU and UCSC directory hubs. **Custom** lists remote tracks and hubs opened by URL. WashU collections also appear at the top of the WashU panel.
 
 - Choose the metadata shown in rows and columns with the **Row** and **Column** menus (for example Sample and Assay). Choose **Not used** to have no columns.
 - Click a `⊞` header (for example **⊞Assay**) to expand it into its values; click `⊟` to collapse it again.
@@ -113,14 +138,14 @@ Choose **bigGenePred** under **Annotation** and enter the `.bb` URL. For search,
 
 #### Add a data hub
 
-A data hub is a JSON file that lists many tracks; see [datahub syntax](../datahub/datahub.md) for how to write one.
+The URL field accepts both [UCSC hubs](#connect-a-ucsc-hub-by-url) and [WashU JSON hubs](../datahub/datahub.md). For a WashU hub, follow these steps.
 
 1. On the **Add Data Hubs** tab, paste the address of the hub file in **Remote Hub URL**.
 2. Click **Load Hub**.
 
 You can also select or drop a JSON file from your computer on **Upload Hub File**. Use full file URLs in an uploaded hub. Try the [downloadable GENCODE v50 hub](../tracks/searchable-refbed.md#hub) on hg38.
 
-Tracks of the hub that have `"showOnHubLoad": true` are displayed at once. All the tracks of the hub are listed in the **Available Tracks** facet table at the top of the page (and in **Track Facet Table > Custom**), where you can add the others. In the example below, the hub `https://vizhub.wustl.edu/public/hg38/roadmap_hmm.json` has 352 chromatin-state tracks, 3 of which are displayed when the hub is loaded.
+WashU tracks that have `"showOnHubLoad": true` are displayed at once. All the tracks of the hub are listed in the **Available Tracks** facet table at the top of the page (and in **Track Facet Table > Custom**), where you can add the others. In the example below, the hub `https://vizhub.wustl.edu/public/hg38/roadmap_hmm.json` has 352 chromatin-state tracks, 3 of which are displayed when the hub is loaded.
 
 ![A data hub loaded from a URL](./img/tracks-menu-remote-hub.png)
 

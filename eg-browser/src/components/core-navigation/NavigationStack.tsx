@@ -191,7 +191,7 @@ export default function NavigationStack({
                 {destination.path === "session" ? (
                   <destination.component tab={currentOptions?.tab} />
                 ) : (
-                  <destination.component />
+                  <destination.component params={element.params} />
                 )}
               </div>
             );

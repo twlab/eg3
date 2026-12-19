@@ -2,7 +2,7 @@ import { useMemo, useState, useEffect, useRef } from "react";
 import _ from "lodash";
 import { useStore } from "react-redux";
 import type { RootState } from "@/lib/redux/createStore";
-import { listUcscHubs, loadUcscHub, type UcscHub } from "@/lib/ucscPublicHubs";
+import UcscDirectory from "./UcscDirectory";
 
 import useCurrentGenome from "@/lib/hooks/useCurrentGenome";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
@@ -40,12 +40,9 @@ type PublicHub = {
   description?: unknown;
   numTracks?: number;
   oldHubFormat?: boolean;
-  ucsc?: UcscHub;
 };
 
-type HubStatus = { loading?: boolean; error?: string; count?: number; skipped?: number };
-const keyFor = (hub: PublicHub) => hub.ucsc ? JSON.stringify(["ucsc", hub.genome, hub.url]) : hub.url;
-
+type HubStatus = { loading?: boolean; error?: string; count?: number };
 export default function PublicDataHubs() {
   useExpandedNavigationTab();
   const genomeConfig = useCurrentGenome();
@@ -58,8 +55,6 @@ export default function PublicDataHubs() {
   const store = useStore<RootState>();
   const sessionId = useAppSelector(selectCurrentSessionId);
   const [source, setSource] = useState<"WashU" | "UCSC">("WashU");
-  const [registry, setRegistry] = useState<UcscHub[]>();
-  const [registryError, setRegistryError] = useState(false);
   const [status, setStatus] = useState<Record<string, HubStatus>>({});
   const requests = useRef(new Map<string, AbortController>());
   const [infoHub, setInfoHub] = useState<PublicHub | null>(null);
@@ -74,17 +69,6 @@ export default function PublicDataHubs() {
       return () => window.clearTimeout(t);
     }
   }, [publicTracksPool.length]);
-
-  // Only the UCSC tab contacts UCSC. Cache the directory while this panel is open.
-  useEffect(() => {
-    if (source !== "UCSC" || registry || registryError) return;
-    const controller = new AbortController();
-    listUcscHubs(controller.signal).then(
-      hubs => { if (!controller.signal.aborted) setRegistry(hubs); },
-      () => { if (!controller.signal.aborted) setRegistryError(true); },
-    );
-    return () => controller.abort();
-  }, [source, registry, registryError]);
 
   const assemblies = useMemo(() => {
     if (!genomeConfig || !currentSession ||
@@ -112,17 +96,9 @@ export default function PublicDataHubs() {
     };
   }, [scope, sessionId]);
 
-  const hubs = useMemo<PublicHub[]>(() => assemblies.flatMap<PublicHub>(config => {
-    const genome = config.id;
-    if (source === "WashU") {
-      return (config.publicHubList ?? []).map((hub: PublicHub) => ({ ...hub, genome }));
-    }
-    return (registry ?? []).filter(hub => hub.genomes.includes(genome))
-      .map(hub => ({
-        genome, url: hub.url, name: hub.name, description: hub.description,
-        collection: "UCSC · " + genome, ucsc: hub,
-      })).sort((a, b) => a.name.localeCompare(b.name));
-  }), [source, assemblies, registry]);
+  const hubs = useMemo(() => assemblies.flatMap(config =>
+    (config.publicHubList ?? []).map(hub => ({ ...hub, genome: config.id }))),
+  [assemblies]);
 
   const filtered = useMemo(() => {
     const term = searchQuery.trim().toLowerCase();
@@ -132,16 +108,14 @@ export default function PublicDataHubs() {
   const groupedHubs = _.groupBy(filtered, "collection");
 
   const loadHub = async (hub: PublicHub) => {
-    const key = keyFor(hub);
+    const key = hub.url;
     if (requests.current.has(key)) return;
     const controller = new AbortController();
     requests.current.set(key, controller);
     const report = (result: HubStatus) => setStatus(prev => ({ ...prev, [key]: result }));
     report({ loading: true });
     try {
-      const { tracks: raw, skipped } = hub.ucsc
-        ? await loadUcscHub(hub.ucsc, hub.genome, controller.signal)
-        : { tracks: await new Json5Fetcher().get(hub.url), skipped: 0 };
+      const raw = await new Json5Fetcher().get(hub.url);
       // Another hub may have finished, or the user may have switched sessions.
       const state = store.getState();
       const session = selectCurrentSession(state);
@@ -152,17 +126,17 @@ export default function PublicDataHubs() {
       }
       const tracks = new DataHubParser().getTracksInHub(
         raw, hub.name, hub.genome, hub.oldHubFormat, hub.oldHubFormat ? 1 : 0,
-        hub.ucsc ? "" : hub.url.slice(0, hub.url.lastIndexOf("/")).replace(/\/+$/, ""),
+        hub.url.slice(0, hub.url.lastIndexOf("/")).replace(/\/+$/, ""),
       );
       if (!tracks.length) {
-        report({ error: hub.ucsc ? "No supported HTTPS tracks for this assembly." : "This hub is empty." });
+        report({ error: "This hub is empty." });
         return;
       }
       dispatch(addPublicTracksPool([...selectPublicTracksPool(state), ...tracks]));
       const defaults = tracks.filter(track => track.showOnHubLoad);
       if (defaults.length) dispatch(updateCurrentSession({ tracks: [...session.tracks, ...defaults] }));
       dispatch(updateLoadedPublicHub({ ...selectLoadedPublicHub(state), [key]: true }));
-      report({ count: tracks.length, skipped });
+      report({ count: tracks.length });
     } catch {
       if (!controller.signal.aborted) report({ error: "Could not load this hub. Use + to retry." });
     } finally {
@@ -171,15 +145,15 @@ export default function PublicDataHubs() {
   };
 
   const renderHubItem = (hub: PublicHub) => {
-    const key = keyFor(hub);
-    const { loading, error, count, skipped } = status[key] ?? {};
+    const key = hub.url;
+    const { loading, error, count } = status[key] ?? {};
     const isLoaded = loadedPublicHub[key];
     const total = count ?? hub.numTracks;
     return (
       <div key={key} className="py-1 text-primary dark:text-white">
         <div className="flex items-center justify-between gap-2 text-sm">
           <div className="min-w-0 break-words">
-            {!hub.ucsc && <span className="mr-2 text-gray-500 dark:text-gray-300">{hub.genome}</span>}
+            <span className="mr-2 text-gray-500 dark:text-gray-300">{hub.genome}</span>
             {hub.name}
             <button
               className="inline-flex align-middle ml-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800"
@@ -205,9 +179,6 @@ export default function PublicDataHubs() {
           </div>
         </div>
         {error && <p className="text-xs text-red-700 dark:text-red-300" role="alert">{error}</p>}
-        {!!skipped && <p className="text-xs text-gray-600 dark:text-gray-300" role="status">
-          Skipped {skipped.toLocaleString()} duplicate or unsupported {skipped === 1 ? "entry" : "entries"}.
-        </p>}
       </div>
     );
   };
@@ -232,21 +203,21 @@ export default function PublicDataHubs() {
             >{label}</button>
           ))}
         </div>
-        {(source === "WashU" || registry) && (
+        {source === "WashU" && (
           <span className="text-xs text-gray-600 dark:text-gray-300" role="status">
             {filtered.length === hubs.length ? hubs.length : filtered.length + " of " + hubs.length} {hubs.length === 1 ? "hub" : "hubs"}
           </span>
         )}
       </div>
-      <input
+      {source === "WashU" && <input
         type="search"
         aria-label="Search hubs"
         placeholder="Search hubs..."
         value={searchQuery}
         onChange={(e) => setSearchQuery(e.target.value)}
         className="w-full px-3 py-1 mt-2 mb-1 text-sm border border-gray-300 dark:border-gray-600 rounded-md focus:ring-2 focus:ring-blue-500 bg-white dark:bg-dark-background text-primary dark:text-white"
-      />
-      {publicTracksPool.length > 0 && showPoolNotice ? (
+      />}
+      {source === "WashU" && publicTracksPool.length > 0 && showPoolNotice ? (
         <div className="px-4  flex justify-center">
           <div
             role="button"
@@ -301,7 +272,7 @@ export default function PublicDataHubs() {
 
     const renderField = (val: unknown) => {
       // Project descriptions can end in the public portal's address.
-      if (!infoHub.ucsc && typeof val === "string") {
+      if (typeof val === "string") {
         const link = val.match(/https:\/\/[^\s]+$/);
         if (link) return (
           <span>
@@ -397,7 +368,7 @@ export default function PublicDataHubs() {
 
   return (
     <div ref={rootRef} className="px-2 pt-1">
-      {currentSession && publicTracksPool.length > 0 ? (
+      {source === "WashU" && currentSession && publicTracksPool.length > 0 ? (
         <div>
           <FacetTable
             tracks={publicTracksPool}
@@ -420,27 +391,16 @@ export default function PublicDataHubs() {
       {!isModalOpen ? (
         <>
           {renderSearchBar()}
-          {source === "UCSC" && (
-            registryError ? (
-              <div role="alert" className="py-3 text-sm">
-                Could not reach the UCSC directory. <button className="underline" onClick={() => setRegistryError(false)}>Retry</button>
-              </div>
-            ) : !registry ? <p className="py-3 text-sm" role="status">Loading UCSC hubs…</p> : (
-              <p className="my-2 text-xs text-gray-600 dark:text-gray-300">
-                Use + to list supported tracks. Some hosts block direct browser access (CORS).{" "}
-                <a href="https://genome.ucsc.edu/cgi-bin/hgHubConnect" target="_blank" rel="noopener noreferrer" className="underline">UCSC directory</a>
-              </p>
-            )
-          )}
-          {(source === "WashU" || registry) && filtered.length === 0 && (
+          <UcscDirectory active={source === "UCSC"} genomes={assemblies.map(config => config.id)} />
+          {source === "WashU" && filtered.length === 0 && (
             <p className="py-3 text-sm">{hubs.length ? "No hubs match your search." :
               `No ${source} hubs listed for ${assemblies.map(config => config.id).join(", ")}.`}</p>
           )}
-          <div>
+          {source === "WashU" && <div>
             {Object.entries(groupedHubs).map(([collection, hubs]) =>
               renderHubGroup(collection, hubs),
             )}
-          </div>
+          </div>}
           {renderInfoModal()}
         </>
       ) : (

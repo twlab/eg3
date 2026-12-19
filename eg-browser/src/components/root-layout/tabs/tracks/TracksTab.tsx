@@ -13,6 +13,9 @@ import NavigationStack, {
 } from "../../../core-navigation/NavigationStack";
 import DescriptiveNavigationLink from "../../../ui/navigation/DescriptiveNavigationLink";
 import AnnotationTracks from "./destinations/AnnotationTracks";
+import { useAppSelector } from "@/lib/redux/hooks";
+import { selectUcscHubs } from "@/lib/redux/slices/hubSlice";
+import UcscTrackPicker from "./destinations/UcscTrackPicker";
 import PublicDataHubs from "./destinations/PublicDataHubs";
 import TrackFacetTable from "./destinations/TrackFacetTable";
 import RemoteTracks from "./destinations/RemoteTracks";
@@ -21,6 +24,7 @@ import LocalTextTracks from "./destinations/LocalTextTracks";
 import TrackListUi from "./destinations/TrackListUi";
 
 export default function TracksTab({ panelCounter, onNavigationPathChange }: { panelCounter?: number; onNavigationPathChange?: (path: any) => void }) {
+  const hubs = useAppSelector(selectUcscHubs);
   const destinations: NavigationDestination[] = useMemo(
     () => [
       {
@@ -36,6 +40,10 @@ export default function TracksTab({ panelCounter, onNavigationPathChange }: { pa
         options: {
           title: "Public Data Hubs",
         },
+      },
+      {
+        path: "choose-tracks",
+        component: UcscTrackPicker,
       },
       {
         path: "track-facet-table",
@@ -88,6 +96,15 @@ export default function TracksTab({ panelCounter, onNavigationPathChange }: { pa
         <DescriptiveNavigationLink compact icon={DocumentTextIcon} path="local-text-tracks" title="Local Text Tracks" description="Create and edit simple text-based genomic tracks" />
         <div role="separator" className="eg-menu-separator" />
         <DescriptiveNavigationLink compact icon={ListBulletIcon} path="track-list" title="Track List" description="View all available tracks in a comprehensive list format" />
+        {!!hubs.length && <>
+          <div role="separator" className="eg-menu-separator" />
+          <h3 className="px-3 py-1 text-xs font-semibold text-gray-500 dark:text-gray-300">Connected UCSC hubs</h3>
+          {hubs.map(hub => (
+            <DescriptiveNavigationLink key={hub.id} compact icon={GlobeAltIcon} path="choose-tracks"
+              params={{ id: hub.id }} title={hub.name + " · " + hub.genome}
+              description={hub.preview ? "Metadata only" : hub.tracks.length + " tracks"} />
+          ))}
+        </>}
       </div>
     </NavigationStack>
   );

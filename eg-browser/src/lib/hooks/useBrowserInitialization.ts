@@ -27,7 +27,6 @@ import {
   normalizeLegacyHubUrl,
   parseLegacyGftk,
   parseLegacyHubText,
-  readRemoteHub,
 } from "wuepgg3-track";
 import {
   addSessionsFromBundleId,
@@ -35,7 +34,8 @@ import {
 } from "../redux/thunk/session";
 import { generateUUID } from "wuepgg3-track";
 
-import { addCustomTracksPool } from "../redux/slices/hubSlice";
+import { openBrowserHub, type ConnectedHub } from "../ucscConnection";
+import { addCustomTracksPool, connectUcscHub } from "../redux/slices/hubSlice";
 import { refreshLocalGenomes } from "../redux/thunk/genome-hub";
 
 export default function useBrowserInitialization(embedded: boolean, sessionId: string | null, persistent: boolean) {
@@ -54,10 +54,14 @@ export default function useBrowserInitialization(embedded: boolean, sessionId: s
 
   // RootLayout resets the track table on every session switch. Install the
   // linked hub after that reset, only for the view that requested it.
-  const pendingHub = useRef<{ id: string; tracks: ITrackModel[] } | null>(null);
+  const hubRequest = useRef<AbortController | null>(null);
+  const pendingHub = useRef<{ id: string; tracks: ITrackModel[]; ucsc?: ConnectedHub } | null>(null);
   useEffect(() => {
     const hub = pendingHub.current;
-    if (hub && hub.id === sessionId) dispatch(addCustomTracksPool(hub.tracks));
+    if (hub && hub.id === sessionId) {
+      if (hub.ucsc) dispatch(connectUcscHub(hub.ucsc));
+      else dispatch(addCustomTracksPool(hub.tracks));
+    }
     pendingHub.current = null;
   }, [dispatch, sessionId]);
 
@@ -236,8 +240,11 @@ export default function useBrowserInitialization(embedded: boolean, sessionId: s
     }
 
     if (genome) {
+      const controller = new AbortController();
+      hubRequest.current = controller;
       (async () => {
-        const active = beginSessionOpen(store.getState);
+        const current = beginSessionOpen(store.getState);
+        const active = () => !controller.signal.aborted && current();
         const genomeConfig = await loadSiteGenome(genome);
         if (!active()) return;
 
@@ -249,6 +256,7 @@ export default function useBrowserInitialization(embedded: boolean, sessionId: s
           let displayedTracks: ITrackModel[] = [];
           // Every track of the hub, displayed or not, for the track table.
           let hubTracks: ITrackModel[] = [];
+          let ucsc: ConnectedHub | undefined;
           let legacyPosition = convertLegacyCoordinate(coordinate);
           const withIds = (tracks: any[]): ITrackModel[] =>
             tracks.map((t) => ({
@@ -267,7 +275,10 @@ export default function useBrowserInitialization(embedded: boolean, sessionId: s
               // default tracks stay, and of the hub only the tracks marked
               // `showOnHubLoad` are displayed; the rest wait in the track
               // table. `noDefaultTracks` drops the default tracks.
-              hubTracks = withIds(await readRemoteHub(hub));
+              const result = await openBrowserHub(hub, genome.id, controller.signal);
+              if (!active()) return;
+              ucsc = result.ucsc;
+              hubTracks = withIds(result.washu ?? []);
               const tracksToShow = hubTracks.filter(
                 (t: any) => t.showOnHubLoad,
               );
@@ -277,9 +288,9 @@ export default function useBrowserInitialization(embedded: boolean, sessionId: s
                   : [...withIds(genome.defaultTracks ?? []), ...tracksToShow];
               }
             } catch (error) {
-              console.error("Failed to load hub data:", error);
+              if (!active()) return;
               notify(
-                "Unable to load hub data. The hub file appears to be malformed or inaccessible. Default tracks are loaded instead.",
+                "Unable to load hub data. " + (error instanceof Error ? error.message : "Check the URL and CORS settings."),
               );
             }
           } else if (datahub || gftkEntry) {
@@ -326,7 +337,7 @@ export default function useBrowserInitialization(embedded: boolean, sessionId: s
 
           if (!active()) return;
           const sessionId = generateUUID();
-          pendingHub.current = { id: sessionId, tracks: hubTracks };
+          pendingHub.current = { id: sessionId, tracks: hubTracks, ucsc };
           dispatch(
             createSession({
               id: sessionId,
@@ -337,18 +348,22 @@ export default function useBrowserInitialization(embedded: boolean, sessionId: s
               additionalTracks: displayedTracks,
             }),
           );
+          if (ucsc) notify("UCSC hub connected. Open Tracks and choose " + ucsc.name + " to browse tracks.", "info");
           rememberLinkedSessionId(sessionId);
         } else if (hasSiteGenome(genome)) {
           notify(`Couldn’t load the assembly file for ${genome}. Select it again in the genome picker to retry.`);
         } else {
           notify("The assembly in this link is unavailable on this site. Check the assembly ID or choose another genome.");
         }
-      })().finally(() => setOpeningGenome(false));
+      })().finally(() => {
+        if (!controller.signal.aborted) setOpeningGenome(false);
+      });
+      return () => controller.abort();
     }
   }, [embedded]);
 
   function keepPreviousSession() {
-    // Invalidate the pending navigation even if its hub finishes much later.
+    hubRequest.current?.abort();
     beginSessionOpen(store.getState);
     setOpeningGenome(false);
   }
