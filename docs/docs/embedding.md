@@ -16,13 +16,27 @@ import useBaseUrl from '@docusaurus/useBaseUrl';
 | A gene page with its own controls and tracks | [JavaScript](#javascript) |
 | A React panel or the complete Browser with menus | [React](#react) |
 
-:::info Embedding package preview
-The Browser and the embedding package have separate version numbers. The downloads on this page include the `wuepgg` 63.0.0-preview.3 package, built from the same EG3 source as the documentation. The published npm version 62.0.2 lacks these new entry points and can forward a failing BigWig URL to a proxy. Keep private and signed URLs out of that version.
+## Install the package
+
+For a JavaScript project with a bundler or a React app, run this in the project directory.
+
+```sh
+npm install @twlab/eg
+```
+
+<a className="button button--secondary margin-bottom--md" href={useBaseUrl('/downloads/embed/twlab-eg-64.0.0.tgz')} download>Download @twlab/eg 64.0.0 (TGZ)</a>
+
+To install the download directly, save it in your project directory and run `npm install ./twlab-eg-64.0.0.tgz`. Both installation methods use the same imports. The package includes ES modules and TypeScript declarations. For a plain HTML page, skip npm and use the [JavaScript ZIP](#without-a-bundler) or [iframe](#html-iframe).
+
+When redistributing the viewer, include `LICENSE.txt` and `THIRD_PARTY_NOTICES.txt` from the package or standalone ZIP.
+
+:::warning Upgrading from wuepgg
+The old `wuepgg` 62.0.2 package can forward a failed BigWig request, including its query parameters, to a proxy. Keep private and signed URLs out of that version. [Move an existing React app to @twlab/eg](installation.md#existing-react-installations-on-6202).
 :::
 
 ## Run the examples locally
 
-The [example repository](https://github.com/twlab/embed-eg3) includes the preview package, a React gene panel, the full React Browser, plain JavaScript and a click-to-load iframe. Use Node.js 22 to run the examples. No npm account is needed.
+The [example repository](https://github.com/twlab/embed-eg3) demonstrates a React gene panel, the full React Browser, plain JavaScript and a click-to-load iframe. Use Node.js 22 to run the examples with their pinned dependencies. No npm account is needed.
 
 ```sh
 git clone https://github.com/twlab/embed-eg3.git
@@ -35,9 +49,31 @@ Open the local address printed by Vite. Choose **EGFR** to change the region, th
 
 ## JavaScript
 
+### With a bundler
+
+[Install the package](#install-the-package) and add `<div id="viewer"></div>` to your page. In your application's JavaScript module, run this after the container exists. It opens TP53 on hg38 with the assembly's default tracks.
+
+```js
+import { createBrowser } from "@twlab/eg/embed";
+
+async function start() {
+  const viewer = await createBrowser(document.getElementById("viewer"), {
+    genomeName: "hg38",
+    viewRegion: "chr17:7660000-7690000",
+  });
+  console.log(viewer.getView());
+}
+
+start().catch(console.error);
+```
+
+To show the searchable GENCODE v50 example, copy `node_modules/@twlab/eg/gencode-v50-hg38.json` to the root of your site's public directory and add `dataHub: "/gencode-v50-hg38.json"` to the options. The viewer adds a ruler and shows the tracks marked for display in the hub.
+
+### Without a bundler
+
 <a className="button button--primary margin-bottom--md" href={useBaseUrl('/downloads/embed/eg3-embed.zip')} download>Download the viewer and examples (ZIP)</a>
 
-1. Unzip the folder and upload `embed.js` and `gencode-v50-hg38.json` next to your web page. Keep the license with your copy.
+1. Unzip the folder and upload `embed.js` and `gencode-v50-hg38.json` next to your web page. Keep `LICENSE.txt` and `THIRD_PARTY_NOTICES.txt` with your copy.
 2. Paste the following into the page where the tracks should appear.
 3. Visit the page over HTTPS or localhost. Choose **Show EGFR** to test a region change. For a local preview, run `python3 -m http.server 8000` in the extracted folder and open [localhost:8000](http://localhost:8000/). Opening `index.html` as a local file can block module and hub requests.
 
@@ -58,11 +94,11 @@ Open the local address printed by Vite. Choose **EGFR** to change the region, th
 </script>
 ```
 
-The module includes its own runtime and styles. No React installation, sign-in or session backend is needed. The example uses public data from WashU. Omit `dataHub` and `tracks` to start with the selected assembly's default tracks.
+The JavaScript viewer includes its own runtime and styles. It needs no separate React installation, sign-in or session backend. Both examples use public data from WashU. Omit `dataHub` and `tracks` to use the selected assembly's default tracks.
 
 ### Connect your own results
 
-Use the same viewer for each row in your gene table. EG3 accepts one-based, inclusive positions on a single chromosome. To show a zero-based, half-open BED interval, add one to its start and keep its end.
+Keep the same viewer for each row in your gene table. Add this code inside `start()` after creating `viewer`, or after the `await` in the HTML example. EG3 accepts one-based, inclusive positions on a single chromosome. To show a zero-based, half-open BED interval, add one to its start and keep its end.
 
 ```js
 function openResult({ chrom, start, end }) {
@@ -93,7 +129,7 @@ const stop = viewer.on("regionChange", ({ genomeName, viewRegion }) => {
 - **Assemblies** — By default the viewer loads the [WashU catalog](genomehub.md) index and just the selected assembly. Set `catalogUrl` to your own HTTPS catalog ending in `/index.json`, or pass a genome JSON object as `customGenome` to skip both requests. For a self-contained site, supply your own tracks and indexes too.
 - **UCSC GenArk** — When your catalog [enables GenArk](genomehub.md#genark-directory), the lightweight viewer also accepts versioned accessions such as `genomeName: "GCF_002007445.2"`. An accession outside the site list requires the selected assembly’s hub and chromosome sizes. [Pinned HPRC accessions](genomehub.md#hprc) skip the UCSC directory download. Other unlisted accessions require the directory. Site definitions take precedence.
 
-For example, this viewer draws a ruler without requesting a remote assembly or tracks.
+For example, replace the `createBrowser` call inside `start()` with this configuration to draw a ruler without requesting a remote assembly or tracks.
 
 ```js
 const viewer = await createBrowser(document.querySelector("#viewer"), {
@@ -109,14 +145,16 @@ const viewer = await createBrowser(document.querySelector("#viewer"), {
 
 ## React
 
-<a className="button button--primary margin-bottom--md" href={useBaseUrl('/downloads/embed/wuepgg-63.0.0-preview.3.tgz')} download>Download the React package (TGZ)</a>
+Use [@twlab/eg](#install-the-package) with matching versions of `react` and `react-dom` (18 or 19). For a new React 19 project that lacks these dependencies, run `npm install react@19 react-dom@19`. Render interactive views in a client component. Server rendering returns a loading message until the component mounts.
 
-Save the tarball in your React 18 or 19 project. Install it with `npm install ./wuepgg-63.0.0-preview.3.tgz`. The package includes TypeScript declarations and ES modules. Use a client component for interactive views. Server rendering returns a loading message until the component mounts.
+### Gene panel
 
-For the lightweight component, copy `node_modules/wuepgg/gencode-v50-hg38.json` into your site's public directory. The same options as JavaScript work as props. The viewer keeps its styles inside a shadow root.
+Copy `node_modules/@twlab/eg/gencode-v50-hg38.json` to your site's public directory so it is available at `/gencode-v50-hg38.json`. The component accepts the JavaScript viewer options as props and keeps its styles inside a shadow root.
 
 ```jsx
-import { GenomeViewer } from "wuepgg/viewer";
+"use client";
+
+import { GenomeViewer } from "@twlab/eg/viewer";
 
 export default function GenePanel({ position = "chr17:7660000-7690000" }) {
   return (
@@ -130,15 +168,17 @@ export default function GenePanel({ position = "chr17:7660000-7690000" }) {
 }
 ```
 
-Change `position` to update the panel without remounting it. The callback also reports the initial position. Applications that use a bundler can import `createBrowser` from `"wuepgg/embed"` instead of copying `embed.js`.
+Change `position` to update the panel without remounting it. The callback also reports the initial position. To start with default tracks and skip the JSON file, omit `dataHub`.
 
 ### Full browser
 
-Choose `GenomeHub` for the genome picker, track menus, alignments, 3D views, plots or screenshots. Its stylesheet is required. The package root also exports both React components.
+Choose `GenomeHub` for the genome picker, track menus, alignments, plots or screenshots. Import its stylesheet once. This example uses the same public hub file as the gene panel.
 
 ```jsx
-import { GenomeHub } from "wuepgg/browser";
-import "wuepgg/style.css";
+"use client";
+
+import { GenomeHub } from "@twlab/eg/browser";
+import "@twlab/eg/style.css";
 
 export default function FullBrowser() {
   return (
@@ -155,11 +195,13 @@ export default function FullBrowser() {
 }
 ```
 
+To show the picker, render `<GenomeHub height={600} />` without a genome, position or tracks. The full component uses the built-in genomes. Use the [gene panel](#gene-panel) for `catalogUrl`, `customGenome` and on-demand GenArk accessions. For 3D tracks, load [3Dmol](https://github.com/twlab/eg3/blob/main/eg-browser/public/3Dmol-min.js) on the host page so `window.$3Dmol` is available before opening a 3D view.
+
 Each full embed starts with independent in-memory state. Explicitly reuse a `storeConfig.storeId` to share a store. Set `storeConfig={{ storeId: "my-project", enablePersistence: true }}` only if you want local session storage on the host's origin. This may store track URLs. Use `onSessionUpdate` to observe the current assembly, region and tracks. It can receive `null` before a session opens.
 
 ## HTML iframe
 
-For a public locus, paste this HTML into a page. The iframe has its own menus, visitor preferences and network requests. The host page cannot directly read a different site's browser state.
+For a public locus, paste this HTML into a page. No package installation or additional script is required. The iframe has its own menus, visitor preferences and network requests. The host page cannot directly read a different site's browser state.
 
 ```html
 <iframe title="TP53 on hg38" loading="lazy" referrerpolicy="no-referrer"

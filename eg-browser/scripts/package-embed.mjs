@@ -11,6 +11,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { transform } from "esbuild";
 import postcss from "postcss";
 import { zipSync } from "fflate";
+import { createNotices } from "./embed-notices.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const source = path.resolve(root, "../eg-tracks/src/embed");
@@ -18,13 +19,14 @@ const downloads = path.resolve(root, "../docs/static/downloads/embed");
 const example = path.resolve(root, "embed");
 const hub = path.resolve(downloads, "../refbed/gencode-v50-hg38.json");
 const manifest = JSON.parse(await readFile(path.join(example, "package.json")));
+const notices = createNotices();
 const peers = [/^react(\/.*)?$/, /^react-dom(\/.*)?$/];
 
 const output = path.resolve(root, "../dist");
 await mkdir(output, { recursive: true });
 await mkdir(downloads, { recursive: true });
 // A clean staging directory prevents old hashed chunks from entering a new tarball.
-const stage = await mkdtemp(path.join(output, "wuepgg-"));
+const stage = await mkdtemp(path.join(output, "twlab-eg-"));
 const defines = {
   global: "globalThis",
   "process.env.NODE_ENV": JSON.stringify("production"),
@@ -38,7 +40,8 @@ async function viewer(standalone) {
   const result = await build({
     root, configFile: false, publicDir: false, envFile: false, logLevel: "error",
     define: defines,
-    plugins: [react(), {
+    worker: { plugins: () => [notices.plugin] },
+    plugins: [notices.plugin, react(), {
       name: "external-assembly", enforce: "pre",
       resolveId(id) { if (id.endsWith("/genomes/allGenomes")) return "\0embed-catalog"; },
       load(id) {
@@ -103,7 +106,8 @@ function scopeStyles(css) {
 async function fullBrowser() {
   await build({
     root, configFile: false, publicDir: false, envFile: false, logLevel: "error",
-    plugins: [react(), tailwindcss()], define: defines,
+    worker: { plugins: () => [notices.plugin] },
+    plugins: [notices.plugin, react(), tailwindcss()], define: defines,
     resolve: { alias: { "@": path.join(root, "src") } },
     build: {
       outDir: stage, emptyOutDir: false,
@@ -129,16 +133,24 @@ const standalone = await viewer(true);
 await writeFile(path.join(stage, "embed.js"), standalone);
 await writeFile(path.join(stage, "viewer-runtime.js"), await viewer(false));
 await fullBrowser();
+// Keep the checkout private. Only the clean directory containing the built
+// runtime, typings and license files can become a public npm package.
+if (manifest.name !== "@twlab/eg" || manifest.private !== true) {
+  throw new Error("Expected the private @twlab/eg source manifest");
+}
+delete manifest.private;
+await writeFile(path.join(stage, "package.json"), JSON.stringify(manifest, null, 2) + "\n");
+await writeFile(path.join(stage, "THIRD_PARTY_NOTICES.txt"), await notices.text());
 for (const file of [
   "index.js", "client.js", "viewer.js", "embed.d.ts", "viewer.d.ts", "index.d.ts",
-  "browser.d.ts", "style.d.ts", "package.json", "README.md", "index.html", "iframe.html",
+  "browser.d.ts", "style.d.ts", "README.md", "index.html", "iframe.html",
 ]) await cp(path.join(example, file), path.join(stage, file));
 await cp(path.resolve(root, "../LICENSE.txt"), path.join(stage, "LICENSE.txt"));
 await cp(path.join(source, "api.ts"), path.join(stage, "api.d.ts"));
 await cp(hub, path.join(stage, "gencode-v50-hg38.json"));
 
 const files = {};
-for (const name of ["index.html", "iframe.html", "embed.js", "gencode-v50-hg38.json", "README.md", "LICENSE.txt"]) {
+for (const name of ["index.html", "iframe.html", "embed.js", "gencode-v50-hg38.json", "README.md", "LICENSE.txt", "THIRD_PARTY_NOTICES.txt"]) {
   files[name] = await readFile(path.join(stage, name));
   await writeFile(path.join(downloads, name), files[name]);
 }
@@ -146,4 +158,9 @@ await writeFile(path.join(downloads, "eg3-embed.zip"), zipSync(files));
 const packed = JSON.parse(execFileSync("npm", ["pack", "--cache", path.join(output, ".npm-cache"), "--ignore-scripts", "--json", "--pack-destination", downloads], {
   cwd: stage, encoding: "utf8",
 }));
-console.log("Ready in", downloads, packed[0].filename);
+const [archive] = packed;
+if (archive.name !== manifest.name || archive.version !== manifest.version ||
+    archive.filename !== `twlab-eg-${manifest.version}.tgz`) {
+  throw new Error("Unexpected npm archive name or version");
+}
+console.log("Ready in", downloads, archive.filename);

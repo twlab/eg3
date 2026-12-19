@@ -1,11 +1,19 @@
 {
-  "name": "wuepgg",
-  "version": "63.0.0-preview.3",
+  "name": "@twlab/eg",
+  "version": "64.0.0",
   "private": true,
   "description": "WashU Epigenome Browser for JavaScript and React",
   "type": "module",
   "license": "SEE LICENSE IN LICENSE.txt",
-  "repository": "github:twlab/eg3",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/twlab/eg3.git",
+    "directory": "eg-browser/embed"
+  },
+  "homepage": "https://github.com/twlab/eg3/blob/main/docs/docs/embedding.md",
+  "bugs": "https://github.com/twlab/eg3/issues",
+  "keywords": ["genome-browser", "genomics", "epigenomics", "visualization", "react", "washu"],
+  "publishConfig": { "access": "public", "registry": "https://registry.npmjs.org/" },
   "main": "./index.js",
   "types": "./index.d.ts",
   "exports": {

@@ -6,6 +6,8 @@ export interface Track {
   url?: string;
   indexUrl?: string;
   genome?: string;
+  /** Assembly ID for the other side of a genome alignment. */
+  querygenome?: string;
   flip?: boolean;
   showOnHubLoad?: boolean;
   options?: Record<string, unknown>;
