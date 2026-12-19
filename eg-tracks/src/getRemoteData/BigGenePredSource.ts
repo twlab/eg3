@@ -1,5 +1,6 @@
 import { BigBed } from "@gmod/bbi";
 import { BlobFile, RemoteFile } from "generic-filehandle2";
+import { hprcContig, isHprcTrack } from "./hprcContig";
 import { displayChrom } from "../geneSearch/sources";
 import { ZOOM_REQUIRED } from "./trackFetchError";
 import type { IChromosomeInterval } from "../models/ChromosomeInterval";
@@ -30,9 +31,11 @@ export function openBigGenePred(
 // rendering needs all BED12+8 columns, including the exon blocks in `rest`.
 export default class BigGenePredSource {
   private readonly reader: BigBed;
+  private readonly hprc: boolean;
 
   constructor(file: string | Blob, cache: RequestCache = "default") {
     this.reader = openBigGenePred(file, cache);
+    this.hprc = isHprcTrack(file, "biggenepred");
   }
 
   async getData(loci: IChromosomeInterval[]) {
@@ -48,7 +51,7 @@ export default class BigGenePredSource {
     return Promise.all(loci.map(async ({ chr, start, end }) => {
       // Query the file's native name, then place the results on the requested
       // assembly contig. Exact matches take precedence over chr/MT aliases.
-      const ref = displayChrom(chr, refsByName);
+      const ref = this.hprc ? hprcContig(chr, refsByName) : displayChrom(chr, refsByName);
       if (!ref) return { chr, data: [] };
       const records = await this.reader.getFeatures(ref, start, end);
       // A BigBed block can span contigs. GMOD filters by start/end within

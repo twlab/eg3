@@ -136,9 +136,78 @@ try {
   assert.equal(await panel.getByText(/^SNP search$/i).count(), 0);
   assert.equal(await snp.count(), 0);
   assert.equal(snpRequests.length, 3);
+
+  // Exercise discovery from the navbar without contacting UCSC in CI.
+  const id = "GCF_002007445.2";
+  const listing = "https://hgdownload.soe.ucsc.edu/hubs/";
+  const seen = [];
+  await page.route(site + "config.json", route => route.fulfill({ json: { genomeCatalogUrl: "./genomes/index.json" } }));
+  await page.route(site + "genomes/index.json", route => route.fulfill({ json: {
+    schemaVersion: 2, hubs: [{ id: "genark", label: "GenArk", ucscGenArk: true,
+      hprcRelease2: { HG00438: { hap1: "GCA_018472595.2", hap2: "GCA_018471515.2", population: "CHS" } },
+      species: [{ name: "Human", assemblies: ["hg38"] }] }],
+  } }));
+  await page.route(listing + "**", route => {
+    const file = route.request().url().split("/").pop();
+    seen.push(file);
+    const headers = { "access-control-allow-origin": "*" };
+    const files = {
+      "UCSC_GI.assemblyHubList.txt": id + "\tASM200744v3\tAiluropoda melanoleuca\tgiant panda\t9646\tmammals",
+      "hub.txt": `hub panda\nuseOneFile on\n\ngenome ${id}\nchromSizes ${id}.chrom.sizes.txt\ntwoBitPath ${id}.2bit\ndefaultPos NC_1.1:101-1000`,
+      [id + ".chrom.sizes.txt"]: "NC_1.1\t5000",
+    };
+    return files[file] ? route.fulfill({ headers, body: files[file] }) : route.abort();
+  });
+  await page.goto(site + "?genome=mm10");
+  await page.locator(".assembly-button").filter({ hasText: "mm10" }).click();
+  let manifests = 0;
+  let inventories = 0;
+  await page.route("https://hprc-epigenome.s3.us-east-2.amazonaws.com/**", route => {
+    inventories++;
+    const prefix = new URL(route.request().url()).searchParams.get("prefix");
+    assert.equal(prefix, "samples/HG00438/");
+    const files = [1, 2].flatMap(hap => ["", ".tbi"].map(suffix =>
+      "<Contents><Key>" + prefix + "hap" + hap + "_vs_hg38.gz" + suffix + "</Key><Size>12</Size></Contents>"));
+    return route.fulfill({ headers: { "access-control-allow-origin": "*" },
+      body: '<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Prefix>' + prefix +
+        "</Prefix><IsTruncated>false</IsTruncated>" + files.join("") + "</ListBucketResult>" });
+  });
+  await page.route("https://epigenome.humanpangenome.org/data/tracks.tsv", route => {
+    manifests++;
+    const rows = [1, 2].map(hap => ["HG00438", "assembly", 12, "{}", JSON.stringify({
+      coordinate: "hg38", querygenome: "HG00438_" + hap, type: "genomealign",
+      url: "https://hprc-epigenome.s3.us-east-2.amazonaws.com/samples/HG00438/hap" + hap + "_vs_hg38.gz",
+    })].join("\t"));
+    rows.push(["HG00438", "annotation", 12, "{}", JSON.stringify({
+      coordinate: "HG00438_1", metadata: { genome: "HG00438_1" }, type: "refbed",
+      url: "https://hprc-epigenome.s3.us-east-2.amazonaws.com/samples/HG00438/hap1.refbed.gz",
+    })].join("\t"));
+    return route.fulfill({ headers: { "access-control-allow-origin": "*" },
+      body: ["sample_id\tdata_type\tsize_bytes\tdata_attributes\tbrowser_attributes", ...rows].join("\n") });
+  });
+  const pickerSearch = page.getByLabel("Search for a genome", { exact: true });
+  await pickerSearch.fill("HPRC");
+  await button("Compare epigenomes for HG00438").waitFor();
+  assert.equal(manifests, 0);
+  assert.equal(inventories, 0);
+  await button("Compare epigenomes for HG00438").click();
+  await button("Open comparison · 2 HPRC tracks").waitFor();
+  await page.getByText("CAT2 genes are unavailable for this sample.").waitFor();
+  await page.getByLabel("Align both haplotypes to").selectOption("t2t-chm13-v2.0");
+  await page.getByText(/Both haplotype alignments are required/).waitFor();
+  assert.equal(manifests, 1);
+  assert.equal(inventories, 1);
+  await pickerSearch.fill("giant panda");
+  assert.deepEqual(seen, []);
+  await button("Explore UCSC GenArk").click();
+  await page.getByLabel("Filter by group").selectOption("mammals");
+  assert.deepEqual(seen, ["UCSC_GI.assemblyHubList.txt"]);
+  await page.getByText(id, { exact: true }).click();
+  await page.locator(".assembly-button").filter({ hasText: id }).waitFor();
+  assert.deepEqual(seen, ["UCSC_GI.assemblyHubList.txt", "hub.txt", id + ".chrom.sizes.txt"]);
   assert.equal(analytics, 0);
   assert.deepEqual(errors, []);
-  console.log("Passed panel navigation, docking, search, consent and mobile checks.");
+  console.log("Passed panel navigation, docking, search, GenArk, HPRC, consent and mobile checks.");
 } finally {
   await browser.close();
 }

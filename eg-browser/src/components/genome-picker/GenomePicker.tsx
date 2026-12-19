@@ -1,7 +1,8 @@
 import { useStore } from "react-redux";
 import type { RootState } from "@/lib/redux/createStore";
+import { selectCurrentSession, sessionPosition } from "@/lib/sessionPosition";
 import { beginSessionOpen, sessionGenome } from "@/lib/sessionOpen";
-import { siteCatalog } from "@/lib/genomeCatalog";
+import { HPRC_COLLECTION, siteCatalog } from "@/lib/genomeCatalog";
 import useDebounce from "@/lib/hooks/useDebounce";
 import { createSession } from "@/lib/redux/slices/browserSlice";
 import {
@@ -18,6 +19,8 @@ import {
 } from "@/lib/redux/slices/settingsSlice";
 import { selectCustomGenomes } from "@/lib/redux/slices/genomeHubSlice";
 import {
+  ArrowLeftIcon,
+  GlobeAltIcon,
   CheckIcon,
   ChevronRightIcon,
   MagnifyingGlassIcon,
@@ -32,6 +35,7 @@ import {
   PagePortalContext,
   GenomeSerializer,
   type SpeciesInfo,
+  type ITrackModel,
 } from "wuepgg3-track";
 
 import {
@@ -41,7 +45,15 @@ import {
   type PickerCollection,
 } from "./pickerCollections";
 
-type Selection = { key: string; id: string; local: boolean };
+import GenArkResults from "./GenArkResults";
+import HprcResults from "./HprcResults";
+
+type Selection = {
+  key: string;
+  id: string;
+  local: boolean;
+  comparison?: { sample: string; tracks: ITrackModel[] };
+};
 
 // Limit the number of React elements for both a hub of many species and a
 // single species with thousands of accessions. Search runs before paging.
@@ -134,6 +146,8 @@ export default function GenomePicker({
     return labels.reduce((a, b) => (b.length > a.length ? b : a), "");
   }, [groups]);
 
+  const [exploring, setExploring] = useState(false);
+  const genArk = siteCatalog?.genArk;
   const [searchQuery, setSearchQuery] = useState<string>("");
   const debouncedSearchQuery = useDebounce(searchQuery, 300);
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -179,7 +193,7 @@ export default function GenomePicker({
   // assembly, dismisses the panel or follows a new link.
   useEffect(() => {
     if (!selection) return;
-    const { id, local } = selection;
+    const { id, local, comparison } = selection;
     const active = beginSessionOpen(store.getState);
     let cancelled = false;
     async function open() {
@@ -195,7 +209,22 @@ export default function GenomePicker({
         setFailed(selection);
         return;
       }
-      dispatch(createSession({ genome }));
+      if (comparison) {
+        const defaults = genome.defaultTracks ?? [];
+        const ruler = defaults.find(t => t.type === "ruler");
+        const gene = defaults.find(t => ["geneannotation", "refbed", "biggenepred"].includes(t.type?.toLowerCase() ?? ""));
+        const current = selectCurrentSession(store.getState());
+        const position = current && !current.customGenome && current.genomeId === id && !current.selectedRegionSet
+          ? sessionPosition(current) : null;
+        dispatch(createSession({
+          genome,
+          viewRegion: position ?? undefined,
+          title: `HPRC · ${comparison.sample} · ${id}`,
+          additionalTracks: [...(ruler ? [ruler] : []), ...(gene ? [{ ...gene, options: { ...gene.options, maxRows: 4 } }] : []), ...comparison.tracks],
+        }));
+      } else {
+        dispatch(createSession({ genome }));
+      }
       if (variant === "tab") onClose?.();
     }
     void open();
@@ -213,7 +242,15 @@ export default function GenomePicker({
   };
 
   const filteredCollections = useMemo(
-    () => filterCollections(groups, selectedSetKeys, debouncedSearchQuery),
+    () => {
+      const matches = filterCollections(groups, selectedSetKeys, debouncedSearchQuery);
+      // The picker is multi-select. Keep a selected HPRC collection above
+      // the long default collection when both are open.
+      if (selectedSetKeys.has(HPRC_COLLECTION)) {
+        matches.sort((a, b) => Number(b.key === HPRC_COLLECTION) - Number(a.key === HPRC_COLLECTION));
+      }
+      return matches;
+    },
     [groups, selectedSetKeys, debouncedSearchQuery],
   );
   const isMultiCollection = selectedSetKeys.size > 1 ||
@@ -449,7 +486,20 @@ export default function GenomePicker({
             <span className="text-xs text-gray-400 ml-1">({group.genomes.length})</span>
           </button>
         )}
-        {expanded && (
+        {expanded && group.key === HPRC_COLLECTION && (
+          <HprcResults
+            key={debouncedSearchQuery}
+            samples={group.genomes}
+            selection={selection?.key === group.key ? selection : null}
+            failed={failed?.key === group.key ? failed : null}
+            onPick={(sample, id) => handlePickAssembly(group, sample, id)}
+            onCompare={onSelectGenome ? undefined : (sample, id, tracks) => {
+              setFailed(null);
+              setSelection({ key: group.key, id, local: false, comparison: { sample, tracks } });
+            }}
+          />
+        )}
+        {expanded && group.key !== HPRC_COLLECTION && (
           <div
             className={root ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" : "grid gap-4 p-2"}
             style={root ? undefined : { gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}
@@ -475,15 +525,24 @@ export default function GenomePicker({
       >
         {root && (
           <h1 className="text-xl font-semibold mr-auto">
-            Select a genome
+            {exploring ? "UCSC GenArk" : "Select a genome"}
           </h1>
         )}
-        {collectionDropdown}
+        {exploring ? (
+          <button className="genark-toggle" onClick={() => {
+            setExploring(false);
+            setSelection(null);
+            setFailed(null);
+          }}>
+            <ArrowLeftIcon className="w-4 h-4" />
+            Collections
+          </button>
+        ) : collectionDropdown}
         <div className={root ? "relative grow min-w-48 basis-72 sm:max-w-sm" : "relative flex-1 min-w-40"}>
           <input
             type="search"
             aria-label="Search for a genome"
-            placeholder={siteCatalog ? "Search all hubs by species or ID" : "Search for a genome..."}
+            placeholder={exploring ? "Species, assembly or accession" : siteCatalog?.hprc ? "Search species, sample or ID" : siteCatalog ? "Search all hubs by species or ID" : "Search for a genome..."}
             className={root
               ? "w-full pl-10 pr-4 py-1.5 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-tint focus:border-transparent"
               : "w-full px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-dark-background text-gray-800 dark:text-dark-primary outline-none focus:border-blue-400"}
@@ -498,9 +557,35 @@ export default function GenomePicker({
             <MagnifyingGlassIcon className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
           )}
         </div>
+        {genArk && !exploring && (
+          <button className="genark-toggle" onClick={() => {
+            setExploring(true);
+            setDropdownOpen(false);
+            setSelection(null);
+            setFailed(null);
+          }}>
+            <GlobeAltIcon className="w-4 h-4" />
+            Explore UCSC GenArk
+          </button>
+        )}
       </div>
-      {results}
-      {totalFilteredCount === 0 && (
+      {exploring && genArk ? (
+        <GenArkResults
+          source={genArk}
+          query={debouncedSearchQuery}
+          opening={selection?.id}
+          failed={failed?.id}
+          onPick={({ id, name, scientificName }) => {
+            if (onSelectGenome) {
+              onSelectGenome({ name, scientificName, logoUrl: "", color: "white", assemblies: [id] }, id);
+              return;
+            }
+            setFailed(null);
+            setSelection({ key: "ucsc:genark", id, local: false });
+          }}
+        />
+      ) : results}
+      {!exploring && totalFilteredCount === 0 && (
         <div className={root ? "text-center mt-16 text-xl text-gray-500" : "p-4 text-center text-sm text-gray-500"}>
           {debouncedSearchQuery ? `No genomes found matching "${debouncedSearchQuery}"` : "No genomes found"}
         </div>

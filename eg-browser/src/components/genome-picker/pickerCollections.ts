@@ -64,9 +64,14 @@ export function filterCollections(
   const matches: PickerCollection[] = [];
   for (const group of groups) {
     if (group.source !== "hub" && !selected.has(group.key)) continue;
+    const label = group.label.toLowerCase();
+    if (group.source === "hub" && (label === term || label.startsWith(term + " "))) {
+      matches.push(group);
+      continue;
+    }
     const genomes: SpeciesInfo[] = [];
     for (const genome of group.genomes) {
-      if (genome.name.toLowerCase().includes(term) ||
+      if (genome.name.toLowerCase().includes(term) || genome.population?.toLowerCase().includes(term) ||
           genome.scientificName?.toLowerCase().includes(term)) {
         genomes.push(genome);
       } else {

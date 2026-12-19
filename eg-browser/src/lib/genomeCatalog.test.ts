@@ -193,6 +193,7 @@ it("rejects ambiguous or unsafe hub metadata before resolving any filenames", as
   const hub = v2.hubs[0];
   for (const invalid of [
     { ...v2, defaultHubId: "absent" },
+    { ...v2, hubs: [{ ...hub, ucscGenArk: "https://other.example" }] },
     { ...v2, hubs: [hub, hub] },
     { ...v2, hubs: [{ ...hub, species: [species, species] }] },
     ...["../unsafe", "__proto__", "local:default", "CUSTOM_GENOMES"].map(id => ({
@@ -209,4 +210,132 @@ it("rejects ambiguous or unsafe hub metadata before resolving any filenames", as
     expect(siteCatalog).toBeUndefined();
     expect(fetch).toHaveBeenCalledTimes(1);
   }
+});
+
+const panda = "GCF_002007445.2";
+const host = "https://hgdownload.soe.ucsc.edu/hubs/";
+const base = host + "GCF/002/007/445/" + panda + "/";
+const listing = panda + "\tASM200744v3\tAiluropoda melanoleuca\tgiant panda\t9646\tmammals";
+const hubText = `hub Panda
+useOneFile on
+
+genome ${panda}
+chromSizes ${panda}.chrom.sizes.txt
+twoBitPath ${panda}.2bit
+defaultPos NC_1.1:1-500
+
+track ncbiRefSeq
+type bigGenePred
+bigDataUrl bbi/${panda}_ASM200744v3.ncbiRefSeq.bb
+
+track ensGene
+type bigGenePred
+bigDataUrl bbi/${panda}_ASM200744v3.ensGene.bb`;
+const enabled = { ...v2, hubs: [{ ...v2.hubs[0], ucscGenArk: true }] };
+
+it("requires explicit directory opt-in and never replaces a site definition with a UCSC one", async () => {
+  const disabled = mockCatalog(v2);
+  await loadGenomeCatalog(catalog);
+  expect(siteCatalog!.genArk).toBeUndefined();
+  expect(await siteCatalog!.load(panda)).toBeNull();
+  expect(disabled).toHaveBeenCalledTimes(1);
+
+  const fetch = mockCatalog(enabled)
+    .mockResolvedValueOnce(new Response("", { status: 404 }))
+    .mockResolvedValueOnce(Response.json(elephant));
+  await loadGenomeCatalog(catalog);
+  expect(await siteCatalog!.load(elephantId)).toBeNull();
+  expect((await siteCatalog!.load(elephantId))?.genome.getName()).toBe(elephantId);
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual([catalog,
+    new URL(elephantId + ".json", catalog).href, new URL(elephantId + ".json", catalog).href]);
+});
+
+it("restores a cold GenArk link through one shared directory and only its selected metadata", async () => {
+  const fetch = mockCatalog(enabled)
+    .mockResolvedValueOnce(new Response(listing))
+    .mockResolvedValueOnce(new Response(hubText))
+    .mockResolvedValueOnce(new Response("NC_1.1\t5000\n"));
+  await loadGenomeCatalog(catalog);
+  expect(siteCatalog!.has(panda)).toBe(true);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  const [first, second, directory] = await Promise.all([
+    siteCatalog!.load(panda), siteCatalog!.load(panda), siteCatalog!.genArk!.directory(),
+  ]);
+  expect(directory.get(panda)?.name).toBe("giant panda");
+  expect(first).toBe(second);
+  expect(first?.defaultTracks.map(track => track.name)).toEqual(["Ruler", "ncbiRefSeq"]);
+  expect(first?.annotationTracks.Genes).toHaveLength(2);
+  expect(getGenomeConfig(panda)?.navContext.parse("NC_1.1:1-500")).toMatchObject({ start: 0, end: 500 });
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+    catalog, host + "UCSC_GI.assemblyHubList.txt", base + "hub.txt", base + panda + ".chrom.sizes.txt",
+  ]);
+  for (const [, options] of fetch.mock.calls) {
+    expect(options).toMatchObject({ credentials: "omit", redirect: "error", referrerPolicy: "no-referrer" });
+  }
+  await loadGenomeCatalog(null);
+  expect(getGenomeConfig(panda)).toBeNull();
+});
+
+it("retries directory failures and rejects unknown IDs and inconsistent metadata", async () => {
+  const fetch = mockCatalog(enabled)
+    .mockResolvedValueOnce(new Response("unavailable", { status: 503 }))
+    .mockResolvedValueOnce(new Response(listing))
+    .mockResolvedValueOnce(new Response(hubText.replace(panda, elephantId)))
+    .mockResolvedValueOnce(new Response(hubText))
+    .mockResolvedValueOnce(new Response("NC_1.1\t499"))
+    .mockResolvedValueOnce(new Response(hubText))
+    .mockResolvedValueOnce(new Response("NC_1.1\t5000"));
+  await loadGenomeCatalog(catalog);
+  for (const invalid of ["GCF_002007445", "../" + panda, panda + "/hub.txt"]) {
+    expect(await siteCatalog!.load(invalid)).toBeNull();
+  }
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(await siteCatalog!.load(panda)).toBeNull();
+  expect(await siteCatalog!.load("GCF_002007445.3")).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(3);
+  expect(await siteCatalog!.load(panda)).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(4);
+  expect(await siteCatalog!.load(panda)).toBeNull();
+  expect(getGenomeConfig(panda)).toBeNull();
+  expect((await siteCatalog!.load(panda))?.genome.getName()).toBe(panda);
+  expect(fetch).toHaveBeenCalledTimes(8);
+});
+
+const pair = { hap1: "GCA_018472595.2", hap2: "GCA_018471515.2", population: "CHS" };
+const paired = (hprcRelease2: unknown, ucscGenArk = true) => ({
+  ...v2, hubs: [{ ...v2.hubs[0], ucscGenArk, hprcRelease2 }],
+});
+
+it("keeps a pinned HPRC pair in order and reads only that haplotype's UCSC resources", async () => {
+  const fetch = mockCatalog(paired({ HG00438: pair }))
+    .mockResolvedValueOnce(new Response(hubText.split(panda).join(pair.hap2)))
+    .mockResolvedValueOnce(new Response("NC_1.1\t5000"));
+  await loadGenomeCatalog(catalog);
+  expect(siteCatalog!.collections["remote:hprc"]).toMatchObject([
+    { name: "HG00438", population: "CHS", assemblies: [pair.hap1, pair.hap2] },
+  ]);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect((await siteCatalog!.load(pair.hap2))?.genome.getName()).toBe(pair.hap2);
+  const path = host + "GCA/018/471/515/" + pair.hap2 + "/";
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+    catalog, path + "hub.txt", path + pair.hap2 + ".chrom.sizes.txt",
+  ]);
+});
+
+it("rejects duplicate, missing and unversioned haplotypes and respects disabled discovery", async () => {
+  for (const input of [
+    { HG00438: { hap1: pair.hap1 } }, { HG00438: { ...pair, hap2: pair.hap1 } },
+    { HG00438: { ...pair, hap2: "GCA_018471515" } }, { HG00438: pair, HG00439: pair },
+    { ["../HG00438"]: pair }, { HG00438: { ...pair, population: 7 } },
+  ]) {
+    const fetch = mockCatalog(paired(input));
+    await loadGenomeCatalog(catalog);
+    expect(siteCatalog).toBeUndefined();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  }
+  const fetch = mockCatalog(paired({ HG00438: pair }, false));
+  await loadGenomeCatalog(catalog);
+  expect(siteCatalog!.hprc).toBeUndefined();
+  expect(await siteCatalog!.load(pair.hap1)).toBeNull();
+  expect(fetch).toHaveBeenCalledTimes(1);
 });

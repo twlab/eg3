@@ -380,6 +380,9 @@ export default function NavBar(props: NavBarProps) {
       }}
     />
   );
+  const pair = _genomeConfig && !currentSession?.customGenome
+    ? siteCatalog?.hprc?.find(sample => sample.assemblies.includes(_genomeConfig.id))
+    : undefined;
   const speciesImage = isPackageMode ? undefined : genomeLogoUrl?.logo;
   const imageUrl = speciesImage?.startsWith("http")
     ? speciesImage
@@ -432,7 +435,7 @@ export default function NavBar(props: NavBarProps) {
             {_genomeConfig?.name && (
               <button
                 disabled={!props.allowPicker}
-                title={props.allowPicker ? "Choose a genome" : _genomeConfig.name}
+                title={pair ? `${pair.name} · ${_genomeConfig.id}` : props.allowPicker ? "Choose a genome" : _genomeConfig.name}
                 aria-label={`${genomeLogoUrl?.name ?? ""} ${_genomeConfig.id}`.trim()}
                 aria-expanded={currentTab === "tab-genome-picker"}
                 className="browser-menu-button assembly-button truncate bg-gray-100 dark:bg-gray-700"
@@ -450,10 +453,12 @@ export default function NavBar(props: NavBarProps) {
                 }
                 onClick={(event) => openTab("tab-genome-picker", event)}
               >
+                {pair ? `${pair.name} · Hap ${pair.assemblies.indexOf(_genomeConfig.id) + 1}` : <>
                 {!isSmallScreen && genomeLogoUrl?.name &&
                   genomeLogoUrl.name.length + _genomeConfig.id.length <= 22 &&
                   `${genomeLogoUrl.name} `}
                 <i>{_genomeConfig.id}</i>
+                </>}
               </button>
             )}
             {currentDisplayRegionModel && genomeConfig && (

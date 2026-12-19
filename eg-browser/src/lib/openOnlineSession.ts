@@ -1,3 +1,4 @@
+import { isCustomSessionGenome } from "./genomeCatalog";
 import { sessionPosition } from "@/lib/sessionPosition";
 import { loadAccountSession, rememberAccountView } from "./accountSessions";
 import { GenomeHubManager } from "wuepgg3-track";
@@ -20,12 +21,13 @@ export async function localCopy(dispatch: AppDispatch, view: BrowserSession & {
   try {
     // Unlike an explicit JSON import, following a link must never install
     // a custom genome or overwrite one stored in the viewer's IndexedDB.
-    const site = view.customGenome ? null : await sessionGenome(view.genomeId);
-    if (!view.customGenome && !site?.genome) throw new Error();
-    const custom = view.customGenome
+    const local = isCustomSessionGenome(view.genomeId, view);
+    const site = local ? null : await sessionGenome(view.genomeId);
+    if (!local && !site?.genome) throw new Error();
+    const custom = local
       ? await GenomeHubManager.getInstance().getGenomeById(view.genomeId)
       : null;
-    if (view.customGenome && (!custom || !matchesCustomGenome(custom, view.chromosomes))) {
+    if (local && (!custom || !matchesCustomGenome(custom, view.chromosomes))) {
       throw new Error();
     }
     const session: BrowserSession = convertSession(

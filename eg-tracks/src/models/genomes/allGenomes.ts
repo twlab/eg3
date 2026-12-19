@@ -156,6 +156,7 @@ for (const config of allGenomes) {
 export interface Genome {
   name: string;
   scientificName?: string;
+  population?: string;
   logoUrl: string;
   assemblies: string[];
   color: string;

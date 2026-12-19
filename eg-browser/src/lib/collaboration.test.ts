@@ -28,6 +28,12 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+it("restores haplotype coordinates on shared tracks without adding unrelated metadata", () => {
+  const shared = { ...view, tracks: [{ ...view.tracks[0], genome: "HG00438_2" }] };
+  expect(workspaceView(shared).tracks[0].metadata).toEqual({ genome: "HG00438_2" });
+  expect(workspaceView(view).tracks[0].metadata).toEqual({});
+});
+
 it("requires explicit signed-in opt-in and does not send credentials to a guest route", async () => {
   account.mockReturnValueOnce(null);
   await expect(startRoom(view, undefined, true)).rejects.toMatchObject({ status: 401 });

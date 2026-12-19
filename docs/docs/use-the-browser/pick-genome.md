@@ -45,6 +45,36 @@ Site maintainers can [publish additional GenomeHubs](../installation.md#add-a-ge
 
 **Create New Collection** at the bottom of the menu opens the **Add custom genome** tab, where you can make your own collection (see below).
 
+## Explore UCSC GenArk {#explore-genark}
+
+On sites that enable **Explore UCSC GenArk**, use this button next to the search box to look beyond the site collections. You can also open the picker by clicking the current assembly in the top bar. Your search text carries over when you switch between the directory and **Collections**.
+
+1. Enter a common name, scientific name, assembly name or versioned accession. Try `giant panda`.
+2. Choose **Mammals** in **All groups** to narrow the results. **Legacy** marks a version that UCSC lists as superseded.
+3. Select the row with the version you need. For example, `GCF_002007445.2` opens the Jingjing v3 assembly. A link ending in `?genome=GCF_002007445.2` opens the same accession on another site with this feature enabled.
+
+![Giant panda results filtered to Mammals, with one current assembly and four legacy versions](./img/genark-directory.png)
+
+The first search downloads the [UCSC directory](https://hgdownload.soe.ucsc.edu/hubs/) into this page. Subsequent searches and filters run locally. When you pick a genome, the Browser uses the site's own definition if available. Otherwise it reads that assembly's metadata from UCSC and opens one supported gene track when available. Gene search depends on the track's indexes.
+
+If UCSC is unreachable or an assembly is incompatible, try **Retry** or return to **Collections**. A direct link or saved session for a directory-only assembly requires continued access to that accession. For a stable collection with your own tracks, see [publishing GenArk assemblies](../genomehub.md#genark).
+
+## HPRC Pangenome {#hprc}
+
+Search **Collections** for `HG00438` or choose **HPRC Pangenome** in the collection menu. On [sites that enable it](../genomehub.md#hprc), you can also search by population code, for example `CHS`, or by a versioned assembly accession.
+
+![HG00438 with two UCSC assembly links, a reference selector and the available HPRC epigenome tracks](./img/hprc-pangenome.png)
+
+**To explore a single assembly**, choose **Hap 1** or **Hap 2**. Each opens a different [UCSC HPRC assembly](https://hgdownload.soe.ucsc.edu/hubs/HPRC/index.html) in its own coordinates. Look for CAT genes and ONT methylation in the initial view and Liftoff genes under **Tracks → Annotation Tracks → Genes** where available. These gene tracks support display. Gene search requires a suitable index.
+
+**To compare both haplotypes at a shared locus**, choose **Compare epigenomes**.
+
+1. Pick **hg38** or **CHM13 v2.0**. Starting from the same reference in the top bar keeps the current single-region position. Changing references opens the new reference's default position.
+2. Review the available [HPRC Epigenome Portal](https://epigenome.humanpangenome.org/?tab=sample) tracks. CAT2 genes and one methylation assay are selected when available. You can also select Kinnex expression, Fiber-seq accessibility, the other methylation assay or reference Hi-C. Availability can vary by sample and haplotype. If the portal lists files that are missing from the sample folder, the picker omits those tracks.
+3. Choose **Open comparison**. This starts a new browser session with both alignments and the selected tracks. The count on the button includes the alignments and excludes the reference ruler and gene track.
+
+Hap 1 and Hap 2 follow the release labels. Avoid inferring parental origin from the numbers. A position on an individual assembly can differ from the corresponding position on hg38 or CHM13. The comparison uses the portal's alignments to place each haplotype's tracks.
+
 ## Add a custom genome
 
 If your genome is not in the list, you can add it yourself, as long as you have a JSON file that describes it. Custom genomes are stored in your web browser only: they are not uploaded to a server, and other people do not see them.

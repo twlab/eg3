@@ -6,6 +6,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
+import { readGenArkAssembly } from '../eg-tracks/src/genome-hub/genark.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'eg3-genark-'));
 const cli = join(root, 'genomehub.cjs');
@@ -139,6 +140,66 @@ test('opens Augustus when it is the only model, without inventing a search index
     url: base + 'bbi/' + first + '_test.augustus.bb',
   });
   assert.deepEqual(annotationTracks.Genes, [defaultTracks[1]]);
+});
+
+// Match UCSC's Release 2 declarations with Liftoff before CAT to test priority.
+const hprc = hub(first).replace('description Test animal', 'taxId 9606')
+  .replace('Animalis alba', 'Homo sapiens') + gene(first, 'augustus', false) + `
+track hprcLiftoffGenes
+type bigGenePred
+bigDataUrl contrib/hprc2annot/liftoffGenes.bb
+searchIndex name,name2
+
+track hprcCatGenes
+type bigGenePred
+bigDataUrl contrib/hprc2annot/catGenes.bb
+searchIndex name,name2
+
+track hprcMethylation
+type bigWig 0 100
+bigDataUrl contrib/hprc2annot/methylation.bw
+`;
+
+test('HPRC opens one CAT gene model and native ONT signal with an explicit percent scale', () => {
+  const { cache, run, load, read } = workspace();
+  cache(first, hprc);
+  load(first);
+  run('build', 'source', 'genomes');
+  run('verify', 'genomes');
+  const { defaultTracks, annotationTracks } = read('genomes/' + first + '.json');
+  assert.deepEqual(defaultTracks.map(t => t.name), ['Ruler', 'hprcCatGenes', 'hprcMethylation', 'simpleRepeat']);
+  const { Genes, HPRC } = annotationTracks;
+  assert.deepEqual(Genes.map(t => t.name), ['hprcCatGenes', 'hprcLiftoffGenes', 'augustus']);
+  assert.ok(Genes.every(t => t.type === 'biggenepred' && !t.options?.searchTrix));
+  assert.equal(Genes[0].url, base + 'contrib/hprc2annot/catGenes.bb');
+  assert.equal(Genes[1].url, base + 'contrib/hprc2annot/liftoffGenes.bb');
+  assert.deepEqual(defaultTracks[1], Genes[0]);
+  assert.deepEqual(HPRC, [defaultTracks[2]]);
+  assert.equal(HPRC[0].type, 'bigwig');
+  assert.equal(HPRC[0].url, base + 'contrib/hprc2annot/methylation.bw');
+  assert.equal(HPRC[0].options.yScale, 'fixed');
+  assert.equal(HPRC[0].options.yMin, 0);
+  assert.equal(HPRC[0].options.yMax, 100);
+});
+
+test('HPRC tracks require a human hub and exact local paths, names and types', async () => {
+  const parse = async text => (await readGenArkAssembly(async (_, wantSizes) => wantSizes ? sizes : text, first)).data;
+  const fallback = await parse(hprc.replace('catGenes.bb', 'liftoffGenes.bb'));
+  assert.equal(fallback.defaultTracks[1].name, 'hprcLiftoffGenes');
+  for (const invalid of [
+    hprc.replace('taxId 9606', 'taxId 10090'),
+    hprc.replaceAll('contrib/', 'https://unexpected.example/contrib/'),
+    hprc.replaceAll('hprc2annot/', 'hprc2annot/../'),
+    hprc.replaceAll('track hprc', 'track other'),
+    hprc.replaceAll('track hprc', 'syntheticTrack on\ntrack hprc'),
+    hprc.replaceAll('type bigGenePred\nbigDataUrl contrib', 'type bigBed 3\nbigDataUrl contrib')
+      .replace('bigWig 0 100', 'bigWig 0 1'),
+  ]) {
+    const genome = await parse(invalid);
+    assert.deepEqual(genome.defaultTracks.map(t => t.name), ['Ruler', 'augustus', 'simpleRepeat']);
+    assert.deepEqual(genome.annotationTracks.Genes.map(t => t.name), ['augustus']);
+    assert.equal(genome.annotationTracks.HPRC, undefined);
+  }
 });
 
 test('an accession list adds new species while preserving an edited assembly on a repeat import', () => {

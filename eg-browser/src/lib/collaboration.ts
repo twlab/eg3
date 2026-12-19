@@ -1,7 +1,7 @@
 import type { GenomeCoordinate } from "wuepgg3-track";
 import { isLiveView } from "../../../backend/api/live/view.mjs";
 import { collaborationRequest, LiveError, type Frame, type ViewerKey } from "./liveApi";
-import { navigationInput, type LiveView } from "./liveView";
+import { navigationInput, restoreLiveTrack, type LiveView } from "./liveView";
 import type { BrowserSession } from "./redux/slices/browserSlice";
 
 export type Member = { name: string; id: string; role: "pending" | "editor" };
@@ -98,7 +98,7 @@ export function workspaceView(view: LiveView, title = "Shared view"): BrowserSes
   return {
     id: "collaboration", title, bundleId: null, genomeId: view.genomeId,
     viewRegion: region, userViewRegion: region, overrideViewRegion: null,
-    tracks: view.tracks.map(track => ({ ...track, metadata: {}, isSelected: false })),
+    tracks: view.tracks.map(restoreLiveTrack),
     highlights: view.highlights.map(h => ({ ...h, tag: "" })),
     metadataTerms: [], regionSets: [], selectedRegionSet: null,
     createdAt: Date.now(), updatedAt: Date.now(),

@@ -12,6 +12,12 @@ export interface LiveView {
   highlights: Omit<IHighlightInterval, "tag">[];
 }
 
+// The alignment reader uses metadata.genome to fetch query coordinates.
+// Rebuild just this public field from the approved track identity.
+export function restoreLiveTrack(track: LiveTrack): ITrackModel {
+  return { ...track, isSelected: false, metadata: track.genome ? { genome: track.genome } : {} };
+}
+
 export function liveTracks(session: BrowserSession) {
   const choices = [];
   for (const source of session.tracks) {

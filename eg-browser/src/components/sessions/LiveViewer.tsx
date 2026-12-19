@@ -8,7 +8,7 @@ import AppProvider from "@/lib/redux/AppProvider";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
 import { selectCurrentSession, upsertSession, setCurrentSession, updateSession } from "@/lib/redux/slices/browserSlice";
 import { LiveError, readRoom, type ViewerKey } from "@/lib/liveApi";
-import { displayedPosition, navigationInput } from "@/lib/liveView";
+import { displayedPosition, navigationInput, restoreLiveTrack } from "@/lib/liveView";
 import GenomeView from "../genome-view/GenomeView";
 import GenomeErrorBoundary from "../genome-view/GenomeErrorBoundary";
 import MouseFollowingTooltip from "../ui/tooltip/MouseFollowingTooltip";
@@ -75,7 +75,7 @@ function Follow({ viewer }: { viewer: ViewerKey | null }) {
           // keep them for ordinary coordinate and highlight updates.
           if (previousTracks !== trackData) {
             const models = tracks.map((track, index) => ({
-              ...track, id: index + 1, isSelected: false, metadata: {},
+              ...restoreLiveTrack(track), id: index + 1,
             }));
             setMount(previous => previous + 1);
             dispatch(upsertSession({
