@@ -162,6 +162,58 @@ try {
   assert.equal(await snp.count(), 0);
   assert.equal(snpRequests.length, 3);
 
+  // Public hub discovery is opt-in. Only a matching assembly can be loaded,
+  // and adding its metadata to the facet table must not contact a file host.
+  let directories = 0;
+  let listings = 0;
+  let signals = 0;
+  const hubUrl = "https://tracks.example.org/hub.txt";
+  const cors = { "access-control-allow-origin": "*" };
+  await page.route("https://tracks.example.org/**", route => {
+    signals++;
+    return route.abort();
+  });
+  await page.route("https://api.genome.ucsc.edu/list/publicHubs", route => {
+    directories++;
+    if (directories === 1) return route.fulfill({ status: 503, headers: cors });
+    return route.fulfill({ headers: cors, json: { publicHubs: [
+      { hubUrl, shortLabel: "Heart", longLabel: "Cardiac atlas", dbList: "hg38,mm10," },
+      { hubUrl: hubUrl + ".other", shortLabel: "Other", dbList: "hg19,hg380," },
+    ] } });
+  });
+  await page.route("https://api.genome.ucsc.edu/list/tracks?*", route => {
+    listings++;
+    const url = decodeURIComponent(route.request().url());
+    assert.ok(url.endsWith("hubUrl=" + hubUrl + ";genome=hg38;trackLeavesOnly=1"));
+    return route.fulfill({ headers: cors, json: { hubUrl, hg38: {
+      signal: { shortLabel: "Heart signal", type: "bigWig", bigDataUrl: "https://tracks.example.org/heart.bw" },
+      unsupported: { type: "bigMaf", bigDataUrl: "https://tracks.example.org/other.bb" },
+    } } });
+  });
+  await page.goto(site + "?genome=hg38");
+  await tracks.click();
+  await button("Public Data Hubs").click();
+  assert.equal(await button("WashU").getAttribute("aria-pressed"), "true");
+  assert.equal(directories, 0);
+  await button("UCSC").click();
+  await panel.getByRole("button", { name: "Retry", exact: true }).click();
+  await button("Load Heart for hg38").waitFor();
+  assert.equal(await button("Load Other for hg38").count(), 0);
+  assert.equal(listings, 0);
+  const hubSearch = page.getByLabel("Search hubs", { exact: true });
+  await hubSearch.fill("brain");
+  await panel.getByText("No hubs match your search.").waitFor();
+  await hubSearch.fill("cardiac");
+  await button("Load Heart for hg38").click();
+  await panel.getByText("Skipped 1 duplicate or unsupported entry.").waitFor();
+  await panel.locator(".facet-item").filter({ hasText: "0/1" }).waitFor();
+  await button("WashU").click();
+  await button("UCSC").click();
+  assert.equal(await button("Loaded Heart for hg38").isDisabled(), true);
+  assert.equal(directories, 2);
+  assert.equal(listings, 1);
+  assert.equal(signals, 0);
+
   // Exercise discovery from the navbar without contacting UCSC in CI.
   const id = "GCF_002007445.2";
   const listing = "https://hgdownload.soe.ucsc.edu/hubs/";
@@ -232,7 +284,7 @@ try {
   assert.deepEqual(seen, ["UCSC_GI.assemblyHubList.txt", "hub.txt", id + ".chrom.sizes.txt"]);
   assert.equal(analytics, 0);
   assert.deepEqual(errors, []);
-  console.log("Passed version and update checks, panel navigation, docking, search, GenArk, HPRC, consent and mobile checks.");
+  console.log("Passed version and update checks, panel navigation, docking, search, public hubs, GenArk, HPRC, consent and mobile checks.");
 } finally {
   await browser.close();
 }

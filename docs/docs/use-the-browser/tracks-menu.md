@@ -38,15 +38,29 @@ If the view also shows a genome comparison track, the annotation tracks of the o
 
 ### Public Data Hubs
 
-**Public Data Hubs** lists the public data hubs available for the current genome, grouped by collection (for hg38: HPRC, Roadmap Epigenomics, IGVF, ENCODE, 4D Nucleome Network, and others). Each row shows the genome, the hub name and the number of tracks in the hub. Type in **Search hubs...** to filter the list.
+**Tracks → Public Data Hubs** opens the **WashU** collection for your assembly. You can also choose **UCSC** to search its public directory. When comparing genomes, check the assembly shown beside a hub or in its group heading.
 
-Click the info icon (ⓘ) next to a hub name to read a short description of the hub.
+1. Search by project name, collection or description. Click the information icon (ⓘ) for details.
+2. Select `+` beside a hub. A green check mark means its tracks are available in the facet table at the top of the panel. Some WashU hubs open selected default tracks.
+3. Choose a count in the [facet table](#track-facet-table) to browse the matching tracks. Use `+` beside an individual track to display it.
 
-![Description of a public hub](./img/tracks-menu-hub-info.png)
+#### WashU collections
 
-Click the `+` button at the end of a row to load the hub. When loading is done the button turns into a green check mark, the default tracks of the hub (if it defines any) are added to the view, and a facet table with all the tracks of the hub appears at the top of the panel. You can add more tracks from this table, as described below.
+On hg38, search for **tissue and cell** to explore atlases including Eye, Heart, MASLD and SEAHORSE. **SPN Epigenome** is a subset of the larger **BICAN Basal Ganglia** collection. On mm10, those two projects share a listing. Search for **TaRGET-II** on mm10 to filter mouse exposure studies by tissue, assay, exposure, age or sex.
 
-![The 4DN hub loaded, with its facet table at the top of the panel](./img/tracks-menu-hub-added.png)
+![WashU tissue and cell atlases on hg38](./img/tracks-menu-hubs-washu.png)
+
+Project availability depends on the genome catalog used by your site. The [WashU catalog](https://github.com/twlab/eg3-genomes) maintains separate lists for each assembly.
+
+#### UCSC public hubs
+
+Choose **UCSC** to fetch the [UCSC public directory](https://genome.ucsc.edu/cgi-bin/hgHubConnect). Only hubs listing your assembly appear. For example, choose hg38, search for **GENCODE Annotation Updates**, and select `+`. The browser requests that hub’s track list from the [UCSC API](https://genome.ucsc.edu/goldenPath/help/api.html). You choose which tracks to display.
+
+![UCSC public hubs filtered by annotation on hg38](./img/tracks-menu-hubs-ucsc.png)
+
+Track counts appear after the list loads. EG3 skips duplicate files and entries without a supported HTTPS file. Supported types include bigWig, bigBed, bigGenePred, bigInteract, Hi-C, BAM and indexed VCF or BED. Some hubs have no compatible entries.
+
+When you add a track, your browser reads the file directly from its provider. A provider can allow UCSC to access the data while blocking requests from your browser. If a track reports a possible CORS error, see the [file hosting guide](../tracks/file-tracks.md). If the directory is unavailable, use **Retry** or switch back to **WashU**.
 
 ### Track Facet Table
 
