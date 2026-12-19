@@ -19,7 +19,8 @@ To add several tracks while watching the results, open a page such as **Annotati
 | Entry | What it does |
 | --- | --- |
 | **Annotation Tracks** | Add annotation tracks of the current genome (genes, repeats, conservation, etc.). |
-| **Public Data Hubs** | Load public data hubs for the current genome. |
+| **Public Data Hubs** | Browse WashU collections for the current genome. |
+| **[UCSC Hubs](#ucsc-hubs)** | Search the UCSC public directory or open a hub by URL. |
 | **Track Facet Table** | Browse and add the tracks of the hubs you have loaded. |
 | **Remote Tracks** | Add a track or a data hub from a URL. |
 | **Local Tracks** | View track files from your computer. |
@@ -38,7 +39,7 @@ If the view also shows a genome comparison track, the annotation tracks of the o
 
 ### Public Data Hubs
 
-**Tracks → Public Data Hubs** opens the **WashU** collection for your assembly. You can also choose **UCSC** to search its public directory. When comparing genomes, check the assembly shown beside a hub or in its group heading.
+**Tracks → Public Data Hubs** opens the **WashU** collection for your assembly. For the UCSC directory, choose [**Tracks → UCSC Hubs**](#ucsc-hubs). When comparing genomes, check the assembly shown beside a hub or in its group heading.
 
 #### WashU collections
 
@@ -52,9 +53,9 @@ On hg38, search for **tissue and cell** to explore atlases including Eye, Heart,
 
 Project availability depends on the genome catalog used by your site. The [WashU catalog](https://github.com/twlab/eg3-genomes) maintains separate lists for each assembly.
 
-#### UCSC public hubs
+### UCSC Hubs
 
-1. Open **hg38** and choose **Tracks → Public Data Hubs → UCSC**. The browser requests the [public directory](https://genome.ucsc.edu/cgi-bin/hgHubConnect) from the [UCSC API](https://genome.ucsc.edu/goldenPath/help/api.html) when you open this tab.
+1. Open **hg38** and choose **Tracks → UCSC Hubs**. The browser requests the [public directory](https://genome.ucsc.edu/cgi-bin/hgHubConnect) from the [UCSC API](https://genome.ucsc.edu/goldenPath/help/api.html) when you open this panel.
 2. Search for **TOBIAS** by name. You can also search descriptions and assembly IDs. Clear **Current genome only** to see other assemblies. To load one of those hubs, first open a genome it supports.
 3. Choose **Browse** next to **TOBIAS footprint prediction**. This loads the track list. You can inspect a hub without downloading its signal or annotation data.
 
@@ -75,11 +76,13 @@ To add more tracks, reopen the hub under **Tracks → Connected UCSC hubs**. **D
 
 #### Connect a UCSC hub by URL
 
-Choose **Add hub from URL** in the UCSC directory or **Tracks → Remote Tracks → Add Data Hubs**. Paste the HTTPS address of a [UCSC track hub](https://genome.ucsc.edu/goldenPath/help/hgTrackHubHelp.html) into **Remote Hub URL** and click **Load Hub**. To try the example above, paste this URL on hg38.
+Choose **Tracks → UCSC Hubs → Add hub from URL** or **Tracks → Remote Tracks → Add Data Hubs**. Paste the HTTPS address of a [UCSC track hub](https://genome.ucsc.edu/goldenPath/help/hgTrackHubHelp.html) into **Remote Hub URL** and click **Load Hub**. To try the example above, paste this URL on hg38.
 
 ```text
 https://s3.mpi-bn.mpg.de/data-tobias-ucsc/hub.txt
 ```
+
+![Remote Tracks identifies the three UCSC file options below the URL field](./img/tracks-menu-ucsc-url.png)
 
 EG3 reads pasted hubs directly from their hosts. It follows `genomesFile`, the current assembly’s `trackDb` and nested `include` files. Relative paths resolve from the file that declares them. A single-file hub or a `genomes.txt` URL also works. For a standalone `trackDb.txt`, check the current genome yourself because the file may have no assembly declaration. You can also share a [link to the picker’s hub](../url-params.md#hub).
 
@@ -89,7 +92,7 @@ When you add a track, your browser reads the file directly from its provider. **
 
 ### Track Facet Table
 
-The facet table organizes the tracks of the loaded hubs by their metadata. Open **Tracks → Track Facet Table**. **Public** lists WashU and UCSC directory hubs. **Custom** lists remote tracks and hubs opened by URL. WashU collections also appear at the top of the WashU panel.
+The facet table organizes the tracks of the loaded hubs by their metadata. Open **Tracks → Track Facet Table**. **Public** lists WashU and UCSC directory hubs. **Custom** lists remote tracks and hubs opened by URL. WashU collections also appear at the top of **Public Data Hubs**.
 
 - Choose the metadata shown in rows and columns with the **Row** and **Column** menus (for example Sample and Assay). Choose **Not used** to have no columns.
 - Click a `⊞` header (for example **⊞Assay**) to expand it into its values; click `⊟` to collapse it again.
@@ -138,7 +141,7 @@ Choose **bigGenePred** under **Annotation** and enter the `.bb` URL. For search,
 
 #### Add a data hub
 
-The URL field accepts both [UCSC hubs](#connect-a-ucsc-hub-by-url) and [WashU JSON hubs](../datahub/datahub.md). For a WashU hub, follow these steps.
+The **Remote Hub URL** field accepts both [UCSC hubs](#connect-a-ucsc-hub-by-url) and [WashU JSON hubs](../datahub/datahub.md). For a WashU hub, follow these steps.
 
 1. On the **Add Data Hubs** tab, paste the address of the hub file in **Remote Hub URL**.
 2. Click **Load Hub**.

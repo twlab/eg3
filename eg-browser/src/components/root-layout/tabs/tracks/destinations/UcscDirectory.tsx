@@ -5,11 +5,13 @@ import { selectCurrentSessionId } from "@/lib/redux/slices/browserSlice";
 import { connectUcscHub, selectUcscHubs } from "@/lib/redux/slices/hubSlice";
 import { connectHub, hubId } from "@/lib/ucscConnection";
 import { listUcscHubs, loadUcscHub, type UcscHub } from "@/lib/ucscPublicHubs";
+import useExpandedNavigationTab from "@/lib/hooks/useExpandedNavigationTab";
+import { useHubAssemblies } from "./useHubAssemblies";
 import "./UcscHubs.css";
 
-type Props = { active: boolean; genomes: string[] };
-
-export default function UcscDirectory({ active, genomes }: Props) {
+export default function UcscDirectory() {
+  useExpandedNavigationTab();
+  const genomes = useHubAssemblies().map(config => config.id);
   const { push } = useNavigation();
   const dispatch = useAppDispatch();
   const sessionId = useAppSelector(selectCurrentSessionId);
@@ -24,20 +26,20 @@ export default function UcscDirectory({ active, genomes }: Props) {
   const scope = JSON.stringify(genomes);
 
   useEffect(() => {
-    if (!active || registry || failed) return;
+    if (registry || failed) return;
     const controller = new AbortController();
     listUcscHubs(controller.signal).then(
       hubs => { if (!controller.signal.aborted) setRegistry(hubs); },
       () => { if (!controller.signal.aborted) setFailed(true); },
     );
     return () => controller.abort();
-  }, [active, registry, failed]);
+  }, [registry, failed]);
 
   useEffect(() => {
     setPending("");
     setError(undefined);
     return () => request.current?.abort();
-  }, [scope, sessionId, active]);
+  }, [scope, sessionId]);
 
   const matches = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -45,7 +47,6 @@ export default function UcscDirectory({ active, genomes }: Props) {
       [hub.name, hub.description, ...hub.genomes].some(value => value.toLowerCase().includes(term))
     ).sort((a, b) => a.name.localeCompare(b.name));
   }, [registry, search]);
-  if (!active) return null;
 
   function cancelPending() {
     request.current?.abort();
@@ -82,7 +83,7 @@ export default function UcscDirectory({ active, genomes }: Props) {
   });
   const count = sections.reduce((sum, section) => sum + section.hubs.length, 0);
   return (
-    <div className="ucsc-ui">
+    <div className="ucsc-ui ucsc-directory">
       <div className="ucsc-controls">
         <input type="search" aria-label="Search hubs" placeholder="Search by name, description or assembly"
           value={search} onChange={event => setSearch(event.target.value)} />

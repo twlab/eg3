@@ -29,6 +29,7 @@ import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef, use
 import Logo from "../../assets/logo.png";
 import useSmallScreen from "../../lib/hooks/useSmallScreen";
 import { useAppDispatch, useAppSelector } from "../../lib/redux/hooks";
+import { selectUcscHubs } from "../../lib/redux/slices/hubSlice";
 import {
   NavigationRoute,
   selectNavigationTab,
@@ -90,6 +91,10 @@ export default function NavBar(props: NavBarProps) {
 
   const dispatch = useAppDispatch();
   const currentTab = useAppSelector(selectNavigationTab);
+  const hubCount = useAppSelector(state => selectUcscHubs(state).length);
+  const rowHeight = isSmallScreen ? 39 : 33;
+  // Include the connected hubs heading and up to four shortcuts before scrolling.
+  const tracksHeight = 66 + 8 * rowHeight + (hubCount ? 38 + Math.min(hubCount, 4) * rowHeight : 0);
   const currentSession: BrowserSession | null =
     useAppSelector(selectCurrentSession);
 
@@ -576,7 +581,8 @@ export default function NavBar(props: NavBarProps) {
                 onDockChange={canDock ? active => setDockedTab(active ? currentTab : null) : undefined}
                 onPinChange={currentTab === "regions" ? setKeepSearch : undefined}
                 initialWidth={280}
-                initialHeight={currentTab === "help" ? 326 : currentTab === "settings" ? 250 : 300}
+                initialHeight={currentTab === "tracks" ? tracksHeight
+                  : currentTab === "help" ? 326 : currentTab === "settings" ? 250 : 300}
                 onClose={() => dispatch(setNavigationTab(null))}
                 onIncrement={incrementPanelCounter}
                 navigationPath={navigationPath}

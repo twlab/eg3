@@ -51,6 +51,8 @@
 .ucsc-toolbar > :first-child { margin-right: auto; }
 .ucsc-ui label { gap: 7px; cursor: pointer; }
 .ucsc-links { margin-top: 4px; }
+.ucsc-directory { padding: 3px 10px 10px; }
+.ucsc-directory .ucsc-controls { position: sticky; top: 0; z-index: 1; }
 .ucsc-directory-row { justify-content: space-between; padding: 9px; border-bottom: 1px solid var(--hub-rule); }
 .ucsc-directory-row:nth-of-type(even) { background: var(--hub-soft); }
 .ucsc-section, .ucsc-group-bar { background: var(--hub-group); padding: 6px 10px; font-weight: 600; }

@@ -205,12 +205,28 @@ try {
       unsupported: { type: "bigMaf", bigDataUrl: "https://tracks.example.org/other.bb" },
     } } });
   });
-  await page.goto(site + "?genome=hg38");
+  // Keep one initial signal pending while selecting a new one. Initial rendering
+  // must not swallow later edits. Use a WashU JSON5 hub to exercise both formats.
+  const initial = "https://initial.example.org/";
+  let finishInitial;
+  const hold = new Promise(resolve => { finishInitial = resolve; });
+  await page.route(initial + "hub.json", route => route.fulfill({ headers: cors,
+    body: "[{type:'ruler',name:'Ruler',showOnHubLoad:true},{type:'bigwig',name:'Pending',url:'slow.bw',showOnHubLoad:true}]",
+  }));
+  await page.route(initial + "slow.bw*", async route => {
+    await hold;
+    return route.abort();
+  });
+  const initialRequest = page.waitForRequest(initial + "slow.bw*");
+  await page.goto(site + "?genome=hg38&noDefaultTracks=1&hub=" + encodeURIComponent(initial + "hub.json"));
+  await initialRequest;
   await tracks.click();
   await button("Public Data Hubs").click();
-  assert.equal(await button("WashU").getAttribute("aria-pressed"), "true");
+  await panel.getByLabel("Search hubs", { exact: true }).waitFor();
+  assert.equal(await button("UCSC").count(), 0);
   assert.equal(directories, 0);
-  await button("UCSC").click();
+  await button("Back").click();
+  await button("UCSC Hubs").click();
   await panel.getByRole("button", { name: "Retry", exact: true }).click();
   await button("Load Heart for hg38").waitFor();
   assert.equal(await button("Load Other for hg38").count(), 0);
@@ -229,8 +245,6 @@ try {
   const heart = page.getByRole("checkbox", { name: "Heart signal" });
   await heart.waitFor();
   await button("Back").click();
-  await button("WashU").click();
-  await button("UCSC").click();
   await hubSearch.fill("");
   const isSlow = request => request.url().includes(".slow;");
   const pending = page.waitForRequest(isSlow);
@@ -254,6 +268,7 @@ try {
   await button("Back").click();
   await button("Add hub from URL").click();
   await panel.getByLabel("Remote Hub URL").waitFor();
+  await panel.getByText("UCSC track hubs", { exact: true }).waitFor();
   await button("Back").click();
   await button("Back").click();
   await button("Track Facet Table").click();
@@ -302,6 +317,7 @@ try {
   const firstData = page.waitForRequest("https://custom.example.org/hg38/One.bw");
   await button("Add 1 track").click();
   await firstData;
+  finishInitial();
   await panel.getByText("Added 1", { exact: true }).waitFor();
   assert.equal(await one.isDisabled(), true);
   await button("Back").click();

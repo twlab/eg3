@@ -76,7 +76,6 @@ interface TrackState {
 }
 
 function AddTracks() {
-  useMidSizeNavigationTab();
   const currentSession = useAppSelector(selectCurrentSession);
   const customTracksPool = useAppSelector(selectCustomTracksPool);
   const [submitted, setSubmitted] = React.useState(false);
@@ -779,7 +778,8 @@ function AddDataHubs({ expanded }: { expanded?: string }) {
             onChange={(e) => setInputUrl(e.target.value)}
           />
           <p className="text-xs text-gray-600 dark:text-gray-300">
-            WashU JSON or UCSC hub.txt, genomes.txt or trackDb.txt. A standalone trackDb uses {currentSession?.genomeId}.
+            Supports WashU JSON and <strong>UCSC track hubs</strong> (hub.txt, genomes.txt or trackDb.txt).
+            A standalone trackDb uses {currentSession?.genomeId}.
           </p>
           <Button
             active={!!inputUrl.trim() && !isLoading}

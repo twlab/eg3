@@ -2,9 +2,8 @@ import { useMemo, useState, useEffect, useRef } from "react";
 import _ from "lodash";
 import { useStore } from "react-redux";
 import type { RootState } from "@/lib/redux/createStore";
-import UcscDirectory from "./UcscDirectory";
+import { useHubAssemblies, type PublicHub } from "./useHubAssemblies";
 
-import useCurrentGenome from "@/lib/hooks/useCurrentGenome";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
 import {
   selectCurrentSession,
@@ -16,7 +15,6 @@ import FacetTable from "./FacetTable";
 import { PlusIcon, CheckIcon, XMarkIcon } from "@heroicons/react/24/solid";
 import { InformationCircleIcon } from "@heroicons/react/24/outline";
 import { ITrackModel } from "wuepgg3-track";
-import { useQueryGenomes } from "@/lib/hooks/useQueryGenomes";
 
 import {
   addPublicTracksPool,
@@ -32,29 +30,16 @@ import useExpandedNavigationTab from "../../../../../lib/hooks/useExpandedNaviga
 // wuepgg3-track Imports
 import { DataHubParser, Json5Fetcher } from "wuepgg3-track";
 
-type PublicHub = {
-  url: string;
-  name: string;
-  collection: string;
-  genome: string;
-  description?: unknown;
-  numTracks?: number;
-  oldHubFormat?: boolean;
-};
-
 type HubStatus = { loading?: boolean; error?: string; count?: number };
 export default function PublicDataHubs() {
   useExpandedNavigationTab();
-  const genomeConfig = useCurrentGenome();
   const loadedPublicHub = useAppSelector(selectLoadedPublicHub);
   const publicTracksPool = useAppSelector(selectPublicTracksPool);
   const dispatch = useAppDispatch();
   const currentSession = useAppSelector(selectCurrentSession);
-  const queryGenomes = useQueryGenomes(currentSession?.tracks, genomeConfig?.id);
   const [searchQuery, setSearchQuery] = useState("");
   const store = useStore<RootState>();
   const sessionId = useAppSelector(selectCurrentSessionId);
-  const [source, setSource] = useState<"WashU" | "UCSC">("WashU");
   const [status, setStatus] = useState<Record<string, HubStatus>>({});
   const requests = useRef(new Map<string, AbortController>());
   const [infoHub, setInfoHub] = useState<PublicHub | null>(null);
@@ -70,21 +55,7 @@ export default function PublicDataHubs() {
     }
   }, [publicTracksPool.length]);
 
-  const assemblies = useMemo(() => {
-    if (!genomeConfig || !currentSession ||
-        ![genomeConfig.id, genomeConfig.name].includes(currentSession.genomeId)) return [];
-    const result: { id: string; publicHubList?: PublicHub[] }[] = [
-      { id: genomeConfig.id, publicHubList: genomeConfig.publicHubList },
-    ];
-    for (const track of currentSession.tracks) {
-      const query = track.querygenome && queryGenomes.get(track.querygenome);
-      if (!query) continue;
-      const id = query.genome.getName();
-      if (!result.some(item => item.id === id)) result.push({ id, publicHubList: query.publicHubList });
-    }
-    return result;
-  }, [genomeConfig, currentSession, queryGenomes]);
-
+  const assemblies = useHubAssemblies();
   const scope = JSON.stringify(assemblies.map(config => config.id));
   useEffect(() => {
     const pending = requests.current;
@@ -190,34 +161,20 @@ export default function PublicDataHubs() {
       ref={searchBarGeometry.ref}
       className="sticky top-0 z-20 bg-white dark:bg-dark-background pb-1"
     >
-      <div className="flex items-center gap-2 pt-1">
-        <div role="group" aria-label="Hub source" className="inline-flex rounded-md border border-gray-300 dark:border-gray-600 p-0.5">
-          {(["WashU", "UCSC"] as const).map(label => (
-            <button
-              key={label}
-              aria-pressed={source === label}
-              onClick={() => { setSource(label); setSearchQuery(""); }}
-              className={`rounded px-3 py-1 text-sm font-medium ${source === label
-                ? "bg-blue-700 text-white"
-                : "text-primary hover:bg-gray-100 dark:text-white dark:hover:bg-gray-700"}`}
-            >{label}</button>
-          ))}
-        </div>
-        {source === "WashU" && (
-          <span className="text-xs text-gray-600 dark:text-gray-300" role="status">
-            {filtered.length === hubs.length ? hubs.length : filtered.length + " of " + hubs.length} {hubs.length === 1 ? "hub" : "hubs"}
-          </span>
-        )}
+      <div className="flex items-center gap-3 py-1">
+        <input
+          type="search"
+          aria-label="Search hubs"
+          placeholder="Search hubs..."
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          className="min-w-0 flex-1 px-3 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-md focus:ring-2 focus:ring-blue-500 bg-white dark:bg-dark-background text-primary dark:text-white"
+        />
+        <span className="text-xs text-gray-600 dark:text-gray-300" role="status">
+          {filtered.length === hubs.length ? hubs.length : filtered.length + " of " + hubs.length} {hubs.length === 1 ? "hub" : "hubs"}
+        </span>
       </div>
-      {source === "WashU" && <input
-        type="search"
-        aria-label="Search hubs"
-        placeholder="Search hubs..."
-        value={searchQuery}
-        onChange={(e) => setSearchQuery(e.target.value)}
-        className="w-full px-3 py-1 mt-2 mb-1 text-sm border border-gray-300 dark:border-gray-600 rounded-md focus:ring-2 focus:ring-blue-500 bg-white dark:bg-dark-background text-primary dark:text-white"
-      />}
-      {source === "WashU" && publicTracksPool.length > 0 && showPoolNotice ? (
+      {publicTracksPool.length > 0 && showPoolNotice ? (
         <div className="px-4  flex justify-center">
           <div
             role="button"
@@ -368,7 +325,7 @@ export default function PublicDataHubs() {
 
   return (
     <div ref={rootRef} className="px-2 pt-1">
-      {source === "WashU" && currentSession && publicTracksPool.length > 0 ? (
+      {currentSession && publicTracksPool.length > 0 ? (
         <div>
           <FacetTable
             tracks={publicTracksPool}
@@ -391,16 +348,15 @@ export default function PublicDataHubs() {
       {!isModalOpen ? (
         <>
           {renderSearchBar()}
-          <UcscDirectory active={source === "UCSC"} genomes={assemblies.map(config => config.id)} />
-          {source === "WashU" && filtered.length === 0 && (
+          {filtered.length === 0 && (
             <p className="py-3 text-sm">{hubs.length ? "No hubs match your search." :
-              `No ${source} hubs listed for ${assemblies.map(config => config.id).join(", ")}.`}</p>
+              `No public hubs listed for ${assemblies.map(config => config.id).join(", ")}.`}</p>
           )}
-          {source === "WashU" && <div>
+          <div>
             {Object.entries(groupedHubs).map(([collection, hubs]) =>
               renderHubGroup(collection, hubs),
             )}
-          </div>}
+          </div>
           {renderInfoModal()}
         </>
       ) : (
