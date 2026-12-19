@@ -1,50 +1,26 @@
-# React + TypeScript + Vite
+# WashU Epigenome Browser
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+This workspace builds the full website and the embeddable Browser. Run the commands below from the repository root using Node.js 22 and Yarn Classic.
 
-Currently, two official plugins are available:
+## Embed a browser in a site
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+Start with [twlab/embed-eg3](https://github.com/twlab/embed-eg3) for a runnable example, or follow the [embedding guide](../docs/docs/embedding.md) for HTML, JavaScript and React. The [package README](embed/README.md) describes the files that ship with the preview.
 
-## Expanding the ESLint configuration
+To build the preview from this checkout and test it with Chrome, run
 
-If you are developing a production application, we recommend updating the configuration to enable type aware lint rules:
-
-- Configure the top-level `parserOptions` property like this:
-
-```js
-export default tseslint.config({
-  languageOptions: {
-    // other options...
-    parserOptions: {
-      project: ['./tsconfig.node.json', './tsconfig.app.json'],
-      tsconfigRootDir: import.meta.dirname,
-    },
-  },
-})
+```sh
+yarn install --frozen-lockfile
+yarn package:embed
+yarn test:embed
 ```
 
-- Replace `tseslint.configs.recommended` to `tseslint.configs.recommendedTypeChecked` or `tseslint.configs.strictTypeChecked`
-- Optionally add `...tseslint.configs.stylisticTypeChecked`
-- Install [eslint-plugin-react](https://github.com/jsx-eslint/eslint-plugin-react) and update the config:
+The ZIP, package tarball and standalone example are written to `docs/static/downloads/embed/`. Set `CHROME_PATH` if you use a separate Chromium executable. The package command runs locally and does not publish to npm.
 
-```js
-// eslint.config.js
-import react from 'eslint-plugin-react'
+## Develop the website
 
-export default tseslint.config({
-  // Set the react version
-  settings: { react: { version: '18.3' } },
-  plugins: {
-    // Add the react plugin
-    react,
-  },
-  rules: {
-    // other rules...
-    // Enable its recommended rules
-    ...react.configs.recommended.rules,
-    ...react.configs['jsx-runtime'].rules,
-  },
-})
+```sh
+yarn install --frozen-lockfile
+yarn workspace eg-next dev
 ```
+
+Run `yarn workspace eg-next test` for the browser tests and `yarn workspace eg-next build` for a production build. See the [repository README](../README.md) for configuration, mirrors and releases.

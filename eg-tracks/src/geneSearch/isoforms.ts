@@ -44,7 +44,13 @@ export function reloadGeneSearch(source: Omit<Source, "label">) {
 export async function loadIsoforms(match: Match, signal: AbortSignal) {
   const { source, hit } = match;
   const genes: Gene[] = [];
-  await reader(source.url, source.indexUrl).getLines(hit.chrom, hit.start, hit.end, {
+  signal.throwIfAborted();
+  const tabix = reader(source.url, source.indexUrl);
+  // Tabix shares the first index parse across lookups. A canceled selection
+  // must not abort that parse for a second panel or a Strict Mode remount.
+  await tabix.getMetadata();
+  signal.throwIfAborted();
+  await tabix.getLines(hit.chrom, hit.start, hit.end, {
     signal,
     lineCallback(line) {
       const gene = fromLocus(line, match);

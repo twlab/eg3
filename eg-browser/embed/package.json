@@ -1,6 +1,6 @@
 {
   "name": "wuepgg",
-  "version": "63.0.0-preview.2",
+  "version": "63.0.0-preview.3",
   "private": true,
   "description": "WashU Epigenome Browser for JavaScript and React",
   "type": "module",
