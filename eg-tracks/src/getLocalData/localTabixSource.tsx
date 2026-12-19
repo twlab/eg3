@@ -3,63 +3,42 @@ import { BlobFile } from "generic-filehandle";
 import { chromAlias } from "../getRemoteData/fetchFunctions";
 
 import { ensureMaxListLength } from "../models/util";
-// import ChromosomeInterval from "../../model/interval/ChromosomeInterval";
 
 /**
- * A DataSource that gets BedRecords from remote bed files.  Designed to run in webworker context.  Only indexed bed
- * files supported.
+ * Read a local data file and its Tabix index in either selection order.
  *
  * @author Daofeng Li based on Silas's version
  */
 class LocalTabixSource {
-  trackModel: any;
-  blob: any;
-  indexBlob?: any;
   dataLimit: number;
   tabix: TabixIndexedFile;
   private chromNamingCache: boolean | null = null;
-  /**
-   * Prepares to fetch data from a bed file located at the input url.  Assumes the index is located at the same url,
-   * plus a file extension of ".tbi".  This method will request and store the tabix index from this url immediately.
-   *
-   * @param {string} url - the url of the bed-like file to fetch.
-   */
 
   constructor(trackModel, dataLimit = 100000) {
-    if (trackModel.files[0].name.length > trackModel.files[1].name.length) {
-      this.blob = trackModel.files[1];
-      this.indexBlob = trackModel.files[0];
-    } else {
-      this.blob = trackModel.files[0];
-      this.indexBlob = trackModel.files[1];
+    const [first, second] = trackModel.files ?? [];
+    const [data, index] = first?.name?.endsWith(".tbi")
+      ? [second, first]
+      : [first, second];
+    if (!data?.name || index?.name !== data.name + ".tbi") {
+      throw new Error("Select the local data file and its matching .tbi index.");
     }
 
     this.dataLimit = dataLimit;
     this.tabix = new TabixIndexedFile({
-      filehandle: new BlobFile(this.blob),
-      tbiFilehandle: new BlobFile(this.indexBlob),
+      filehandle: new BlobFile(data),
+      tbiFilehandle: new BlobFile(index),
     });
   }
 
-  async detectChromosomeNaming(): Promise<boolean | null> {
-    if (this.chromNamingCache !== null) {
-      return this.chromNamingCache;
-    }
-    try {
-      const names = await this.tabix.getReferenceSequenceNames();
-      const firstChrom = names[0];
-      if (!firstChrom) {
-        this.chromNamingCache = false;
-        return false;
-      }
+  async detectChromosomeNaming(): Promise<boolean> {
+    if (this.chromNamingCache === null) {
+      const [firstChrom] = await this.tabix.getReferenceSequenceNames();
       this.chromNamingCache =
+        !!firstChrom &&
         !chromAlias[firstChrom] &&
         Object.values(chromAlias).some((aliases) => aliases.has(firstChrom));
-      return this.chromNamingCache;
-    } catch (error) {
-      console.error("Error detecting chromosome naming. Check file format.");
-      return null;
     }
+    return this.chromNamingCache;
   }
 
   /**
@@ -88,12 +67,10 @@ class LocalTabixSource {
         chr: locus.chr,
         data: dataForEachLocus[index],
       }));
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
-      return {
-        error: true,
-        message: `Failed to fetch data: ${detail}`,
-      };
+    } catch {
+      throw new Error(
+        "Could not read the local track. Check the compressed data file and its matching .tbi index.",
+      );
     }
   };
 

@@ -9,6 +9,7 @@ import NavigationContext from "../models/NavigationContext";
 import DisplayedRegionModel from "../models/DisplayedRegionModel";
 import BigSourceWorker from "./BigSourceWorker";
 import BigGenePredSource from "./BigGenePredSource";
+import { ZOOM_REQUIRED } from "./trackFetchError";
 function objToInstanceAlign(alignment: { [key: string]: any }) {
   let visRegionFeatures: Feature[] = [];
 
@@ -195,7 +196,7 @@ async function snpFetch(regionData: any) {
   try {
     const fetchPromises = regionData.nav.map(async (region: any) => {
       if (region.end - region.start > 30000) {
-        throw new Error("Please zoom in to see content. ");
+        throw new Error(ZOOM_REQUIRED);
       }
 
       const url = `${api}/${region.chr.substr(3)}:${region.start}-${
@@ -216,7 +217,7 @@ async function snpFetch(regionData: any) {
         return response.json();
       } catch (error) {
         if (region.end - region.start > 30000) {
-          throw new Error("Please zoom in to see content. ");
+          throw new Error(ZOOM_REQUIRED);
         } else {
           console.error(
             `Error fetching SNP data for region ${region.chr}:${region.start}-${region.end}: `,
@@ -258,10 +259,19 @@ function createFetchInstance(type: string, url: string, indexUrl: any, reload: b
   throw new Error(`Unsupported track type: ${type}. `);
 }
 
+// Inline workers run from a blob URL. They inherit the site's origin, but
+// fetch cannot resolve a path like /browser/hg19/track.gz against blob:.
+function resolveTrackUrl(url: string) {
+  const origin = globalThis.location?.origin;
+  return typeof url === "string" && url.startsWith("/") && origin && origin !== "null"
+    ? new URL(url, origin).href
+    : url;
+}
+
 async function fetchFromSource(regionData: any) {
-  const type = regionData.trackModel.type;
-  const indexUrl = regionData.trackModel.indexUrl || null;
-  const url = regionData.trackModel.url;
+  const { type, indexUrl: indexPath } = regionData.trackModel;
+  const indexUrl = indexPath ? resolveTrackUrl(indexPath) : null;
+  const url = resolveTrackUrl(regionData.trackModel.url);
 
   // A shared data URL may have different explicit indexes or readers.
   const key = JSON.stringify([type, url, indexUrl]);
@@ -281,13 +291,13 @@ async function fetchFromSource(regionData: any) {
       trackType: regionData.trackModel.type,
     };
     if (JASPAR.has(type) && regionData.basesPerPixel > 2) {
-      throw new Error("Please zoom in to see content. ");
+      throw new Error(ZOOM_REQUIRED);
     }
     if (
       (REPEATMASKER.has(type) || RMSKV2.has(type)) &&
       regionData.basesPerPixel > 1000
     ) {
-      throw new Error("Please zoom in to see content. ");
+      throw new Error(ZOOM_REQUIRED);
     }
     if (HIC.has(type)) {
       const data = await fetchInstance.getData(

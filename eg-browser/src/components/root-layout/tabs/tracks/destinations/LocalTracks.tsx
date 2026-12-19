@@ -1,3 +1,4 @@
+import { localPairs } from "@/lib/localPairs";
 import Button from "@/components/ui/button/Button";
 import TabView from "@/components/ui/tab-view/TabView";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
@@ -153,27 +154,7 @@ metadata: { genome: currentSession?.genomeId ?? "" },
           })
       );
     } else {
-      let indexSuffix = trackState.indexSuffix;
-
-      // Create a map to store files without suffix as keys and corresponding file objects as values
-      const fileMap = new Map();
-
-      fileList.forEach((file) => {
-        const nameWithoutSuffix = file.name.replace(indexSuffix, "");
-
-        if (!fileMap.has(nameWithoutSuffix)) {
-          // Initialize an array for this name without suffix
-          fileMap.set(nameWithoutSuffix, []);
-        }
-
-        // Add the current file object to the array
-        fileMap.get(nameWithoutSuffix).push(file);
-      });
-      // Filter the map to keep only entries with more than one file object
-      const matchingFiles = Array.from(fileMap.values()).filter(
-        (fileArray) => fileArray.length > 1
-      );
-
+      const matchingFiles = localPairs(fileList, trackState.indexSuffix);
       if (matchingFiles.length === 0) {
         setTrackState((prev) => ({
           ...prev,
@@ -182,46 +163,19 @@ metadata: { genome: currentSession?.genomeId ?? "" },
         return null;
       }
 
-      matchingFiles.map((item) => {
-        tracks.push(
-          new TrackModel({
-            type: trackState.type,
-            url: "",
-            fileObj: item[0],
-            name: item[0].name,
-            label: item[0].name,
-            files: item,
-            id: generateUUID(),
-            options: trackState.options ? trackState.options : {},
-          })
-        );
-      });
-
-      //__________________________________________________________________________
-
-      // if (
-      //   fileList[0].name.replace(indexSuffix, "") !==
-      //   fileList[1].name.replace(indexSuffix, "")
-      // ) {
-      //   setTrackState((prev) => ({
-      //     ...prev,
-      //     msg: "Please select both track and index files",
-      //   }));
-      //   return null;
-      // }
-
-      // tracks = [
-      //   new TrackModel({
-      //     type: trackState.type,
-      //     url: "",
-      //     fileObj: fileList[1],
-      //     name: fileList[0].name,
-      //     label: fileList[0].name,
-      //     files: fileList,
-      //     id: generateUUID(),
-      //     options: trackState.options ? trackState.options : {},
-      //   }),
-      // ];
+      tracks = matchingFiles.map(([data, index]) =>
+        new TrackModel({
+          type: trackState.type,
+          url: "",
+          fileObj: data,
+          name: data.name,
+          label: data.name,
+          files: [data, index],
+          metadata: { genome: trackState.metadata.genome },
+          id: generateUUID(),
+          options: trackState.options ?? {},
+        }),
+      );
     }
 
     dispatch(

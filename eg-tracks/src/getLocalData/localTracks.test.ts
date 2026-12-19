@@ -1,0 +1,147 @@
+import { deflateSync, gzipSync } from "node:zlib";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { fetchGenomicData } from "../getRemoteData/fetchFunctions";
+import TrackModel from "../models/TrackModel";
+
+vi.hoisted(() => {
+  vi.stubGlobal("self", globalThis);
+});
+// Use hic-straw's ES module in Vitest. Its UMD build expects a browser bundler.
+vi.mock("hic-straw/dist/hic-straw.min.js", () =>
+  import("hic-straw/dist/hic-straw.esm.js"),
+);
+vi.mock("../getRemoteData/BigSourceWorker", () => ({ default: class {} }));
+vi.mock("./LocalBigSource", () => ({ default: class {} }));
+
+beforeEach(() => {
+  vi.stubGlobal("fetch", vi.fn());
+  vi.stubGlobal("FileReader", class {
+    result?: ArrayBuffer;
+    onload?: () => void;
+    async readAsArrayBuffer(blob: Blob) {
+      this.result = await blob.arrayBuffer();
+      this.onload?.();
+    }
+  });
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+const locus = { chr: "chr1", start: 0, end: 100 };
+
+async function readTrack(track: any) {
+  const [data] = await fetchGenomicData([{
+    primaryGenName: "hg19",
+    genomicLoci: [locus],
+    visData: {
+      visRegion: {
+        _navContext: { _name: "hg19", _features: [{ name: "chr1", locus }] },
+        _startBase: 0,
+        _endBase: 100,
+      },
+    },
+    trackModelArr: [new TrackModel({ name: "test", id: crypto.randomUUID(), ...track })],
+  }]);
+  return data.fetchResults[0];
+}
+
+function ints(...values: number[]) {
+  const buffer = Buffer.alloc(values.length * 4);
+  values.forEach((value, i) => buffer.writeUInt32LE(value, i * 4));
+  return buffer;
+}
+
+// Minimal .hic v8 with one resolution and one contact between bins 1 and 3.
+function hic() {
+  const header = Buffer.concat([
+    Buffer.from("HIC\0"), ints(8, 0, 0), Buffer.from("hg19\0"),
+    ints(0, 1), Buffer.from("chr1\0"), ints(100, 1, 10, 0),
+  ]);
+  const block = deflateSync(Buffer.concat([
+    ints(1, 1, 3), Buffer.from([0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 7, 0]),
+  ]));
+  const matrix = Buffer.concat([
+    ints(0, 0, 1), Buffer.from("BP\0"), ints(0, 0, 0, 0, 0, 10, 50, 1, 1),
+    ints(0, header.length, 0, block.length),
+  ]);
+  const position = header.length + block.length;
+  header.writeUInt32LE(position + matrix.length, 8);
+  const footer = Buffer.concat([
+    ints(24, 1), Buffer.from("0_0\0"), ints(position, 0, matrix.length, 0, 0, 0),
+  ]);
+  return new File([header, block, matrix, footer], "test.hic");
+}
+
+it("reads a local .hic in the browser fetch path with no URL", async () => {
+  const track = await readTrack({ type: "hic", fileObj: hic(), url: "" });
+  expect(track.errorType).toBeNull();
+  expect(track.fileInfos).toMatchObject({ resolutions: [10], normOptions: ["NONE"] });
+  expect(track.result).toMatchObject([
+    { locus1: { start: 10 }, locus2: { start: 30 }, score: 7 },
+  ]);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+function tabixPair(record: string) {
+  const text = "chr1\t10\t20\t" + record + "\n";
+  const index = Buffer.concat([
+    Buffer.from("TBI\x01"), ints(1, 0x10000, 1, 2, 3, 35, 0, 5),
+    Buffer.from("chr1\0"), ints(1, 4681, 1, 0, 0, text.length, 0, 1, 0, 0),
+  ]);
+  return [
+    new File([gzipSync(text)], "test.gz"),
+    new File([gzipSync(index)], "test.gz.tbi"),
+  ];
+}
+
+it("reads local longrange data with the index selected first", async () => {
+  const [data, index] = tabixPair("chr1:40-50,7\t1\t+");
+  const track = await readTrack({ type: "longrange", fileObj: index, files: [index, data] });
+  expect(track.errorType).toBeNull();
+  expect(track.result).toMatchObject([
+    { chr: "chr1", data: [{ start: 10, 3: "chr1:40-50,7" }] },
+  ]);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["/browser/hg19/test.gz", undefined],
+  ["/browser/hg19/test.gz", "/indexes/test.tbi"],
+  ["//data.example.org/test.gz", "//cdn.example.org/test.tbi"],
+])("resolves %s and %s in an inline worker", async (url, indexUrl) => {
+  const origin = "https://mirror.example.org";
+  vi.stubGlobal("location", new URL("blob:" + origin + "/worker-id"));
+  const [data, index] = tabixPair("7");
+  const requests: string[] = [];
+  const dataUrl = new URL(url!, origin).href;
+  const expectedIndex = indexUrl ? new URL(indexUrl, origin).href : dataUrl + ".tbi";
+  vi.stubGlobal("fetch", async (input: string) => {
+    // Native fetch cannot resolve an absolute path against a blob URL.
+    const request = new URL(input, location.href).href;
+    requests.push(request);
+    return new Response(request === dataUrl ? data : index);
+  });
+  const track = await readTrack({ type: "bedGraph", url, indexUrl });
+  expect(track.errorType).toBeNull();
+  expect(track.trackModel.url).toBe(url);
+  expect(track.trackModel.indexUrl).toBe(indexUrl);
+  expect(track.result).toMatchObject([
+    { chr: "chr1", data: [{ start: 10, 3: "7" }] },
+  ]);
+  expect(requests).toEqual([expectedIndex, dataUrl]);
+});
+
+it("keeps local index errors readable", async () => {
+  const [data] = tabixPair("chr1:40-50,7\t1\t+");
+  const index = new File(["broken"], "test.gz.tbi");
+  const track = await readTrack({ type: "longrange", fileObj: data, files: [data, index] });
+  expect(track.errorType).toMatch(/\.tbi/);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("explains how to supply the missing index of a local hub track", async () => {
+  const [data] = tabixPair("chr1:40-50,7\t1\t+");
+  const track = await readTrack({ type: "longrange", fileObj: data, files: [data, undefined] });
+  expect(track.errorType).toMatch(/matching \.tbi/);
+  expect(fetch).not.toHaveBeenCalled();
+});

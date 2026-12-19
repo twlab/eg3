@@ -1633,48 +1633,7 @@ export const displayModeComponentMap: { [key: string]: any } = {
     if (updatedLegend) {
       updatedLegend.current = legendProps;
     }
-    const legend = configOptions.forceSvg ? (
-      <TrackLegend {...legendProps} />
-    ) : null;
-
-    return errorInfo && errorInfo === "Please zoom in to see content. " ? (
-      <div
-        onClick={() => handleRetryFetchTrack(trackModel.id)}
-        style={{
-          width: trackState.visWidth,
-          height: 40,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          // gap: "8px",
-          backgroundColor: "#DFF1F1",
-          // border: "1px solid #BBD5DA",
-          borderRadius: "8px",
-          fontFamily: "Google Sans, Roboto, sans-serif",
-          fontSize: "16px",
-          color: "#254c53",
-          cursor: "pointer",
-          transition: "background-color 0.2s",
-        }}
-        onMouseEnter={(e) => {
-          (e.target as HTMLDivElement).style.backgroundColor = "#BBD5DA";
-        }}
-        onMouseLeave={(e) => {
-          (e.target as HTMLDivElement).style.backgroundColor = "#DFF1F1";
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "row",
-            alignItems: "center",
-            gap: "2px",
-          }}
-        >
-          <span>{errorInfo ? errorInfo : "Something went wrong"}</span>
-        </div>
-      </div>
-    ) : (
+    return (
       <TrackFetchError
         width={trackState.visWidth}
         windowWidth={windowWidth}
