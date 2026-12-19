@@ -7,7 +7,7 @@
 ### current generation since 2025
 
 * [Access the Browser](https://epigenomegateway.wustl.edu/browser/)
-* [AWS mirrow](https://epigenomegateway.org/browser/)
+* [AWS mirror](https://epigenomegateway.org/browser/)
 * [Source code](https://github.com/twlab/eg3)
 * [Documentation](https://epgg.github.io/)
 
@@ -43,9 +43,9 @@
 
 * the Browser is now running on your computer at <http://localhost:5173/browser/>
 
-### Releasing v63
+### Releasing v64
 
-Follow the [release checklist](docs/release-63.md) to test a combined browser and catalog preview, publish the matching site settings and roll back if needed. The [editable WashU GenomeHub catalog](https://github.com/twlab/eg3-genomes) has a separate publication workflow.
+Read the [v64 release notes](Version.md#6400) and use the [release checklist](docs/release-64.md) to test the candidate, preserve each site's settings and verify the rollout. The [editable WashU GenomeHub catalog](https://github.com/twlab/eg3-genomes) has a separate publication workflow.
 
 ### Running a mirror
 
@@ -94,7 +94,7 @@ See [Run your own copy](https://epgg.github.io/installation) in the documentatio
 
 ## Embed EG3 on a website
 
-Try the [runnable examples](https://github.com/twlab/embed-eg3) or see [Embed the Browser](docs/docs/embedding.md) for the HTML iframe, a single-file JavaScript viewer and React components. The [gene explorer](eg-browser/embed/index.html) connects a host page to GENCODE v50. The v63 preview APIs are available in the downloads built with the documentation. The existing npm release 62.0.2 lacks these APIs and may forward failed BigWig requests to a proxy.
+Try the [runnable examples](https://github.com/twlab/embed-eg3) or see [Embed the Browser](docs/docs/embedding.md) for the HTML iframe, a single-file JavaScript viewer and React components. The [gene explorer](eg-browser/embed/index.html) connects a host page to GENCODE v50. The embedding package has its own version. The documentation downloads include the `63.0.0-preview.3` package. The existing npm release 62.0.2 lacks these APIs and may forward failed BigWig requests to a proxy.
 
 From a checkout with dependencies installed, run `yarn package:embed` to create the standalone ZIP and npm preview tarball in `docs/static/downloads/embed/`. Run `yarn test:embed` with Google Chrome installed, or set `CHROME_PATH` to a Chromium executable. It exercises the actual downloads against synthetic data without contacting track hosts. No publish step is involved.
 

@@ -13,6 +13,12 @@ The **WashU Epigenome Browser** is a web-based genome browser for exploring geno
 
 This documentation describes the current generation of the Browser, available since 2025 at [https://epigenomegateway.wustl.edu/browser/](https://epigenomegateway.wustl.edu/browser/).
 
+## What's new in v64
+
+- In the genome picker, [explore UCSC GenArk](use-the-browser/pick-genome.md#explore-genark) or search for `HG00438` to [compare both HPRC haplotypes](use-the-browser/pick-genome.md#hprc) on hg38 or CHM13. These choices depend on the site's catalog.
+- On a wide screen, [dock a panel](use-the-browser/browsing-ui.md#work-with-panels) beside the tracks. Try [SNP search](use-the-browser/browsing-ui.md#snp-search) with `rs7412` on hg19 or hg38.
+- To add the browser to another site, see the [iframe, JavaScript and React examples](embedding.md).
+
 ## Basic usage
 
 1. **Pick a genome.** Choose one of the built-in genome assemblies, or add your own. See [Pick a genome](use-the-browser/pick-genome.md).

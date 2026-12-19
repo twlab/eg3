@@ -1,6 +1,7 @@
 // Exercise the compiled site at the WashU origin. Every request is intercepted.
 import assert from "node:assert/strict";
 import path from "node:path";
+import { readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 
 const dist = path.resolve("eg-browser/dist");
@@ -52,6 +53,20 @@ try {
   const tracks = button("Tracks");
   const remote = button("Remote Tracks");
 
+  // The navbar shows the release number. Open tabs compare the separate
+  // build ID in version.json, which can change between builds of one release.
+  const { version } = JSON.parse(readFileSync("eg-browser/package.json", "utf8"));
+  await page.locator(".browser-header").getByText("v" + version, { exact: true }).waitFor();
+  const versionUrl = site + "version.json";
+  const checkForUpdate = async () => {
+    const response = page.waitForResponse(versionUrl);
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    return (await response).json();
+  };
+  const current = await checkForUpdate();
+  assert.ok(current.version);
+  const update = page.getByRole("alert").filter({ hasText: "A new version of the browser is available." });
+
   await tracks.press("Enter");
   await remote.waitFor();
   assert.equal(await focused(button("Annotation Tracks")), true);
@@ -74,6 +89,14 @@ try {
   const url = page.getByLabel("File URL", { exact: true });
   const draft = "https://example.org/sample.bigWig";
   await url.fill(draft);
+  assert.equal(await update.count(), 0);
+  await page.route(versionUrl, route => route.fulfill({ json: { version: current.version + "-next" } }));
+  await checkForUpdate();
+  await update.getByRole("button", { name: "Refresh" }).waitFor();
+  await update.getByRole("button", { name: "Dismiss" }).click();
+  await page.unroute(versionUrl);
+  assert.equal(await url.inputValue(), draft);
+  assert.equal(await update.count(), 0);
   const fullWidth = (await main.boundingBox()).width;
   await button("Dock right").click();
   await button("Undock").waitFor();
@@ -207,7 +230,7 @@ try {
   assert.deepEqual(seen, ["UCSC_GI.assemblyHubList.txt", "hub.txt", id + ".chrom.sizes.txt"]);
   assert.equal(analytics, 0);
   assert.deepEqual(errors, []);
-  console.log("Passed panel navigation, docking, search, GenArk, HPRC, consent and mobile checks.");
+  console.log("Passed version and update checks, panel navigation, docking, search, GenArk, HPRC, consent and mobile checks.");
 } finally {
   await browser.close();
 }
