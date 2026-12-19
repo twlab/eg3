@@ -232,14 +232,15 @@ export default function RootLayout(props: AppProps & { standalone?: boolean }) {
         <div
           ref={browserRef}
           className={`eg-browser flex flex-col ${embedded ? "" : "h-screen"} ${darkTheme ? "dark" : ""}`}
+          data-standalone={!embedded || undefined}
           data-theme={darkTheme ? "dark" : "light"}
           style={{
             position: "relative",
             overflowX: "hidden",
+            "--eg-nav-height": `${navBarHeight}px`,
             ...(embedded && { width: props.width, maxWidth: "100%", height: props.height }),
-          }}
+          } as React.CSSProperties}
         >
-          {!embedded && <GoogleAnalytics />}
           {hub.loading && <div role="status" className="px-3 py-1 text-sm">Loading data hub…</div>}
           {hub.error && (
             <div role="alert" className="px-3 py-1 text-sm">
@@ -251,7 +252,7 @@ export default function RootLayout(props: AppProps & { standalone?: boolean }) {
               No tracks marked for display. Set showOnHubLoad to true in the hub or select tracks in the track table.
             </div>
           )}
-          <div className="flex flex-col h-full text-primary dark:text-white bg-secondary dark:bg-dark-secondary ">
+          <div className="eg-workspace flex flex-col h-full text-primary dark:text-white bg-secondary dark:bg-dark-secondary ">
             {showNavBar === false ? (
               ""
             ) : (
@@ -293,6 +294,7 @@ export default function RootLayout(props: AppProps & { standalone?: boolean }) {
                     initialWidth={Math.max(375, window.innerWidth * 0.4)}
                     initialHeight={Math.max(250, window.innerHeight - navBarHeight)}
                     onClose={() => setSessionPanel(null)}
+                    title="Sessions"
                     header={false}
                     leading={<SessionEditToggle />}
                     actions={
@@ -313,7 +315,7 @@ export default function RootLayout(props: AppProps & { standalone?: boolean }) {
               ) : null}
             </AnimatePresence>
 
-            <div>
+            <div className="eg-main">
               {/* MARK: - Main Content */}
 
               <div className="flex flex-1 h-full relative">
@@ -331,17 +333,17 @@ export default function RootLayout(props: AppProps & { standalone?: boolean }) {
                       onTabChange={(v) => dispatch(setGenomePickerTab(v))}
                       tabs={[
                         {
-                          label: "CHOOSE A GENOME",
+                          label: "Choose a genome",
                           value: "picker",
                           component: <GenomePicker variant="root" />,
                         },
                         {
-                          label: "ADD CUSTOM GENOME",
+                          label: "Add custom genome",
                           value: "add",
                           component: <AddCustomGenome />,
                         },
                         {
-                          label: "LOAD A SESSION",
+                          label: "Load a session",
                           value: "import",
                           component: <ImportSession />,
                         },
@@ -427,6 +429,7 @@ export default function RootLayout(props: AppProps & { standalone?: boolean }) {
               </footer>
             )}
           </div>
+          {!embedded && <GoogleAnalytics />}
 
           <MouseFollowingTooltip />
         </div>

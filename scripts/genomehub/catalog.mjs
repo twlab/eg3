@@ -9,7 +9,7 @@ import { allGenomes } from '../../eg-tracks/src/models/genomes/allGenomes';
 
 const builtins = new Map(allGenomes.map(g => [g.genome.getName(), g]));
 const limit = 8 * 1024 * 1024;
-const genomeFields = ['id', 'name', 'defaultRegion', 'twoBitURL', 'defaultTracks'];
+const genomeFields = ['id', 'name', 'defaultRegion', 'twoBitURL', 'snpSearch', 'defaultTracks'];
 
 function info(path) {
   const stat = lstatSync(path, { throwIfNoEntry: false });

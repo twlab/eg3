@@ -264,7 +264,9 @@ function SchemaValue({
           <span className="text-gray-400">: </span>
         </>
       )}
-      <span className="text-gray-400 italic text-xs">{"…"}</span>
+      <span className="text-gray-500 dark:text-gray-300 text-xs">
+        {keyName === "snpSearch" ? 'false or { "species": "human", "assembly": "GRCh37" }' : "…"}
+      </span>
       {!isLast && <span className="text-gray-400">,</span>}
       {annotation}
     </div>
@@ -300,7 +302,8 @@ const EXAMPLE = [
       { name: "chr1", length: 249250621 },
       { name: "chrX", length: 155270560 },
     ],
-    defaultRegion: { chr: "chr1", start: 100000, end: 200000 },
+    defaultRegion: "chr1:100000-200000",
+    snpSearch: { species: "human", assembly: "GRCh37" },
     defaultTracks: [
       {
         type: "ruler",
@@ -325,12 +328,16 @@ export default function GenomeSchemaView() {
         <span className="font-mono text-xs">▸</span> to collapse sections.
       </p>
 
+      <p className="mb-4 text-gray-600 dark:text-gray-300">
+        To enable SNP search, set <code>snpSearch</code> to the matching Ensembl species and assembly.
+        The example uses the hg19 reference. Omit this field for other custom genomes unless you have verified the match.
+      </p>
       <div className="mb-4">
         <button
           onClick={() => setShowExample((s) => !s)}
           className="text-xs px-3 py-1 rounded border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
         >
-          {showExample ? "Hide example" : "Show minimal example"}
+          {showExample ? "Hide example" : "Show example"}
         </button>
         {showExample && (
           <pre className="mt-3 p-4 rounded-lg bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-xs font-mono overflow-auto text-gray-800 dark:text-gray-200 leading-5">

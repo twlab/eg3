@@ -3,7 +3,9 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import NotFound from "./NotFound";
@@ -95,10 +97,33 @@ export default function NavigationStack({
     }
   }, [panelCounter]);
   const [path, setPathState] = useState<NavigationPath>([]);
+  const stack = useRef<HTMLDivElement>(null);
+  const rows = useRef<(HTMLElement | null)[]>([]);
+  const keyboardMove = useRef<{ from: HTMLElement; to: HTMLElement | null } | null>(null);
   const setPath = (p: NavigationPath) => {
+    const entering = p.length > path.length;
+    const panel = stack.current?.closest(".eg-panel");
+    const from = panel?.querySelector<HTMLElement>("button:focus");
+    const row = entering ? null : rows.current.pop();
+    if (entering) rows.current.push(from ?? null);
+    if (from?.matches(":focus-visible") && (entering || row)) {
+      keyboardMove.current = { from, to: row ?? null };
+    }
     setPathState(p);
     onPathChange?.(p);
   };
+
+  useLayoutEffect(() => {
+    const move = keyboardMove.current;
+    keyboardMove.current = null;
+    if (!move) return;
+    // A destination may have already focused its own input.
+    const doc = move.from.ownerDocument;
+    if (doc.activeElement !== move.from && doc.activeElement !== doc.body) return;
+    const target = move.to ?? stack.current?.closest(".eg-panel")
+      ?.querySelector<HTMLElement>('.eg-panel-bar button[aria-label="Back"]');
+    target?.focus({ preventScroll: true });
+  }, [path]);
 
   const destinationMap: Record<string, NavigationDestination> = useMemo(
     () =>
@@ -125,7 +150,7 @@ export default function NavigationStack({
 
   return (
     <NavigationStackContext.Provider value={{ path, setPath, panelCounter }}>
-      <div className="flex flex-col h-full bg-white dark:bg-dark-background">
+      <div ref={stack} className="flex flex-col h-full bg-white dark:bg-dark-background">
         {/* <NavigationToolbar
           options={currentOptions}
           canGoBack={path.length > 0}
@@ -137,6 +162,7 @@ export default function NavigationStack({
             style={{
               width,
               height,
+              visibility: path.length ? "hidden" : "visible",
               // transform: path.length > 0 ? "translateX(-33%)" : "translateX(0)",
               // opacity: path.length > 0 ? 0.3 : 1,
               // transition: "transform 220ms ease, opacity 220ms ease",
@@ -158,7 +184,7 @@ export default function NavigationStack({
                 style={{
                   width,
                   height,
-                  // transform,
+                  visibility: idx === path.length - 1 ? "visible" : "hidden",
                   // transition: "transform 220ms ease",
                 }}
               >

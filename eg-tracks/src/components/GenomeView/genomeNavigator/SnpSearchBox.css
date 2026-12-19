@@ -1,0 +1,32 @@
+.eg-snp-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.eg-snp-input input {
+  min-width: 0;
+  flex: 1;
+  padding: 4px 6px;
+  border: 1px solid var(--panel-line, #dce2e8);
+  border-radius: 4px;
+}
+.eg-snp-search p, .eg-snp-result {
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.eg-snp-search [role=alert] { color: #ae3428; }
+[data-theme=dark] .eg-snp-search [role=alert] { color: #ffae9d; }
+.eg-snp-result {
+  padding: 8px 10px;
+  border-left: 3px solid var(--panel-accent, #145b99);
+  background: var(--panel-header, #edf3f9);
+  color: var(--panel-text, #202832);
+}
+.eg-snp-result button, .eg-snp-result summary {
+  color: var(--panel-accent, #145b99);
+  cursor: pointer;
+}
+.eg-snp-result button { text-decoration: underline; }
+.eg-snp-source { font-size: 13px; color: var(--panel-muted, #546779); }

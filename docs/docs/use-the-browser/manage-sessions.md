@@ -31,7 +31,7 @@ When you are signed out, the session button sits at the right end of the top bar
 
 ![The session button of a named session that is saved remotely](./img/manage-sessions-saved-icon.png)
 
-Click it to open the session panel. The panel has two tabs, **Save/Load Session** and **Switch Session**. Close it with the red **X** at its top right, or with **Esc**.
+Click it to open the session panel. The panel has two tabs, **Save/Load Session** and **Switch Session**. Close it with the **×** at its top right, or with **Esc**.
 
 ## Switch, rename and duplicate sessions
 
@@ -212,7 +212,7 @@ The **Download** button of a session in the session list also saves that session
 
 ## Load a session
 
-**From the genome picker.** Click the **LOAD A SESSION** tab.
+**From the genome picker.** Click the **Load a session** tab.
 
 - On sites using Firebase, paste a bundle ID under **Import by Session Bundle ID** and click **Import**. Click **Restore** to open a session or **Delete** to remove it from the bundle.
 - Under **Import by File**, drag a session file onto the box or click it to choose the file. The session opens as a new session. If the site uses Firebase and the file belongs to an existing bundle, the Browser lists the sessions in that bundle instead. The link **download an example JSON file** gives an example of the format.

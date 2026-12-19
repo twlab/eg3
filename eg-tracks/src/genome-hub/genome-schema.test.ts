@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { validateGenomeData } from "./genome-schema";
 import GenomeSerializer from "./GenomeSerializer";
+import { isSnpSearchConfig } from "./snpSearch";
 
 const genome = {
   id: "custom",
@@ -23,6 +24,25 @@ function withBands(chrom: string, changes: object = {}) {
 }
 
 describe("custom genome validation", () => {
+  it("accepts only an explicit Ensembl species and assembly or a disabled search", () => {
+    const human = { species: "homo_sapiens", assembly: "GRCh37" };
+    for (const snpSearch of [false, human, { species: "species_1", assembly: "Abc-1.0_v2" }]) {
+      expect(validateGenomeData({ ...genome, snpSearch }).valid).toBe(true);
+      expect(isSnpSearchConfig(snpSearch)).toBe(snpSearch !== false);
+    }
+    for (const snpSearch of [
+      true, null, [], {}, { species: "human" }, { assembly: "GRCh38" },
+      { ...human, endpoint: "https://example.com" }, { ...human, species: "mouse" },
+      { ...human, assembly: "GRCh 37" }, { ...human, assembly: "../37" },
+      ...["Mouse", "1mouse", "mus/musculus", "mouse?x"].map(species => ({ species, assembly: "GRCm39" })),
+    ]) {
+      expect(isSnpSearchConfig(snpSearch)).toBe(false);
+      expect(validateGenomeData({ ...genome, snpSearch }).valid).toBe(false);
+    }
+    const mismatch = validateGenomeData({ ...genome, id: "hg38", snpSearch: human, extra: 1 });
+    expect(mismatch.errors).toContainEqual(expect.objectContaining({ keyword: "snpSearch" }));
+  });
+
   it("normalizes a valid single genome into a list", () => {
     expect(validateGenomeData(genome)).toEqual({
       valid: true,

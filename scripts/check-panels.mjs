@@ -1,0 +1,144 @@
+// Exercise the compiled site at the WashU origin. Every request is intercepted.
+import assert from "node:assert/strict";
+import path from "node:path";
+import { chromium } from "playwright-core";
+
+const dist = path.resolve("eg-browser/dist");
+const site = "https://epigenomegateway.wustl.edu/browser/";
+const chrome = process.env.CHROME_PATH;
+const browser = await chromium.launch(chrome ? { executablePath: chrome } : { channel: "chrome" });
+
+try {
+  const page = await browser.newPage({ viewport: { width: 1380, height: 824 }, serviceWorkers: "block" });
+  page.setDefaultTimeout(10000);
+  const errors = [];
+  const snpRequests = [];
+  const hg38 = "https://rest.ensembl.org/variation/human/";
+  const hg19 = "https://grch37.rest.ensembl.org/variation/human/";
+  const mapping = (assembly, base) => ({
+    assembly_name: assembly, seq_region_name: "19", start: base, end: base,
+    strand: 1, allele_string: "C/T", location: `19:${base}-${base}`,
+  });
+  let analytics = 0;
+  page.on("pageerror", error => errors.push(error.message));
+  await page.route("**/*", route => {
+    const url = new URL(route.request().url());
+    if (url.href.startsWith(site)) {
+      const file = path.resolve(dist, url.pathname.slice("/browser/".length) || "index.html");
+      if (file.startsWith(dist + path.sep)) return route.fulfill({ path: file });
+    }
+    if (url.pathname.startsWith("/variation/")) {
+      const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type" };
+      if (route.request().method() === "OPTIONS") return route.fulfill({ headers, status: 204 });
+      snpRequests.push(url.origin + url.pathname);
+      if (!url.pathname.endsWith("/rs7412")) {
+        return route.fulfill({ headers, status: 400, json: { error: "Variant not found" } });
+      }
+      // Offer both builds so an incorrect assembly filter would show two locations.
+      return route.fulfill({ headers, json: {
+        name: "rs7412", source: "dbSNP", ambiguity: "Y", ancestral_allele: "C", synonyms: [],
+        mappings: [mapping("GRCh37", 45412079), mapping("GRCh38", 44908822)],
+      } });
+    }
+    if (url.hostname === "www.googletagmanager.com") analytics++;
+    // No analytics, genome files or other third-party content is needed.
+    return route.abort();
+  });
+  await page.goto(site + "?genome=hg38&position=chr17:7660000-7690000");
+  const button = name => page.getByRole("button", { name, exact: true });
+  const panel = page.locator(".eg-menu-anchor .eg-panel");
+  const main = page.locator(".eg-main");
+  const focused = locator => locator.evaluate(el => document.activeElement === el);
+  const tracks = button("Tracks");
+  const remote = button("Remote Tracks");
+
+  await tracks.press("Enter");
+  await remote.waitFor();
+  assert.equal(await focused(button("Annotation Tracks")), true);
+  await remote.press("Enter");
+  await button("Dock right").waitFor();
+  assert.equal(await focused(button("Back")), true);
+  await page.keyboard.press("Enter");
+  await remote.waitFor();
+  assert.equal(await focused(remote), true);
+  await page.keyboard.press("Escape");
+  await panel.waitFor({ state: "hidden" });
+  assert.equal(await focused(tracks), true);
+
+  await tracks.click();
+  assert.equal(await button("Dock right").count(), 0);
+  await button("Keep open").click();
+  await main.click({ position: { x: 5, y: 20 } });
+  assert.equal(await button("Keep open").getAttribute("aria-pressed"), "true");
+  await remote.click();
+  const url = page.getByLabel("File URL", { exact: true });
+  const draft = "https://example.org/sample.bigWig";
+  await url.fill(draft);
+  const fullWidth = (await main.boundingBox()).width;
+  await button("Dock right").click();
+  await button("Undock").waitFor();
+  const dock = await panel.boundingBox();
+  const view = await main.boundingBox();
+  assert.ok(view.width < fullWidth && Math.abs(view.x + view.width - dock.x) < 1);
+  assert.equal(analytics, 0);
+  await button("Decline").click();
+  await page.locator(".consent-bar").waitFor({ state: "hidden" });
+  assert.ok((await panel.boundingBox()).height > dock.height);
+  await button("Undock").click();
+  assert.equal(await url.inputValue(), draft);
+  assert.equal((await main.boundingBox()).width, fullWidth);
+  await button("Settings").click();
+  assert.equal(await button("Keep open").getAttribute("aria-pressed"), "false");
+  await main.click({ position: { x: 5, y: 20 } });
+  await panel.waitFor({ state: "hidden" });
+
+  await page.locator(".region-button").click();
+  await button("Dock right").click();
+  const snp = panel.getByLabel("SNP ID", { exact: true });
+  const location = base => panel.getByRole("button").filter({ hasText: `chr19:${base}-${base}` });
+  await snp.fill("rs7412");
+  await snp.press("Enter");
+  await location(44908822).waitFor();
+  assert.equal(await location(45412079).count(), 0);
+  await snp.fill("rs123456789");
+  await snp.press("Enter");
+  await panel.getByRole("alert").waitFor();
+  assert.equal(await location(44908822).count(), 0);
+  assert.deepEqual(snpRequests, [hg38 + "rs7412", hg38 + "rs123456789"]);
+
+  const region = page.getByLabel("Region search", { exact: true });
+  await region.fill("chr7:55000000-55220000");
+  await region.press("Enter");
+  await page.locator(".region-button").filter({ hasText: "chr7" }).waitFor();
+  await button("Undock").waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button("Keep open").waitFor();
+  assert.equal(await button("Dock right").count(), 0);
+  assert.equal((await panel.boundingBox()).width, 390);
+  assert.equal((await main.boundingBox()).width, 390);
+
+  await page.setViewportSize({ width: 1380, height: 824 });
+  async function openSearch(genome) {
+    await page.goto(site + "?genome=" + genome + "&position=chr1:2000000-2030000");
+    await page.locator(".assembly-button").filter({ hasText: genome }).waitFor();
+    await page.locator(".region-button").click();
+    await region.waitFor();
+  }
+  await openSearch("hg19");
+  await snp.fill("rs7412");
+  await snp.press("Enter");
+  await location(45412079).click();
+  await page.locator(".region-button").filter({ hasText: "chr19:45412079-45412079" }).waitFor();
+  assert.equal(snpRequests.at(-1), hg19 + "rs7412");
+
+  await openSearch("mm10");
+  await panel.getByRole("combobox", { name: /Gene symbol/ }).waitFor();
+  assert.equal(await panel.getByText(/^SNP search$/i).count(), 0);
+  assert.equal(await snp.count(), 0);
+  assert.equal(snpRequests.length, 3);
+  assert.equal(analytics, 0);
+  assert.deepEqual(errors, []);
+  console.log("Passed panel navigation, docking, search, consent and mobile checks.");
+} finally {
+  await browser.close();
+}

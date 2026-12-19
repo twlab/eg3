@@ -6,7 +6,7 @@ sidebar_position: 6
 
 Open **Settings**, **Share** or **Help** from the top bar. On small screens, open **Menu** first.
 
-To keep a panel open while you browse, click the lock at the bottom left. Drag the bottom-right corner to resize the panel. Press **Esc** or click **×** to close it. Clicking outside also closes an unpinned panel.
+Select **Keep open** in the title bar to leave a panel open while you browse. Opening another menu resets this choice. Drag the bottom-right corner to resize the panel. Press **Esc** or click **×** to close it. Clicking outside also closes an unpinned panel.
 
 ## Share
 
@@ -109,12 +109,16 @@ Right-click settings in the browser are local and can reset when a shared track 
 
 ![Settings for the navigator, tool bar, legend width and dark mode](./img/share-settings-help-settings.png)
 
-- **Show Navigator** shows or hides the chromosome overview below the top bar.
-- **Show Tool Bar** shows or hides the [tools above the tracks](browsing-ui.md#tool-bar), including zoom, pan, undo and redo.
-- **Legend Width** sets the width of the track labels in pixels. The default is 120. For long names, enter a larger number and press **Enter** or click the arrow in the box.
-- **Dark Mode** switches the Browser to the dark theme.
+- **Genome navigator** shows or hides the chromosome overview below the top bar.
+- **Toolbar** shows or hides the [tools above the tracks](browsing-ui.md#tool-bar), including zoom, pan, undo and redo.
+- **Track label width** sets the width of the track labels in pixels. The default is 120. For long names, enter a larger number and press **Enter** or click the arrow in the box.
+- **Dark mode** switches the Browser to the dark theme.
 
-Reloading the page turns **Show Navigator** and **Show Tool Bar** back on.
+Reloading the page turns **Genome navigator** and **Toolbar** back on.
+
+## Analytics cookies
+
+On the WashU site, a bar below the Browser asks whether to allow Google Analytics cookies. You can keep browsing while you decide. **Accept** loads Google Analytics. **Decline** keeps it off. Both choices are saved in this browser. The Browser skips this prompt and the WashU analytics script on mirrors and in embedded components.
 
 ## Dark theme
 

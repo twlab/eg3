@@ -128,7 +128,7 @@ To run the included tests after installing pysam, use `python -m unittest discov
 
 The converter checks **both** the versioned transcript ID and gene symbol against columns 1 and 5 of [kgXref](https://hgdownload.soe.ucsc.edu/goldenPath/hg38/database/kgXref.sql). It reads descriptions from column 8, skipping empty or symbol-only text. Within a versioned gene, it can share an unambiguous description across isoforms. It prefers HGNC, then RefSeq, UniProt and other UCSC text. If none is suitable, the label describes the GENCODE biotype.
 
-The description and its source are stored in refBed column 12. Search shows the short description. Click a gene in the track for the source, gene ID and biotypes. The Browser does not need to contact UCSC for each lookup.
+The description and its source are stored in refBed column 12. Search shows the short description. Click a gene in the track and expand **Annotation details** for the source, gene ID and biotypes. The Browser does not need to contact UCSC for each lookup.
 
 ![TP53 track popup showing tumor protein p53, HGNC via UCSC kgXref and the Ensembl gene ID](./img/refbed-v50-tooltip.png)
 
@@ -163,7 +163,7 @@ Free text in column 12 can describe a gene but does not supply a searchable ID. 
 
 1. Put all three files in a versioned folder. In the S3 console, open your track bucket, navigate to the folder, choose **Upload → Add files**, select the three files and choose **Upload**.
 2. Use reader-accessible HTTPS URLs. Configure [CORS and byte-range requests](./file-tracks.md#configure-your-web-server-to-enable-cors) for the Browser origin. Serve the original bytes with **Content-Encoding** unset. CORS and file access permissions are separate.
-3. After [adding the track](#remote), try a symbol and a transcript ID in **Regions**. Check that the transcript opens at the expected locus. When you replace the data, rebuild both indexes and publish a new set of URLs. Even changing just the description can change the byte offsets used by Tabix.
+3. After [adding the track](#remote), try a symbol and a transcript ID in **Find a region**. Check that the transcript opens at the expected locus. When you replace the data, rebuild both indexes and publish a new set of URLs. Even changing just the description can change the byte offsets used by Tabix.
 
 ## Refresh files at the same URLs {#refresh}
 

@@ -61,6 +61,9 @@ jobs:
       - name: Build the browser
         run: yarn workspace eg-next build
 
+      - name: Test browser panels in Chrome
+        run: node scripts/check-panels.mjs
+
       - name: Build the documentation
         run: yarn workspace eg3-docs build
 

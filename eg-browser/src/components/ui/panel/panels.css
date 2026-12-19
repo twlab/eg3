@@ -1,0 +1,243 @@
+/* The same palette as the track context menu. Limit it to the browser. */
+.eg-browser {
+  --panel-bg: #fff;
+  --panel-text: #202832;
+  --panel-header: #edf3f9;
+  --panel-line: #dce2e8;
+  --panel-border: #aebac7;
+  --panel-muted: #546779;
+  --panel-accent: #145b99;
+  --panel-hover: #eaf4ff;
+}
+.eg-browser[data-theme="dark"] {
+  --panel-bg: #25272c;
+  --panel-text: #f1f4f8;
+  --panel-header: #343b46;
+  --panel-line: #414650;
+  --panel-border: #697483;
+  --panel-muted: #b2c5d8;
+  --panel-accent: #a7d3ff;
+  --panel-hover: #303f51;
+}
+.eg-panel {
+  color: var(--panel-text);
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 4px 16px #13283d26;
+}
+.eg-panel-bar, .eg-panel-actions, .eg-panel-pin, .eg-panel-dock, .eg-panel-icon {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.eg-panel-bar {
+  background: var(--panel-header);
+  border-bottom: 1px solid var(--panel-line);
+  padding: 4px 5px 4px 9px;
+  cursor: move;
+  user-select: none;
+  touch-action: none;
+  flex: none;
+  line-height: 20px;
+}
+.eg-panel-bar strong {
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-right: auto;
+}
+.eg-panel-grip { color: var(--panel-muted); margin-right: 3px; flex-shrink: 0; }
+.eg-panel-actions { flex-shrink: 0; }
+.eg-panel-icon, .eg-panel-pin, .eg-panel-dock {
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  border-radius: 4px;
+  color: var(--panel-muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.eg-panel-pin, .eg-panel-dock { padding-inline: 6px; }
+.eg-panel-pin[aria-pressed="false"] svg { transform: rotate(35deg); }
+.eg-panel-icon:hover, .eg-panel-pin:hover, .eg-panel-dock:hover { background: var(--panel-bg); color: var(--panel-accent); }
+.eg-panel-pin[aria-pressed="true"] { color: var(--panel-bg); background: var(--panel-accent); }
+.eg-panel-content { min-width: 0; flex: 1; overflow: auto; overscroll-behavior: contain; }
+.eg-panel-resize {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 19px;
+  height: 19px;
+  display: grid;
+  place-items: end;
+  padding: 2px;
+  cursor: se-resize;
+  touch-action: none;
+  color: var(--panel-muted);
+  clip-path: polygon(100% 0,100% 100%,0 100%);
+}
+.eg-menu-row {
+  display: flex;
+  width: 100%;
+  min-height: 33px;
+  padding: 5px 11px;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
+  color: var(--panel-text);
+  text-decoration: none;
+}
+.eg-menu-row:first-child { margin-top: 4px; }
+.eg-menu-row:hover, .eg-menu-row:focus-visible { background: var(--panel-hover); color: var(--panel-accent); }
+.eg-menu-icon, .eg-menu-arrow { width: 17px; height: 17px; color: var(--panel-muted); flex-shrink: 0; }
+.eg-menu-arrow { margin-inline-start: auto; width: 15px; }
+.eg-menu-separator { border-top: 1px solid var(--panel-line); margin: 4px 10px; }
+.eg-settings { padding: 0 12px; font-size: 14px; }
+.eg-settings > div { min-height: 50px; border-bottom: 1px solid var(--panel-line); }
+.eg-settings > div:last-child { border: 0; }
+.eg-settings p { color: var(--panel-text); }
+
+.eg-browser .browser-command {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--panel-text);
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.browser-command svg { color: var(--command-color); stroke-width: 1.9; }
+[data-theme="dark"] .browser-command svg { color: color-mix(in srgb, var(--command-color), white 52%); }
+.eg-browser .browser-command:is(:hover, [aria-expanded="true"]) {
+  background: var(--panel-hover);
+  box-shadow: none;
+  filter: none;
+  border-color: var(--panel-line);
+}
+.eg-browser .browser-command[aria-expanded="true"] { background: var(--panel-accent); color: var(--panel-bg); }
+.eg-browser .browser-command[aria-expanded="true"] svg { color: currentColor; }
+
+.eg-browser :is(.browser-header, .eg-settings) [role="switch"] {
+  width: 42px;
+  height: 24px;
+  padding: 3px;
+  background-color: var(--panel-muted);
+}
+.eg-browser :is(.browser-header, .eg-settings) [role="switch"] > span {
+  width: 18px;
+  height: 18px;
+  background: white;
+  color: var(--panel-muted);
+  translate: 0;
+}
+.eg-browser :is(.browser-header, .eg-settings) [role="switch"][aria-checked="true"] { background-color: #1666b2; }
+.eg-browser :is(.browser-header, .eg-settings) [role="switch"][aria-checked="true"] > span { translate: 18px; }
+.eg-browser .browser-header [role="switch"] svg { color: #35485e; }
+
+.eg-browser .genome-picker-tabs { background: var(--panel-bg); box-shadow: 0 1px var(--panel-line); }
+.eg-browser .genome-picker-tabs button {
+  flex: 0 1 225px;
+  padding-block: 10px;
+  letter-spacing: normal;
+  color: var(--panel-muted);
+}
+.eg-browser .genome-picker-tabs button[aria-pressed="true"] { color: var(--panel-accent); }
+.eg-browser .genome-picker-tabs { justify-content: center; }
+.genome-catalog { color: var(--panel-text); }
+.species-card {
+  overflow: hidden;
+  border: 1px solid var(--panel-line);
+  border-radius: 6px;
+  background: var(--panel-bg);
+}
+.species-card button { font-size: 14px; min-height: 28px; color: var(--panel-accent); }
+
+.eg-browser[data-standalone] > .eg-workspace {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+/* Anchor the dock to the workspace. The live presenter can add a row
+   above the navigation, and the consent notice owns its own space below. */
+.eg-workspace:has(.eg-menu-anchor[data-docked]) {
+  --dock-width: clamp(352px, 29cqw, 464px);
+  position: relative;
+  overflow: hidden;
+}
+.eg-workspace:has(.eg-menu-anchor[data-docked]) > :is(.eg-main, .browser-footer) {
+  margin-right: var(--dock-width);
+}
+.eg-workspace:has(.eg-menu-anchor[data-docked]) > .eg-main {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.browser-header:has(> .eg-menu-anchor[data-docked]) { position: static; }
+.eg-menu-anchor[data-docked] {
+  top: var(--eg-nav-height);
+  right: 0;
+  bottom: 0;
+  width: var(--dock-width);
+}
+.eg-menu-anchor[data-docked] .eg-panel {
+  border: 0;
+  border-left: 1px solid var(--panel-line);
+  border-radius: 0;
+  box-shadow: none;
+}
+.eg-menu-anchor[data-docked] .eg-panel-bar { cursor: default; touch-action: auto; }
+.eg-menu-anchor[data-docked] .eg-panel-dock { color: var(--panel-accent); }
+@container eg-browser (max-width: 959px) {
+  .eg-menu-anchor > .eg-panel { width: 100% !important; }
+}
+.consent-bar, .consent-question, .consent-choices {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.consent-bar {
+  position: relative;
+  flex: none;
+  flex-wrap: wrap;
+  padding: 6px 12px calc(6px + env(safe-area-inset-bottom));
+  gap: 6px 18px;
+  border-top: 1px solid var(--panel-line);
+  background: var(--panel-header);
+  color: var(--panel-text);
+  font-size: 14px;
+  line-height: 20px;
+}
+.consent-question, .consent-choices { gap: 8px; }
+.consent-question svg { color: var(--panel-accent); flex: none; }
+.consent-choices button {
+  background: var(--panel-bg);
+  color: var(--panel-accent);
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  min-width: 78px;
+  padding: 4px 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.consent-choices button:hover { background: var(--panel-hover); border-color: var(--panel-accent); }
+.eg-browser :is(.eg-panel, .consent-bar) :is(button, a):focus-visible {
+  outline: 2px solid var(--panel-accent);
+  outline-offset: -2px;
+}
+@container eg-browser (max-width: 599px) {
+  .eg-browser .genome-picker-tabs button { flex: 1; padding: 7px 3px; }
+  .eg-menu-row { min-height: 39px; }
+  .eg-browser[data-standalone] .eg-menu-anchor .eg-panel:has(.eg-menu-row) { min-height: min(345px, 65dvh); }
+  .consent-bar { flex-wrap: nowrap; gap: 4px; padding-inline: 9px; font-size: 13px; line-height: 17px; }
+  .consent-question { gap: 5px; }
+  .consent-question span { display: none; }
+  .consent-choices { gap: 5px; }
+  .consent-choices button { min-width: 0; min-height: 36px; padding-inline: 9px; }
+  .eg-panel-icon, .eg-panel-pin, .eg-panel-dock { min-height: 32px; }
+}

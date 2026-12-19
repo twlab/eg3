@@ -35,11 +35,27 @@ Keep `source` in version control and make future edits there. A build can overwr
 | --- | --- |
 | `index.json` | Ordered hub IDs and the default hub |
 | `hubs/default.json` | Tree of Life label, species, logos and assembly IDs |
-| `assemblies/hg38/genome.json` | Assembly ID, opening region, sequence URL (`twoBitURL`) and default tracks |
+| `assemblies/hg38/genome.json` | Assembly ID, opening region, sequence URL (`twoBitURL`), SNP search and default tracks |
 | `assemblies/hg38/chromosomes.json` | Ordered array of chromosome names and lengths |
 | `assemblies/hg38/cytobands.json` | Bands for the chromosome ideogram |
 | `assemblies/hg38/annotationTracks.json` | Track groups in **Annotation Tracks**, including `Genes` |
 | `assemblies/hg38/publicHubs.json` | Track data hubs for this assembly, stored as `publicHubList` and `publicHubData` |
+
+## Configure SNP search {#snp-search}
+
+In `source/assemblies/<ID>/genome.json`, add `snpSearch` at the same level as `defaultRegion`. Custom genome uploads use the same field. For **hg38**, use this setting.
+
+```json
+{
+  "snpSearch": { "species": "human", "assembly": "GRCh38" }
+}
+```
+
+For **hg19**, use `"assembly": "GRCh37"` with the same species. EG3 uses the [Ensembl GRCh37 service](https://grch37.rest.ensembl.org/documentation/info/variation_id) for GRCh37 and the [current Ensembl service](https://rest.ensembl.org/documentation/info/variation_id) for other assemblies. No API URL or key is required.
+
+- To hide the field, set `"snpSearch": false`. Older site files that omit it inherit the hg19 or hg38 default only if their chromosome map matches the built-in assembly.
+- New assemblies and custom uploads default to no SNP search. Enable it only after checking that Ensembl has variation data for that species on the **same assembly**. Check the exact `assembly_name` in a known variant's mappings. Sharing a species name alone is insufficient. For example, GRCh38 coordinates cannot be used on T2T-CHM13.
+- Rebuild the catalog, reload the genome and [test a known ID](./use-the-browser/browsing-ui.md#snp-search). The Browser checks the assembly, chromosome and coordinate bounds before offering a location. This setting controls ID lookup independently of the SNP display track.
 
 ## Import assemblies from UCSC GenArk {#genark}
 

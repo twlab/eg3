@@ -4,7 +4,7 @@ sidebar_position: 4
 
 # Apps
 
-The **Apps** button in the top bar opens a panel with tools that work on the current view and its tracks. Click an entry to open it; the arrow at the top left of the panel goes back to the list of apps, and **Esc** or the red **X** closes the panel.
+Open **Apps** in the top bar and choose a tool. Use the back arrow to return to the list of apps. Select [**Keep open**](browsing-ui.md#work-with-panels) to work with the tracks while the panel is open. Press **Esc** or click **×** to close it.
 
 ![The Apps panel](./img/apps-menu.png)
 

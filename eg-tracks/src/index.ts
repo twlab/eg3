@@ -1,6 +1,8 @@
 export { readRemoteHub, type HubTrack } from "./models/remoteHub";
 export * from "./track-container";
 export * from "./genome-hub";
+export { isSnpSearchConfig } from "./genome-hub/snpSearch";
+export { lookupSnp, snpTarget, type SnpMapping } from "./geneSearch/variation";
 export { scheduleGeneIndex } from "./geneSearch/query";
 export { preferredGeneIndex, preferredGeneSource, resolveRefBedUrls } from "./geneSearch/sources";
 export * from "./types";

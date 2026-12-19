@@ -1,3 +1,8 @@
+export interface SnpSearchConfig {
+  species: string;
+  assembly: string;
+}
+
 export interface IGenome {
   id: uuid;
   name: string;
@@ -10,6 +15,7 @@ export interface IGenome {
   publicHubData?: any;
   annotationTracks?: any;
   twoBitURL?: string;
+  snpSearch?: false | SnpSearchConfig;
   customGenome?: boolean | null;
 }
 

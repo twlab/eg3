@@ -5,7 +5,7 @@ import { shortcuts } from "../shortcuts";
 export default function HelpTab({ panelCounter, onNavigationPathChange }: { panelCounter?: number; onNavigationPathChange?: (path: any) => void }) {
   return (
     <NavigationStack destinations={[]} panelCounter={panelCounter} onPathChange={onNavigationPathChange}>
-      <div className="flex flex-col divide-y divide-gray-200 dark:divide-gray-800">
+      <div className="flex flex-col">
         <details className="p-2 text-sm text-primary dark:text-dark-primary">
           <summary className="cursor-pointer font-medium">Keyboard shortcuts</summary>
           <dl className="mt-2 grid grid-cols-[auto_1fr] gap-1">

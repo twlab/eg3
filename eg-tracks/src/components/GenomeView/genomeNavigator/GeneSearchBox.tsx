@@ -5,7 +5,7 @@ import { position } from "../../../geneSearch/sources";
 import Gene from "../../../models/Gene";
 import GeneSearchBoxBase from "./GeneSearchBoxBase";
 
-import Genome from "../../../models/Genome";
+import type { GenomeConfig } from "../../../models/genomes/GenomeConfig";
 import type { GenomeCoordinate, ITrackModel } from "../../../types/track-container";
 
 interface GeneSearchBoxProps {
@@ -19,7 +19,7 @@ interface GeneSearchBoxProps {
   doHighlight: boolean;
   color: string;
   background: string;
-  genomeConfig: Genome;
+  genomeConfig: GenomeConfig;
   tracks?: ITrackModel[];
   customGenome?: boolean;
   genomeId?: string;

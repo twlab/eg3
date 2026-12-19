@@ -99,12 +99,34 @@ try {
   assert.equal(await rulers.first().evaluate(el => el.clientHeight), 300);
   assert.equal(await page.locator("h1").evaluate(el => getComputedStyle(el).fontSize), "32px");
   await page.locator("main .wuepgg-viewer svg").first().waitFor();
+  // The host window is desktop-sized, but this embedded browser is narrow.
+  const small = rulers.first();
+  await small.evaluate(el => { el.style.width = "650px"; });
+  await small.getByTitle("Menu", { exact: true }).click();
+  await small.getByRole("button", { name: "Tracks", exact: true }).click();
+  await small.getByRole("button", { name: "Remote Tracks" }).click();
+  await small.getByLabel("File URL", { exact: true }).waitFor();
+  const hostBounds = await small.boundingBox();
+  const menuBounds = await small.locator(".eg-panel").boundingBox();
+  assert.ok(menuBounds.x >= hostBounds.x && menuBounds.x + menuBounds.width <= hostBounds.x + hostBounds.width);
+  assert.ok(menuBounds.y >= hostBounds.y && menuBounds.y + menuBounds.height <= hostBounds.y + hostBounds.height);
+  assert.equal(await small.getByRole("button", { name: "Dock right" }).count(), 0);
+  await small.getByRole("button", { name: "Close", exact: true }).click();
+  await small.locator(".eg-panel").waitFor({ state: "hidden" });
   const panel = page.locator("aside");
   await panel.getByText("Marker", { exact: true }).first().waitFor();
   const bounds = await panel.locator("svg").evaluateAll(nodes => nodes
     .map(node => node.getBoundingClientRect()).filter(r => r.width > 200).map(r => [r.x, r.width]));
   assert.ok(bounds.length >= 2);
   assert.deepEqual(bounds.at(-1), bounds[0], "Ruler and annotation must have identical plot bounds");
+  const marker = panel.getByText("Marker", { exact: true }).first();
+  const popup = panel.getByRole("dialog", { name: "Marker details" });
+  await marker.click();
+  await popup.getByText("chr1:401-650", { exact: true }).waitFor();
+  assert.equal(await popup.getByRole("button", { name: /^Copy / }).count(), 3);
+  assert.equal(await popup.evaluate(el => getComputedStyle(el).backgroundColor), "rgb(255, 255, 255)");
+  await page.keyboard.press("Escape");
+  await popup.waitFor({ state: "hidden" });
   await panel.getByRole("button", { name: "Zoom in" }).click();
   assert.equal(await page.title(), "chr1:884-2628");
   await page.evaluate(() => window.viewer.setRegion("chr1:1000-3000"));

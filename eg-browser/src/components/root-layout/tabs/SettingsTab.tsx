@@ -50,9 +50,9 @@ export default function SettingsTab({
       panelCounter={panelCounter}
       onPathChange={onNavigationPathChange}
     >
-      <div className="flex flex-col gap-4 px-2 py-1">
+      <div className="eg-settings">
         <div className="w-full flex items-center justify-between">
-          <p className="text-primary dark:text-dark-primary">Show Navigator</p>
+          <p className="text-primary dark:text-dark-primary">Genome navigator</p>
           <Switch
             label="Show navigator"
             checked={isNavigatorVisible}
@@ -60,7 +60,7 @@ export default function SettingsTab({
           />
         </div>
         <div className="w-full flex items-center justify-between">
-          <p className="text-primary dark:text-dark-primary">Show Tool Bar</p>
+          <p className="text-primary dark:text-dark-primary">Toolbar</p>
           <Switch
             label="Show toolbar"
             checked={isToolbarVisible}
@@ -68,9 +68,10 @@ export default function SettingsTab({
           />
         </div>
         <div className="w-full flex items-center justify-between">
-          <p className="text-primary dark:text-dark-primary">Legend Width</p>
+          <p className="text-primary dark:text-dark-primary">Track label width</p>
           <div className="relative">
             <input
+              aria-label="Track label width in pixels"
               type="number"
               min="1"
               value={tempLegendWidth}
@@ -93,9 +94,8 @@ export default function SettingsTab({
             </button>
           </div>
         </div>
-        <div className="w-full h-[1px] bg-gray-200 dark:bg-gray-700"></div>
         <div className="w-full flex items-center justify-between">
-          <p className="text-primary dark:text-dark-primary">Dark Mode</p>
+          <p className="text-primary dark:text-dark-primary">Dark mode</p>
           <Switch
             label="Dark mode"
             checked={isDarkTheme}

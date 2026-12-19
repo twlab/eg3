@@ -4,13 +4,13 @@ sidebar_position: 1
 
 # Pick a genome
 
-When you open the Browser without a link to a particular view, it shows the start page. The start page has three tabs:
+When you open the Browser without a link to a particular view, the start page offers three tabs.
 
-- **CHOOSE A GENOME**: the list of genomes the Browser supports.
-- **ADD CUSTOM GENOME**: add your own genome assembly, and group genomes into collections.
-- **LOAD A SESSION**: open a session file you saved before. See [Manage sessions](manage-sessions.md).
+- **Choose a genome** lists the available genomes.
+- **Add custom genome** lets you add your own assembly and group genomes into collections.
+- **Load a session** opens a [saved session file](manage-sessions.md).
 
-The bar at the top also has a **Switch to 2022v.** button, which opens the previous version of the Browser in a new tab, a switch for the dark theme, and a **Previous sessions** button, which lists the sessions stored in your web browser (see [Manage sessions](manage-sessions.md)).
+In the top bar, **Open 2022 browser** opens the previous version in a new tab. Use the theme switch for dark mode and **Previous sessions** to find local sessions. If you sign in, use **My sessions**.
 
 ![The start page of the Browser](./img/pick-genome-start.png)
 
@@ -43,13 +43,13 @@ Site maintainers can [publish additional GenomeHubs](../installation.md#add-a-ge
 
 ![Searching across GenomeHubs on a demonstration mirror](./img/pick-genome-hubs.png)
 
-**Create New Collection** at the bottom of the menu opens the **ADD CUSTOM GENOME** tab, where you can make your own collection (see below).
+**Create New Collection** at the bottom of the menu opens the **Add custom genome** tab, where you can make your own collection (see below).
 
 ## Add a custom genome
 
 If your genome is not in the list, you can add it yourself, as long as you have a JSON file that describes it. Custom genomes are stored in your web browser only: they are not uploaded to a server, and other people do not see them.
 
-1. Open the **ADD CUSTOM GENOME** tab.
+1. Open the **Add custom genome** tab.
 2. A custom genome is always added to a collection. If you have none yet, click **New collection**, type a name (here `My genomes`) and press Enter.
 3. Under **Upload Custom Genome to Collection**, drag your `.json` file onto the box, or click the box to choose the file.
 
@@ -98,7 +98,7 @@ The button with the collection name (under **CURRENT COLLECTION**) switches to a
 
 ### Open a genome from your collection
 
-Click **View Genomes**. The **CHOOSE A GENOME** tab opens with your collection selected. Click an assembly to open it, as for any other genome. For a custom genome, the assembly is listed under its `id`.
+Click **View Genomes**. The **Choose a genome** tab opens with your collection selected. Click an assembly to open it, as for any other genome. For a custom genome, the assembly is listed under its `id`.
 
 ![A custom collection next to Tree of Life](./img/pick-genome-collections-mixed.png)
 

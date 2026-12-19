@@ -1,6 +1,7 @@
 import Ajv from "ajv";
 import type { IGenome } from "../types/genome-hub";
 import { validBandRange, validChromosomeName } from "./chromosomeValidation";
+import { snpSearchSchema, validSnpSearch } from "./snpSearch";
 
 export const genomeDataSchema = {
   type: "object",
@@ -107,6 +108,7 @@ export const genomeDataSchema = {
       },
     },
     twoBitURL: { type: "string" },
+    snpSearch: snpSearchSchema,
   },
   additionalProperties: false,
 };
@@ -162,6 +164,12 @@ export function validateGenomeData(data: any): {
     if (errors.every(e => e.keyword === "additionalProperties")) {
       const error = chromosomeError(item);
       if (error) errors.push({ ...error, keyword: "chromosomes", schemaPath: "#/properties/chromosomes", params: {} });
+      if (!validSnpSearch(item.snpSearch, item.id)) {
+        errors.push({
+          keyword: "snpSearch", schemaPath: "#/properties/snpSearch", params: {},
+          instancePath: "/snpSearch", message: "SNP search must match the species and assembly",
+        });
+      }
     }
     if (errors.length) {
       const prefixed = errors.map((e) => ({

@@ -409,12 +409,7 @@ export default function GenomePicker({
     return (
       <motion.div
         key={key}
-        style={{
-          borderRadius: "12px",
-          overflow: "hidden",
-          boxShadow: "0 0 0 1px rgba(0,0,0,0.08), 0 2px 3px rgba(0,0,0,0.16)",
-        }}
-        className="dark:bg-dark-surface min-w-0"
+        className="species-card dark:bg-dark-surface min-w-0"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
       >
@@ -424,8 +419,8 @@ export default function GenomePicker({
             className="h-15 w-full bg-cover bg-center"
           />
         )}
-        <div className="p-4 pb-6">
-          <h2 className="mb-2 text-2xl break-words">{genome.name}</h2>
+        <div className="p-3">
+          <h2 className="mb-1 text-lg font-semibold break-words">{genome.name}</h2>
           {genome.scientificName && (
             <p className="-mt-1 mb-2 text-sm italic break-words text-gray-600 dark:text-gray-300">
               {genome.scientificName}
@@ -456,7 +451,7 @@ export default function GenomePicker({
         )}
         {expanded && (
           <div
-            className={root ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" : "grid gap-4 p-2"}
+            className={root ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" : "grid gap-4 p-2"}
             style={root ? undefined : { gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}
           >
             <ShowMore
@@ -473,14 +468,14 @@ export default function GenomePicker({
   });
 
   return (
-    <div className={root ? "max-w-4xl mx-auto px-3 pb-5" : "p-2 w-full"}>
+    <div className={root ? "genome-catalog max-w-5xl mx-auto px-3 pb-5" : "p-2 w-full"}>
       <div className={root
         ? "flex flex-wrap items-center gap-3 my-6"
         : "p-2 border-b border-gray-200 dark:border-gray-600 flex flex-wrap gap-2 items-center"}
       >
         {root && (
-          <h1 className="text-2xl sm:text-3xl font-medium mr-auto">
-            Please select a genome
+          <h1 className="text-xl font-semibold mr-auto">
+            Select a genome
           </h1>
         )}
         {collectionDropdown}
@@ -490,7 +485,7 @@ export default function GenomePicker({
             aria-label="Search for a genome"
             placeholder={siteCatalog ? "Search all hubs by species or ID" : "Search for a genome..."}
             className={root
-              ? "w-full pl-10 pr-4 py-3 border border-gray-300 rounded-full focus:outline-none focus:ring-2 focus:ring-tint focus:border-transparent"
+              ? "w-full pl-10 pr-4 py-1.5 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-tint focus:border-transparent"
               : "w-full px-2 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-dark-background text-gray-800 dark:text-dark-primary outline-none focus:border-blue-400"}
             value={searchQuery}
             onChange={e => {

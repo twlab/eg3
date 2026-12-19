@@ -1052,6 +1052,7 @@ const HG38 = {
   defaultRegion: defaultRegion,
   defaultTracks: defaultTracks,
   twoBitURL: "https://vizhub.wustl.edu/public/hg38/hg38.2bit",
+  snpSearch: { species: "human", assembly: "GRCh38" },
   publicHubData,
   publicHubList,
   annotationTracks,

@@ -18,15 +18,10 @@ export default function ExternalLink({
   };
   if (compact) {
     return (
-      <div
-        onClick={handleClick}
-        className="flex items-center justify-between px-2 py-1  hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer text-base"
-      >
-        <div className="text-primary dark:text-dark-primary font-medium">
-          {title}
-        </div>
-        <ArrowTopRightOnSquareIcon className="h-5 w-5 text-gray-500 dark:text-gray-300" />
-      </div>
+      <a className="eg-menu-row" href={href} title={description} target="_blank" rel="noopener noreferrer">
+        <span>{title}</span>
+        <ArrowTopRightOnSquareIcon className="eg-menu-arrow" aria-hidden="true" />
+      </a>
     );
   }
 
