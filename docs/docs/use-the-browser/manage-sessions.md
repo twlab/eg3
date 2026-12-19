@@ -37,13 +37,11 @@ Click it to open the session panel. The panel has two tabs, **Save/Load Session*
 
 Open the session panel and click **Switch Session**. **Previous sessions** lists all the sessions stored in this web browser, with their count. Each row shows the session name ("Untitled Session" until you name it), when it was created, the number of tracks, and the genome. Sites using Firebase also show a bundle ID or "Not saved remotely". The session you are in is marked **Current**.
 
-Move the mouse over a session to see more: its **View region**, the number of **Highlights**, and three buttons:
+Choose **Rename** beside a session, type a name and confirm. You can rename a local session without opening it. If you use **My sessions**, look under **On this device**.
 
-- **Download**: save the session as a JSON file (named after the session).
-- **Duplicate**: make a copy of the session.
-- **Rename**: give the session a new name.
+Hover over a session or move keyboard focus to **Rename** to see the region, the number of highlights and two more actions. **Download** saves a JSON file named after the session. **Duplicate** makes a local copy.
 
-![The session list; the mouse is over the second session](./img/manage-sessions-list.png)
+![The session list with Rename visible on every row and the second row expanded](./img/manage-sessions-list.png)
 
 Click any other session to switch to it; the panel closes and the Browser shows that session.
 
