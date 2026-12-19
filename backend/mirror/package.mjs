@@ -94,6 +94,7 @@ export function mirrorTemplate() {
   delete parameters.SesFromEmail.Default;
   const replacements = {
     AllowedOrigins: [origin],
+    AdditionalSessionOrigin: params.AdditionalSessionOrigin.Default,
     BrowserCallbackUrls: [callback],
     SesIdentityArn: sub("arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${SesFromEmail}"),
     CognitoDomainPrefix: prefix,

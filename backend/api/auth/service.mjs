@@ -54,13 +54,18 @@ function parseBody(event) {
   }
 }
 
-export async function handleAuth(event, cognito, { SESSION_ORIGIN, CLIENT_ID } = process.env) {
+export async function handleAuth(event, cognito, {
+  SESSION_ORIGIN, ADDITIONAL_SESSION_ORIGIN, CLIENT_ID,
+} = process.env) {
   if (!authRoutes.includes(event.routeKey)) return json(404, { error: "Not found" });
 
   // API Gateway lowercases headers. Reject cross-site requests before doing
   // anything with cookies, including clearing a previously valid session.
   const { origin, "content-type": type, "sec-fetch-site": site } = event.headers ?? {};
-  if (!SESSION_ORIGIN || origin !== SESSION_ORIGIN || (site && site !== "same-origin")) {
+  // Missing headers must never match an unset optional origin.
+  if (!SESSION_ORIGIN || typeof origin !== "string" || !origin ||
+      (origin !== SESSION_ORIGIN && origin !== ADDITIONAL_SESSION_ORIGIN) ||
+      (site !== undefined && site !== "same-origin")) {
     return json(403, { error: "Origin not allowed" });
   }
   if (!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(type)) {

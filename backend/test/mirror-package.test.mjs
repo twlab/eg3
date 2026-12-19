@@ -23,6 +23,10 @@ test("the console download is current, self-contained and under the 1 MB upload 
   }
   const origins = [{ Ref: "MirrorOrigin" }];
   assert.deepEqual(Resources.BrowserApi.Properties.CorsConfiguration.AllowOrigins, origins);
+  assert.equal(Parameters.AdditionalSessionOrigin, undefined);
+  const auth = Resources.AuthFunction.Properties.Environment.Variables;
+  assert.deepEqual(auth.SESSION_ORIGIN, { Ref: "MirrorOrigin" });
+  assert.equal(auth.ADDITIONAL_SESSION_ORIGIN, "");
   for (const name of ["SessionFunction", "AccountFunction", "ShortLinkFunction", "LiveFunction"]) {
     assert.deepEqual(Resources[name].Properties.Environment.Variables.ALLOWED_ORIGINS,
       { "Fn::Join": [",", origins] });

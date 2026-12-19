@@ -40,7 +40,12 @@ Parameters:
     Type: String
     Default: ''
     AllowedPattern: '^$|^https://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?$'
-    Description: Optional single trusted HTTPS browser origin proxying /auth/* to this API. Leave blank for in-memory sign-in.
+    Description: Primary trusted HTTPS browser origin proxying /auth/* to this API. Leave blank for in-memory sign-in.
+  AdditionalSessionOrigin:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^https://[a-zA-Z0-9.-]+(?::[0-9]{1,5})?$'
+    Description: Optional second trusted HTTPS origin with its own /auth/* proxy. Requires SessionOrigin.
   CognitoDomainPrefix:
     Type: String
     Description: Available Cognito prefix, without the regional domain suffix.
@@ -131,6 +136,19 @@ Rules:
       - Assert:
           Fn::Equals: [{ Ref: EnableSessions }, 'true']
         AssertDescription: Go Live requires EnableSessions=true.
+
+  TrustedAdditionalSessionOrigin:
+    RuleCondition:
+      Fn::Not:
+        - Fn::Equals: [{ Ref: AdditionalSessionOrigin }, '']
+    Assertions:
+      - Assert:
+          Fn::Not:
+            - Fn::Equals: [{ Ref: SessionOrigin }, '']
+        AssertDescription: Set SessionOrigin before adding a second browser origin.
+      - Assert:
+          Fn::Contains: [{ Ref: AllowedOrigins }, { Ref: AdditionalSessionOrigin }]
+        AssertDescription: AdditionalSessionOrigin must match one of the configured browser origins.
 
   TrustedSessionOrigin:
     RuleCondition:
@@ -812,6 +830,7 @@ Resources:
       Environment:
         Variables:
           SESSION_ORIGIN: { Ref: SessionOrigin }
+          ADDITIONAL_SESSION_ORIGIN: { Ref: AdditionalSessionOrigin }
           CLIENT_ID: { Ref: AccountClient }
 
   AuthIntegration:
