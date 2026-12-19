@@ -107,21 +107,27 @@ class TrackLegend extends React.PureComponent<
           axis.tickValues(tickValues); //.tickFormat(format("d"));
         }
       }
-      const dy0 =
-        this.props.axisScaleReverse || this.props.noShiftFirstAxisLabel
-          ? "0.32em"
-          : "-0.1em";
+      const splitAxis = this.props.axisScaleReverse || noShiftFirstAxisLabel || hideFirstAxisLabel;
       if (axisDomain[0] !== axisDomain[1]) {
         select(this.gNode).append("g").call(axis);
       }
-      select(this.gNode)
-        .selectAll("text")
-        .filter((d, i) => i === 0)
-        .attr("dy", "0.8em");
-      select(this.gNode)
-        .selectAll("text")
-        .filter((d, i) => i === 1)
-        .attr("dy", dy0);
+      const labels = select(this.gNode).selectAll<SVGTextElement, number>("text");
+      if (splitAxis) {
+        // Shared methylation axes intentionally meet at the center of a row.
+        labels.attr("dy", (_, i) => i === 0 ? "0.8em" : "0.32em");
+      } else {
+        // D3 uses 10px text. Keep the glyphs inside their own row without
+        // moving the tick marks. Short rows retain the exact range on hover.
+        labels.each(function (value, i) {
+          const label = select(this);
+          if (height < 12 || (i > 0 && height < 24)) {
+            label.remove();
+          } else {
+            const baseline = i === 0 ? 10 : height - 3;
+            label.attr("dy", baseline - scale(value));
+          }
+        });
+      }
       if (this.props.hideFirstAxisLabel) {
         select(this.gNode)
           .selectAll(".tick")
@@ -228,6 +234,7 @@ class TrackLegend extends React.PureComponent<
           height={axisHeight}
           style={{ overflow: "visible" }}
         >
+          <title>{axisScale.domain().join(" to ")}</title>
           <TranslatableG innerRef={this.handleRef} x={AXIS_WIDTH - 1} />
         </svg>
       );
