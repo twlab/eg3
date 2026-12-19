@@ -1,12 +1,12 @@
 # Phase 6A · Review of the 16 open EG3 reports
 
-The comparison build used the [v63.0.0 source after the production release](https://github.com/twlab/eg3/commit/145d27427). Tests used synthetic files and isolated browser profiles. No reporter sessions were opened. The npm embed was checked separately with [wuepgg 62.0.2](https://www.npmjs.com/package/wuepgg/v/62.0.2).
+The comparison build used the [v63.0.0 source after the production release](https://github.com/twlab/eg3/commit/145d27427). Tests used synthetic files and isolated browser profiles. The initial review used synthetic files only. The follow-up below also checked the public session linked in #157. The npm embed was checked separately with [wuepgg 62.0.2](https://www.npmjs.com/package/wuepgg/v/62.0.2).
 
 ## Changes to verify in the next release
 
 | Report | Evidence and expected behavior |
 | --- | --- |
-| [#157 · Floating BigWig bars](https://github.com/twlab/eg3/issues/157) | Two tracks had identical positive values in view. A negative interval in the prefetched flank made one use only half of its 40 px row in v63. Both now draw from the bottom on the same 0–6 scale, including in SVG. The original screenshot shows a zero label with floating bars, while this reproduction had a negative label. Keep the original case open for confirmation with an all-positive example. |
+| [#157 · Floating BigWig bars](https://github.com/twlab/eg3/issues/157) | Two tracks had identical positive values in view. A negative interval in the prefetched flank made one use only half of its 40 px row in v63. Both now draw from the bottom on the same 0–6 scale, including in SVG. The original screenshot shows a zero label with floating bars, while this reproduction had a negative label. See the display density comparison below. |
 | [#105 · Group scaling](https://github.com/twlab/eg3/issues/105) | The reporter confirmed the original blank tracks recovered. A fixed group still stopped calculations for later groups in one pass. Both orders now pass. In Chromium, changing one group from Auto to Fixed and back changed its two maxima from 12 to 10 to 12 while a separate group stayed at 12. |
 | [#67 · Adjacent axis labels](https://github.com/twlab/eg3/issues/67) | Adjacent 5, 15 and 40 px rows previously overlapped. Ordinary axes now show zero, one or two endpoint labels according to the available space. Hover over the axis for its full range. Split methylation axes keep their own layout. |
 | [#58 · Empty JASPAR rows](https://github.com/twlab/eg3/issues/58) | The old prompt depended on trailing whitespace. A 2,001 bp interval at 1,000 px now shows a zoom prompt without a retry action. At 2,000 bp the reader runs normally. |
@@ -25,13 +25,14 @@ The comparison build used the [v63.0.0 source after the production release](http
 | [#78 · RHEL mirror](https://github.com/twlab/eg3/issues/78) | The [installation guide](docs/installation.md) describes serving the compiled browser under `/browser/`. The static build loaded in the browser checks. The original Apache development proxy was outside the test environment. |
 | [#70 · Embedded gene navigation](https://github.com/twlab/eg3/issues/70) | With `showNavBar={true}`, clicking the coordinates and choosing a synthetic gene and isoform moved the published embed from chr7 to chr2. See [embed settings](docs/installation.md#search-resizing-and-remote-tracks-in-an-embed). |
 
-## Follow-up work
+## Follow-up after #186
 
-| Report | Next check or implementation |
+| Report | Verification |
 | --- | --- |
-| [#115 · Local Hi-C on Edge](https://github.com/twlab/eg3/issues/115) | A synthetic local Juicer v8 file returned the expected contact in Chromium without a URL. A regression test covers this path. Confirm with a large file on Windows and Edge before closing. |
-| [#84 · Embedded hubs and width](https://github.com/twlab/eg3/issues/84) | With a fixed viewport and no width prop, shrinking the parent from 1,340 to 820 px shrank the navigator from 1,304 to 784 px. Neither `dataHub` nor `dataHubUrl` fetched a test URL. For now, load a flat JSON array in the host application and pass `tracks`. Test any future URL prop against relative indexes, cancellation and parent resizing in the package itself. |
-| [#72 · Cooler](https://github.com/twlab/eg3/issues/72) | EG3 has no Cooler reader. The [2022 adapter](https://github.com/lidaof/eg-react/blob/master/frontend/src/dataSources/CoolSource.js) queried HiGlass by tileset ID. Treat direct `.cool` and `.mcool` file support as a separate design choice. Start with a small known matrix and verify coordinates, resolution and contact counts before exposing a new track type. |
+| [#115 · Local Hi-C](https://github.com/twlab/eg3/issues/115) | In Chromium, the revision before [the local Hi-C fix](https://github.com/twlab/eg3/commit/a03d4fa3eec53f3210641ff913b36db7a203f7de) threw the reported error. That commit and v63 read the same synthetic v8 Hi-C file with a contact block beyond 1 GiB on hg19. Direct file selection, a local hub and **Reload track** worked in v63. The original Windows Edge setup was unavailable. A full page refresh requires [choosing the files again](docs/tracks/local-tracks.md). |
+| [#157 · BigWig bars](https://github.com/twlab/eg3/issues/157) | The screenshot text and saved view match the 2022 browser. Moving from 2× to 1× display density while resizing placed the baseline of a 40 px row at 20 px in that renderer and at 40 px in EG3. Two synthetic positive BigWigs with the reported axis ranges stayed on the baseline through pans, zooms, row height changes and display scales of 1×, 1.25× and 2×. The original files returned HTTP 403, so the exact cause in the reporter’s session is unknown. |
+| [#84 · Embedded hubs and width](https://github.com/twlab/eg3/issues/84) | The source build now accepts a hub URL per React viewer. Parent-only resizing from 1,300 to 800 px changed the navigator from 1,264 to 764 px. Tests also covered inline tracks, switching a slow hub, retry, adding a hidden BigWig, and two simultaneous genomes. Retest an installed npm release before closing. See [embed examples](docs/installation.md#search-resizing-and-remote-tracks-in-an-embed). |
+| [#72 · Cooler](https://github.com/twlab/eg3/issues/72) | The retired HiGlass adapter used tileset IDs. With the original files, [convert to Hi-C](docs/tracks/file-tracks.md#hic) once. Both a synthetic `.cool` and a two-resolution `.mcool` converted with hictk 2.2.0 preserved the expected contacts and scores in EG3. |
 
 ## Repeat the main checks
 
