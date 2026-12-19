@@ -67,6 +67,21 @@ it("keeps only supported assays and builds display properties locally", () => {
   expect(new Set(tracks.map(t => t.track.id)).size).toBe(tracks.length);
 });
 
+it("omits missing files or indexes and still requires both published alignments", () => {
+  const text = manifest(alignment(1), alignment(2), gene);
+  const prefix = "samples/" + sample + "/";
+  const files = new Set([1, 2].flatMap(hap => ["", ".tbi"].map(suffix =>
+    prefix + "hap" + hap + "_vs_hg38.gz" + suffix)));
+  const layers = () => parseHprcTracks(text, sample, "hg38", files).map(t => t.layer);
+  expect(layers()).toEqual(["alignment", "alignment"]);
+  files.add(prefix + "hap1.refbed.gz");
+  expect(layers()).toEqual(["alignment", "alignment"]);
+  files.add(prefix + "hap1.refbed.gz.tbi");
+  expect(layers()).toEqual(["alignment", "genes", "alignment"]);
+  files.delete(prefix + "hap2_vs_hg38.gz.tbi");
+  expect(layers).toThrow(/alignments/);
+});
+
 it("does not use an incomplete, ambiguous or mismatched alignment pair", () => {
   for (const invalid of [
     alignment(2, "chm13"), alignment(1), alignment(2).replace(two, one),

@@ -34,29 +34,56 @@ function loadManifest() {
   return manifest;
 }
 
+// Some portal rows precede the actual upload (e.g. HG002 CAT2). One public
+// listing per expanded sample checks data and index files in parallel with
+// the manifest. A blocked or truncated listing is not evidence of absence.
+const published = new Map<string, Set<string>>();
+async function sampleFiles(sample: string) {
+  const cached = published.get(sample);
+  if (cached) return cached;
+  const prefix = "samples/" + sample + "/";
+  const url = "https://hprc-epigenome.s3.us-east-2.amazonaws.com/?list-type=2&max-keys=200&prefix=";
+  try {
+    const text = await readGenomeText(url + encodeURIComponent(prefix), "hprc", AbortSignal.timeout(4000));
+    const xml = new DOMParser().parseFromString(text, "application/xml");
+    if (xml.documentElement.localName !== "ListBucketResult" ||
+        xml.querySelector("Prefix")?.textContent !== prefix ||
+        xml.querySelector("IsTruncated")?.textContent !== "false") return;
+    const files = new Set<string>();
+    xml.querySelectorAll("Contents").forEach(item => {
+      const key = item.querySelector("Key")?.textContent;
+      if (key?.startsWith(prefix) && Number(item.querySelector("Size")?.textContent) > 0) files.add(key);
+    });
+    published.set(sample, files);
+    return files;
+  } catch {
+    return undefined;
+  }
+}
+
 function Comparison({ sample, open, opening, failed }: {
   sample: string; open: Compare; opening: boolean; failed: boolean;
 }) {
   const [reference, setReference] = useState<HprcReference>("hg38");
   const [attempt, setAttempt] = useState(0);
-  const [text, setText] = useState("");
+  const [data, setData] = useState<{ text: string; files?: Set<string> }>();
   const [error, setError] = useState(false);
 
   useEffect(() => {
     let active = true;
     setError(false);
-    void loadManifest().then(
-      data => { if (active) setText(data); },
+    void Promise.all([loadManifest(), sampleFiles(sample)]).then(
+      ([text, files]) => { if (active) setData({ text, files }); },
       () => { if (active) setError(true); },
     );
     return () => { active = false; };
-  }, [attempt]);
+  }, [attempt, sample]);
 
   const tracks = useMemo(() => {
-    if (!text) return null;
-    try { return parseHprcTracks(text, sample, reference); }
+    if (!data) return null;
+    try { return parseHprcTracks(data.text, sample, reference, data.files); }
     catch { return []; }
-  }, [text, sample, reference]);
+  }, [data, sample, reference]);
 
   return (
     <div className="hprc-comparison" role="group" aria-label={`Compare ${sample} epigenomes`}>
@@ -90,6 +117,7 @@ function Layers({ tracks, opening, onOpen }: {
   const included = tracks.filter(item => item.layer === "alignment" || selected.has(item.layer));
   return (
     <>
+      {!tracks.some(track => track.layer === "genes") && <p>CAT2 genes are unavailable for this sample.</p>}
       <div className="hprc-layers">
         {available.map(([key, label]) => (
           <label key={key}>

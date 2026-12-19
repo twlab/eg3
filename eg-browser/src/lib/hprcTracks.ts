@@ -44,7 +44,9 @@ function sampleRows(text: string, sample: string) {
 // The portal's Year 2 haplotypes have their own coordinate system. Use its
 // query IDs verbatim. A matching UCSC sample name cannot establish haplotype
 // numbering, contig names or coordinate equivalence.
-export function parseHprcTracks(text: string, sample: string, reference: HprcReference): HprcTrack[] {
+export function parseHprcTracks(
+  text: string, sample: string, reference: HprcReference, files?: ReadonlySet<string>,
+): HprcTrack[] {
   if (!/^(?:HG|NA)(?:\d{3}|\d{5})$/.test(sample) || (reference !== "hg38" && reference !== "t2t-chm13-v2.0")) {
     throw new Error("Invalid HPRC sample or reference.");
   }
@@ -66,7 +68,9 @@ export function parseHprcTracks(text: string, sample: string, reference: HprcRef
       (coordinate === ref ? data.metadata?.genome === undefined || data.metadata.genome === ref
         : data.metadata?.genome === coordinate) &&
       bases.some(base => data.url === base + file));
-    if (matches.length !== 1) {
+    const key = `samples/${sample}/${file}`;
+    const missing = files && (!files.has(key) || (file.endsWith(".gz") && !files.has(key + ".tbi")));
+    if (matches.length !== 1 || missing) {
       if (layer === "alignment") throw new Error(`Could not verify both ${sample} alignments to ${reference}.`);
       return;
     }

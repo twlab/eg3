@@ -70,7 +70,7 @@ Search **Collections** for `HG00438` or choose **HPRC Pangenome** in the collect
 **To compare both haplotypes at a shared locus**, choose **Compare epigenomes**.
 
 1. Pick **hg38** or **CHM13 v2.0**. Starting from the same reference in the top bar keeps the current single-region position. Changing references opens the new reference's default position.
-2. Review the available [HPRC Epigenome Portal](https://epigenome.humanpangenome.org/?tab=sample) tracks. CAT2 genes and one methylation assay are selected when available. You can also select Kinnex expression, Fiber-seq accessibility, the other methylation assay or reference Hi-C. Availability can vary by sample and haplotype.
+2. Review the available [HPRC Epigenome Portal](https://epigenome.humanpangenome.org/?tab=sample) tracks. CAT2 genes and one methylation assay are selected when available. You can also select Kinnex expression, Fiber-seq accessibility, the other methylation assay or reference Hi-C. Availability can vary by sample and haplotype. If the portal lists files that are missing from the sample folder, the picker omits those tracks.
 3. Choose **Open comparison**. This starts a new browser session with both alignments and the selected tracks. The count on the button includes the alignments and excludes the reference ruler and gene track.
 
 Hap 1 and Hap 2 follow the release labels. Avoid inferring parental origin from the numbers. A position on an individual assembly can differ from the corresponding position on hg38 or CHM13. The comparison uses the portal's alignments to place each haplotype's tracks.

@@ -161,11 +161,26 @@ try {
   await page.goto(site + "?genome=mm10");
   await page.locator(".assembly-button").filter({ hasText: "mm10" }).click();
   let manifests = 0;
+  let inventories = 0;
+  await page.route("https://hprc-epigenome.s3.us-east-2.amazonaws.com/**", route => {
+    inventories++;
+    const prefix = new URL(route.request().url()).searchParams.get("prefix");
+    assert.equal(prefix, "samples/HG00438/");
+    const files = [1, 2].flatMap(hap => ["", ".tbi"].map(suffix =>
+      "<Contents><Key>" + prefix + "hap" + hap + "_vs_hg38.gz" + suffix + "</Key><Size>12</Size></Contents>"));
+    return route.fulfill({ headers: { "access-control-allow-origin": "*" },
+      body: '<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Prefix>' + prefix +
+        "</Prefix><IsTruncated>false</IsTruncated>" + files.join("") + "</ListBucketResult>" });
+  });
   await page.route("https://epigenome.humanpangenome.org/data/tracks.tsv", route => {
     manifests++;
     const rows = [1, 2].map(hap => ["HG00438", "assembly", 12, "{}", JSON.stringify({
       coordinate: "hg38", querygenome: "HG00438_" + hap, type: "genomealign",
       url: "https://hprc-epigenome.s3.us-east-2.amazonaws.com/samples/HG00438/hap" + hap + "_vs_hg38.gz",
+    })].join("\t"));
+    rows.push(["HG00438", "annotation", 12, "{}", JSON.stringify({
+      coordinate: "HG00438_1", metadata: { genome: "HG00438_1" }, type: "refbed",
+      url: "https://hprc-epigenome.s3.us-east-2.amazonaws.com/samples/HG00438/hap1.refbed.gz",
     })].join("\t"));
     return route.fulfill({ headers: { "access-control-allow-origin": "*" },
       body: ["sample_id\tdata_type\tsize_bytes\tdata_attributes\tbrowser_attributes", ...rows].join("\n") });
@@ -174,11 +189,14 @@ try {
   await pickerSearch.fill("HPRC");
   await button("Compare epigenomes for HG00438").waitFor();
   assert.equal(manifests, 0);
+  assert.equal(inventories, 0);
   await button("Compare epigenomes for HG00438").click();
   await button("Open comparison · 2 HPRC tracks").waitFor();
+  await page.getByText("CAT2 genes are unavailable for this sample.").waitFor();
   await page.getByLabel("Align both haplotypes to").selectOption("t2t-chm13-v2.0");
   await page.getByText(/Both haplotype alignments are required/).waitFor();
   assert.equal(manifests, 1);
+  assert.equal(inventories, 1);
   await pickerSearch.fill("giant panda");
   assert.deepEqual(seen, []);
   await button("Explore UCSC GenArk").click();
