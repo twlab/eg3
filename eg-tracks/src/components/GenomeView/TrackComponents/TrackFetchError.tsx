@@ -1,4 +1,9 @@
-import { NETWORK_ERROR, ZOOM_REQUIRED } from "../../../getRemoteData/trackFetchError";
+import {
+  LOCAL_FILE_REQUIRED,
+  LOCAL_TEXT_FILE_REQUIRED,
+  NETWORK_ERROR,
+  ZOOM_REQUIRED,
+} from "../../../getRemoteData/trackFetchError";
 
 const corsGuide =
   "https://epgg.github.io/tracks/file-tracks#configure-your-web-server-to-enable-cors";
@@ -15,8 +20,11 @@ export function TrackFetchError({
   onRetry: () => void;
 }) {
   const compact = windowWidth < 460;
-  // Retrying the same region cannot help. Leave the track available for drag zoom.
-  if (typeof message === "string" && message.trim() === ZOOM_REQUIRED) {
+  // These prompts require a user action. Retrying the same request cannot help.
+  const needsFile = message === LOCAL_FILE_REQUIRED || message === LOCAL_TEXT_FILE_REQUIRED;
+  if (needsFile || (typeof message === "string" && message.trim() === ZOOM_REQUIRED)) {
+    const full = needsFile ? message : "Region too large. Zoom in to view this track.";
+    const short = needsFile ? "Re-add the local file" : "Zoom in to view";
     return (
       <div
         role="status"
@@ -34,7 +42,7 @@ export function TrackFetchError({
           pointerEvents: "none",
         }}
       >
-        {windowWidth < 300 ? "Zoom in to view" : "Region too large. Zoom in to view this track."}
+        {windowWidth < 300 ? short : full}
       </div>
     );
   }

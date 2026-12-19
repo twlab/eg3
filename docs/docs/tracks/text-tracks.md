@@ -7,7 +7,7 @@ sidebar_position: 5
 Tracks are usually prepared in an indexed or binary format, such as bigWig, bigBed, HiC or bgzip-compressed and tabix-indexed files, so the browser can read just the region on screen. Sometimes it is more convenient to look at a plain-text file directly, without converting it first. **Local Text Tracks** reads a whole text file from your computer and shows it as a track. The file is not uploaded anywhere. Once it is loaded the track is fast, because no further network requests are needed.
 
 :::warning
-Like [local tracks](./local-tracks.md), text tracks cannot be kept across a page refresh: after a refresh they stay in the track list but show "No URL provided for track ... !" instead of data. Remove them and add the files again.
+After a page refresh, the browser loses access to local text files just as it does for [other local tracks](./local-tracks.md). Remove the affected rows and choose the files again in **Tracks → Local Text Tracks**.
 :::
 
 ## Add a text track

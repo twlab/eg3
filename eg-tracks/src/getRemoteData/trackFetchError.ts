@@ -4,6 +4,9 @@ export const NETWORK_ERROR = "Possible CORS or network error";
 // Workers pass plain messages to the track cache, including local file reads.
 export const ZOOM_REQUIRED = "Please zoom in to see content.";
 
+export const LOCAL_FILE_REQUIRED = "Re-add your file in Tracks → Local Tracks.";
+export const LOCAL_TEXT_FILE_REQUIRED = "Re-add your file in Tracks → Local Text Tracks.";
+
 export function trackFetchMessage(error: unknown, fallback: string): string {
   const message = error instanceof Error ? error.message :
     typeof error === "string" ? error : "";
