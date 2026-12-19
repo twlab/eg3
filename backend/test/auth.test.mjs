@@ -57,6 +57,41 @@ test("login and reload rotate a host-only cookie for the remaining sign-in lifet
   ]);
 });
 
+test("a second trusted site can sign in, refresh and sign out without broadening origin checks", async () => {
+  const second = "https://mirror.example.org";
+  const both = { ...config, ADDITIONAL_SESSION_ORIGIN: second };
+  const cognito = {
+    async getTokensFromRefreshToken() {
+      const result = tokens(Math.floor(Date.now() / 1000));
+      return { AuthenticationResult: { ...result, RefreshToken: "rotated" } };
+    },
+    async revokeToken() {},
+  };
+  for (const event of [session, refresh, logout]) {
+    const request = (origin, site = "same-origin") => ({
+      ...event, headers: { ...headers, origin, "sec-fetch-site": site },
+    });
+    for (const origin of [headers.origin, second]) {
+      const response = await handleAuth(request(origin), cognito, both);
+      assert.equal(response.statusCode, 200);
+      assert.doesNotMatch(response.cookies[0], /Domain=/i);
+    }
+    for (const settings of [config, { ...config, ADDITIONAL_SESSION_ORIGIN: "" }, both]) {
+      for (const origin of [undefined, "", "null", second + "/", second + ".other.org", headers.origin + "," + second]) {
+        const response = await handleAuth(request(origin), cognito, settings);
+        assert.equal(response.statusCode, 403);
+        assert.equal(response.cookies, undefined);
+      }
+    }
+    for (const settings of [config, { ...both, SESSION_ORIGIN: "" }]) {
+      assert.equal((await handleAuth(request(second), cognito, settings)).statusCode, 403);
+    }
+    for (const site of ["", "same-site", "cross-site"]) {
+      assert.equal((await handleAuth(request(second, site), cognito, both)).statusCode, 403);
+    }
+  }
+});
+
 test("invalid requests cannot exchange tokens or clear a valid cookie", async () => {
   const calls = [];
   const cognito = {

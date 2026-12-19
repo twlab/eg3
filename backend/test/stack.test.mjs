@@ -464,9 +464,12 @@ test("Go Live works without accounts and only publishes collaboration throttles 
   assert.doesNotMatch(guests["Fn::Sub"], /CollaborateLiveRoute/);
 });
 
-test("the cookie bridge requires one trusted browser origin and active account routes", () => {
+test("the cookie bridge requires a primary origin and restricts both hosts to the browser allowlist", () => {
   const session = template.Parameters.SessionOrigin;
   assert.equal(session.Default, "");
+  const additional = template.Parameters.AdditionalSessionOrigin;
+  assert.equal(additional.Default, "");
+  assert.equal(additional.AllowedPattern, session.AllowedPattern);
   const allowed = new RegExp(session.AllowedPattern);
   for (const value of ["", "https://example.org", "https://test.example.org:4433"]) {
     assert.match(value, allowed);
@@ -484,6 +487,14 @@ test("the cookie bridge requires one trusted browser origin and active account r
     { "Fn::Equals": [{ Ref: "EnableAccounts" }, "true"] },
     { "Fn::Contains": [{ Ref: "AllowedOrigins" }, { Ref: "SessionOrigin" }] },
   ]);
+  const extra = template.Rules.TrustedAdditionalSessionOrigin;
+  assert.deepEqual(extra.RuleCondition, {
+    "Fn::Not": [{ "Fn::Equals": [{ Ref: "AdditionalSessionOrigin" }, ""] }],
+  });
+  assert.deepEqual(extra.Assertions.map((entry) => entry.Assert), [
+    enabled,
+    { "Fn::Contains": [{ Ref: "AllowedOrigins" }, { Ref: "AdditionalSessionOrigin" }] },
+  ]);
   assert.deepEqual(template.Conditions.SessionCookiesEnabled, {
     "Fn::And": [{ Condition: "AccountRoutesEnabled" }, enabled],
   });
@@ -491,6 +502,7 @@ test("the cookie bridge requires one trusted browser origin and active account r
   assert.equal(fn.Handler, "auth-handler.handler");
   assert.deepEqual(fn.Environment.Variables, {
     SESSION_ORIGIN: { Ref: "SessionOrigin" },
+    ADDITIONAL_SESSION_ORIGIN: { Ref: "AdditionalSessionOrigin" },
     CLIENT_ID: { Ref: "AccountClient" },
   });
   assert.equal(resources.BrowserApi.Properties.CorsConfiguration.AllowCredentials, undefined);

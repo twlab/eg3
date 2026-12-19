@@ -1253,6 +1253,7 @@ Resources:
         Variables:
           SESSION_ORIGIN:
             Ref: MirrorOrigin
+          ADDITIONAL_SESSION_ORIGIN: ''
           CLIENT_ID:
             Ref: AccountClient
       Handler: index.handler
@@ -1329,10 +1330,14 @@ Resources:
               return null;
             }
           }
-          async function handleAuth(event, cognito2, { SESSION_ORIGIN, CLIENT_ID } = process.env) {
+          async function handleAuth(event, cognito2, {
+            SESSION_ORIGIN,
+            ADDITIONAL_SESSION_ORIGIN,
+            CLIENT_ID
+          } = process.env) {
             if (!authRoutes.includes(event.routeKey)) return json(404, { error: "Not found" });
             const { origin, "content-type": type, "sec-fetch-site": site } = event.headers ?? {};
-            if (!SESSION_ORIGIN || origin !== SESSION_ORIGIN || site && site !== "same-origin") {
+            if (!SESSION_ORIGIN || typeof origin !== "string" || !origin || origin !== SESSION_ORIGIN && origin !== ADDITIONAL_SESSION_ORIGIN || site !== void 0 && site !== "same-origin") {
               return json(403, { error: "Origin not allowed" });
             }
             if (!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(type)) {
