@@ -68,6 +68,7 @@ export function exportGenomes(out) {
     data.defaultTracks = data.defaultTracks.map(compactTrack);
     const entry = {
       id, name: data.name, defaultRegion: data.defaultRegion, twoBitURL: data.twoBitURL,
+      snpSearch: data.snpSearch,
       defaultTracks: data.defaultTracks, annotationTracks: data.annotationTracks,
       publicHubList: data.publicHubList, publicHubData: data.publicHubData,
       chromosomes: data.chromosomes, cytobands: data.cytobands,

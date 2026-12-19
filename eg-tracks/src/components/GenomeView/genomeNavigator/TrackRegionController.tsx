@@ -1,7 +1,7 @@
 import React, { useState, FC } from "react";
 import classNames from "classnames";
 import DisplayedRegionModel from "../../../models/DisplayedRegionModel";
-import Genome from "../../../models/Genome";
+import type { GenomeConfig } from "../../../models/genomes/GenomeConfig";
 import type { GenomeCoordinate } from "../../../types/track-container";
 import TrackRegionButton from "./TrackRegionButton";
 import RegionsPanel from "./RegionsPanel";
@@ -16,7 +16,7 @@ interface TrackRegionControllerProps {
   ) => void;
   contentColorSetup: { color: string; background: string };
   virusBrowserMode?: boolean;
-  genomeConfig: Genome;
+  genomeConfig: GenomeConfig;
   genomeArr: any[];
   genomeIdx: number;
   addGlobalState: any;

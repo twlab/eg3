@@ -1,8 +1,9 @@
+import { isSnpSearchConfig } from "../../../genome-hub/snpSearch";
 import React, { useRef, useState, KeyboardEvent } from "react";
 import GeneSearchBox from "./GeneSearchBox";
 import SnpSearchBox from "./SnpSearchBox";
 import { CopyToClip } from "../TrackComponents/commonComponents/CopyToClipboard";
-import Genome from "../../../models/Genome";
+import type { GenomeConfig } from "../../../models/genomes/GenomeConfig";
 import DisplayedRegionModel from "../../../models/DisplayedRegionModel";
 import { GenomeCoordinate } from "../../../types/track-container";
 
@@ -47,7 +48,7 @@ interface RegionsPanelProps {
     ) => void;
     contentColorSetup: { color: string; background: string };
     virusBrowserMode?: boolean;
-    genomeConfig: Genome;
+    genomeConfig: GenomeConfig;
     onClose: () => void;
 }
 
@@ -118,7 +119,7 @@ const RegionsPanel: React.FC<RegionsPanelProps> = ({
                 background={background}
                 genomeConfig={genomeConfig}
             />
-            {!virusBrowserMode && (
+            {!virusBrowserMode && isSnpSearchConfig(genomeConfig.snpSearch, genomeConfig.genome.getName()) && (
                 <>
                     <h6 style={{ marginTop: "5px" }}>SNP search</h6>
                     <SnpSearchBox

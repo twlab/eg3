@@ -1,10 +1,10 @@
 import React, { useRef, useState, KeyboardEvent } from "react";
 
-import type { GenomeCoordinate, ITrackModel } from "wuepgg3-track";
-import { GeneSearchBox, SnpSearchBox } from "wuepgg3-track"
+import {
+  GeneSearchBox, SnpSearchBox, isSnpSearchConfig,
+  type DisplayedRegionModel, type GenomeConfig, type GenomeCoordinate, type ITrackModel,
+} from "wuepgg3-track";
 import Button from "@/components/ui/button/Button";
-
-import { DisplayedRegionModel, Genome } from "wuepgg3-track";
 import useMidSizeNavigationTab from "@/lib/hooks/useMidSizeNavigationTab";
 
 interface RegionsPanelProps {
@@ -15,7 +15,7 @@ interface RegionsPanelProps {
   ) => void;
   contentColorSetup: { color: string; background: string };
   virusBrowserMode?: boolean;
-  genomeConfig: Genome;
+  genomeConfig: GenomeConfig;
   tracks: ITrackModel[];
   genomeId: string;
   customGenome?: boolean;
@@ -110,7 +110,7 @@ const RegionsPanel: React.FC<RegionsPanelProps> = ({
       </div>
 
       {/* SNP search */}
-      {!virusBrowserMode && (
+      {!virusBrowserMode && isSnpSearchConfig(genomeConfig.snpSearch, genomeConfig.genome.getName()) && (
         <div className="flex flex-col gap-1">
           <p className="text-sm font-semibold text-primary dark:text-dark-primary uppercase tracking-wider">
             SNP search

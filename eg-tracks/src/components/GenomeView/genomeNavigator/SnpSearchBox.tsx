@@ -1,226 +1,101 @@
-import React, { useState, useCallback, useContext } from "react";
-import _ from "lodash";
-
-import NavigationContext from "../../../models/NavigationContext";
-
+import React, { useEffect, useRef, useState } from "react";
+import type NavigationContext from "../../../models/NavigationContext";
+import type { GenomeConfig } from "../../../models/genomes/GenomeConfig";
 import type { GenomeCoordinate } from "../../../types/track-container";
+import { isSnpSearchConfig } from "../../../genome-hub/snpSearch";
+import { lookupSnp, snpTarget, VariantLookupError, type SnpMapping, type SnpResult } from "../../../geneSearch/variation";
+import "./SnpSearchBox.css";
 
-const DEBOUNCE_INTERVAL = 250;
-const SNP_ENDPOINTS = {
-  hg19: "https://grch37.rest.ensembl.org/variation/human",
-  hg38: "https://rest.ensembl.org/variation/human",
-};
-
-interface SnpSearchBoxProps {
-  genomeConfig: any;
+interface Props {
+  genomeConfig: GenomeConfig;
   navContext: NavigationContext;
-  onRegionSelected: (query: string | GenomeCoordinate,
-    highlightSearch: boolean,) => void;
+  onRegionSelected: (query: string | GenomeCoordinate, highlightSearch: boolean) => void;
   handleCloseModal: () => void;
-  onNewHighlight?: (start: number, end: number, text: string) => void;
   doHighlight: boolean;
   color?: string;
   background?: string;
   customButton?: React.ElementType;
 }
 
-interface SnpMapping {
-  seq_region_name: string;
-  start: number;
-  end: number;
-  strand: number;
-  allele_string: string;
-  location: string;
+export default function SnpSearchBox(props: Props) {
+  const { genome, snpSearch } = props.genomeConfig;
+  if (!isSnpSearchConfig(snpSearch, genome.getName())) return null;
+  return <Search key={[genome.getName(), snpSearch.species, snpSearch.assembly].join("/")}
+    {...props} assembly={snpSearch.assembly} />;
 }
 
-interface SnpResult {
-  name: string;
-  ambiguity: string;
-  ancestral_allele: string;
-  synonyms: string[];
-  mappings: SnpMapping[];
-  source: string;
-}
+function Search({ genomeConfig, navContext, assembly, onRegionSelected, handleCloseModal,
+  doHighlight, customButton: Button }: Props & { assembly: string }) {
+  const [value, setValue] = useState("");
+  const [result, setResult] = useState<SnpResult>();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), []);
 
-const SnpSearchBox: React.FC<SnpSearchBoxProps> = ({
-  genomeConfig,
-  navContext,
-  onRegionSelected,
+  function reset() {
+    pending.current?.abort();
+    setBusy(false);
+    setError("");
+    setResult(undefined);
+  }
 
-  doHighlight,
-  color,
-  background,
-  customButton,
-}) => {
-  const [inputValue, setInputValue] = useState<string>("");
-  const [result, setResult] = useState<SnpResult | null>(null);
-  const [loadingMsg, setLoadingMsg] = useState<string>("");
-
-  const handleInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    setInputValue(event.target.value);
-  };
-
-  const searchSnp = useCallback(
-    _.debounce(async () => {
-      const trimmedInput = inputValue.trim();
-
-      if (trimmedInput.length < 1) {
-        console.log("Please input a valid SNP id.", "error", 2000);
-        return;
+  async function search() {
+    reset();
+    const request = new AbortController();
+    pending.current = request;
+    setBusy(true);
+    try {
+      const data = await lookupSnp(genomeConfig, value, request.signal);
+      if (!request.signal.aborted) setResult(data);
+    } catch (e) {
+      if (!request.signal.aborted) {
+        setError(e instanceof VariantLookupError ? e.message : "Could not reach Ensembl. Try again later.");
       }
+    } finally {
+      if (!request.signal.aborted) setBusy(false);
+    }
+  }
 
-      const genomeName = genomeConfig.genome.getName();
-      const endpoint = SNP_ENDPOINTS[genomeName];
-
-      if (!endpoint) {
-        console.log(
-          "This genome is not supported in SNP search.",
-          "error",
-          2000
-        );
-        return;
-      }
-
-      setLoadingMsg("searching...");
-
-      try {
-        const response = await fetch(`${endpoint}/${trimmedInput}`, {
-          headers: { "Content-Type": "application/json" },
-        });
-
-        if (!response.ok) {
-          throw new Error("Network response was not ok");
-        }
-
-        const data = await response.json();
-
-        setResult(data);
-      } catch (error) {
-        console.log("Error fetching SNP data.", "error", 2000);
-      } finally {
-        setLoadingMsg("");
-      }
-    }, DEBOUNCE_INTERVAL),
-    [inputValue, genomeConfig.genome]
-  );
-
-  const setViewToSnp = (mapping: SnpMapping) => {
-    // Ensembl already supplies one-based inclusive coordinates. Insertions
-    // have start = end + 1 and are shown at their preceding reference base.
-    const start = Math.min(mapping.start, mapping.end);
-    onRegionSelected(`chr${mapping.seq_region_name}:${start}-${mapping.end}`, doHighlight);
-  };
-
-  const renderSNP = (snp: SnpResult) => (
-    <table className="table table-sm table-striped table-bordered">
-      <tbody>
-        <tr>
-          <td>name</td>
-          <td>{snp.name}</td>
-        </tr>
-        <tr>
-          <td>location</td>
-          <td>
-            <ol style={{ marginBottom: 0 }}>
-              {snp.mappings.map((item, i) => (
-                <li
-                  key={i}
-                  style={{
-                    color: "#3f51b5",
-                    textDecoration: "underline",
-                    cursor: "pointer",
-                  }}
-                  onClick={() => setViewToSnp(item)}
-                >
-                  chr{item.location} {item.strand === 1 ? "+" : "-"}{" "}
-                  {item.allele_string}
-                </li>
-              ))}
-            </ol>
-          </td>
-        </tr>
-        <tr>
-          <td>ambiguity</td>
-          <td>{snp.ambiguity}</td>
-        </tr>
-        <tr>
-          <td>ancestral_allele</td>
-          <td>{snp.ancestral_allele}</td>
-        </tr>
-        <tr>
-          <td>synonyms</td>
-          <td>
-            <ol style={{ marginBottom: 0 }}>
-              {snp.synonyms.map((item, i) => (
-                <li key={i}>{item}</li>
-              ))}
-            </ol>
-          </td>
-        </tr>
-        <tr>
-          <td>source</td>
-          <td>{snp.source}</td>
-        </tr>
-      </tbody>
-    </table>
-  );
+  function jump(mapping: SnpMapping) {
+    const target = snpTarget(navContext, mapping);
+    if (!target) {
+      setError("This location is outside the current region set.");
+      return;
+    }
+    setError("");
+    onRegionSelected(target, doHighlight);
+    handleCloseModal();
+  }
 
   return (
-    <div>
-      <div className="flex items-center">
-        <input
-          type="text"
-          placeholder="SNP id"
-          onChange={handleInputChange}
-
-          className="w-full"
-          style={{
-            padding: "4px 6px",
-            border: "1px solid #e2e8f0",
-            borderRadius: "4px",
-            marginRight: "10px",
-          }}
-        />
-
-        {customButton ? (
-          (() => {
-            const CustomButton = customButton as React.ElementType;
-            return (
-              <CustomButton
-                onClick={searchSnp}
-                active={false}
-                style={{
-                  width: "fit-content",
-                  padding: "4px 6px",
-                }}
-                outlined
-              >
-                Go
-              </CustomButton>
-            );
-          })()
-        ) : <button
-          className="btn btn-secondary btn-sm"
-
-          onClick={searchSnp}
-        >
-          Go
-        </button>}
-
-        <span className="text-info font-italic">{loadingMsg}</span>
+    <div className="eg-snp-search">
+      <div className="eg-snp-input">
+        <input type="text" aria-label="SNP ID" placeholder="SNP ID, e.g. rs7412" value={value}
+          onChange={e => { reset(); setValue(e.target.value); }}
+          onKeyDown={e => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              void search();
+            }
+          }} />
+        {Button ? <Button onClick={search} style={{ width: "fit-content", padding: "4px 6px" }} outlined>Go</Button>
+          : <button type="button" className="btn btn-secondary btn-sm" onClick={search}>Go</button>}
       </div>
-      <div
-        style={{
-          position: "absolute",
-          zIndex: 2,
-          backgroundColor: background,
-          color,
-        }}
-      >
-        {result && renderSNP(result)}
-      </div>
+      {busy && <p role="status">Searching Ensembl…</p>}
+      {error && <p role="alert">{error}</p>}
+      {result && <div className="eg-snp-result" aria-live="polite">
+        <div><strong>{result.name}</strong> · {assembly}</div>
+        {result.mappings.map((m, i) => <div key={i}>
+          <button type="button" onClick={() => jump(m)}>{m.chr}:{m.start}-{m.end}</button>
+          {" "}{m.strand && "(" + m.strand + ") "}{m.alleles}
+          {m.ancestral && <span> · Ancestral {m.ancestral}</span>}
+        </div>)}
+        {result.ambiguity && <div>Ambiguity code {result.ambiguity}</div>}
+        {result.synonyms.length > 0 && <details><summary>Other IDs ({result.synonyms.length})</summary>
+          {result.synonyms.join(", ")}</details>}
+        {result.source && <div className="eg-snp-source">{result.source}</div>}
+      </div>}
     </div>
   );
-};
-
-export default SnpSearchBox;
+}

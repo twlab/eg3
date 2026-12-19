@@ -564,6 +564,7 @@ const HG19 = {
   publicHubData,
   annotationTracks,
   twoBitURL: "https://vizhub.wustl.edu/public/hg19/hg19.2bit",
+  snpSearch: { species: "human", assembly: "GRCh37" },
 };
 
 export default HG19;

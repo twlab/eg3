@@ -26,7 +26,7 @@ import useCurrentGenome from "@/lib/hooks/useCurrentGenome";
 
 import {
   Gene,
-  ChromosomeInterval,
+  isSnpSearchConfig, lookupSnp, snpTarget, type SnpMapping, type GenomeConfig,
   GenomeSerializer,
   OutsideClickDetector,
   IsoformSelection,
@@ -34,10 +34,6 @@ import {
 } from "wuepgg3-track";
 
 export const AWS_API = "https://lambda.epigenomegateway.org/v3";
-const SNP_ENDPOINTS: any = {
-  hg19: "https://grch37.rest.ensembl.org/variation/human",
-  hg38: "https://rest.ensembl.org/variation/human",
-};
 const MIN_CHARS_FOR_SUGGESTIONS = 3; // Minimum characters to type before displaying suggestions
 interface SearchBarProps {
   isSearchFocused: boolean;
@@ -70,8 +66,6 @@ interface SnpResult {
 }
 
 type SearchResult = GeneResult | SnpResult;
-
-const SLASH_COMMANDS: CommandType[] = ["gene", "snp"];
 
 const typeToEmoji: Record<CommandType, string> = {
   gene: "🧬",
@@ -166,68 +160,20 @@ const geneSearch = async (
   }
 };
 
-const snpSearch = async (
-  query: string,
-  genomeName: string,
-): Promise<SnpResult[]> => {
-  if (!query || query.trim().length < 1) return [];
-
-  const endpoint: any = SNP_ENDPOINTS[`${genomeName}`];
-  if (!endpoint) {
-    console.log("This genome is not supported in SNP search.", "error", 2000);
-    return [];
-  }
-
-  // Cancel previous SNP request
-  if (currentSnpSearchController) {
-    currentSnpSearchController.abort();
-  }
-
-  currentSnpSearchController = new AbortController();
-  const trimmedInput = query.trim();
-
+const snpSearch = async (query: string, config?: GenomeConfig): Promise<SnpResult[]> => {
+  if (!query.trim() || !config?.snpSearch) return [];
+  currentSnpSearchController?.abort();
+  const controller = new AbortController();
+  currentSnpSearchController = controller;
   try {
-    const response = await fetch(`${endpoint}/${trimmedInput}`, {
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      signal: currentSnpSearchController.signal,
-    });
-
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-    }
-
-    const data = await response.json();
-
-    return [
-      {
-        id: "0",
-        rsId: data.name,
-        type: "snp" as const,
-        description: "",
-        snpData: data,
-      },
-    ];
-  } catch (error) {
-    if (error instanceof Error && error.name === "AbortError") {
-      return [];
-    }
-    console.error("SNP search failed:", error);
+    const data = await lookupSnp(config, query, controller.signal);
+    return [{ id: "0", rsId: data.name, type: "snp", description: "", snpData: data }];
+  } catch {
     return [];
   } finally {
-    currentSnpSearchController = null;
+    if (currentSnpSearchController === controller) currentSnpSearchController = null;
   }
 };
-interface SnpMapping {
-  seq_region_name: string;
-  start: number;
-  end: number;
-  strand: number;
-  allele_string: string;
-  location: string;
-}
 
 const REGION_REGEX = /^(chr)?(\d+|[XYxy]):(\d+)-(\d+)$/;
 
@@ -343,11 +289,9 @@ export default function SearchBar({
     shouldRespondToResize: false,
   });
 
-  const currentGenome = useCurrentGenome();
-
-  const snpSearchEnabled = useMemo(() => {
-    return currentGenome?.id === "hg19" || currentGenome?.id === "hg38";
-  }, [currentGenome]);
+  const genome = useCurrentGenome();
+  const snpSearchEnabled = isSnpSearchConfig(genome?.snpSearch, genome?.id);
+  const commands: CommandType[] = snpSearchEnabled ? ["gene", "snp"] : ["gene"];
 
   const highlightSearch = useRef(false);
   const [activeCommand, setActiveCommand] = useState<CommandType | null>(null);
@@ -358,7 +302,6 @@ export default function SearchBar({
   const [selectedInput, setSelectedInput] = useState("");
   const latestUserInput = useRef("");
   const [badInputMessage, setBadInputMessage] = useState("");
-  const genome = useCurrentGenome();
   const [isShowingIsoforms, setIsShowingIsoforms] = useState(false);
   const [isShowingSNPforms, setIsShowingSNPforms] = useState(false);
   const genomeConfig = useMemo(() => {
@@ -400,21 +343,8 @@ export default function SearchBar({
   }
 
   function onSnpSelected(mapping: SnpMapping) {
-    const chrInterval = new ChromosomeInterval(
-      `chr${mapping.seq_region_name}`,
-      mapping.start - 1,
-      mapping.end,
-    );
-
-    if (chrInterval) {
-      onNewRegionSelect(chrInterval.toString(), highlightSearch.current);
-    } else {
-      console.log(
-        "SNP not available in current region set view",
-        "error",
-        2000,
-      );
-    }
+    const target = genomeConfig && snpTarget(genomeConfig.navContext, mapping);
+    if (target) onNewRegionSelect(target, highlightSearch.current);
   }
   const handleSearch = async (query: string) => {
     if (!query) {
@@ -448,7 +378,7 @@ export default function SearchBar({
           setSearchResults(results);
         }
       } else if (activeCommand === "snp") {
-        const results = await snpSearch(query, genomeConfig!.genome.getName());
+        const results = await snpSearch(query, genomeConfig);
         if (latestUserInput.current === query) {
           setSearchResults(results);
         }
@@ -456,7 +386,7 @@ export default function SearchBar({
         const [geneResults, snpResults] = await Promise.all([
           geneSearch(query, genomeConfig!.genome.getName()),
           snpSearchEnabled
-            ? snpSearch(query, genomeConfig!.genome.getName())
+            ? snpSearch(query, genomeConfig)
             : Promise.resolve([]),
         ]);
         if (latestUserInput.current === query) {
@@ -481,7 +411,7 @@ export default function SearchBar({
 
     if (value.startsWith("/")) {
       const command = value.slice(1);
-      if (SLASH_COMMANDS.includes(command)) {
+      if (commands.includes(command)) {
         setActiveCommand(command);
         setSearchInput("");
         return;
@@ -547,7 +477,7 @@ export default function SearchBar({
           fontSize={fontSize}
         />,
       );
-      SLASH_COMMANDS.forEach((command) => {
+      commands.forEach((command) => {
         suggestions.push(
           <motion.div
             key={`command-${command}`}
@@ -654,8 +584,7 @@ export default function SearchBar({
                     }}
                     onClick={() => props.onSnpSelected(item)}
                   >
-                    chr{item.location} {item.strand === 1 ? "+" : "-"}{" "}
-                    {item.allele_string}
+                    {item.chr}:{item.start}-{item.end} {item.strand} {item.alleles}
                   </li>
                 ))}
               </ol>
@@ -667,7 +596,7 @@ export default function SearchBar({
           </tr>
           <tr>
             <td>ancestral_allele</td>
-            <td>{props.snp.ancestral_allele}</td>
+            <td>{props.snp.mappings[0]?.ancestral}</td>
           </tr>
           <tr>
             <td>synonyms</td>
@@ -770,7 +699,7 @@ export default function SearchBar({
               placeholder={
                 activeCommand
                   ? `Search ${activeCommand}s`
-                  : "Search for regions, genes, snps..."
+                  : snpSearchEnabled ? "Search for regions, genes or SNPs..." : "Search for regions or genes..."
               }
               onFocus={() => onSearchFocusChange(true)}
               // onBlur={() => onSearchFocusChange(false)}

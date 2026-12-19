@@ -32,6 +32,10 @@ test('standalone tool preserves every exported assembly, track, public hub and p
   tool('split', original, source);
   const human = read(join(original, 'hg38.json'));
   const folder = join(source, 'assemblies/hg38');
+  assert.deepEqual(human.snpSearch, { species: 'human', assembly: 'GRCh38' });
+  assert.deepEqual(read(join(folder, 'genome.json')).snpSearch, human.snpSearch);
+  assert.deepEqual(read(join(original, 'hg19.json')).snpSearch, { species: 'human', assembly: 'GRCh37' });
+  assert.equal(read(join(original, 'mm10.json')).snpSearch, undefined);
   assert.deepEqual(read(join(folder, 'annotationTracks.json')), human.annotationTracks);
   assert.deepEqual(read(join(folder, 'publicHubs.json')), {
     publicHubData: human.publicHubData, publicHubList: human.publicHubList,

@@ -592,7 +592,7 @@ export default function NavBar(props: NavBarProps) {
                         background: darkTheme ? "#1e2a3a" : "#F8FAFC",
                         color: darkTheme ? "#e2e8f0" : "#222",
                       }}
-                      genomeConfig={genomeConfig as any}
+                      genomeConfig={genomeConfig}
                       onClose={() => { if (!keepSearch && !docked) dispatch(setNavigationTab(null)); }}
                     />
                   )}

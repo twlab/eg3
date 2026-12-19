@@ -4,6 +4,7 @@ import { isSupportedTrackType } from "../models/trackTypes";
 import type { IGenome } from "../types/genome-hub";
 import GenomeSerializer from "./GenomeSerializer";
 import { reserved, validBandRange, validChromosomeName } from "./chromosomeValidation";
+import { validSnpSearch } from "./snpSearch";
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -174,7 +175,11 @@ export function parseSiteGenome(input: unknown, expected: GenomeConfig | string)
     name: id,
   };
   validate(data, bundled);
+  if (!validSnpSearch(data.snpSearch, id)) throw new Error("Invalid snpSearch for this assembly");
   const config = GenomeSerializer.deserialize(data);
+  // Older site catalogs predate snpSearch. Only inherit a default after the
+  // full chromosome map matches the bundle. An explicit false wins.
+  if (bundled && data.snpSearch === undefined) config.snpSearch = bundled.snpSearch;
   if (!config.navContext.parse(config.defaultRegion)) throw new Error("Unusable default region");
   return config;
 }

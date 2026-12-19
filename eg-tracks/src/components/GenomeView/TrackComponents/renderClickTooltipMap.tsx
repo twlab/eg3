@@ -4,6 +4,7 @@ import { Manager, Reference, Popper } from "react-popper";
 import FeatureDetail from "./commonComponents/annotation/FeatureDetail";
 import HammockDetail from "./commonComponents/annotation/HammockDetail";
 import JasparDetail from "./commonComponents/annotation/JasparDetail";
+import type Gene from "../../../models/Gene";
 import GeneDetail from "./geneAnnotationTrackComponents/GeneDetail";
 import SnpDetail from "./SnpComponents/SnpDetail";
 import Vcf from "./VcfComponents/Vcf";
@@ -200,213 +201,39 @@ const tooltipRenderers = (container?: HTMLElement) => ({
     );
   },
 
-  geneannotation: function refGeneClickTooltip({
-    gene,
-    pageX,
-    pageY,
-    name,
-    onClose,
-    isThereG3dTrack,
-    setShow3dGene,
+  geneannotation: function geneTooltip({
+    gene, pageX, pageY, onClose, trackModel, dark, isThereG3dTrack, setShow3dGene,
   }: {
-    gene: any;
+    gene: Gene;
     pageX: number;
     pageY: number;
-    name: string;
     onClose: () => void;
-    isThereG3dTrack: any;
-    setShow3dGene: any;
+    trackModel?: { label?: string; name?: string };
+    dark?: boolean;
+    isThereG3dTrack?: boolean;
+    setShow3dGene?: (gene: Gene) => void;
   }) {
-    const contentStyle = Object.assign({
-      marginTop: ARROW_SIZE,
-      pointerEvents: "auto",
-    });
-
-    const tooltipElement = (
-      <Manager>
-        <Reference>
-          {({ ref }) => (
-            <div
-              ref={ref}
-              style={{
-                position: "absolute",
-                left: pageX - 8 * 2,
-                top: pageY,
-              }}
-            />
-          )}
-        </Reference>
-        <Popper
-          placement="bottom-start"
-          modifiers={[{ name: "flip", enabled: false }]}
-        >
-          {({ ref, style, placement, arrowProps }) => (
-            <div>
-              {ReactDOM.createPortal(
-                <>
-                  <div
-                    ref={ref}
-                    style={{
-                      ...style,
-                      ...contentStyle,
-                      zIndex: 1001,
-                    }}
-                    className="Tooltip"
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onMouseDown={(e) => e.stopPropagation()}
-                  >
-                    <OutsideClickDetector onOutsideClick={onClose}>
-                      <GeneDetail
-                        gene={gene}
-                        collectionName={name}
-                        queryEndpoint={{}}
-                      />
-                      {isThereG3dTrack ? (
-                        <>
-                          <div>
-                            <button
-                              className="btn btn-sm btn-primary"
-                              onClick={() =>
-                                setShow3dGene ? setShow3dGene(gene) : () => {}
-                              }
-                            >
-                              Show in 3D
-                            </button>
-                          </div>
-                          <div
-                            ref={arrowProps.ref}
-                            style={{
-                              ...arrowProps.style,
-                              width: 20,
-                              height: 20,
-                              position: "absolute",
-                              left: pageX - 8,
-                              top: pageY,
-                              borderLeft: `${ARROW_SIZE / 2}px solid transparent`,
-                              borderRight: `${ARROW_SIZE / 2}px solid transparent`,
-                              borderBottom: `${ARROW_SIZE}px solid ${BACKGROUND_COLOR}`,
-                            }}
-                            onPointerDown={(e) => e.stopPropagation()}
-                            onMouseDown={(e) => e.stopPropagation()}
-                          />
-                        </>
-                      ) : (
-                        ""
-                      )}
-                    </OutsideClickDetector>
-                  </div>
-                </>,
-                container ?? document.body,
-              )}
-            </div>
-          )}
-        </Popper>
-      </Manager>
-    );
-
-    return tooltipElement;
-  },
-
-  refbed: function refGeneClickTooltip({
-    gene,
-    pageX,
-    pageY,
-    name,
-    onClose,
-    isThereG3dTrack,
-    setShow3dGene,
-  }: {
-    gene: any;
-    pageX: number;
-    pageY: number;
-    name: string;
-    onClose: () => void;
-    isThereG3dTrack: any;
-    setShow3dGene: any;
-  }) {
-    const contentStyle = Object.assign({
-      marginTop: ARROW_SIZE,
-      pointerEvents: "auto",
-    });
-
+    // Anchor and card share a coordinate system in standalone and embedded views.
     return ReactDOM.createPortal(
       <Manager>
         <Reference>
-          {({ ref }) => (
-            <div
-              ref={ref}
-              style={{
-                position: "absolute",
-                left: pageX - 8 * 2,
-                top: pageY,
-              }}
-            />
-          )}
+          {({ ref }) => <div ref={ref} style={{ position: "absolute", left: pageX, top: pageY, width: 0, height: 0 }} />}
         </Reference>
-        <Popper
-          placement="bottom-start"
-          modifiers={[{ name: "flip", enabled: false }]}
-        >
-          {({ ref, style, placement, arrowProps }) => (
-            <div>
-              {ReactDOM.createPortal(
-                <>
-                  <div
-                    ref={ref}
-                    style={{
-                      ...style,
-                      ...contentStyle,
-                      zIndex: 1001,
-                    }}
-                    className="Tooltip"
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onMouseDown={(e) => e.stopPropagation()}
-                  >
-                    <OutsideClickDetector onOutsideClick={onClose}>
-                      <GeneDetail
-                        gene={gene}
-                        collectionName={name}
-                        queryEndpoint={{}}
-                      />
-                      {isThereG3dTrack ? (
-                        <div>
-                          <button
-                            className="btn btn-sm btn-primary"
-                            onClick={() =>
-                              setShow3dGene ? setShow3dGene(gene) : () => {}
-                            }
-                          >
-                            Show in 3D
-                          </button>
-                          {/* {" "}
-                    <button className="btn btn-sm btn-secondary" onClick={this.clearGene3d}>
-                        Clear in 3D
-                    </button> */}
-                        </div>
-                      ) : (
-                        ""
-                      )}
-                    </OutsideClickDetector>
-                  </div>
-                  <div
-                    ref={arrowProps.ref}
-                    style={{
-                      ...arrowProps.style,
-                      width: 0,
-                      height: 0,
-                      position: "absolute",
-                      left: pageX - 8,
-                      top: pageY,
-                      borderLeft: `${ARROW_SIZE / 2}px solid transparent`,
-                      borderRight: `${ARROW_SIZE / 2}px solid transparent`,
-                      borderBottom: `${ARROW_SIZE}px solid ${BACKGROUND_COLOR}`,
-                    }}
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onMouseDown={(e) => e.stopPropagation()}
-                  />
-                </>,
-                container ?? document.body,
-              )}
+        <Popper placement="bottom-start" modifiers={[
+          { name: "offset", options: { offset: [-20, 10] } },
+          { name: "flip", options: { padding: 8 } },
+          { name: "preventOverflow", options: { altAxis: true, padding: 8, tether: false } },
+        ]}>
+          {({ ref, style, update }) => (
+            <div ref={ref} style={{ ...style, zIndex: 1001, pointerEvents: "auto" }}
+              onPointerDown={event => event.stopPropagation()}
+              onMouseDown={event => event.stopPropagation()}
+              onClick={event => event.stopPropagation()}>
+              <OutsideClickDetector onOutsideClick={onClose}>
+                <GeneDetail gene={gene} track={trackModel?.label || trackModel?.name}
+                  dark={dark} onClose={onClose} onResize={update}
+                  onShow3d={isThereG3dTrack && setShow3dGene ? () => setShow3dGene(gene) : undefined} />
+              </OutsideClickDetector>
             </div>
           )}
         </Popper>
@@ -1402,7 +1229,7 @@ const tooltipRenderers = (container?: HTMLElement) => ({
 
 export function createClickTooltipMap(container?: HTMLElement): Record<string, any> {
   const map = tooltipRenderers(container);
-  return { ...map, biggenepred: map.refbed };
+  return { ...map, refbed: map.geneannotation, biggenepred: map.geneannotation };
 }
 
 export const geneClickToolTipMap = createClickTooltipMap();

@@ -72,11 +72,13 @@ Click a transcript to go to its exact coordinates. Here **Highlight search** is 
 
 ### SNP search
 
-SNP search works for the human genomes `hg38` and `hg19`. It uses the [Ensembl REST API](https://rest.ensembl.org). Type a SNP identifier, for example `rs7412`, in the **SNP id** box and click **Go**. The Browser shows what Ensembl knows about the SNP:
+In **Find a region**, enter a variant ID such as `rs7412` and press **Enter** or click **Go**. Click a location to jump to it. Select **Other IDs** to see synonyms. **Highlight search** also works for SNPs.
 
-![The result of a SNP search](./img/browsing-ui-snp.png)
+![The hg38 SNP search showing rs7412 on GRCh38](./img/browsing-ui-snp.png)
 
-Click the blue link after **location** to go to the SNP.
+The Browser uses [Ensembl](https://rest.ensembl.org/documentation/info/variation_id) and shows only locations on the configured assembly. The same ID can have different coordinates on different assemblies. For example, `rs7412` maps to `chr19:44908822-44908822` on hg38 and `chr19:45412079-45412079` on hg19.
+
+The default genomes with SNP search are **hg38** and **hg19**. The field is hidden when the genome has no [SNP search configuration](../genomehub.md#snp-search). This includes the human T2T assemblies. Gene search and region search work independently.
 
 ### Region search
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allGenomes } from "../models/genomes/allGenomes";
+import { allGenomes, genomeNameToConfig } from "../models/genomes/allGenomes";
 import GenomeSerializer from "./GenomeSerializer";
 import { isSiteAssemblyId, parseSiteGenome } from "./SiteGenome";
 
@@ -30,6 +30,31 @@ describe("site assembly validation", () => {
     expect(config.annotationTracks).toEqual({});
     expect(config.publicHubList).toEqual([]);
     expect(config.twoBitURL).toBe("");
+  });
+
+  it.each([["hg19", "GRCh37", "GRCh38"], ["hg38", "GRCh38", "GRCh37"]])(
+    "inherits %s SNP search only for compatible legacy site files",
+    (name, assembly, other) => {
+      const bundled = genomeNameToConfig[name];
+      const { snpSearch, ...legacy } = JSON.parse(JSON.stringify(GenomeSerializer.serialize(bundled)));
+      expect(snpSearch).toEqual({ species: "human", assembly });
+      expect(parseSiteGenome(legacy, bundled).snpSearch).toEqual(snpSearch);
+      expect(parseSiteGenome(legacy, name).snpSearch).toBeUndefined();
+      expect(GenomeSerializer.deserialize(legacy).snpSearch).toBeUndefined();
+      const disabled = parseSiteGenome({ ...legacy, snpSearch: false }, bundled);
+      expect(GenomeSerializer.serialize(disabled).snpSearch).toBe(false);
+      const wrong = { ...legacy, snpSearch: { species: "human", assembly: other } };
+      expect(() => parseSiteGenome(wrong, bundled)).toThrow(/snpSearch/);
+      expect(GenomeSerializer.deserialize(wrong).snpSearch).toBeUndefined();
+    },
+  );
+
+  it("preserves an explicitly enabled species on a new assembly", () => {
+    const snpSearch = { species: "mus_musculus", assembly: "GRCm39" };
+    const config = parseSiteGenome({ ...base, snpSearch }, id);
+    expect(GenomeSerializer.serialize(config).snpSearch).toEqual(snpSearch);
+    expect(() => parseSiteGenome({ ...base, snpSearch: { ...snpSearch, url: "https://other" } }, id))
+      .toThrow(/snpSearch/);
   });
 
   it("round trips a stable accession when the optional name is a species label", () => {
