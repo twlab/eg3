@@ -70,6 +70,9 @@ jobs:
       - name: Test packaged browser in Chrome
         run: yarn test:embed
 
+      - name: Verify the published documentation downloads
+        run: node docs/scripts/site-embed.mjs
+
       # Compare with the actual base of the PR or push, including its own lockfile.
       - name: Check out the previous revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

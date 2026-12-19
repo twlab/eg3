@@ -15,9 +15,10 @@ This documentation describes the current generation of the Browser, available si
 
 ## What's new in v64
 
+- In **v64.1**, the genome picker loads the track viewer and assembly details when you open a genome. A direct link to a region loads just the selected assembly.
 - In the genome picker, [explore UCSC GenArk](use-the-browser/pick-genome.md#explore-genark) or search for `HG00438` to [compare both HPRC haplotypes](use-the-browser/pick-genome.md#hprc) on hg38 or CHM13. These choices depend on the site's catalog.
 - On a wide screen, [dock a panel](use-the-browser/browsing-ui.md#work-with-panels) beside the tracks. Try [SNP search](use-the-browser/browsing-ui.md#snp-search) with `rs7412` on hg19 or hg38.
-- To add the browser to another site, see the [iframe, JavaScript and React examples](embedding.md).
+- To add the Browser to another site, try the [iframe, JavaScript and React examples](embedding.md). The JavaScript and React examples use [`@twlab/eg` on npm](https://www.npmjs.com/package/@twlab/eg).
 
 ## Basic usage
 

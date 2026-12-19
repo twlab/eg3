@@ -4,7 +4,7 @@ The embedding package has its own version. The source manifest is private. The b
 
 ## Prepare and test
 
-1. Choose an unused version in `eg-browser/embed/package.json` and update the version and download link in `docs/docs/embedding.md`. Review the package README and migration notes.
+1. Choose an unused version in `eg-browser/embed/package.json`. Review the package README and migration notes.
 2. From the repository root with Node 22, Yarn Classic and Google Chrome installed, build and test the downloads. Set `CHROME_PATH` if using another Chromium executable.
 
 ```sh
@@ -42,5 +42,7 @@ npm view @twlab/eg dist-tags.latest --registry="$registry"
 npm view "@twlab/eg@$version" dist.integrity --registry="$registry"
 node -e "console.log('sha512-' + require('node:crypto').createHash('sha512').update(require('node:fs').readFileSync(process.argv[1])).digest('base64'))" "$archive"
 ```
+
+After npm serves the verified archive, update `docs/embed-release.json` with the published version and integrity and change the version and download link in `docs/docs/embedding.md`. Confirm the [public guide build](../../docs/README.md#publishing) succeeds from the repository root with `yarn workspace eg3-docs build:site`.
 
 Install `@twlab/eg` in an empty project and try the README example. Update the pinned version and lockfile in [embed-eg3](https://github.com/twlab/embed-eg3), then run its build and lint checks. The legacy `wuepgg` package has a separate release history.

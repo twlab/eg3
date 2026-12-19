@@ -45,7 +45,7 @@
 
 ### Releasing v64
 
-Read the [v64 release notes](Version.md#6400) and use the [release checklist](docs/release-64.md) to test the candidate, preserve each site's settings and verify the rollout. The [editable WashU GenomeHub catalog](https://github.com/twlab/eg3-genomes) has a separate publication workflow.
+Read the [v64.1.0 release notes](Version.md#6410) and use the [release checklist](docs/release-64.md) to test the candidate, preserve each site's settings and verify the rollout. The [editable WashU GenomeHub catalog](https://github.com/twlab/eg3-genomes) has a separate publication workflow.
 
 ### Running a mirror
 
@@ -82,7 +82,7 @@ The track type check must pass. The stricter browser configuration still reports
 
 To reproduce the comparison, install dependencies in a separate checkout of the base revision and run `node .github/scripts/check-browser-types.mjs /path/to/base-checkout` from the current checkout. To see all browser diagnostics, run `yarn workspace eg-next tsc --noEmit -p tsconfig.app.json`.
 
-The workflow builds locally on the runner and does not deploy. When updating an action, add its new commit to the repository's Actions allowlist before changing the pinned SHA in `.github/workflows/ci.yml`.
+CI tests the checkout. The [documentation workflow](docs/README.md#publishing) checks the latest successful main build hourly. Browser and npm releases remain manual. When updating an action, add its new commit to the repository's Actions allowlist before changing the pinned SHA in `.github/workflows/ci.yml`.
 
 ### Updating dependencies
 

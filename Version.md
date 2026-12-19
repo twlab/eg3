@@ -1,5 +1,18 @@
 # Version history
 
+## 64.1.0
+
+### Faster startup
+
+- The genome picker loads the track viewer when you open an assembly. In [local Chrome tests](https://github.com/twlab/eg3/pull/193), the picker requested 77% less JavaScript than v64.0.0. Direct hg38 links requested 55% less. These figures measure uncompressed JavaScript, excluding track data.
+- Follow a link to another assembly in the same tab without downloading the previous genome again. If the new assembly is slow to open, choose **Keep previous session** to return to your view.
+- Static mirrors can serve all 67 built-in assemblies from [`assets/genomes/`](docs/docs/installation.md). The Browser loads each definition as needed. If the configured catalog cannot supply a compatible built-in assembly, the Browser uses the local copy.
+
+### Embed the Browser
+
+- Install [`@twlab/eg` 64.0.0](https://www.npmjs.com/package/@twlab/eg/v/64.0.0) with `npm install @twlab/eg`. Choose the standalone JavaScript viewer, a React gene panel or the full React Browser. The package has its own version.
+- Try the [gene explorer examples](https://github.com/twlab/embed-eg3) or follow the [embedding guide](docs/docs/embedding.md) to add a viewer to your site or migrate from `wuepgg`.
+
 ## 64.0.0
 
 ### Explore more genomes
@@ -18,7 +31,7 @@
 ### For mirrors and developers
 
 - [Enable GenArk and HPRC](docs/docs/genomehub.md#genark-directory) in the catalog and [configure SNP search](docs/docs/genomehub.md#snp-search) per genome. These features work on static mirrors.
-- The [embedding guide](docs/docs/embedding.md) covers iframe, JavaScript and React examples, data hubs and resizing. The downloadable embedding preview keeps its own package version.
+- The [embedding guide](docs/docs/embedding.md) covers iframe, JavaScript and React examples, data hubs and resizing. For the subsequent npm release, see [Embed the Browser](#embed-the-browser).
 
 ## 63.0.0
 
