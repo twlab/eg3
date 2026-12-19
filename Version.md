@@ -1,5 +1,25 @@
 # Version history
 
+## 64.0.0
+
+### Explore more genomes
+
+- Choose [Explore UCSC GenArk](docs/docs/use-the-browser/pick-genome.md#explore-genark) in the genome picker. Search by common name, scientific name or accession, then filter by group. Try `giant panda`. The directory loads only when needed. Curated site assemblies keep their existing defaults.
+- Search **Collections** for `HG00438` to try [HPRC Pangenome](docs/docs/use-the-browser/pick-genome.md#hprc). The WashU catalog pairs 464 assemblies across 232 Release 2 samples. **Hap 1** and **Hap 2** open individual UCSC assemblies in their own coordinates.
+- Choose **Compare epigenomes** to align both haplotypes to hg38 or CHM13 v2.0. Start from the same reference to keep your current single-region position. Select available CAT2 genes, methylation, Kinnex expression, Fiber-seq or reference Hi-C from the [HPRC Epigenome Portal](https://epigenome.humanpangenome.org/?tab=sample).
+
+### Search and work with tracks
+
+- [Dock a panel](docs/docs/use-the-browser/browsing-ui.md#work-with-panels) on the right or keep a floating panel open while browsing. The analytics choice now sits below the browser. Local sessions have a visible **Rename** button.
+- Use [SNP search](docs/docs/use-the-browser/browsing-ui.md#snp-search) on hg19 or hg38. Try `rs7412` to see the locations for the active assembly. The field stays hidden on genomes without configured SNP search. Gene popups show transcript structure, strand and coordinates together.
+- Panning, zooming and reopening a saved view preserve the intended coordinates. BigWig bars and SVG axes use the visible data range. A fixed scale in one group no longer affects other groups.
+- Custom cytobands support the assembly's own sequence names. Local indexed tracks accept either file selection order. Same-site track paths resolve correctly in workers. Hi-C bin selection handles files with resolutions in different orders.
+
+### For mirrors and developers
+
+- [Enable GenArk and HPRC](docs/docs/genomehub.md#genark-directory) in the catalog and [configure SNP search](docs/docs/genomehub.md#snp-search) per genome. These features work on static mirrors.
+- The [embedding guide](docs/docs/embedding.md) covers iframe, JavaScript and React examples, data hubs and resizing. The downloadable embedding preview keeps its own package version.
+
 ## 63.0.0
 
 - Restored the classic layout with clearer track menus and a smaller footer. Right-click a track to flip it vertically or reload its data and indexes. SVG exports preserve the flip.

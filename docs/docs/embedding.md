@@ -16,8 +16,8 @@ import useBaseUrl from '@docusaurus/useBaseUrl';
 | A gene page with its own controls and tracks | [JavaScript](#javascript) |
 | A React panel or the complete Browser with menus | [React](#react) |
 
-:::info v63 preview
-The downloads on this page come from the same EG3 source as the documentation. The published npm version 62.0.2 lacks these new entry points and can forward a failing BigWig URL to a proxy. Keep private and signed URLs out of that version.
+:::info Embedding package preview
+The Browser and the embedding package have separate version numbers. The downloads on this page include the `wuepgg` 63.0.0-preview.3 package, built from the same EG3 source as the documentation. The published npm version 62.0.2 lacks these new entry points and can forward a failing BigWig URL to a proxy. Keep private and signed URLs out of that version.
 :::
 
 ## Run the examples locally

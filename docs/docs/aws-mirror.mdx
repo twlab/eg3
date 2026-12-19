@@ -99,7 +99,7 @@ Skip this step unless you want anyone with an email address to be able to sign i
 | Symptom | What to check |
 | --- | --- |
 | Stack creation fails | Check **Events**, the verified address, account and region. Ask your AWS administrator about IAM role creation and Cognito's SES service-linked role. |
-| No **Sign in** button | Use the standalone v63 Browser. Check the exact `/browser/config.json` path, spelling and response. A redirect, HTML page or timeout leaves remote features off. |
+| No **Sign in** button | Use the standalone Browser v63 or later. Check the exact `/browser/config.json` path, spelling and response. A redirect, HTML page or timeout leaves remote features off. |
 | No code arrives | Check **EmailAccess**, **SesFromEmail** and **SecondTestEmail**, then the spam folder and SES sandbox status in this region. |
 | Sign-in works but saving fails | Compare **MirrorOrigin** with the HTTPS origin in the address bar. Confirm that **ApiUrl** belongs to this stack. |
 
