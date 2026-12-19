@@ -1,35 +1,39 @@
-# WashU Epigenome Browser Documentation
+# WashU Epigenome Browser documentation
 
-You can visit the documentation site [here](https://epgg.github.io/).
+Edit the Markdown in [docs/](docs/) in `twlab/eg3`. The [public guide](https://epgg.github.io/) is built from this repository. Run the commands below from the EG3 repository root with Node 22 and Yarn Classic.
 
+## Preview a change
 
-### Installation
-
-```
-$ yarn
-```
-
-### Local Development
-
-```
-$ yarn start
+```sh
+yarn install --frozen-lockfile
+yarn workspace eg3-docs start
 ```
 
-This command starts a local development server and opens up a browser window. Most changes are reflected live without having to restart the server.
+For a production-mode preview of the current source, run `yarn workspace eg3-docs build` and `yarn test:embed`. These commands build and test the browser package in your checkout. A development build can differ from the package on npm.
 
-### Publish GenomeHub tools
+## Publishing
 
-The start, build and deploy scripts generate `static/downloads/eg3-genomehub-tools.zip` from the current checkout. Use Node.js 22 and install the workspace dependencies from the repository root. Run `node scripts/package-genomehub.mjs` there to refresh the download alone or `node --test scripts/genomehub.test.mjs scripts/genark.test.mjs` to check the publishing workflow.
+1. Open an EG3 PR and review the preview. Merge into `main` after [CI](https://github.com/twlab/eg3/actions/workflows/ci.yml) passes.
+2. The [Pages workflow](https://github.com/epgg/epgg.github.io/actions/workflows/eg3-docs.yml) checks the current `twlab/eg3` main commit hourly. It waits for a successful CI push run on that exact commit. When the commit differs from the [published revision](https://epgg.github.io/eg3-build.json), it builds the site and publishes the result through GitHub Pages. To publish sooner, use **Run workflow** on `master` in that repository.
+3. Check the revision, open [the embedding guide](https://epgg.github.io/embedding) and try the example. If a build fails, the previous site stays available. Fix the source or revert the affected change in EG3 and wait for green CI.
 
-### Publish refBed tools
+The Pages repository only needs the workflow and its instructions. Its old generated HTML is a fallback for the previous branch-based deployment. Avoid running Docusaurus deploy on that branch. Browser rollouts and npm releases are separate.
 
-From the repository root, run `python3 scripts/package_refbed.py` after changing the converter, index builder, tests, tools README, v50 example or checksums. It regenerates the downloadable hub and catalog JSON from the hg38 catalog and bundles the files in `docs/static/downloads/refbed/`. Commit the refreshed downloads with the source. Use `python3 scripts/package_refbed.py --check` to verify them without writing files.
+To reproduce the site in `docs/build`, run the following commands.
 
-### Build
-
+```sh
+yarn workspace eg3-docs build:site
+yarn workspace eg3-docs serve
 ```
-$ yarn build
-```
 
-This command generates static content into the `build` directory and can be served using any static contents hosting service.
+### Embedding downloads
 
+The public site checks the SHA-512 integrity in [embed-release.json](embed-release.json) before packaging the standalone demo from the [published npm archive](https://www.npmjs.com/package/@twlab/eg). For an offline build with dependencies installed, set `EG3_EMBED_ARCHIVE` to an absolute path to that archive. The same integrity check applies. Update the version, digest and [guide](docs/embedding.md) together after a [package release](../eg-browser/embed/RELEASING.md).
+
+### GenomeHub tools
+
+The preview and public builds generate `static/downloads/eg3-genomehub-tools.zip` from this checkout. Run `node scripts/package-genomehub.mjs` to refresh the download alone or `node --test scripts/genomehub.test.mjs scripts/genark.test.mjs` to check the tools.
+
+### refBed tools
+
+Run `python3 scripts/package_refbed.py` after changing the converter, index builder, tests, tools README, v50 example or checksums. It regenerates the downloadable hub and catalog JSON from the hg38 catalog and bundles the files in `docs/static/downloads/refbed/`. Commit the refreshed downloads with the source. Run `python3 scripts/package_refbed.py --check` to verify them without writing files.

@@ -20,10 +20,9 @@ const config = {
     projectName: "epgg.github.io",
     organizationName: "epgg",
     trailingSlash: false,
-    deploymentBranch: "master",
 
     onBrokenLinks: "throw",
-    onBrokenMarkdownLinks: "warn",
+    markdown: { hooks: { onBrokenMarkdownLinks: "throw" } },
 
     // Even if you don't use internationalization, you can use this field to set
     // useful metadata like html lang. For example, if your site is Chinese, you
@@ -41,9 +40,7 @@ const config = {
                 docs: {
                     routeBasePath: "/",
                     sidebarPath: "./sidebars.js",
-                    // Please change this to your repo.
-                    // Remove this to remove the "edit this page" links.
-                    editUrl: "https://github.com/twlab/eg3/tree/development/docs/docs/",
+                    editUrl: "https://github.com/twlab/eg3/edit/main/docs/",
                 },
                 blog: false,
                 theme: {

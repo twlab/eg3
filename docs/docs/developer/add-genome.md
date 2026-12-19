@@ -8,7 +8,7 @@ Choose who should see the new genome.
 
 - For a private or draft assembly, [add a custom genome](../use-the-browser/pick-genome.md) from the genome picker.
 - For everyone on a standalone mirror, [publish a GenomeHub](../genomehub.md#assembly) without rebuilding the Browser.
-- To bundle the genome with the Browser, follow the steps below using mouse `mm10` as the example.
+- To bundle the genome with the Browser, follow the steps below. Mouse `mm10` is already included. Use its files as a model and give your new assembly a unique ID.
 
 ## Prepare the genome sequence file
 
@@ -187,15 +187,15 @@ const MM10 = {
 
 ## Add the new genome to the system
 
-Open `eg-tracks/src/models/genomes/allGenomes.ts` and make three additions.
+Work in `eg-tracks/src/models/genomes/`. The Browser stores the full assembly definitions separately from the names and logos in the picker.
 
-1. Import the configuration:
+1. In `allGenomes.ts`, import the configuration.
 
     ```js
     import MM10 from "./mm10/mm10";
     ```
 
-2. Add it to the `allGenomes` list:
+2. In the same file, add it to the `allGenomes` list.
 
     ```js
     export const allGenomes = [
@@ -204,17 +204,17 @@ Open `eg-tracks/src/models/genomes/allGenomes.ts` and make three additions.
     ];
     ```
 
-3. List the assembly under its species in `Tree_of_Life`, which is what the genome picker shows. Add the assembly to an existing species, or add a new species with a name, a logo image and its assemblies:
+3. In `genomeRegistry.ts`, add the assembly ID under its species in `Tree_of_Life`. Use the exact string passed to `new Genome()`. For a new species, include a name, logo, assembly list and color.
 
     ```js
     {
       name: "Mouse",
       logoUrl: "https://vizhub.wustl.edu/public/images/Mouse.png",
-      assemblies: [MM39.genome._name, MM10.genome._name, MM9.genome._name],
-      color: "white",
+      assemblies: ["mm39", "mm10", "mm9", "mT2T-Y_v1.0"],
+      color: "yellow",
     },
     ```
 
-Two genomes cannot have the same name: the Browser refuses to start if they do, because sessions are saved with the genome name.
+Restart [the development server](../installation.md#run-the-browser-locally) and select the new assembly in the picker. Check the default region and tracks. The Browser uses the assembly ID to restore sessions, so duplicate IDs cause the build to fail.
 
-Start the Browser (see [Run your own copy](../installation.md)); the new genome appears in the genome picker.
+For a [static deployment](../installation.md#build-and-deploy), rebuild and include the generated `assets/genomes/` directory. If the mirror uses a [site catalog](../installation.md#optional-genome-catalog), check that catalog for an assembly with the same ID. A compatible site definition takes priority over the bundled file.
