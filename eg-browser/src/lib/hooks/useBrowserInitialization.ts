@@ -12,7 +12,7 @@ import {
   setCurrentSession,
 } from "../redux/slices/browserSlice";
 import { useAppDispatch } from "../redux/hooks";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useStore } from "react-redux";
 import type { RootState } from "../redux/createStore";
 import { showNotice } from "../redux/slices/utilitySlice";
@@ -28,7 +28,7 @@ import {
   normalizeLegacyHubUrl,
   parseLegacyGftk,
   parseLegacyHubText,
-  resolveRefBedUrls,
+  readRemoteHub,
 } from "wuepgg3-track";
 import {
   addSessionsFromBundleId,
@@ -39,9 +39,18 @@ import { generateUUID } from "wuepgg3-track";
 import { addCustomTracksPool } from "../redux/slices/hubSlice";
 import { refreshLocalGenomes } from "../redux/thunk/genome-hub";
 
-export default function useBrowserInitialization() {
+export default function useBrowserInitialization(embedded: boolean, sessionId: string | null) {
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
+
+  // RootLayout resets the track table on every session switch. Install the
+  // linked hub after that reset, only for the view that requested it.
+  const pendingHub = useRef<{ id: string; tracks: ITrackModel[] } | null>(null);
+  useEffect(() => {
+    const hub = pendingHub.current;
+    if (hub && hub.id === sessionId) dispatch(addCustomTracksPool(hub.tracks));
+    pendingHub.current = null;
+  }, [dispatch, sessionId]);
 
   // Load custom genomes from IndexedDB on startup. The `genomeHub` slice is
   // blacklisted from persistence, but `settings.customCollections` is persisted
@@ -56,6 +65,7 @@ export default function useBrowserInitialization() {
   // Edit tokens never enter URL query parameters or persisted state.
   // Handle links followed within an already open browser tab, too.
   useEffect(() => {
+    if (embedded) return;
     const handleFragment = () => {
       captureSessionLink();
       const fragment = takeSessionLink();
@@ -63,7 +73,7 @@ export default function useBrowserInitialization() {
     };
     window.addEventListener("hashchange", handleFragment);
     return () => window.removeEventListener("hashchange", handleFragment);
-  }, []);
+  }, [embedded]);
 
   async function loadSharedSession(fragment: string) {
     try {
@@ -75,6 +85,8 @@ export default function useBrowserInitialization() {
   }
 
   useEffect(() => {
+    // An explicit React embed owns its view. Its host page may have unrelated URL parameters.
+    if (embedded) return;
     const fragment = takeSessionLink();
     const legacy = takeLegacyBundle();
     if (fragment) {
@@ -240,16 +252,11 @@ export default function useBrowserInitialization() {
 
           if (hub) {
             try {
-              const hubData = await fetch(hub)
-                .then((r) => r.json())
-                .then((tracks) => tracks);
-
               // Same rule as loading a hub from the Tracks menu: the genome's
               // default tracks stay, and of the hub only the tracks marked
               // `showOnHubLoad` are displayed; the rest wait in the track
               // table. `noDefaultTracks` drops the default tracks.
-              const hubUrl = new URL(hub, window.location.href).href;
-              hubTracks = withIds(hubData.map((track: ITrackModel) => resolveRefBedUrls(track, hubUrl)));
+              hubTracks = withIds(await readRemoteHub(hub));
               const tracksToShow = hubTracks.filter(
                 (t: any) => t.showOnHubLoad,
               );
@@ -307,8 +314,8 @@ export default function useBrowserInitialization() {
           const viewRegion = position || legacyPosition;
 
           if (!active()) return;
-          dispatch(addCustomTracksPool(hubTracks));
           const sessionId = generateUUID();
+          pendingHub.current = { id: sessionId, tracks: hubTracks };
           dispatch(
             createSession({
               id: sessionId,
@@ -327,7 +334,7 @@ export default function useBrowserInitialization() {
         }
       })();
     }
-  }, []);
+  }, [embedded]);
 }
 
 // Which session this tab created from the link in its address bar. Kept in

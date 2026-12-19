@@ -23,12 +23,9 @@ import Workspace, { type WorkspaceStart } from "../sessions/collaboration/Worksp
 import { LivePresenter } from "./tabs/apps/destinations/GoLive";
 import { siteConfig } from "@/lib/siteConfig";
 import {
-  createSession,
   selectCurrentSessionId,
   setCurrentSession,
-  updateCurrentSession,
   selectSessions,
-  selectCurrentSession,
 } from "@/lib/redux/slices/browserSlice";
 
 import GoogleAnalytics from "./GoogleAnalytics";
@@ -72,23 +69,17 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   ACTION_TOOLS,
   Tool,
-  getGenomeConfig,
-  ITrackModel,
-  GenomeCoordinate,
-  GenomeSerializer,
-  GenomeHubManager,
-  IGenome,
 } from "wuepgg3-track";
 
 import { resetState } from "@/lib/redux/slices/hubSlice";
 import ResizablePanel from "../ui/panel/ResizablePanel";
 import { PortalContext, EscapeHandlerContext } from "wuepgg3-track";
-import { addCustomGenomeRemote } from "../../lib/redux/thunk/genome-hub";
+import { useEmbeddedSession } from "@/lib/hooks/useEmbeddedSession";
 import { AppProps } from "../../App";
 import { shortcutTool } from "./shortcuts";
 
 export default function RootLayout(props: AppProps) {
-  useBrowserInitialization();
+  const embedded = !!(props.genomeName || props.tracks || props.viewRegion || props.dataHub || props.dataHubUrl);
 
   const [portalContainer, setPortalContainer] = useState<HTMLDivElement | null>(
     null,
@@ -97,11 +88,9 @@ export default function RootLayout(props: AppProps) {
   const dispatch = useAppDispatch();
   const sessionId = useAppSelector(selectCurrentSessionId);
   const sessions = useAppSelector(selectSessions);
-  const currentSession = useAppSelector(selectCurrentSession);
   const darkTheme = useAppSelector(selectDarkTheme);
   const toolbarVisible = useAppSelector(selectIsToolBarVisible);
   const browserRef = useRef<HTMLDivElement>(null);
-  const embedded = !!(props.genomeName || props.tracks || props.viewRegion);
   const { clearHistory } = useUndoRedo();
   const signedInAccount = useSyncExternalStore(subscribeAccount, getAccount);
   const account = embedded ? null : signedInAccount;
@@ -112,7 +101,6 @@ export default function RootLayout(props: AppProps) {
   const currentTab = useAppSelector(selectNavigationTab);
   const navSearchOpen = useAppSelector(selectNavSearchOpen);
   const genomePickerTab = useAppSelector(selectGenomePickerTab);
-  const initialState = useRef(true);
   const handlePortalRef = useCallback((el: HTMLDivElement | null) => {
     setPortalContainer(el);
   }, []);
@@ -155,11 +143,6 @@ export default function RootLayout(props: AppProps) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [sessionPanel, currentTab, navSearchOpen, dispatch, sessionId, embedded, toolbarVisible, workspace]);
 
-  // Check if running in package mode (props explicitly passed) or web mode
-  const isPackageMode =
-    (props.genomeName || (props.genomeName && props.chromosomes)) &&
-    props.tracks &&
-    props.viewRegion;
   const handleGoHome = () => {
     dispatch(setCurrentSession(null));
   };
@@ -203,7 +186,7 @@ export default function RootLayout(props: AppProps) {
     setSessionPanel(account ? "account" : "local");
     dispatch(setSessionEditMode(true));
   };
-  const showNavBar = isPackageMode ? isNavBarVisible : true;
+  const showNavBar = embedded ? isNavBarVisible : true;
 
   useEffect(() => {
     if (embedded) {
@@ -235,190 +218,8 @@ export default function RootLayout(props: AppProps) {
     props.darkMode,
   ]);
 
-  useEffect(() => {
-    let viewRegion: any = props.viewRegion;
-
-    if (
-      props.viewRegion &&
-      typeof props.viewRegion === "object" &&
-      !Array.isArray(props.viewRegion)
-    ) {
-      if (props.viewRegion["genomeCoordinate"]) {
-        viewRegion = viewRegion["genomeCoordinate"];
-      }
-    }
-
-    let curGenomeConfig: any = null;
-    if (
-      props.chromosomes &&
-      props.chromosomes.length > 0 &&
-      props.tracks &&
-      typeof props.genomeName === "string"
-    ) {
-      const _newGenomeConfig = {
-        id: props.genomeName,
-        name: props.genomeName,
-        chromosomes: props.chromosomes,
-        defaultTracks: props.tracks.map((item: any) => ({
-          ...item,
-          waitToUpdate: true,
-        })),
-      };
-
-      dispatch(addCustomGenomeRemote(_newGenomeConfig));
-      curGenomeConfig = _newGenomeConfig;
-    } else if (typeof props.genomeName === "string") {
-      const config = getGenomeConfig(props.genomeName);
-      curGenomeConfig = config
-        ? GenomeSerializer.serialize(config)
-        : GenomeHubManager.getInstance().getGenomeFromCache(props.genomeName);
-    }
-
-    if (curGenomeConfig && !sessionId && isPackageMode) {
-      dispatch(
-        createSession({
-          genome: curGenomeConfig as IGenome,
-
-          viewRegion:
-            typeof viewRegion !== "string" || viewRegion === null
-              ? undefined
-              : (viewRegion as GenomeCoordinate),
-
-          additionalTracks: props.tracks ? (props.tracks as ITrackModel[]) : [],
-          width:
-            props.width !== null && props.width !== undefined
-              ? props.width
-              : null,
-          height:
-            props.height !== null && props.height !== undefined
-              ? props.height
-              : null,
-        }),
-      );
-    } else if (curGenomeConfig && sessionId && isPackageMode) {
-      dispatch(
-        updateCurrentSession({
-          tracks: props.tracks || ([] as ITrackModel[]),
-          viewRegion: viewRegion as GenomeCoordinate,
-          userViewRegion: viewRegion as GenomeCoordinate,
-        }),
-      );
-    }
-
-    initialState.current = false;
-  }, []);
-
-  useEffect(() => {
-    if (
-      sessionId &&
-      props.viewRegion &&
-      props.genomeName &&
-      props.tracks &&
-      isPackageMode &&
-      !initialState.current
-    ) {
-      let viewRegion: any = props.viewRegion;
-
-      if (
-        props.viewRegion &&
-        typeof props.viewRegion === "object" &&
-        !Array.isArray(props.viewRegion)
-      ) {
-        if (props.viewRegion["genomeCoordinate"]) {
-          viewRegion = viewRegion["genomeCoordinate"];
-        }
-      }
-
-      let curGenomeConfig: any = null;
-      if (
-        props.chromosomes &&
-        props.chromosomes.length > 0 &&
-        props.tracks &&
-        typeof props.genomeName === "string"
-      ) {
-        const _newGenomeConfig = {
-          id: props.genomeName,
-          name: props.genomeName,
-          chromosomes: props.chromosomes,
-          defaultTracks: props.tracks.map((item: any) => ({
-            ...item,
-            waitToUpdate: true,
-          })),
-        };
-
-        dispatch(addCustomGenomeRemote(_newGenomeConfig));
-        curGenomeConfig = _newGenomeConfig;
-      } else if (typeof props.genomeName === "string") {
-        const config = getGenomeConfig(props.genomeName);
-        curGenomeConfig = config
-          ? GenomeSerializer.serialize(config)
-          : GenomeHubManager.getInstance().getGenomeFromCache(props.genomeName);
-      }
-
-      if (
-        curGenomeConfig &&
-        currentSession &&
-        viewRegion &&
-        props.genomeName &&
-        props.tracks
-      ) {
-        dispatch(
-          updateCurrentSession({
-            genomeId: props.genomeName,
-            tracks:
-              props.tracks.map((item: any) => ({
-                ...item,
-                waitToUpdate: true,
-              })) || ([] as ITrackModel[]),
-            viewRegion: viewRegion as GenomeCoordinate,
-            userViewRegion: viewRegion as GenomeCoordinate,
-          }),
-        );
-      }
-    }
-  }, [props.genomeName]);
-
-  useEffect(() => {
-    if (
-      sessionId &&
-      props.viewRegion &&
-      isPackageMode &&
-      !initialState.current
-    ) {
-      let viewRegion: any = props.viewRegion;
-
-      if (
-        props.viewRegion &&
-        typeof props.viewRegion === "object" &&
-        !Array.isArray(props.viewRegion)
-      ) {
-        if (props.viewRegion["genomeCoordinate"]) {
-          viewRegion = viewRegion["genomeCoordinate"];
-        }
-      }
-
-      if (currentSession && viewRegion) {
-        dispatch(
-          updateCurrentSession({
-            viewRegion: viewRegion,
-            userViewRegion: viewRegion,
-          }),
-        );
-      }
-    }
-  }, [props.viewRegion]);
-
-  useEffect(() => {
-    if (sessionId && props.tracks && isPackageMode && !initialState.current) {
-      if (currentSession) {
-        dispatch(
-          updateCurrentSession({
-            tracks: props?.tracks ? props.tracks : [],
-          }),
-        );
-      }
-    }
-  }, [props.tracks]);
+  useBrowserInitialization(embedded, sessionId);
+  const hub = useEmbeddedSession(props, sessionId);
 
   if (workspace) return <Workspace {...workspace} close={() => setWorkspace(undefined)} />;
 
@@ -432,6 +233,17 @@ export default function RootLayout(props: AppProps) {
           style={{ position: "relative", overflowX: "hidden" }}
         >
           {props.showDisclosure === false ? "" : <GoogleAnalytics />}
+          {hub.loading && <div role="status" className="px-3 py-1 text-sm">Loading data hub…</div>}
+          {hub.error && (
+            <div role="alert" className="px-3 py-1 text-sm">
+              {hub.error} <button className="btn btn-sm" onClick={hub.retry}>Retry</button>
+            </div>
+          )}
+          {hub.noVisibleTracks && (
+            <div role="status" className="px-3 py-1 text-sm">
+              No tracks marked for display. Set showOnHubLoad to true in the hub or select tracks in the track table.
+            </div>
+          )}
           <div className="flex flex-col h-full text-primary dark:text-white bg-secondary dark:bg-dark-secondary ">
             {showNavBar === false ? (
               ""
@@ -527,7 +339,7 @@ export default function RootLayout(props: AppProps) {
                         },
                       ]}
                     />
-                  ) : !sessionId && embedded ? (
+                  ) : !sessionId && embedded && !hub.loading && !hub.error ? (
                     <div
                       style={{
                         display: "flex",

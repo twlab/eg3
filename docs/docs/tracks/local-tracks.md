@@ -9,7 +9,7 @@ Not every research group can set up a web server with CORS enabled. With local t
 You can add local files one type at a time, or describe many files of different types in a `hub.config.json` file and load them together as a local data hub.
 
 :::warning
-Local tracks cannot be kept across a page refresh. Your web browser only lets the page read a file you have chosen in the current visit, so after a page refresh the local tracks stay in the track list but show the message "No URL provided for track ... !" instead of data. Remove them and choose the files again. To avoid choosing many files again and again, describe them in a [local data hub](#view-files-or-a-folder-as-a-data-hub). If you want to save tracks in a session or share them, host the files on a web server and add them as [remote tracks](../use-the-browser/tracks-menu.md).
+After a page refresh, the browser remembers the track names and settings but loses access to your local files. If a row says **Re-add your file in Tracks → Local Tracks**, remove that row and choose the file again. For indexed tracks, select the matching index too. A [local data hub](#view-files-or-a-folder-as-a-data-hub) lets you reopen several files at once. To save tracks in a session or share them, host the files on a web server and add them as [remote tracks](../use-the-browser/tracks-menu.md).
 :::
 
 ![Local tracks after a page refresh](./img/local-tracks-after-reload.png)

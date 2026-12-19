@@ -353,7 +353,31 @@ With `wuepgg` 62.0.2, set `showNavBar={true}` and click the coordinate field to 
 
 For a responsive embed, omit `width` and size the parent container. The browser follows changes to that container even when the window size stays the same.
 
-For a simple remote hub, fetch its JSON array in your app and pass it as `tracks` when mounting `GenomeHub`. The `dataHub` URL parameter belongs to the standalone browser. This example expects a flat array of track definitions with absolute file and index URLs.
+#### Loading a hub in the source build
+
+The current EG3 source adds a `dataHub` prop to `GenomeHub`. The published `wuepgg` 62.0.2 package still needs the [array approach](#loading-a-hub-with-wuepgg-6202) below.
+
+Download the [GENCODE v50 example hub](datahub/example_datahub.md#searchable-gencode-v50-on-hg38) and serve it at `/hubs/gencode-v50-hg38.json` on your site. The Browser loads the hub next to the ruler and follows the width of its parent.
+
+```jsx
+<GenomeHub
+  storeConfig={{ storeId: "genes", enablePersistence: false }}
+  genomeName="hg38"
+  viewRegion="chr17:7660000-7690000"
+  tracks={[{ type: "ruler", name: "Ruler" }]}
+  dataHub="/hubs/gencode-v50-hg38.json"
+  showNavBar={true}
+/>
+```
+
+- Omit `tracks` to display just the hub. Set `"showOnHubLoad": true` on each track to show at startup. To add another track, open **Tracks → Remote Tracks → Available Tracks** and click the count in the table.
+- Use a JSON or JSON5 array. Relative paths for data files, coordinate indexes and gene search indexes resolve from the hub file. The [file host](tracks/file-tracks.md#configure-your-web-server-to-enable-cors) must allow your site to read them.
+- Changing `dataHub` cancels the previous request. A failed request leaves the inline tracks available and shows **Retry**. The alias `dataHubUrl` also works. If both are supplied, `dataHub` takes precedence.
+- Give each viewer its own `storeId`. An explicitly configured viewer ignores the host page’s query parameters. A standalone browser link uses [`?genome=…&hub=…`](url-params.md#hub).
+
+#### Loading a hub with wuepgg 62.0.2
+
+Fetch the hub in your app and pass the resulting array as `tracks` when mounting `GenomeHub`. This example expects a flat array of track definitions with absolute file and index URLs. To display only the rows marked for startup, filter the array with `tracks.filter(track => track.showOnHubLoad)`.
 
 ```js
 async function loadTracks(hubUrl) {

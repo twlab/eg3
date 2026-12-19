@@ -82,6 +82,22 @@ it("reads a local .hic in the browser fetch path with no URL", async () => {
   expect(fetch).not.toHaveBeenCalled();
 });
 
+it.each([
+  ["hic", false, "Local Tracks"],
+  ["bed", true, "Local Text Tracks"],
+] as const)("prompts to re-add a %s file detached by session restore", async (type, isText, menu) => {
+  const restored = JSON.parse(JSON.stringify({ type, isText, url: "", fileObj: hic() }));
+  const track = await readTrack(restored);
+  expect(track.errorType).toContain("Tracks → " + menu);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("keeps the missing URL error for a track with no local file", async () => {
+  const track = await readTrack({ type: "hic", url: "" });
+  expect(track.errorType).toContain("No URL provided");
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 function tabixPair(record: string) {
   const text = "chr1\t10\t20\t" + record + "\n";
   const index = Buffer.concat([

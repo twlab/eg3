@@ -5,7 +5,7 @@ import Feature from "../models/Feature";
 import { ViewExpansion } from "../models/RegionExpander";
 import DisplayedRegionModel from "../models/DisplayedRegionModel";
 import fetchTypeMap from "./fetchTypeMap";
-import { trackFetchMessage } from "./trackFetchError";
+import { LOCAL_FILE_REQUIRED, LOCAL_TEXT_FILE_REQUIRED, trackFetchMessage } from "./trackFetchError";
 import {
   localFetchTypeMap,
   textFetchTypeMap,
@@ -549,9 +549,12 @@ export async function fetchGenomicData(data: any[]): Promise<any> {
           });
         } else {
           if (!trackModel.url) {
-            fetchPromise = Promise.reject(
-              new Error(`No URL provided for track ${trackModel.name}`),
-            );
+            // A browser File becomes an empty object after JSON persistence.
+            // Only a new file selection can restore local access.
+            const message = trackModel.fileObj
+              ? trackModel.isText ? LOCAL_TEXT_FILE_REQUIRED : LOCAL_FILE_REQUIRED
+              : `No URL provided for track ${trackModel.name}`;
+            fetchPromise = Promise.reject(new Error(message));
           } else {
             fetchPromise = fetchTypeMap[trackModel.type]({
               reload: dataItem.reload,
