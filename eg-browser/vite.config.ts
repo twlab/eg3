@@ -1,6 +1,7 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
+import { genomeAssets } from "./scripts/genomeAssets";
 
 import tailwindcss from "@tailwindcss/vite";
 
@@ -22,17 +23,28 @@ function versionFile(): Plugin {
   };
 }
 
+// Packages and Node-based tests retain the synchronous genome API.
+const standalone = !process.env.VITEST;
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), versionFile()],
+  plugins: [react(), tailwindcss(), versionFile(), standalone && genomeAssets()],
   define: {
     global: "globalThis",
     "process.env": "{}",
     __BUILD_VERSION__: JSON.stringify(buildVersion),
   },
   resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "./src"),
-    },
+    alias: [
+      { find: "@", replacement: path.resolve(__dirname, "./src") },
+      ...(standalone ? [{
+        // The site imports the renderer separately when a genome opens.
+        find: /^wuepgg3-track$/,
+        replacement: path.resolve(__dirname, "../eg-tracks/src/core.ts"),
+      }, {
+        find: /^.*\/genomes\/allGenomes$/,
+        replacement: path.resolve(__dirname, "../eg-tracks/src/models/genomes/genomeRegistry.ts"),
+      }] : []),
+    ],
   },
   base: "/browser/",
 });

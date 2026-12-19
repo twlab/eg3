@@ -1,9 +1,6 @@
-import {
-  genomeNameToConfig,
-  setSiteAssemblies,
-} from "wuepgg3-track/src/models/genomes/allGenomes";
+import { setSiteAssemblies } from "wuepgg3-track/src/models/genomes/allGenomes";
 import type { GenomeConfig } from "wuepgg3-track/src/models/genomes/GenomeConfig";
-import { parseSiteGenome } from "wuepgg3-track/src/genome-hub/SiteGenome";
+import { isBundledGenome, loadBundledGenome, parseCatalogGenome } from "./bundledGenomes";
 import { readGenomeJson } from "wuepgg3-track/src/genome-hub/catalog";
 import { createGenArkSource } from "wuepgg3-track/src/genome-hub/genarkSource";
 import { isGenArkId } from "wuepgg3-track/src/genome-hub/genark.mjs";
@@ -18,6 +15,16 @@ export interface SiteCatalog extends Omit<ReturnType<typeof parseGenomeIndex>, "
 
 // Only the standalone entry point initializes this, once before React mounts.
 export let siteCatalog: SiteCatalog | undefined;
+export const bundledCatalog = { load: loadBundledGenome };
+
+export function hasSiteGenome(id: string) {
+  return isBundledGenome(id) || !!siteCatalog?.has(id);
+}
+
+export function loadSiteGenome(id: string) {
+  return (siteCatalog ?? bundledCatalog).load(id);
+}
+
 export const HPRC_COLLECTION = "remote:hprc";
 
 // An export from before the customGenome flag may carry its own map.
@@ -41,7 +48,7 @@ export async function loadGenomeCatalog(url: string | null) {
     }
     // A cold Share link can request a directory lookup. The source checks
     // membership before using an accession to construct either metadata URL.
-    const isDirectoryId = (id: string) => !!genArk && isGenArkId(id) && !ids.has(id) && !genomeNameToConfig[id];
+    const isDirectoryId = (id: string) => !!genArk && isGenArkId(id) && !ids.has(id) && !isBundledGenome(id);
     const installed = new Map<string, GenomeConfig>();
     const requests = new Map<string, Promise<GenomeConfig | null>>();
     setSiteAssemblies(installed);
@@ -52,21 +59,21 @@ export async function loadGenomeCatalog(url: string | null) {
       has: id => ids.has(id) || isDirectoryId(id),
       async load(id) {
         if (typeof id !== "string") return null;
-        const bundled = genomeNameToConfig[id];
         // A curated entry always wins, including when its file is unavailable.
-        if (!ids.has(id) && !isDirectoryId(id)) return bundled ?? null;
+        if (!ids.has(id) && !isDirectoryId(id)) return loadBundledGenome(id);
         let request = requests.get(id);
         if (!request) {
           const assembly = ids.has(id)
             ? readGenomeJson(new URL(encodeURIComponent(id) + ".json", url).href)
-                .then(data => parseSiteGenome(data, bundled ?? id))
+                .then(data => parseCatalogGenome(data, id))
             : genArk!.load(id);
           request = assembly
             .then(config => {
-              if (!bundled) installed.set(id, config);
+              installed.set(id, config);
               return config;
             })
-            .catch(error => {
+            .catch(async error => {
+              const bundled = await loadBundledGenome(id);
               if (bundled) {
                 console.warn(`Using bundled ${id} because its genome file failed to load or validate.`, error);
                 return bundled;

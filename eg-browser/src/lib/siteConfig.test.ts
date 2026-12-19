@@ -21,7 +21,6 @@ const firebase = vi.hoisted(() => ({
 }));
 vi.mock("firebase/app", () => firebase);
 vi.mock("firebase/database", () => firebase);
-vi.mock("wuepgg3-track", () => ({ RegionSet: { deserialize: vi.fn() } }));
 
 const legacy = {
   sessionProvider: "firebase",
@@ -259,11 +258,15 @@ describe("mirror configuration", () => {
     expect(siteConfig.legacyBundles).toBeNull();
     expect(firebase.initializeApp).not.toHaveBeenCalled();
     firebase.get.mockResolvedValueOnce({
-      val: () => ({ sessionsInBundle: { s: { state: { name: "hg38" } } } }),
+      val: () => ({ sessionsInBundle: {
+        s: { state: { name: "hg38" } },
+        inactive: { state: { name: "mm10", regionSets: [{ genomeName: "mm10", name: "Saved" }] } },
+      } }),
     });
     const bundle = await onRetrieveSession("bundle-1");
     expect(firebase.get).toHaveBeenCalledWith("sessions/bundle-1");
     expect(bundle.sessionsInBundle.s.state.genomeName).toBe("hg38");
+    expect(bundle.sessionsInBundle.inactive.state.regionSets).toEqual([{ genomeName: "mm10", name: "Saved" }]);
     expect(firebase.set).not.toHaveBeenCalled();
     await expect(saveBundle("a/b", {})).rejects.toThrow("Invalid");
     await expect(deleteBundleSession("a", "/")).rejects.toThrow("Invalid");

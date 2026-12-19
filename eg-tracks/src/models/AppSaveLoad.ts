@@ -117,6 +117,7 @@ export class AppStateLoader {
       viewInterval = OpenInterval.deserialize(object.viewInterval);
     } else {
       viewInterval = genomeConfig.navContext.parse(object.displayRegion);
+      if (!viewInterval) return null;
     }
     if (regionSetView) {
       return new DisplayedRegionModel(

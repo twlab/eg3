@@ -56,7 +56,8 @@ import { ChevronRightIcon } from "@primer/octicons-react";
 import EscapeHandlerContext from "../../lib/EscapeHandlerContext";
 import { PagePortalContext } from "../../lib/PortalContext";
 import { fetchGenomicData } from "../../getRemoteData/fetchFunctions";
-import { LinearDrawingModel } from "../../models";
+import type { FetchWorkerRequest } from "../../getRemoteData/createFetchWorker";
+import LinearDrawingModel from "../../models/LinearDrawingModel";
 
 /**
  * Filters trackModels of type "genomealign" from the first array where their IDs
@@ -584,11 +585,12 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
           }
 
           infiniteScrollWorkers.current.worker[leastBusyIdx].processingCount++;
-          infiniteScrollWorkers.current.worker[
-            leastBusyIdx
-          ].fetchWorker.postMessage([
-            { ...newMessage, trackModelArr: [track], _workerIdx: leastBusyIdx },
-          ]);
+          infiniteScrollWorkers.current.worker[leastBusyIdx].fetchWorker.postMessage({
+            kind: "tracks",
+            payload: [
+              { ...newMessage, trackModelArr: [track], _workerIdx: leastBusyIdx },
+            ],
+          } satisfies FetchWorkerRequest);
         }
       }
     }
@@ -605,7 +607,10 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
           createGenomeAlignOnMessage;
         fetchGenomeAlignWorker.current.hasOnMessage = true;
       }
-      fetchGenomeAlignWorker.current!.fetchWorker.postMessage(message);
+      fetchGenomeAlignWorker.current.fetchWorker.postMessage({
+        kind: "alignment",
+        payload: message,
+      } satisfies FetchWorkerRequest);
     }
   };
 

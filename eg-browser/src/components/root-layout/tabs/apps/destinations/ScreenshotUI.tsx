@@ -9,10 +9,10 @@ import {
   CameraIcon,
 } from "@heroicons/react/24/outline";
 
+import { trackOptionMap } from "wuepgg3-track/src/components/GenomeView/TrackComponents/defaultOptionsMap";
+import { getDisplayModeFunction } from "wuepgg3-track/src/components/GenomeView/TrackComponents/displayModeComponentMap";
 import { ClipLoader } from "react-spinners";
 import {
-  trackOptionMap,
-  getDisplayModeFunction,
   LinearDrawingModel,
   verticalFlipTransform,
 } from "wuepgg3-track";

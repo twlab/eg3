@@ -9,6 +9,7 @@ import { captureLiveLink } from "./lib/liveApi";
 import LiveViewer from "./components/sessions/LiveViewer";
 import { loadSiteConfig, siteConfig } from "./lib/siteConfig";
 import { loadGenomeCatalog } from "./lib/genomeCatalog";
+import { prepareTracks } from "./components/genome-view/TrackRenderer";
 import { startVersionCheck } from "./versionCheck";
 
 // Remove service workers left behind by older deployments so they can't
@@ -252,6 +253,9 @@ window.addEventListener("hashchange", event => {
 }, { capture: true });
 
 const viewer = captureLiveLink();
+// Direct links need a renderer. Fetch it alongside the site settings and
+// catalog so the selected genome doesn't wait on a second round trip.
+if (viewer || new URLSearchParams(window.location.search).get("genome")) prepareTracks();
 if (viewer !== undefined) {
   void loadSiteConfig().then(async () => {
     await loadGenomeCatalog(siteConfig.genomeCatalogUrl);

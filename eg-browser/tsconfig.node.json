@@ -8,10 +8,13 @@
 
     /* Bundler mode */
     "moduleResolution": "Bundler",
+    "paths": {
+      "vite": ["./node_modules/vite", "../node_modules/vite"]
+    },
     "allowImportingTsExtensions": true,
     "isolatedModules": true,
     "moduleDetection": "force",
-    "noEmit": false,
+    "noEmit": true,
 
     /* Linting */
     "strict": false,

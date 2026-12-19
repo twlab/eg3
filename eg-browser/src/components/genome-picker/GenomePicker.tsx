@@ -1,6 +1,7 @@
 import { useStore } from "react-redux";
 import type { RootState } from "@/lib/redux/createStore";
 import { selectCurrentSession, sessionPosition } from "@/lib/sessionPosition";
+import { prepareTracks } from "../genome-view/TrackRenderer";
 import { beginSessionOpen, sessionGenome } from "@/lib/sessionOpen";
 import { HPRC_COLLECTION, siteCatalog } from "@/lib/genomeCatalog";
 import useDebounce from "@/lib/hooks/useDebounce";
@@ -194,6 +195,7 @@ export default function GenomePicker({
   useEffect(() => {
     if (!selection) return;
     const { id, local, comparison } = selection;
+    prepareTracks();
     const active = beginSessionOpen(store.getState);
     let cancelled = false;
     async function open() {

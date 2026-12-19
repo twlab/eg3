@@ -18,7 +18,7 @@ import {
 
 import { useStore } from "react-redux";
 import type { RootState } from "@/lib/redux/createStore";
-import { isCustomSessionGenome, siteCatalog } from "@/lib/genomeCatalog";
+import { hasSiteGenome, isCustomSessionGenome, loadSiteGenome } from "@/lib/genomeCatalog";
 import { beginSessionOpen } from "@/lib/sessionOpen";
 import { addCustomGenomeRemote } from "../../../../../lib/redux/thunk/genome-hub";
 import useCurrentGenome from "../../../../../lib/hooks/useCurrentGenome";
@@ -148,9 +148,9 @@ const Session: React.FC<{ tab?: boolean; downloadsOnly?: boolean }> = ({
 
     // Older Firebase mirrors restore the selected bundle in place.
     const customGenome = isCustomSessionGenome(sessionBundle.genomeId, sessionBundle);
-    if (!customGenome && siteCatalog?.has(sessionBundle.genomeId)) {
+    if (!customGenome && hasSiteGenome(sessionBundle.genomeId)) {
       const current = beginSessionOpen(store.getState);
-      newGenomeConfig = await siteCatalog.load(sessionBundle.genomeId);
+      newGenomeConfig = await loadSiteGenome(sessionBundle.genomeId);
       if (!current()) return false;
       if (!newGenomeConfig) throw new Error("Genome unavailable");
     } else if (
@@ -198,9 +198,9 @@ const Session: React.FC<{ tab?: boolean; downloadsOnly?: boolean }> = ({
         sessionBundle.viewRegion &&
         typeof sessionBundle.viewRegion === "object"
       ) {
-        newGenomeConfig = getGenomeConfig(
-          sessionBundle.viewRegion._navContext._name,
-        );
+        const current = beginSessionOpen(store.getState);
+        newGenomeConfig = await loadSiteGenome(sessionBundle.viewRegion._navContext?._name);
+        if (!current()) return false;
       }
     }
     const coordinate = newGenomeConfig

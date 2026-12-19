@@ -2,12 +2,11 @@ import { restorePosition } from "@/lib/restorePosition";
 import { siteConfig } from "@/lib/siteConfig";
 import type { RootState } from "../createStore";
 import { beginSessionOpen, matchesCustomGenome, sessionGenome } from "@/lib/sessionOpen";
-import { isCustomSessionGenome, siteCatalog } from "@/lib/genomeCatalog";
+import { hasSiteGenome, isCustomSessionGenome, siteCatalog } from "@/lib/genomeCatalog";
 import {
   ITrackModel,
   GenomeSerializer,
   GenomeHubManager,
-  getGenomeConfig,
 } from "wuepgg3-track";
 import {
   setCurrentSession,
@@ -117,7 +116,7 @@ export const importOneSession = createAsyncThunk(
         (session.customGenome === false || !session.chromosomes?.length)) {
       throw new Error("The session's genome is unavailable on this site.");
     }
-    if (!site && !siteCatalog?.isDirectoryId(id) && (siteCatalog?.has(id) || getGenomeConfig(id))) {
+    if (!site && !siteCatalog?.isDirectoryId(id) && hasSiteGenome(id)) {
       if (!session.customGenome) throw new Error("The session's genome is unavailable on this site.");
       // A custom session may refer to a locally installed genome with the
       // same ID. Never install its chromosome list over a catalog assembly.

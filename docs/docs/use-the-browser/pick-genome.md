@@ -55,7 +55,7 @@ On sites that enable **Explore UCSC GenArk**, use this button next to the search
 
 ![Giant panda results filtered to Mammals, with one current assembly and four legacy versions](./img/genark-directory.png)
 
-The first search downloads the [UCSC directory](https://hgdownload.soe.ucsc.edu/hubs/) into this page. Subsequent searches and filters run locally. When you pick a genome, the Browser uses the site's own definition if available. Otherwise it reads that assembly's metadata from UCSC and opens one supported gene track when available. Gene search depends on the track's indexes.
+The GenArk collection on the WashU sites lists 100 curated assemblies. **Explore UCSC GenArk** searches the full [UCSC directory](https://hgdownload.soe.ucsc.edu/hubs/), including the curated entries. The number above the results reflects the current search and filters. Opening the directory downloads its list once per page. Subsequent searches and filters run locally. When you pick a genome, the Browser uses the site's own definition if available. Otherwise it reads that assembly's metadata from UCSC and opens one supported gene track when available. Gene search depends on the track's indexes.
 
 If UCSC is unreachable or an assembly is incompatible, try **Retry** or return to **Collections**. A direct link or saved session for a directory-only assembly requires continued access to that accession. For a stable collection with your own tracks, see [publishing GenArk assemblies](../genomehub.md#genark).
 

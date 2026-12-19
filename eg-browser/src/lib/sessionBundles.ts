@@ -1,4 +1,3 @@
-import { RegionSet } from "wuepgg3-track";
 import { siteConfig } from "./siteConfig";
 
 // The legacy store uses IDs as path segments. A file or URL must not be
@@ -39,7 +38,9 @@ export async function onRetrieveSession(id: string) {
       const state = session.state;
       const genome =
         state.genomeId || state.genomeName || state.name || state.id || null;
-      const regionSets = state.regionSets?.map(RegionSet.deserialize) ?? [];
+      // Keep the wire representation until restorePosition has loaded the
+      // selected assembly. Inactive entries may use other chromosome maps.
+      const regionSets = state.regionSets ?? [];
       session.state = {
         ...state,
         genomeId: genome,

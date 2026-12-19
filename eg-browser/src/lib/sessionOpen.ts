@@ -1,7 +1,6 @@
-import { getGenomeConfig, type IGenome } from "wuepgg3-track";
+import type { IGenome } from "wuepgg3-track";
 import type { RootState } from "./redux/createStore";
 import { selectCurrentSessionId } from "./redux/slices/browserSlice";
-import { siteCatalog } from "./genomeCatalog";
 
 let lastOpen = 0;
 
@@ -23,6 +22,4 @@ export function matchesCustomGenome(installed: IGenome, chromosomes?: IGenome["c
 
 // A shared view can name an assembly, never a source URL. Only the site's
 // catalog can authorize a remote lookup. Custom genomes are resolved locally.
-export async function sessionGenome(id: string) {
-  return siteCatalog?.has(id) ? siteCatalog.load(id) : getGenomeConfig(id);
-}
+export { loadSiteGenome as sessionGenome } from "./genomeCatalog";

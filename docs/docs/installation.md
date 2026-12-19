@@ -44,7 +44,7 @@ In the `eg-browser` folder, run:
 yarn build
 ```
 
-The result is written to `eg-browser/dist`. Serve that folder at `/browser/` on your web server. When updating an existing mirror, preserve its [site configuration](#optional-settings).
+Serve the entire `eg-browser/dist` folder at `/browser/` on your web server. Include `assets/genomes/`, the JavaScript and CSS files under `assets/`, and `3Dmol-min.js`. The picker loads the track viewer when a genome opens. Only a 3D view needs the 3D library. Publish assets before replacing `index.html`, keep older assets available to open tabs, and preserve your [site configuration](#optional-settings).
 
 :::info note
 
@@ -99,7 +99,9 @@ For regular updates to your own catalog, [download the GenomeHub tools](./genome
 
 4. Reload the Browser. Check the Network panel for `index.json`, then open hg38 and look for `hg38.json`. The Browser loads each selected primary assembly once per page and revalidates the URLs on a page reload. Searching and listing saved sessions do not fetch all the genome files. The decoded limit is 8 MiB per file, with a five-second timeout per request.
 
-If the index is unavailable or invalid, the bundled picker remains available. Built-in genomes have a bundled fallback. A new assembly with an invalid or missing file displays an error and offers a retry.
+The picker reads the site index at startup. Opening an assembly then fetches its JSON file. For a built-in assembly, the Browser checks the chromosome names, lengths and order against a fingerprint generated at build time. On HTTPS sites this check needs no second genome download. HTTP mirrors without Web Crypto use the local chromosome map for comparison.
+
+If the index fails, the Browser uses its built-in picker. If a built-in assembly file is missing or incompatible, the Browser loads just that assembly from `assets/genomes/`. The build generates these fallback files automatically, so a static mirror needs no separate upload to S3. A new assembly with an invalid or missing file displays an error and offers a retry.
 
 #### Add a GenomeHub or a new assembly
 

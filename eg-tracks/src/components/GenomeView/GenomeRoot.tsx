@@ -1,8 +1,8 @@
 import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import _ from "lodash";
 import { ITrackContainerState } from "../../types";
-import FlexLayout from "flexlayout-react";
-import ThreedmolContainer from "./TrackComponents/3dmol/ThreedmolContainer";
+import FlexLayout, { type Model } from "flexlayout-react";
+import G3dViewer from "./TrackComponents/3dmol/G3dViewer";
 import { addTabSetToLayout, initialLayout } from "../../models/layoutUtils";
 import "./AppLayout.css";
 import { arraysHaveSameTrackModels } from "../../util";
@@ -18,8 +18,6 @@ export const AWS_API = "https://lambda.epigenomegateway.org/v2";
 import "./track.css";
 import TrackModel from "../../models/TrackModel";
 import FetchDataWorker from "../../getRemoteData/createFetchWorker.ts?worker&inline";
-// @ts-ignore
-import FetchGenomeAlignWorker from "../../getRemoteData/createFetchGenomeAlignWorker.ts?worker&inline";
 // import GenomeViewerTest from "../testComp";
 // import GenomeViewerTest from "./testComp";
 
@@ -63,8 +61,8 @@ const GenomeRoot: React.FC<ITrackContainerState> = memo(function GenomeRoot({
     hasOnMessage: boolean;
   } | null>(null);
 
-  const layout = useRef(_.cloneDeep(initialLayout));
-  const [model, setModel] = useState(FlexLayout.Model.fromJson(layout.current));
+  const layout = useRef(initialLayout);
+  const [model, setModel] = useState<Model>();
 
   const [show3dGene, setShow3dGene] = useState();
   //keep a ref of g3d track else completeTrackChange will not have the latest tracks data
@@ -134,7 +132,7 @@ const GenomeRoot: React.FC<ITrackContainerState> = memo(function GenomeRoot({
     });
 
     return (
-      <ThreedmolContainer
+      <G3dViewer
         key={g3dtrack.id}
         tracks={tracks}
         g3dtrack={g3dtrack}
@@ -237,8 +235,10 @@ const GenomeRoot: React.FC<ITrackContainerState> = memo(function GenomeRoot({
   // Creating workers in render leaks them when React discards a render.
   useLayoutEffect(() => {
     if (!fetchGenomeAlignWorker.current && tracks.some(t => t.type === "genomealign")) {
+      // A separate instance keeps alignment work off the track queue while
+      // allowing both to share one copy of the reader code in the bundle.
       fetchGenomeAlignWorker.current = {
-        fetchWorker: new FetchGenomeAlignWorker(),
+        fetchWorker: new FetchDataWorker(),
         hasOnMessage: false,
       };
     }
@@ -299,7 +299,7 @@ const GenomeRoot: React.FC<ITrackContainerState> = memo(function GenomeRoot({
             darkTheme={darkTheme}
           />
         </div>
-      ) : size.width > 0 ? (
+      ) : size.width > 0 && model ? (
         <div style={{ width: size.width - 20, height: window.innerHeight }}>
           <FlexLayout.Layout model={model} factory={factory} />
         </div>
