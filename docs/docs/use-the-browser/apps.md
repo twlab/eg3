@@ -25,20 +25,29 @@ A region set is a list of genes and/or genomic regions. The Browser can show all
 ### Create a set
 
 1. Click **Apps**, then **Region Set View**, then **Add New Set**.
-2. In **Create new set**, enter one gene name or coordinate range per line. You can mix gene names and coordinates. Use the format `chr1:345-678` for coordinates.
+2. Choose a **Gene source**. The first source matches the first tab in Gene search. For example, hg38 starts with GENCODE v50. You can also choose another indexed track or **Reference genes** where available.
+3. Enter one exact gene symbol, indexed ID or coordinate range per line. You can mix entries. For example, try these three lines with GENCODE v50 on hg38.
 
-   ![Entering gene names for a new region set](./img/apps-region-set-input.png)
+   ```text
+   TP53
+   ENST00000269305
+   chr1:345-678
+   ```
 
-3. Click **Add**. The Browser looks up each gene in the current genome and shows the set editor. **Clear** empties the text box.
+   ![The Gene source menu and input list for a new hg38 region set](./img/apps-region-set-input.png)
 
-:::warning
-If a lookup fails, the form keeps your list and shows an error. Correct the gene name or coordinates and click **Add** again. When adding several entries to a saved set, a duplicate name stops the entire batch so you can correct it before retrying.
+4. Click **Add** and check the locations and strands. The gene symbol gives the whole annotated gene span. The transcript ID gives that transcript’s range. The table shows 1-based positions, just like the search bar. **Clear** empties the text box.
+
+Only the selected source is queried. [Searchable refBed](../tracks/searchable-refbed.md) supports gene and transcript IDs present in the index. Indexed bigGenePred tracks support exact symbols and transcript accessions. **Reference genes** sends names to the gene service. Coordinates work on their own, even on genomes without gene search.
+
+:::tip
+If a name matches multiple locations, enter the coordinates of the one you want. If a row fails or duplicates a name, the browser keeps the list for editing and adds none of the rows. **Stop** cancels a pending lookup.
 :::
 
 ### Edit the set
 
 1. Give the set a **Set name** you can recognize in Gene Plot and Scatter Plot.
-2. Under **Add or remove regions**, enter a **Name** and **Locus** and click **Add**. To paste more genes or coordinates, click **Add Multiple**. Click a column heading to sort the table or **Delete** to remove a row.
+2. Under **Add or remove regions**, enter a **Name** and **Locus** and click **Add**. To paste more genes or coordinates, click **Add Multiple** and check the **Gene source** for the new rows. Existing rows keep their saved coordinates. Click a column heading to sort the table or **Delete** to remove a row.
 3. Under **Flanking region**, choose **Whole region**, **Region start** or **Region end** from the **Surrounding** menu. Set **Upstream bases** and **Downstream bases** to add sequence on either side. These directions follow each feature’s strand. Check the result in **Coordinates to view**.
 
 The Browser flips features on the negative strand to read from 5′ to 3′. Check **No flip for regions on the negative strand** to keep them in genome orientation.

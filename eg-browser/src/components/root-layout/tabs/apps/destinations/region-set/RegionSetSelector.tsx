@@ -15,6 +15,7 @@ import { generateUUID, GenomeCoordinate } from "wuepgg3-track";
 // wuepgg3-track Imports
 import {
   RegionSet,
+  geneSearchTabs,
   GenomeSerializer,
   DisplayedRegionModel,
 } from "wuepgg3-track";
@@ -42,31 +43,28 @@ const RegionSetSelector: React.FC = () => {
   const dispatch = useAppDispatch();
   const _genomeConfig = useCurrentGenome();
 
-  if (!currentSession || !_genomeConfig) {
-    return null;
-  }
-  const genomeConfig = GenomeSerializer.deserialize(_genomeConfig);
-  const genome = genomeConfig?.genome || null;
-  if (!genome) {
+  const genomeConfig = React.useMemo(
+    () => _genomeConfig && GenomeSerializer.deserialize(_genomeConfig), [_genomeConfig],
+  );
+  if (!currentSession || !_genomeConfig || !genomeConfig) {
     return null;
   }
 
-  // Deserialize sets and restore custom `id` that doesn't survive RegionSet.deserialize
-  const sets: RegionSet[] = currentSession?.regionSets
-    ? currentSession.regionSets.map((item: any) => {
-      if (typeof item === "object") {
-        const rs = RegionSet.deserialize(item);
-        if (item.id) (rs as any).id = item.id;
-        return rs;
-      }
-      return item;
-    })
-    : [];
+  const { genome, annotationTracks, defaultTracks } = genomeConfig;
+  const tabs = geneSearchTabs(annotationTracks, currentSession.tracks, genome.getName(),
+    currentSession.genomeId, !!currentSession.customGenome, defaultTracks);
+  const editorKey = JSON.stringify([currentSession.id, currentSession.genomeId, genome.getName()]);
+
+  const sets: RegionSet[] = (currentSession.regionSets ?? []).map(item =>
+    typeof item === "object" ? RegionSet.deserialize(item) : item);
 
   // Use the raw stored id for comparison to avoid object-reference issues
   const selectedId = (currentSession?.selectedRegionSet as any)?.id ?? null;
 
   const setConfigured = (newSet: RegionSet) => {
+    if (currentSession.customGenome) {
+      newSet.customChromosomes = _genomeConfig.chromosomes;
+    }
     if (editingIndex !== null && editingIndex >= 0 && editingIndex < sets.length) {
       replaceSet(editingIndex, newSet);
       setEditingIndex(null);
@@ -214,6 +212,8 @@ const RegionSetSelector: React.FC = () => {
                   </button>
                 </div>
                 <RegionSetConfig
+                  key={editorKey}
+                  tabs={tabs}
                   set={set}
                   onSetConfigured={setConfigured}
                   onClose={() => setEditingIndex(null)}
@@ -238,6 +238,8 @@ const RegionSetSelector: React.FC = () => {
             </button>
           </div>
           <RegionSetConfig
+            key={editorKey}
+            tabs={tabs}
             onSetConfigured={setConfigured}
             onClose={() => setShowCreate(false)}
             genome={genome}
