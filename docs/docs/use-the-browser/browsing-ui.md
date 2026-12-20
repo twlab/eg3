@@ -105,46 +105,42 @@ To leave more room for tracks, hide the navigator with **Genome navigator** in [
 
 ![The tool bar](./img/browsing-ui-toolbar.png)
 
-From left to right:
+The blue button shows what dragging in the tracks will do. Click the same button again or press Esc to clear it. To move along the genome again, choose **Drag** or press **Alt+H**.
 
-| Button | Name (shown when you point at it) | What it does |
-| --- | --- | --- |
-| check box | Select All/None tracks | Selects or deselects all tracks. |
-| ✋ | Drag tool | Drag the tracks left or right to move along the genome. Selected when the Browser opens. |
-| 🔀 | Reorder tool | Drag a track up or down to change the order of tracks. |
-| ⬚🔍+ | Zoom-in tool | Drag across a region in the tracks to zoom in on it. |
-| ⛅ | Highlight tool | Drag across a region in the tracks to highlight it. |
-| 🔃 | Re-order Many | Opens a list of all tracks to reorder many at once. |
-| ◀ / ▶ | Pan left / Pan right | Moves one full screen to the left or right. |
-| +5, +1, +⅓ | Zoom in 5x, 1x, ⅓ | Zooms in: the region shown becomes 5 times, 2 times or 1.5 times smaller. |
-| -⅓, -1, -5 | Zoom out ⅓, 1x, 5x | Zooms out: the region shown becomes 4/3, 2 or 5 times larger. |
-| ⟲ / ⟳ | Undo / Redo | Undoes or redoes the last change. |
-| 📗 | Operation history | Lists recent changes (see [Undo, redo and history](#undo-redo-and-history)). |
-| ⚡ | Highlight list | Lists the highlighted regions (see [Highlight regions](#highlight-regions)). |
+The tools keep their usual order. On smaller screens, some labels give way to icons. Point at a button to see its action and [keyboard shortcut](#keyboard-shortcuts), where available.
 
-The drag, reorder, zoom-in and highlight tools are modes: the selected one has a blue background and stays selected until you choose another. While the reorder, zoom-in or highlight tool is selected, a label next to the pointer names the tool. Click the selected tool again, or press Esc, to deselect it.
+| Control | What it does |
+| --- | --- |
+| Check box | Select or clear all tracks. A dash means some tracks are selected. |
+| Drag (hand) | Move along the genome by dragging left or right. This is the starting mode. |
+| Reorder (up and down arrows) | Drag a track to a new position. |
+| Zoom (magnifier) | Drag across a region to zoom in on it. |
+| Highlight (marker) | Drag across a region to mark it in every track. |
+| Reorder many (list with arrow) | Open a panel to rearrange several tracks. |
+| ◀ and ▶ | Pan one screen to the left or right. |
+| +5, +1, +⅓ | Zoom in to one fifth, one half or two thirds of the current span. |
+| −⅓, −1, −5 | Increase the span by a third, double it or show five times as much. |
+| Undo and Redo (curved arrows) | Step back or forward through changes. |
+| History (book) | [Return to an earlier view](#undo-redo-and-history). |
+| Highlight list (lightning bolt) | [Find or edit highlighted regions](#highlight-regions). |
 
-:::tip
-When no tool is selected, dragging in the track area does nothing. Click ✋ or press Alt+H to get the drag tool back.
-:::
-
-The whole tool bar can be hidden with **Toolbar** in [Settings](share-settings-help.md#settings).
+The scale beside **Metadata** shows the genomic span and how many bases each pixel represents. Point at the scale to check the view width in pixels. You can hide the tool bar in [Settings](share-settings-help.md#settings).
 
 ### Reorder tracks
 
 With the reorder tool, drag a track up or down and release it where it should go.
 
-To move many tracks at once, click **Re-order Many**. The panel lists all tracks with their type. Drag and drop them into the order you want, then click **Apply**. The **Columns** slider spreads the list over several columns, which helps when there are many tracks.
+To move many tracks at once, click **Reorder many**. The panel lists all tracks with their type. Drag and drop them into the order you want, then click **Apply**. The **Columns** slider spreads the list over several columns, which helps when there are many tracks.
 
-![The Re-order Many panel](./img/browsing-ui-reorder-many.png)
+![The Reorder Tracks panel](./img/browsing-ui-reorder-many.png)
 
 ## Highlight regions
 
-To highlight a region, select the highlight tool (⛅) and drag across the region in the track area. The region gets a light blue background in all tracks. A search with **Highlight search** checked also adds a highlight (see [Jump to a gene, SNP or region](#jump-to-a-gene-snp-or-region)).
+To highlight a region, select **Highlight** and drag across the region in the track area. The region gets a light blue background in all tracks. A search with **Highlight search** checked also adds a highlight (see [Jump to a gene, SNP or region](#jump-to-a-gene-snp-or-region)).
 
 ![A highlighted region](./img/browsing-ui-highlight.png)
 
-Click **Highlight list** (⚡) to see all highlights. For each highlight you can:
+Click **Highlight list** to see all highlights. For each highlight you can:
 
 - click the color box to choose another color;
 - **Delete** it;
@@ -157,7 +153,9 @@ Click **Highlight list** (⚡) to see all highlights. For each highlight you can
 
 ## Undo, redo and history
 
-Moving to another region, adding, removing or reordering tracks, and other changes to the view can be undone with **Undo** (⟲) and redone with **Redo** (⟳). **Operation history** (📗) lists the steps, each with its region and number of tracks: **Go back** for earlier steps, **Current** for the present view and **Go forward** for steps you undid. Click **Select** next to a step to return to it. **Clear History** empties the list. The history keeps the last 20 steps and starts again when you open another session or genome.
+Use **Undo** and **Redo** to step through changes such as moving to a new region or adding, removing or reordering tracks. Click **History** to see the region and track count for each step. Look for **Current** to locate your present view, **Go back** for earlier steps or **Go forward** for steps you undid.
+
+Click **Select** beside a step to return to it. **Clear History** empties the list. The browser keeps the last 20 steps and starts a new history when you open another session or genome.
 
 ![The Operation History panel](./img/browsing-ui-history.png)
 

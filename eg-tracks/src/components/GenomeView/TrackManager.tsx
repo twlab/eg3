@@ -53,7 +53,8 @@ import { generateUUID } from "../../util";
 
 import OutsideClickDetector from "./TrackComponents/commonComponents/OutsideClickDetector";
 import MetadataSelectionMenu from "./ToolComponents/MetadataSelectionMenu";
-import { ChevronRightIcon } from "@primer/octicons-react";
+import { ChevronDownIcon } from "@primer/octicons-react";
+import "./ToolComponents/ViewTools.css";
 import EscapeHandlerContext from "../../lib/EscapeHandlerContext";
 import { PagePortalContext } from "../../lib/PortalContext";
 import { fetchGenomicData } from "../../getRemoteData/fetchFunctions";
@@ -3266,13 +3267,10 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       }
     }
 
-    // if (!tool.tool) {
-    //   newSelectedTool["title"] = Tool.Drag;
-    // } else {
     newSelectedTool["title"] = toolTitle;
-    // }
 
-    isToolSelected.current = newSelectedTool.isSelected;
+    // One-shot navigation must not change how the next pointer drag behaves.
+    if (toolTitle === tool.tool) isToolSelected.current = newSelectedTool.isSelected;
     updateScrollFreeze();
 
     return newSelectedTool;
@@ -3926,6 +3924,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       }
 
       escapeRef.current = () => {
+        setIsShowingEditMenu(false);
         if (Object.keys(selectedTracks.current).length > 0) {
           onTrackUnSelect();
           onTracksChange(_.cloneDeep(trackManagerState.current.tracks));
@@ -4021,6 +4020,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
         setSelectedTool(toolSelect(toggleTool));
       } else {
         dragOn.current = false;
+        isToolSelected.current = false;
         setSelectedTool({
           isSelected: false,
           title: null,
@@ -4891,6 +4891,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     }
   }, [viewWindowConfigData.current]);
   function checkOutsideClick() {
+    setIsShowingEditMenu(false);
     if (Object.keys(selectedTracks.current).length > 0) {
       onTrackUnSelect();
       onTracksChange(_.cloneDeep(trackManagerState.current.tracks));
@@ -4922,121 +4923,31 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       )}
       <OutsideClickDetector onOutsideClick={checkOutsideClick}>
         {showToolBar === true ? (
-          <div
-            style={{
-              backgroundColor: "var(--bg-color)",
-              width: `${windowWidthRef.current + legendWidth}px`,
-              marginTop: padding / 3,
-              marginBottom: padding / 3,
-              display: "flex",
-              flexDirection: windowWidthRef.current <= 600 ? "column" : "row",
-              alignItems: windowWidthRef.current <= 600 ? "stretch" : "center",
-              justifyContent: "end",
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                width: "100%",
-                alignItems: "center",
-                justifyContent: "start",
-                flexWrap: windowWidthRef.current <= 1080 ? "wrap" : "nowrap",
-              }}
-            >
-              <div
-                style={{
-                  display: "flex",
-                  position: "relative",
-                  zIndex: 999,
-                }}
-              >
-                <div style={{ position: "relative" }}>
-                  {Toolbar.toolbar ? (
-                    <Toolbar.toolbar
-                      highlights={highlights}
-                      onNewRegionSelect={
-                        !onNewRegionSelect ? () => {} : onNewRegionSelect
-                      }
-                      windowWidth={windowWidthRef.current}
-                      buttonPadding={padding / 2}
-                    />
-                  ) : (
-                    ""
-                  )}
-                </div>
-              </div>
-              <span
-                style={{ width: "1px" }}
-                className="self-stretch bg-gray-300 dark:bg-gray-600"
-              />
-              {userViewRegion && (
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    whiteSpace: "nowrap",
-                    flexShrink: 0,
-                  }}
-                >
-                  <div
-                    className="bg tool-element"
-                    style={{
-                      display: "flex",
-                      paddingLeft: padding - 2,
-                      paddingRight: 6,
-                      alignItems: "center",
-                      flexShrink: 0,
-                      fontStyle: "italic",
-                    }}
-                  >
-                    <p
-                      style={{
-                        backgroundColor: "var(cd --bg-color)",
-                        color: "var(--font-color)",
-                        fontSize: `${Math.max(13, fontSize)}px`,
-                        margin: 0,
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {niceBpCount(
-                        trackManagerState.current.viewRegion.getWidth(),
-                      )}{" "}
-                      in {Math.round(windowWidthRef.current)}px, 1px equals{" "}
-                      {niceBpCount(basePerPixel.current, true)}
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              <div style={{ display: "flex", alignItems: "center" }}>
-                <div className="MetadataHeader-button" style={{}}>
-                  <button
-                    onClick={() => setIsShowingEditMenu(!isShowingEditMenu)}
-                    className="flex items-center rounded-xs px-1"
-                    style={{
-                      border: isShowingEditMenu
-                        ? "1px solid #1e40af"
-                        : "1px solid #1d4ed8",
-                      backgroundColor: "#eff6ff",
-                      color: isShowingEditMenu ? "#1d4ed8" : "#2563eb",
-                      transition: "all 0.2s",
-                    }}
-                    title="Metadata options"
-                  >
-                    <span className="text-xs">Metadata</span>
-                    <div
-                      style={{
-                        display: "flex",
-                        transform: isShowingEditMenu
-                          ? "rotate(90deg)"
-                          : "rotate(0deg)",
-                        transition: "transform 0.2s",
-                      }}
-                    >
-                      <ChevronRightIcon />
+          <div className="eg-view-tools" style={{ width: windowWidthRef.current + legendWidth }}>
+            <div className="eg-tools-space">
+              <div className="eg-tools-line">
+                {Toolbar.toolbar && (
+                  <Toolbar.toolbar
+                    highlights={highlights}
+                    onNewRegionSelect={onNewRegionSelect ?? (() => {})}
+                    windowWidth={windowWidthRef.current}
+                    buttonPadding={padding / 2}
+                  />
+                )}
+                <div className="eg-tools-summary">
+                  {userViewRegion && (
+                    <div className="eg-view-scale" title={`View spans ${Math.round(windowWidthRef.current)} pixels`}>
+                      <strong>{niceBpCount(trackManagerState.current.viewRegion.getWidth())}</strong>
+                      <span className="eg-view-pixels">{Math.round(windowWidthRef.current)} px</span>
+                      <span>{niceBpCount(basePerPixel.current, true)}/px</span>
                     </div>
-                  </button>
-                  <div>
+                  )}
+                  <div className="MetadataHeader-button">
+                    <button type="button" className="eg-metadata-trigger"
+                      onClick={() => setIsShowingEditMenu(open => !open)}
+                      title="Metadata options" aria-expanded={isShowingEditMenu}>
+                      Metadata <ChevronDownIcon size={14} />
+                    </button>
                     <MetadataSelectionMenu
                       terms={metaSets.terms}
                       style={
@@ -5069,15 +4980,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                 </div>
               </div>
             </div>
-
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "flex-end",
-
-                marginTop: windowWidthRef.current <= 1080 ? padding / 2 : 0,
-              }}
-            >
+            {metaSets.terms.length > 0 && (
               <MetadataHeader
                 terms={metaSets.terms}
                 onNewTerms={onNewTerms}
@@ -5090,7 +4993,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                 termValues={metaSets.termValues}
                 onTermValueClick={onColorBoxClick}
               />
-            </div>
+            )}
           </div>
         ) : (
           ""

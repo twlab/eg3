@@ -61,6 +61,9 @@ jobs:
       - name: Build the browser
         run: yarn workspace eg-next build
 
+      - name: Test toolbar actions and layout in Chrome
+        run: node scripts/check-tools.mjs
+
       - name: Test browser panels in Chrome
         run: node scripts/check-panels.mjs
 

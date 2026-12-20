@@ -1,0 +1,126 @@
+// Exercise the compiled toolbar without a network, an account or remote tracks.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { chromium } from "playwright-core";
+
+const dist = path.resolve("eg-browser/dist");
+const site = "https://epigenomegateway.wustl.edu/browser/";
+const chrome = process.env.CHROME_PATH;
+const browser = await chromium.launch(chrome ? { executablePath: chrome } : { channel: "chrome" });
+
+try {
+  const page = await browser.newPage({ viewport: { width: 1380, height: 824 }, serviceWorkers: "block" });
+  await page.clock.install();
+  page.setDefaultTimeout(10000);
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.route("**/*", route => {
+    const url = new URL(route.request().url());
+    if (!url.href.startsWith(site)) return route.abort();
+    if (url.href === site + "config.json") return route.fulfill({ json: {} });
+    const file = path.resolve(dist, url.pathname.slice("/browser/".length) || "index.html");
+    if (!file.startsWith(dist + path.sep)) return route.abort();
+    if (/\/assets\/genomes\/hg38-[\w-]+\.json$/.test(url.pathname)) {
+      const genome = JSON.parse(readFileSync(file, "utf8"));
+      genome.defaultTracks = ["First", "Second"].map(name => ({ type: "ruler", name, metadata: { sample: name } }));
+      return route.fulfill({ json: genome });
+    }
+    return route.fulfill({ path: file });
+  });
+  await page.goto(site + "?genome=hg38&position=chr17:7660000-7690000");
+  const tools = page.locator(".eg-view-tools");
+  const button = (name, state = {}) => tools.getByRole("button", { name, exact: true, ...state });
+  const select = tools.getByRole("checkbox", { name: "Select All/None tracks" });
+  const legends = page.locator(".TrackLegend-wrap");
+  const region = page.locator(".region-button");
+  const scale = kb => tools.locator(".eg-view-scale strong").filter({ hasText: new RegExp("\\b" + kb + "(?:\\.0)?\\s*kb\\b", "i") }).waitFor();
+  await legends.nth(1).waitFor();
+  await page.getByRole("button", { name: "Decline", exact: true }).click();
+  await scale(30);
+  const names = ["Drag", "Reorder", "Zoom", "Highlight", "Reorder many", "Pan left", "Pan right",
+    "Zoom in 5", "Zoom in 1", "Zoom in ⅓", "Zoom out ⅓", "Zoom out 1", "Zoom out 5",
+    "Undo", "Redo", "Operation history", "Highlight list", "Metadata"];
+  for (const name of names) assert.ok(await button(name).isVisible(), name);
+
+  await button("Drag", { pressed: true }).waitFor();
+  await button("Reorder").click();
+  await button("Reorder", { pressed: true }).waitFor();
+  await page.keyboard.press("Alt+m");
+  await button("Zoom", { pressed: true }).waitFor();
+  await button("Reorder", { pressed: false }).waitFor();
+  await page.keyboard.press("Escape");
+  await button("Zoom", { pressed: false }).waitFor();
+  await page.keyboard.press("Alt+n");
+  await button("Highlight", { pressed: true }).waitFor();
+
+  // One-shot navigation preserves the mode. History restores the view.
+  await button("Zoom in 1").click();
+  await scale(15);
+  await button("Highlight", { pressed: true }).waitFor();
+  assert.ok(await button("Redo").isDisabled());
+  await button("Undo").click();
+  await scale(30);
+  await button("Redo").click();
+  await scale(15);
+  // TrackManager throttles navigation on the leading edge for 150 ms.
+  const move = async action => {
+    const before = await region.innerText();
+    await page.clock.fastForward(200);
+    await action();
+    await page.waitForFunction(text => document.querySelector(".region-button")?.innerText !== text, before);
+  };
+  await move(() => page.keyboard.press("Alt+o"));
+  await scale(30);
+  const before = await region.innerText();
+  await move(() => button("Pan right").click());
+  await move(() => page.keyboard.press("Alt+z"));
+  assert.equal(await region.innerText(), before);
+
+  for (const [name, title, key] of [
+    ["Reorder many", "Reorder Tracks", "Alt+g"],
+    ["Highlight list", "Highlights", "Alt+u"],
+    ["Operation history", "Operation History"],
+  ]) {
+    const panel = page.getByRole("region", { name: title, exact: true });
+    if (key) await page.keyboard.press(key);
+    else await button(name).click();
+    await panel.waitFor();
+    await button(name, { expanded: true }).waitFor();
+    await page.keyboard.press("Escape");
+    await panel.waitFor({ state: "hidden" });
+    await button(name, { expanded: false }).waitFor();
+  }
+
+  await legends.first().click({ modifiers: ["Shift"] });
+  await tools.locator('input[type="checkbox"]:indeterminate').waitFor();
+  await select.check();
+  await select.uncheck();
+  assert.equal(await select.evaluate(el => el.indeterminate), false);
+
+  // Wait for the track renderer's resize pass before reading geometry.
+  for (const width of [960, 880, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.waitForFunction(() => {
+      const row = document.querySelector(".eg-view-tools");
+      if (!row || row.scrollWidth > row.clientWidth + 1) return false;
+      return [row, ...row.querySelectorAll("button, input")].every(el => {
+        const box = el.getBoundingClientRect();
+        return box.left >= -1 && box.right <= innerWidth + 1;
+      });
+    });
+  }
+  await button("Metadata").click();
+  await button("Metadata", { expanded: true }).waitFor();
+  const menu = page.locator(".MetadataSelectionMenu");
+  await menu.waitFor();
+  const box = await menu.boundingBox();
+  assert.ok(box.x >= 0 && box.x + box.width <= page.viewportSize().width && box.y >= 0 && box.y + box.height <= 844,
+    "Metadata menu leaves mobile viewport: " + JSON.stringify(box));
+  await button("Metadata").click();
+  await menu.waitFor({ state: "hidden" });
+  assert.deepEqual(errors, []);
+  console.log("Passed offline toolbar, shortcuts, navigation, history, track selection and mobile layout checks.");
+} finally {
+  await browser.close();
+}

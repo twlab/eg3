@@ -1,0 +1,79 @@
+.genome-tools, .eg-tool-set, .eg-tool-set button, .eg-select-all {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.genome-tools {
+  gap: 10px;
+  color: var(--panel-text);
+  font-size: 13px;
+  line-height: 18px;
+}
+.eg-tool-set { gap: 2px; }
+.eg-tool-set button, .eg-select-all {
+  min-width: 30px;
+  height: 29px;
+  gap: 5px;
+  border-radius: 5px;
+  padding: 0 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.eg-select-all { padding: 0; min-width: 23px; justify-content: start; }
+.eg-select-all input { width: 15px; height: 15px; accent-color: #1265a1; cursor: pointer; }
+.eg-tool-set button:disabled, .eg-select-all input:disabled { opacity: .4; cursor: default; }
+.eg-tool-set svg { width: 18px; height: 18px; flex: none; stroke-width: 1.8; }
+.eg-tool-set button:hover:enabled { color: var(--panel-accent); background: var(--panel-hover); }
+.eg-tool-set button:is([aria-pressed=true], [aria-expanded=true]) {
+  background: #1466aa;
+  color: white;
+}
+.eg-tool-set button:is([aria-pressed=true], [aria-expanded=true]):hover { color: white; background: #10558e; }
+.eg-tool-set button span { display: none; }
+.eg-pan-zoom {
+  gap: 0;
+  border: 1px solid var(--panel-border);
+  border-radius: 5px;
+}
+.eg-pan-zoom button {
+  min-width: 32px;
+  height: 26px;
+  padding: 0 5px;
+  border-radius: 0;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.eg-pan-zoom button + button { border-left: 1px solid var(--panel-line); }
+.eg-pan-zoom button:nth-child(5) { border-color: var(--panel-border); }
+.eg-pan-zoom button:first-child { border-radius: 4px 0 0 4px; }
+.eg-pan-zoom button:last-child { border-radius: 0 4px 4px 0; }
+.eg-pan-zoom svg { stroke-width: 0; }
+.eg-tool-lists :nth-child(3) { margin-left: 4px; }
+@container eg-tools (min-width: 1070px) {
+  .eg-modes button[aria-pressed] span { display: inline; }
+}
+@container eg-tools (min-width: 1220px) {
+  .eg-modes button span { display: inline; }
+  .eg-modes button { padding-inline: 8px; }
+}
+@container eg-tools (min-width: 1360px) {
+  .eg-tool-lists button span { display: inline; }
+}
+@container eg-tools (max-width: 940px) {
+  .genome-tools { gap: 7px; }
+  .eg-tool-set:not(.eg-pan-zoom) { gap: 1px; }
+  .eg-tool-set button { min-width: 28px; padding-inline: 5px; }
+}
+@container eg-tools (max-width: 784px) {
+  .genome-tools { flex: 1 0 100%; justify-content: space-between; }
+}
+@container eg-tools (max-width: 599px) {
+  .genome-tools { flex-wrap: wrap; gap: 5px 0; }
+  .eg-tool-set { gap: 1px; }
+  .eg-tool-set button { min-width: 27px; padding: 0 4px; height: 32px; }
+  .eg-tool-lists :nth-child(3) { margin: 0; }
+  .eg-select-all { min-width: 20px; }
+  .eg-pan-zoom { order: 1; flex: 1 0 100%; gap: 0; }
+  .eg-pan-zoom button { flex: 1; }
+}
