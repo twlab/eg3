@@ -11,7 +11,8 @@ import {
   FlankingStrategy,
   RegionSet,
   ChromosomeInterval,
-  getSymbolRegions,
+  resolveRegionList,
+  type SearchTab,
 } from "wuepgg3-track";
 
 // Local Component
@@ -33,11 +34,21 @@ interface RegionSetConfigProps {
   onSetConfigured?: (newSet: RegionSet) => void;
   onClose?: () => void;
   genome: Genome;
+  tabs: SearchTab[];
+}
+
+function displayPosition({ chr, start, end }: ChromosomeInterval) {
+  return chr + ":" + (start + 1) + "-" + end;
 }
 
 function RegionListForm({
+  tabs, selected, onSelect, onStop,
   value, onChange, onSubmit, loading, error, onCancel,
 }: {
+  tabs: SearchTab[];
+  selected: number;
+  onSelect: (index: number) => void;
+  onStop: () => void;
   value: string;
   onChange: (value: string) => void;
   onSubmit: React.FormEventHandler<HTMLFormElement>;
@@ -46,12 +57,30 @@ function RegionListForm({
   onCancel?: () => void;
 }) {
   const errorId = React.useId();
+  const tab = tabs[selected];
   return (
     <form onSubmit={onSubmit} className="eg-panel-section">
+      {tabs.length ? (
+        <label className="eg-app-field">
+          Gene source
+          <select value={selected} onChange={e => onSelect(Number(e.target.value))} disabled={loading}>
+            {!tab && <option disabled value={-1}>Choose a gene source</option>}
+            {tabs.map(({ label }, i) => <option value={i} key={i}>{label}</option>)}
+          </select>
+        </label>
+      ) : (
+        <p className="eg-panel-note">
+          Gene search is unavailable for this genome. You can enter coordinates or{" "}
+          <a href="https://epgg.github.io/tracks/searchable-refbed#remote"
+            target="_blank" rel="noopener noreferrer">add a searchable refBed track</a>.
+        </p>
+      )}
       <label className="eg-app-field">
-        Gene names or coordinates
+        {tab ? "Gene names or coordinates" : "Coordinates"}
         <span className="eg-panel-note font-normal">
-          Enter one per line, for example CYP4A22 or chr1:345-678.
+          {tab?.source ? "Enter one exact symbol, indexed ID or range per line."
+            : tab ? "Enter one exact gene name or range per line."
+            : "Enter one range per line, for example chr1:345-678."}
         </span>
         <textarea
           value={value}
@@ -60,7 +89,7 @@ function RegionListForm({
           aria-describedby={error ? errorId : undefined}
           onChange={(e) => onChange(e.target.value)}
           rows={onCancel ? 6 : 8}
-          placeholder={`CYP4A22\nchr10:96796528-96829254\nBRCA1`}
+          placeholder={tab ? "CYP4A22\nchr10:96796528-96829254\nBRCA1" : "chr1:345-678"}
         />
       </label>
       {error && <span id={errorId} role="alert">{error}</span>}
@@ -68,7 +97,10 @@ function RegionListForm({
         <Button type="submit" disabled={loading || !value.trim()}>Add</Button>
         <Button type="button" outlined disabled={loading} onClick={() => onChange("")}>Clear</Button>
         {onCancel && <Button type="button" outlined disabled={loading} onClick={onCancel}>Cancel</Button>}
-        {loading && <span role="status">Loading regions…</span>}
+        {loading && <>
+          <Button type="button" outlined onClick={onStop}>Stop</Button>
+          <span role="status">Loading regions…</span>
+        </>}
       </div>
     </form>
   );
@@ -79,23 +111,48 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
   onSetConfigured,
   onClose,
   genome,
+  tabs,
 }) => {
 
-  const [regionSet, setRegionSet] = useState<RegionSet | null>(null);
+  const [regionSet, setRegionSet] = useState<RegionSet | null>(propSet ?? null);
 
   const [newRegionName, setNewRegionName] = useState("");
   const [newRegionLocus, setNewRegionLocus] = useState("");
   const [newRegionError, setNewRegionError] = useState<Error | null>(null);
-  const [regionList, setRegionList] = useState(DEFAULT_LIST);
+  const [regionList, setRegionList] = useState(() =>
+    tabs.length && ["hg19", "hg38"].includes(genome.getName()) ? DEFAULT_LIST : "");
   const [loading, setLoading] = useState(false);
   const [listError, setListError] = useState("");
   const [originalSet, setOriginalSet] = useState<RegionSet | null>(null);
   const [showBulkAdd, setShowBulkAdd] = useState(false);
   const [bulkList, setBulkList] = useState("");
 
+  // Track order can change while a panel is pinned. Never reroute an
+  // existing list to the service if its chosen file disappears.
+  const [choice, setChoice] = useState(() => tabs.length ? JSON.stringify(tabs[0].source ?? null) : "");
+  const selected = tabs.findIndex(tab => JSON.stringify(tab.source ?? null) === choice);
+  const tab = tabs[selected];
+  const pending = React.useRef<AbortController | null>(null);
+  const stop = () => {
+    pending.current?.abort();
+    pending.current = null;
+    setLoading(false);
+  };
   useEffect(() => {
-    setRegionSet(propSet ?? null);
-  }, [propSet]);
+    setLoading(false);
+    return () => {
+      pending.current?.abort();
+      pending.current = null;
+    };
+  }, [choice, selected]);
+
+  const sourceProps = {
+    tabs, selected, onStop: stop,
+    onSelect(index: number) {
+      setChoice(JSON.stringify(tabs[index].source ?? null));
+      setListError("");
+    },
+  };
 
   const handleAddList = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -105,35 +162,13 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
       .filter(Boolean);
     if (loading || !entries.length) return;
 
+    const request = new AbortController();
+    pending.current = request;
     setLoading(true);
     setListError("");
     try {
-      const features = await Promise.all(entries.map(async entry => {
-        let locus: ChromosomeInterval | undefined;
-        try {
-          locus = ChromosomeInterval.parse(entry);
-        } catch {
-          // A gene name is also a valid entry.
-        }
-        if (locus) {
-          if (!genome.intersectInterval(locus)) {
-            throw new RangeError(`“${entry}” is outside ${genome.getName()}.`);
-          }
-          return new Feature(entry.replace(/[:-]/g, " "), locus, "+");
-        }
-
-        const genes = await getSymbolRegions(genome.getName(), entry);
-        if (!Array.isArray(genes)) throw new Error("Gene lookup failed");
-        const gene = genes.find(hit => hit.name.toLowerCase() === entry.toLowerCase());
-        if (!gene) {
-          throw new RangeError(`Could not find “${entry}” in ${genome.getName()}. Check the gene name or coordinates.`);
-        }
-        return new Feature(
-          gene.name,
-          new ChromosomeInterval(gene.chrom, gene.txStart, gene.txEnd),
-          gene.strand,
-        );
-      }));
+      const features = await resolveRegionList(entries, genome, tab, request.signal);
+      if (request.signal.aborted) return;
 
       if (regionSet) {
         // Validate every row before committing any additions.
@@ -148,11 +183,12 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
         ));
       }
     } catch (error) {
+      if (request.signal.aborted) return;
       setListError(error instanceof RangeError
         ? error.message
-        : "Could not load gene locations. Check your connection and try again.");
+        : "Could not load locations from " + (tab?.label ?? genome.getName()) + ". Check the source and try again.");
     } finally {
-      setLoading(false);
+      if (pending.current === request) stop();
     }
   };
 
@@ -227,20 +263,19 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
       },
       {
         Header: "Locus",
-        accessor: (feature: Feature) => feature.getLocus().toString(),
+        accessor: (feature: Feature) => displayPosition(feature.getLocus()),
         id: "locus",
       },
       {
         Header: "Strand",
-        accessor: (feature: Feature) =>
-          feature.getIsForwardStrand() ? "+" : "-",
+        accessor: (feature: Feature) => feature.getStrand(),
         id: "strand",
       },
       {
         Header: "Coordinates to view",
         Cell: ({ row }) =>
           flankedFeatures[row.index]
-            ? flankedFeatures[row.index]!.getLocus().toString()
+            ? displayPosition(flankedFeatures[row.index]!.getLocus())
             : "(invalid)",
         id: "adjustedLocus",
       },
@@ -269,6 +304,7 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
     <>
       {!regionSet && (
         <RegionListForm
+          {...sourceProps}
           value={regionList}
           onChange={value => { setListError(""); setRegionList(value); }}
           onSubmit={handleAddList}
@@ -279,6 +315,7 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
 
       {regionSet && (
         <>
+          <fieldset disabled={loading} className="contents">
           <div className="eg-panel-section">
             <label className="eg-app-field">
               Set name
@@ -323,9 +360,10 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
             </div>
             {newRegionError && <span role="alert">{newRegionError.message}</span>}
           </div>
-
+          </fieldset>
           {showBulkAdd && (
             <RegionListForm
+              {...sourceProps}
               value={bulkList}
               onChange={value => { setListError(""); setBulkList(value); }}
               onSubmit={handleAddList}
@@ -335,6 +373,7 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
             />
           )}
 
+          <fieldset disabled={loading} className="contents">
           <div className="eg-set-table">
             <table {...getTableProps()}>
               <thead>
@@ -411,6 +450,7 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
               </Button>
             </div>
           </div>
+          </fieldset>
         </>
       )}
     </>

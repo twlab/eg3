@@ -85,7 +85,7 @@ export async function preloadTrix(source: Source, signal: AbortSignal) {
 
 // A Trix word is followed by a space-separated list of itemID,wordPosition
 // postings. Only resolve the selected term through BigBed's name index.
-export async function searchTrix(source: Source, input: string, signal: AbortSignal): Promise<Choice[]> {
+export async function searchTrix(source: Source, input: string, signal: AbortSignal, exactOnly = false): Promise<Choice[]> {
   const query = input.trim().toLowerCase();
   if (!query || query.length > 256 || /\s/.test(query)) return [];
   const key = query.replace(/\.\d+$/, "");
@@ -150,7 +150,7 @@ export async function searchTrix(source: Source, input: string, signal: AbortSig
     while (i + 1 < blocks.length && blocks[i + 1].prefix <= prefix) i++;
     for (let count = 0; i < blocks.length && count < 3; i++, count++) {
       signal.throwIfAborted();
-      if (count && (typo || !blocks[i].prefix.startsWith(word))) break;
+      if (count && (exactOnly || typo || !blocks[i].prefix.startsWith(word))) break;
       const text = await page(i, word, typo);
       if (!text) return;
       for (let from = 0; from < text.length;) {
@@ -160,6 +160,7 @@ export async function searchTrix(source: Source, input: string, signal: AbortSig
         const space = line.indexOf(" ");
         if (space < 1) throw new Error("Invalid Trix entry");
         const term = line.slice(0, space);
+        if (exactOnly && term !== query && term !== key) continue;
         if (!term.startsWith(word) || (typo && term !== word)) continue;
         const ids = new Set<string>();
         for (const token of line.slice(term.length + 1).trim().split(/\s+/)) {
@@ -178,7 +179,7 @@ export async function searchTrix(source: Source, input: string, signal: AbortSig
   }
   await scan(key);
   // Suggest a transposition, but avoid issuing a request for every possible spelling.
-  if (!hits.size && query === key && key.length >= 4 && key.length <= 32) {
+  if (!exactOnly && !hits.size && query === key && key.length >= 4 && key.length <= 32) {
     for (let i = key.length - 1; i >= 1 && hits.size < 50; i--) {
       if (key[i] !== key[i - 1]) await scan(key.slice(0, i - 1) + key[i] + key[i - 1] + key.slice(i + 1), true);
     }

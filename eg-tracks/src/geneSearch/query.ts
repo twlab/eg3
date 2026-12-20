@@ -39,12 +39,13 @@ export function scheduleGeneIndex(source: Source | string) {
 const chrOrder = new Intl.Collator(undefined, { numeric: true });
 
 export async function searchTrack(
-  source: Source, chromosomes: object, query: string, signal: AbortSignal,
+  source: Source, chromosomes: object, query: string, signal: AbortSignal, exactOnly = false,
 ): Promise<Choice[]> {
-  if (source.kind === "biggenepred") return searchTrix(source, query, signal);
+  if (source.kind === "biggenepred") return searchTrix(source, query, signal, exactOnly);
   const hits = await searchNames(source.namesUrl, query, signal);
   const choices: Choice[] = [];
   for (const hit of hits) {
+    if (exactOnly && hit.rank > 1) continue;
     const chr = displayChrom(hit.chrom, chromosomes);
     if (chr) choices.push({ symbol: hit.symbol, rank: hit.rank, match: { hit, chr, source } });
   }

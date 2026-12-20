@@ -3,6 +3,20 @@ import assert from "node:assert/strict";
 // Use the bundled hg38 fixture and intercept every request in check-panels.
 // Reopen each submenu through its usual entry point to exercise Back as well.
 export async function checkSubmenus(page, site) {
+  const names = "**/gencode.v50.annotation.refbed.gz.names.tsv.gz";
+  const service = "**/genes/queryName?*";
+  const queries = [];
+  const headers = { "access-control-allow-origin": "*" };
+  await page.route(names, route => route.fulfill({
+    headers, body: "TP53\t17\t10000\t10300\t-\tGENE1.1\tTX1.2\n",
+  }));
+  await page.route(service, route => {
+    const params = new URL(route.request().url()).searchParams;
+    queries.push([params.get("q"), params.get("isExact")]);
+    return route.fulfill({ headers, json: [
+      { name: "BRCA1", chrom: "chr17", txStart: 30000, txEnd: 30600, strand: "-" },
+    ] });
+  });
   await page.goto(site + "?genome=hg38&position=chr7:27052000-27340000");
   const panel = page.locator(".eg-menu-anchor .eg-panel");
   const button = name => page.getByRole("button", { name, exact: true });
@@ -84,11 +98,15 @@ export async function checkSubmenus(page, site) {
   await button("Apps").click();
   await button("Region Set View").click();
   await button("Add New Set").click();
+  const geneSource = panel.getByRole("combobox", { name: "Gene source" });
+  assert.equal(await geneSource.locator("option:checked").textContent(), "GENCODE v50");
   await panel.locator("textarea").fill("chrZZZ:1000-2000");
   await button("Add").click();
   await panel.getByRole("alert").filter({ hasText: "outside hg38" }).waitFor();
-  await panel.locator("textarea").fill("chr1:1200-1500\nchr2:9000-9500");
+  await panel.locator("textarea").fill("chr1:1200-1500\nTP53");
   await button("Add").click();
+  await panel.getByText("chr17:10001-10300", { exact: true }).first().waitFor();
+  assert.deepEqual(queries, []);
   await button("Add Multiple").click();
   const form = panel.locator("form");
   const entries = form.locator("textarea");
@@ -96,9 +114,18 @@ export async function checkSubmenus(page, site) {
   await form.getByRole("button", { name: "Add", exact: true }).click();
   await form.getByRole("alert").waitFor();
   assert.equal(await panel.locator("tbody tr").count(), 2);
-  await entries.fill("chr3:7000-7600");
+  await entries.fill("TP35");
+  await form.getByRole("button", { name: "Add", exact: true }).click();
+  await form.getByRole("alert").filter({ hasText: "Could not find" }).waitFor();
+  assert.equal(await entries.inputValue(), "TP35");
+  assert.deepEqual(queries, []);
+  await geneSource.selectOption({ label: "Reference genes" });
+  await entries.fill("BRCA1");
   await form.getByRole("button", { name: "Add", exact: true }).click();
   await panel.locator("tbody tr").nth(2).waitFor();
+  assert.deepEqual(queries, [["BRCA1", "true"]]);
+  await page.unroute(names);
+  await page.unroute(service);
   await button("Save changes").click();
   await button("Enter View").waitFor();
   await button("Close").click();
