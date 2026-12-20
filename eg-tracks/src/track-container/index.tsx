@@ -10,6 +10,7 @@ import NavigationContext from "../models/NavigationContext";
 import DisplayedRegionModel from "../models/DisplayedRegionModel";
 import GenomeSerializer from "../genome-hub/GenomeSerializer";
 import RegionSet from "../models/RegionSet";
+import { geneSearchTabs } from "../geneSearch/sources";
 
 /**
  * TrackContainerRepresentable serves as the boundary between the new serializable TrackModel and the previous
@@ -21,6 +22,8 @@ export function TrackContainerRepresentable({
   tracks,
   highlights,
   genomeConfig: _genomeConfig,
+  genomeName: genomeId,
+  customGenome,
   legendWidth,
   showGenomeNav,
   showToolBar,
@@ -125,6 +128,13 @@ export function TrackContainerRepresentable({
 
     return result;
   }, [tracks]);
+
+  // Use the original defaults, even after a reference track has been
+  // removed from the view. Only the 3D viewer needs to discover these tabs.
+  const getGeneTabs = useCallback(() => geneSearchTabs(
+    genomeConfig.annotationTracks, tracks, genomeConfig.genome.getName(), genomeId,
+    !!(customGenome || _genomeConfig.customGenome), genomeConfig.defaultTracks,
+  ), [genomeConfig, tracks, genomeId, customGenome, _genomeConfig.customGenome]);
 
   // Create a modified genomeConfig with updated defaultTracks
   const modifiedGenomeConfig = useMemo(() => {
@@ -301,6 +311,7 @@ export function TrackContainerRepresentable({
   return (
     <GenomeRoot
       tracks={convertedTracks}
+      getGeneTabs={getGeneTabs}
       highlights={highlights}
       genomeConfig={modifiedGenomeConfig}
       legendWidth={legendWidth}

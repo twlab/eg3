@@ -112,7 +112,8 @@ export default function GenomeView() {
       currentSession.genomeId === genomeConfig.id) ? (
     <TrackContainerRepresentable
       key={currentSession.id}
-      genomeName={currentSession?.genomeId ? currentSession?.genomeId : "hg38"}
+      genomeName={currentSession.genomeId}
+      customGenome={!!currentSession.customGenome}
       tracks={currentSession.tracks}
       highlights={currentSession.highlights}
       genomeConfig={genomeConfig}

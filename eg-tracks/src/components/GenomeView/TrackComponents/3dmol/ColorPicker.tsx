@@ -54,7 +54,7 @@ const ColorPicker: React.FC<ColorPickerProps> = ({
     [colorKey, getChangedColor, onUpdateLegendColor]
   );
 
-  const brightness = 0.299 * color.r + 0.587 * color.g + 0.114 * color.b;
+  const brightness = (0.299 * color.r + 0.587 * color.g + 0.114 * color.b) / 255;
   const textColor = brightness < 0.5 ? "white" : "black";
   const width = fullWidth ? "unset" : "24px";
 

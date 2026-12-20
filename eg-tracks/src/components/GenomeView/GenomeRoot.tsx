@@ -23,6 +23,7 @@ import FetchDataWorker from "../../getRemoteData/createFetchWorker.ts?worker&inl
 
 const GenomeRoot: React.FC<ITrackContainerState> = memo(function GenomeRoot({
   tracks,
+  getGeneTabs,
   genomeConfig,
   highlights,
   legendWidth,
@@ -70,6 +71,11 @@ const GenomeRoot: React.FC<ITrackContainerState> = memo(function GenomeRoot({
   const has3dTracks = useMemo(
     () => tracks.some((track) => track.type === "g3d"),
     [tracks],
+  );
+
+  const geneTabs = useMemo(
+    () => has3dTracks ? getGeneTabs?.() : undefined,
+    [has3dTracks, getGeneTabs],
   );
 
   // Update the optional 3D layout when tracks change.
@@ -136,6 +142,7 @@ const GenomeRoot: React.FC<ITrackContainerState> = memo(function GenomeRoot({
         key={g3dtrack.id}
         tracks={tracks}
         g3dtrack={g3dtrack}
+        geneTabs={geneTabs}
         viewRegion={userViewRegion}
         width={width}
         height={height}
@@ -192,6 +199,7 @@ const GenomeRoot: React.FC<ITrackContainerState> = memo(function GenomeRoot({
     },
     [
       tracks,
+      geneTabs,
       size.width,
       legendWidth,
       userViewRegion,

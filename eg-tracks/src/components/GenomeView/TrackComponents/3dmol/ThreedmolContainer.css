@@ -326,15 +326,7 @@
 }
 
 .enhanced-accordion-content {
-  max-height: 0;
-  overflow: hidden;
-  transition: max-height 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   background: #ffffff;
-}
-
-/* When accordion is open, ensure proper overflow handling */
-.enhanced-accordion-section.open .enhanced-accordion-content {
-  overflow: visible;
 }
 
 .accordion-content-inner {
@@ -1015,6 +1007,53 @@
   min-width: 32px;
   text-align: center;
 }
+
+/* Keep the annotation picker and import feedback readable in the side drawer. */
+.eg-3d-genes .eg-genes { margin-top: 5px; }
+#accordion .eg-3d-genes :is(input, button, select) { margin-inline: 0; }
+.eg-3d-genes .eg-genes-hits button { flex-wrap: wrap; gap: 2px 6px; }
+.eg-3d-genes .eg-gene-source {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 5px;
+}
+.eg-3d-genes .eg-gene-source select {
+  flex: 1;
+  min-width: 0;
+  padding: 5px;
+  border: 1px solid var(--gene-border);
+  border-radius: 4px;
+  color: #1e293b;
+  background-color: #fff;
+  font-size: 13px;
+}
+.eg-3d-genes .eg-gene-source button { flex: none; font-size: 12px; }
+.eg-3d-label-file {
+  margin: 12px 0;
+  color: #475569;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.eg-3d-label-file input {
+  display: block;
+  width: 100%;
+  margin-block: 4px;
+  font-weight: normal;
+  cursor: pointer;
+}
+.eg-3d-label-file input::file-selector-button, .eg-3d-label-file button {
+  background: #eff5f9;
+  border: 1px solid #cedbe5;
+  border-radius: 4px;
+  padding: 4px 8px;
+  color: #096278;
+  font-weight: 600;
+  cursor: pointer;
+}
+.eg-3d-label-file [role="status"] { margin-top: 4px; color: #096278; }
+.eg-3d-label-file [role="alert"] { margin-top: 4px; color: #a12d23; }
 
 /* File Upload */
 .file-upload-group {

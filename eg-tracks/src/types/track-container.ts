@@ -1,10 +1,12 @@
 import DisplayedRegionModel from "../models/DisplayedRegionModel";
 import TrackModel from "../models/TrackModel";
 import { IGenome } from "./genome-hub";
+import type { SearchTab } from "../geneSearch/sources";
 
 // add the same props that were being passed into TrackContainer.tsx
 export interface ITrackContainerState {
   tracks: TrackModel[];
+  getGeneTabs?: () => SearchTab[];
   highlights: Array<any>;
   genomeConfig?: any;
   legendWidth: number;
@@ -35,6 +37,7 @@ export interface ITrackContainerState {
 export interface ITrackContainerRepresentableProps {
   tracks: ITrackModel[];
   genomeName: string;
+  customGenome?: boolean;
   highlights: IHighlightInterval[];
   genomeConfig: IGenome;
   legendWidth: number;
