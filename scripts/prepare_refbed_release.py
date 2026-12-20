@@ -85,7 +85,15 @@ def bounds(line, number, lengths):
     return chrom, start, end
 
 
-def index_rows(source, bed, lengths):
+def index_rows(source, bed, lengths, *, rename_contig=None):
+    if rename_contig is not None:
+        old, _, new = rename_contig.partition("=")
+        if old == new or any(not name or not name.isprintable() or name.startswith("#")
+                             or "=" in name or any(ch.isspace() for ch in name)
+                             for name in (old, new)):
+            raise ValueError("expected OLD=NEW with two distinct contig names")
+        if old in lengths or new not in lengths:
+            raise ValueError("chromosomes.json must include NEW and exclude OLD")
     rows, counts, skipped = [], Counter(), 0
     with source.open("rb") as stream:
         opener = gzip.open if stream.read(2) == b"\x1f\x8b" else open
@@ -95,14 +103,21 @@ def index_rows(source, bed, lengths):
                 skipped += 1
                 continue
             text = line.rstrip("\r\n")
+            if rename_contig is not None:
+                # Match only column one and validate bounds against the destination.
+                if text.startswith(new + "\t"):
+                    raise ValueError(f"line {number} already uses target contig {new}")
+                if text.startswith(old + "\t"):
+                    text = new + text[len(old):]
             chrom, start, end = bounds(text, number, lengths)
             counts[chrom] += 1
             rows.append((chrom, start, end, text))
     if not rows:
         raise ValueError("no refBed records found")
+    if rename_contig is not None and not counts[new]:
+        raise ValueError(f"source contig {old} is absent from the input")
     rows.sort(key=lambda row: row[:3])
-    # Preserve all fields, including trailing empty columns, duplicate records,
-    # descriptions and unknown contigs. Only row order and newlines change.
+    # Preserve trailing empty columns, duplicate records and descriptions.
     with pysam.BGZFile(str(bed), "wb") as bgzf:
         for row in rows:
             bgzf.write((row[3] + "\n").encode("utf-8"))
@@ -113,13 +128,16 @@ def index_rows(source, bed, lengths):
         readback = (line for chrom in tabix.contigs for line in tabix.fetch(chrom))
         if any(a != b for a, b in zip_longest((r[3] for r in rows), readback)):
             raise ValueError("Tabix readback differs from input records")
-    return index, {
+    report = {
         "rows": len(rows), "skippedLines": skipped, "rowsByContig": counts,
         "unmatchedContigs": {name: count for name, count in counts.items() if name not in lengths},
     }
+    if rename_contig is not None:
+        report["contigRename"] = {"from": old, "to": new, "rows": counts[new]}
+    return index, report
 
 
-def prepare(source, output, chromosomes, *, catalog_search_only=False):
+def prepare(source, output, chromosomes, *, catalog_search_only=False, rename_contig=None):
     if not output.name.endswith(".refbed.gz"):
         raise ValueError("output must end with .refbed.gz")
     for suffix in ("", ".tbi", ".csi", ".names.tsv.gz", ".manifest.json"):
@@ -130,7 +148,7 @@ def prepare(source, output, chromosomes, *, catalog_search_only=False):
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         bed = Path(tmp) / output.name
-        index, report = index_rows(source, bed, lengths)
+        index, report = index_rows(source, bed, lengths, rename_contig=rename_contig)
         names = Path(str(bed) + ".names.tsv.gz")
         with redirect_stdout(io.StringIO()):
             search_rows = build_refbed_index.build(
@@ -164,12 +182,17 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path, help="input refBed, optionally gzip or BGZF compressed")
     parser.add_argument("output", type=Path, help="new .refbed.gz path")
     parser.add_argument("--chromosomes", type=Path, required=True, help="assembly chromosomes.json")
+    parser.add_argument("--rename-contig", metavar="OLD=NEW", action="append",
+                        help="rename one exact input contig to a catalog name before validation and indexing")
     parser.add_argument("--catalog-search-only", action="store_true",
                         help="index names only for exact chromosome names in chromosomes.json, "
                              "keeping every row in the refBed and Tabix files")
     args = parser.parse_args()
+    if args.rename_contig and len(args.rename_contig) > 1:
+        parser.error("--rename-contig can be specified only once")
     try:
-        report = prepare(args.source, args.output, args.chromosomes, catalog_search_only=args.catalog_search_only)
+        report = prepare(args.source, args.output, args.chromosomes, catalog_search_only=args.catalog_search_only,
+                         rename_contig=args.rename_contig[0] if args.rename_contig else None)
     except (OSError, EOFError, ValueError, zlib.error) as error:
         parser.error(str(error))
     if report["unmatchedContigs"]:
