@@ -141,8 +141,46 @@ try {
     "Metadata menu leaves mobile viewport: " + JSON.stringify(box));
   await button("Metadata").click();
   await menu.waitFor({ state: "hidden" });
+
+  // Exercise long coordinates at ~62 px per major tick. The track is
+  // triple-width for panning and the legend covers the left of the plot.
+  await page.setViewportSize({ width: 1390, height: 824 });
+  await page.goto(site + "?genome=hg38&position=chr4:15669219-15671194");
+  const tracks = page.locator("[data-eg-scroll-root]");
+  const ruler = tracks.locator("svg:has(line.svg-line-bg)").first();
+  await ruler.locator("text.svg-text-bg").first().waitFor();
+  const checkRuler = async () => {
+    const { width, plot, labels } = await ruler.evaluate(svg => {
+      const frame = svg.closest("[data-eg-scroll-root]");
+      const left = frame.querySelector(".TrackLegend-wrap").getBoundingClientRect().right;
+      const right = frame.getBoundingClientRect().right;
+      const labels = Array.from(svg.querySelectorAll("text.svg-text-bg"), text => {
+        const bounds = text.getBoundingClientRect();
+        return { start: bounds.left - left, end: bounds.right - left };
+      }).filter(({ start, end }) => start < right - left && end > 0);
+      return { width: svg.getBoundingClientRect().width, plot: right - left, labels };
+    });
+    assert.ok(Math.abs(width / 3 - plot) < 1, "Ruler must use the measured plot width");
+    assert.ok(labels.length >= 7, "Long labels should still give a useful scale");
+    for (const [i, { start, end }] of labels.entries()) {
+      assert.ok(start >= 0 && end <= plot, "Partial ruler label at the edge");
+      if (i) assert.ok(start - labels[i - 1].end >= 12, "Crowded ruler labels");
+    }
+  };
+  await checkRuler();
+  const originalPosition = await region.innerText();
+  await tracks.evaluate(frame => { frame.scrollLeft += 103; });
+  // Wait for the settled region and the cached ruler's edge to refresh.
+  await page.waitForFunction(before => {
+    if (document.querySelector(".region-button").innerText === before) return false;
+    const frame = document.querySelector("[data-eg-scroll-root]");
+    const left = frame.querySelector(".TrackLegend-wrap").getBoundingClientRect().right;
+    return !Array.from(frame.querySelectorAll("text.svg-text-bg"), el => el.getBoundingClientRect())
+      .some(bounds => bounds.left < left && bounds.right > left);
+  }, originalPosition);
+  await checkRuler();
   assert.deepEqual(errors, []);
-  console.log("Passed offline toolbar, shortcuts, navigation, history, track selection and mobile layout checks.");
+  console.log("Passed offline toolbar, shortcuts, navigation, history, track selection, mobile layout and ruler checks.");
 } finally {
   await browser.close();
 }

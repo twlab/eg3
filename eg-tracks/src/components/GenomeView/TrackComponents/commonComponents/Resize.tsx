@@ -23,7 +23,9 @@ export function observeTrackWidth(container: HTMLDivElement, setWidth: (width: n
 
 export default function useResizeObserver() {
   const ref = useRef<HTMLDivElement | null>(null);
-  const [width, setWidth] = useState(window.innerWidth);
+  // Wait for the layout effect before creating the track cache. The host
+  // may be narrower than the window (e.g. a scrollbar or an embedded view).
+  const [width, setWidth] = useState(0);
 
   useLayoutEffect(() => {
     const container = ref.current;
