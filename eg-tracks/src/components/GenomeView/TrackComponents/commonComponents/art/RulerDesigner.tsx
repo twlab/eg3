@@ -1,7 +1,11 @@
 import React from "react";
+import type DisplayedRegionModel from "../../../../../models/DisplayedRegionModel";
+import type { IOpenInterval } from "../../../../../models/OpenInterval";
 import LinearDrawingModel from "../../../../../models/LinearDrawingModel";
 
 const MINOR_TICKS = 10;
+const LABEL_GAP = 16;
+const EDGE_GAP = 6;
 // For default display colors, sizes, etc. scroll down to RulerElementFactory.
 
 /**
@@ -73,15 +77,21 @@ export class RulerDesigner {
    *
    * @param {DisplayedRegionModel} viewRegion - the region to visualize
    * @param {number} width - X width of the ruler
+   * @param viewWindow - visible pixel range within the padded drawing
    * @return {any[]} ruler design
    */
-  design(viewRegion, width) {
+  design(
+    viewRegion: DisplayedRegionModel,
+    width: number,
+    viewWindow: IOpenInterval = { start: 0, end: width }
+  ) {
+    if (width <= 0 || viewRegion.getWidth() <= 0) return [];
     const navContext = viewRegion.getNavigationContext();
     const drawModel = new LinearDrawingModel(viewRegion, width);
     const numMajorTicks = drawModel.getDrawWidth() / this._tickSeparationHint;
-    // If one wanted numMajorTicks to represent the min number of ticks, use Math.floor() instead.
-    const log10BasesPerMajorTick = Math.ceil(
-      Math.log10(viewRegion.getWidth() / numMajorTicks)
+    // A fractional tick would round multiple labels to the same base.
+    const log10BasesPerMajorTick = Math.max(
+      0, Math.ceil(Math.log10(viewRegion.getWidth() / numMajorTicks))
     );
     const basesPerMajorTick = Math.pow(10, log10BasesPerMajorTick); // Ensures each major tick is a power of 10.
     const basesPerMinorTick = basesPerMajorTick / MINOR_TICKS;
@@ -90,6 +100,8 @@ export class RulerDesigner {
     const unit = this._getMajorUnit(log10BasesPerMajorTick);
 
     const elementFactory = this._elementFactory;
+    const format = (base: number) => (base / unit.size).toFixed(unit.digits) + unit.name;
+    let lastLabelEnd = -Infinity;
     const elements: Array<any> = [];
     // The horizontal line spanning the width of the ruler
     elements.push(elementFactory.mainLine(drawModel.getDrawWidth()));
@@ -117,20 +129,20 @@ export class RulerDesigner {
 
     return elements;
 
-    function addTicks(locus, contextSpan, isMajor = true, isReverse = false) {
-      let xPerTick, basesPerTick, getTickElement, getTextElement;
-      if (isMajor) {
-        xPerTick = pixelsPerMajorTick;
-        basesPerTick = basesPerMajorTick;
-        // For some reason, the bind()s are necessary.
-        getTickElement = elementFactory.majorTick.bind(elementFactory);
-        getTextElement = elementFactory.majorTickText.bind(elementFactory);
-      } else {
-        xPerTick = pixelsPerMinorTick;
-        basesPerTick = basesPerMinorTick;
-        getTickElement = elementFactory.minorTick.bind(elementFactory);
-        getTextElement = elementFactory.minorTickText.bind(elementFactory);
-      }
+    function addTicks(
+      locus: IOpenInterval,
+      contextSpan: IOpenInterval,
+      isMajor = true,
+      isReverse = false
+    ) {
+      const xPerTick = isMajor ? pixelsPerMajorTick : pixelsPerMinorTick;
+      let basesPerTick = isMajor ? basesPerMajorTick : basesPerMinorTick;
+      // Thin labels on the genomic grid, independent of the leftmost tick
+      // after a pan. Keep every tick mark at its original coordinate.
+      const stride = Math.ceil(
+        (elementFactory.labelWidth(format(locus.end)) + LABEL_GAP) / pixelsPerMajorTick
+      );
+      const labelInterval = stride * basesPerMajorTick;
 
       let startBase, basesRounded;
       if (isReverse) {
@@ -147,15 +159,45 @@ export class RulerDesigner {
       let x = xStart;
       let base = startBase;
       while (x < xEnd) {
-        elements.push(getTickElement(x));
-        const numberToDisplay = (base / unit.size).toFixed(unit.digits);
-        if (numberToDisplay > "0") {
-          elements.push(getTextElement(x, numberToDisplay + unit.name, width));
+        if (isMajor) {
+          elements.push(elementFactory.majorTick(x));
+          // Retain the navigator's 0.0M origin.
+          if ((base > 0 || unit.name === "M") && base % labelInterval === 0) {
+            addLabel(x, format(base));
+          }
+        } else {
+          elements.push(elementFactory.minorTick(x));
+          if (base > 0) elements.push(elementFactory.minorTickText(x, format(base)));
         }
 
         x += xPerTick;
         base += basesPerTick;
       }
+    }
+
+    function addLabel(x: number, text: string) {
+      const size = elementFactory.labelWidth(text);
+      const half = size / 2;
+      const { start, end } = viewWindow;
+      // The track keeps extra drawing on both sides for dragging. Keep
+      // offscreen labels, but never show part of a number at a clip edge.
+      const visible = x >= start && x < end;
+      let anchor: "start" | "middle" | "end" = "middle";
+      if (visible && x - half < start) anchor = "start";
+      else if (visible && x + half > end) anchor = "end";
+      const left = anchor === "start" ? x : anchor === "end" ? x - size : x - half;
+      const right = left + size;
+      if (visible) {
+        if (left < start || right > end) return;
+        if (start > 0 && left < start + EDGE_GAP) return;
+        if (end < width && right > end - EDGE_GAP) return;
+      } else if (right > start - EDGE_GAP && left < end + EDGE_GAP) {
+        return;
+      }
+      // Neighboring segments can have different strands and tick origins.
+      if (left < lastLabelEnd + LABEL_GAP) return;
+      elements.push(elementFactory.majorTickText(x, text, anchor));
+      lastLabelEnd = right;
     }
 
     function roundUp(n, precision) {
@@ -241,6 +283,12 @@ export class RulerElementFactory {
     );
   }
 
+  // Conservative advance for digits and unit suffixes in both the site
+  // and exported SVG. No DOM measurement needed during pan or resize.
+  labelWidth(text: string) {
+    return text.length * this.fontSize * 0.7;
+  }
+
   /**
    * Creates a element that labels a major tick of the ruler.
    *
@@ -248,11 +296,7 @@ export class RulerElementFactory {
    * @param {string} text - label for the tick
    * @return {JSX.Element}
    */
-  majorTickText(x: number, text: string, width: number) {
-    // Keep the leading digits of an edge label inside an unpadded SVG.
-    // Only the anchor changes. The tick stays at its genomic coordinate.
-    const half = text.length * this.fontSize * 0.35;
-    const textAnchor = x < half ? "start" : width - x < half ? "end" : "middle";
+  majorTickText(x: number, text: string, textAnchor: "start" | "middle" | "end") {
     return (
       <text
         key={"text" + x}

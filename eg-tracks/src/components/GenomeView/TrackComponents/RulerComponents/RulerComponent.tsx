@@ -7,6 +7,7 @@ import GenomicCoordinates from "../commonComponents/numerical/GenomicCoordinates
 // import TrackLegend from "./commonComponents/TrackLegend";
 
 import DisplayedRegionModel from "../../../../models/DisplayedRegionModel";
+import type { IOpenInterval } from "../../../../models/OpenInterval";
 import TrackModel from "../../../../models/TrackModel";
 import TrackLegend from "../commonComponents/TrackLegend";
 import HoverToolTip from "../commonComponents/HoverToolTips/HoverToolTip";
@@ -27,8 +28,7 @@ interface RulerVisualizerProps {
   x?: number; // Optional x coordinate
   y?: number; // Optional y coordinate'
   genomeConfig?: any;
-  options: any;
-  viewWindow: any;
+  viewWindow: IOpenInterval;
 }
 class RulerVisualizer extends React.PureComponent<RulerVisualizerProps> {
   constructor(props) {
@@ -47,20 +47,6 @@ class RulerVisualizer extends React.PureComponent<RulerVisualizerProps> {
     const { viewRegion, width } = this.props;
     const genomeConfig = this.props.genomeConfig;
 
-    if (this.props.options && this.props.options.forceSvg) {
-      return (
-        <svg width={this.props.width} height={HEIGHT} display={"block"}>
-          <Chromosomes
-            genomeConfig={genomeConfig}
-            viewRegion={viewRegion}
-            width={width}
-            labelOffset={CHROMOSOMES_Y}
-            hideChromName={true}
-          />
-          <Ruler viewRegion={viewRegion} width={width} y={RULER_Y} />
-        </svg>
-      );
-    }
     return (
       <svg width={width} height={HEIGHT} style={{ display: "block" }}>
         <Chromosomes
@@ -70,12 +56,14 @@ class RulerVisualizer extends React.PureComponent<RulerVisualizerProps> {
           labelOffset={CHROMOSOMES_Y}
           hideChromName={true}
         />
-        <Ruler viewRegion={viewRegion} width={width} y={RULER_Y} />
+        <Ruler
+          viewRegion={viewRegion}
+          viewWindow={this.props.viewWindow}
+          width={width}
+          y={RULER_Y}
+        />
       </svg>
     );
-    {
-      /* </HoverTooltipContext> */
-    }
   }
 }
 
@@ -90,7 +78,7 @@ interface RulerComponentProps {
   selectedRegion: DisplayedRegionModel;
   updatedLegend: any;
   options: any;
-  viewWindow: any;
+  viewWindow: IOpenInterval;
   windowWidth: number;
   legendWidth: number;
 }
@@ -168,7 +156,6 @@ class RulerComponent extends React.Component<RulerComponentProps> {
               viewRegion={this.props.viewRegion}
               viewWindow={this.props.viewWindow}
               width={this.props.width}
-              options={this.props.options}
             />
           </div>
         </div>

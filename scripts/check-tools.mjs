@@ -32,10 +32,13 @@ try {
   const tools = page.locator(".eg-view-tools");
   const button = (name, state = {}) => tools.getByRole("button", { name, exact: true, ...state });
   const select = tools.getByRole("checkbox", { name: "Select All/None tracks" });
+  const tracks = page.locator("[data-eg-scroll-root]");
+  const rulers = tracks.locator("svg:has(line.svg-line-bg)");
   const legends = page.locator(".TrackLegend-wrap");
   const region = page.locator(".region-button");
   const scale = kb => tools.locator(".eg-view-scale strong").filter({ hasText: new RegExp("\\b" + kb + "(?:\\.0)?\\s*kb\\b", "i") }).waitFor();
   await legends.nth(1).waitFor();
+  await rulers.nth(1).waitFor();
   await page.getByRole("button", { name: "Decline", exact: true }).click();
   await scale(30);
   // The navigator SVG draws its outline outside its content box. Both the
@@ -75,20 +78,30 @@ try {
   await page.keyboard.press("Alt+n");
   await button("Highlight", { pressed: true }).waitFor();
 
+  // The toolbar can show the next region before its tracks are ready.
+  // Wait for both new rulers before issuing another navigation command.
+  const redraw = async action => {
+    const previous = await rulers.elementHandles();
+    assert.equal(previous.length, 2);
+    await action();
+    await page.waitForFunction(nodes => nodes.every(node => !node.isConnected), previous);
+    await rulers.nth(1).waitFor();
+  };
+
   // One-shot navigation preserves the mode. History restores the view.
-  await button("Zoom in 1").click();
+  await redraw(() => button("Zoom in 1").click());
   await scale(15);
   await button("Highlight", { pressed: true }).waitFor();
   assert.ok(await button("Redo").isDisabled());
-  await button("Undo").click();
+  await redraw(() => button("Undo").click());
   await scale(30);
-  await button("Redo").click();
+  await redraw(() => button("Redo").click());
   await scale(15);
   // TrackManager throttles navigation on the leading edge for 150 ms.
   const move = async action => {
     const before = await region.innerText();
     await page.clock.fastForward(200);
-    await action();
+    await redraw(action);
     await page.waitForFunction(text => document.querySelector(".region-button")?.innerText !== text, before);
   };
   await move(() => page.keyboard.press("Alt+o"));
@@ -141,8 +154,45 @@ try {
     "Metadata menu leaves mobile viewport: " + JSON.stringify(box));
   await button("Metadata").click();
   await menu.waitFor({ state: "hidden" });
+
+  // Exercise long coordinates at ~62 px per major tick. The track is
+  // triple-width for panning and the legend covers the left of the plot.
+  await page.setViewportSize({ width: 1390, height: 824 });
+  await page.goto(site + "?genome=hg38&position=chr4:15669219-15671194");
+  const ruler = rulers.first();
+  await ruler.locator("text.svg-text-bg").first().waitFor();
+  const checkRuler = async () => {
+    const { width, plot, labels } = await ruler.evaluate(svg => {
+      const frame = svg.closest("[data-eg-scroll-root]");
+      const left = frame.querySelector(".TrackLegend-wrap").getBoundingClientRect().right;
+      const right = frame.getBoundingClientRect().right;
+      const labels = Array.from(svg.querySelectorAll("text.svg-text-bg"), text => {
+        const bounds = text.getBoundingClientRect();
+        return { start: bounds.left - left, end: bounds.right - left };
+      }).filter(({ start, end }) => start < right - left && end > 0);
+      return { width: svg.getBoundingClientRect().width, plot: right - left, labels };
+    });
+    assert.ok(Math.abs(width / 3 - plot) < 1, "Ruler must use the measured plot width");
+    assert.ok(labels.length >= 7, "Long labels should still give a useful scale");
+    for (const [i, { start, end }] of labels.entries()) {
+      assert.ok(start >= 0 && end <= plot, "Partial ruler label at the edge");
+      if (i) assert.ok(start - labels[i - 1].end >= 12, "Crowded ruler labels");
+    }
+  };
+  await checkRuler();
+  const originalPosition = await region.innerText();
+  await tracks.evaluate(frame => { frame.scrollLeft += 103; });
+  // Wait for the settled region and the cached ruler's edge to refresh.
+  await page.waitForFunction(before => {
+    if (document.querySelector(".region-button").innerText === before) return false;
+    const frame = document.querySelector("[data-eg-scroll-root]");
+    const left = frame.querySelector(".TrackLegend-wrap").getBoundingClientRect().right;
+    return !Array.from(frame.querySelectorAll("text.svg-text-bg"), el => el.getBoundingClientRect())
+      .some(bounds => bounds.left < left && bounds.right > left);
+  }, originalPosition);
+  await checkRuler();
   assert.deepEqual(errors, []);
-  console.log("Passed offline toolbar, shortcuts, navigation, history, track selection and mobile layout checks.");
+  console.log("Passed offline toolbar, shortcuts, navigation, history, track selection, mobile layout and ruler checks.");
 } finally {
   await browser.close();
 }
