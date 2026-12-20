@@ -1,0 +1,22 @@
+[
+  {
+    "type": "longrange",
+    "url": "https://egg.wustl.edu/d/hg19/K562_pearson_100kb.gz",
+    "name": "K562 Hi-C (100kb pearson correlation)",
+    "showOnHubLoad": true,
+    "options": {
+      "color": "#106f99",
+      "height": 125
+    }
+  },
+  {
+    "type": "hic",
+    "url": "https://s3.us-east-1.wasabisys.com/hicfiles/hiseq/gm12878/in-situ/combined.hic",
+    "name": "GM12878 in situ Hi-C",
+    "showOnHubLoad": true,
+    "options": {
+      "color": "#106f99",
+      "height": 175
+    }
+  }
+]

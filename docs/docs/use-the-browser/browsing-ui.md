@@ -183,6 +183,8 @@ Selected tracks have a yellow legend, and the options you choose in the right-cl
 - Use the check box at the left of the tool bar to select or deselect all tracks.
 - Click a metadata color box to select all tracks with the same value (see below).
 
+For a HiC, longrange or bigInteract track, right-click a single row to open [Circlet or Chord view](../tracks/interaction-views.md). Select **Keep open** to follow the browser as you zoom.
+
 To play the selected rows in order, right-click one and [create a dynamic track](../tracks/dynamic-tracks.md#create-a-dynamic-track-from-selected-rows).
 
 ## Metadata

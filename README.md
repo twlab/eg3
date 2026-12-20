@@ -47,11 +47,19 @@
 
 Read the [v64.2.0 release notes](Version.md#6420) and use the [release checklist](docs/release-64.md) to test the candidate, preserve each site's settings and verify the rollout. The [editable WashU GenomeHub catalog](https://github.com/twlab/eg3-genomes) has a separate publication workflow.
 
-The full site loads 3D and dynamic renderers on demand. For a smaller mirror and single-file JavaScript viewer without 3D, animation or movie export, run `yarn package:basic` from the repository root. See [basic builds](docs/docs/installation.md#basic-builds) for the two ZIP files in `dist/`.
-
-Run `yarn package:browser` in a clean Git checkout to build the site and create an upgrade ZIP and SHA-256 checksum in `dist/`. The archive omits `browser/config.json` so each site keeps its settings. The command runs locally and does not publish.
-
 ### Running a mirror
+
+Choose **Full** for a general-purpose mirror. It loads 3D and dynamic renderers on demand. **Basic** omits 3D, animation and movie export for a smaller distribution. Both keep standard tracks visible in mixed hubs.
+
+Run one command from the repository root in a clean Git checkout with dependencies installed.
+
+| Output | Command |
+| --- | --- |
+| Full mirror | `yarn package:browser` |
+| Basic mirror | `yarn package:browser --basic` |
+| Basic mirror and separate JavaScript viewer | `yarn package:basic` |
+
+Each mirror build writes a ZIP and SHA-256 checksum to `dist/`. The ZIP omits `browser/config.json`. See [Build and deploy](docs/docs/installation.md#build-and-deploy) to test the archive locally or switch editions.
 
 The default `eg-browser/public/config.json` contains `{}`. A static mirror supports local autosave, session switching, session and datahub downloads, JSON import and full Share links without a backend. Preserve your site's `config.json` alongside `index.html` when upgrading.
 
@@ -83,6 +91,7 @@ yarn package:basic
 node scripts/check-basic.mjs
 node scripts/check-tools.mjs
 node scripts/check-dynamic.mjs
+node scripts/check-interactions.mjs
 node scripts/check-panels.mjs
 node scripts/check-linked-views.mjs
 node scripts/check-settings.mjs
@@ -130,6 +139,8 @@ start().catch(console.error);
 ```
 
 For React, import `GenomeViewer` from `@twlab/eg/viewer` for the gene panel or `GenomeHub` from `@twlab/eg/browser` with `@twlab/eg/style.css` for the full Browser. See the [embedding guide](docs/docs/embedding.md) for the downloadable package, standalone JavaScript, GENCODE v50 gene search and [runnable examples](https://github.com/twlab/embed-eg3).
+
+For a smaller standalone module, run `yarn package:embed --basic` in the EG3 repository root. Extract `dist/eg3-embed-basic.zip` and import `createBrowser` from `./embed.js`. The [Basic viewer](docs/docs/embedding.md#basic-javascript-viewer) uses the same API and ships separately from the npm package.
 
 When redistributing the viewer, include `LICENSE.txt` and `THIRD_PARTY_NOTICES.txt` from the package or standalone ZIP.
 

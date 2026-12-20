@@ -23,6 +23,7 @@ yarn package:basic
 node scripts/check-basic.mjs
 node scripts/check-tools.mjs
 node scripts/check-dynamic.mjs
+node scripts/check-interactions.mjs
 node scripts/check-panels.mjs
 node scripts/check-linked-views.mjs
 node scripts/check-settings.mjs

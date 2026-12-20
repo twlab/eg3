@@ -21,6 +21,7 @@ import {
   ITrackModel,
   RegionSet,
 } from "wuepgg3-track";
+import InteractionHost from "./interactions/InteractionHost";
 import TrackContainerRepresentable from "./TrackRenderer";
 import Toolbar from "./toolbar/Toolbar";
 
@@ -110,35 +111,36 @@ export default function GenomeView() {
     genomeConfig &&
     (currentSession.genomeId === genomeConfig.name ||
       currentSession.genomeId === genomeConfig.id) ? (
-    <TrackContainerRepresentable
-      key={currentSession.id}
-      genomeName={currentSession.genomeId}
-      customGenome={!!currentSession.customGenome}
-      tracks={currentSession.tracks}
-      highlights={currentSession.highlights}
-      genomeConfig={genomeConfig}
-      legendWidth={legendWidth}
-      showGenomeNav={isNavigatorVisible}
-      showToolBar={isToolBarVisible}
-      onNewRegion={handleNewRegion}
-      onNewHighlight={handleNewHighlight}
-      onTracksChange={handleTracksChange}
-      onNewRegionSelect={handleNewRegionSelect}
-      onSetSelected={handleSetSelected}
-      viewRegion={currentSession?.viewRegion}
-      userViewRegion={currentSession.userViewRegion}
-      tool={toolState}
-      Toolbar={{ toolbar: Toolbar, skeleton: TrackPlaceHolder }}
-      selectedRegionSet={currentSession?.selectedRegionSet}
-      setScreenshotData={setScreenshotData}
-      isScreenShotOpen={isScreenShotOpen}
-      overrideViewRegion={currentSession.selectedRegionSet
-        ? currentSession.overrideViewRegion
-        : sessionPosition(currentSession)}
-      currentState={currentState}
-      darkTheme={darkTheme}
-      width={currentSession.width}
-      height={currentSession.height}
-    />
+    <InteractionHost key={currentSession.id} tracks={currentSession.tracks}>
+      <TrackContainerRepresentable
+        genomeName={currentSession.genomeId}
+        customGenome={!!currentSession.customGenome}
+        tracks={currentSession.tracks}
+        highlights={currentSession.highlights}
+        genomeConfig={genomeConfig}
+        legendWidth={legendWidth}
+        showGenomeNav={isNavigatorVisible}
+        showToolBar={isToolBarVisible}
+        onNewRegion={handleNewRegion}
+        onNewHighlight={handleNewHighlight}
+        onTracksChange={handleTracksChange}
+        onNewRegionSelect={handleNewRegionSelect}
+        onSetSelected={handleSetSelected}
+        viewRegion={currentSession?.viewRegion}
+        userViewRegion={currentSession.userViewRegion}
+        tool={toolState}
+        Toolbar={{ toolbar: Toolbar, skeleton: TrackPlaceHolder }}
+        selectedRegionSet={currentSession?.selectedRegionSet}
+        setScreenshotData={setScreenshotData}
+        isScreenShotOpen={isScreenShotOpen}
+        overrideViewRegion={currentSession.selectedRegionSet
+          ? currentSession.overrideViewRegion
+          : sessionPosition(currentSession)}
+        currentState={currentState}
+        darkTheme={darkTheme}
+        width={currentSession.width}
+        height={currentSession.height}
+      />
+    </InteractionHost>
   ) : null;
 }

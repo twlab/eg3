@@ -53,7 +53,7 @@ export async function checkStartup(browser, dist, site) {
         const position = await page.locator(".region-button").innerText();
         assert.equal(position.includes("chr1:11234-21234"), scenario === "site", position);
       }
-      assert.ok(!scripts.some(file => /3Dmol-min|G3dViewer|ThreedmolContainer|DynamicRenderers|DynamicRecord|gifenc|mediabunny/.test(file)));
+      assert.ok(!scripts.some(file => /3Dmol-min|G3dViewer|ThreedmolContainer|DynamicRenderers|DynamicRecord|InteractionPanel|gifenc|mediabunny/.test(file)));
       assert.deepEqual(files, ["mirror", "incompatible"].includes(scenario) ? [hg38] : []);
       assert.deepEqual(requests, scenario === "mirror" ? [] :
         scenario === "picker" ? ["index.json"] : ["index.json", "hg38.json"]);

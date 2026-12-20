@@ -12,6 +12,8 @@ npm install @twlab/eg
 | React gene panel | `GenomeViewer` from `@twlab/eg/viewer` | React and React DOM 18 or 19 |
 | Full React Browser | `GenomeHub` from `@twlab/eg/browser` | React and React DOM 18 or 19, plus `@twlab/eg/style.css` |
 
+For a smaller JavaScript panel without animation, [build the Basic viewer from source](https://github.com/twlab/eg3/blob/main/docs/docs/embedding.md#basic-javascript-viewer). It uses the same `createBrowser` API. Import it from the extracted `./embed.js` in place of `@twlab/eg/embed`. Use the [full Browser](https://github.com/twlab/eg3/blob/main/docs/docs/embedding.md#full-browser) for linked 3D views and genome alignments.
+
 ## JavaScript
 
 Place `<div id="viewer"></div>` on your page. In a client-side module, open the human TP53 locus and connect an optional button to a second region.

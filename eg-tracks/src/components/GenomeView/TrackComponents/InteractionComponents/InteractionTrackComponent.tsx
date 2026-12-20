@@ -1,4 +1,5 @@
-import React, { JSX, useMemo, useRef } from "react";
+import { InteractionGenome, InteractionViews } from "../../../../lib/InteractionViews";
+import React, { JSX, useContext, useLayoutEffect, useMemo, useRef } from "react";
 import _ from "lodash";
 import { scaleLinear } from "d3-scale";
 import percentile from "percentile";
@@ -215,7 +216,16 @@ const InteractionTrackComponent: React.FC<InteractionTrackProps> = (props) => {
     legendWidth,
   } = props;
 
-  const filteredData = filterData(data, options);
+  const filteredData = useMemo(() => filterData(data, options), [filterData, data, options]);
+  const views = useContext(InteractionViews);
+  const genome = useContext(InteractionGenome);
+  useLayoutEffect(() => {
+    if (!genome || !views || forceSvg || options.forceSvg) return;
+    return views.register({
+      id: String(trackModel.id), model: trackModel, genome, data: filteredData,
+      region: visRegion, width, window: viewWindow,
+    });
+  }, [views, genome, forceSvg, options.forceSvg, trackModel, filteredData, visRegion, width, viewWindow]);
   const scales = computeScale(filteredData, options);
 
   let interactionData = placeInteractions(filteredData, visRegion, width);

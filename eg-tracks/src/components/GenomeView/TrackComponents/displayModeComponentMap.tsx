@@ -2908,35 +2908,30 @@ function formatVcf(
 
   return genesArr.map((record) => new Vcf(record));
 }
-function formatBigInteract(genesArr: any[]) {
-  return genesArr
-    .map((record) => {
-      const regexMatch = record.rest.match(/([\w.]+)\W+(\d+)\W+(\d+)\W+(\d+)/);
-
-      if (regexMatch) {
-        const fields = record.rest.split("\t");
-        const score = parseInt(fields[1]);
-        return new GenomeInteraction(
-          new ChromosomeInterval(
-            fields[5],
-            parseInt(fields[6]),
-            parseInt(fields[7]),
-          ),
-          new ChromosomeInterval(
-            fields[10],
-            parseInt(fields[11]),
-            parseInt(fields[12]),
-          ),
-          score,
-        );
-      } else {
-        console.error(
-          `${record[3]} not formatted correctly in BIGinteract track`,
-        );
-        return null;
-      }
-    })
-    .filter(Boolean);
+function formatBigInteract(records: any[]) {
+  // BBI has already consumed chrom, chromStart and chromEnd. Read the
+  // remaining interact columns by position. Names, values and experiments
+  // can contain arbitrary text or whole numbers (e.g. GTEx value = 1).
+  const contacts: GenomeInteraction[] = [];
+  for (const record of records) {
+    if (typeof record?.rest !== "string") continue;
+    const fields = record.rest.split("\t");
+    if (fields.length < 13 || !fields[1].trim()) continue;
+    const score = Number(fields[1]);
+    if (!Number.isFinite(score)) continue;
+    const anchor = (i: number) => {
+      const chr = fields[i].trim();
+      const start = Number(fields[i + 1]);
+      const end = Number(fields[i + 2]);
+      if (!chr || !fields[i + 1].trim() || !Number.isSafeInteger(start) ||
+          !Number.isSafeInteger(end) || start < 0 || end <= start) return;
+      return new ChromosomeInterval(chr, start, end);
+    };
+    const source = anchor(5);
+    const target = anchor(10);
+    if (source && target) contacts.push(new GenomeInteraction(source, target, score));
+  }
+  return contacts;
 }
 function formatLongRange(genesArr: any[]) {
   return genesArr

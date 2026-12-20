@@ -4,6 +4,8 @@ import _ from "lodash";
 // import HicStraw from "hic-straw/dist/hic-straw.esm.js";
 import HicStraw from "hic-straw/dist/hic-straw.min.js";
 
+import { displayChrom } from "../geneSearch/sources";
+import type NavigationContext from "../models/NavigationContext";
 import ChromosomeInterval from "../models/ChromosomeInterval";
 import { NormalizationMode } from "./HicDataModes";
 import { GenomeInteraction } from "./GenomeInteraction";
@@ -42,6 +44,7 @@ const MIN_BINS_PER_REGION = 50;
  */
 export class HicSource {
   currentBinSize: number;
+  wholeGenomeBinSize = 0;
   normOptions: any;
   metadata: any;
   straw: any;
@@ -242,37 +245,81 @@ export class HicSource {
     };
   };
 
-  /**
-   * Gets the genome-wide interaction map from the HiC file.
-   *
-   * @param {NavigationContext} genome - genome metadata
-   * @return {Promise<GenomeInteraction[]>} a Promise for the data
-   */
-  async getDataAll(genome) {
-    if (!this.metadata) {
-      this.metadata = await this.straw.getMetaData();
+  /** Read only the optional, unnormalized All × All matrix. */
+  async getDataAll(genome: NavigationContext): Promise<GenomeInteraction[]> {
+    this.metadata ??= await this.straw.getMetaData();
+    const chromosomes: FileChromosome[] = this.metadata.chromosomes;
+    const all = chromosomes.find(chr => chr.name.toLowerCase() === "all");
+    const matrix = all && await this.straw.hicFile.getMatrix(all.index, all.index);
+    // Read the resolution from the All matrix itself. Prefer its coarsest
+    // overview if the file contains several.
+    const resolutions: number[] = matrix?.bpZoomData.map((data: { zoom: { binSize: number } }) => data.zoom.binSize) ?? [];
+    const binSize = Math.max(0, ...resolutions);
+    if (!all?.size || !Number.isSafeInteger(binSize) || binSize <= 0) {
+      throw new Error("This .hic file has no whole-genome contact map.");
     }
-    const binSize = this.straw.hicFile.wholeGenomeChromosome.size * 2;
-    const allRecords = await this.straw.getContactRecords(
-      NormalizationMode.NONE,
-      { chr: "ALL" },
-      { chr: "ALL" },
-      "BP",
+
+    const sequence = chromosomes.filter(chr => chr !== all);
+    // Juicer's All chromosome and its bins use kb despite the BP unit.
+    // Keep bp if All already matches the sum of chromosome lengths.
+    const total = sequence.reduce((sum, chr) => sum + chr.size, 0);
+    this.wholeGenomeBinSize = binSize * (all.size === total ? 1 : 1000);
+    const locusFor = overviewLoci(sequence, genome, this.wholeGenomeBinSize);
+    const region = { chr: all.name, start: 0, end: all.size };
+    const records = await this.straw.getContactRecords(
+      NormalizationMode.NONE, region, region, "BP", binSize,
     );
-    const interactions: Array<any> = [];
-    for (const record of allRecords) {
-      const locus1 = binToLocus(record.bin1);
-      const locus2 = binToLocus(record.bin2);
-      if (locus1 && locus2) {
+    const interactions: GenomeInteraction[] = [];
+    for (const record of records) {
+      const locus1 = locusFor(record.bin1);
+      const locus2 = locusFor(record.bin2);
+      if (locus1 && locus2 && Number.isFinite(record.counts)) {
         interactions.push(new GenomeInteraction(locus1, locus2, record.counts));
       }
     }
     return interactions;
-
-    function binToLocus(bin) {
-      const absStart = bin * binSize;
-      const absEnd = (bin + 1) * binSize;
-      return genome.getLociInInterval(absStart, absEnd)[0];
-    }
   }
+}
+
+interface FileChromosome {
+  index: number;
+  name: string;
+  size: number;
+}
+
+function overviewLoci(chromosomes: FileChromosome[], genome: NavigationContext, binSize: number) {
+  const lengths = Object.fromEntries(genome.getFeatures().map(f => [f.getName(), f.getLength()]));
+  // Concatenate in file order, including contigs missing from the browser.
+  // Using browser order here shifts all later contacts on many assemblies.
+  let offset = 0;
+  const spans = chromosomes.map(({ name, size }) => {
+    const start = offset;
+    offset += size;
+    return { start, end: offset, chr: displayChrom(name, lengths) };
+  });
+  const starts = spans.map(span => span.start);
+  const loci = new Map<number, ChromosomeInterval | undefined>();
+  return (bin: number) => {
+    if (!Number.isSafeInteger(bin) || bin < 0) return;
+    if (loci.has(bin)) return loci.get(bin);
+    const left = bin * binSize;
+    const right = left + binSize;
+    let longest = 0;
+    let locus: ChromosomeInterval | undefined;
+    // An overview bin can straddle a chromosome boundary. Represent each
+    // count once, clipped to the chromosome with the largest overlap.
+    for (let i = _.sortedLastIndex(starts, left) - 1; i >= 0 && i < spans.length; i++) {
+      const { chr, start, end } = spans[i];
+      if (start >= right) break;
+      const from = Math.max(left, start) - start;
+      const to = Math.min(right, end) - start;
+      if (to - from <= longest) continue;
+      longest = to - from;
+      locus = chr && from < lengths[chr]
+        ? new ChromosomeInterval(chr, from, Math.min(to, lengths[chr]))
+        : undefined;
+    }
+    loci.set(bin, locus);
+    return locus;
+  };
 }

@@ -678,6 +678,8 @@ Other menu items: **Row height**, **Primary color** (modified), **Secondary colo
 
 Long-range interaction tracks show relationships between pairs of genomic regions, from experiments such as Hi-C, ChIA-PET, HiChIP or eQTL studies.
 
+Right-click one of these tracks to open [Circlet or Chord view](./interaction-views.md). See individual links, compare chromosome pairs or download the diagram as SVG. The guide includes an hg19 example hub.
+
 All interaction tracks share the **Display mode** item:
 
 - **HEATMAP**: each interaction is a diamond in a triangle below the genome; the color shows the score.
