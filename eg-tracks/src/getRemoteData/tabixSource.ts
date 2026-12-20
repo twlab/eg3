@@ -1,5 +1,5 @@
-import { TabixIndexedFile } from "@gmod/tabix";
-import { RemoteFile } from "generic-filehandle";
+import type { TabixIndexedFile } from "@gmod/tabix";
+import { openRemoteTabix } from "./remoteTabix";
 import { chromAlias } from "./fetchFunctions";
 
 import { ensureMaxListLength } from "../models/util";
@@ -24,8 +24,8 @@ class TabixSource {
   private chromNamingCache: boolean | null = null;
 
   /**
-   * Prepares to fetch data from a bed file located at the input url.  Assumes the index is located at the same url,
-   * plus a file extension of ".tbi".  This method will request and store the tabix index from this url immediately.
+   * Use the companion .tbi by default. Remote refBed can specify a .csi
+   * index for assemblies with chromosomes longer than TBI supports.
    *
    * @param {string} url - the url of the bed-like file to fetch.
    */
@@ -34,6 +34,7 @@ class TabixSource {
     indexUrl?: string | null,
     dataLimit = 100000,
     private readonly cache: RequestCache = "default",
+    private readonly trackType = "bed",
   ) {
     this.url = url;
     this.indexUrl = indexUrl || url + ".tbi";
@@ -43,10 +44,7 @@ class TabixSource {
   }
 
   private makeTabix(cache: RequestCache): TabixIndexedFile {
-    return new TabixIndexedFile({
-      filehandle: new RemoteFile(this.url, { overrides: { cache } }),
-      tbiFilehandle: new RemoteFile(this.indexUrl, { overrides: { cache } }),
-    });
+    return openRemoteTabix(this.url, this.indexUrl, cache, this.trackType);
   }
 
   // Retry a failed cached read directly, with a fresh reader for this call.

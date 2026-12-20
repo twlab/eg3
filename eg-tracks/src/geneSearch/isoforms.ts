@@ -1,5 +1,5 @@
-import { TabixIndexedFile } from "@gmod/tabix";
-import { RemoteFile } from "generic-filehandle";
+import type { TabixIndexedFile } from "@gmod/tabix";
+import { openRemoteTabix } from "../getRemoteData/remoteTabix";
 import type { ITrackModel } from "../types/track-container";
 import type Gene from "../models/Gene";
 import { fromLocus } from "./refBed";
@@ -13,11 +13,8 @@ import { geneSearchUrls, type Match, type Source } from "./sources";
 const readers = new Map<string, TabixIndexedFile>();
 function reader(url: string, indexUrl: string, reload = false) {
   const key = JSON.stringify([url, indexUrl]);
-  const overrides = { cache: (reload ? "reload" : "default") as RequestCache };
-  const tabix = (!reload && readers.get(key)) || new TabixIndexedFile({
-    filehandle: new RemoteFile(url, { overrides }),
-    tbiFilehandle: new RemoteFile(indexUrl, { overrides }),
-  });
+  const tabix = (!reload && readers.get(key)) ||
+    openRemoteTabix(url, indexUrl, reload ? "reload" : "default", "refbed");
   readers.delete(key);
   readers.set(key, tabix);
   if (readers.size > 3) readers.delete(readers.keys().next().value!);

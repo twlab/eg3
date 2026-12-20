@@ -247,7 +247,7 @@ async function snpFetch(regionData: any) {
 // Build (or reuse) the data source instance for a track type.
 function createFetchInstance(type: string, url: string, indexUrl: any, reload: boolean) {
   const cache = reload ? "reload" : "default";
-  if (BED_OR_TABIX.has(type)) return new TabixSource(url, indexUrl, undefined, cache);
+  if (BED_OR_TABIX.has(type)) return new TabixSource(url, indexUrl, undefined, cache, type);
   if (VCF.has(type)) return new VcfSource(url, indexUrl, cache);
   if (type === "biggenepred") return new BigGenePredSource(url, cache);
   if (BIGBED.has(type)) return new BigSourceWorker(url, cache);
