@@ -576,8 +576,10 @@ function TrackFileUrl({
           <label className="text-sm text-primary/60 dark:text-dark-primary/60">
             Index URL{" "}
             <span className="opacity-70">
-              {isRefBed && /[?#]/.test(url)
-                ? "— enter the separate Tabix URL for signed or parameterized files"
+              {isRefBed
+                ? /[?#]/.test(url)
+                  ? "— enter the separate .tbi or .csi URL for signed or parameterized files"
+                  : "— optional for .tbi beside the file, required for .csi"
                 : "— only if not co-located with data file"}
             </span>
           </label>

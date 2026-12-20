@@ -63,7 +63,7 @@ Use this form for your own hosted files or to practice with v50. If v50 is alrea
    https://washu-track-host.s3.amazonaws.com/public/hg38/gencode/v50/gencode.v50.annotation.refbed.gz
    ```
 
-2. Leave **Index URL** blank if the Tabix file has the same URL followed by `.tbi`. Otherwise enter its full address.
+2. Leave **Index URL** blank if the Tabix file has the same URL followed by `.tbi`. For a [CSI index](#long-contigs) or a custom location, enter the full index URL.
 3. Beside **Gene search index URL**, select **Use default** to append `.names.tsv.gz` to the data path, or paste the name index URL. Leave it blank for display only.
 4. Check **Assembly**, enter a **Track Label** and click **Add Track**. Open **Regions** and select the track's tab.
 
@@ -138,7 +138,7 @@ The converter changes [GTF coordinates](https://www.gencodegenes.org/pages/data_
 
 If you used the GENCODE converter, skip this step. For an existing [refBed](./file-tracks.md#refbed), obtain `build_refbed_index.py` from the [tools ZIP](#downloads). This script needs only Python 3.
 
-If you have plain, tab-separated transcripts, first [install bgzip and tabix](https://www.htslib.org/download/) and prepare the data in a fresh directory. Skip this block if you already have a bgzip file and its matching Tabix index.
+For a large assembly, check the [long chromosome instructions](#long-contigs) before choosing an index. If you have plain, tab-separated transcripts, first [install bgzip and tabix](https://www.htslib.org/download/) and prepare the data in a fresh directory. Skip this block if you already have a bgzip file and its matching Tabix index.
 
 ```sh
 LC_ALL=C sort -k1,1 -k2,2n genes.refbed | bgzip -c > genes.refbed.gz
@@ -158,6 +158,29 @@ It writes `genes.refbed.gz.names.tsv.gz`, replacing any previous name index at t
 ```
 
 Free text in column 12 can describe a gene but does not supply a searchable ID. A name index supports up to 32 MiB of expanded text and 1,500,000 terms.
+
+### Long chromosomes and CSI indexes {#long-contigs}
+
+For a remote refBed with coordinates beyond 536,870,912 bases on a chromosome, use a [CSI index](https://www.htslib.org/doc/tabix.html) for the whole file. After sorting and compressing the file with bgzip, use these commands to create the coordinate and name indexes.
+
+```sh
+tabix -C -p bed genes.refbed.gz
+python3 build_refbed_index.py genes.refbed.gz
+```
+
+Upload the data, `genes.refbed.gz.csi` and `genes.refbed.gz.names.tsv.gz` together. In **Remote Tracks**, paste the full `.csi` URL into **Index URL**. EG3 detects CSI by the end of the URL path, before any query string. Leaving the field blank still selects TBI. For a hub or genome catalog, specify both indexes on the track.
+
+```json
+{
+  "type": "refbed",
+  "name": "Long chromosome genes",
+  "url": "https://example.org/genes.refbed.gz",
+  "indexUrl": "https://example.org/genes.refbed.gz.csi",
+  "options": { "searchIndex": "https://example.org/genes.refbed.gz.names.tsv.gz" }
+}
+```
+
+Test a transcript beyond the TBI limit both by navigating to its coordinates and by searching for its ID. This option applies to remote refBed tracks. The local file picker continues to expect a matching `.tbi`.
 
 ## Host the files {#hosting}
 

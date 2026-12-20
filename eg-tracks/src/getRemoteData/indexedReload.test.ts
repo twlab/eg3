@@ -1,6 +1,9 @@
 import { gzipSync } from "node:zlib";
 import { afterEach, expect, it, vi } from "vitest";
 import { fetchTypeMap } from "./fetchTypeMap";
+import { loadIsoforms, reloadRefBed } from "../geneSearch/isoforms";
+import { searchSources } from "../geneSearch/sources";
+import { invalidateNames } from "../geneSearch/indexClient";
 
 // Exercise the installed GMOD readers and generic-filehandle down to fetch.
 // generic-filehandle 2 captures the worker global at module initialization.
@@ -10,6 +13,7 @@ vi.hoisted(() => {
 vi.mock("./fetchFunctions", () => ({ chromAlias: {} }));
 vi.mock("./hicSource", () => ({ HicSource: class {} }));
 vi.mock("./BigSourceWorker", () => ({ default: class {} }));
+vi.mock("../geneSearch/indexClient", () => ({ invalidateNames: vi.fn() }));
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -39,7 +43,7 @@ function tabixPair(record: string, header = "", vcf = false) {
   return { data: gzipSync(text), index: gzipSync(index) };
 }
 
-it("reads a replaced .gz and .gz.tbi from the same URLs and restores ordinary caching", async () => {
+it.each(["bed", "refbed"])("reads a replaced %s .gz and .gz.tbi at the same URLs and restores caching", async type => {
   let pair = tabixPair("chr1\t10\t20\told");
   const requests: [string, RequestCache | undefined, boolean][] = [];
   vi.stubGlobal("fetch", async (input: string, init: RequestInit) => {
@@ -48,7 +52,7 @@ it("reads a replaced .gz and .gz.tbi from the same URLs and restores ordinary ca
     return new Response(input === url ? pair.data : pair.index);
   });
   const read = (reload: boolean) =>
-    fetchTypeMap.bed({ nav, trackModel: { type: "bed", url }, reload });
+    fetchTypeMap[type]({ nav, trackModel: { type, url }, reload });
   expect(await read(false)).toMatchObject([{ data: [{ 3: "old" }] }]);
   pair = tabixPair("chr1\t30\t40\tnew", "# changed header\n");
   expect(await read(true)).toMatchObject([{ data: [{ 3: "new" }] }]);
@@ -57,6 +61,53 @@ it("reads a replaced .gz and .gz.tbi from the same URLs and restores ordinary ca
     ["default", "reload", "default"].flatMap((mode) => [
       [url + ".tbi", mode, false],
       [url, mode, true],
+    ]),
+  );
+});
+
+it("renders, resolves isoforms and reloads a remote refBed beyond the TBI coordinate limit", async () => {
+  const locus = { chr: "chr1", start: 2 ** 29 + 1024, end: 2 ** 29 + 1124 };
+  const { chr, start, end } = locus;
+  const trackModel = {
+    type: "refbed", name: "Genes", id: 1, isSelected: false, metadata: {},
+    url: "https://data.example.org/long.refbed.gz?rev=1",
+    indexUrl: "https://indexes.example.org/long.csi?token=test#fragment",
+    options: { searchIndex: "https://data.example.org/names.tsv.gz" },
+  };
+  const source = searchSources([trackModel], "test")[0];
+  const hit = { symbol: "Gene", chrom: chr, start, end, strand: "-", geneId: "", matched: "Gene", rank: 0 };
+  function pair(id: string, header: string) {
+    const record = [chr, start, end, start, end, "-", "Gene", id, "coding", start, end].join("\t");
+    const text = header + record + "\n";
+    // CSI with Tabix BED metadata and one chunk in a depth-6 leaf bin.
+    const aux = Buffer.concat([ints(0x10000, 1, 2, 3, 35, 0, 5), Buffer.from("chr1\0")]);
+    const bin = (8 ** 6 - 1) / 7 + Math.floor(start / 2 ** 14);
+    const index = Buffer.concat([
+      Buffer.from("CSI\x01"), ints(14, 6, aux.length), aux,
+      ints(1, 1, bin, header.length, 0, 1, header.length, 0, text.length, 0),
+    ]);
+    return { data: gzipSync(text), index: gzipSync(index) };
+  }
+  let files = pair("tx1", "");
+  const requests: [string, RequestCache | undefined][] = [];
+  vi.stubGlobal("fetch", async (input: string, init: RequestInit) => {
+    requests.push([input, init.cache]);
+    return new Response(input === trackModel.url ? files.data : files.index);
+  });
+  for (const [id, reload] of [["tx1", false], ["tx2", true]] as const) {
+    if (reload) {
+      files = pair(id, "# changed header\n");
+      reloadRefBed(trackModel);
+    }
+    const rows = await fetchTypeMap.refbed({ nav: [locus], trackModel, reload });
+    expect(rows).toMatchObject([{ data: [{ ...locus, 7: id }] }]);
+    const genes = await loadIsoforms({ source, chr, hit }, new AbortController().signal);
+    expect(genes).toMatchObject([{ id, locus, strand: "-" }]);
+  }
+  expect(invalidateNames).toHaveBeenCalledWith(trackModel.options.searchIndex);
+  expect(requests).toEqual(
+    ["default", "default", "reload", "reload"].flatMap(mode => [
+      [trackModel.indexUrl, mode], [trackModel.url, mode],
     ]),
   );
 });
@@ -79,13 +130,14 @@ function indexedPair(type: string) {
   return tabixPair("chr1\t10\t20\tname");
 }
 
-it.each(["bed", "vcf", "bam"])(
+it.each(["bed", "refbed", "vcf", "bam"])(
   "reloads %s using only its original data URL and custom index URL",
   async (type) => {
     const dataUrl =
       "https://data.example.org/track." + (type === "bam" ? "bam" : type + ".gz");
     const indexUrl =
-      "https://indexes.example.org/other." + (type === "bam" ? "bai" : "tbi") + "?v=2";
+      "https://indexes.example.org/other." + (type === "bam" ? "bai" : "tbi") +
+      (type === "refbed" ? "?next=other.csi" : "?v=2");
     const pair = indexedPair(type);
     const requests: [string, RequestCache | undefined][] = [];
     vi.stubGlobal("fetch", async (input: string, init: RequestInit) => {
