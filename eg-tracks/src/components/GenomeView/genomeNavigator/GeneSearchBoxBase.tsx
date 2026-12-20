@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import type Gene from "../../../models/Gene";
 import type { ITrackModel } from "../../../types/track-container";
 import { reloadGeneSearch } from "../../../geneSearch/isoforms";
@@ -18,6 +18,8 @@ interface Props {
   customGenome?: boolean;
   genomeId?: string;
   simpleMode?: boolean;
+  tabs?: SearchTab[];
+  renderFooter?: (tab?: SearchTab) => ReactNode;
   color: string;
   background: string;
 }
@@ -36,21 +38,19 @@ export default function GeneSearchBoxBase(props: Props) {
   const { tracks = NO_TRACKS, genomeConfig, genomeId, customGenome, simpleMode } = props;
   const genome = genomeConfig.genome.getName();
   const { annotationTracks, defaultTracks } = genomeConfig;
-  const tabs = useMemo(() => {
-    const available = geneSearchTabs(annotationTracks, tracks, genome, genomeId, customGenome, defaultTracks);
-    // Keep the compact 3D gene picker on its original reference source when available.
-    const reference = simpleMode && available.find(tab => !tab.source);
-    return reference ? [reference] : available;
-  }, [annotationTracks, defaultTracks, tracks, genome, genomeId, customGenome, simpleMode]);
+  const tabs = useMemo(() => props.tabs ??
+    geneSearchTabs(annotationTracks, tracks, genome, genomeId, customGenome, defaultTracks),
+    [props.tabs, annotationTracks, defaultTracks, tracks, genome, genomeId, customGenome]);
   if (!tabs.length) {
-    return (
+    return (<>
       <div className="eg-no-gene-search" role="status" style={{ color: props.color }}>
         Gene search is unavailable for <strong>{genome}</strong>.{" "}
         {!simpleMode && "You can still enter coordinates in Region search. "}
         <a href="https://epgg.github.io/tracks/searchable-refbed#remote"
           target="_blank" rel="noopener noreferrer">How to add a searchable refBed track</a>
       </div>
-    );
+      {props.renderFooter?.()}
+    </>);
   }
   // Never carry a private search term across an assembly or source change.
   const key = JSON.stringify([genome, genomeId, customGenome, tabs]);
@@ -58,7 +58,7 @@ export default function GeneSearchBoxBase(props: Props) {
 }
 
 function SearchPanel({
-  genomeConfig, onGeneSelected, color, background, simpleMode = false, tabs,
+  genomeConfig, onGeneSelected, color, background, simpleMode = false, tabs, renderFooter,
 }: Props & { tabs: SearchTab[] }) {
   const genome = genomeConfig.genome.getName();
   const chromosomes = genomeConfig.navContext._featuresForChr;
@@ -85,7 +85,7 @@ function SearchPanel({
   const show = searching && !choice;
   const results = state.choices.slice(0, limit);
   const similar = results[0]?.rank === 4;
-  const hasTabs = !!source || tabs.length > 1;
+  const hasTabs = !simpleMode && (!!source || tabs.length > 1);
 
   function reset(value: string) {
     compare.current = undefined;
@@ -200,11 +200,21 @@ function SearchPanel({
   }, [active, show, listId]);
 
   const dark = color?.toLowerCase() === "#e2e8f0" || color === "white";
-  return (
+  return (<>
     <div className={"eg-genes" + (dark ? " eg-genes-dark" : "")} style={{ color }}>
+      {simpleMode && (
+        <div className="eg-gene-source">
+          <select aria-label="Gene source" value={selected} title={label}
+            onChange={e => changeTab(Number(e.target.value), false)}>
+            {tabs.map((tab, i) => <option key={i} value={i}>{tab.label}</option>)}
+          </select>
+          {source && <button type="button" disabled={refresh === "pending"}
+            onClick={() => reloadGeneSearch(source)}>Reload index</button>}
+        </div>
+      )}
       <input type="search" role="combobox" aria-label={source ? "Gene symbol or ID" : "Gene symbol"}
         placeholder={source?.kind === "biggenepred" ? "Gene symbol or transcript ID" : source ? "Gene symbol, gene ID or transcript ID" : "Gene symbol"}
-        value={text} ref={input} autoFocus autoComplete="off" spellCheck={false}
+        value={text} ref={input} autoFocus={!simpleMode} autoComplete="off" spellCheck={false}
         aria-autocomplete="list" aria-expanded={show && !!results.length}
         aria-controls={show ? listId : undefined}
         aria-activedescendant={show && results[active] ? listId + "-" + active : undefined}
@@ -281,5 +291,6 @@ function SearchPanel({
           color={color} background={background} simpleMode={simpleMode} genomeConfig={genomeConfig} />}
       </div>
     </div>
-  );
+    {renderFooter?.(tabs[selected])}
+  </>);
 }

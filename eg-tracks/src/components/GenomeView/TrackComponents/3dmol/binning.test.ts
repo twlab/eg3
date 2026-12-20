@@ -17,6 +17,14 @@ describe("3D track bin lookups", () => {
     expect(reg2bins(limit - 1, limit + 2)).toEqual(reg2bins(limit - 1, limit));
   });
 
+  it("places a label centered on an atom boundary in the atom starting there", () => {
+    const left = { properties: { start: 0 } };
+    const right = { properties: { start: 100 } };
+    const keeper = { a: { chr1: { [reg2bin(0, 100)]: [left, right] } } };
+    expect(findAtomsWithRegion(keeper, "chr1", 99, 100, 100, ["a"])).toEqual([left]);
+    expect(findAtomsWithRegion(keeper, "chr1", 99, 101, 100, ["a"])).toEqual([right]);
+  });
+
   it("returns one matching atom for each visible haplotype", () => {
     const atom = { properties: { start: 0 } };
     const second = { properties: { start: 10 } };

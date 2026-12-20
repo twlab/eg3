@@ -15,6 +15,7 @@ import Drawer from "rc-drawer";
 import TrackModel from "../../../../models/TrackModel";
 import DisplayedRegionModel from "../../../../models/DisplayedRegionModel";
 import ChromosomeInterval from "../../../../models/ChromosomeInterval";
+import { position, type SearchTab } from "../../../../geneSearch/sources";
 import GeneSearchBox3D from "../../genomeNavigator/GeneSearchBox3D";
 import {
   chromColors,
@@ -50,7 +51,6 @@ import {
   readFileAsBuffer,
   HELP_LINKS,
   getContrastingColor,
-  getSymbolRegions,
 } from "../../../../models/util";
 
 import "rc-drawer/assets/index.css";
@@ -160,6 +160,7 @@ interface ComponentProps {
   y?: number;
   imageInfo?: any;
   genomeConfig?: any;
+  geneTabs?: SearchTab[];
   geneFor3d?: any;
   onSetSelected?: any;
   selectedSet?: any;
@@ -172,85 +173,8 @@ interface ComponentProps {
 
 function AccordionSection({ title, children, defaultOpen = true }) {
   const [open, setOpen] = React.useState(defaultOpen);
-  const [isInitialized, setIsInitialized] = React.useState(false);
-  const contentRef = React.useRef<HTMLDivElement>(null);
-
-  // Function to update the max height based on current content
-  const updateMaxHeight = React.useCallback(() => {
-    if (contentRef.current && isInitialized) {
-      if (open) {
-        contentRef.current.style.maxHeight =
-          contentRef.current.scrollHeight + "px";
-      } else {
-        contentRef.current.style.maxHeight = "0px";
-      }
-    }
-  }, [open, isInitialized]);
-
-  React.useEffect(() => {
-    // Initialize the accordion content height
-    const timer = setTimeout(() => {
-      if (contentRef.current) {
-        if (open) {
-          contentRef.current.style.maxHeight =
-            contentRef.current.scrollHeight + "px";
-        } else {
-          contentRef.current.style.maxHeight = "0px";
-        }
-        setIsInitialized(true);
-      }
-    }, 100);
-
-    return () => clearTimeout(timer);
-  }, []);
-
-  React.useEffect(() => {
-    updateMaxHeight();
-  }, [open, isInitialized, updateMaxHeight]);
-
-  // Add effect to watch for content changes
-  React.useEffect(() => {
-    if (!contentRef.current || !isInitialized || !open) return;
-
-    let timeoutId: NodeJS.Timeout | null = null;
-
-    // Debounced update function to avoid excessive calls
-    const debouncedUpdate = () => {
-      if (timeoutId) clearTimeout(timeoutId);
-      timeoutId = setTimeout(updateMaxHeight, 10);
-    };
-
-    // Use MutationObserver to detect changes in the content
-    const observer = new MutationObserver(debouncedUpdate);
-
-    // Observe changes to child elements, attributes, and text content
-    observer.observe(contentRef.current, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["style", "class"],
-      characterData: true,
-    });
-
-    // Also use ResizeObserver if available for better detection of size changes
-    let resizeObserver: ResizeObserver | null = null;
-    if (window.ResizeObserver) {
-      resizeObserver = new ResizeObserver(debouncedUpdate);
-      const targetElement =
-        contentRef.current.querySelector(".accordion-content-inner") ||
-        contentRef.current;
-      resizeObserver.observe(targetElement);
-    }
-
-    return () => {
-      if (timeoutId) clearTimeout(timeoutId);
-      observer.disconnect();
-      if (resizeObserver) {
-        resizeObserver.disconnect();
-      }
-    };
-  }, [isInitialized, open, updateMaxHeight]);
-
+  // Results can grow after a network read or change height on hover.
+  // Let the open section size to its contents, keeping controls mounted.
   return (
     <div className={`enhanced-accordion-section${open ? " open" : ""}`}>
       <div
@@ -274,7 +198,7 @@ function AccordionSection({ title, children, defaultOpen = true }) {
           </div>
         </h5>
       </div>
-      <div ref={contentRef} className="enhanced-accordion-content">
+      <div hidden={!open} className="enhanced-accordion-content">
         <div className="accordion-content-inner">{children}</div>
       </div>
     </div>
@@ -639,7 +563,7 @@ class ThreedmolContainer extends React.Component<
       this.updateModelFrames();
     }
     if (this.props.anchors3d !== prevProps.anchors3d) {
-      if (this.props.anchors3d.length) {
+      if (this.props.anchors3d?.length) {
         this.addAnchors3dToMyArrows(this.props.anchors3d);
       }
     }
@@ -848,7 +772,7 @@ class ThreedmolContainer extends React.Component<
     const { resolution } = this.state;
     const { imageInfo } = this.props;
     const resString = resolution.toString();
-    this.prepareAtomKeeper();
+    if (!this.prepareAtomKeeper()) return;
     const displayedModelKeys = this.getDisplayedModelKeys(displayConfig);
     if (this.imageLabels.length) {
       this.removeImageLabel();
@@ -897,7 +821,7 @@ class ThreedmolContainer extends React.Component<
   drawMyShapes = (displayConfig) => {
     const { resolution, myShapes } = this.state;
     const resString = resolution.toString();
-    this.prepareAtomKeeper();
+    if (!this.prepareAtomKeeper()) return;
     const displayedModelKeys = this.getDisplayedModelKeys(displayConfig);
     if (this.shapes.length) {
       this.removeMyShapes(false);
@@ -1015,15 +939,13 @@ class ThreedmolContainer extends React.Component<
     }
   };
 
+  // A coordinate import can finish before the first structure arrives.
+  // The model-ready callback draws any labels queued during the download.
   prepareAtomKeeper = () => {
-    const { resolution } = this.state;
-    const resString = resolution.toString();
-    if (
-      _.isEmpty(this.atomKeeper) ||
-      !this.atomKeeper.hasOwnProperty(resString)
-    ) {
-      this.buildAtomKeeper();
-    }
+    const key = this.state.resolution.toString();
+    if (!this.atomData.hasOwnProperty(key)) return false;
+    if (!this.atomKeeper.hasOwnProperty(key)) this.buildAtomKeeper();
+    return true;
   };
 
   getDisplayedModelKeys = (displayConfig) => {
@@ -1044,7 +966,7 @@ class ThreedmolContainer extends React.Component<
   drawAnchors3d = (displayConfig) => {
     const { resolution, myArrows } = this.state;
     const resString = resolution.toString();
-    this.prepareAtomKeeper();
+    if (!this.prepareAtomKeeper()) return;
     const displayedModelKeys = this.getDisplayedModelKeys(displayConfig);
     // console.log(displayedModelKeys);
     //clean existing arrows
@@ -1222,6 +1144,10 @@ class ThreedmolContainer extends React.Component<
   clearScene = () => {
     this.viewer2.clear();
     this.viewer.clear();
+    this.shapes = [];
+    this.shapeLabels = [];
+    this.arrows = [];
+    this.imageLabels = [];
     this.model2 = {};
     this.model = {};
   };
@@ -1239,6 +1165,7 @@ class ThreedmolContainer extends React.Component<
       atoms2 = this.atomData[resString];
     } else {
       const data = await this.g3dFile.readData(resolution);
+      if (resolution !== this.state.resolution) return;
 
       atoms2 = g3dParser(data, this.setAtomClickable);
       // atoms = this.assginAtomsCallbacks(atoms2);
@@ -1276,8 +1203,8 @@ class ThreedmolContainer extends React.Component<
       this.model[hap].addAtoms(atoms2[hap]);
     });
     this.setState({ modelDisplayConfig: { ...modelDisplayConfig } }, () => {
-      // This callback runs after the state has been updated
       this.highlightRegions();
+      this.redrawLabels();
     });
 
     // get max/min of x, y, z
@@ -1507,27 +1434,17 @@ class ThreedmolContainer extends React.Component<
       this.model[hap].hide();
     }
     this.viewer2.render();
-    this.setState({ modelDisplayConfig: newDisplayConfig });
-    if (this.props.anchors3d.length) {
-      this.drawAnchors3d(newDisplayConfig);
-    } else {
-      this.viewer.render(); //avoid dup render in drawAnchors3d
-    }
-    if (!_.isEmpty(this.state.myShapes)) {
-      this.drawMyShapes(newDisplayConfig);
-    } else {
-      this.viewer.render(); //avoid dup render in drawAnchors3d
-    }
-    if (!_.isEmpty(this.state.myArrows)) {
-      this.drawAnchors3d(newDisplayConfig);
-    } else {
-      this.viewer.render(); //avoid dup render in drawAnchors3d
-    }
-    if (this.props.imageInfo) {
-      this.drawImageLabel(newDisplayConfig);
-    } else {
-      this.viewer.render();
-    }
+    this.setState({ modelDisplayConfig: newDisplayConfig }, this.redrawLabels);
+  };
+
+  redrawLabels = () => {
+    // Both uploaded and individually selected labels live in these groups,
+    // including arrows created from optional external anchors.
+    const { myShapes, myArrows, modelDisplayConfig } = this.state;
+    if (!_.isEmpty(myShapes)) this.drawMyShapes(modelDisplayConfig);
+    if (!_.isEmpty(myArrows)) this.drawAnchors3d(modelDisplayConfig);
+    if (this.props.imageInfo) this.drawImageLabel(modelDisplayConfig);
+    if (_.isEmpty(myShapes) && _.isEmpty(myArrows)) this.viewer.render();
   };
 
   updateLegendColor = (k, color) => {
@@ -2947,7 +2864,7 @@ class ThreedmolContainer extends React.Component<
     if (asShape) {
       anchors.forEach((locus, idx) => {
         const color = idx % 2 ? "red" : "blue";
-        const regionStr = locus.toString();
+        const regionStr = position(locus.chr, locus.start, locus.end);
         if (!newShapes.hasOwnProperty(regionStr)) {
           newShapes[regionStr] = {
             label: regionStr,
@@ -2969,7 +2886,7 @@ class ThreedmolContainer extends React.Component<
       const newArrows = { ...this.state.myArrows };
       anchors.forEach((locus, idx) => {
         const color = idx % 2 ? "red" : "blue";
-        const regionStr = locus.toString();
+        const regionStr = position(locus.chr, locus.start, locus.end);
         if (!newArrows.hasOwnProperty(regionStr)) {
           newArrows[regionStr] = {
             start: { x: 0, y: 0.0, z: 0.0 },
@@ -2994,7 +2911,7 @@ class ThreedmolContainer extends React.Component<
       const newShapes = { ...myShapes };
       try {
         const locus = ChromosomeInterval.parse(myShapeRegion);
-        const regionStr = locus.toString();
+        const regionStr = position(locus.chr, locus.start, locus.end);
         if (!newShapes.hasOwnProperty(regionStr)) {
           newShapes[regionStr] = {
             label: myShapeLabel,
@@ -3027,7 +2944,7 @@ class ThreedmolContainer extends React.Component<
       const newArrows = { ...myArrows };
       try {
         const locus = ChromosomeInterval.parse(myShapeRegion);
-        const regionStr = locus.toString();
+        const regionStr = position(locus.chr, locus.start, locus.end);
         if (!newArrows.hasOwnProperty(regionStr)) {
           newArrows[regionStr] = {
             start: { x: 0, y: 0.0, z: 0.0 },
@@ -3062,7 +2979,7 @@ class ThreedmolContainer extends React.Component<
       const newShapes = { ...myShapes };
 
       const locus = gene.getLocus();
-      const regionStr = locus.toString();
+      const regionStr = position(locus.chr, locus.start, locus.end);
       if (!newShapes.hasOwnProperty(regionStr)) {
         newShapes[regionStr] = {
           label: gene.getName(),
@@ -3084,7 +3001,7 @@ class ThreedmolContainer extends React.Component<
       const newArrows = { ...myArrows };
 
       const locus = gene.getLocus();
-      const regionStr = locus.toString();
+      const regionStr = position(locus.chr, locus.start, locus.end);
       if (!newArrows.hasOwnProperty(regionStr)) {
         newArrows[regionStr] = {
           start: { x: 0, y: 0.0, z: 0.0 },
@@ -3142,125 +3059,22 @@ class ThreedmolContainer extends React.Component<
     this.addAnchors3dToMyArrows(loci, false);
   };
 
-  handleRegionFileUpload = async (e) => {
-    const fileobj = e.target.files[0];
-    if (!fileobj) {
-      this.setMessage("region file empty, abort");
-      return;
-    }
-    const label = fileobj.name;
-    const loci = await this.parseUploadedRegionFile(fileobj);
-    const { labelStyle } = this.state;
+  addLabelFile = (label: string, loci: { label: string; locus: ChromosomeInterval }[]) => {
+    const { labelStyle, myShapes, myArrows } = this.state;
+    // A file forms one removable group. Keep each BED label on its own locus.
     if (labelStyle === "shape") {
-      const { myShapes } = this.state;
-      const newShapes = { ...myShapes };
-
-      if (!newShapes.hasOwnProperty(label)) {
-        newShapes[label] = {
-          label,
-          color: "blue",
-          outline: "sphere",
-          loci,
-          locus: null,
-          size: 2,
-          wireframe: false,
-          showLabel: true,
-        };
-        this.setState({ myShapes: newShapes });
-      } else {
-        this.setState({ message: "error, duplicated file name, skip" });
-        return;
-      }
-    } else if (labelStyle === "arrow") {
-      const { myArrows } = this.state;
-      const newArrows = { ...myArrows };
-      if (!newArrows.hasOwnProperty(label)) {
-        newArrows[label] = {
-          loci,
-          locus: null,
-          start: { x: 0, y: 0.0, z: 0.0 },
-          radius: 0.2,
-          color: "blue",
-        };
-        this.setState({ myArrows: newArrows });
-      } else {
-        this.setState({ message: "error, duplicated file name, skip" });
-        return;
-      }
-    }
-  };
-
-  parseUploadedRegionFile = async (fileobj) => {
-    const dataString: any = await readFileAsText(fileobj);
-    const inputListRaw = dataString.trim().split("\n");
-    const inputListRaw2 = inputListRaw.map((item) => item.trim());
-    const inputList = inputListRaw2.filter((item) => item !== "");
-    if (inputList.length === 0) {
-      this.setMessage(
-        "region file is empty or cannot find any location on genome, skip",
-      );
-      return;
-    }
-    const genomeName = this.props.genomeConfig.genome.getName();
-    const promise = inputList.map((symbol) => {
-      try {
-        const locus = ChromosomeInterval.parse(symbol);
-        const t = symbol.split("\t");
-        // console.log(t);
-        const label = t.length > 3 ? t[3] : symbol; // 4th column of bed used as label
-        if (locus) {
-          return { label, locus };
-        }
-      } catch (error) {}
-      return getSymbolRegions(genomeName, symbol);
-    });
-    const parsed = await Promise.all(promise);
-    const parsed2 = parsed.map((item, index) => {
-      if (Array.isArray(item)) {
-        if (item.length === 0) {
-          return null;
-        }
-        // eslint-disable-next-line array-callback-return
-        const hits = item.map((gene) => {
-          if (gene.name.toLowerCase() === inputList[index].toLowerCase()) {
-            return {
-              label: gene.name,
-              locus: new ChromosomeInterval(
-                gene.chrom,
-                gene.txStart,
-                gene.txEnd,
-              ),
-            };
-          }
-        });
-        const hits2 = hits.filter((hit) => hit); // removes undefined
-        if (hits2.length === 0) {
-          return null;
-        }
-        // console.log(hits2);
-        return hits2[0] || null;
-      } else {
-        return item;
-      }
-    });
-    const nullList = parsed2.filter((item) => item === null);
-    if (nullList.length > 0) {
-      console.log(
-        `${nullList.length} item(s) cannot find location(s) on genome`,
-        "error",
-        2000,
-      );
+      if (label in myShapes) return false;
+      this.setState({ myShapes: { ...myShapes, [label]: {
+        label, color: "blue", outline: "sphere", loci, locus: null,
+        size: 2, wireframe: false, showLabel: true,
+      } } });
     } else {
-      console.log(`${parsed2.length} region(s) added`, "success", 2000);
+      if (label in myArrows) return false;
+      this.setState({ myArrows: { ...myArrows, [label]: {
+        loci, locus: null, start: { x: 0, y: 0, z: 0 }, radius: 0.2, color: "blue",
+      } } });
     }
-    const parsed3 = parsed2.filter((item) => item);
-    if (parsed3.length === 0) {
-      this.setMessage(
-        "region file is empty or cannot find any location on genome, skip",
-      );
-      return;
-    }
-    return parsed3;
+    return true;
   };
 
   updateMyShapes = (shapeKey, shape) => {
@@ -3721,6 +3535,7 @@ class ThreedmolContainer extends React.Component<
                         <h4 className="subsection-title">Label Style:</h4>
                         <label className="control-label">
                           <select
+                            aria-label="Label Style"
                             value={labelStyle}
                             onChange={this.setLabelStyle}
                             className="enhanced-select"
@@ -3731,39 +3546,17 @@ class ThreedmolContainer extends React.Component<
                         </label>
                       </div>
 
-                      <div
-                        className="control-group"
-                        style={{ position: "relative" }}
-                      >
-                        <h4
-                          className="subsection-title"
-                          style={{
-                            margin: "0 0 8px 0",
-                            position: "static",
-                            display: "block",
-                            zIndex: 10,
-                          }}
-                        >
-                          Gene Labeling:
-                        </h4>
-                        <div
-                          style={{
-                            border: "1px solid #e2e8f0",
-                            borderRadius: "8px",
-                            padding: "4px",
-                            background: "#ffffff",
-                            position: "relative",
-                            zIndex: 1,
-                            minHeight: "40px",
-                          }}
-                        >
-                          <GeneSearchBox3D
-                            setGeneCallback={this.addGeneToMyShapes}
-                            color={this.modalfg}
-                            background={this.modalbg}
-                            genomeConfig={genomeConfig}
-                          />
-                        </div>
+                      <div className="control-group eg-3d-genes">
+                        <h4 className="subsection-title">Gene Labeling</h4>
+                        <GeneSearchBox3D
+                          setGeneCallback={this.addGeneToMyShapes}
+                          color={this.modalfg}
+                          background={this.modalbg}
+                          genomeConfig={genomeConfig}
+                          tabs={this.props.geneTabs ?? []}
+                          labelStyle={labelStyle}
+                          onAddFile={this.addLabelFile}
+                        />
                       </div>
 
                       <div className="control-group">
@@ -3803,17 +3596,6 @@ class ThreedmolContainer extends React.Component<
                           >
                             Add
                           </button>
-                        </div>
-
-                        <div className="file-upload-group">
-                          <label className="file-upload-label">
-                            Upload genes/regions file:
-                            <input
-                              type="file"
-                              onChange={this.handleRegionFileUpload}
-                              className="file-input"
-                            />
-                          </label>
                         </div>
                       </div>
 

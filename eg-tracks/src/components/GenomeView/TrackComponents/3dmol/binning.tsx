@@ -100,7 +100,7 @@ export function findAtomsWithRegion<T extends { properties: { start: number } }>
         if (!chromosome) continue;
         for (const bin of bins) {
             const atom = chromosome[bin]?.find(({ properties }) =>
-                center >= properties.start && center <= properties.start + resolution
+                center >= properties.start && center < properties.start + resolution
             );
             if (atom) {
                 atoms.push(atom);

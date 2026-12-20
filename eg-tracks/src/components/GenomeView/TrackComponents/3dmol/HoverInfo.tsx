@@ -1,4 +1,5 @@
 import React from "react";
+import { position } from "../../../../geneSearch/sources";
 import ChromosomeInterval from "../../../../models/ChromosomeInterval";
 import Feature from "../../../../models/Feature";
 // import { notify } from "react-notify-toast"
@@ -85,7 +86,7 @@ export const HoverInfo = ({
       }}
     >
       <div>
-        {atom.chain} {atom.properties.start}
+        {position(locus.chr, locus.start, locus.end)}
       </div>
       <div>Resolution: {resolution}</div>
       <div>{atom.properties.hap}</div>
