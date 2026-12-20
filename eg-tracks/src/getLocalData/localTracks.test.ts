@@ -82,6 +82,17 @@ it("reads a local .hic in the browser fetch path with no URL", async () => {
   expect(fetch).not.toHaveBeenCalled();
 });
 
+it("applies a dynamic Hi-C setting to both frames without changing the input files", async () => {
+  const tracks = [1, 2].map(id => ({
+    name: "map " + id, id, type: "hic", url: "", fileObj: hic(), options: { normalization: "KR" },
+  }));
+  const result = await readTrack({ type: "dynamichic", tracks, options: { normalization: "NONE" } });
+  expect(result.errorType).toBeNull();
+  expect(result.result).toMatchObject([[{ score: 7 }], [{ score: 7 }]]);
+  expect(result.trackModel.tracks.map(frame => frame.options.normalization)).toEqual(["KR", "KR"]);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 it.each([
   ["hic", false, "Local Tracks"],
   ["bed", true, "Local Text Tracks"],

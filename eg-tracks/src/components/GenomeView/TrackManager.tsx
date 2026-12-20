@@ -21,6 +21,7 @@ import ChromosomeInterval from "../../models/ChromosomeInterval";
 import Feature from "../../models/Feature";
 import NavigationContext from "../../models/NavigationContext";
 import { trackOptionMap } from "./TrackComponents/defaultOptionsMap";
+import { createComposite, type CompositeType } from "../../models/dynamicTrack";
 import TrackModel, { setTrackFlip } from "../../models/TrackModel";
 import _, { throttle } from "lodash";
 import ConfigMenuComponent from "../../trackConfigs/config-menu-components.tsx/TrackConfigMenu";
@@ -1459,6 +1460,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       key: newUnique,
       handleDelete,
       handleAdd,
+      primaryGenome: genomeConfig.genome.getName(),
       pageX: configMenuPos.current.left,
       pageY: configMenuPos.current.top,
       viewportX: configMenuPos.current.viewportX,
@@ -1936,27 +1938,16 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     [onTracksChange, onConfigMenuClose],
   );
 
-  function handleAdd(tracks: Array<any>, trackType) {
-    let newTrack: TrackModel | null = null;
-    if (trackType === "matplot") {
-      newTrack = new TrackModel({
-        id: generateUUID(),
-        type: "matplot",
-        name: "matplot wrap",
-        tracks,
-      });
-    }
-
-    if (newTrack) {
-      trackManagerState.current.tracks = [
-        ...trackManagerState.current.tracks,
-        newTrack,
-      ];
-
+  function handleAdd(selected: TrackModel[], type: CompositeType) {
+    const rows = trackManagerState.current.tracks;
+    const composite = createComposite(rows, selected, genomeConfig.genome.getName(), type, generateUUID());
+    if (composite) {
+      trackManagerState.current.tracks = [...rows, composite];
       onTracksChange(_.cloneDeep(trackManagerState.current.tracks));
-      onConfigMenuClose();
     }
+    onConfigMenuClose();
   }
+
   // MARK: RegionTrackState
   // FUNCTION TO FETCH DATA AND CHANGE STATE TO INDICATE THERE ARE NEW DATA AFTER GETTING NAV COORD TELLING THE each TRACK
   // COMPONENTS TO UPDATE AND DRAW WITH THE NEW DATA

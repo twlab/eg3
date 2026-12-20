@@ -5,27 +5,38 @@ import React from "react";
 import { niceCount, variableIsObject } from "../../models/util";
 import SelectConfig from "./SelectConfig";
 import { getTrackConfig } from "../config-menu-models.tsx/getTrackConfig";
-export const NUMERRICAL_TRACK_TYPES = ["bigwig", "bedgraph"]; // the front UI we allow any case of types, in TrackModel only lower case
+import { GraphIcon, PlayIcon } from "@primer/octicons-react";
+import type TrackModel from "../../models/TrackModel";
+import { canMatplot, dynamicNames, dynamicType, type CompositeType } from "../../models/dynamicTrack";
 
-export function MatplotMenu(props) {
-  const numTracks = props.tracks.length;
-  if (numTracks === 1) {
-    return null;
-  }
-  const trackTypes = props.tracks.map((tk) => tk.type);
-  if (trackTypes.some((type) => !NUMERRICAL_TRACK_TYPES.includes(type))) {
-    return null;
-  }
+export function CompositeActions({ tracks, primaryGenome, onAdd }: {
+  tracks: TrackModel[];
+  primaryGenome: string;
+  onAdd: (tracks: TrackModel[], type: CompositeType) => void;
+}) {
+  const type = dynamicType(tracks, primaryGenome);
+  if (!type && !canMatplot(tracks)) return null;
   return (
-    <button
-      type="button"
-      className="TrackContextMenu-action"
-      onClick={() => props.onApplyMatplot(props.tracks, "matplot")}
-    >
-      Apply matplot
-    </button>
+    <>
+      {type && (
+        <button type="button" className="TrackContextMenu-action" onClick={() => onAdd(tracks, type)}>
+          <PlayIcon size={16} />
+          <span>
+            Create dynamic {dynamicNames[type]}
+            <small className="TrackContextMenu-frames">{tracks.length} frames · Top to bottom</small>
+          </span>
+        </button>
+      )}
+      {canMatplot(tracks) && (
+        <button type="button" className="TrackContextMenu-action" onClick={() => onAdd(tracks, "matplot")}>
+          <GraphIcon size={16} />
+          Apply matplot
+        </button>
+      )}
+    </>
   );
 }
+
 export function RemoveOption(props) {
   return (
     <button

@@ -106,6 +106,15 @@
   gap: 7px;
 }
 
+.TrackContextMenu-frames {
+  display: block;
+  margin-top: 1px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--menu-fg);
+  opacity: 0.8;
+}
+
 .TrackContextMenu-remove {
   color: var(--menu-danger);
 }

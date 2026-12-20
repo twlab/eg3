@@ -1,4 +1,5 @@
 import React from "react";
+import { memberColor } from "../../../../models/dynamicTrack";
 import ReactDOM from "react-dom";
 
 import { ScaleLinear } from "d3-scale";
@@ -272,10 +273,7 @@ class TrackLegend extends React.PureComponent<
       trackModel.tracks?.length
     ) {
       const labels = trackModel.tracks.map((track, i) => {
-        const color =
-          track && track.options && track.options.color
-            ? track.options.color
-            : "blue";
+        const color = memberColor(trackModel, i);
         const trackLabel =
           track?.label || track?.options?.label || track?.name || "";
         subTrackLabels.push(trackLabel);

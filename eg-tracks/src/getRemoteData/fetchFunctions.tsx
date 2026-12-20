@@ -393,8 +393,16 @@ export async function fetchGenomicData(data: any[]): Promise<any> {
         ) {
           return Promise.all(
             item.tracks.map((trackItem) => {
-              trackItem["shouldPlaceRegion"] = item.shouldPlaceRegion;
-              return fetchData(trackItem);
+              // Apply explicit composite Hi-C controls to each request without
+              // rewriting the source rows or overriding per-frame hub defaults.
+              const member = { ...trackItem, shouldPlaceRegion: item.shouldPlaceRegion };
+              if (trackType === "dynamichic") {
+                member.options = { ...trackItem.options };
+                for (const key of ["binSize", "normalization"]) {
+                  if (item.options?.[key] !== undefined) member.options[key] = item.options[key];
+                }
+              }
+              return fetchData(member);
             }),
           ).then((subTrackResults) => {
             let responses: Array<any> | { [key: string]: any } = [];

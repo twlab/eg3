@@ -20,6 +20,7 @@ The [panel check](../scripts/check-panels.mjs) runs the [startup tests](../scrip
 yarn install --frozen-lockfile
 yarn package:browser
 node scripts/check-tools.mjs
+node scripts/check-dynamic.mjs
 node scripts/check-panels.mjs
 node scripts/check-linked-views.mjs
 node scripts/check-settings.mjs

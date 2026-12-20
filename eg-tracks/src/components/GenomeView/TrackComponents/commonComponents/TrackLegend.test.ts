@@ -29,3 +29,20 @@ it("uses a compact count on a one-row track and keeps the full accessible text",
   expect(markup).not.toContain("max-height:0px");
   expect(legend(40, 694, 85)).toContain(">694 hidden<");
 });
+
+it.each(["dynamic", "dynamicbed"])("matches %s labels to a repeating hub palette", type => {
+  function colors(useDynamicColors: boolean) {
+    const trackModel = new TrackModel({
+      name: "Series", type,
+      options: { useDynamicColors, dynamicColors: ["#106f99", "#b94a43"] },
+      tracks: ["A", "B", "C"].map((name, i) => ({
+        type: type === "dynamic" ? "bigwig" : "bed", name,
+        options: i === 1 ? { color: "green" } : {},
+      })),
+    });
+    const html = renderToStaticMarkup(createElement(TrackLegend, { trackModel, height: 80 }));
+    return [...html.matchAll(/style="color:([^;]+);[^"]*">[ABC]<\/div>/g)].map(match => match[1]);
+  }
+  expect(colors(true)).toEqual(["#106f99", "#b94a43", "#106f99"]);
+  expect(colors(false)).toEqual(["blue", "green", "blue"]);
+});

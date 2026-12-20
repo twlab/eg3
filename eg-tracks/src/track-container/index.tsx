@@ -76,6 +76,7 @@ export function TrackContainerRepresentable({
       files: track.files,
       changeConfigInitial: track.changeConfigInitial,
       isText: track.isText,
+      ...(track.isText && { textConfig: track.textConfig }),
       genome: track.genome || genomeConfig.genome.getName(),
     }),
     [genomeConfig],
@@ -105,6 +106,8 @@ export function TrackContainerRepresentable({
         changeConfigInitial: track.changeConfigInitial,
         genome: track.genome,
         isText: track.isText,
+        textConfig: track.textConfig,
+        tracks: track.tracks,
         label: track.label,
       });
     };
