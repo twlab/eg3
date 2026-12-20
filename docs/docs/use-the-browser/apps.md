@@ -15,7 +15,7 @@ Some examples below show an earlier panel layout. The instructions use the curre
 - [Scatter Plot](#scatter-plot) compares two numerical tracks over a gene or region set.
 - [Session](#session) lets guests save, share and load sessions.
 - [Go Live](./share-settings-help.md#go-live) lets a presenter share a view with read-only followers. Signed-in hosts can also [collaborate on tracks](./share-settings-help.md#collaborate-on-tracks) with approved editors.
-- [Screenshot](#screenshot) exports the current view as an SVG or PDF image.
+- [Screenshot](#screenshot) exports selected tracks as SVG, PDF or high-resolution PNG.
 - [Export Movie](#export-movie) saves a dynamic track as MP4 or animated GIF.
 - [Fetch Sequence](#fetch-sequence) retrieves the genomic sequence of the current view or a list of regions.
 
@@ -126,15 +126,26 @@ All of this is described in [Manage sessions](manage-sessions.md).
 
 ## Screenshot
 
-The Screenshot app re-draws the tracks of the current view as a vector image, for figures in papers and presentations.
+Open **Apps → Screenshot** to make a figure from the static tracks in the current view. Full and Basic both support SVG, PDF and PNG. The preview is a snapshot. Use **Retake Screenshot** after moving to another region, adjusting a track or waiting for data to load.
 
-1. Navigate to the region you want and set up the tracks.
-2. Click **Apps**, then **Screenshot**. Check the preview below the download controls. If the preview is wider than the panel, scroll horizontally to see the full view.
-3. Click **Download SVG** or **Download PDF**. The file is named with the date and time, for example `2026-11-21T02:25:58.876Z_eg.svg`.
+1. **Choose tracks.** Open **Tracks** in the Screenshot panel. Check the rows you want in the figure, or choose **None** and start with an empty list. To reuse a selection, first Shift-click rows in the browser or check them in [Track List](tracks-menu.md#track-list), then open Screenshot and choose **Use browser selection**. These choices affect only the figure.
+2. **Set up the figure.** Add an optional title and choose the label size and width. Wider labels can keep long sample names on one line. Choose a white, dark or transparent background. Track colors stay the same, so check the contrast in the preview. You can hide coordinates, row dividers and any visible highlights.
+3. **Check the preview.** Use **Fit width** to see the full genomic interval or **100%** to inspect details at the original size. Neither option changes the downloaded figure. **Retake Screenshot** keeps your styling and track choices for rows still in the view.
+4. **Download a file.** The filename comes from your title or, if you leave it blank, the assembly and region.
 
-![The Screenshot app](./img/apps-screenshot.png)
+| Format | When to choose it |
+| --- | --- |
+| **SVG** | Edit individual shapes and text in a vector editor. This is a good starting point for a paper. |
+| **PDF** | Save a single vector page with selectable text. If the built-in PDF font cannot represent a label, use SVG or PNG. PDF is also unavailable for sides longer than 19,200 pixels. |
+| **PNG** | Paste the figure into slides or submit a raster image. Choose 1×, 2×, 3× or 4× and check the pixel dimensions beside the scale. If the result would exceed 32 megapixels or 16,384 pixels on one side, reduce the scale or use SVG. |
 
-The image is taken when the app opens. If you change the view while the panel is open, click **Retake Screenshot** to update it. If there are no tracks in the view, the panel shows "No tracks in view".
+SVG and PDF use clipping to show the current region. A vector editor can reveal marks and labels outside that interval. Choose PNG if the file should contain only the visible pixels.
+
+**Example.** Load the [four CH12 bigWig tracks](../tracks/dynamic-tracks.md#create-a-dynamic-track-from-selected-rows) on mm10 at `chr6:52140000-52280000`. Leave the signals as separate rows. In Screenshot, include the ruler, RefSeq and the four signals, then set **Label width** to **160 px**. Here the 1,200 × 461 pixel figure becomes a 3,600 × 1,383 pixel PNG at 3×. Your starting width depends on the browser window.
+
+![Screenshot preview of mouse CH12 histone marks with six tracks, 160 pixel labels and a 3× PNG download](./img/apps-screenshot.png)
+
+The panel lists rows it could not capture. If a track is still loading or has a fetch error, wait or reload that track, then retake the screenshot. Tracks without a vector view, animated tracks and separate 3D panels are excluded. For an animation, see [Export Movie](#export-movie).
 
 ## Export Movie
 

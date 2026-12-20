@@ -1,3 +1,5 @@
+import { dynamicTypes } from "../../../lib/browserFeatures";
+import TrackModel from "../../../models/TrackModel";
 import { InteractionGenome } from "../../../lib/InteractionViews";
 import React, { memo } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -196,6 +198,9 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
       setViewComponent({
         generation,
         component: result,
+        // Keep references to this draw's inputs. The live cache may be
+        // prefetched, evicted or replaced before a screenshot is requested.
+        drawInputs: { trackState, genesArr, xvaluesData: xvalues, placeFeature },
         dataIdx: cacheDataIdx,
         numHidden: numHidden,
         visData: trackState.visData,
@@ -509,109 +514,47 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
     }
   }, [viewWindowConfigChange]);
 
-  // MARK: Screenshot
-  useEffect(() => {
-    if (isScreenShotOpen) {
-      async function handle() {
-        if (!viewComponent) {
-          return;
-        }
-        let cacheDataIdx = dataIdx;
+  const isLoading = trackModel.id in messageData || !viewComponent || dataIdx !== viewComponent.dataIdx;
 
-        let cacheTrackData = caches[`${id}`];
-        let combinedData: any = [];
-        let trackState = _.cloneDeep(
-          globalTrackState.current.trackStates[cacheDataIdx].trackState,
-        );
-        if (cacheTrackData["error"]) {
-          sentScreenshotData({
-            isError: fetchError.current,
-            trackId: id,
-          });
-          return;
-        } else if (
-          !cacheTrackData.useExpandedLoci &&
-          cacheTrackData.usePrimaryNav
-        ) {
-          let currIdx = dataIdx + 1;
-          var noData = false;
-          for (let i = 0; i < 3; i++) {
-            if (
-              !cacheTrackData[currIdx] ||
-              !cacheTrackData[currIdx].dataCache
-            ) {
-              noData = true;
-              continue;
-            }
-
-            combinedData.push(_.clone(cacheTrackData[currIdx]));
-
-            currIdx--;
-          }
-
-          if (!noData) {
-            trackState["groupScale"] =
-              globalTrackState.current.trackStates[dataIdx].trackState[
-                "groupScale"
-              ];
-          }
-        } else {
-          combinedData = cacheTrackData[dataIdx]
-            ? _.clone(cacheTrackData[dataIdx].dataCache)
-            : null;
-        }
-
-        const primaryVisData =
-          trackState.genomicFetchCoord[trackState.primaryGenName]
-            .primaryVisData;
-        let visRegion = !cacheTrackData.usePrimaryNav
-          ? trackState.genomicFetchCoord[caches[`${id}`].queryGenome]
-              .queryRegion
-          : primaryVisData.visRegion;
-        // need to create visRegion to use for draw because trackState doesn't globaltrackState don't keep it
-        trackState["visRegion"] = visRegion;
-        trackState["viewWindow"] = viewComponent.viewWindow;
-        let drawOptions = { ...getConfigOptions() };
-        drawOptions["forceSvg"] = true;
-        trackState["groupScale"] =
-          globalTrackState.current.trackStates[dataIdx].trackState[
-            "groupScale"
-          ];
-
-        if (combinedData) {
-          sentScreenshotData({
-            genomeName: genomeConfig.genome.getName(),
-            genesArr: combinedData,
-            trackState,
-            windowWidth,
-            configOptions: drawOptions,
-            svgHeight: svgHeight.current
-              ? svgHeight.current
-              : getConfigOptions().height,
-            trackModel,
-            basesByPixel: basePerPixel,
-            genomeConfig,
-            xvaluesData: cacheTrackData[dataIdx].xvalues
-              ? cacheTrackData[dataIdx].xvalues
-              : null,
-            isError: fetchError.current,
-            trackId: id,
-            legendWidth: legendWidth ? legendWidth : 120,
-
-            placeFeature: cacheTrackData[dataIdx]?.placeFeature,
-            visData: viewComponent.visData,
-          });
-        }
-      }
-
-      handle();
+  // Report the committed row before the manager collects the snapshot in
+  // its passive effect. A pending row stays skipped until the next retake.
+  React.useLayoutEffect(() => {
+    if (!isScreenShotOpen || dynamicTypes.has(trackModel.type)) return;
+    if (
+      isLoading || !viewComponent || !caches[id] || caches[id].error ||
+      fetchError.current || !trackOptionMap[trackModel.type]
+    ) {
+      sentScreenshotData({ trackId: id, skipped: true });
+      return;
     }
+
+    const { trackState, genesArr, xvaluesData, placeFeature } = viewComponent.drawInputs;
+    // Copy the stitched window wrappers, not the potentially large datasets.
+    // Panning can delete dataCache from a wrapper when it goes out of range.
+    const rows = Array.isArray(genesArr) && genesArr[0]?.dataCache !== undefined
+      ? genesArr.map(window => ({ ...window }))
+      : genesArr;
+    sentScreenshotData({
+      trackId: id,
+      trackModel: new TrackModel(trackModel),
+      configOptions: { ...getConfigOptions(), forceSvg: true },
+      trackState: { ...trackState },
+      genesArr: rows,
+      xvaluesData,
+      placeFeature,
+      visData: viewComponent.visData,
+      genomeName: genomeConfig.genome.getName(),
+      genomeConfig,
+      windowWidth,
+      legendWidth,
+      svgHeight: svgHeight.current,
+      basesByPixel: basePerPixel,
+    });
   }, [isScreenShotOpen]);
 
   // Keep the retry message upright even if the data plot is flipped.
   const flipPlot = trackModel.flip && !fetchError.current;
 
-  const isLoading = trackModel.id in messageData || !viewComponent || dataIdx !== viewComponent.dataIdx;
   const hiddenCount = isLoading ? 0 : viewComponent?.numHidden;
 
   // MARK: RENDER

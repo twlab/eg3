@@ -21,6 +21,7 @@ import ChromosomeInterval from "../../models/ChromosomeInterval";
 import Feature from "../../models/Feature";
 import NavigationContext from "../../models/NavigationContext";
 import { trackOptionMap } from "./TrackComponents/defaultOptionsMap";
+import { dynamicTypes } from "../../lib/browserFeatures";
 import { createComposite, type CompositeType } from "../../models/dynamicTrack";
 import TrackModel, { setTrackFlip } from "../../models/TrackModel";
 import _, { throttle } from "lodash";
@@ -354,7 +355,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   const rightSectionSize = useRef<Array<any>>([windowWidthRef.current]);
   const leftSectionSize = useRef<Array<any>>([]);
   const preloadedTracks = useRef<{ [key: string]: any }>({});
-  const screenshotDataObj = useRef<{ [key: string]: any }>({});
+  const screenshotRows = useRef<Record<string, any> | null>(Object.create(null));
   const preload = useRef<boolean>(false);
   const dataIdx = useRef(-0);
   const globalTrackState = useRef<{ [key: string]: any }>({
@@ -3629,6 +3630,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     );
 
     for (const curhighlight of highlights) {
+      if (!curhighlight.display) continue;
       let newIntervalEnd;
       let newIntervalStart;
 
@@ -3669,82 +3671,60 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     }
     return resHighlights;
   }
-  function sentScreenshotData(trackDataObj: { trackId: any }) {
-    screenshotDataObj.current[`${trackDataObj.trackId}`] = trackDataObj;
-    if (
-      Object.keys(screenshotDataObj.current).length === trackComponents.length
-    ) {
-      const curTracks = trackManagerState.current.tracks.filter(
-        (trackModel) => trackModel.type !== "g3d",
-      );
-
-      const convertedITrackModel = curTracks
-        .filter((item) => {
-          if (
-            item.type === "dynamicbed" ||
-            item.type === "dynamic" ||
-            item.type === "dynamichic" ||
-            item.type === "dynamiclongrange"
-          ) {
-            return false;
-          }
-
-          const screenshotData =
-            screenshotDataObj &&
-            screenshotDataObj.current &&
-            screenshotDataObj.current[`${item.id}`];
-
-          if (screenshotData && screenshotData.isError) {
-            // remove errored entry from screenshot data and exclude from converted tracks
-            try {
-              delete screenshotDataObj.current[`${item.id}`];
-            } catch (e) {}
-            return false;
-          }
-
-          return true;
-        })
-        .map((item) => convertTrackModelToITrackModel(item));
-
-      const totalBases = curGenomeConfig.current?.navContext?._totalBases;
-      const noViewWindowOffset =
-        totalBases !== undefined && bpRegionSize.current >= totalBases;
-
-      const currViewWindow = noViewWindowOffset
-        ? new OpenInterval(0, windowWidthRef.current)
-        : globalTrackState.current.viewWindow;
-      let trackState = _.cloneDeep(
-        globalTrackState.current?.trackStates?.[dataIdx.current]?.trackState,
-      );
-
-      const xDiff = noViewWindowOffset
-        ? 0
-        : currViewWindow.start - windowWidthRef.current;
-
-      const sameRegionViewWindow = noViewWindowOffset
-        ? { start: 0, end: windowWidthRef.current }
-        : {
-            start:
-              trackState?.genomicFetchCoord[trackState.primaryGenName]
-                ?.primaryVisData?.viewWindow?.start + xDiff,
-            end:
-              trackState?.genomicFetchCoord[trackState.primaryGenName]
-                ?.primaryVisData?.viewWindow?.end + xDiff,
-          };
-      const newScreenShot = getHighlightedXs();
-      setScreenshotData({
-        tracks: convertedITrackModel,
-        trackData: screenshotDataObj.current,
-        highlights: newScreenShot,
-        viewWindow: sameRegionViewWindow,
-        windowWidth: windowWidthRef.current,
-        legendWidth,
-        xOffset: xDiff,
-        selectedRegionSet: selectedRegionSet,
-      });
-      screenshotDataObj.current = {};
-    }
+  function sentScreenshotData(row: { trackId: string }) {
+    if (screenshotRows.current) screenshotRows.current[row.trackId] = row;
   }
+
+  // Each row reports synchronously in a layout effect. Collect once on open
+  // (including an empty view), then ignore late loads and edits until Retake.
+  useEffect(() => {
+    if (!isScreenShotOpen) {
+      screenshotRows.current = Object.create(null);
+      return;
+    }
+    const trackData = screenshotRows.current;
+    if (!trackData) return;
+    screenshotRows.current = null;
+
+    const captured: ITrackModel[] = [];
+    const skipped: string[] = [];
+    for (const track of tracks) {
+      if (track.type === "g3d" || dynamicTypes.has(track.type)) continue;
+      const row = trackData[track.id];
+      if (!row || row.skipped) {
+        skipped.push(track.options?.label || track.label || track.name || track.type);
+        delete trackData[track.id];
+      } else {
+        captured.push(convertTrackModelToITrackModel(row.trackModel));
+      }
+    }
+
+    const width = windowWidthRef.current;
+    const totalBases = curGenomeConfig.current?.navContext?._totalBases;
+    const wholeView = totalBases !== undefined && bpRegionSize.current >= totalBases;
+    const state = globalTrackState.current;
+    const trackState = state.trackStates[dataIdx.current]?.trackState;
+    const primaryStart = trackState?.genomicFetchCoord?.[trackState.primaryGenName]
+      ?.primaryVisData?.viewWindow?.start;
+    const xOffset = wholeView || !Number.isFinite(state.viewWindow?.start)
+      ? 0 : state.viewWindow.start - width;
+    const start = wholeView ? 0 : (Number.isFinite(primaryStart) ? primaryStart : width) + xOffset;
+
+    setScreenshotData({
+      tracks: captured,
+      // Keep Redux from recursively freezing shared renderer data.
+      trackData: Object.freeze(trackData),
+      skipped,
+      genome: genomeConfig.genome.getName(),
+      region: (userViewRegion ?? viewRegion)?.currentRegionAsInput() ?? "",
+      highlights: getHighlightedXs(),
+      viewWindow: { start, end: start + width },
+      windowWidth: width,
+      legendWidth,
+      xOffset,
+      selectedRegionSet: Boolean(selectedRegionSet),
+    });
+  }, [isScreenShotOpen]);
 
   // MARK: METATERMS
   function addTermToMetaSets(tracks: Array<any>) {

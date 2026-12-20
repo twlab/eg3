@@ -249,7 +249,7 @@ The menu lists the settings for the selected track. In the example below, the sa
 
 ![Right-click menu of a bigWig track](./img/tracks-menu-context-menu.png)
 
-Check **Flip vertically** to turn the plot upside down. The axis follows the signal and the genomic coordinates still run in the same direction. Clear the checkbox to restore the original orientation. The setting carries over to shared views and to **Apps → Screenshot → Download SVG**. To start with a flipped track in a data hub, set [`flip`](../datahub/track_properties.md#flip) to `true`.
+Check **Flip vertically** to turn the plot upside down. The axis follows the signal and the genomic coordinates still run in the same direction. Clear the checkbox to restore the original orientation. The setting carries over to shared views and to [**Apps → Screenshot**](apps.md#screenshot) exports in SVG, PDF and PNG. To start with a flipped track in a data hub, set [`flip`](../datahub/track_properties.md#flip) to `true`.
 
 If a track is slow or failed to load, right-click just that track and choose **Reload track** near the bottom of the menu. The Browser retries the data request at the current region and keeps the track settings. This action is unavailable for the ruler or a selection of several tracks.
 

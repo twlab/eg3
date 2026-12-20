@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
+import { checkFigures } from "./check-figures.mjs";
 import { checkSubmenus } from "./check-submenus.mjs";
 import { checkStartup } from "./check-startup.mjs";
 
@@ -169,6 +170,7 @@ try {
   assert.equal(await snp.count(), 0);
   assert.equal(snpRequests.length, 3);
 
+  await checkFigures(page, site);
   await checkSubmenus(page, site);
 
   // WashU directory search should span hub fields. Only an explicit load
