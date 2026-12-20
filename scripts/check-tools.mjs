@@ -32,10 +32,13 @@ try {
   const tools = page.locator(".eg-view-tools");
   const button = (name, state = {}) => tools.getByRole("button", { name, exact: true, ...state });
   const select = tools.getByRole("checkbox", { name: "Select All/None tracks" });
+  const tracks = page.locator("[data-eg-scroll-root]");
+  const rulers = tracks.locator("svg:has(line.svg-line-bg)");
   const legends = page.locator(".TrackLegend-wrap");
   const region = page.locator(".region-button");
   const scale = kb => tools.locator(".eg-view-scale strong").filter({ hasText: new RegExp("\\b" + kb + "(?:\\.0)?\\s*kb\\b", "i") }).waitFor();
   await legends.nth(1).waitFor();
+  await rulers.nth(1).waitFor();
   await page.getByRole("button", { name: "Decline", exact: true }).click();
   await scale(30);
   // The navigator SVG draws its outline outside its content box. Both the
@@ -75,20 +78,30 @@ try {
   await page.keyboard.press("Alt+n");
   await button("Highlight", { pressed: true }).waitFor();
 
+  // The toolbar can show the next region before its tracks are ready.
+  // Wait for both new rulers before issuing another navigation command.
+  const redraw = async action => {
+    const previous = await rulers.elementHandles();
+    assert.equal(previous.length, 2);
+    await action();
+    await page.waitForFunction(nodes => nodes.every(node => !node.isConnected), previous);
+    await rulers.nth(1).waitFor();
+  };
+
   // One-shot navigation preserves the mode. History restores the view.
-  await button("Zoom in 1").click();
+  await redraw(() => button("Zoom in 1").click());
   await scale(15);
   await button("Highlight", { pressed: true }).waitFor();
   assert.ok(await button("Redo").isDisabled());
-  await button("Undo").click();
+  await redraw(() => button("Undo").click());
   await scale(30);
-  await button("Redo").click();
+  await redraw(() => button("Redo").click());
   await scale(15);
   // TrackManager throttles navigation on the leading edge for 150 ms.
   const move = async action => {
     const before = await region.innerText();
     await page.clock.fastForward(200);
-    await action();
+    await redraw(action);
     await page.waitForFunction(text => document.querySelector(".region-button")?.innerText !== text, before);
   };
   await move(() => page.keyboard.press("Alt+o"));
@@ -146,8 +159,7 @@ try {
   // triple-width for panning and the legend covers the left of the plot.
   await page.setViewportSize({ width: 1390, height: 824 });
   await page.goto(site + "?genome=hg38&position=chr4:15669219-15671194");
-  const tracks = page.locator("[data-eg-scroll-root]");
-  const ruler = tracks.locator("svg:has(line.svg-line-bg)").first();
+  const ruler = rulers.first();
   await ruler.locator("text.svg-text-bg").first().waitFor();
   const checkRuler = async () => {
     const { width, plot, labels } = await ruler.evaluate(svg => {
