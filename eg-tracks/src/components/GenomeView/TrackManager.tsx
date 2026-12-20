@@ -4841,7 +4841,8 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
               cache.trackType === "dynamiclongrange" ||
               interactionTracks.has(cache.trackType) ||
               curConfigOptions?.displayMode === "density" ||
-              // hammock barplot auto-scales its y axis to the view window
+              // Score bars auto-scale their y axis to the view window.
+              cache.trackType === "rgbpeak" ||
               (cache.trackType === "hammock" &&
                 curConfigOptions?.displayMode === "barplot") ||
               (cache.trackType === "genomealign" && !useFineModeNav.current) ||

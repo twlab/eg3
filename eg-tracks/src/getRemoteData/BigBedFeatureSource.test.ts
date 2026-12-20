@@ -1,7 +1,8 @@
+import { readFileSync } from "node:fs";
 import { afterEach, expect, it, vi } from "vitest";
 import { localFetchTypeMap } from "../getLocalData/localFetchTypeMap";
 import { fetchTypeMap } from "./fetchTypeMap";
-import BigGenePredSource from "./BigGenePredSource";
+import BigBedFeatureSource from "./BigBedFeatureSource";
 
 vi.hoisted(() => {
   vi.stubGlobal("self", globalThis);
@@ -26,7 +27,7 @@ function ints(...values: number[]) {
 
 // Small uncompressed BigBed. One data block spans "1" and "chr1" with
 // transcripts at identical coordinates, exercising the actual GMOD reader.
-function bigBed(id = "tx1", fieldCount = 20) {
+function bigBed(id = "tx1", fieldCount = 20, definedFields = 12) {
   const chromTree = Buffer.concat([
     ints(0x78ca8c91, 2, 4, 8, 2, 0, 0, 0, 0x20001),
     Buffer.from("1\0\0\0"), ints(0, 1000),
@@ -41,7 +42,7 @@ function bigBed(id = "tx1", fieldCount = 20) {
   const indexOffset = dataOffset + 8 + block.length;
   return Buffer.concat([
     ints(0x8789f2eb, 4, chromOffset, 0, dataOffset, 0, indexOffset, 0,
-      (12 << 16) | fieldCount, 0, 0, 64, 0, 0, 0, 0),
+      (definedFields << 16) | fieldCount, 0, 0, 64, 0, 0, 0, 0),
     Buffer.alloc(40), chromTree, ints(2, 0), block,
     // R-tree header and a single leaf indexing both transcripts.
     ints(0x2468ace0, 1, 1, 0, 0, 100, 1, 200, indexOffset, 0, 2, 0),
@@ -61,17 +62,21 @@ it("keeps raw BED12+8 fields and exact contigs for a local file", async () => {
   ]);
 });
 
-it("uses byte ranges and bypasses the cache only for Reload track", async () => {
-  let bytes = bigBed();
+function mockRanges(url: string, bytes: () => Uint8Array<ArrayBuffer>) {
   const requests = vi.fn(async (input: string, init: RequestInit) => {
     expect(input).toBe(url);
     expect(init.credentials).toBe("omit");
     const range = new Headers(init.headers).get("range");
     const [, start, end] = /^bytes=(\d+)-(\d+)$/.exec(range!)!;
-    return new Response(bytes.subarray(+start, +end + 1), { status: 206 });
+    return new Response(bytes().subarray(+start, +end + 1), { status: 206 });
   });
   vi.stubGlobal("fetch", requests);
+  return requests;
+}
 
+it("uses byte ranges and bypasses the cache only for Reload track", async () => {
+  let bytes = bigBed();
+  const requests = mockRanges(url, () => bytes);
   for (const [id, reload, needsHeader] of [
     ["tx1", false, true], ["tx1", false, false], ["new", true, true], ["new", false, true],
   ] as const) {
@@ -89,11 +94,39 @@ it("uses byte ranges and bypasses the cache only for Reload track", async () => 
 it("bounds unzoomed reads and rejects full downloads or plain BigBed", async () => {
   const request = vi.fn(async () => new Response("whole file"));
   vi.stubGlobal("fetch", request);
-  const source = new BigGenePredSource(url);
+  const source = new BigBedFeatureSource(url, type);
   await expect(source.getData([{ chr: "1", start: 0, end: 50_000_001 }]))
     .rejects.toThrow(/zoom in/);
   expect(request).not.toHaveBeenCalled();
   await expect(source.getData(nav)).rejects.toThrow(/expected 206/);
-  const plain = new BigGenePredSource(new Blob([bigBed("tx", 12)]));
+  const plain = new BigBedFeatureSource(new Blob([bigBed("tx", 12)]), type);
   await expect(plain.getData(nav)).rejects.toThrow(/BED12\+8/);
+  const noScore = new BigBedFeatureSource(new Blob([bigBed("tx", 20, 4)]), "rgbpeak");
+  await expect(noScore.getData(nav)).rejects.toThrow(/score in column 5/);
+});
+
+it("reads the same BED9 peaks from a local file and remote ranges, even at low zoom", async () => {
+  const example = new URL("../../../docs/static/downloads/rgbpeak/example.bb", import.meta.url);
+  const bytes = new Uint8Array(readFileSync(example));
+  const type = "rgbpeak";
+  const nav = [{ chr: "17", start: 7660000, end: 7690000 }];
+  const peakUrl = "https://example.org/peaks.bb";
+  const options = { nav, basesPerPixel: 5000 };
+  const local = await localFetchTypeMap[type]({
+    ...options, trackModel: { type, id: "rgb", fileObj: new Blob([bytes]) },
+  });
+  const peaks = local[0].data;
+  expect(local[0].chr).toBe("17");
+  expect(peaks.map(peak => peak.score)).toEqual([500, 780, 370, 1000, 630, 290, 850, 460]);
+  expect(peaks[0]).toEqual({
+    start: 7660700, end: 7663300, name: "Peak_A", strand: "+", score: 500, color: "rgb(0,127,131)",
+  });
+  const requests = mockRanges(peakUrl, () => bytes);
+  const trackModel = { type, url: peakUrl };
+  expect(await fetchTypeMap[type]({ ...options, trackModel })).toEqual(local);
+  await expect(fetchTypeMap.biggenepred({ ...options, trackModel: { ...trackModel, type: "biggenepred" } }))
+    .rejects.toThrow(/BED12\+8/);
+  requests.mockClear();
+  expect(await fetchTypeMap[type]({ ...options, trackModel, reload: true })).toEqual(local);
+  expect(new Set(requests.mock.calls.map(([, init]) => init.cache))).toEqual(new Set(["reload"]));
 });

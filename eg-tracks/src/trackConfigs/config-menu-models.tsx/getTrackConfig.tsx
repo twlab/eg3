@@ -33,7 +33,7 @@ import { DynamicLongrangeTrackConfig } from "./DynamicLongrangeTrackConfig";
 import { OmeroidrTrackConfig } from "./OmeroidrTrackConfig";
 // import { Omero4dnTrackConfig } from "./Omero4dnTrackConfig";
 import { DynseqTrackConfig } from "./DynseqTrackConfig";
-// import { RgbpeakTrackConfig } from "./RgbpeakTrackConfig";
+import { RgbpeakTrackConfig } from "./RgbpeakTrackConfig";
 import { VcfTrackConfig } from "./VcfTrackConfig";
 import { BoxplotTrackConfig } from "./BoxplotTrackConfig";
 // import { BedcolorTrackConfig } from "./BedcolorTrackConfig";
@@ -78,7 +78,7 @@ export const TYPE_NAME_TO_CONFIG = {
   // snv: PairwiseSegmentTrackConfig,
   // snv2: SnvSegmentTrackConfig,
   // protein: ProteinTrackConfig,
-  // rgbpeak: RgbpeakTrackConfig,
+  rgbpeak: RgbpeakTrackConfig,
   vcf: VcfTrackConfig,
 
   // rmskv2: Rmskv2TrackConfig, !

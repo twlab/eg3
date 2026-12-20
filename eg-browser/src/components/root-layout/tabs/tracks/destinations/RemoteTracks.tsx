@@ -739,7 +739,7 @@ export const TYPES_DESC = {
   omero4dn: "image data from 4DN (4D Nucleome Data Portal)",
   omeroidr: "image data from IDR (Image Data Resource)",
   dynseq: "dynamic sequence",
-  rgbpeak: "peak in bigbed format with RGB value",
+  rgbpeak: "bigBed peaks colored by itemRgb and scaled by score",
   vcf: "Variant Call Format",
   boxplot: "show numerical data as boxplots",
   rmskv2: "RepeatMasker V2 structure with color",

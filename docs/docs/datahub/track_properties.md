@@ -11,6 +11,7 @@ sidebar_position: 3
 | kind | types |
 | --- | --- |
 | annotation | `bed`, `bedcolor`, `bigbed`, `bigbedcolor`, `biggenepred`, `refbed`, `hammock`, `geneAnnotation`, `categorical`, `repeatmasker`, `rmskv2`, `jaspar`, `snp`, `vcf` |
+| peak | [`rgbpeak`](../tracks/file-tracks.md#rgbpeak) |
 | numerical | `bigWig`, `bedGraph`, `qBED`, `boxplot`, `dynseq`, `matplot` |
 | methylation | `methylC`, `modbed` |
 | interaction | `hic`, `longrange`, `longrangecolor`, `bigInteract` |
@@ -233,6 +234,7 @@ strand and `color2` for items on the reverse strand.
 ### height
 
 `height` controls the height of the track which is specified as a number and displayed in *pixels*.
+For [`rgbpeak`](./example_datahub.md#rgbpeak), it sets the plot height in both `full` and `density` modes.
 For annotation tracks it applies in `density` [display mode](#displaymode); in `full` mode the
 height follows the number of rows, see [maxRows](#maxrows).
 
@@ -243,6 +245,8 @@ For a file whose chromosomes are named `1`, `2`, `3`… (Ensembl style) instead 
 from the file. In the right-click menu this is **Ensembl Style**.
 
 ### yScale
+
+To compare [rgbpeak](../tracks/file-tracks.md#rgbpeak) tracks using the same BED score range, set `"options": { "yScale": "fixed", "yMin": 0, "yMax": 1000 }`. Auto scaling uses the visible peaks.
 
 `yScale` allows you to configure the track's y-scale. Options include *auto* or *fixed*. *auto* sets the y-scale from 0 to the max value of values in the view region for a given track. *fixed* means you can specify the *minimal* and *maximal* value.
 
@@ -303,7 +307,7 @@ The two top tracks below have independent maxima of 13 and 32. The bottom two sh
 | type | display mode |
 | --- | --- |
 | bigWig, bedGraph | *auto* (default), *bar*, *heatmap* |
-| bed, bigBed, bigGenePred, refBed, geneAnnotation, repeatmasker | *full* (default), *density* |
+| bed, bigBed, rgbpeak, bigGenePred, refBed, geneAnnotation, repeatmasker | *full* (default), *density* |
 | hic, longrange, longrangecolor, bigInteract | *heatmap* (default), *arc*, *flatarc*, *square* |
 
 In *auto* mode a numerical track is drawn as bars, or as a heatmap when the track is very short.

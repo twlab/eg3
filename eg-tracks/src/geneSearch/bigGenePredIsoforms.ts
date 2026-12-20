@@ -1,12 +1,12 @@
-import { openBigGenePred } from "../getRemoteData/BigGenePredSource";
+import { openBigBed } from "../getRemoteData/BigBedFeatureSource";
 import type Gene from "../models/Gene";
 import { bigGenePredGene } from "./bigGenePred";
 import { displayChrom, type TrixMatch } from "./sources";
 
-const readers = new Map<string, ReturnType<typeof openBigGenePred>>();
+const readers = new Map<string, ReturnType<typeof openBigBed>>();
 
 export function geneReader(url: string, reload = false) {
-  const reader = (!reload && readers.get(url)) || openBigGenePred(url, reload ? "reload" : "default");
+  const reader = (!reload && readers.get(url)) || openBigBed(url, reload ? "reload" : "default");
   readers.delete(url);
   readers.set(url, reader);
   if (readers.size > 3) readers.delete(readers.keys().next().value!);
