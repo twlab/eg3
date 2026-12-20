@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import React, { useEffect, useMemo } from "react";
+import { motion, AnimatePresence, useMotionValue } from "framer-motion";
 import { useAppSelector, useAppDispatch } from "@/lib/redux/hooks";
 import { selectToolState } from "@/lib/redux/slices/utilitySlice";
 import { Tool } from "wuepgg3-track";
@@ -9,18 +9,10 @@ import {
   updateCurrentSession,
 } from "../../../lib/redux/slices/browserSlice";
 
-interface MousePosition {
-  x: number;
-  y: number;
-}
-
 const MouseFollowingTooltip: React.FC = () => {
-  const [mousePosition, setMousePosition] = useState<MousePosition>({
-    x: 0,
-    y: 0,
-  });
-
-  const currentSession = useAppSelector(selectCurrentSession);
+  const left = useMotionValue(16);
+  const top = useMotionValue(-10);
+  const tracks = useAppSelector(state => selectCurrentSession(state)?.tracks);
   const sessionId = useAppSelector(selectCurrentSessionId);
   const toolState = useAppSelector(selectToolState);
   const dispatch = useAppDispatch();
@@ -45,27 +37,25 @@ const MouseFollowingTooltip: React.FC = () => {
     return null;
   };
 
-  // Track mouse movement
+  // Keep the cursor position ready for keyboard shortcuts without rendering
+  // the selection notice or recounting every track on each mouse move.
   useEffect(() => {
+    if (!sessionId) return;
     const handleMouseMove = (e: MouseEvent) => {
-      setMousePosition({ x: e.clientX, y: e.clientY });
+      left.set(e.clientX + 16);
+      top.set(e.clientY - 10);
     };
 
     document.addEventListener("mousemove", handleMouseMove);
     return () => document.removeEventListener("mousemove", handleMouseMove);
-  }, []);
-
-  useEffect(() => {
-    if (!sessionId) {
-      // Tool state is managed in Redux; nothing to do here
-    }
-  }, [sessionId]);
+  }, [sessionId, left, top]);
 
   const toolName = getToolName();
 
   // Count selected tracks
-  const selectedTracksCount =
-    currentSession?.tracks?.filter((track) => track.isSelected).length || 0;
+  const selectedTracksCount = useMemo(
+    () => tracks?.filter(track => track.isSelected).length ?? 0, [tracks],
+  );
 
   // Show tooltip only for toggle tools that have a cursor interaction role
   const shouldShow = toolName !== null;
@@ -75,10 +65,7 @@ const MouseFollowingTooltip: React.FC = () => {
       {shouldShow && sessionId && (
         <motion.div
           className="fixed z-[9999] pointer-events-none select-none"
-          style={{
-            left: mousePosition.x + 16,
-            top: mousePosition.y - 10,
-          }}
+          style={{ left, top }}
           initial={{ opacity: 0 }}
           animate={{ opacity: 0.7 }}
           exit={{ opacity: 0 }}
@@ -104,18 +91,10 @@ const MouseFollowingTooltip: React.FC = () => {
           exit={{ opacity: 0, y: -10 }}
           transition={{ duration: 0.2 }}
           onClick={() => {
-            if (currentSession) {
-              const updatedTracks = currentSession.tracks.map((track) => ({
-                ...track,
-                isSelected: false,
+            if (tracks) {
+              dispatch(updateCurrentSession({
+                tracks: tracks.map(track => track.isSelected ? { ...track, isSelected: false } : track),
               }));
-
-              dispatch(
-                updateCurrentSession({
-                  ...currentSession,
-                  tracks: updatedTracks,
-                })
-              );
             }
           }}
         >

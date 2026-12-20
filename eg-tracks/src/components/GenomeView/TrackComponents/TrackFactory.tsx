@@ -16,7 +16,6 @@ import {
 } from "./displayModeComponentMap";
 const TOP_PADDING = 2;
 import { trackOptionMap } from "./defaultOptionsMap";
-import _ from "lodash";
 import MetadataIndicator from "./commonComponents/MetadataIndicator";
 import Loading from "./commonComponents/Loading";
 import "./commonComponents/loading.css";
@@ -44,7 +43,6 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
   trackManagerState,
   globalTrackState,
   isScreenShotOpen,
-  legendRef,
   metaSets,
   onColorBoxClick,
   messageData,
@@ -86,7 +84,6 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
       : { ...trackOptionMap["error"].defaultOptions };
   }
 
-  const scrollPanEnabled = true;
   const svgHeight = useRef(40);
   const updateSide = useRef("right");
   const updatedLegend = useRef<any>(undefined);
@@ -483,9 +480,8 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
 
   useEffect(() => {
     if (viewWindowConfigChange && id in viewWindowConfigChange.trackToDrawId) {
-      let trackState = _.cloneDeep(
-        globalTrackState.current.trackStates[dataIdx].trackState,
-      );
+      // As for the initial draw, only top-level window fields are changed.
+      const trackState = { ...globalTrackState.current.trackStates[dataIdx].trackState };
       let cacheTrackData = caches[`${id}`];
       const xDiff =
         viewWindowConfigChange.viewWindow.start -
@@ -569,29 +565,22 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
       }}
     >
       <div
-        ref={legendRef}
-        style={
-          scrollPanEnabled
-            ? {
-                position: "sticky",
-                left: 0,
-                alignSelf: "stretch",
-                flexShrink: 0,
-                willChange: "transform",
-                zIndex: 2,
-                pointerEvents: "none",
-              }
-            : {
-                position: "absolute",
-                left: 0,
-                top: 0,
-
-                willChange: "transform",
-                zIndex: 2,
-                pointerEvents: "none",
-              }
-        }
+        style={{
+          position: "sticky",
+          left: 0,
+          alignSelf: "stretch",
+          flexShrink: 0,
+          transform: "translate3d(var(--eg-legend-x, 0px), 0, 0)",
+          zIndex: 2,
+          pointerEvents: "none",
+        }}
       >
+        <div
+          className={trackModel.isSelected
+            ? "Track-border-container Track-selected-border"
+            : "Track-border-container"}
+          style={{ width: windowWidth + legendWidth, right: "auto" }}
+        />
         <div
           style={{
             width: legendWidth,
@@ -643,43 +632,43 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
             />
           )}
         </div>
-        {/* Show Loading component when loading, or HiddenIndicator when data is loaded and items are hidden */}
-        <Loading
-          buttonLabel={
-            (viewComponent && dataIdx !== viewComponent.dataIdx) ||
-            !viewComponent
-              ? "Loading View"
-              : "Getting Data"
-          }
-          height={
-            !viewComponent
-              ? 40
-              : getConfigOptions().displayMode === "full"
-                ? !fetchError.current
-                  ? svgHeight.current
-                  : 40
-                : !fetchError.current
-                  ? getConfigOptions().height
-                  : 40
-          }
-          color={trackModel.isSelected ? "black" : "var(--font-color)"}
-          isVisible={isLoading}
-          legendWidth={legendWidth}
-        >
-          <div>
-            {trackModel.id in messageData
-              ? messageData[`${trackModel.id}`].map((item, index) => {
-                  return (
-                    <div key={`${trackModel.index}loading-` + `${index}`}>
-                      {item.genomicLoci
-                        ? item.genomicLoci.map((item) => item.toString())
-                        : ""}{" "}
-                    </div>
-                  );
-                })
-              : ""}
-          </div>
-        </Loading>
+        {isLoading && (
+          <Loading
+            buttonLabel={
+              (viewComponent && dataIdx !== viewComponent.dataIdx) ||
+              !viewComponent
+                ? "Loading View"
+                : "Getting Data"
+            }
+            height={
+              !viewComponent
+                ? 40
+                : getConfigOptions().displayMode === "full"
+                  ? !fetchError.current
+                    ? svgHeight.current
+                    : 40
+                  : !fetchError.current
+                    ? getConfigOptions().height
+                    : 40
+            }
+            color={trackModel.isSelected ? "black" : "var(--font-color)"}
+            legendWidth={legendWidth}
+          >
+            <div>
+              {trackModel.id in messageData
+                ? messageData[`${trackModel.id}`].map((item, index) => {
+                    return (
+                      <div key={`${trackModel.index}loading-` + `${index}`}>
+                        {item.genomicLoci
+                          ? item.genomicLoci.map((item) => item.toString())
+                          : ""}{" "}
+                      </div>
+                    );
+                  })
+                : ""}
+            </div>
+          </Loading>
+        )}
 
         <div
           style={{
@@ -733,7 +722,7 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
 
           position: "relative",
           willChange: "transform",
-          left: scrollPanEnabled ? 0 : legendWidth,
+          left: 0,
           //  + viewComponent?.xOffset || 0,
         }}
       >

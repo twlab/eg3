@@ -36,6 +36,12 @@ export async function checkFigures(page, site) {
     await page.goto(site + "?genome=hg38&position=chr17:7660000-7690000&noDefaultTracks=1&hub=" +
       encodeURIComponent(hub + "data.json"));
     await slow;
+    // An outstanding request must not leave a stale selection in a ready row.
+    const selected = page.locator(".Track-selected-border");
+    await page.locator(".TrackLegend-label").filter({ hasText: "First" }).click({ modifiers: ["Shift"] });
+    await selected.waitFor();
+    await page.keyboard.press("Escape");
+    await selected.waitFor({ state: "detached" });
     await page.locator(".TrackLegend-label").filter({ hasText: "Second" }).click({ modifiers: ["Shift"] });
     await button("Apps").click();
     await button("Screenshot").click();

@@ -90,6 +90,7 @@ yarn package:browser
 yarn package:basic
 node scripts/check-basic.mjs
 node scripts/check-tools.mjs
+node scripts/check-many-tracks.mjs
 node scripts/check-dynamic.mjs
 node scripts/check-interactions.mjs
 node scripts/check-interactions.mjs --basic
@@ -102,6 +103,10 @@ yarn workspace eg3-docs build
 yarn test:embed
 node docs/scripts/site-embed.mjs
 ```
+
+The many-track check opens 48 local bedGraph files in Chrome and checks that a pan followed by a resize keeps labels aligned and that undoing and redoing a reorder reuses the loaded tracks. It exports a selected row below the viewport to SVG. It also checks that finished rows have no loading animations and that panning leaves individual border styles alone.
+
+To compare larger sessions locally, run `node scripts/check-many-tracks.mjs --measure eg-browser/dist 240`. Substitute another build directory to test a previous release with the same synthetic signals. The script reports Chrome main-thread work during 48 animation frames, idle loaders and border style changes. Compare several runs on the same machine. These timings exclude file loading and network latency. CI checks behavior without a timing threshold.
 
 The track type check must pass. The stricter browser configuration still reports existing errors. CI compares the browser against the PR base or the revision before the push, using each revision's own locked dependencies. It fails on new errors, including extra occurrences of an existing error in the same file. Moving a line within a file is fine. Renaming a file or changing an error message can count as a new error.
 
