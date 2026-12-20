@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import FacetTable from "./FacetTable";
 import TabView from "@/components/ui/tab-view/TabView";
 import useExpandedNavigationTab from "@/lib/hooks/useExpandedNavigationTab";
@@ -6,14 +7,8 @@ import {
   selectCurrentSession,
   updateCurrentSession,
 } from "@/lib/redux/slices/browserSlice";
-import {
-  selectUcscHubs,
-  selectCustomTracksPool,
-  selectPublicTracksPool,
-} from "@/lib/redux/slices/hubSlice";
+import { useFacetTracks } from "./useFacetTracks";
 import { type ITrackModel } from "wuepgg3-track";
-import { hubModels, type ConnectedHub } from "@/lib/ucscConnection";
-import { useMemo } from "react";
 
 export default function TrackFacetTable() {
   useExpandedNavigationTab();
@@ -34,14 +29,6 @@ export default function TrackFacetTable() {
       ]}
     />
   );
-}
-
-function useFacetTracks(source: ConnectedHub["source"]) {
-  const pool = useAppSelector(source === "public" ? selectPublicTracksPool : selectCustomTracksPool);
-  const hubs = useAppSelector(selectUcscHubs);
-  return useMemo(() => [
-    ...pool, ...hubs.filter(hub => hub.source === source).flatMap(hub => hubModels(hub)),
-  ], [hubs, pool, source]);
 }
 
 function PublicTracks() {

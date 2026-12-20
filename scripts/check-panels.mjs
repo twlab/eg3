@@ -162,6 +162,51 @@ try {
   assert.equal(await snp.count(), 0);
   assert.equal(snpRequests.length, 3);
 
+  // WashU directory search should span hub fields. Only an explicit load
+  // makes the hub's individual tracks searchable.
+  const hubFile = "https://example.org/test/eye.json";
+  const hubReads = [];
+  const genomePath = site + "assets/genomes/hg38-*.json";
+  await page.route(genomePath, route => {
+    const file = path.basename(new URL(route.request().url()).pathname);
+    const genome = JSON.parse(readFileSync(path.join(dist, "assets/genomes", file)));
+    genome.publicHubList = [
+      { genome: "hg38", name: "Eye atlas", collection: "Test group", url: hubFile, description: "Retina" },
+      { genome: "hg38", name: "Heart atlas", collection: "Test group", url: hubFile + ".other" },
+    ];
+    return route.fulfill({ json: genome });
+  });
+  await page.route("https://example.org/test/**", route => {
+    const url = route.request().url();
+    hubReads.push(url);
+    if (url !== hubFile) return route.abort();
+    const row = { name: "Astrocyte", type: "bigwig", url: "data.bw", metadata: { Assay: "ATAC", Sample: ["Eye", "Glia"] } };
+    return route.fulfill({ headers: { "access-control-allow-origin": "*" }, json: [row, row] });
+  });
+  await page.goto(site + "?genome=hg38");
+  await tracks.click();
+  await button("Public Data Hubs").click();
+  const directoryQuery = panel.getByLabel("Search hubs", { exact: true });
+  await directoryQuery.fill("hg38 retina group");
+  assert.equal(await button("Load Heart atlas for hg38").count(), 0);
+  assert.deepEqual(hubReads, []);
+  await button("Load Eye atlas for hg38").click();
+  await button("Loaded Eye atlas for hg38").waitFor();
+  await button("Loaded tracks").click();
+  await panel.getByText("Facet table", { exact: true }).waitFor();
+  await panel.getByLabel("Search loaded tracks").fill("glia atlas atac");
+  await panel.getByText("1 match", { exact: true }).waitFor();
+  assert.deepEqual(hubReads, [hubFile]);
+  const dataFile = page.waitForRequest("https://example.org/test/data.bw*");
+  await button("Add Astrocyte").click();
+  await dataFile;
+  assert.ok(await button("Displayed Astrocyte").isDisabled());
+  await panel.getByRole("button", { name: "Clear search", exact: true }).click();
+  await panel.getByText("Facet table", { exact: true }).waitFor();
+  await button("Hubs").click();
+  assert.equal(await directoryQuery.inputValue(), "hg38 retina group");
+  await page.unroute(genomePath);
+
   // Public hub discovery is opt-in. Only a matching assembly can be loaded,
   // and adding its metadata to the facet table must not contact a file host.
   let directories = 0;
@@ -323,6 +368,17 @@ try {
   await button("Back").click();
   await button("Back").click();
   const reopenLab = button("Lab · hg38");
+  // The shared search includes connected public UCSC tracks, never pasted
+  // custom hubs, unsupported rows or HTTP-only metadata previews.
+  await button("Public Data Hubs").click();
+  await button("Loaded tracks").click();
+  const publicQuery = panel.getByLabel("Search loaded tracks");
+  await publicQuery.fill("signal");
+  await panel.getByText("1 match", { exact: true }).waitFor();
+  await button("Add Heart signal").waitFor();
+  await publicQuery.fill("Signal Two");
+  await panel.getByText("No loaded tracks match your search.").waitFor();
+  await button("Back").click();
   await reopenLab.click();
   assert.equal(await one.isDisabled(), true);
   await button("Disconnect hub").click();
