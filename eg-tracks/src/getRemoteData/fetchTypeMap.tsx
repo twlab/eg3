@@ -1,3 +1,4 @@
+import { referenceGenome } from "../geneSearch/referenceGenome";
 import TabixSource from "./tabixSource";
 import { fetchFourDnBoundaries, isFourDnBoundaryUrl } from "./fourDnBoundaries";
 import BigSourceWorkerGmod from "./BigSourceWorkerGmod";
@@ -125,7 +126,7 @@ async function refGeneFetch(regionData: any) {
   if (trackModel["apiConfig"] && trackModel["apiConfig"]["genome"]) {
     genomeName = trackModel["apiConfig"]["genome"];
   } else {
-    genomeName = regionData.genomeName;
+    genomeName = referenceGenome(regionData.genomeName);
   }
 
   if (

@@ -1,10 +1,11 @@
+import { referenceGenome } from "./referenceGenome";
 import { preloadNames, searchNames } from "./indexClient";
 import { preloadTrix, searchTrix } from "./trix";
 import { displayChrom } from "./sources";
 import type { Choice, Source } from "./sources";
 
 export async function referenceGenes(genome: string, q: string, exact: boolean, signal: AbortSignal) {
-  const url = new URL("https://lambda.epigenomegateway.org/v3/" + encodeURIComponent(genome) + "/genes/queryName");
+  const url = new URL("https://lambda.epigenomegateway.org/v3/" + encodeURIComponent(referenceGenome(genome)) + "/genes/queryName");
   url.searchParams.set("q", q);
   url.searchParams.set(exact ? "isExact" : "getOnlyNames", "true");
   const response = await fetch(url, { signal });

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ITrackModel } from "../types/track-container";
 import { preloadNames, searchNames } from "./indexClient";
-import { scheduleGeneIndex, searchTrack } from "./query";
+import { referenceGenes, scheduleGeneIndex, searchTrack } from "./query";
 import { fromLocus, matchesTranscript } from "./refBed";
 import {
   displayChrom, geneSearchTabs, position, preferredGeneIndex, resolveRefBedUrls, sameLocus, searchSources,
@@ -135,6 +135,30 @@ describe("annotation tabs", () => {
       .toEqual([reference]);
     expect(geneSearchTabs({ Genes: [{ ...api, apiConfig: { genome: "mm10" } }] },
       [{ ...api, genome: "mm10" }], "hg19")).toEqual([]);
+  });
+
+  it("keeps the algae service alias separate from file and catalog identities", async () => {
+    const genome = "Creinhardtii5.6";
+    const alias = "Creinhardtii506";
+    const api = { name: "PhytozomeGene", filetype: "geneAnnotation", apiConfig: { genome: alias } };
+    const file = { ...track, genome };
+    expect(geneSearchTabs([file, api], [], genome).map(tab => tab.label))
+      .toEqual(["Genes", "Reference genes"]);
+    expect(geneSearchTabs([file, api], [], "hg38")).toEqual([]);
+    expect(searchSources([{ ...file, genome: alias }], genome)).toEqual([]);
+    const fetch = vi.fn(async (_url: URL) => new Response("[]"));
+    vi.stubGlobal("fetch", fetch);
+    try {
+      for (const assembly of [genome, alias, "hg38"]) {
+        await referenceGenes(assembly, "Cre01", false, new AbortController().signal);
+      }
+      expect(fetch.mock.calls.map(([url]) => url.pathname)).toEqual([
+        "/v3/Creinhardtii506/genes/queryName", "/v3/Creinhardtii506/genes/queryName",
+        "/v3/hg38/genes/queryName",
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("supports file-only catalogs and displayed indexes without a reference tab or a hub preload", () => {

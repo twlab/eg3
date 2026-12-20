@@ -1,3 +1,4 @@
+import { referenceGenome } from "./referenceGenome";
 import type { ITrackModel } from "../types/track-container";
 import type { NameHit } from "./names";
 
@@ -151,7 +152,7 @@ export function geneSearchTabs(
     const type = track.type || track.filetype;
     const apiGenome = track.apiConfig?.genome;
     return typeof type === "string" && type.toLowerCase() === "geneannotation" &&
-      matchesGenome(track, genome, genomeId) && (!apiGenome || apiGenome === genome);
+      matchesGenome(track, genome, genomeId) && (!apiGenome || apiGenome === genome || apiGenome === referenceGenome(genome));
   }
   if (!customGenome && (configured.some(isReference) || defaultTracks.some(isReference) || tracks.some(isReference))) {
     // A user-added file does not override an existing reference default.
