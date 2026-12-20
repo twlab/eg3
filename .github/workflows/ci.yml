@@ -76,7 +76,9 @@ jobs:
         run: node scripts/check-dynamic.mjs
 
       - name: Test Circlet and Chord interaction views in Chrome
-        run: node scripts/check-interactions.mjs
+        run: |
+          node scripts/check-interactions.mjs
+          node scripts/check-interactions.mjs --basic
 
       - name: Test browser panels in Chrome
         run: node scripts/check-panels.mjs
@@ -86,6 +88,11 @@ jobs:
 
       - name: Test navigator and toolbar toggles in Chrome
         run: node scripts/check-settings.mjs
+
+      - name: Compare tested mirror builds with the release ZIPs
+        run: |
+          node scripts/verify-browser.mjs
+          node scripts/verify-browser.mjs --basic
 
       - name: Build the documentation
         run: yarn workspace eg3-docs build

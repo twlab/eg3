@@ -64,6 +64,7 @@ for (const file of tracked.split("\0").filter(Boolean)) {
   if (name !== "config.json" && !omit(name)) add(name, readFileSync(path.join(root, file)));
 }
 assert.equal(files.has("3Dmol-min.js"), !basic);
+assert.equal(files.has("movie-notices.txt"), !basic);
 assert.ok(!files.has("config.json"));
 for (const item of readdirSync(dist, { recursive: true, withFileTypes: true })) {
   if (item.isDirectory()) continue;

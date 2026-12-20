@@ -1,6 +1,6 @@
 # EG3 v64.2.0 release checklist
 
-The [v64.2.0 browser update](../Version.md#6420) adds public track collections, searchable gene annotations in Region Sets and 3D, and linked genome, structure and microscopy panels. The [public catalog](https://github.com/twlab/eg3-genomes), documentation and [`@twlab/eg` 64.0.0](https://www.npmjs.com/package/@twlab/eg/v/64.0.0) have separate releases. Keep the existing account and session services. No migration or npm publish is needed.
+The [v64.2.0 browser update](../Version.md#6420) adds public track collections, searchable gene annotations in Region Sets and 3D, linked genome, structure and microscopy panels, dynamic tracks, movie export, Circlet and Chord, and smaller Basic builds. The [public catalog](https://github.com/twlab/eg3-genomes), documentation and [`@twlab/eg` 64.0.0](https://www.npmjs.com/package/@twlab/eg/v/64.0.0) have separate releases. Keep the existing account and session services. No migration or npm publish is needed.
 
 ## Prepare the candidate
 
@@ -24,9 +24,12 @@ node scripts/check-basic.mjs
 node scripts/check-tools.mjs
 node scripts/check-dynamic.mjs
 node scripts/check-interactions.mjs
+node scripts/check-interactions.mjs --basic
 node scripts/check-panels.mjs
 node scripts/check-linked-views.mjs
 node scripts/check-settings.mjs
+node scripts/verify-browser.mjs
+node scripts/verify-browser.mjs --basic
 yarn workspace eg3-docs build
 yarn test:embed
 node docs/scripts/site-embed.mjs
@@ -35,6 +38,8 @@ node docs/scripts/site-embed.mjs
 Keep the optional `eg3-browser-basic-*.zip` and `eg3-embed-basic.zip` separate from the full release. Check that hg38 opens with no 3D or animation requests, then open a dynamic track and verify **Apps** → **Export Movie** in the full build. Test an animated GIF and, on a browser with AVC encoding, an MP4.
 
 The [packaging command](../eg-browser/scripts/package-browser.mjs) builds `eg-browser/dist/`, checks the generated files and verifies the filenames and SHA-256 hashes of all 67 built-in assemblies. It writes `eg3-browser-<version>-<build>.zip` and a matching `.sha256` file to the repository's top-level `dist/`. Keep the pair with the reviewed commit ID. Keep the same build for the tests and both sites.
+
+Immediately before transferring the build, run `node scripts/verify-browser.mjs` again. It checks the Full archive checksum and compares every distribution file with the ZIP for the current build ID, except the site-specific `config.json`. Use `--basic` for the Basic mirror. If the comparison fails, stop and check for leftover files or a rebuild. Keep the reviewed ZIP unchanged.
 
 After transferring the pair, verify the ZIP in a private staging directory. For example, replace `BUILD_ID` below with the number in the filename.
 
@@ -58,6 +63,9 @@ Use separate browser profiles and disposable test data. Keep private links, code
 | [Public tracks](docs/use-the-browser/tracks-menu.md#public-data-hubs) | On hg38, filter the UCSC directory and open a hub. Select a supported track. Search ENCODE ChIP signals for `K562 H3K27ac` and 4DN for `WTC-11 cardiac`. Check the first query in Track Facet Table against a loaded hub. For mirrors using their own catalog, [verify the ENCODE files](docs/installation.md#optional-genome-catalog). |
 | [Indexed genes](docs/tracks/searchable-refbed.md#remote) | On hg38, add GENCODE v50 in Remote Tracks with **Use default**. Check the name index ends in `.names.tsv.gz`. In **Apps → Region Set View**, create a set from `TP53` and `EGFR` using that source. |
 | [Linked views](docs/tracks/3d.md#compare-a-locus-with-microscopy) | In the hg19 example, choose **Show in 3D** on HOXA1. Rotate the model, float it and dock it again. The camera, labels and region should stay in place. Open a microscopy thumbnail, choose **Figure 1 layout** and navigate back from a structure segment. If IDR denies full resolution, check for a labeled preview and an OMERO link. |
+| [Movie export](docs/use-the-browser/apps.md#export-movie) | On the Full mirror, create a dynamic track from two signals. Pause on the second frame. Export a GIF and an MP4 where supported. The downloads start with the first frame and the track stays paused on the second. |
+| [Interactions](docs/tracks/interaction-views.md) | On Full and Basic, load the hg19 example hub. Check K562 in Circlet, pan with **Keep open** and download SVG. On GM12878, select **Whole genome** in Chord and verify the bin size and unnormalized label. |
+| [Basic](docs/installation.md#basic-builds) | Open a session with ordinary, dynamic and 3D tracks. Check the ordinary tracks load, unsupported rows are identified, and opening the session in Full restores those tracks. |
 | [GenArk](docs/use-the-browser/pick-genome.md#explore-genark) | Search for `giant panda`, open `GCF_002007445.2`, choose a `TP53` transcript and reload. The assembly and position persist. |
 | [HPRC](docs/use-the-browser/pick-genome.md#hprc) | Search for `HG00438`. Open Hap 2 and check CAT genes and ONT methylation. Compare both haplotypes on hg38, then on CHM13 v2.0. Each alignment has its own tracks. Opening from the same reference preserves the single-region position. |
 | Mirrors and outages | First test with `{}`. Then restore `genomeCatalogUrl`, block the catalog index and reload. In both cases, opening hg38 should fetch `/browser/assets/genomes/hg38-<hash>.json` from the same origin. Unblock the catalog and reload to recover the additional collections. |
