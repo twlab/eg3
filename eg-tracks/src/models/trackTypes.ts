@@ -40,6 +40,7 @@ export const SUPPORTED_TRACK_TYPES: readonly string[] = [
   // interaction
   "hic",
   "longrange",
+  "longrangecolor",
   "biginteract",
   // alignment
   "bam",
@@ -55,6 +56,9 @@ export const SUPPORTED_TRACK_TYPES: readonly string[] = [
   "omeroidr",
   "g3d", // shown in the 3D viewer panel, not as a track row
 ];
+
+// Static interaction rows use the same expanded window and right-click views.
+export const INTERACTION_TYPES = ["hic", "longrange", "longrangecolor", "biginteract"];
 
 const SUPPORTED = new Set(SUPPORTED_TRACK_TYPES);
 

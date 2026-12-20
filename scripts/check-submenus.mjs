@@ -68,7 +68,9 @@ export async function checkSubmenus(page, site) {
   await back();
 
   await button("Remote Tracks").click();
-  await panel.getByRole("combobox", { name: "Track type", exact: true }).selectOption("refBed");
+  const type = panel.getByRole("combobox", { name: "Track type", exact: true });
+  await type.selectOption("longrangecolor");
+  await type.selectOption("refBed");
   const url = "https://example.org/genes.refbed.gz";
   await panel.getByLabel("File URL", { exact: true }).fill(url);
   await button("Use default").click();
@@ -82,7 +84,9 @@ export async function checkSubmenus(page, site) {
   await back();
 
   await button("Local Tracks").click();
-  await panel.getByRole("combobox", { name: "Track type", exact: true }).selectOption("bam");
+  await type.selectOption("longrangecolor");
+  await panel.getByText(/matching .tbi index/).waitFor();
+  await type.selectOption("bam");
   await panel.getByText(/matching .bai index/).waitFor();
   const filePicker = page.waitForEvent("filechooser");
   await panel.getByRole("button", { name: /Choose files/ }).press("Enter");
@@ -92,7 +96,8 @@ export async function checkSubmenus(page, site) {
   await fits();
   await back();
   await button("Local Text Tracks").click();
-  await panel.locator("select").first().waitFor();
+  await type.selectOption("longrangecolor");
+  await panel.getByText(/Use six tab-separated columns/).waitFor();
   await fits();
 
   await button("Apps").click();

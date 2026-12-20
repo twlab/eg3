@@ -21,7 +21,7 @@ interface ArcDisplayProps {
   width: number;
   height: number;
   lineWidth?: number;
-  opacityScale: ScaleLinear<number, number>;
+  opacityScale: (score: number) => number;
   color: string;
   color2?: string;
   forceSvg?: boolean;

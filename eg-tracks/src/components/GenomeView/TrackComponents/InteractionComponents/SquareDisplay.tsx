@@ -1,5 +1,4 @@
 import React from "react";
-import { ScaleLinear } from "d3-scale";
 import pointInPolygon from "point-in-polygon";
 import { PlacedInteraction } from "../../../../models/getXSpan/FeaturePlacer";
 import OpenInterval from "../../../../models/OpenInterval";
@@ -14,7 +13,7 @@ interface SquareDisplayProps {
   viewWindow: OpenInterval;
   width: number;
   height: number;
-  opacityScale: ScaleLinear<number, number>;
+  opacityScale: (score: number) => number;
   color: string;
   color2?: string;
   forceSvg?: boolean;
@@ -70,6 +69,7 @@ export class SquareDisplay extends React.PureComponent<SquareDisplayProps, {}> {
       [xSpan2.start, (xSpan1.end - viewWindow.start) * angle], // Bottom Left
       [xSpan2.end, (xSpan1.end - viewWindow.start) * angle], // Bottom  Right
     ];
+    const fill = placedInteraction.interaction.color || (score >= 0 ? color : color2);
     const key = placedInteraction.generateKey() + index;
 
     this.hmData.push({
@@ -83,7 +83,7 @@ export class SquareDisplay extends React.PureComponent<SquareDisplayProps, {}> {
         <polygon
           key={key}
           points={pointLeft as any} // React can convert the array to a string
-          fill={score >= 0 ? color : color2}
+          fill={fill}
           opacity={opacityScale(score)}
         />
       );
@@ -93,13 +93,13 @@ export class SquareDisplay extends React.PureComponent<SquareDisplayProps, {}> {
           <polygon
             key={key + "left"}
             points={pointLeft as any} // React can convert the array to a string
-            fill={score >= 0 ? color : color2}
+            fill={fill}
             opacity={opacityScale(score)}
           />
           <polygon
             key={key + "right"}
             points={pointRight as any} // React can convert the array to a string
-            fill={score >= 0 ? color : color2}
+            fill={fill}
             opacity={opacityScale(score)}
           />
         </g>
@@ -119,6 +119,7 @@ export class SquareDisplay extends React.PureComponent<SquareDisplayProps, {}> {
     if (polygon) {
       return (
         <div>
+          {polygon.interaction.name && <div>{polygon.interaction.name}</div>}
           <div>Locus1: {polygon.interaction.locus1.toString()}</div>
           <div>Locus2: {polygon.interaction.locus2.toString()}</div>
           <div>Score: {polygon.interaction.score}</div>

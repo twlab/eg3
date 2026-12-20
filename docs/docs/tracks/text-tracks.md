@@ -31,6 +31,7 @@ The **Track Type** list offers these formats. Columns are separated by tabs. For
 | bedGraph | text file in bedGraph format, 4 columns bed file, each column is chromosome, start, end and value |
 | refBed gene annotation | gene annotation track in refBed format |
 | long-range text | the long-range interaction in text format |
+| long-range text with name and color | [Six-column interactions with named, colored links and an example TSV](./file-tracks.md#longrangecolor) |
 | long-range format by CHiCANE | a long-range interaction format by CHiCANE |
 | qBED | Text file in qBED format, comprising 4-6 columns: chrom, start, end, value; and, optionally, strand and annotation |
 | bed regions with colors | standard bed 3 column format + 4th column as color string, hex or rgb or color name |

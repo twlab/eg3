@@ -2,6 +2,8 @@
 sidebar_position: 2
 ---
 
+import useBaseUrl from '@docusaurus/useBaseUrl';
+
 # File-based tracks
 
 **File-based tracks** read their data directly from a track file. For indexed tracks the Browser fetches data blocks for the visible region. A searchable refBed track also uses a separate [name index](./searchable-refbed.md). For this to work:
@@ -139,7 +141,7 @@ For remote tracks, host the files at reader-accessible URLs. The Browser request
 
 Binary formats ([bigWig](#bigwig), [bigBed](#bigbed), [bigGenePred](#biggenepred), [hic](#hic), [bigInteract](#biginteract)) can be used directly.
 
-Text formats ([bed](#bed), [bedGraph](#bedgraph), [bedcolor](#bedcolor), [refBed](#refbed), [hammock](#hammock), [categorical](#categorical), [methylC](#methylc), [modbed](#modbed), [qBED](#qbed), [longrange](#longrange), [VCF](#vcf)) must be [compressed by bgzip and indexed by tabix](http://www.htslib.org/doc/tabix.html). The index file (suffix `.tbi`) must sit at the same URL as the `.gz` file, with `.tbi` added; otherwise give its address in **Index URL** (or `indexUrl` in a datahub).
+Text formats ([bed](#bed), [bedGraph](#bedgraph), [bedcolor](#bedcolor), [refBed](#refbed), [hammock](#hammock), [categorical](#categorical), [methylC](#methylc), [modbed](#modbed), [qBED](#qbed), [longrange](#longrange), [longrangecolor](#longrangecolor), [VCF](#vcf)) must be [compressed by bgzip and indexed by tabix](http://www.htslib.org/doc/tabix.html). The index file (suffix `.tbi`) must sit at the same URL as the `.gz` file, with `.tbi` added; otherwise give its address in **Index URL** (or `indexUrl` in a datahub).
 
 Bed-like files must be sorted first. For a file named `track.bedgraph` you can use the Linux `sort` command, `bedSort` from UCSC, or `sort-bed` from BEDOPS:
 
@@ -727,6 +729,40 @@ The file must be compressed by bgzip and indexed by tabix; see [Prepare track fi
 ![A longrange track of K562 POL2 ChIA-PET interactions](./img/file-tracks-longrange.png)
 
 Menu items: the common ones above, plus **Max value filter**, **Min value filter**, **Data in current view (no expansion)**, **Both anchors in view window** and **Scale with height**.
+
+### longrangecolor
+
+Use `longrangecolor` to give each interaction a name and color. For example, a single track can show different classes of regulatory loops. The six tab-separated columns are the chromosome, start, end, partner with score, name and color. Both anchors use zero-based, half-open coordinates.
+
+```text
+chr17	7668900	7669350	chr17:7675900-7676350,-10	Loop D	#d46120
+chr17	7675900	7676350	chr17:7668900-7669350,-10	Loop D	#d46120
+```
+
+Write each link in both directions. Keep the score, name and color identical in both rows. Use a hex color such as `#d46120`, a name such as `teal` or an RGB value such as `rgb(0,127,131)`. Use `.` for an omitted name or color. A missing or invalid color falls back to the track settings. A negative score keeps its sign and can use any color.
+
+#### Try eight example loops
+
+Open **hg38** at `chr17:7660000-7690000`. These are synthetic examples for testing the format.
+
+- **Plain text** — Download the <a href={useBaseUrl('/downloads/longrangecolor/example.tsv')} download>example TSV</a>. Under **Tracks → Local Text Tracks** choose **long-range text with name and color**.
+- **Local indexed file** — Save the <a href={useBaseUrl('/downloads/longrangecolor/example.tsv.gz')} download>compressed data</a> and <a href={useBaseUrl('/downloads/longrangecolor/example.tsv.gz.tbi')} download>tabix index</a> together. Choose **longrangecolor** under **Tracks → Local Tracks** and select both files.
+- **Remote hub** — Copy the link to the <a href={useBaseUrl('/downloads/longrangecolor/hub.json')}>example hub</a>. Paste the URL into **Tracks → Remote Tracks → Add Data Hubs** and choose **Load Hub**. The hub resolves the file next to the JSON. For a single remote track, choose **longrangecolor** and supply the URL of the compressed file. Enter a **Track label** such as `Colored loops` to identify the row.
+
+Right-click the track to switch to **ARC**. The example hub sets this mode automatically.
+
+![Eight example interactions in four colors on hg38 chromosome 17](./img/longrangecolor.png)
+
+Open [Circlet view](./interaction-views.md) to see eight links from the sixteen rows. Hover over a link to see its name and signed score. The SVG keeps the link colors. Chord groups contacts by chromosome pair.
+
+To prepare your own files, sort the rows and build the index as for BED.
+
+```sh
+LC_ALL=C sort -k1,1 -k2,2n loops.tsv | bgzip -c > loops.tsv.gz
+tabix -p bed loops.tsv.gz
+```
+
+Upload both files to a host that supports [CORS and byte ranges](#configure-your-web-server-to-enable-cors). In a [data hub](../datahub/track_properties.md), set `"type": "longrangecolor"` and point `url` at `loops.tsv.gz`.
 
 ### bigInteract {#biginteract}
 

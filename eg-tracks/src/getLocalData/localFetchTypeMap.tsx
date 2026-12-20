@@ -55,6 +55,7 @@ const BED_OR_TABIX = new Set([
   "matplot",
   "categorical",
   "longrange",
+  "longrangecolor",
   "methylc",
 ]);
 const BIG = new Set(["bigwig", "dynseq", "biginteract"]);
@@ -73,6 +74,7 @@ const TEXT_TYPES = [
   "qbed",
   "refbed",
   "longrange",
+  "longrangecolor",
 ];
 
 let cachedLocalFetchInstance: { [key: string]: any } = {};

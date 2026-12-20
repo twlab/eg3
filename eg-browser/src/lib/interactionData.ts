@@ -2,7 +2,7 @@ import type DisplayedRegionModel from "wuepgg3-track/src/models/DisplayedRegionM
 
 export type Locus = { chr: string; start: number; end: number };
 export type Segment = Locus & { reverse?: boolean };
-export type Contact = { locus1: Locus; locus2: Locus; score: number };
+export type Contact = { locus1: Locus; locus2: Locus; score: number; name?: string; color?: string };
 export type Pair = { a: string; b: string; count: number; score: number };
 
 // The track spans a preloaded region. Project only the visible pixel window
@@ -61,10 +61,11 @@ function overlaps(locus: Locus, index: Map<string, Locus[]>) {
 
 // The longrange format stores each connection from both ends. Cancel one
 // matching reverse row at a time so independent observations survive.
-function isMirror({ locus1, locus2, score }: Contact, outstanding: Map<string, number>) {
+function isMirror({ locus1, locus2, score, name, color }: Contact, outstanding: Map<string, number>) {
   const a = `${locus1.chr}:${locus1.start}-${locus1.end}`;
   const b = `${locus2.chr}:${locus2.start}-${locus2.end}`;
-  const key = a <= b ? JSON.stringify([a, b, score]) : JSON.stringify([b, a, score]);
+  // Two named links can share endpoints and score but describe different features.
+  const key = JSON.stringify([a <= b ? a : b, a <= b ? b : a, score, name, color]);
   const balance = outstanding.get(key) ?? 0;
   // For a self-link both index rows look identical. Pair consecutive copies.
   const direction = a > b || (a === b && balance === 1) ? -1 : 1;
@@ -79,7 +80,7 @@ export function selectContacts(
   scope: "both" | "either" | "chromosomes" | "all",
 ): Contact[] {
   const index = intervalIndex(scope === "all" ? [] : segments);
-  const outstanding = type.toLowerCase() === "longrange" ? new Map<string, number>() : null;
+  const outstanding = ["longrange", "longrangecolor"].includes(type.toLowerCase()) ? new Map<string, number>() : null;
   return data.filter(contact => {
     if (!Number.isFinite(contact?.score)) return false;
     const { locus1, locus2 } = contact;

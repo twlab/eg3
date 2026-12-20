@@ -10,7 +10,7 @@ import {
   localFetchTypeMap,
   textFetchTypeMap,
 } from "../getLocalData/localFetchTypeMap";
-import { isSupportedTrackType } from "../models/trackTypes";
+import { INTERACTION_TYPES, isSupportedTrackType } from "../models/trackTypes";
 
 import { AlignmentSegment } from "../models/AlignmentSegment";
 import { NavContextBuilder } from "../models/NavContextBuilder";
@@ -500,20 +500,12 @@ export async function fetchGenomicData(data: any[]): Promise<any> {
         ) {
           curFetchNav = genomicFetchCoord[genome].queryGenomicCoord;
           visRegion = genomicFetchCoord[genome].queryRegion;
-        } else if (
-          trackModel.type === "longrange" ||
-          trackModel.type === "biginteract" ||
-          trackModel.type === "hic"
-        ) {
+        } else if (INTERACTION_TYPES.includes(trackModel.type)) {
           curFetchNav = regionExpandLoci;
         } else {
           curFetchNav = genomicLoci;
         }
-      } else if (
-        trackModel.type === "longrange" ||
-        trackModel.type === "biginteract" ||
-        trackModel.type === "hic"
-      ) {
+      } else if (INTERACTION_TYPES.includes(trackModel.type)) {
         curFetchNav = regionExpandLoci;
       } else if (trackModel.shouldPlaceRegion) {
         curFetchNav = regionExpandLoci;

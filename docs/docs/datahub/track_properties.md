@@ -13,7 +13,7 @@ sidebar_position: 3
 | annotation | `bed`, `bedcolor`, `bigbed`, `bigbedcolor`, `biggenepred`, `refbed`, `hammock`, `geneAnnotation`, `categorical`, `repeatmasker`, `rmskv2`, `jaspar`, `snp`, `vcf` |
 | numerical | `bigWig`, `bedGraph`, `qBED`, `boxplot`, `dynseq`, `matplot` |
 | methylation | `methylC`, `modbed` |
-| interaction | `hic`, `longrange`, `bigInteract` |
+| interaction | `hic`, `longrange`, `longrangecolor`, `bigInteract` |
 | alignment | `bam`, `genomealign` |
 | dynamic | `dynamic`, `dynamicbed`, `dbedgraph`, `dynamichic`, `dynamiclongrange` |
 | other | `ruler`, `omeroidr`, `g3d` |
@@ -304,7 +304,7 @@ The two top tracks below have independent maxima of 13 and 32. The bottom two sh
 | --- | --- |
 | bigWig, bedGraph | *auto* (default), *bar*, *heatmap* |
 | bed, bigBed, bigGenePred, refBed, geneAnnotation, repeatmasker | *full* (default), *density* |
-| hic, longrange, bigInteract | *heatmap* (default), *arc*, *flatarc*, *square* |
+| hic, longrange, longrangecolor, bigInteract | *heatmap* (default), *arc*, *flatarc*, *square* |
 
 In *auto* mode a numerical track is drawn as bars, or as a heatmap when the track is very short.
 In *density* mode an annotation track shows the number of items along the genome as a bar chart.
@@ -388,7 +388,7 @@ For methylC tracks, the bar and background colors of each methylation context, s
 
 ### Options for interaction tracks
 
-These options apply to `hic`, `longrange` and `bigInteract` tracks.
+These options apply to `hic`, `longrange`, `longrangecolor` and `bigInteract` tracks. With [longrangecolor](../tracks/file-tracks.md#longrangecolor), each valid row color takes priority over the track colors.
 
 - `scoreScale`, `scoreMax`, `scoreMin`: these work like [yScale](#yscale), [yMax](#ymax) and
   [yMin](#ymin), for the interaction scores. With `scoreScale` set to `fixed`, the colors go from

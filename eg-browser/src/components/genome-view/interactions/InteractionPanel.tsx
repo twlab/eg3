@@ -51,6 +51,7 @@ export default function InteractionPanel({ request, source, onClose }: {
   const isChord = mode === "chord";
   const isOverview = scope === "all" || scope === "chromosomes";
   const model = source?.model;
+  const colored = model?.type === "longrangecolor";
   const genome = source?.genome.genome.getName();
   const file: Blob | string = model?.fileObj || model?.url || "";
   const canOverview = model?.type === "hic" && file && (!model.genome || model.genome === genome);
@@ -215,7 +216,7 @@ export default function InteractionPanel({ request, source, onClose }: {
               <label>Palette<select value={palette} onChange={e => setPalette(e.target.value as keyof typeof palettes)}>
                 {Object.keys(palettes).map(key => <option key={key}>{key}</option>)}
               </select></label>
-              {!isChord && <label>Links<input type="color" value={color} onChange={e => setColor(e.target.value)} /></label>}
+              {!isChord && <label>{colored ? "Fallback" : "Links"}<input type="color" value={color} onChange={e => setColor(e.target.value)} /></label>}
             </div>
             {(scope !== "both" || segments.length > 1 || between) && <label className="eg-interaction-check">
               <input type="checkbox" checked={between} onChange={e => setBetween(e.target.checked)} /> Between chromosomes only
@@ -224,7 +225,8 @@ export default function InteractionPanel({ request, source, onClose }: {
               <input type="checkbox" checked={hide} onChange={e => setHide(e.target.checked)} /> Hide contigs with “_”
             </label>
             <small>{isChord ? "Ribbons group chromosome pairs." : "Ranked by absolute score."}
-              {(!isChord || metric === "score") && " Red indicates negative scores."}</small>
+              {colored && !isChord ? " Link colors come from the file."
+                : (!isChord || metric === "score") && " Red indicates negative scores."}</small>
             {pairs.length > 0 && <div className="eg-interaction-pairs">
               <div>Chromosome pair <span>{column === "count" ? "Count" : "Score"}</span></div>
               {sorted.slice(0, 100).map(p => (

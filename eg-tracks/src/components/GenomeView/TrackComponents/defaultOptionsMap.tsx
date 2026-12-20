@@ -372,6 +372,11 @@ export const trackOptionMap: { [key: string]: any } = {
       ...defaultInteractTrack,
     },
   },
+  longrangecolor: {
+    defaultOptions: {
+      ...defaultInteractTrack,
+    },
+  },
   longrange: {
     defaultOptions: {
       ...defaultInteractTrack,

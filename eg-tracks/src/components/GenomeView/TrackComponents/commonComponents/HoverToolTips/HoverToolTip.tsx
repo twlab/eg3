@@ -453,6 +453,7 @@ export const getHoverTooltip = {
           beams: beamElements,
           toolTip: (
             <div>
+              {polygon.interaction.name && <div>{polygon.interaction.name}</div>}
               <div>
                 Locus1:{" "}
                 {polygon.interaction.locus1.chr +
@@ -639,6 +640,7 @@ export const getHoverTooltip = {
       ? {
           toolTip: (
             <div>
+              {interaction.name && <div>{interaction.name}</div>}
               <div>
                 Locus1:{" "}
                 {interaction.locus1.chr +

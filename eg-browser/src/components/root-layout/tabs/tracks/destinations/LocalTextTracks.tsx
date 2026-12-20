@@ -73,10 +73,11 @@ chr1    755977  758438  chr1:758539-760203,2`,
   },
   longrangecolor: {
     label: "long-range text with name and color",
-    desc: "the long-range interaction in text format with feature name and color",
-    example: `chr1        36612957        36628346        chr1:36746973-36748711,10.92        FeatureA        #A7226E  
-chr1        36746973        36748711        chr1:36612957-36628346,10.92        FeatureA        #A7226E  
-chr1        36612957        36628346        chr1:36748712-36749060,7.1        FeatureA        #A7226E`,
+    desc: "Use six tab-separated columns. Add the same name and color to both directions of a link.",
+    example: `chr17	7660800	7661250	chr17:7665900-7666350,9	Loop A	#007f83
+chr17	7662200	7662650	chr17:7671400-7671850,12	Loop B	#1469ae
+chr17	7665900	7666350	chr17:7660800-7661250,9	Loop A	#007f83
+chr17	7671400	7671850	chr17:7662200-7662650,12	Loop B	#1469ae`,
   },
   qbed: {
     label: "qBED",

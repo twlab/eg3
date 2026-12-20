@@ -4331,14 +4331,9 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
           continue;
         }
         if (
-          cacheTrackData.trackType in
-          {
-            hic: "",
-            longrange: "",
-            biginteraction: "",
-            dynamichic: "",
-            dynamiclongrange: "",
-          }
+          interactionTracks.has(cacheTrackData.trackType) ||
+          cacheTrackData.trackType === "dynamichic" ||
+          cacheTrackData.trackType === "dynamiclongrange"
         ) {
           trackToDrawId[key] = false;
           continue;

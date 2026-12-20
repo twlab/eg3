@@ -107,19 +107,15 @@ const InteractionTrackComponent: React.FC<InteractionTrackProps> = (props) => {
   }, [featurePlacer]);
 
   const computeScale = useMemo(() => {
-    return (data: GenomeInteraction[], options: any) => {
+    return (data: GenomeInteraction[], options: any, magnitude: boolean) => {
       const { scoreScale, scoreMin, scoreMax, height, scalePercentile } =
         options;
       // Safety check: handle null, undefined, or empty data
       const safeData = data || [];
       if (scoreScale === ScaleChoices.AUTO) {
-        const item = percentile(
-          scalePercentile!,
-          safeData,
-          (item) => item.score,
-        );
-        const maxScore =
-          safeData.length > 0 ? (item as GenomeInteraction).score : 10;
+        const value = (item: GenomeInteraction) => magnitude ? Math.abs(item.score) : item.score;
+        const item = percentile(scalePercentile!, safeData, value);
+        const maxScore = safeData.length > 0 ? value(item as GenomeInteraction) : 10;
         return {
           opacityScale: scaleLinear()
             .domain([0, maxScore])
@@ -226,7 +222,10 @@ const InteractionTrackComponent: React.FC<InteractionTrackProps> = (props) => {
       region: visRegion, width, window: viewWindow,
     });
   }, [views, genome, forceSvg, options.forceSvg, trackModel, filteredData, visRegion, width, viewWindow]);
-  const scales = computeScale(filteredData, options);
+  // A colored row can carry negative scores. Scale their magnitudes but
+  // keep signs for filtering, tooltips, fallback colors and the views.
+  const magnitude = trackModel.type === "longrangecolor";
+  const scales = computeScale(filteredData, options, magnitude);
 
   let interactionData = placeInteractions(filteredData, visRegion, width);
 
@@ -245,8 +244,8 @@ const InteractionTrackComponent: React.FC<InteractionTrackProps> = (props) => {
       options,
       width,
       height: options.height,
-      opacityScale: scales.opacityScale,
-      heightScale: scales.heightScale,
+      opacityScale: magnitude ? (score: number) => scales.opacityScale(Math.abs(score)) : scales.opacityScale,
+      heightScale: magnitude ? (score: number) => scales.heightScale(Math.abs(score)) : scales.heightScale,
       color: options.color,
       color2: options.color2,
       lineWidth: options.lineWidth,
