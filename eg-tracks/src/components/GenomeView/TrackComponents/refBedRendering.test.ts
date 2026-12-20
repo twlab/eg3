@@ -5,14 +5,47 @@ import Feature from "../../../models/Feature";
 import FeatureArranger from "../../../models/FeatureArranger";
 import NavigationContext from "../../../models/NavigationContext";
 import { renderToStaticMarkup } from "react-dom/server";
+import TrackModel from "../../../models/TrackModel";
+import { getTrackConfig } from "../../../trackConfigs/config-menu-models.tsx/getTrackConfig";
+import ItalicizeTextConfig from "../../../trackConfigs/config-menu-components.tsx/ItalicizeTextConfig";
+import HiddenPixelsConfig from "../../../trackConfigs/config-menu-components.tsx/HiddenPixelsConfig";
+import HideMinimalItemsConfig from "../../../trackConfigs/config-menu-components.tsx/HideMinimalItemsConfig";
 import { trackOptionMap } from "./defaultOptionsMap";
 import { displayModeComponentMap, formatDataByType } from "./displayModeComponentMap";
 
 vi.mock("../TrackManager", () => ({}));
 
+it.each(["refBed", "bigGenePred"])("offers reference gene controls and defaults on %s", type => {
+  const config = (kind: string) => getTrackConfig(new TrackModel({ type: kind, name: "Genes" }));
+  const reference = config("geneAnnotation");
+  const file = config(type);
+  expect(file.getMenuComponents()).toEqual(expect.arrayContaining([
+    ItalicizeTextConfig, HiddenPixelsConfig, HideMinimalItemsConfig,
+  ]));
+  expect(file.getMenuComponents()).toEqual(reference.getMenuComponents());
+  expect(file.getOptions()).toEqual(reference.getOptions());
+});
+
 const record = Object.freeze({
   chr: "1", start: 100, end: 200, 3: "110", 4: "190", 5: "+",
   6: "Example", 7: "tx1", 8: "coding", 9: "100,180,", 10: "120,200,",
+});
+
+it("applies gene label and visibility options to refBed features", () => {
+  const chr = new Feature("chr1", new ChromosomeInterval("chr1", 0, 500));
+  const visRegion = new DisplayedRegionModel(new NavigationContext("test", [chr]));
+  const { defaultOptions, getGenePadding, ROW_HEIGHT } = trackOptionMap.refbed;
+  const render = (options: Record<string, unknown>) => renderToStaticMarkup(displayModeComponentMap.full({
+    trackModel: { id: "test", type: "refbed", options },
+    formattedData: formatDataByType([record], "refbed"),
+    trackState: { visRegion, visWidth: 500, viewWindow: { start: 0, end: 500 } },
+    configOptions: { ...defaultOptions, ...options },
+    windowWidth: 500, legendWidth: 100, getGenePadding, ROW_HEIGHT,
+  }).component);
+  expect(render({ italicizeText: true })).toMatch(/font-style="italic"[^>]*>Example<\/text>/);
+  expect(render({ hiddenPixels: 101 })).not.toContain("Example");
+  expect(render({ maxRows: 1 })).toContain("<rect");
+  expect(render({ maxRows: 1, hideMinimalItems: true })).not.toContain("<rect");
 });
 
 it("keeps the assembly chromosome from a refBed locus group", () => {

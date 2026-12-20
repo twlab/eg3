@@ -32,12 +32,13 @@ To put this same track and search on your website, [download the gene explorer e
 
 <a className="button button--primary margin-bottom--md" href={useBaseUrl('/downloads/refbed/eg3-refbed-tools.zip')} download="eg3-refbed-tools.zip">Download refBed tools (ZIP)</a>
 
-The ZIP contains both Python scripts, tests, instructions, two JSON examples and checksums. To save a script separately, open [prepare_gencode.py](https://raw.githubusercontent.com/twlab/eg3/main/scripts/prepare_gencode.py) or [build_refbed_index.py](https://raw.githubusercontent.com/twlab/eg3/main/scripts/build_refbed_index.py) and choose **Save As**. Keep both scripts in the same folder for GTF conversion.
+The ZIP contains three Python scripts, tests, instructions, two JSON examples and checksums. You can also download [prepare_gencode.py](https://raw.githubusercontent.com/twlab/eg3/main/scripts/prepare_gencode.py), [prepare_refbed_release.py](https://raw.githubusercontent.com/twlab/eg3/main/scripts/prepare_refbed_release.py) and [build_refbed_index.py](https://raw.githubusercontent.com/twlab/eg3/main/scripts/build_refbed_index.py) separately. Keep all three in the same folder.
 
 | I want to… | Start with |
 | --- | --- |
 | Load the example without running scripts | <a href={useBaseUrl('/downloads/refbed/gencode-v50-hg38.json')} download="gencode-v50-hg38.json">Download the hg38 hub</a> and [open it in Remote Tracks](#hub). |
 | Build all three files from GENCODE | [Convert a GTF](#gtf) with `prepare_gencode.py` and `build_refbed_index.py` together. |
+| Package existing transcripts for a new release | [Validate and build all three files](#release) from an existing refBed. |
 | Make my current refBed searchable | [Build only the name index](#existing) with `build_refbed_index.py`. |
 | Configure an EG3 mirror | <a href={useBaseUrl('/downloads/refbed/gencode-v50-hg38-entry.json')} download="gencode-v50-hg38-entry.json">Download a single catalog entry</a> and [set the preferred search annotation](#catalog). |
 
@@ -133,6 +134,29 @@ The description and its source are stored in refBed column 12. Search shows the 
 ![TP53 track popup showing tumor protein p53, HGNC via UCSC kgXref and the Ensembl gene ID](./img/refbed-v50-tooltip.png)
 
 The converter changes [GTF coordinates](https://www.gencodegenes.org/pages/data_format.html) to zero-based, half-open refBed intervals. It includes annotated stop codons in the coding span for transcripts with CDS features. For transcripts without CDS it sets both coding coordinates to the transcript start.
+
+## Prepare a complete release from refBed {#release}
+
+Use `prepare_refbed_release.py` from the [tools ZIP](#downloads) to build data and both indexes together. It accepts plain text, gzip or BGZF in [refBed format](./file-tracks.md#refbed). For an existing BGZF file with a working coordinate index, you can [build just the name index](#existing).
+
+For example, the original yeast SGD import file `sgdGene_load` contains 6,692 refBed records. Use the matching [sacCer3 chromosome list](https://raw.githubusercontent.com/twlab/eg3-genomes/main/source/assemblies/sacCer3/chromosomes.json). For another assembly, use its own `chromosomes.json` from the [genome catalog](https://github.com/twlab/eg3-genomes/tree/main/source/assemblies). The list is an array of objects such as `{"name": "chrI", "length": 230218}`.
+
+With [pysam installed](#gtf), run this command in the folder with your scripts and input files.
+
+```sh
+python prepare_refbed_release.py sgdGene_load release/sgdGene.refbed.gz \
+  --chromosomes chromosomes.json
+```
+
+The tool checks chromosome bounds, coding regions and exons, sorts the rows, chooses TBI or CSI and reads back the indexed records. It preserves the input fields, including descriptions, and refuses to overwrite a release. Use a local folder that supports hard links and has space to stage all three files.
+
+1. Check `release/sgdGene.refbed.gz.manifest.json`. Compare the record counts with the input. Review `unmatchedContigs` before publication. These records remain in the file but the browser may be unable to navigate to them. `skippedLines` counts comments and blank lines. Keep the manifest and its file checksums for future verification.
+2. Upload the BGZF file, coordinate index and name index together in a new versioned directory. For [CSI](#long-contigs), set the full `indexUrl`.
+3. Test a few symbols and transcript IDs through [Remote Tracks](#remote). Confirm the isoforms, descriptions and jump coordinates. Then [add the annotation to the catalog](#catalog). Keep the original release available for saved sessions.
+
+### MANE identifiers
+
+For MANE records with `maneStat` in the final JSON column, the name builder also indexes `Ensembl id`, `NCBI id`, `Ensembl protein`, `NCBI protein` and `NCBI gene`. For example, the hg38 MANE v1.0 record for TP53 is searchable by `NM_000546.6`, `ENST00000269305.9`, `NP_000537.3`, `ENSP00000269305.4`, `GeneID:7157` or `7157`. These IDs point to the same gene. Selecting a transcript or protein ID puts the matching transcript first and keeps other isoforms visible. Rebuild the name index to make those keys searchable in an existing MANE file.
 
 ## Add search to an existing refBed {#existing}
 

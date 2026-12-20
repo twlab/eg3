@@ -73,6 +73,24 @@ class BuildIndexTests(unittest.TestCase):
             "RP23-109H7.1\tchr1\t0\t2\t+\t\t\n"
         ))
 
+    def test_mane_aliases_stay_with_their_locus(self):
+        self.source.write_text(
+            refbed(1, 8, "X", "NM_1.1", '{"maneStat":"MANE Select","Ensembl gene":"G1",'
+                   '"Ensembl id":"ENST1.1","NCBI gene":"GeneID:123","NCBI id":"NM_1.1",'
+                   '"NCBI protein":"NP_1.2","Ensembl protein":"ENSP1.3","description":"unrelated"}')
+            + refbed(2, 7, "X", "NM_2.1", '{"maneStat":"MANE Plus Clinical","Ensembl gene":"G1",'
+                     '"Ensembl id":"ENST2.1","NCBI gene":"GeneID:123","NCBI protein":"-"}')
+            + refbed(10, 15, "X", "NM_3.1", '{"Ensembl gene":"G1","Ensembl id":"other"}')
+            + refbed(20, 25, "Y", "NM_4.1", '{"maneStat":"MANE Select","Ensembl id":"bad,ID",'
+                     '"NCBI protein":"NP_12\\n34","NCBI gene":"unknown"}')
+        )
+        self.build()
+        self.assertEqual(gzip.decompress(self.default.read_bytes()).decode(), (
+            "X\tchr1\t1\t8\t+\tG1\t123,ENSP1.3,ENST1.1,ENST2.1,GeneID:123,NM_1.1,NM_2.1,NP_1.2\n"
+            "X\tchr1\t10\t15\t+\tG1\tNM_3.1\n"
+            "Y\tchr1\t20\t25\t+\t\tNM_4.1\n"
+        ))
+
     def test_bad_input_never_clobbers_previous_index(self):
         self.default.write_bytes(b"old index")
         for row in [

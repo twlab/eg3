@@ -20,7 +20,6 @@ import { RepeatMaskerTrackConfig } from "./RepeatMaskerTrackConfig";
 import { Rmskv2TrackConfig } from "./Rmskv2TrackConfig";
 import { GenomeAlignTrackConfig } from "./GenomeAlignTrackConfig";
 import { RulerTrackConfig } from "./RulerTrackConfig";
-import { RefBedTrackConfig } from "./RefBedTrackConfig";
 import { SnpTrackConfig } from "./SnpTrackConfig";
 import { MatplotTrackConfig } from "./MatplotTrackConfig";
 import { DynamicplotTrackConfig } from "./DynamicplotTrackConfig";
@@ -65,8 +64,8 @@ export const TYPE_NAME_TO_CONFIG = {
   bedcolor: BedcolorTrackConfig,
   biginteract: BigInteractTrackConfig,
   geneannotation: GeneAnnotationTrackConfig,
-  refbed: RefBedTrackConfig,
-  biggenepred: RefBedTrackConfig,
+  refbed: GeneAnnotationTrackConfig,
+  biggenepred: GeneAnnotationTrackConfig,
   methylc: MethylCTrackConfig,
   repeatmasker: RepeatMaskerTrackConfig,
   rmskv2: Rmskv2TrackConfig,

@@ -1,0 +1,103 @@
+"""Run with python3 -m unittest scripts.test_prepare_refbed_release after installing pysam."""
+
+import gzip
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import pysam
+
+
+BUILDER = Path(__file__).with_name("prepare_refbed_release.py")
+CODING = 'chr1\t7\t20\t7\t17\t-\tA\tTX1\tcoding\t7,15,\t10,20,\t{"Ensembl gene": "G1", "description": "α"}'
+NONCODING = "chr1\t1\t5\t0\t0\t+\tB\tTX2\t\t1\t5\t"
+
+
+class ReleaseTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        self.source = root / "gene_load"
+        self.chromosomes = root / "chromosomes.json"
+        self.chromosomes.write_text('[{"name":"chr1","length":600000000}]')
+        self.output = root / "release" / "example.refbed.gz"
+
+    def build(self, output=None, error=None):
+        result = subprocess.run([
+            sys.executable, "-B", BUILDER, self.source, output or self.output,
+            "--chromosomes", self.chromosomes,
+        ], capture_output=True, text=True)
+        if error:
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(error, result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+        else:
+            self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stderr
+
+    def test_preserves_rows_and_reports_unknown_contigs(self):
+        extra = NONCODING.replace("chr1", "chrUn")
+        text = "\r\n".join(["# Header", "", extra, CODING, NONCODING, CODING])
+        self.source.write_bytes(gzip.compress(text.encode()))
+        self.assertIn("unmatchedContigs", self.build())
+        expected = [NONCODING, CODING, CODING, extra]
+        self.assertEqual(gzip.decompress(self.output.read_bytes()).decode().splitlines(), expected)
+        with pysam.TabixFile(str(self.output), encoding="utf-8") as t:
+            self.assertEqual(list(t.fetch("chr1", 7, 8)), [CODING, CODING])
+            self.assertEqual(list(t.fetch("chrUn")), [extra])
+        with gzip.open(str(self.output) + ".names.tsv.gz", "rt") as index:
+            self.assertEqual(index.read().splitlines(), [
+                "A\tchr1\t7\t20\t-\tG1\tTX1", "B\tchr1\t1\t5\t+\t\tTX2", "B\tchrUn\t1\t5\t+\t\tTX2",
+            ])
+        report = json.loads(Path(str(self.output) + ".manifest.json").read_text())
+        self.assertEqual((report["rows"], report["loci"], report["skippedLines"]), (4, 3, 2))
+        self.assertEqual(report["rowsByContig"], {"chr1": 3, "chrUn": 1})
+        self.assertEqual(report["unmatchedContigs"], {"chrUn": 1})
+        self.assertEqual(len(report["artifacts"]), 3)
+        for item in [report["source"], report["chromosomes"], *report["artifacts"]]:
+            data = next(self.source.parent.rglob(item["file"])).read_bytes()
+            self.assertEqual(item["bytes"], len(data))
+            self.assertEqual(item["sha256"], hashlib.sha256(data).hexdigest())
+        copy = self.output.parent.parent / "copy" / self.output.name
+        self.build(output=copy)
+        for path in self.output.parent.iterdir():
+            self.assertEqual(path.read_bytes(), (copy.parent / path.name).read_bytes())
+
+    def test_index_boundary_and_no_overwrite(self):
+        for end, suffix in [(2**29, ".tbi"), (2**29 + 1, ".csi")]:
+            output = self.output.parent / f"{end}.refbed.gz"
+            row = f"chr1\t{end-1}\t{end}\t0\t0\t+\tA\tTX\t\t{end-1}\t{end}"
+            self.source.write_text(row)
+            self.build(output)
+            other = ".tbi" if suffix == ".csi" else ".csi"
+            self.assertFalse(Path(str(output) + other).exists())
+            with pysam.TabixFile(str(output), index=str(output) + suffix) as t:
+                self.assertEqual(list(t.fetch("chr1", end-1, end)), [row])
+            self.source.write_text(CODING)
+            self.build(output, error="already exists")
+            self.assertEqual(gzip.decompress(output.read_bytes()).decode().strip(), row)
+
+    def test_bad_records_leave_no_outputs(self):
+        for row, error in [
+            (CODING.replace("7,15,", "7,9,"), "overlapping exons"),
+            (CODING.replace("10,20,", "10,"), "unequal exon counts"),
+            (CODING.replace("\t17\t", "\t22\t"), "CDS bounds"),
+            (CODING.replace("\t20\t", "\t600000001\t"), "invalid bounds"),
+            (CODING.replace("\tTX1\t", "\tTX,1\t"), "comma"),
+            (CODING.replace("15,", "1_5,"), "exon coordinates"),
+        ]:
+            with self.subTest(error=error):
+                self.source.write_text(row)
+                self.build(error=error)
+                self.assertFalse(list(self.output.parent.iterdir()))
+        self.chromosomes.write_text('[{"name":"chr1","length":20},{"name":"chr1","length":30}]')
+        self.build(error="duplicate chromosome")
+
+
+if __name__ == "__main__":
+    unittest.main()

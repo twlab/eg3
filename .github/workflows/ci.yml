@@ -43,8 +43,13 @@ jobs:
       - name: Test the serverless stack offline
         run: node --test backend/test/*.test.mjs
 
-      - name: Test the refBed search index builder
-        run: python3 -B -m unittest scripts.test_build_refbed_index
+      - name: Test the refBed conversion, release and search tools
+        run: |
+          python3.12 -m venv "$RUNNER_TEMP/refbed"
+          source "$RUNNER_TEMP/refbed/bin/activate"
+          python -m pip install --only-binary=:all: --require-hashes --no-deps -r scripts/refbed-ci.txt
+          python -B -m unittest discover -s scripts
+          python -B scripts/package_refbed.py --check
 
       - name: Test the GenomeHub publishing tools
         run: node --test scripts/genomehub.test.mjs scripts/genark.test.mjs

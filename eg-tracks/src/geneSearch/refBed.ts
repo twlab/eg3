@@ -15,6 +15,22 @@ export function refBedGene(
   });
 }
 
+// MANE links two transcript accessions and their protein IDs in column 12.
+// An alias identifies a transcript within a locus, never a new transcript.
+export function matchesTranscript(gene: Gene, matched: string) {
+  const target = matched.toLowerCase();
+  if (gene.id?.toLowerCase() === target) return true;
+  if (!gene.description?.startsWith("{")) return false;
+  try {
+    const fields = JSON.parse(gene.description);
+    return !!fields?.maneStat &&
+      ["Ensembl id", "NCBI id", "Ensembl protein", "NCBI protein"].some(key =>
+        typeof fields[key] === "string" && fields[key].toLowerCase() === target);
+  } catch {
+    return false;
+  }
+}
+
 function geneId(description = "") {
   const id = description.match(/^Gene ID:(\S+)/)?.[1];
   if (id) return id;

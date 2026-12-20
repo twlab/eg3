@@ -1,6 +1,6 @@
 # Searchable refBed tools for EG3
 
-The [illustrated guide](https://epgg.github.io/tracks/searchable-refbed) includes the Remote Tracks form, search previews, data hubs and hosting instructions. The two Python scripts work offline. Keep them together.
+The [illustrated guide](https://epgg.github.io/tracks/searchable-refbed) includes the Remote Tracks form, search previews, data hubs and hosting instructions. Keep the three Python tools together. Once you have your input files and Python dependencies, all three work offline.
 
 ## Try the published example
 
@@ -21,6 +21,23 @@ python prepare_gencode.py gencode.v50.annotation.gtf.gz \
 ```
 
 Use a fresh local output directory that supports hard links. The converter sorts transcript rows in memory and refuses to replace existing files. Use a matching GTF and table for a different release. The optional `--kgxref` flag adds short descriptions and sources. Omit it for plain gene ID and biotype metadata. The UCSC table changes over time. Record your input versions and review the number of matched transcripts.
+
+## Package an existing annotation release
+
+Use this workflow when your input already has 11 or 12 [refBed fields](https://epgg.github.io/tracks/file-tracks#refbed). For example, the original yeast SGD import file is named `sgdGene_load`. An arbitrary database dump or a UCSC genePred file needs conversion first.
+
+Install pysam as above. Download the matching assembly's `chromosomes.json` from the [EG3 genome catalog](https://github.com/twlab/eg3-genomes/tree/main/source/assemblies) or provide your own array of chromosome names and lengths. For the sacCer3 example, run the following in the folder containing those two inputs and the scripts.
+
+```sh
+python prepare_refbed_release.py sgdGene_load release/sgdGene.refbed.gz \
+  --chromosomes chromosomes.json
+```
+
+The builder checks transcript, coding and exon bounds. It sorts the rows, compresses the data and reads every record back using the coordinate index. It retains duplicate records, unknown contigs, empty descriptions and structured JSON. Check `unmatchedContigs` and the row counts in `sgdGene.refbed.gz.manifest.json` before publishing. `skippedLines` counts blank and comment lines. The manifest includes SHA-256 hashes of the inputs and all three output files. Archive it with the release.
+
+Host the data, its `.tbi` or `.csi` coordinate index and its `.names.tsv.gz` search index in a new versioned folder. Set `options.searchIndex` in the catalog. For CSI, set `indexUrl` explicitly. The builder works in memory and needs a local output folder that supports hard links. It refuses to replace a previous release.
+
+For MANE records with `maneStat` in the final JSON column, the index includes the Ensembl and NCBI transcript and protein IDs and both forms of the NCBI gene ID. Search for `7157`, `GeneID:7157` or `ENST00000269305.9` in the human v1.0 file to find TP53.
 
 ## Add search to a prepared refBed
 

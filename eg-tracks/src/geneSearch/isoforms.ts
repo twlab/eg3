@@ -2,7 +2,7 @@ import type { TabixIndexedFile } from "@gmod/tabix";
 import { openRemoteTabix } from "../getRemoteData/remoteTabix";
 import type { ITrackModel } from "../types/track-container";
 import type Gene from "../models/Gene";
-import { fromLocus } from "./refBed";
+import { fromLocus, matchesTranscript } from "./refBed";
 import { invalidateTrix } from "./trix";
 import { geneReader } from "./bigGenePredIsoforms";
 import { invalidateNames, notifyIndexReload } from "./indexClient";
@@ -54,7 +54,8 @@ export async function loadIsoforms(match: Match, signal: AbortSignal) {
       if (gene) genes.push(gene);
     },
   });
-  const priority = (g: Gene) => g.id?.toLowerCase() === hit.matched.toLowerCase() ? 0 : 1;
+  const matching = new Set(genes.filter(gene => matchesTranscript(gene, hit.matched)));
+  const priority = (g: Gene) => matching.has(g) ? 0 : 1;
   return genes.sort((a, b) => priority(a) - priority(b) || a.locus.start - b.locus.start ||
     b.locus.end - a.locus.end);
 }

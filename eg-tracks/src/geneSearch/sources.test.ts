@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ITrackModel } from "../types/track-container";
 import { preloadNames, searchNames } from "./indexClient";
 import { scheduleGeneIndex, searchTrack } from "./query";
-import { fromLocus } from "./refBed";
+import { fromLocus, matchesTranscript } from "./refBed";
 import {
   displayChrom, geneSearchTabs, position, preferredGeneIndex, resolveRefBedUrls, sameLocus, searchSources,
 } from "./sources";
@@ -65,6 +65,20 @@ describe("searchable annotation tracks", () => {
     expect(sameLocus(match, [other, wrongChr, wrongStrand, disjoint])).toBe(other);
     expect(sameLocus(match, [other, { ...other, match }])).toBeUndefined();
     expect(sameLocus(match, [wrongChr, disjoint])).toBeUndefined();
+  });
+
+  it("prioritizes the MANE transcript matched by either accession or protein ID", () => {
+    const fields = { "Ensembl gene": "G1", "Ensembl id": "ENST3.1", "NCBI id": "NM_2.2",
+      "Ensembl protein": "ENSP1.2", "NCBI protein": "NP_2.3", "NCBI gene": "GeneID:5" };
+    const row = "17\t11\t29\t12\t20\t-\tTP53\tNM_2.2\tcoding\t11,22\t16,29\t";
+    const transcript = fromLocus(row + JSON.stringify({ ...fields, maneStat: "MANE Select" }), match)!;
+    for (const term of ["NM_2.2", "enst3.1", "ENSP1.2", "NP_2.3"]) {
+      expect(matchesTranscript(transcript, term)).toBe(true);
+    }
+    for (const term of ["G1", "GeneID:5", "TP53", "NM_2.1", "ENST3.2"]) {
+      expect(matchesTranscript(transcript, term)).toBe(false);
+    }
+    expect(matchesTranscript(fromLocus(row + JSON.stringify(fields), match)!, "ENST3.1")).toBe(false);
   });
 
   it("keeps all transcripts of a locus and rejects overlapping unrelated genes", () => {

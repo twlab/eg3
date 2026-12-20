@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publish the refBed guide's two JSON examples and small offline tools ZIP."""
+"""Publish the refBed guide's JSON examples and offline tools ZIP."""
 
 import argparse
 import json
@@ -13,7 +13,8 @@ DOWNLOADS = ROOT / "docs/static/downloads/refbed"
 CATALOG = ROOT / "eg-tracks/src/models/genomes/hg38/annotationTracks.json"
 BUNDLE = "eg3-refbed-tools"
 TOOLS = ("README.md", "prepare_gencode.py", "build_refbed_index.py",
-         "test_prepare_gencode.py", "test_build_refbed_index.py")
+         "prepare_refbed_release.py", "test_prepare_gencode.py",
+         "test_build_refbed_index.py", "test_prepare_refbed_release.py")
 
 
 def publish(check):
