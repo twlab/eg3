@@ -1,0 +1,42 @@
+[
+  {
+    "type": "bigwig",
+    "url": "https://vizhub.wustl.edu/public/misc/dynamicTrack/markers/ENCFF051LQD_H3K4me1.bigWig",
+    "name": "CH12 H3K4me1",
+    "showOnHubLoad": true,
+    "options": {
+      "color": "#106f99",
+      "height": 59
+    }
+  },
+  {
+    "type": "bigwig",
+    "url": "https://vizhub.wustl.edu/public/misc/dynamicTrack/markers/ENCFF096TSJ_H3K27ac.bigWig",
+    "name": "CH12 H3K27ac",
+    "showOnHubLoad": true,
+    "options": {
+      "color": "#b94a43",
+      "height": 59
+    }
+  },
+  {
+    "type": "bigwig",
+    "url": "https://vizhub.wustl.edu/public/misc/dynamicTrack/markers/ENCFF011TAF_H3K4me3.bigWig",
+    "name": "CH12 H3K4me3",
+    "showOnHubLoad": true,
+    "options": {
+      "color": "#298565",
+      "height": 59
+    }
+  },
+  {
+    "type": "bigwig",
+    "url": "https://vizhub.wustl.edu/public/misc/dynamicTrack/markers/ENCFF700XWH_H3K36me3.bigWig",
+    "name": "CH12 H3K36me3",
+    "showOnHubLoad": true,
+    "options": {
+      "color": "#754d9f",
+      "height": 59
+    }
+  }
+]

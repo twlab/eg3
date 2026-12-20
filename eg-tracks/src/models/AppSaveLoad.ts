@@ -1,4 +1,5 @@
 import TrackModel from "./TrackModel";
+import { isPortableTrack } from "./portableTrack";
 import RegionSet from "./RegionSet";
 import DisplayedRegionModel from "./DisplayedRegionModel";
 import { getGenomeConfig } from "./genomes/allGenomes";
@@ -33,9 +34,7 @@ export class AppStateSaver {
       genomeName: appState.genomeName,
       viewInterval: appState.viewInterval ? appState.viewInterval : null,
       viewRegion: appState.viewRegion ? appState.viewRegion : null,
-      tracks: appState.tracks
-        .filter((track) => !track.fileObj)
-        .map((track: TrackModel) => track),
+      tracks: appState.tracks.filter(isPortableTrack),
       metadataTerms: appState.metadataTerms,
       regionSets: appState.regionSets,
       regionSetView: appState.regionSetView,

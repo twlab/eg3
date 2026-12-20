@@ -2,6 +2,8 @@
 sidebar_position: 6
 ---
 
+import useBaseUrl from '@docusaurus/useBaseUrl';
+
 # Dynamic tracks
 
 Dynamic tracks show how data change across a series of steps (time points, developmental stages, cell types, ...) as an animation. Instead of stacking several tracks, a dynamic track draws one step at a time in the same track row and cycles through the steps in a loop.
@@ -19,6 +21,8 @@ The Browser supports these dynamic track types:
 :::note
 The screenshots on this page show a single frame. In the Browser these tracks keep cycling through their frames until you pause them.
 :::
+
+To animate tracks already on screen, [create a dynamic track from selected rows](#create-a-dynamic-track-from-selected-rows).
 
 ## Dynamic bedgraph (`dbedgraph`)
 
@@ -47,7 +51,7 @@ Sort the file, compress it with `bgzip` and index it with `tabix`, the same as a
 
 ![Adding a dynamic bedgraph track from Remote Tracks](./img/dynamic-tracks-remote-dbedgraph.png)
 
-The new track starts playing as soon as it is loaded:
+For the example file, open **mm10** at `chr6:52424000-52426000`. The track starts playing as soon as it loads.
 
 ![A dynamic bedgraph track](./img/dynamic-tracks-dbedgraph.png)
 
@@ -67,9 +71,38 @@ In a datahub, a dynamic bedgraph track is defined like any other file track:
 ]
 ```
 
+## Create a dynamic track from selected rows
+
+Try it with four histone marks in mouse CH12 cells. <a href={useBaseUrl('/downloads/dynamic-mm10-signals.json')} download="dynamic-mm10-signals.json">Download the example hub</a>, open **mm10** at `chr6:52140000-52280000`, then drop the JSON file on **Upload Hub File** under **Tracks → Remote Tracks → Add Data Hubs**. The four bigWig rows load separately.
+
+1. Arrange the source tracks in the order you want them to play, from top to bottom.
+2. Hold **Shift** and click the labels of two or more tracks on the same assembly. The selected labels turn yellow. Click order does not affect playback.
+3. Right-click any selected row and choose **Create dynamic plot**. The menu shows the number of frames.
+
+![Four selected CH12 tracks and the Create dynamic plot action](./img/dynamic-create.png)
+
+The Browser adds one animated row at the bottom and leaves the original rows in place. The current frame's label appears inside the row. Numerical frames share a scale so the relative signal heights stay comparable. Use **Undo** to remove the new row or **Redo** to bring it back.
+
+![The new dynamic plot beneath its four source tracks](./img/dynamic-created.png)
+
+The available action depends on the selection. If the action is missing, check for an extra selected row from another assembly or track type.
+
+| Selected tracks | Right-click action |
+| --- | --- |
+| bigWig, bedGraph or a mix of both | **Create dynamic plot** |
+| BED | **Create dynamic BED** |
+| Hi-C | **Create dynamic Hi-C** |
+| Long-range interactions | **Create dynamic long-range track** |
+
+Right-click the **new row** to change **Play** or **Play speed**. If you pause and save a session with remote tracks, it reopens paused on the first frame. The new row keeps the order and labels it had when you created it. To change the sequence, reorder the source rows and create a new animation.
+
+:::note
+A dynamic track that uses a local file stays on your computer. It is omitted from shared links and session downloads. Multi-track animations are also excluded from SVG snapshots and Go Live.
+:::
+
 ## Dynamic tracks made from member tracks
 
-The other four dynamic types are built from a list of existing tracks of the same kind. Each member track becomes one step of the animation, in the order given. They are defined in a datahub, with the member tracks listed in a `tracks` attribute. Load the hub from **Tracks** → **Remote Tracks** → **Add Data Hubs**, or pass it in the URL (see [Datahub](../datahub/datahub.md)).
+You can also define the animation directly in a [data hub](../datahub/datahub.md). List the member tracks in playback order in the `tracks` array. Load the hub from **Tracks → Remote Tracks → Add Data Hubs** or pass it in the URL. The single-file `dbedgraph` format above uses an array of values in each record instead.
 
 ### Dynamic plot (`dynamic`)
 
@@ -225,7 +258,7 @@ The speed of the animation, from 1 (slowest) to 10 (fastest). In a datahub the v
 
 `dynamicColors` is a list of colors, one for each step of the animation. Each color can be a color name or any CSS color, such as `"red"` or `"#00FF00"`. If there are more steps than colors, the colors are reused from the beginning of the list.
 
-`dynamicColors` only takes effect when `useDynamicColors` is `true`. It then overrides the `color` (and `color2`) settings. When `useDynamicColors` is `false`, the track is painted with `color`. The **Use dynamic colors** checkbox in the right-click menu switches this option on and off for `dbedgraph`, `dynamic`, `dynamicbed` and `dynamichic` tracks.
+`dynamicColors` only takes effect when `useDynamicColors` is `true`. It then overrides the `color` (and `color2`) settings. When `useDynamicColors` is `false`, the track is painted with `color`. The **Use dynamic colors** checkbox in the right-click menu switches this option on and off for all five dynamic track types. When every selected row has an explicit primary color, the new animation uses those colors by default.
 
 ```json
 [

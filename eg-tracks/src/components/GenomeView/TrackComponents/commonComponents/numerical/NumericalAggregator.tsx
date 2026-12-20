@@ -32,6 +32,20 @@ export class NumericalAggregator {
     ];
   }
 
+  // Dynamic frames draw one signed value per pixel. Combine the records before
+  // aggregating so a pixel with values on both sides of zero has one mean.
+  dynamicValues(data, viewRegion, width, options) {
+    const { xToFeaturesForward, xToFeaturesReverse } =
+      new FeatureAggregator().makeXMap(data, viewRegion, width);
+    const aggregate = DefaultAggregators.fromId(options.aggregateMethod || DefaultAggregators.types.MEAN);
+    const values = xToFeaturesForward.map((positive, x) => {
+      const negative = xToFeaturesReverse[x];
+      return aggregate(negative.length ? positive.concat(negative) : positive);
+    });
+    const smooth = Number.parseInt(options.smooth) || 0;
+    return smooth ? Smooth(values, smooth) : values;
+  }
+
   xToValueMaker(data, viewRegion, width, options) {
     const withDefaultOptions = Object.assign({}, DEFAULT_OPTIONS, options);
     const { aggregateMethod, smooth } = withDefaultOptions;

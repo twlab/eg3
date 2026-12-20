@@ -183,6 +183,8 @@ Selected tracks have a yellow legend, and the options you choose in the right-cl
 - Use the check box at the left of the tool bar to select or deselect all tracks.
 - Click a metadata color box to select all tracks with the same value (see below).
 
+To play the selected rows in order, right-click one and [create a dynamic track](../tracks/dynamic-tracks.md#create-a-dynamic-track-from-selected-rows).
+
 ## Metadata
 
 Tracks can carry metadata, such as the sample or the assay, usually given in a [data hub](../datahub/datahub.md). The Browser can show it as columns of colored boxes at the right of the tracks, so that tracks with the same value have the same color.

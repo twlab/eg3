@@ -214,7 +214,7 @@ export const getHoverTooltip = {
     };
   },
   dynamichic: function getTooltip(dataObj: { [key: string]: any }) {
-    const { data, relativeX, relativeY, trackModel } = dataObj;
+    const { data, relativeX, relativeY } = dataObj;
 
     const findPolygon = (x, y) => {
       const polygons: Array<any> = [];
@@ -238,7 +238,7 @@ export const getHoverTooltip = {
             {polygon.map((polygon: any, i) => (
               <div key={i}>
                 <div>
-                  <strong>{trackModel?.tracks[i]?.label}</strong>
+                  <strong>{polygon.label}</strong>
                 </div>
                 <div>Locus1: {polygon.interaction.locus1.toString()}</div>
                 <div>Locus2: {polygon.interaction.locus2.toString()}</div>

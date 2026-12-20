@@ -10,6 +10,7 @@ import LineWidthConfig from "../config-menu-components.tsx/LineWidthConfig";
 import PlayingConfig from "../config-menu-components.tsx/PlayingConfig";
 import ScoreConfig from "../config-menu-components.tsx/ScoreConfig";
 import SpeedConfig from "../config-menu-components.tsx/SpeedConfig";
+import UseDynamicColorsConfig from "../config-menu-components.tsx/UseDynamicColorsConfig";
 import { DynamicInteractionDisplayMode } from "./DisplayModes";
 import { TrackConfig } from "./TrackConfig";
 
@@ -24,6 +25,7 @@ export class DynamicLongrangeTrackConfig extends TrackConfig {
       ScoreConfig,
       PrimaryColorConfig,
       SecondaryColorConfig,
+      UseDynamicColorsConfig,
       BackgroundColorConfig,
     ];
     if (

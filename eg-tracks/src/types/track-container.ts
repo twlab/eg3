@@ -93,6 +93,7 @@ export interface ITrackModel {
   name: string;
   genome?: string;
   isText?: boolean;
+  textConfig?: { subType?: string; isFileHuge?: boolean };
   label?: string;
   type?: string;
   filetype?: string;

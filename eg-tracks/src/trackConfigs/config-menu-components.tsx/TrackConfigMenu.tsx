@@ -2,7 +2,7 @@ import React, { useLayoutEffect, useRef } from "react";
 import {
   RemoveOption,
   TrackMoreInfo,
-  MatplotMenu,
+  CompositeActions,
   HicBinSizeNormOptionConfig,
 } from "./TrackContextMenu";
 import { SyncIcon } from "@primer/octicons-react";
@@ -54,6 +54,7 @@ function ConfigMenuComponent({ menuData, darkTheme }: any) {
           ×
         </button>
       </div>
+      <CompositeActions tracks={tracks} primaryGenome={menuData.primaryGenome} onAdd={menuData.handleAdd} />
       <SingleInputConfig
         optionName="flip"
         label="Flip vertically"
@@ -79,7 +80,6 @@ function ConfigMenuComponent({ menuData, darkTheme }: any) {
         />
       ))}
       {tracks.length === 1 && <TrackMoreInfo track={tracks[0]} />}
-      <MatplotMenu tracks={tracks} onApplyMatplot={menuData.handleAdd} />
       {!multiple && tracks[0].type !== "ruler" && (
         <button type="button" className="TrackContextMenu-action" onClick={menuData.onReload}>
           <SyncIcon size={16} />

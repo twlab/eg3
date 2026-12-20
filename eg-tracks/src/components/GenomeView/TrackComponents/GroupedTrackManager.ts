@@ -304,10 +304,11 @@ export class GroupedTrackManager {
               });
 
               xvalues = hash;
-            } else if (
-              track.trackModel.type === "dynamic" ||
-              track.trackModel.type === "matplot"
-            ) {
+            } else if (track.trackModel.type === "dynamic") {
+              xvalues = groupTracksArrMatPlot(data).map((frame) =>
+                this.aggregator.dynamicValues(frame, track.visRegion, width, track.configOptions),
+              );
+            } else if (track.trackModel.type === "matplot") {
               const combinedData = groupTracksArrMatPlot(data);
               xvalues = combinedData.map(
                 (d) =>

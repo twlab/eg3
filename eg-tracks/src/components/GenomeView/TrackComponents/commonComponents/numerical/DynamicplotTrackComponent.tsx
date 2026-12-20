@@ -1,19 +1,9 @@
-import React, { useMemo, useRef } from "react";
+import React, { useMemo } from "react";
 import _ from "lodash";
-import { scaleLinear } from "d3-scale";
-import memoizeOne from "memoize-one";
-
-import Smooth from "array-smooth";
-
-import GenomicCoordinates from "./GenomicCoordinates";
-
-import {
-  FeatureAggregator,
-  DefaultAggregators,
-} from "../../../../../models/FeatureAggregator";
+import { numericalAxis, visibleBounds } from "./NumericalScale";
+import { DefaultAggregators } from "../../../../../models/FeatureAggregator";
 import { ScaleChoices } from "../../../../../models/ScaleChoices";
 import { PixiScene } from "./PixiScene";
-import TrackLegend from "../TrackLegend";
 
 export const DEFAULT_OPTIONS = {
   aggregateMethod: DefaultAggregators.types.MEAN,
@@ -30,13 +20,6 @@ export const DEFAULT_OPTIONS = {
   useDynamicColors: false,
   dynamicLabels: [],
 };
-
-const TOP_PADDING = 2;
-
-interface ViewWindow {
-  start: number;
-  end: number;
-}
 
 import TrackModel from "../../../../../models/TrackModel";
 import HoverToolTip from "../HoverToolTips/HoverToolTip";
@@ -74,7 +57,7 @@ interface DynamicplotTrackProps {
   trackModel: TrackModel;
   width: number;
   updatedLegend: any;
-  xvaluesData?: any;
+  xvaluesData?: Array<Array<number | null>>;
   dataIdx: number;
   initialLoad?: any;
   windowWidth?: number;
@@ -82,13 +65,6 @@ interface DynamicplotTrackProps {
 }
 
 const DynamicplotTrackComponent: React.FC<DynamicplotTrackProps> = (props) => {
-  const currentViewDataIdx = useRef(0);
-  const currentScale: any = useRef(null);
-  const currentViewWindow = useRef({ start: 0, end: 1 });
-  const currentVisualizer = useRef(null);
-  const currentViewOptions = useRef({});
-  const currentWindowWidth = useRef<any>(0);
-
   const {
     data,
     viewRegion,
@@ -99,15 +75,11 @@ const DynamicplotTrackComponent: React.FC<DynamicplotTrackProps> = (props) => {
     viewWindow,
     updatedLegend,
     xvaluesData,
-    dataIdx,
-    initialLoad,
-    windowWidth,
     legendWidth,
   } = props;
 
   const {
     height,
-    smooth,
     color,
     backgroundColor,
     playing,
@@ -120,96 +92,35 @@ const DynamicplotTrackComponent: React.FC<DynamicplotTrackProps> = (props) => {
 
   const aggregator = useMemo(() => new NumericalAggregator(), []);
 
-  const xToValue = xvaluesData
-    ? xvaluesData
-    : smooth === 0
-      ? data.map(
-          (d) => aggregator.xToValueMaker(d, viewRegion, width, options)[0],
-        )
-      : data.map((d) =>
-          Smooth(
-            aggregator.xToValueMaker(d, viewRegion, width, options)[0],
-            smooth,
-          ),
-        );
+  const xToValue = xvaluesData ?? data.map((frame) =>
+    aggregator.dynamicValues(frame, viewRegion, width, options),
+  );
+  const xToValueZipped = useMemo(() => _.zip<number | null>(...xToValue), [xToValue]);
+  const labels = useMemo(() => dynamicLabels?.length
+    ? dynamicLabels
+    : trackModel.tracks?.map((member) => member.options?.label || member.label || member.name),
+    [dynamicLabels, trackModel.tracks],
+  );
 
-  const computeScales = useMemo(() => {
-    return memoizeOne((xToValue: number[][], height: number) => {
-      const { yScale, yMin, yMax } = options;
-      if (yMin > yMax) {
-        console.log("Y-axis min must be less than max", "error", 2000);
+  // Use one axis for the whole animation. Cached regions on either side of the
+  // viewport should neither move the labels nor change the visible range.
+  const scales = useMemo(() => {
+    let min = 0;
+    let max = 0;
+    const { yMin, yMax, yScale } = options;
+    if (yScale === ScaleChoices.FIXED && Number.isFinite(yMin) && Number.isFinite(yMax) && yMin < yMax) {
+      min = yMin;
+      max = yMax;
+    } else {
+      for (const frame of xToValue) {
+        const bounds = visibleBounds(frame, frame, viewWindow);
+        min = Math.min(min, bounds.min);
+        max = Math.max(max, bounds.max);
       }
-
-      const visibleValues = _.flatten(
-        xToValue.map((d) => d.slice(viewWindow.start, viewWindow.end)),
-      );
-
-      let max = _.max(visibleValues) || 0;
-      let min = _.min(visibleValues) || 0;
-
-      if (yScale === ScaleChoices.FIXED) {
-        max = yMax ? yMax : max;
-        min = yMin ? yMin : min;
-      }
-
-      if (min > max) {
-        min = max;
-      }
-
-      return {
-        valueToY: scaleLinear()
-          .domain([max, min])
-          .range([TOP_PADDING, height])
-          .clamp(true),
-        min,
-        max,
-      };
-    });
-  }, [options, props]);
-
-  /**
-   * Renders the default tooltip that is displayed on hover.
-   *
-   * @param {number} relativeX - x coordinate of hover relative to the visualizer
-   * @return {JSX.Element} tooltip to render
-   */
-  // renderTooltip(relativeX: number) {
-  //   const { trackModel, viewRegion, width, unit } = this.props;
-  //   const values =
-  //     this.xToValue?.map((value) => value[Math.round(relativeX)]) ?? [];
-  //   const stringValues = values.map((value) => {
-  //     return typeof value === "number" && !Number.isNaN(value)
-  //       ? value.toFixed(2)
-  //       : "(no data)";
-  //   });
-  //   const divs = stringValues.map((value, i) => {
-  //     const color = trackModel.tracks[i].options.color || "blue";
-  //     return (
-  //       <div key={i}>
-  //         <span style={{ color: color }}>
-  //           {trackModel.tracks[i].label} {value}
-  //         </span>
-  //         {unit && <span className="Tooltip-minor-text">{unit}</span>}
-  //       </div>
-  //     );
-  //   });
-  //   return (
-  //     <div>
-  //       {divs}
-  //       <div className="Tooltip-minor-text">
-  //         <GenomicCoordinates
-  //           viewRegion={viewRegion}
-  //           width={width}
-  //           x={relativeX}
-  //         />
-  //       </div>
-  //       <div className="Tooltip-minor-text">{trackModel.getDisplayLabel()}</div>
-  //     </div>
-  //   );
-  // }
-
-  const scales = computeScales(xToValue, height);
-  const xToValueZipped = _.zip(...xToValue);
+      if (min === max) max = 1;
+    }
+    return { min, max, valueToY: numericalAxis(min, max, height) };
+  }, [xToValue, viewWindow.start, viewWindow.end, height, options.yScale, options.yMin, options.yMax]);
 
   if (updatedLegend) {
     updatedLegend.current = {
@@ -221,70 +132,45 @@ const DynamicplotTrackComponent: React.FC<DynamicplotTrackProps> = (props) => {
     };
   }
 
-  let visualizer;
-
-  if (
-    initialLoad ||
-    (options as any).forceSvg ||
-    (dataIdx === currentViewDataIdx.current &&
-      !_.isEqual(viewWindow, currentViewWindow.current) &&
-      (!(scales.max === currentScale.current?.max) ||
-        !(scales.min === currentScale.current?.min))) ||
-    dataIdx !== currentViewDataIdx.current ||
-    !_.isEqual(options, currentViewOptions.current) ||
-    windowWidth !== currentWindowWidth.current
-  ) {
-    visualizer = (
-      <React.Fragment>
-        <div
-          style={{
-            display: "flex",
-            flexDirection: "row",
-            position: "absolute",
-            zIndex: 3,
-          }}
-        >
-          <HoverToolTip
-            data={xToValue}
-            windowWidth={width}
-            trackType={"dynamic"}
-            trackModel={trackModel}
-            height={height}
-            viewRegion={viewRegion}
-            unit={unit}
-            hasReverse={true}
-            options={options}
-          />
-        </div>
-        <PixiScene
-          xToValue={xToValueZipped}
-          scales={scales}
-          width={width}
+  return (
+    <React.Fragment>
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "row",
+          position: "absolute",
+          zIndex: 3,
+        }}
+      >
+        <HoverToolTip
+          data={xToValue}
+          windowWidth={width}
+          trackType={"dynamic"}
+          trackModel={trackModel}
           height={height}
-          steps={steps}
-          color={color}
-          backgroundColor={backgroundColor}
-          playing={playing}
-          speed={speed}
-          dynamicLabels={dynamicLabels}
-          viewWindow={viewWindow}
-          dynamicColors={dynamicColors}
-          useDynamicColors={useDynamicColors}
+          viewRegion={viewRegion}
+          unit={unit}
+          hasReverse={true}
+          options={options}
         />
-      </React.Fragment>
-    );
-  } else {
-    visualizer = currentVisualizer.current;
-  }
-
-  currentWindowWidth.current = windowWidth;
-  currentVisualizer.current = visualizer;
-  currentViewDataIdx.current = dataIdx;
-  currentViewWindow.current = viewWindow;
-  currentScale.current = scales;
-  currentViewOptions.current = options;
-
-  return visualizer;
+      </div>
+      <PixiScene
+        xToValue={xToValueZipped}
+        scales={scales}
+        width={width}
+        height={height}
+        steps={steps}
+        color={color}
+        backgroundColor={backgroundColor}
+        playing={playing}
+        speed={speed}
+        dynamicLabels={labels}
+        viewWindow={viewWindow}
+        dynamicColors={dynamicColors}
+        useDynamicColors={useDynamicColors}
+      />
+    </React.Fragment>
+  );
 };
 
 export default DynamicplotTrackComponent;

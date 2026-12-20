@@ -78,6 +78,7 @@ yarn workspace wuepgg3-track test
 yarn workspace eg-next test
 yarn package:browser
 node scripts/check-tools.mjs
+node scripts/check-dynamic.mjs
 node scripts/check-panels.mjs
 node scripts/check-linked-views.mjs
 node scripts/check-settings.mjs

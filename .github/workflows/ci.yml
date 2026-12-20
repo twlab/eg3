@@ -69,6 +69,9 @@ jobs:
       - name: Test toolbar actions and layout in Chrome
         run: node scripts/check-tools.mjs
 
+      - name: Test dynamic track creation and playback in Chrome
+        run: node scripts/check-dynamic.mjs
+
       - name: Test browser panels in Chrome
         run: node scripts/check-panels.mjs
 

@@ -8,6 +8,7 @@ import Feature, {
   getFeatureIsReverseStrand,
   getFeatureName,
   getFeatureScore,
+  getFeatureValue,
   JasparFeature,
   NumericalArrayFeature,
   NumericalFeature,
@@ -1176,7 +1177,7 @@ export const displayModeComponentMap: { [key: string]: any } = {
       <DynamicplotTrackComponent
         data={formattedData}
         options={configOptions}
-        viewWindow={new OpenInterval(0, trackState.visWidth)}
+        viewWindow={trackState.viewWindow ?? new OpenInterval(0, trackState.visWidth)}
         viewRegion={trackState.visRegion}
         width={trackState.visWidth}
         trackModel={trackModel}
@@ -2766,11 +2767,14 @@ function formatDynamic(
     genesArr,
     initialLoad,
     regionLoci,
-    (record, chr) =>
-      new NumericalFeature(
+    (record, chr) => {
+      const value = getFeatureValue(record);
+      if (!Number.isFinite(value)) return null;
+      return new NumericalFeature(
         "",
         new ChromosomeInterval(normalizeChrName(chr), record.start, record.end),
-      ).withValue(record.score),
+      ).withValue(value);
+    },
   );
 }
 
