@@ -22,9 +22,6 @@ interface OmeroTrackProps {
   trackModel: any;
   forceSvg: boolean;
   width: number;
-  layoutModel: any;
-  isThereG3dTrack: boolean;
-  onSetImageInfo: any;
   heightObj: any;
 }
 
@@ -41,9 +38,6 @@ class OmeroTrackComponents extends React.PureComponent<OmeroTrackProps> {
       options,
       viewWindow,
       width,
-      layoutModel,
-      isThereG3dTrack,
-      onSetImageInfo,
       heightObj,
     } = this.props;
 
@@ -66,9 +60,6 @@ class OmeroTrackComponents extends React.PureComponent<OmeroTrackProps> {
         height={heightObj.trackHeight}
         trackModel={trackModel}
         imageAspectRatio={options.imageAspectRatio}
-        layoutModel={layoutModel}
-        isThereG3dTrack={isThereG3dTrack}
-        onSetImageInfo={onSetImageInfo}
       />
     );
   }

@@ -72,6 +72,9 @@ jobs:
       - name: Test browser panels in Chrome
         run: node scripts/check-panels.mjs
 
+      - name: Test linked genome and 3D panels in Chrome
+        run: node scripts/check-linked-views.mjs
+
       - name: Test navigator and toolbar toggles in Chrome
         run: node scripts/check-settings.mjs
 

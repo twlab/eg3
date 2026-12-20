@@ -1,0 +1,71 @@
+.eg-microscopy {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: var(--bg-container-color, white);
+  color: var(--font-color, #21364a);
+  font: 13px/1.4 system-ui, sans-serif;
+}
+
+.eg-microscopy-controls {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 8px;
+}
+
+.eg-microscopy-controls strong {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.eg-microscopy-controls button,
+.eg-microscopy-controls a {
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  line-height: 24px;
+  color: inherit;
+  border: 0;
+  border-radius: 4px;
+  padding: 0 6px;
+  min-width: 24px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.eg-microscopy-controls button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.eg-microscopy-controls button:enabled:hover,
+.eg-microscopy-controls a:hover {
+  background: #6699cc30;
+}
+
+.eg-microscopy-viewport {
+  flex: 1;
+  min-height: 0;
+  background: #090d11;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.eg-microscopy-viewport img {
+  display: block;
+  max-width: none;
+  max-height: none;
+  object-fit: contain;
+}
+
+.eg-microscopy-status {
+  text-align: center;
+  color: #d9e4f2;
+  background: #192535;
+  font-size: 12px;
+  padding: 3px;
+}

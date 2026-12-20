@@ -54,7 +54,6 @@ import FiberAnnotation from "./bedComponents/FiberAnnotation";
 import DynamicplotTrackComponent from "./commonComponents/numerical/DynamicplotTrackComponent";
 import QBedTrackComponents from "./QBedComponents/QBedTrackComponents";
 import BoxplotTrackComponents from "./commonComponents/stats/BoxplotTrackComponents";
-import { Model } from "flexlayout-react";
 import DynamicInteractionTrackComponents from "./InteractionComponents/DynamicInteractionTrackComponents";
 import DynamicBedTrackComponents from "./bedComponents/DynamicBedTrackComponents";
 import DynamicNumericalTrack from "./commonComponents/numerical/DynamicNumericalTrack";
@@ -67,7 +66,6 @@ import OmeroTrackComponents, {
   MAX_NUMBER_THUMBNAILS,
   THUMBNAIL_PADDING,
 } from "./imageTrackComponents/OmeroTrackComponents";
-import { initialLayout } from "../../../models/layoutUtils";
 import _ from "lodash";
 import RulerComponent from "./RulerComponents/RulerComponent";
 import HoverToolTip from "./commonComponents/HoverToolTips/HoverToolTip";
@@ -741,30 +739,33 @@ export const displayModeComponentMap: { [key: string]: any } = {
     // create annotation element map using top-level factory so closures (renderTooltip, etc.) are preserved
 
     if (trackModel.type === "omeroidr") {
-      const calcTrackHeight = () => {
-        let viewWindow = {
-          start: 0,
-          end: trackState.visWidth,
-        };
-        const totalImgCount = _.sum(
-          formattedData.map((item) => item.images.length),
-        );
-        const imgCount = Math.min(totalImgCount, MAX_NUMBER_THUMBNAILS);
-        const totalImageWidth = Math.max(
-          (configOptions.imageHeight[0] * configOptions.imageAspectRatio +
-            THUMBNAIL_PADDING) *
-            imgCount -
-            THUMBNAIL_PADDING,
-          0,
-        );
-        const screenWidth = viewWindow.end - viewWindow.start;
-        const rowsNeed = Math.floor(totalImageWidth / screenWidth) + 1;
-        const trackHeight =
-          rowsNeed * (configOptions.imageHeight[0] + THUMBNAIL_PADDING) -
-          THUMBNAIL_PADDING;
-        return { trackHeight, numHidden: totalImgCount - imgCount };
+      // TrackFactory skips the raw records once placements have been cached.
+      // Only show images for visible features, not the prefetched flanks.
+      const viewWindow = trackState.viewWindow ?? trackState.visData?.viewWindow ?? {
+        start: 0,
+        end: trackState.visWidth,
       };
-      let heightObj = calcTrackHeight();
+      const placed: { xSpan: OpenInterval; feature: ImageRecord }[] | undefined =
+        placeFeature?.placements?.placements;
+      const records: ImageRecord[] = placed
+        ? placed
+            .filter(({ xSpan }) => xSpan.end > viewWindow.start && xSpan.start < viewWindow.end)
+            .map(({ feature }) => feature)
+        : formattedData.flatMap(item => item.dataCache ?? item);
+
+      const total = new Set(records.flatMap(row => row.images.map(img => img.imageId))).size;
+      const count = Math.min(total, MAX_NUMBER_THUMBNAILS);
+      const thumbnailHeight = configOptions.imageHeight[0];
+      const width = viewWindow.end - viewWindow.start;
+      const columns = Math.max(1, Math.floor(
+        (width + THUMBNAIL_PADDING) /
+          (thumbnailHeight * configOptions.imageAspectRatio + THUMBNAIL_PADDING),
+      ));
+      const rows = Math.max(1, Math.ceil(count / columns));
+      const heightObj = {
+        trackHeight: rows * (thumbnailHeight + THUMBNAIL_PADDING) - THUMBNAIL_PADDING,
+        numHidden: total - count,
+      };
 
       if (svgHeight) {
         svgHeight.current = heightObj.trackHeight;
@@ -784,18 +785,12 @@ export const displayModeComponentMap: { [key: string]: any } = {
 
       return (
         <OmeroTrackComponents
-          data={formattedData}
+          data={records}
           options={configOptions}
-          viewWindow={{
-            start: 0,
-            end: trackState.visWidth,
-          }}
+          viewWindow={viewWindow}
           trackModel={trackModel}
           forceSvg={false}
-          width={0}
-          layoutModel={Model.fromJson(initialLayout)}
-          isThereG3dTrack={false}
-          onSetImageInfo={() => {}}
+          width={width}
           heightObj={heightObj}
         />
       );

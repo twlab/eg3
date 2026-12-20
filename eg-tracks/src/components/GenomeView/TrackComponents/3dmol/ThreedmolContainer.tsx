@@ -21,7 +21,6 @@ import {
   chromColors,
   colorAsNumber,
   g3dParser,
-  getClosestValueIndex,
   CYTOBAND_COLORS_SIMPLE,
 } from "./helpers-3dmol";
 import { Legend } from "./Legend";
@@ -65,8 +64,6 @@ import { BigwigSource } from "../../../../getRemoteData/BigwigSource";
 interface ComponentState {
   placement: any;
   childShow: boolean;
-  width: any;
-  height: any;
   menuFlexDirection: any;
   layout: string;
   legendMin: number;
@@ -102,10 +99,6 @@ interface ComponentState {
   highlightingColor: string;
   highlightingColorChanged: boolean;
   highlightingChromColor: string;
-  mainBoxWidth: number | undefined;
-  mainBoxHeight: number | undefined;
-  thumbBoxWidth: number | undefined;
-  thumbBoxHeight: number | undefined;
   useExistingBigwig: boolean;
   bigWigUrl: string;
   bigWigInputUrl: string;
@@ -154,10 +147,6 @@ interface ComponentProps {
   tracks: TrackModel[];
   g3dtrack: TrackModel;
   viewRegion: DisplayedRegionModel;
-  width?: number;
-  height?: number;
-  x?: number;
-  y?: number;
   imageInfo?: any;
   genomeConfig?: any;
   geneTabs?: SearchTab[];
@@ -226,7 +215,7 @@ class ThreedmolContainer extends React.Component<
   expData: {};
   cytobandData: {};
   atomData: {};
-  atomStartsByChrom: {};
+  atomStartsByChrom: Record<string, Record<string, Record<string, number[]>>>;
   newAtoms: {};
   atomKeeper: {};
   envelop: any;
@@ -234,6 +223,7 @@ class ThreedmolContainer extends React.Component<
   chromHash: {};
   myRef: React.RefObject<any>;
   myRef2: React.RefObject<any>;
+  private readonly viewerId = _.uniqueId("eg-3d-");
   modalfg: string;
   modalbg: string;
 
@@ -271,8 +261,6 @@ class ThreedmolContainer extends React.Component<
     this.state = {
       placement: "left",
       childShow: false,
-      width: "25vw",
-      height: null,
       menuFlexDirection: "column",
       layout: "picture",
       legendMin: 0,
@@ -310,10 +298,6 @@ class ThreedmolContainer extends React.Component<
       highlightingColorChanged: false,
       highlightingChromColor: "grey",
       // highlightingChromColor: "#f2f2f2",
-      mainBoxWidth: 600,
-      mainBoxHeight: 400,
-      thumbBoxWidth: 300,
-      thumbBoxHeight: 240,
       useExistingBigwig: true,
       bigWigUrl: "",
       bigWigInputUrl: "",
@@ -355,17 +339,12 @@ class ThreedmolContainer extends React.Component<
       spinSpeed: 1,
       spinReverse: false,
     };
-    this.paintWithBigwig = _.debounce(this.paintWithBigwig, 150);
-    // this.paintWithComparment = _.debounce(this.paintWithComparment, 150);
-    this.paintWithAnnotation = _.debounce(this.paintWithAnnotation, 150);
     this.modalfg = " #222 ";
     this.modalbg = "white";
   }
 
   async componentDidMount() {
-    const { width, height, viewRegion, g3dtrack } = this.props;
-
-    this.setState({ mainBoxHeight: height, mainBoxWidth: width });
+    const { viewRegion, g3dtrack, geneFor3d } = this.props;
     const features = viewRegion.getNavigationContext().getFeatures();
     features.forEach(
       (feature) => (this.chromHash[feature.name] = feature.locus.end),
@@ -373,37 +352,31 @@ class ThreedmolContainer extends React.Component<
     const element = this.myRef.current;
     const element2 = this.myRef2.current;
     const config = { backgroundColor: this.modalbg };
-    this.viewer = this.mol.createViewer(element, { ...config, id: "box1" }); // main
-    this.viewer2 = this.mol.createViewer(element2, { ...config, id: "box2" }); // thumbnail
+    this.viewer = this.mol.createViewer(element, { ...config, id: `${this.viewerId}-main` });
+    this.viewer2 = this.mol.createViewer(element2, { ...config, id: `${this.viewerId}-thumbnail` });
     this.viewer.linkViewer(this.viewer2);
     this.viewer2.linkViewer(this.viewer);
+    // A gene can be selected while the viewer module is still downloading.
+    if (geneFor3d) this.addGeneToMyShapes(geneFor3d);
     if (!g3dtrack) {
       this.setMessage(
         "cannot parse g3d file error, please check your file or contact the browser team.",
       );
       return;
     }
-    let g3dconfig;
-    if (g3dtrack.fileObj) {
-      g3dconfig = { blob: g3dtrack.fileObj };
-    } else {
-      g3dconfig = { url: g3dtrack.url };
-    }
+    let file: G3dFile | undefined;
     try {
-      this.g3dFile = new G3dFile(g3dconfig);
-      await this.g3dFile.readHeader();
-    } catch (error) {
-      this.setMessage(
-        "parse g3d file error, please check your file or contact the browser team.",
-      );
+      file = new G3dFile(g3dtrack.fileObj ? { blob: g3dtrack.fileObj } : { url: g3dtrack.url });
+      this.g3dFile = file;
+      const { resolutions } = await file.getMetaData();
+      if (file !== this.g3dFile) return;
+      if (!resolutions?.length) throw new Error("Missing resolutions");
+      this.setState({ resolutions, resolution: Math.max(...resolutions) });
+    } catch {
+      if (file && file !== this.g3dFile) return;
+      this.setMessage("Could not read the 3D structure. Check the file and try again.");
       return;
     }
-
-    const reso = Math.max(...this.g3dFile.meta.resolutions);
-    this.setState({
-      resolutions: this.g3dFile.meta.resolutions,
-      resolution: reso,
-    });
     if (this.state.spinning) {
       this.viewer.spin(this.state.spinDirection, this.state.spinSpeed);
     }
@@ -419,14 +392,11 @@ class ThreedmolContainer extends React.Component<
       frameLabels,
       animateMode,
       modelDisplayConfig,
-      mainBoxHeight,
-      mainBoxWidth,
       highlightingColor,
       lineOpacity,
       cartoonThickness,
       highlightStyle,
       autoLegendScale,
-      layout,
       thumbStyle,
       highlightingOn,
       myShapes,
@@ -459,8 +429,10 @@ class ThreedmolContainer extends React.Component<
       spinReverse,
     } = this.state;
 
-    const { width, height } = this.props;
-    const halftWidth = width! * 0.5;
+    // Process the selection before any asynchronous resolution or paint work.
+    if (this.props.geneFor3d && this.props.geneFor3d !== prevProps.geneFor3d) {
+      this.addGeneToMyShapes(this.props.geneFor3d);
+    }
     if (
       legendMaxColor !== prevState.legendMaxColor ||
       legendMinColor !== prevState.legendMinColor
@@ -538,9 +510,6 @@ class ThreedmolContainer extends React.Component<
           break;
         case "hide":
           Object.keys(this.model2).forEach((hap) => this.model2[hap].hide());
-          this.setState({
-            mainBoxWidth: width,
-          });
           break;
         default:
           break;
@@ -550,15 +519,9 @@ class ThreedmolContainer extends React.Component<
     if (resolution !== prevState.resolution) {
       this.removeHover();
       await this.prepareAtomData();
+      if (!this.g3dFile) return;
     }
 
-    if (highlightingOn !== prevState.highlightingOn) {
-      if (highlightingOn) {
-        this.highlightRegions();
-      } else {
-        this.removeHighlightRegions();
-      }
-    }
     if (animateMode && frameLabels !== prevState.frameLabels) {
       this.updateModelFrames();
     }
@@ -572,11 +535,6 @@ class ThreedmolContainer extends React.Component<
         this.drawAnchors3d(modelDisplayConfig);
       } else {
         this.removeAnchors3d();
-      }
-    }
-    if (this.props.geneFor3d !== prevProps.geneFor3d) {
-      if (this.props.geneFor3d) {
-        this.addGeneToMyShapes(this.props.geneFor3d);
       }
     }
     if (!_.isEqual(myShapes, prevState.myShapes)) {
@@ -596,16 +554,7 @@ class ThreedmolContainer extends React.Component<
 
     if (prevProps.viewRegion !== this.props.viewRegion) {
       const chroms = this.viewRegionToChroms();
-      const prevChroms = prevProps.viewRegion
-        .getFeatureSegments()
-        .map((region) => region.getName());
-      if (!arraysEqual(prevChroms, chroms)) {
-        // this.updateMainViewerClickable();
-        // this.updateMainViewer();
-        if (highlightingOn) {
-          this.highlightRegions();
-        }
-      }
+      const prevChroms = this.viewRegionToChroms(prevProps.viewRegion);
       if (highlightingOn) {
         this.highlightRegions();
       }
@@ -616,16 +565,9 @@ class ThreedmolContainer extends React.Component<
           await this.paintBigwig("chrom");
         }
       }
-      // if (paintCompartmentRegion === "region") {
-      //   await this.paintCompartment("region");
-      // } else if (paintRegion === "chrom") {
-      //   if (!arraysEqual(prevChroms, chroms)) {
-      //     await this.paintCompartment("chrom");
-      //   }
-      // }
       if (paintAnnotationRegion === "region") {
         await this.paintAnnotation("region");
-      } else if (paintRegion === "chrom") {
+      } else if (paintAnnotationRegion === "chrom") {
         if (!arraysEqual(prevChroms, chroms)) {
           await this.paintAnnotation("chrom");
         }
@@ -639,49 +581,6 @@ class ThreedmolContainer extends React.Component<
       useLegengMin !== prevState.useLegengMin
     ) {
       this.setState({ paintRegion: "new" });
-    }
-    // if (layout !== prevState.layout) {
-    //   if (layout === "side" && thumbStyle !== "hide") {
-    //     this.setState({
-    //       mainBoxHeight: height,
-    //       mainBoxWidth: halftWidth,
-    //       thumbBoxHeight: height,
-    //       thumbBoxWidth: halftWidth,
-    //     });
-    //   } else {
-    //     this.setState({
-    //       mainBoxHeight: height,
-    //       mainBoxWidth: width,
-    //       thumbBoxHeight: 240,
-    //       thumbBoxWidth: 300,
-    //     });
-    //   }
-    // }
-    if (width !== prevProps.width || height !== prevProps.height) {
-      if (layout === "side" && thumbStyle !== "hide") {
-        this.setState({
-          mainBoxHeight: height,
-          mainBoxWidth: halftWidth,
-          thumbBoxHeight: height,
-          thumbBoxWidth: halftWidth,
-        });
-      } else {
-        this.setState({
-          mainBoxHeight: height,
-          mainBoxWidth: width,
-          thumbBoxHeight: 240,
-          thumbBoxWidth: 300,
-        });
-      }
-      // Tell 3Dmol to recalculate its WebGL viewport to match the new canvas size
-      if (this.viewer) {
-        this.viewer.resize();
-        this.viewer.render();
-      }
-      if (this.viewer2) {
-        this.viewer2.resize();
-        this.viewer2.render();
-      }
     }
     if (highlightingColor !== prevState.highlightingColor) {
       this.setState({ highlightingColorChanged: true });
@@ -738,18 +637,25 @@ class ThreedmolContainer extends React.Component<
   }
 
   componentWillUnmount() {
-    // Stop the spin rAF loop before clearing. Without this, the internal
-    // requestAnimationFrame loop keeps firing even after the canvas is removed
-    // from the DOM, accumulating orphaned render loops on each remount.
-    if (this.viewer) {
-      this.viewer.spin(false);
+    this.paintWithBigwig.cancel();
+    this.paintWithAnnotation.cancel();
+    this.viewer?.spin(false);
+    this.viewer?.stopAnimate();
+    if (this.viewer && this.viewer2) this.clearScene();
+    for (const viewer of [this.viewer, this.viewer2]) {
+      if (!viewer) continue;
+      // The bundled 3Dmol registers its own jQuery resize listener. Remove
+      // just this instance's callback and canvas on close or StrictMode replay.
+      if (viewer.resize) (window as any).jQuery?.(window).off("resize", viewer.resize);
+      viewer.getCanvas().remove();
     }
-    this.clearScene();
+    this.g3dFile = null;
     this.bwData = {}; //clean
     this.compData = {};
     this.annoData = {};
     this.expData = {};
     this.atomData = {};
+    this.atomKeeper = {};
     this.newAtoms = {};
     this.atomStartsByChrom = {};
     this.cytobandData = {};
@@ -1077,67 +983,35 @@ class ThreedmolContainer extends React.Component<
     });
   };
 
-  viewRegionToChroms = () => {
-    const { viewRegion, genomeConfig } = this.props;
-    const regions = viewRegion.getFeatureSegments();
-    const navContext = genomeConfig.navContext;
-    return regions.map((region) => {
-      if (navContext.hasFeatureWithName(region.feature)) {
-        return region.getName();
-      } else {
-        return region.feature.locus.chr;
-      }
-    });
-  };
+  viewRegionToChroms = (region = this.props.viewRegion) =>
+    region.getFeatureSegments(false).map(segment => segment.getLocus().chr);
 
-  viewRegionToRegions = () => {
-    const { viewRegion, genomeConfig } = this.props;
-    const regions = viewRegion.getFeatureSegments();
-    const navContext = genomeConfig.navContext;
-
-    return regions.map((region) => {
-      if (!this.props.selectedSet) {
-        return {
-          chrom: region.getName(),
-          start: region.relativeStart,
-          end: region.relativeEnd,
-        };
-      } else {
-        // region set view
-        return {
-          chrom: region.feature.locus.chr,
-          start: region.feature.locus.start,
-          end: region.feature.locus.end,
-        };
-      }
+  viewRegionToRegions = () =>
+    this.props.viewRegion.getFeatureSegments(false).map(segment => {
+      const { chr, start, end } = segment.getLocus();
+      return { chrom: chr, start, end };
     });
-  };
 
   onMenuPositionChange = (e) => {
     const value = e.target.value;
-    this.setState(
-      {
-        placement: value,
-        width: value === "right" || value === "left" ? "25vw" : null,
-        height: value === "right" || value === "left" ? null : "40vh",
-        menuFlexDirection:
-          value === "right" || value === "left" ? "column" : "row",
-        childShow: false,
-      },
-      () => {
-        this.setState({
-          childShow: true,
-        });
-      },
-    );
+    this.setState({
+      placement: value,
+      menuFlexDirection: value === "right" || value === "left" ? "column" : "row",
+      childShow: true,
+    });
   };
 
-  setAtomClickable = (at) => {
-    const screenXY = this.viewer.modelToScreen(at);
+  setAtomClickable = (at, viewer = this.viewer) => {
+    // 3Dmol reports page coordinates, including on the linked thumbnail.
+    // Use the real panel origin after floats, tab moves and page scrolling.
+    const panel = this.myRef.current?.parentElement;
+    if (!panel) return;
+    const rect = panel.getBoundingClientRect();
+    const point = viewer.modelToScreen(at);
     this.setState({
       hoveringAtom: at,
-      hoveringX: screenXY.x,
-      hoveringY: screenXY.y,
+      hoveringX: point.x - window.scrollX - rect.left,
+      hoveringY: point.y - window.scrollY - rect.top,
     });
   };
 
@@ -1164,8 +1038,18 @@ class ThreedmolContainer extends React.Component<
       // [atoms2, atoms] = this.atomData[resString];
       atoms2 = this.atomData[resString];
     } else {
-      const data = await this.g3dFile.readData(resolution);
-      if (resolution !== this.state.resolution) return;
+      const file = this.g3dFile;
+      let data;
+      try {
+        data = await file.readData(resolution);
+        if (!data) throw new Error("Missing resolution");
+      } catch {
+        if (file === this.g3dFile && resolution === this.state.resolution) {
+          this.setMessage("Unable to load the structure at this resolution.");
+        }
+        return;
+      }
+      if (file !== this.g3dFile || resolution !== this.state.resolution) return;
 
       atoms2 = g3dParser(data, this.setAtomClickable);
       // atoms = this.assginAtomsCallbacks(atoms2);
@@ -1264,12 +1148,12 @@ class ThreedmolContainer extends React.Component<
     );
 
     this.viewer.render();
-    // this.viewer.zoom(1.2, 1000);
+    // zoomTo fits vertically. Leave breathing room in portrait panes and
+    // under the thumbnail once per model load, never during a pane resize.
     this.viewer.zoomTo();
-    // this.viewer.zoom(1.05, 400);
-    // console.log(this.viewer, this.model)
-    // element.style.border='1px red solid';
-    // element2.style.border='1px black solid';
+    const { clientWidth, clientHeight } = this.myRef.current;
+    const aspect = clientWidth && clientHeight ? clientWidth / clientHeight : 1;
+    this.viewer.zoom(0.86 * Math.min(1, aspect));
 
     this.setState({
       message: "",
@@ -1456,102 +1340,64 @@ class ThreedmolContainer extends React.Component<
     this.setState({ resolution });
   };
 
+  // G3D bins cover [start, start + resolution). 3Dmol's residue IDs
+  // start at 1 on each chromosome and its range selector includes both ends.
+  styleRegionBins = (
+    regions: { chrom: string; start: number; end: number }[],
+    style: {
+      cartoon?: { thickness: number; style: string; color?: string; colorfunc?: (atom: any) => unknown };
+      sphere?: { radius: number; opacity?: number; color?: string; colorfunc?: (atom: any) => unknown };
+    },
+  ) => {
+    const { resolution, modelDisplayConfig } = this.state;
+    const byHap = this.atomStartsByChrom[resolution];
+    let found = false;
+    for (const hap of Object.keys(modelDisplayConfig ?? {})) {
+      for (const { chrom, start, end } of regions) {
+        const starts = byHap?.[hap]?.[chrom];
+        if (!starts?.length || end <= start) continue;
+        const first = _.sortedLastIndex(starts, start - resolution) + 1;
+        const last = _.sortedIndex(starts, end);
+        if (first > last) continue;
+        // A trace needs two vertices. A gene can fit inside a single bin.
+        let binStyle = style;
+        if (first === last && style.cartoon) {
+          const { thickness, style: trace, ...color } = style.cartoon;
+          binStyle = { sphere: { ...color, radius: Math.max(1.5, thickness) } };
+        }
+        this.viewer.setStyle(
+          { chain: chrom, resi: [`${first}-${last}`], properties: { hap } },
+          binStyle,
+        );
+        found = true;
+      }
+    }
+    return found;
+  };
+
   highlightRegions = () => {
     const {
-      highlightStyle,
-      highlightingColor,
-      cartoonThickness,
-      resolution,
-      lineOpacity,
-      modelDisplayConfig,
-      showEnvelop,
+      highlightStyle, highlightingColor: color, cartoonThickness: thickness,
+      resolution, lineOpacity, modelDisplayConfig, showEnvelop,
     } = this.state;
-    const regions = this.viewRegionToRegions();
+    if (!modelDisplayConfig || !this.atomStartsByChrom[resolution]) return;
 
-    const regionRange = {}; // key: hap: {key: chrom, value: [lower resi, higher resi] used for selection}
-    const resString = resolution.toString();
-
-    if (!modelDisplayConfig) {
-      return;
-    }
-
-    Object.keys(modelDisplayConfig).forEach((hap) => {
-      regionRange[hap] = {};
-      regions.forEach((reg) => {
-        const leftResi = getClosestValueIndex(
-          this.atomStartsByChrom[resString][hap][reg.chrom],
-          reg.start,
-        )[1];
-        const rightResi = getClosestValueIndex(
-          this.atomStartsByChrom[resString][hap][reg.chrom],
-          reg.end,
-        )[0];
-        regionRange[hap][reg.chrom] = [leftResi, rightResi];
-      });
-    });
-
-    // this.viewer.setStyle({}, { line: { colorscheme: "chrom", opacity: 0.3, hidden: true } }); //remove existing style
-    this.viewer.setStyle(
-      {},
-      { line: { colorscheme: "chrom", opacity: lineOpacity } },
-    ); //remove existing style
-    // regions.forEach((region) => {
-    //     this.viewer.setStyle(
-    //         { chain: region.chrom },
-    //         { cartoon: { colorfunc: (atom) => colorByRegion(atom, region), style: "trace", thickness: 1 } }
-    //     );
-    // });
-    const usedHighlightStyle =
+    this.viewer.setStyle({}, { line: { colorscheme: "chrom", opacity: lineOpacity } });
+    const found = this.styleRegionBins(
+      this.viewRegionToRegions(),
       highlightStyle === "cartoon"
-        ? {
-            cartoon: {
-              color: highlightingColor,
-              style: "trace",
-              thickness: cartoonThickness,
-            },
-          }
-        : {
-            sphere: {
-              color: highlightingColor,
-              opacity: 1,
-              radius: cartoonThickness,
-            },
-          };
-    let validateRegion = false;
-    // console.log(regionRange);
-    Object.keys(modelDisplayConfig).forEach((hap) => {
-      regions.forEach((region) => {
-        if (
-          regionRange[hap][region.chrom][0] !== undefined &&
-          regionRange[hap][region.chrom][1] !== undefined
-        ) {
-          const resiSelect = `${regionRange[hap][region.chrom][0]}-${
-            regionRange[hap][region.chrom][1]
-          }`;
-          this.viewer.setStyle(
-            {
-              chain: region.chrom,
-              resi: [resiSelect],
-              properties: { hap: hap },
-            },
-            usedHighlightStyle,
-          );
-          validateRegion = true;
-        }
-      });
+        ? { cartoon: { color, style: "trace", thickness } }
+        : { sphere: { color, opacity: 1, radius: thickness } },
+    );
+    const missing = "No 3D data for the current region.";
+    this.setState({
+      highlightingOn: true,
+      highlightingColorChanged: false,
+      message: !found ? missing : this.state.message === missing ? "" : this.state.message,
     });
-    if (validateRegion) {
-      this.setState({ highlightingOn: true, highlightingColorChanged: false });
-      if (showEnvelop && this.envelop) {
-        this.updateEnvelop(false);
-      }
-      this.viewer.render();
-    } else {
-      this.setState({
-        message: "cannot find matched region to highlight, skip",
-      });
-      return;
-    }
+    if (showEnvelop && this.envelop) this.updateEnvelop(false);
+    // Also remove the old highlight if a move lands in a gap.
+    this.viewer.render();
   };
 
   removeHighlightRegions = () => {
@@ -1612,7 +1458,7 @@ class ThreedmolContainer extends React.Component<
       : [0, 0]; // use percentile instead for better visual
   };
 
-  paintWithBigwig: any = async (bwUrl, resolution, regions, chooseRegion) => {
+  paintWithBigwig = _.debounce(async (bwUrl, resolution, regions, chooseRegion) => {
     this.setState({ paintMethod: "score" });
     const {
       legendMinColor,
@@ -1622,7 +1468,6 @@ class ThreedmolContainer extends React.Component<
       useLegengMin,
       autoLegendScale,
       numFormat,
-      modelDisplayConfig,
       showEnvelop,
       highlightStyle,
     } = this.state;
@@ -1661,6 +1506,7 @@ class ThreedmolContainer extends React.Component<
       keepers = await this.getGeneexpData();
     }
 
+    if (!this.g3dFile || resolution !== this.state.resolution) return;
     if (_.isEmpty(keepers)) {
       this.setState({
         message:
@@ -1707,7 +1553,7 @@ class ThreedmolContainer extends React.Component<
       .range([legendMinColor, legendMaxColor])
       .clamp(true);
     const colorByValue = function (atom) {
-      if (atomInFilterRegions(atom, filterRegions)) {
+      if (atomInFilterRegions(atom, filterRegions, resolution)) {
         const value = getBigwigValueForAtom(keepers, atom, resolution);
         if (value) {
           return colorAsNumber(colorScale(value));
@@ -1737,40 +1583,7 @@ class ThreedmolContainer extends React.Component<
             },
           };
     if (chooseRegion === "region") {
-      const regionRange = {}; // key: hap: {key: chrom, value: [lower resi, higher resi] used for selection}
-      const resString = resolution.toString();
-      Object.keys(modelDisplayConfig ? modelDisplayConfig : {}).forEach(
-        (hap) => {
-          regionRange[hap] = {};
-          regions.forEach((reg) => {
-            const leftResi = getClosestValueIndex(
-              this.atomStartsByChrom[resString][hap][reg.chrom],
-              reg.start,
-            )[1];
-            const rightResi = getClosestValueIndex(
-              this.atomStartsByChrom[resString][hap][reg.chrom],
-              reg.end,
-            )[0];
-            regionRange[hap][reg.chrom] = [leftResi, rightResi];
-          });
-        },
-      );
-      Object.keys(modelDisplayConfig ? modelDisplayConfig : {}).forEach(
-        (hap) => {
-          queryChroms.forEach((chrom) => {
-            if (
-              regionRange[hap][chrom][0] !== undefined &&
-              regionRange[hap][chrom][1] !== undefined
-            ) {
-              const resiSelect = `${regionRange[hap][chrom][0]}-${regionRange[hap][chrom][1]}`;
-              this.viewer!.setStyle(
-                { chain: chrom, resi: [resiSelect], properties: { hap: hap } },
-                usedHighlightStyle,
-              );
-            }
-          });
-        },
-      );
+      this.styleRegionBins(regions, usedHighlightStyle);
     } else {
       queryChroms.forEach((chrom) => {
         this.viewer!.setStyle({ chain: chrom }, usedHighlightStyle);
@@ -1786,7 +1599,7 @@ class ThreedmolContainer extends React.Component<
       colorScale,
       staticCategories: { "no data": "grey" },
     });
-  };
+  }, 150);
 
   getGeneexpData = async () => {
     const { numFileObject } = this.state;
@@ -2445,6 +2258,7 @@ class ThreedmolContainer extends React.Component<
       message: "annotation painting...",
     });
     const anndata = await this.getAnnotationData();
+    if (!this.g3dFile) return;
     if (_.isEmpty(anndata)) {
       this.setState({
         message:
@@ -2480,7 +2294,7 @@ class ThreedmolContainer extends React.Component<
     this.setState({ message: "" });
   };
 
-  paintWithAnnotation = (anndata, regions, chooseRegion) => {
+  paintWithAnnotation = _.debounce((anndata, regions, chooseRegion) => {
     const {
       A,
       B,
@@ -2497,7 +2311,6 @@ class ThreedmolContainer extends React.Component<
       annoUsePromoter,
       gene,
       promoter,
-      modelDisplayConfig,
       showEnvelop,
       highlightStyle,
     } = this.state; // resolution for atom end pos
@@ -2521,7 +2334,7 @@ class ThreedmolContainer extends React.Component<
     }
     // console.log(filterRegions);
     const colorByAnnotation = (atom) => {
-      if (atomInFilterRegions(atom, filterRegions)) {
+      if (atomInFilterRegions(atom, filterRegions, resolution)) {
         const value = getCompartmentNameForAtom(
           anndata,
           atom,
@@ -2568,40 +2381,7 @@ class ThreedmolContainer extends React.Component<
             },
           };
     if (chooseRegion === "region") {
-      const regionRange = {}; // key: hap: {key: chrom, value: [lower resi, higher resi] used for selection}
-      const resString = resolution.toString();
-      Object.keys(modelDisplayConfig ? modelDisplayConfig : {}).forEach(
-        (hap) => {
-          regionRange[hap] = {};
-          regions.forEach((reg) => {
-            const leftResi = getClosestValueIndex(
-              this.atomStartsByChrom[resString][hap][reg.chrom],
-              reg.start,
-            )[1];
-            const rightResi = getClosestValueIndex(
-              this.atomStartsByChrom[resString][hap][reg.chrom],
-              reg.end,
-            )[0];
-            regionRange[hap][reg.chrom] = [leftResi, rightResi];
-          });
-        },
-      );
-      Object.keys(modelDisplayConfig ? modelDisplayConfig : {}).forEach(
-        (hap) => {
-          queryChroms.forEach((chrom) => {
-            if (
-              regionRange[hap][chrom][0] !== undefined &&
-              regionRange[hap][chrom][1] !== undefined
-            ) {
-              const resiSelect = `${regionRange[hap][chrom][0]}-${regionRange[hap][chrom][1]}`;
-              this.viewer.setStyle(
-                { chain: chrom, resi: [resiSelect], properties: { hap: hap } },
-                usedHighlightStyle,
-              );
-            }
-          });
-        },
-      );
+      this.styleRegionBins(regions, usedHighlightStyle);
     } else {
       queryChroms.forEach((chrom) => {
         this.viewer.setStyle({ chain: chrom }, usedHighlightStyle);
@@ -2649,7 +2429,7 @@ class ThreedmolContainer extends React.Component<
       default:
         break;
     }
-  };
+  }, 150);
 
   removeAnnotationPaint = () => {
     const { lineOpacity, showEnvelop } = this.state;
@@ -2743,7 +2523,7 @@ class ThreedmolContainer extends React.Component<
     this.clearScene();
     const { frameAtoms, frameLabels } = this.state;
     const model = this.viewer.addModelsAsFrames();
-    const labelY = this.props.height! - 36; //default label font size 18
+    const labelY = Math.max(0, this.myRef.current.clientHeight - 36);
     frameAtoms.forEach((al, idx) => {
       model.addFrame(al);
       this.viewer.addLabel(frameLabels[idx], {
@@ -3120,10 +2900,6 @@ class ThreedmolContainer extends React.Component<
       modelDisplayConfig,
       menuFlexDirection,
       highlightingOn,
-      mainBoxHeight,
-      mainBoxWidth,
-      thumbBoxHeight,
-      thumbBoxWidth,
       useExistingBigwig,
       bigWigUrl,
       bigWigInputUrl,
@@ -3162,8 +2938,6 @@ class ThreedmolContainer extends React.Component<
     } = this.state;
     const {
       tracks,
-      x,
-      y,
       onNewViewRegion,
       viewRegion,
       sync3d,
@@ -3171,23 +2945,23 @@ class ThreedmolContainer extends React.Component<
       selectedSet,
       genomeConfig,
       g3dtrack,
-      height,
-      width,
     } = this.props;
 
     const bwTracks = tracks.filter((track) => track.type === "bigwig");
     return (
-      <div id="threed-mol-container">
+      <div className="threed-mol-container">
         {childShow && (
           <Drawer
             placement={this.state.placement}
-            width={this.state.width}
-            height={this.state.height}
+            getContainer={false}
+            mask={false}
+            onClose={this.onSwitch}
+            width="min(384px, 100%)"
+            height="min(360px, 100%)"
             open={childShow}
             className="enhanced-drawer"
           >
             <div
-              id="accordion"
               className="enhanced-accordion"
               style={{
                 flexDirection: menuFlexDirection,
@@ -3271,12 +3045,11 @@ class ThreedmolContainer extends React.Component<
 
                       <div className="control-group">
                         <div className="toggle-control">
-                          <label className="toggle-label" htmlFor="envelop">
+                          <label className="toggle-label">
                             <span className="label-text">Show Envelope:</span>
                             <div className="toggle-wrapper">
                               <input
                                 type="checkbox"
-                                id="envelop"
                                 name="envelop"
                                 className="toggle-input"
                                 checked={showEnvelop}
@@ -3330,12 +3103,11 @@ class ThreedmolContainer extends React.Component<
 
                       <div className="control-group">
                         <div className="toggle-control">
-                          <label className="toggle-label" htmlFor="spin">
+                          <label className="toggle-label">
                             <span className="label-text">Spin:</span>
                             <div className="toggle-wrapper">
                               <input
                                 type="checkbox"
-                                id="spin"
                                 name="spin"
                                 className="toggle-input"
                                 checked={spinning}
@@ -3391,17 +3163,13 @@ class ThreedmolContainer extends React.Component<
                             className="toggle-control"
                             style={{ gridColumn: "span 2" }}
                           >
-                            <label
-                              className="toggle-label"
-                              htmlFor="spinReverse"
-                            >
+                            <label className="toggle-label">
                               <span className="label-text">
                                 Reverse direction
                               </span>
                               <div className="toggle-wrapper">
                                 <input
                                   type="checkbox"
-                                  id="spinReverse"
                                   name="spinReverse"
                                   className="toggle-input"
                                   checked={spinReverse}
@@ -3428,7 +3196,7 @@ class ThreedmolContainer extends React.Component<
                             <input
                               type="radio"
                               value="picture"
-                              name="layout"
+                              name={`${this.viewerId}-layout`}
                               checked={layout === "picture"}
                               onChange={this.onLayoutChange}
                               className="radio-input"
@@ -3441,7 +3209,7 @@ class ThreedmolContainer extends React.Component<
                           <label className="radio-option">
                             <input
                               type="radio"
-                              name="layout"
+                              name={`${this.viewerId}-layout`}
                               value="side"
                               checked={layout === "side"}
                               onChange={this.onLayoutChange}
@@ -3467,7 +3235,7 @@ class ThreedmolContainer extends React.Component<
                           ].map((option) => (
                             <label key={option.value} className="radio-option">
                               <input
-                                name="thumbStyle"
+                                name={`${this.viewerId}-thumbStyle`}
                                 type="radio"
                                 value={option.value}
                                 checked={this.state.thumbStyle === option.value}
@@ -4107,51 +3875,34 @@ class ThreedmolContainer extends React.Component<
           </Drawer>
         )}
 
-        <div
-          style={{
-            position: "relative",
-          }}
-        >
-          <div className="placement-container">
-            <div className="text-left">
-              <div>
-                <button
-                  className="btn btn-primary btn-sm"
-                  onClick={this.onSwitch}
-                >
-                  {childShow ? "Close menu" : "Open menu"}
-                </button>{" "}
-                <span className="text-danger font-italic">
-                  {message.length ? (
-                    <div>
-                      {message}{" "}
-                      <button
-                        className="btn btn-danger btn-sm"
-                        onClick={this.clearMessage}
-                      >
-                        X
-                      </button>
-                    </div>
-                  ) : null}
-                </span>
-              </div>
-              <label>
-                Menu position:
-                <select
-                  style={{ marginLeft: "1ch", marginRight: "1ch" }}
-                  defaultValue={this.state.placement}
-                  onChange={this.onMenuPositionChange}
-                >
-                  <option value="left">Left</option>
-                  <option value="top">Top</option>
-                  <option value="right">Right</option>
-                  <option value="bottom">Bottom</option>
-                </select>
-              </label>
-            </div>
+        <div className="eg-3d-surface">
+          <div className="eg-3d-controls">
+            <button type="button" aria-expanded={childShow} onClick={this.onSwitch}>
+              {childShow ? "Hide settings" : "Open menu"}
+            </button>
+            <label>
+              Menu position
+              <select value={this.state.placement} onChange={this.onMenuPositionChange}>
+                <option value="left">Left</option>
+                <option value="top">Top</option>
+                <option value="right">Right</option>
+                <option value="bottom">Bottom</option>
+              </select>
+            </label>
+            {resolution > 0 && (
+              <span title="Model resolution">
+                {resolution % 1000 === 0 ? `${resolution / 1000} kb` : `${resolution.toLocaleString()} bp`} bins
+              </span>
+            )}
           </div>
+          {message && (
+            <div className="eg-3d-message" role="status">
+              {message}
+              <button type="button" aria-label="Dismiss message" onClick={this.clearMessage}>×</button>
+            </div>
+          )}
 
-          <div id="legend">
+          <div className="eg-3d-legend">
             {paintMethod === "score" && (
               <Legend
                 colorScale={colorScale}
@@ -4168,16 +3919,18 @@ class ThreedmolContainer extends React.Component<
               />
             )}
           </div>
-          <div id="static-legend">
+          <div className="eg-3d-static-legend">
             <StaticLegend categories={staticCategories} />
           </div>
 
-          <div className={layout}>
+          {/* The bundled 3Dmol observes both hosts. CSS sizes them directly,
+              including on tab activation, docking and thumbnail changes. */}
+          <div className={`eg-3d-models ${layout}`}>
             <HoverInfo
               atom={hoveringAtom}
               resolution={resolution}
-              x={hoveringX - x!}
-              y={hoveringY - y!}
+              x={hoveringX}
+              y={hoveringY}
               viewRegion={viewRegion}
               onNewViewRegion={onNewViewRegion}
               removeHover={this.removeHover}
@@ -4186,23 +3939,8 @@ class ThreedmolContainer extends React.Component<
               onSetSelected={onSetSelected}
               genomeConfig={genomeConfig}
             />
-            <div
-              className="box1"
-              style={{
-                width: mainBoxWidth,
-                height: height,
-              }}
-              ref={this.myRef}
-            ></div>
-            <div
-              className="box2"
-              style={{
-                width: thumbBoxWidth,
-                height: thumbBoxHeight,
-                display: thumbStyle === "hide" ? "none" : "block",
-              }}
-              ref={this.myRef2}
-            ></div>
+            <div className="box1" ref={this.myRef} />
+            <div className="box2" hidden={thumbStyle === "hide"} ref={this.myRef2} />
           </div>
         </div>
       </div>

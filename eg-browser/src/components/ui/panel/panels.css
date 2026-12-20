@@ -247,3 +247,11 @@
   .consent-choices button { min-width: 0; min-height: 36px; padding-inline: 9px; }
   .eg-panel-icon, .eg-panel-pin, .eg-panel-dock { min-height: 32px; }
 }
+
+/* Size linked views from the space left by navigation, the footer and any
+   tool dock. The linear panel scrolls independently of the 3D structure. */
+.eg-workspace > .eg-main:has(.eg-linked-views) {
+  flex: 1;
+  min-height: 320px;
+}
+.eg-main .eg-linked-views { height: 100%; }

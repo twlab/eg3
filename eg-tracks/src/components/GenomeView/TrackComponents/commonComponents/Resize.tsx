@@ -4,7 +4,7 @@ import { debounce } from "lodash";
 
 export function observeTrackWidth(container: HTMLDivElement, setWidth: (width: number) => void) {
   let measured = container.clientWidth;
-  setWidth(measured);
+  if (measured > 0) setWidth(measured);
   const publish = debounce(setWidth, 150);
   const observer = new ResizeObserver(() => {
     // Navigator, toolbar and row height changes must not start or postpone
@@ -12,7 +12,10 @@ export function observeTrackWidth(container: HTMLDivElement, setWidth: (width: n
     const width = container.clientWidth;
     if (width === measured) return;
     measured = width;
-    publish(width);
+    // Maximizing another panel can hide this element. A zero width would
+    // unmount the linear tracks and discard their caches and scroll position.
+    if (width === 0) publish.cancel();
+    else publish(width);
   });
   observer.observe(container);
   return () => {

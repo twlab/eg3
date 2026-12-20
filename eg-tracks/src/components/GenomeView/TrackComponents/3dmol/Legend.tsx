@@ -1,7 +1,9 @@
+import { useId } from "react";
 import ColorPicker from "./ColorPicker";
 
 export const Legend = (props) => {
   const { colorScale, onUpdateLegendColor } = props;
+  const gradientId = useId();
   if (!colorScale) return null;
   const [min, max] = colorScale.domain();
   // console.log(props)
@@ -28,7 +30,7 @@ export const Legend = (props) => {
       </div>
       <svg height="40" width="300" style={{ display: "block" }}>
         <defs>
-          <linearGradient id="grad1" x1="0%" y1="0%" x2="100%" y2="0%">
+          <linearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="0%">
             <stop offset="0%" stopColor={color1} stopOpacity="1" />
             <stop offset="25%" stopColor={color2} stopOpacity="1" />
             <stop offset="50%" stopColor={color3} stopOpacity="1" />
@@ -36,7 +38,7 @@ export const Legend = (props) => {
             <stop offset="100%" stopColor={color5} stopOpacity="1" />
           </linearGradient>
         </defs>
-        <rect x="50" y="0" width="200" height="40" fill="url(#grad1)" />
+        <rect x="50" y="0" width="200" height="40" fill={`url(#${gradientId})`} />
         <text fill="#000" fontSize="16" fontFamily="Arial" x="6" y="28">
           {min}
         </text>

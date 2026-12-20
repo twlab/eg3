@@ -1,25 +1,26 @@
-import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import _ from "lodash";
-import { ITrackContainerState } from "../../types";
-import FlexLayout, { type Model } from "flexlayout-react";
+import React, { lazy, memo, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { ITrackContainerState } from "../../types";
+import type TrackModel from "../../models/TrackModel";
+import Gene from "../../models/Gene";
 import G3dViewer from "./TrackComponents/3dmol/G3dViewer";
-import { addTabSetToLayout, initialLayout } from "../../models/layoutUtils";
-import "./AppLayout.css";
-import { arraysHaveSameTrackModels } from "../../util";
-
-// import "./track.css";
-// import { chrType } from "../../localdata/genomename";
-// import { getGenomeConfig } from "../../models/genomes/allGenomes";
-
+import { MicroscopyContext, type MicroscopyImage } from "./TrackComponents/imageTrackComponents/Microscopy";
 import useResizeObserver from "./TrackComponents/commonComponents/Resize";
 import TrackManager from "./TrackManager";
+import FetchDataWorker from "../../getRemoteData/createFetchWorker.ts?worker&inline";
+import "./track.css";
+
 const MAX_WORKERS = 5;
 export const AWS_API = "https://lambda.epigenomegateway.org/v2";
-import "./track.css";
-import TrackModel from "../../models/TrackModel";
-import FetchDataWorker from "../../getRemoteData/createFetchWorker.ts?worker&inline";
-// import GenomeViewerTest from "../testComp";
-// import GenomeViewerTest from "./testComp";
+
+// The linear browser doesn't need the docking library or its styles.
+const LinkedViews = lazy(() => import("./LinkedViews"));
+
+function LinearPane({ children }: { children: (width: number) => React.ReactNode }) {
+  const [ref, size] = useResizeObserver();
+  return <div ref={ref} style={{ overflowX: "hidden" }}>
+    {size.width > 0 && children(size.width)}
+  </div>;
+}
 
 const GenomeRoot: React.FC<ITrackContainerState> = memo(function GenomeRoot({
   tracks,
@@ -43,10 +44,8 @@ const GenomeRoot: React.FC<ITrackContainerState> = memo(function GenomeRoot({
   isScreenShotOpen,
   selectedRegionSet,
   darkTheme,
-  width,
   height,
 }) {
-  const [resizeRef, size] = useResizeObserver();
 
   const infiniteScrollWorkers = useRef<{
     worker: {
@@ -62,181 +61,28 @@ const GenomeRoot: React.FC<ITrackContainerState> = memo(function GenomeRoot({
     hasOnMessage: boolean;
   } | null>(null);
 
-  const layout = useRef(initialLayout);
-  const [model, setModel] = useState<Model>();
-
-  const [show3dGene, setShow3dGene] = useState();
-  //keep a ref of g3d track else completeTrackChange will not have the latest tracks data
-  const g3dTracks = useRef<Array<any>>([]);
-  const has3dTracks = useMemo(
-    () => tracks.some((track) => track.type === "g3d"),
-    [tracks],
-  );
-
+  const structures = useMemo(() => tracks.filter(track => track.type === "g3d"), [tracks]);
+  const has3dTracks = structures.length > 0;
   const geneTabs = useMemo(
     () => has3dTracks ? getGeneTabs?.() : undefined,
     [has3dTracks, getGeneTabs],
   );
+  const [gene, setGene] = useState<Gene>();
+  const [image, setImage] = useState<MicroscopyImage>();
+  // A second click after removing a label is a new request, even for the same isoform.
+  const showGene = useCallback((next: Gene) => setGene(new Gene(next.dbRecord)), []);
+  useLayoutEffect(() => {
+    if (!has3dTracks) setGene(undefined);
+    if (image && !tracks.some(track => track.id === image.trackId)) setImage(undefined);
+  }, [has3dTracks, image, tracks]);
 
-  // Update the optional 3D layout when tracks change.
-  useEffect(() => {
-    if (tracks.length > 0 && has3dTracks) {
-      const curG3dTracks = findAllG3dTabs(layout.current);
-      const newG3dTracks: Array<any> = tracks.filter(
-        (track) => track.type === "g3d",
-      );
-
-      if (!arraysHaveSameTrackModels(curG3dTracks, newG3dTracks)) {
-        layout.current = _.cloneDeep(initialLayout);
-        g3dTracks.current = newG3dTracks;
-        for (let track of newG3dTracks) {
-          const newLayout = {
-            type: "tabset",
-            weight: 100,
-            children: [
-              {
-                type: "tab",
-                name: track.getDisplayLabel(),
-                component: "g3d",
-
-                config: { trackModel: track, trackId: track.id },
-                enableClose: true,
-              },
-            ],
-          };
-          layout.current = addTabSetToLayout(newLayout, layout.current);
-        }
-
-        setModel(FlexLayout.Model.fromJson(layout.current));
-      }
-    }
-
-    genomeConfig.defaultTracks = tracks;
-  }, [tracks]);
-
-  function completeTracksChange(updateTracks: Array<TrackModel>) {
-    onTracksChange([...updateTracks, ...g3dTracks.current]);
-  }
-
-  function renderG3dTrackComponents(node) {
-    if (!userViewRegion) {
-      return null;
-    }
-    const config = node.getConfig();
-    const { x, y, width, height } = node.getRect();
-    const g3dtrack = TrackModel.deserialize(config.trackModel);
-    g3dtrack.id = config.trackId;
-    const origG3d = tracks.filter((tk) => tk.getId() === g3dtrack.id);
-    g3dtrack.fileObj = origG3d.length ? origG3d[0].fileObj : null;
-
-    node.setEventListener("close", () => {
-      onTracksChange(
-        tracks.filter((item, _index) => {
-          return item.id !== g3dtrack.id;
-        }),
-      );
-    });
-
-    return (
-      <G3dViewer
-        key={g3dtrack.id}
-        tracks={tracks}
-        g3dtrack={g3dtrack}
-        geneTabs={geneTabs}
-        viewRegion={userViewRegion}
-        width={width}
-        height={height}
-        x={x}
-        y={y}
-        genomeConfig={genomeConfig}
-        geneFor3d={show3dGene}
-        onSetSelected={onSetSelected}
-        onNewViewRegion={onNewRegionSelect}
-        selectedSet={selectedRegionSet ? selectedRegionSet : null}
-      />
-    );
-  }
-
-  // Optimized factory function with reduced overhead
-  const factory = React.useCallback(
-    (node) => {
-      const component = node.getComponent();
-
-      if (component === "Browser") {
-        return tracks ? (
-          <TrackManager
-            tracks={tracks}
-            legendWidth={legendWidth}
-            windowWidth={width ? width : size.width - legendWidth - 40}
-            userViewRegion={userViewRegion}
-            highlights={highlights}
-            genomeConfig={genomeConfig}
-            onNewRegion={onNewRegion}
-            onNewRegionSelect={onNewRegionSelect}
-            onNewHighlight={onNewHighlight}
-            onTracksChange={completeTracksChange}
-            tool={tool}
-            Toolbar={Toolbar}
-            viewRegion={viewRegion}
-            showGenomeNav={showGenomeNav}
-            showToolBar={showToolBar}
-            isThereG3dTrack={false}
-            setScreenshotData={setScreenshotData}
-            isScreenShotOpen={isScreenShotOpen}
-            selectedRegionSet={selectedRegionSet}
-            setShow3dGene={setShow3dGene}
-            infiniteScrollWorkers={infiniteScrollWorkers}
-            fetchGenomeAlignWorker={fetchGenomeAlignWorker}
-            currentState={currentState}
-            darkTheme={darkTheme}
-          />
-        ) : (
-          ""
-        );
-      } else {
-        return renderG3dTrackComponents(node);
-      }
-    },
-    [
-      tracks,
-      geneTabs,
-      size.width,
-      legendWidth,
-      userViewRegion,
-      highlights,
-      genomeConfig,
-      onNewRegion,
-      onNewRegionSelect,
-      onNewHighlight,
-      tool,
-      viewRegion,
-      showGenomeNav,
-      showToolBar,
-      selectedRegionSet,
-    ],
-  );
-
-  function findAllG3dTabs(layout: any) {
-    const result: any[] = [];
-
-    function recurse(node: any) {
-      if (!node) return;
-      if (
-        node.type === "tab" &&
-        node.config &&
-        node.config.trackModel &&
-        node.config.trackModel.type === "g3d"
-      ) {
-        result.push(node.config.trackModel);
-      }
-      if (Array.isArray(node.children)) {
-        node.children.forEach(recurse);
-      }
-    }
-
-    recurse(layout.layout); // Start from the root layout node
-    return result;
-  }
+  // Some TrackManager listeners outlive the render that installed them.
+  // Always merge linear edits with the currently open models, including after close.
+  const latest = useRef({ structures, onTracksChange });
+  useLayoutEffect(() => { latest.current = { structures, onTracksChange }; }, [structures, onTracksChange]);
+  const completeTracksChange = useCallback((linear: TrackModel[]) => {
+    latest.current.onTracksChange([...linear, ...latest.current.structures]);
+  }, []);
 
   // TrackManager queues its first requests in a passive effect. Start the
   // workers before that effect, including after a StrictMode cleanup/replay.
@@ -274,16 +120,14 @@ const GenomeRoot: React.FC<ITrackContainerState> = memo(function GenomeRoot({
     fetchGenomeAlignWorker.current = null;
   }, []);
 
-  return (
-    <div ref={resizeRef as React.RefObject<HTMLDivElement>}>
-      {!has3dTracks && size.width > 0 ? (
-        <div style={{ ...(height && { height }), overflowX: "hidden" }}>
+  const browser = (
+    <MicroscopyContext.Provider value={setImage}>
+      <LinearPane>
+        {paneWidth => (
           <TrackManager
             tracks={tracks}
             legendWidth={legendWidth}
-            windowWidth={size.width - legendWidth - 36}
-            // subtract legend width so it matches the width with eg2,
-            // 15 + 15 paddig left right, to match old browser, and + 15 for scroll bar
+            windowWidth={Math.max(1, paneWidth - legendWidth - 36)}
             userViewRegion={userViewRegion}
             highlights={highlights}
             genomeConfig={genomeConfig}
@@ -296,25 +140,49 @@ const GenomeRoot: React.FC<ITrackContainerState> = memo(function GenomeRoot({
             viewRegion={viewRegion}
             showGenomeNav={showGenomeNav}
             showToolBar={showToolBar}
-            isThereG3dTrack={false}
+            isThereG3dTrack={has3dTracks}
             setScreenshotData={setScreenshotData}
             isScreenShotOpen={isScreenShotOpen}
             selectedRegionSet={selectedRegionSet}
-            setShow3dGene={setShow3dGene}
+            setShow3dGene={showGene}
             infiniteScrollWorkers={infiniteScrollWorkers}
             fetchGenomeAlignWorker={fetchGenomeAlignWorker}
             currentState={currentState}
             darkTheme={darkTheme}
           />
-        </div>
-      ) : size.width > 0 && model ? (
-        <div style={{ width: size.width - 20, height: window.innerHeight }}>
-          <FlexLayout.Layout model={model} factory={factory} />
-        </div>
-      ) : (
-        ""
-      )}
-    </div>
+        )}
+      </LinearPane>
+    </MicroscopyContext.Provider>
+  );
+
+  if (!has3dTracks && !image) return height ? <div style={{ height }}>{browser}</div> : browser;
+  return (
+    <Suspense fallback={<div role="status">Opening linked views…</div>}>
+      <LinkedViews
+        browser={browser}
+        genome={genomeConfig.genome.getName()}
+        dark={darkTheme}
+        height={height}
+        structures={structures}
+        image={image}
+        onCloseImage={() => setImage(undefined)}
+        onCloseStructures={closed => onTracksChange(tracks.filter(item => !closed.includes(item)))}
+        renderStructure={track => userViewRegion && (
+          <G3dViewer
+            tracks={tracks}
+            g3dtrack={track}
+            geneTabs={geneTabs}
+            viewRegion={userViewRegion}
+            genomeConfig={genomeConfig}
+            geneFor3d={gene}
+            onSetSelected={onSetSelected}
+            onNewViewRegion={onNewRegionSelect}
+            selectedSet={selectedRegionSet ?? null}
+            darkTheme={darkTheme}
+          />
+        )}
+      />
+    </Suspense>
   );
 });
 

@@ -156,36 +156,9 @@ export function getCompartmentNameForAtom(keepers, atom, resolution, usePromoter
     return undefined;
 }
 
-export function atomInFilterRegions(atom, filterRegions) {
-    const chroms = Object.keys(filterRegions);
-    let inRegion = false;
-    if (!chroms.includes(atom.chain)) {
-        return inRegion;
-    }
-    // chroms.every((chrom) => {
-    //     return filterRegions[chrom].every((r) => {
-    //         if (atom.chain === chrom && atom.properties.start >= r[0] && atom.properties.start <= r[1]) {
-    //             inRegion = true;
-    //             return false;
-    //         }
-    //         return true;
-    //     });
-    // });
-    let i, j;
-    for (i = 0; i < chroms.length; i++) {
-        for (j = 0; j < filterRegions[chroms[i]].length; j++) {
-            if (
-                atom.chain === chroms[i] &&
-                atom.properties.start >= filterRegions[chroms[i]][j][0] &&
-                atom.properties.start <= filterRegions[chroms[i]][j][1]
-            ) {
-                inRegion = true;
-                break;
-            }
-        }
-        if (inRegion) {
-            break;
-        }
-    }
-    return inRegion;
+export function atomInFilterRegions(atom, filterRegions, resolution: number) {
+    const atomStart = atom.properties.start;
+    return filterRegions[atom.chain]?.some(
+        ([start, end]: [number, number]) => justOverlap(atomStart, atomStart + resolution, start, end)
+    ) ?? false;
 }

@@ -1,99 +1,126 @@
-import _ from "lodash";
-import { Model, Actions } from "flexlayout-react"; // Use named imports based on what's available
-import { generateUUID } from "../util";
-/**
- * utilities to deal with layouts
- * @autor Daofeng Li
- */
+import {
+  Actions, DockLocation, Model, Rect, TabNode, TabSetNode, type IJsonTabNode, type IJsonTabSetNode,
+} from "flexlayout-react";
+import type TrackModel from "./TrackModel";
 
-export const global0 = {
-  tabSetHeaderHeight: 0,
-  tabSetTabStripHeight: 0,
-  splitterSize: 0,
-  tabSetEnableTabStrip: false,
-};
-export const global25 = {
-  tabSetHeaderHeight: 25,
-  tabSetTabStripHeight: 25,
-  splitterSize: 8,
-  tabSetEnableTabStrip: true,
-};
-export const initialLayout = {
-  global: global0,
-  layout: {
-    type: "row",
-    children: [
-      {
-        type: "tabset",
-        weight: 250,
-        children: [
-          {
-            config: { trackModel: null },
-            type: "tab",
-            name: "Browser",
-            component: "Browser",
-            enableClose: false,
-          },
-        ],
-      },
-    ],
-  },
-};
+export const BROWSER = "browser";
+export const IMAGE = "microscopy";
+export const tabId = (track: TrackModel) => `structure-${typeof track.id}-${track.id}`;
 
-export function addTabSetToLayout(newTabset, exisingLayout) {
-  let children;
-  const initial = _.isEmpty(exisingLayout) ? initialLayout : exisingLayout;
-  if (initial.layout.children.length > 1) {
-    // already have 2 panels, change direction to horizontal
-    const lastChild = initial.layout.children.slice(-1)[0];
-    if (lastChild.type === "row") {
-      // add another tabset to the last row
-      children = [...initial.layout.children, newTabset];
-    } else {
-      // combine tabset into a row
-      const child = [lastChild, newTabset];
-      children = [
-        ...initial.layout.children.slice(0, -1),
-        { type: "row", children: child, id: generateUUID() },
-      ];
-    }
-  } else {
-    children = [...exisingLayout.layout.children, newTabset];
-  }
-  const layout = { ...initial.layout, children };
-  return { ...initial, layout, global: global25 };
+export function structureTab(track: TrackModel): IJsonTabNode {
+  return { type: "tab", id: tabId(track), name: track.getDisplayLabel(), component: "g3d" };
+}
+const imageTab: IJsonTabNode = { type: "tab", id: IMAGE, name: "Microscopy", component: IMAGE };
+
+function panel(tabs: IJsonTabNode[], weight = 100): IJsonTabSetNode {
+  return { type: "tabset", weight, children: tabs };
 }
 
-export function deleteTabByIdFromLayout(layout, tabId) {
-  if (_.isEmpty(layout)) {
+// The Figure 1 arrangement places microscopy below the structure. Extra
+// structures share the top pane when there isn't room for another row.
+export function linkedLayout(
+  genome: string, structures: TrackModel[], image: boolean, narrow: boolean, previous?: Model,
+) {
+  const browser = panel([{
+    type: "tab", id: BROWSER, name: `Genome · ${genome}`, component: BROWSER, enableClose: false,
+  }], narrow ? 49 : 58);
+  const tabs = structures.map(structureTab);
+  const side: IJsonTabSetNode[] = [];
+  if (tabs.length === 2 && !image && !narrow) side.push(...tabs.map(tab => panel([tab])));
+  else if (tabs.length) side.push(panel(tabs, 62));
+  if (image && narrow && side.length) side[0].children!.push(imageTab);
+  else if (image) side.push(panel([imageTab], 38));
+  const weight = narrow ? 51 : 42;
+  const model = Model.fromJson({
+    global: {
+      rootOrientationVertical: narrow,
+      tabSetMinWidth: 200, tabSetMinHeight: 120, tabEnableScrollbars: false,
+    },
+    layout: {
+      type: "row",
+      children: [browser, side.length === 1
+        ? { ...side[0], weight }
+        : { type: "row", weight, children: side }],
+    },
+  }, previous);
+  // Keep a home for docking, even if the user drags a whole group of tabs.
+  model.setOnAllowDrop((drag, drop) => drop.node.getLayoutId() === Model.MAIN_LAYOUT_ID ||
+    !(drag.getId() === BROWSER || drag.getChildren().some(child => child.getId() === BROWSER)));
+  return model;
+}
+
+function restore(model: Model) {
+  const maximized = model.getMaximizedTabset();
+  if (maximized) model.doAction(Actions.maximizeToggle(maximized.getId()));
+}
+
+function placement(model: Model, id: string) {
+  const browser = model.getNodeById(BROWSER)!.getParent()!;
+  const vertical = model.isRootOrientationVertical();
+  let target = browser;
+  let location = vertical ? DockLocation.BOTTOM : DockLocation.RIGHT;
+  model.visitLayoutNodes(Model.MAIN_LAYOUT_ID, node => {
+    if (!(node instanceof TabNode) || node.getParent() === browser || target !== browser) return;
+    target = node.getParent()!;
+    if (vertical) location = DockLocation.CENTER;
+    else if (node.getId() === IMAGE) location = DockLocation.TOP;
+    else location = id === IMAGE ? DockLocation.BOTTOM : DockLocation.CENTER;
+  });
+  return { target: target.getId(), location };
+}
+
+// Reconcile membership without recreating the layout on a track edit. A model
+// holds tab identities only. Files and the current region stay in React.
+export function syncPanels(model: Model, structures: TrackModel[], image: boolean) {
+  const wanted = structures.map(structureTab);
+  if (image) wanted.push(imageTab);
+  const removed: string[] = [];
+  model.visitNodes(node => {
+    if (node instanceof TabNode && node.getId() !== BROWSER && !wanted.some(tab => tab.id === node.getId())) {
+      removed.push(node.getId());
+    }
+  });
+  for (const id of removed) model.doAction(Actions.deleteTab(id));
+  for (const tab of wanted) {
+    const current = model.getNodeById(tab.id!);
+    if (!current) {
+      restore(model);
+      const { target, location } = placement(model, tab.id!);
+      model.doAction(Actions.addTab(tab, target, location, -1, true));
+    } else if (current instanceof TabNode && current.getName() !== tab.name) {
+      model.doAction(Actions.renameTab(current.getId(), tab.name!));
+    }
+  }
+}
+
+export function revealImage(model: Model) {
+  restore(model);
+  model.doAction(Actions.selectTab(IMAGE));
+}
+
+export function toggleFloat(model: Model, tab: TabNode, width: number, height: number) {
+  restore(model);
+  const id = tab.getId();
+  const data = tab.getExtraData();
+  const root = model.getRootRow()!;
+  const groups = root.getChildren();
+  if (tab.getLayoutId() !== Model.MAIN_LAYOUT_ID) {
+    const { target, location } = placement(model, id);
+    // Retain a resized two-pane split. A new track may have arrived while
+    // floating, in which case dock alongside it without replacing its layout.
+    const split = groups.length === 1 && data.split;
+    const before = model.isRootOrientationVertical() ? DockLocation.TOP : DockLocation.LEFT;
+    model.doAction(Actions.moveNode(id, target, split?.first ? before : location, -1, true));
+    if (split) model.doAction(Actions.adjustWeights(root.getId(), split.weights));
+    delete data.split;
     return;
   }
-  const model = Model.fromJson(layout);
-  model.doAction(Actions.deleteTab(tabId));
-  return model.toJson();
-}
-
-export function deleteTabByIdFromModel(model, tabId) {
-  model.doAction(Actions.deleteTab(tabId));
-  return model.toJson();
-}
-
-export function tabIdExistInLayout(layout, tabId) {
-  if (_.isEmpty(layout)) {
-    return false;
-  }
-  const model = Model.fromJson(layout);
-  const tab = model.getNodeById(tabId);
-  return tab === undefined ? false : true;
-}
-
-export function ensureLayoutHeader(json) {
-  // console.log(json);
-  if (json.layout.children.length > 1) {
-    return json; // always keep the layout
-  } else if (json.layout.children[0].children.length > 1) {
-    return json;
-  } else {
-    return { ...json, global: global0 };
-  }
+  data.split = groups.length === 2 && groups.every(group =>
+    group instanceof TabSetNode && group.getChildren().length === 1)
+    ? { first: groups[0] === tab.getParent(), weights: groups.map(group => (group as TabSetNode).getWeight()) }
+    : undefined;
+  model.doAction(Actions.popoutTab(id, "float"));
+  const w = Math.min(Math.max(Math.round(width * 0.4), 400), width - 20);
+  const h = Math.min(Math.max(Math.round(height * 0.7), 320), height - 20);
+  model.doAction(Actions.moveFloat(tab.getLayoutId(), new Rect(width - w - 10, height - h - 10, w, h)));
 }
