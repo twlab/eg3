@@ -1,0 +1,115 @@
+import assert from "node:assert/strict";
+
+// Use the bundled hg38 fixture and intercept every request in check-panels.
+// Reopen each submenu through its usual entry point to exercise Back as well.
+export async function checkSubmenus(page, site) {
+  await page.goto(site + "?genome=hg38&position=chr7:27052000-27340000");
+  const panel = page.locator(".eg-menu-anchor .eg-panel");
+  const button = name => page.getByRole("button", { name, exact: true });
+  const back = () => button("Back").click();
+  const fits = async () => {
+    await page.waitForFunction(() => {
+      const body = document.querySelector(".eg-menu-anchor .eg-panel-content");
+      if (!body) return false;
+      return [body, ...body.querySelectorAll(".eg-panel-page")].every(el =>
+        getComputedStyle(el).visibility === "hidden" || el.scrollWidth <= el.clientWidth + 1);
+    });
+  };
+
+  // Enter should close the unpinned panel without reactivating its trigger.
+  const trigger = page.locator(".region-button");
+  await trigger.click();
+  await panel.getByRole("checkbox", { name: "Highlight search" }).check();
+  const coords = panel.getByLabel("Region search", { exact: true });
+  await coords.fill("chr7:27100000-27250000");
+  await coords.press("Enter");
+  await trigger.filter({ hasText: "chr7:27100000-27250000" }).waitFor();
+  await panel.waitFor({ state: "hidden" });
+  await button("Highlight list").click();
+  const highlights = page.getByRole("region", { name: "Highlights", exact: true });
+  await highlights.getByText("chr7:27100000-27250000", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await highlights.waitFor({ state: "hidden" });
+
+  await button("Tracks").click();
+  await button("Annotation Tracks").click();
+  const filter = panel.getByLabel("Search hg38 annotations");
+  await filter.fill("gencode");
+  const primary = panel.getByRole("button", { name: /hg38 Primary/ });
+  await primary.click();
+  await filter.waitFor({ state: "hidden" });
+  await primary.click();
+  assert.equal(await filter.inputValue(), "gencode");
+  await button("Add GENCODE v50").click();
+  await panel.locator(".track-row").filter({ hasText: "GENCODE v50" }).getByText("Added").waitFor();
+  await back();
+
+  await button("Track List").click();
+  const search = panel.getByLabel("Search track list");
+  await search.fill("gencode v50");
+  await panel.getByRole("button", { name: "Remove GENCODE v50" }).click();
+  await button("Add GENCODE v50").click();
+  assert.equal(await search.inputValue(), "gencode v50");
+  await button("Remove GENCODE v50").waitFor();
+  await back();
+
+  await button("Remote Tracks").click();
+  await panel.getByRole("combobox", { name: "Track type", exact: true }).selectOption("refBed");
+  const url = "https://example.org/genes.refbed.gz";
+  await panel.getByLabel("File URL", { exact: true }).fill(url);
+  await button("Use default").click();
+  const index = panel.getByLabel(/Gene search index URL/);
+  assert.equal(await index.inputValue(), url + ".names.tsv.gz");
+  await button("Dock right").click();
+  await button("Undock").waitFor();
+  await fits();
+  await button("Undock").click();
+  assert.equal(await index.inputValue(), url + ".names.tsv.gz");
+  await back();
+
+  await button("Local Tracks").click();
+  await panel.getByRole("combobox", { name: "Track type", exact: true }).selectOption("bam");
+  await panel.getByText(/matching .bai index/).waitFor();
+  const filePicker = page.waitForEvent("filechooser");
+  await panel.getByRole("button", { name: /Choose files/ }).press("Enter");
+  await (await filePicker).setFiles({ name: "test.bam", mimeType: "application/octet-stream", buffer: Buffer.alloc(0) });
+  await panel.getByText("test.bam", { exact: true }).waitFor();
+  await button("Add Local Hub").click();
+  await fits();
+  await back();
+  await button("Local Text Tracks").click();
+  await panel.locator("select").first().waitFor();
+  await fits();
+
+  await button("Apps").click();
+  await button("Region Set View").click();
+  await button("Add New Set").click();
+  await panel.locator("textarea").fill("chrZZZ:1000-2000");
+  await button("Add").click();
+  await panel.getByRole("alert").filter({ hasText: "outside hg38" }).waitFor();
+  await panel.locator("textarea").fill("chr1:1200-1500\nchr2:9000-9500");
+  await button("Add").click();
+  await button("Add Multiple").click();
+  const form = panel.locator("form");
+  const entries = form.locator("textarea");
+  await entries.fill("chr3:7000-7600\nchr1:1200-1500");
+  await form.getByRole("button", { name: "Add", exact: true }).click();
+  await form.getByRole("alert").waitFor();
+  assert.equal(await panel.locator("tbody tr").count(), 2);
+  await entries.fill("chr3:7000-7600");
+  await form.getByRole("button", { name: "Add", exact: true }).click();
+  await panel.locator("tbody tr").nth(2).waitFor();
+  await button("Save changes").click();
+  await button("Enter View").waitFor();
+  await button("Close").click();
+
+  await button("Share").click();
+  await button("Embed").click();
+  await panel.getByLabel("Embed code").waitFor();
+  await button("URL").click();
+  await panel.getByLabel("Full link").waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await fits();
+  await button("Close").click();
+  await page.setViewportSize({ width: 1380, height: 824 });
+}

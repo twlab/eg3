@@ -2,6 +2,7 @@ import React, { useState, useEffect, useContext } from "react";
 import { createPortal } from "react-dom";
 import { PortalContext } from "wuepgg3-track"
 import ResizablePanel from "../../ui/panel/ResizablePanel";
+import "./ReorderMany.css";
 import {
   DndContext,
   closestCenter,
@@ -50,31 +51,27 @@ const SortableItem: React.FC<SortableItemProps> = ({ id, track, index }) => {
   const style: React.CSSProperties = {
     transform: CSS.Transform.toString(transform),
     transition,
-    backgroundColor: "#e5e5e5",
-    cursor: "move",
     opacity: isDragging ? 0.5 : 1,
-    padding: "0px 4px",
-    border: "1px solid #ccc",
-    borderRadius: "1px",
-    display: "flex",
-    alignItems: "flex-start",
-    fontSize: "16px",
+    borderLeftColor: track.options?.color,
   };
 
-  const textStyle: React.CSSProperties = track.options?.color
-    ? { color: track.options.color }
-    : {};
-
   return (
-    <div ref={setNodeRef} style={style} {...attributes} {...listeners}>
-      <span style={{ ...textStyle, marginRight: "8px" }}>
-        {`${index + 1}.`}
-      </span>
-      <span style={textStyle}>
-        {track.options && track.options.label
-          ? `${track.options.label}`
-          : "Untitled"}
-        {track.type && ` (${track.type})`}
+    <div
+      ref={setNodeRef}
+      className="eg-order-item"
+      style={style}
+      {...attributes}
+      {...listeners}
+    >
+      <svg aria-hidden="true" className="eg-order-grip" width="8" height="14" viewBox="0 0 8 14" fill="currentColor">
+        <circle cx="2" cy="2" r="1.2" /><circle cx="6" cy="2" r="1.2" />
+        <circle cx="2" cy="7" r="1.2" /><circle cx="6" cy="7" r="1.2" />
+        <circle cx="2" cy="12" r="1.2" /><circle cx="6" cy="12" r="1.2" />
+      </svg>
+      <span className="eg-panel-note">{index + 1}.</span>
+      <span>
+        {track.options?.label ? `${track.options.label}` : "Untitled"}
+        {track.type && <span className="eg-panel-note">{` (${track.type})`}</span>}
       </span>
     </div>
   );
@@ -86,7 +83,6 @@ interface CustomSliderProps {
   onChange: (value: number) => void;
   min: number;
   max: number;
-  windowWidth: number;
 }
 
 const CustomSlider: React.FC<CustomSliderProps> = ({
@@ -94,7 +90,6 @@ const CustomSlider: React.FC<CustomSliderProps> = ({
   onChange,
   min,
   max,
-  windowWidth,
 }) => {
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const roundedValue = Math.round(parseFloat(e.target.value)); // Ensure the value is an integer
@@ -102,39 +97,17 @@ const CustomSlider: React.FC<CustomSliderProps> = ({
   };
 
   return (
-    <div
-      style={{
-        width: `${windowWidth / 2}px`,
-        marginTop: "20px",
-        marginBottom: "20px",
-      }}
-    >
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          marginBottom: "8px",
-        }}
-      >
-        <span>{min}</span>
-        <span>Columns: {value}</span>
-        <span>{max}</span>
-      </div>
+    <label className="eg-order-columns">
+      <span>Columns {value}</span>
       <input
+        aria-label="Columns"
         type="range"
         min={min}
         max={max}
         value={value}
         onChange={handleChange}
-        style={{
-          width: "100%",
-          height: "8px",
-          borderRadius: "5px",
-          background: "#ddd",
-          outline: "none",
-        }}
       />
-    </div>
+    </label>
   );
 };
 
@@ -145,15 +118,11 @@ interface GridProps {
 }
 
 const Grid: React.FC<GridProps> = ({ items, colNum }) => {
-  const gridStyles: React.CSSProperties = {
-    display: "grid",
-    gridTemplateColumns: `repeat(${colNum}, 1fr)`,
-    gap: "4px",
-    padding: "5px",
-  };
-
   return (
-    <div style={gridStyles}>
+    <div
+      className="eg-order-grid"
+      style={{ gridTemplateColumns: `repeat(${colNum}, minmax(124px, 1fr))` }}
+    >
       {items.map((track, index) => (
         <SortableItem
           key={
@@ -171,7 +140,6 @@ const Grid: React.FC<GridProps> = ({ items, colNum }) => {
 const ReorderMany: React.FC<ReorderManyProps> = ({
   tracks,
   handleToolClick,
-  windowWidth,
   anchorEl,
 }) => {
   const dispatch = useAppDispatch();
@@ -226,33 +194,27 @@ const ReorderMany: React.FC<ReorderManyProps> = ({
         header
         excludeRefs={anchorEl ? [anchorEl] : []}
       >
-        <div className="p-4">
-          <div
-            className="flex items-center justify-between mb-3"
-            style={{ fontSize: "16px" }}
-          >
-            <h5 className="font-semibold text-gray-800">
-              Drag and drop to re-order tracks, then press Apply.
-            </h5>
-            <div className="flex gap-4">
+        <div className="eg-track-order">
+          <div className="eg-panel-section">
+            <div className="eg-order-actions">
+              <p className="eg-panel-note">Drag and drop to re-order tracks, then press Apply.</p>
               <button
+                type="button"
                 onClick={() =>
                   dispatch(updateCurrentSession({ tracks: items }))
                 }
-                className="px-3 py-1 text-sm border-1 border-blue-500 text-blue-500 bg-transparent rounded hover:bg-blue-50 transition-colors"
+                className="eg-action"
               >
                 Apply
               </button>
             </div>
+            <CustomSlider
+              value={columnCount}
+              onChange={handleColumnChange}
+              min={1}
+              max={20}
+            />
           </div>
-
-          <CustomSlider
-            value={columnCount}
-            onChange={handleColumnChange}
-            min={1}
-            max={20}
-            windowWidth={windowWidth}
-          />
 
           <DndContext
             sensors={sensors}

@@ -13,6 +13,7 @@ import {
 } from "wuepgg3-track";
 
 import Button from "@/components/ui/button/Button";
+import "./AppForms.css";
 import RegionSetSelector from "./region-set/RegionSetSelector";
 import { useAppSelector } from "@/lib/redux/hooks";
 import { selectCurrentSession } from "@/lib/redux/slices/browserSlice";
@@ -25,10 +26,9 @@ const Plot = lazy(() => import("./Plot"));
 export const NUMERICAL_TRACK_TYPES = ["bigwig", "bedgraph"]; // the front UI we allow any case of types, in TrackModel only lower case
 
 const PLOT_TYPE_DESC = {
-  box: "All genes and genomic intervals are tiled together, genes are always from 5' to 3' end, relative to their strands. Track data of each gene are summarized into fixed length vectors, and median value over each data point is plotted.",
-  line: "One line is plotted for each gene or item, genes are always from 5' to 3', relative to their strands. Track data of each gene and item are summarized into equal length vectors.",
-  heatmap:
-    "Each row is plotted for each gene or item, genes are always from 5' to 3', relative to their strands. Track data of each gene and item are summarized into equal length vectors.",
+  box: "Each box shows the distribution of track values across regions at one position.",
+  line: "Each line shows the track values across one region.",
+  heatmap: "Each row shows the track values across one region.",
 };
 
 const Geneplot: React.FC = () => {
@@ -88,9 +88,8 @@ const Geneplot: React.FC = () => {
       <select
         value={setName}
         onChange={handleSetChange}
-        className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base focus:outline-none focus:ring-2 focus:ring-secondary"
       >
-        <option value="">-- Select region set --</option>
+        <option value="">Select region set</option>
         {setList}
       </select>
     );
@@ -117,9 +116,8 @@ const Geneplot: React.FC = () => {
       <select
         value={trackId}
         onChange={handleTrackChange}
-        className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base focus:outline-none focus:ring-2 focus:ring-secondary"
       >
-        <option value="">-- Select track --</option>
+        <option value="">Select track</option>
         {trackList}
       </select>
     );
@@ -127,16 +125,15 @@ const Geneplot: React.FC = () => {
 
   const renderPlotTypes = () => {
     return (
-      <label className="flex items-center gap-2 text-base text-primary dark:text-dark-primary">
-        Plot type:
+      <label className="eg-app-field">
+        Plot type
         <select
           value={plotType}
           onChange={handlePlotTypeChange}
-          className="border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base focus:outline-none"
         >
-          <option value="box">box</option>
-          <option value="line">line</option>
-          <option value="heatmap">heatmap</option>
+          <option value="box">Box</option>
+          <option value="line">Line</option>
+          <option value="heatmap">Heatmap</option>
         </select>
       </label>
     );
@@ -144,12 +141,11 @@ const Geneplot: React.FC = () => {
 
   const renderDataPoints = () => {
     return (
-      <label className="flex items-center gap-2 text-base text-primary dark:text-dark-primary">
-        Data points:
+      <label className="eg-app-field">
+        Data points
         <select
           value={dataPoints}
           onChange={handleDataPointsChange}
-          className="border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base focus:outline-none"
         >
           <option value="50">50</option>
           <option value="60">60</option>
@@ -354,7 +350,7 @@ const Geneplot: React.FC = () => {
     return (
       <ColorPicker
         color={boxColor}
-        label="box color"
+        label="Box color"
         onChange={changeBoxColor}
       />
     );
@@ -380,80 +376,52 @@ const Geneplot: React.FC = () => {
     responsive: true,
     modeBarButtonsToRemove: ["select2d", "lasso2d", "toggleSpikelines"],
   };
+  if (!currentSession) return null;
+  if (!sets.length) return <RegionSetSelector />;
+
   return (
-    <div className="flex flex-col">
-      {currentSession && sets && sets.length === 0 ? (
-        <>
-          <p className="text-base text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3 mx-4 mt-4 mb-2">
-            There is no region set yet, please submit a region set below.
-          </p>
-          <RegionSetSelector />
-        </>
-      ) : currentSession ? (
-        <>
-          <div className="px-4 py-4 flex flex-col gap-5">
-            <div className="flex flex-col gap-2">
-              <p className="text-sm font-semibold text-primary dark:text-dark-primary uppercase tracking-wider">
-                1. Region Set
-              </p>
-              {renderRegionList()}
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <p className="text-sm font-semibold text-primary dark:text-dark-primary uppercase tracking-wider">
-                2.{" "}
-                <a
-                  href={HELP_LINKS.numerical}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-blue-600 dark:text-blue-400 underline underline-offset-2 normal-case font-normal"
-                >
-                  Numerical Track
-                </a>
-              </p>
-              {renderTrackList()}
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <p className="text-sm font-semibold text-primary dark:text-dark-primary uppercase tracking-wider">
-                3. Plot Options
-              </p>
-              <div className="flex flex-col gap-2">
-                {renderPlotTypes()}
-                {renderDataPoints()}
-                {plotType === "box" &&
-                  Object.keys(data).length > 0 &&
-                  renderBoxColorPicker()}
-              </div>
-            </div>
-
-            <p className="text-sm italic text-primary/60 dark:text-dark-primary/60 leading-relaxed">
-              {PLOT_TYPE_DESC[plotType]}
-            </p>
-
-            <div className="flex items-center gap-3">
-              <Button onClick={getPlotData}>Plot</Button>
-              {plotMsg && (
-                <span
-                  className={`text-base ${
-                    plotMsg === "Loading..."
-                      ? "text-primary dark:text-dark-primary"
-                      : "text-red-600 dark:text-red-400"
-                  }`}
-                >
-                  {plotMsg}
-                </span>
-              )}
-            </div>
-          </div>
-          <div style={{ marginLeft: "-150px" }}>
-            <Suspense fallback={<div role="status">Loading tool…</div>}>
-              <Plot data={data[plotType]} layout={layout} config={config} />
-            </Suspense>
-          </div>
-        </>
-      ) : (
-        <div />
+    <div className="eg-app-form">
+      <div className="eg-panel-section">
+        <div className="eg-app-row eg-app-plot-fields">
+          <label className="eg-app-field">
+            Region set
+            {renderRegionList()}
+          </label>
+          <label className="eg-app-field">
+            Numerical track
+            {renderTrackList()}
+          </label>
+        </div>
+        <p>
+          Use a bigWig or bedGraph track from your current view.{" "}
+          <a href={HELP_LINKS.numerical} target="_blank" rel="noopener noreferrer">
+            Numerical track guide
+          </a>
+        </p>
+      </div>
+      <div className="eg-panel-section">
+        <div className="eg-app-row eg-app-plot-options">
+          {renderPlotTypes()}
+          {renderDataPoints()}
+          {plotType === "box" && data.box && renderBoxColorPicker()}
+        </div>
+        <p>
+          {PLOT_TYPE_DESC[plotType]} Regions use the same number of bins, oriented
+          from 5′ to 3′ for each strand.
+        </p>
+        <div className="eg-app-row">
+          <Button onClick={getPlotData}>Plot</Button>
+          {plotMsg && (
+            <span role={plotMsg === "Loading..." ? "status" : "alert"}>{plotMsg}</span>
+          )}
+        </div>
+      </div>
+      {data[plotType] && (
+        <div className="eg-app-preview">
+          <Suspense fallback={<div role="status">Loading tool…</div>}>
+            <Plot data={data[plotType]} layout={layout} config={config} />
+          </Suspense>
+        </div>
       )}
     </div>
   );

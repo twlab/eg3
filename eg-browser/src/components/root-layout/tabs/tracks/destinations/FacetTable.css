@@ -1,270 +1,71 @@
-.facet-container {
-    display: grid;
-    grid-template-columns: auto;
-    text-align: center;
-    box-sizing: border-box;
-    margin-bottom: 10px;
-    margin-top: 5px;
+.facet-container, .eg-facet-results {
+  padding: 12px 14px;
+  color: var(--panel-text);
+  font-size: 13px;
 }
-
+.eg-import-available :is(.facet-container, .eg-facet-results) { padding-inline: 0; }
 .facet-config {
-    display: grid;
-    grid-template-columns: auto auto auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 8px;
+  margin-bottom: 8px;
 }
-
+.facet-config label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-weight: 600;
+}
+.facet-config select { width: 100%; font-weight: 400; }
 .facet-outer {
-    display: block;
+  overflow: auto;
+  margin-top: 10px;
 }
-
 .facet-content {
-    display: grid;
-    grid-gap: 2px;
-    grid-template-columns: repeat(var(--colNum), auto);
-    grid-auto-flow: row dense;
-    grid-auto-columns: min-content;
-    margin-top: 50px;
-    overflow: hidden;
+  display: grid;
+  grid-template-columns: repeat(var(--colNum), minmax(max-content, 1fr));
+  grid-auto-flow: row dense;
+  min-width: 100%;
+  width: max-content;
+  border-top: 1px solid var(--panel-line);
+  border-left: 1px solid var(--panel-line);
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
 }
-
-.facet-content>div {
-    border-bottom: 1px solid #ccc;
-    border-right: 1px solid #ccc;
-    position: relative;
+.facet-content > div {
+  display: grid;
+  align-items: center;
+  border-bottom: 1px solid var(--panel-line);
+  border-right: 1px solid var(--panel-line);
+  padding: 4px 8px;
+  min-height: 34px;
+  text-align: center;
+  position: relative;
 }
-
-.facet-swap {
-    background-color: #4caf50;
-    color: #ffffff;
-    border-color: #4caf50;
-    cursor: pointer;
+.facet-content :is(.facet-row-header, .facet-holder) { grid-column: 1 / 2; }
+.facet-content :is(.facet-row-header, .facet-column-header, .facet-holder) {
+  background: var(--panel-header);
+  font-weight: 600;
 }
-
-.facet-holder {
-    grid-column-start: 1;
-    grid-column-end: 2;
+.facet-content .facet-row-header button { text-align: left; }
+.facet-content button { padding: 4px; color: var(--panel-accent); }
+.facet-content button.not-button { cursor: default; color: var(--panel-text); }
+.facet-content button:not(.not-button):hover { text-decoration: underline; text-underline-offset: 3px; }
+.facet-content .is-child { font-weight: 400; }
+.facet-content .is-expanded { background: var(--panel-hover); }
+.facet-row-header.is-expanded { box-shadow: inset 3px 0 var(--panel-accent); }
+.facet-column-header.is-expanded { box-shadow: inset 0 3px var(--panel-accent); }
+.facet-item { width: 100%; }
+.facet-item span { font-weight: 600; }
+/* Crosshairs stay inside the scrollable matrix. */
+.facet-item:is(:hover, :focus-visible)::before,
+.facet-item:is(:hover, :focus-visible)::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: 0 -100vw;
+  background: var(--panel-accent);
+  opacity: .07;
 }
-
-.facet-row-header {
-    grid-column-start: 1;
-    grid-column-end: 2;
-}
-
-.facet-column-header span {
-    white-space: nowrap;
-}
-
-.facet-column-header div {
-    white-space: nowrap;
-}
-
-div.facet-column-header {
-    padding: 6px 6px 4px 6px;
-    border-right: 1px solid #ccc;
-    border-bottom: 1px solid #ccc;
-}
-
-.facet-column-header {
-    align-self: end;
-}
-
-.facet-content button {
-    background: none;
-    color: inherit;
-    border: none;
-    padding: 0;
-    font: inherit;
-    cursor: pointer;
-    outline: inherit;
-}
-
-button.expanded {
-    font-weight: 700;
-}
-
-.facet-row-header button.expanded {
-    color: #2e7d32;
-}
-
-.facet-column-header button.expanded {
-    color: #1565c0;
-}
-
-/* Highlight the currently expanded (selected) row header (green) */
-.facet-row-header.is-expanded {
-    background-color: rgba(76, 175, 80, 0.14);
-    box-shadow: inset 3px 0 0 0 #4caf50;
-}
-
-/* Highlight the currently expanded (selected) column header (blue) */
-.facet-column-header.is-expanded {
-    background-color: rgba(21, 101, 192, 0.12);
-    box-shadow: inset 0 3px 0 0 #1565c0;
-    padding-top: 10px;
-}
-
-/* Nested child headers: subtle guide line to show they belong to the parent */
-.facet-row-header.is-child > button > span,
-.facet-column-header.is-child > button > span {
-    opacity: 0.85;
-}
-
-.facet-item:hover:after {
-    content: "";
-
-    left: 0;
-    position: absolute;
-    top: -100px;
-    width: 100%;
-    z-index: 1;
-    pointer-events: none;
-    transition: background-color 120ms ease;
-}
-
-.facet-item:hover:after {
-    background-color: rgba(115, 115, 63, 0.1);
-}
-
-.facet-item:hover:before {
-    content: "";
-    height: 100%;
-    /* reduced horizontal padding for hover highlight */
-    left: -200px;
-    position: absolute;
-    width: calc(100% + 400px);
-    z-index: 1;
-    pointer-events: none;
-}
-
-.facet-item:hover:before {
-    background-color: rgba(115, 115, 63, 0.1);
-}
-
-button.not-button {
-    cursor: text;
-}
-
-.green {
-    color: green;
-    font-weight: bold;
-}
-
-/* Theme-aware color adjustments (do not change layout/sizing) */
-
-/* Light theme (default) */
-[data-theme="light"] .facet-content>div,
-[data-theme="light"] div.facet-column-header {
-    border-color: #ccc;
-    background-color: #ffffff;
-    color: #111827;
-}
-
-[data-theme="dark"] .facet-content>div,
-[data-theme="dark"] div.facet-column-header {
-    border-color: rgba(255, 255, 255, 0.08);
-    background-color: transparent;
-    color: #e5e7eb;
-}
-
-/* Column header border adjustments */
-[data-theme="dark"] div.facet-column-header {
-    border-right: 1px solid rgba(255, 255, 255, 0.06);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-/* Modal overlay/content — theme aware */
-.facet-modal-overlay {
-    position: fixed;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 1000;
-}
-
-[data-theme="light"] .facet-modal-overlay {
-    background-color: rgba(111, 107, 101, 0.07);
-}
-
-[data-theme="dark"] .facet-modal-overlay {
-    background-color: rgba(0, 0, 0, 0.6);
-}
-
-.facet-modal-content {
-    background-color: #ffffff;
-    padding: 16px 20px 10px 15px;
-    text-align: left;
-    width: 100%;
-    max-width: 90vw;
-    position: relative;
-    border-radius: 6px;
-}
-
-[data-theme="dark"] .facet-modal-content {
-    background-color: #111827;
-    /* dark panel */
-    color: #e5e7eb;
-}
-
-.facet-modal-close {
-    cursor: pointer;
-    color: red;
-    font-size: 2em;
-    position: absolute;
-    top: -5px;
-    right: 20px;
-}
-
-/* Back button for modal (replaces the close ×) */
-.facet-modal-back {
-    cursor: pointer;
-    color: var(--facet-back-color, #0b5fff);
-    font-size: 1rem;
-    position: absolute;
-    top: 10px;
-    left: 16px;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    background: none;
-    border: none;
-    padding: 2px 6px;
-    border-radius: 6px;
-}
-
-.facet-modal-back:hover {
-    background-color: rgba(0, 0, 0, 0.04);
-}
-
-[data-theme="dark"] .facet-modal-back {
-    color: var(--facet-back-color-dark, #93c5fd);
-}
-
-/* Hover highlight tweaks for themes */
-[data-theme="light"] .facet-item:hover:after,
-[data-theme="light"] .facet-item:hover:before {
-    background-color: rgba(115, 115, 63, 0.1);
-}
-
-[data-theme="dark"] .facet-item:hover:after,
-[data-theme="dark"] .facet-item:hover:before {
-    background-color: rgba(255, 255, 255, 0.03);
-}
-
-/* Expanded button color adjustments */
-[data-theme="dark"] .facet-row-header button.expanded {
-    color: #7ee787;
-}
-
-[data-theme="dark"] .facet-column-header button.expanded {
-    color: #7cb7ff;
-}
-
-[data-theme="dark"] .facet-row-header.is-expanded {
-    background-color: rgba(126, 231, 135, 0.12);
-    box-shadow: inset 3px 0 0 0 #7ee787;
-}
-
-[data-theme="dark"] .facet-column-header.is-expanded {
-    background-color: rgba(124, 183, 255, 0.14);
-    box-shadow: inset 0 3px 0 0 #7cb7ff;
-}
+.facet-item:is(:hover, :focus-visible)::after { inset: -100vh 0; }

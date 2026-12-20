@@ -51,7 +51,7 @@ export default function Screenshot() {
 
   return Object.keys(screenShotData).length > 0 && isOpen ? (
     <div>
-      <Suspense fallback={<div role="status">Loading tool…</div>}>
+      <Suspense fallback={<div className="eg-panel-section eg-panel-note" role="status">Loading tool…</div>}>
         <ScreenshotUI
           highlights={screenShotData.highlights}
           needClip={true}
@@ -72,6 +72,6 @@ export default function Screenshot() {
       </Suspense>
     </div>
   ) : (
-    <div> No tracks in view </div>
+    <div className="eg-panel-section eg-panel-note" role="status">No tracks in view</div>
   );
 }

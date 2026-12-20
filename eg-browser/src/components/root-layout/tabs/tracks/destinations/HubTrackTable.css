@@ -1,166 +1,100 @@
-.htb-controls {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 8px
+.eg-facet-results {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
-
-.htb-input {
-    padding: 4px;
-    width: 300px;
-    border: 1px solid #ddd;
-    border-radius: 4px
+.eg-facet-results > button {
+  display: flex;
+  gap: 4px;
+  align-self: start;
+  align-items: center;
 }
-
-.htb-help {
-    color: #6c757d
+.eg-facet-results :is(.hub-filters, .hub-page, .hub-page label, .hub-page-links) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
-
-.htb-button {
-    padding: 6px 12px;
-    margin: 0 4px;
-    background-color: #fff;
-    color: #333;
-    border: 1px solid #ddd;
-    border-radius: 4px;
-    cursor: pointer;
-    font-size: 16px;
-    transition: all 0.2s ease
+.hub-filters input { flex: 1 1 180px; }
+.hub-page { color: var(--panel-muted); }
+.hub-page input { width: 66px; }
+.eg-facet-results .hub-page .hub-page-links { gap: 0; }
+.hub-page-links button {
+  min-width: 32px;
+  height: 33px;
+  font-size: 18px;
+  color: var(--panel-accent);
+  border: 1px solid var(--panel-border);
 }
-
-.htb-button:hover {
-    background-color: #f5f5f5;
-    border-color: #999
+.hub-page-links button:first-child { border-radius: 4px 0 0 4px; }
+.hub-page-links button:last-child { border-radius: 0 4px 4px 0; }
+.hub-page-links button + button { border-left: 0; }
+.hub-page-links button:hover:enabled { background: var(--panel-hover); }
+.hub-page-links button:disabled { color: var(--panel-muted); background: var(--panel-header); cursor: default; }
+.hub-table-scroll { overflow-x: auto; }
+.hub-table-scroll table { width: 100%; text-align: left; }
+.hub-table-scroll :is(th, td) {
+  padding: 8px;
+  border-bottom: 1px solid var(--panel-line);
+  min-width: 75px;
+  overflow-wrap: anywhere;
 }
-
-.htb-button:disabled {
-    background-color: #f9f9f9;
-    color: #ccc;
-    cursor: not-allowed;
-    border-color: #e0e0e0
+.hub-table-scroll th { background: var(--panel-header); font-weight: 600; }
+.hub-table-scroll tbody tr:hover { background: var(--panel-hover); }
+.hub-table-scroll :is(th, td):last-child {
+  text-align: center;
+  position: sticky;
+  right: 0;
+  box-shadow: -1px 0 var(--panel-line);
 }
+.hub-table-scroll td:last-child { background: var(--panel-bg); }
 
-.htb-button--large {
-    font-size: 18px
-}
-
-.htb-addall {
-    margin-left: auto;
-    background-color: #1F7D53;
-    color: #fff;
-    border: none
-}
-
-.htb-addall:hover {
-    filter: brightness(0.95)
-}
-
-.htb-th {
-    border-bottom: 2px solid #ddd;
-    padding: 8px;
-    text-align: left
-}
-
-.htb-td {
-    border-bottom: 1px solid #ddd;
-    padding: 8px
-}
-
-.htb-page-info {
-    margin: 0 12px;
-    color: #666;
-    font-size: 16px
-}
-
-.htb-page-num {
-    color: #333
-}
-
-.htb-sep {
+/* Keep actions and the whole name in view when docked. The other columns
+   become labeled lines under the name, without duplicating a second table. */
+@container eg-panel (max-width: 650px) {
+  .hub-table-scroll thead {
+    position: absolute;
     width: 1px;
-    height: 24px;
-    background-color: #ddd;
-    margin: 0 8px
-}
-
-.htb-page-input {
-    width: 60px;
-    padding: 6px 8px;
-    border: 1px solid #ddd;
-    border-radius: 4px;
-    font-size: 16px;
-    text-align: center
-}
-
-.htb-select {
-    padding: 6px 8px;
-    border: 1px solid #ddd;
-    border-radius: 4px;
-    font-size: 16px;
-    background-color: #fff;
-    cursor: pointer
-}
-
-/* Dark theme overrides */
-[data-theme="dark"] .htb-input {
-    border-color: rgba(255, 255, 255, 0.06);
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .hub-table-scroll :is(table, tbody) { display: block; }
+  .hub-table-scroll tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 2px 8px;
+    padding: 9px 0;
+    border-top: 1px solid var(--panel-line);
+  }
+  .hub-table-scroll td {
+    grid-column: 1;
+    min-width: 0;
+    padding: 0;
+    color: var(--panel-muted);
+    border: 0;
+  }
+  .hub-table-scroll td:empty { display: none; }
+  .hub-table-scroll td:not(:last-child):not([data-label="Name"])::before {
+    content: attr(data-label) " · ";
+    font-weight: 500;
+  }
+  .hub-table-scroll td[data-label="Name"] {
+    grid-row: 1;
+    color: var(--panel-text);
+    font-weight: 600;
+  }
+  .hub-table-scroll td:last-child {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 52px;
+    position: static;
+    box-shadow: none;
     background: transparent;
-    color: #e5e7eb
+  }
+  .hub-table-scroll td button { min-height: 30px; }
 }
 
-[data-theme="dark"] .htb-help {
-    color: #9ca3af
-}
-
-[data-theme="dark"] .htb-button {
-    background: transparent;
-    color: #e5e7eb;
-    border: 1px solid rgba(255, 255, 255, 0.06)
-}
-
-[data-theme="dark"] .htb-button:hover {
-    background: rgba(255, 255, 255, 0.03);
-    border-color: rgba(255, 255, 255, 0.12)
-}
-
-[data-theme="dark"] .htb-button:disabled {
-    background: transparent;
-    color: #6b7280;
-    border-color: rgba(255, 255, 255, 0.04)
-}
-
-[data-theme="dark"] .htb-addall {
-    background: #146645
-}
-
-[data-theme="dark"] .htb-th {
-    border-bottom: 2px solid rgba(255, 255, 255, 0.06)
-}
-
-[data-theme="dark"] .htb-td {
-    border-bottom: 1px solid rgba(255, 255, 255, 0.06)
-}
-
-[data-theme="dark"] .htb-page-info {
-    color: #9ca3af
-}
-
-[data-theme="dark"] .htb-page-num {
-    color: #e5e7eb
-}
-
-[data-theme="dark"] .htb-sep {
-    background-color: rgba(255, 255, 255, 0.06)
-}
-
-[data-theme="dark"] .htb-page-input {
-    border: 1px solid rgba(255, 255, 255, 0.06);
-    background: transparent;
-    color: #e5e7eb
-}
-
-[data-theme="dark"] .htb-select {
-    border: 1px solid rgba(255, 255, 255, 0.06);
-    background: transparent;
-    color: #e5e7eb
+@container eg-panel (max-width: 430px) {
+  .hub-filters input { flex-basis: 100%; }
 }

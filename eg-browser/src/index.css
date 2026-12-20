@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "./components/ui/panel/panels.css";
+@import "./components/ui/panel/controls.css";
 
 body {
   font-family: -apple-system, BlinkMacSystemFont, sans-serif;

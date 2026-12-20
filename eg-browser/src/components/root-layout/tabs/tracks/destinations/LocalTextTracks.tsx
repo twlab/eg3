@@ -1,3 +1,5 @@
+import { TrackFileInput } from "@/components/ui/input/FileInput";
+import "./TrackImport.css";
 import Button from "@/components/ui/button/Button";
 import React from "react";
 import JSON5 from "json5";
@@ -14,7 +16,7 @@ interface TextTrackState {
   textType: string;
   msg: string;
   isFileHuge: boolean;
-  files: FileList | null;
+  files: File[];
   options?: Record<string, unknown>;
 }
 
@@ -102,13 +104,11 @@ export default function LocalTextTracks() {
     textType: "bed",
     msg: "",
     isFileHuge: false,
-    files: null,
+    files: [],
   });
 
-  const [submitAttempted, setSubmitAttempted] = React.useState(false);
-
   const handleTypeChange = (textType: string) => {
-    setTrackState((prev) => ({ ...prev, textType }));
+    setTrackState((prev) => ({ ...prev, textType, msg: "" }));
   };
 
   const handleOptionsChange = (value: string) => {
@@ -120,8 +120,8 @@ export default function LocalTextTracks() {
     }
   };
 
-  const handleFileChange = (files: FileList | null) => {
-    setTrackState((prev) => ({ ...prev, files }));
+  const handleFileChange = (files: File[]) => {
+    setTrackState((prev) => ({ ...prev, files, msg: "" }));
   };
 
   const handleHugeFileToggle = () => {
@@ -129,8 +129,7 @@ export default function LocalTextTracks() {
   };
 
   const handleSubmit = () => {
-    setSubmitAttempted(true);
-    if (!trackState.files) {
+    if (!trackState.files.length) {
       setTrackState((prev) => ({ ...prev, msg: "Please select files." }));
       return;
     }
@@ -142,8 +141,7 @@ export default function LocalTextTracks() {
       subType: typedArray[1],
     };
 
-    const fileList = Array.from(trackState.files);
-    const tracks: ITrackModel[] = fileList.map((file) => ({
+    const tracks: ITrackModel[] = trackState.files.map((file) => ({
       type: typedArray[0],
       url: "",
       fileObj: file,
@@ -169,195 +167,78 @@ export default function LocalTextTracks() {
     setTrackState((prev) => ({ ...prev, msg: "Track added successfully." }));
   };
 
-  const filesComplete = !!trackState.files;
-  const canSubmit = filesComplete;
+  const currentType = TEXT_TYPE_DESC[trackState.textType as keyof typeof TEXT_TYPE_DESC];
+  const missingFiles = !!trackState.msg && !trackState.files.length;
+  const typeId = React.useId();
 
   return (
-    <div className="px-4 py-3 flex flex-col gap-4">
-      <p className="text-sm text-primary/70 dark:text-dark-primary/70">
-        Upload track data as text files without binary formatting.{" "}
-        <a
-          href={HELP_LINKS.textTrack}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-secondary underline"
-        >
-          Learn more
-        </a>
-      </p>
-
-      {/* 1. Track Type */}
-      <div className="flex flex-col gap-1.5">
-        <p className="text-sm font-semibold text-primary dark:text-dark-primary uppercase tracking-wider">
-          Track Type{" "}
-          <span className="text-red-400 normal-case font-normal tracking-normal">*</span>
-        </p>
-        <SelectTextType
-          selectedType={trackState.textType}
-          onTypeChange={handleTypeChange}
-        />
-      </div>
-
-      {/* 2. Track File */}
-      <div className="flex flex-col gap-1.5">
-        <div className="flex items-center justify-between">
-          <p className="text-sm font-semibold text-primary dark:text-dark-primary uppercase tracking-wider">
-            Track File{" "}
-            <span className="text-red-400 normal-case font-normal tracking-normal">*</span>
-          </p>
-          {submitAttempted && !filesComplete && (
-            <span className="text-sm text-red-500">Required</span>
-          )}
+    <div className="eg-import">
+      <div className="eg-import-field">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label htmlFor={typeId}>Track type</label>
+          <a
+            href={HELP_LINKS.textTrack}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="eg-import-link"
+          >
+            Documentation
+          </a>
         </div>
-        <TrackFileUpload
-          onFileChange={handleFileChange}
-          hasError={submitAttempted && !filesComplete}
-        />
-      </div>
-
-      {/* 3. Options */}
-      <div className="flex flex-col gap-1.5">
-        <p className="text-sm font-semibold text-primary dark:text-dark-primary uppercase tracking-wider">
-          Options{" "}
-          <span className="normal-case font-normal tracking-normal opacity-50 text-sm">
-            optional · JSON
-          </span>
-        </p>
-        <ConfigureTrack
-          onOptionsChange={handleOptionsChange}
-          onHugeFileToggle={handleHugeFileToggle}
-          isFileHuge={trackState.isFileHuge}
-        />
-      </div>
-
-      {trackState.msg && (
-        <p
-          className={`text-sm italic ${trackState.msg.toLowerCase().includes("success")
-            ? "text-green-600"
-            : "text-red-500"
-            }`}
+        <select
+          id={typeId}
+          value={trackState.textType}
+          onChange={e => handleTypeChange(e.target.value)}
         >
-          {trackState.msg}
-        </p>
-      )}
-
-      <Button
-        active={canSubmit}
-        onClick={handleSubmit}
-        style={{ fontSize: "16px" }}
-      >
-        Add Track
-      </Button>
-    </div>
-  );
-}
-
-interface SelectTextTypeProps {
-  selectedType: string;
-  onTypeChange: (type: string) => void;
-}
-
-function SelectTextType({ selectedType, onTypeChange }: SelectTextTypeProps) {
-  const currentType =
-    TEXT_TYPE_DESC[selectedType as keyof typeof TEXT_TYPE_DESC];
-
-  return (
-    <div className="flex flex-col gap-3">
-      <select
-        className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base focus:outline-none focus:ring-2 focus:ring-secondary"
-        value={selectedType}
-        onChange={(e) => onTypeChange(e.target.value)}
-      >
-        {Object.entries(TEXT_TYPE_DESC)
-          // keys are "type" or "type-subType"; offer only displayable types
-          .filter(([key]) => isSupportedTrackType(key.split("-")[0]))
-          .map(([key, value]) => (
-          <option value={key} key={key}>
-            {value.label}
-          </option>
-        ))}
-      </select>
-
-      <p className="text-sm text-primary/70 dark:text-dark-primary/70">{currentType.desc}</p>
-
-      <div className="flex flex-col gap-1">
-        <p className="text-xs font-semibold text-primary/50 dark:text-dark-primary/50 uppercase tracking-wider">
-          Example
-        </p>
-        <pre className="font-mono text-xs bg-gray-100 dark:bg-dark-surface border border-gray-200 dark:border-gray-700 p-3 rounded-lg whitespace-pre overflow-x-auto text-primary dark:text-dark-primary">
-          {currentType.example}
-        </pre>
+          {Object.entries(TEXT_TYPE_DESC)
+            .filter(([key]) => isSupportedTrackType(key.split("-")[0]))
+            .map(([key, value]) => (
+              <option value={key} key={key}>{value.label}</option>
+            ))}
+        </select>
+        <p className="eg-import-hint">{currentType.desc}</p>
+        <details className="eg-import-example" open>
+          <summary>Example</summary>
+          <pre tabIndex={0}>{currentType.example}</pre>
+        </details>
       </div>
-    </div>
-  );
-}
 
-interface ConfigureTrackProps {
-  onOptionsChange: (value: string) => void;
-  onHugeFileToggle: () => void;
-  isFileHuge: boolean;
-}
+      <div className="eg-import-field">
+        <h3>Track file</h3>
+        <TrackFileInput
+          label="Choose text files or drop them here"
+          hint="Select one or more plain-text files of the same type."
+          files={trackState.files}
+          invalid={missingFiles}
+          onFilesChange={handleFileChange}
+        />
+      </div>
 
-function ConfigureTrack({
-  onOptionsChange,
-  onHugeFileToggle,
-  isFileHuge,
-}: ConfigureTrackProps) {
-  return (
-    <div className="flex flex-col gap-3">
-      <textarea
-        rows={3}
-        placeholder='{ "color": "blue", "height": 40 }'
-        className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base focus:outline-none focus:ring-2 focus:ring-secondary font-mono resize-none"
-        onChange={(e) => onOptionsChange(e.target.value)}
-      />
-      <div className="flex items-center gap-2">
+      <label className="eg-import-field">
+        <span>Options <span className="eg-import-hint">(optional JSON)</span></span>
+        <textarea
+          rows={2}
+          placeholder='{ "color": "blue", "height": 40 }'
+          onChange={e => handleOptionsChange(e.target.value)}
+        />
+      </label>
+      <label className="flex items-center gap-2">
         <input
           type="checkbox"
-          id="hugeCheck"
-          checked={isFileHuge}
-          onChange={onHugeFileToggle}
-          className="rounded"
+          checked={trackState.isFileHuge}
+          onChange={handleHugeFileToggle}
         />
-        <label htmlFor="hugeCheck" className="text-sm text-primary dark:text-dark-primary">
-          Use a Worker thread{" "}
-          <span className="text-primary/50 dark:text-dark-primary/50">(Check if your file is huge.)</span>
-        </label>
+        Use a Worker thread for large files
+      </label>
+
+      <div className="eg-import-actions">
+        {trackState.msg && (
+          <p role={missingFiles ? "alert" : "status"} className={missingFiles ? "eg-import-error" : undefined}>
+            {trackState.msg}
+          </p>
+        )}
+        <Button onClick={handleSubmit}>Add Track</Button>
       </div>
     </div>
-  );
-}
-
-interface TrackFileUploadProps {
-  onFileChange: (files: FileList | null) => void;
-  hasError?: boolean;
-}
-
-function TrackFileUpload({ onFileChange, hasError }: TrackFileUploadProps) {
-  const inputRef = React.useRef<HTMLInputElement>(null);
-  return (
-    <>
-      <input
-        ref={inputRef}
-        type="file"
-        multiple
-        className="hidden"
-        onChange={(e) => onFileChange(e.target.files)}
-      />
-      <div
-        className={`max-w-md mx-auto w-full border-dashed border-2 rounded-md h-32 flex flex-col items-center justify-center cursor-pointer text-center px-4 ${hasError ? "border-red-400" : "border-gray-400 dark:border-gray-600"
-          }`}
-        onClick={() => inputRef.current?.click()}
-        onDrop={(e) => { e.preventDefault(); onFileChange(e.dataTransfer.files); }}
-        onDragOver={(e) => e.preventDefault()}
-      >
-        <p className="text-sm text-primary dark:text-dark-primary">Drag and drop text files here</p>
-        <p className="text-sm text-primary/50 dark:text-dark-primary/50">— or —</p>
-        <p className="text-sm text-primary dark:text-dark-primary">Click to select files</p>
-      </div>
-      <p className="text-xs text-primary/50 dark:text-dark-primary/50 mt-1">
-        If you choose more than one file, make sure they are of the same type.
-      </p>
-    </>
   );
 }

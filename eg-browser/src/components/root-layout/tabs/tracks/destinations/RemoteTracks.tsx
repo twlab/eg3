@@ -7,7 +7,8 @@ import Button from "@/components/ui/button/Button";
 import TabView from "@/components/ui/tab-view/TabView";
 import FacetTable from "./FacetTable";
 import { remoteTrackSearch } from "./remoteTrackSearch";
-import FileInput from "@/components/ui/input/FileInput";
+import { TrackFileInput } from "@/components/ui/input/FileInput";
+import "./TrackImport.css";
 import { generateUUID, isSupportedTrackType } from "wuepgg3-track";
 // Redux Imports
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
@@ -83,9 +84,9 @@ function AddTracks() {
   const _genomeConfig = useCurrentGenome();
   const dispatch = useAppDispatch();
 
-  const typeSectionRef = React.useRef<HTMLDivElement>(null);
+  const typeSectionRef = React.useRef<HTMLLabelElement>(null);
   const urlSectionRef = React.useRef<HTMLDivElement>(null);
-  const genomeSectionRef = React.useRef<HTMLDivElement>(null);
+  const genomeSectionRef = React.useRef<HTMLLabelElement>(null);
 
   const [trackState, setTrackState] = React.useState<TrackState>({
     type: TRACK_TYPES.Numerical[0],
@@ -222,80 +223,24 @@ function AddTracks() {
     setSubmitAttempted(false);
   };
 
-  function onTracksAdded(tracks: ITrackModel[]) {
-    dispatch(
-      updateCurrentSession({
-        tracks: [...currentSession!.tracks, ...tracks],
-      }),
-    );
-  }
-
-  const addedTrackUrls = useMemo(() => {
-    if (currentSession) {
-      return new Set(
-        currentSession!.tracks.map((track) => track.url || track.name),
-      );
-    } else {
-      return new Set();
-    }
-  }, [currentSession]);
-
   return (
-    <div>
-      {currentSession && customTracksPool.length > 0 && (
-        <div className="border-b border-gray-200 dark:border-gray-700 px-4 pb-3 mb-1">
-          <p className="text-sm font-semibold text-primary dark:text-dark-primary uppercase tracking-wider mb-2">
-            Available Tracks
-          </p>
-          <FacetTable
-            tracks={customTracksPool}
-            addedTracks={currentSession!.tracks}
-            onTracksAdded={onTracksAdded}
-            publicTrackSets={undefined}
-            addedTrackSets={addedTrackUrls as Set<string>}
-            addTermToMetaSets={() => { }}
-            contentColorSetup={{ color: "#222", background: "white" }}
-          />
-        </div>
-      )}
-      <div className="px-4 py-2 flex flex-col gap-3">
-        {/* 1. Track Type */}
-        <div ref={typeSectionRef} className="flex flex-col ">
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-semibold text-primary dark:text-dark-primary uppercase tracking-wider">
-              Track Type{" "}
-              <span className="text-red-400 normal-case font-normal tracking-normal">
-                *
-              </span>
-            </p>
-            {submitAttempted && !typeComplete && (
-              <span className="text-sm text-red-500">Required</span>
-            )}
-          </div>
+    <>
+      <AvailableTracks />
+      <div className="eg-import">
+        <label ref={typeSectionRef} className="eg-import-field">
+          <span>Track type</span>
           <SelectTrackType
             selectedType={trackState.type}
             onTypeChange={handleTypeChange}
             hasError={submitAttempted && !typeComplete}
           />
-        </div>
+        </label>
 
-        {/* 2. File URL */}
-        <div ref={urlSectionRef} className="flex flex-col ">
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-semibold text-primary dark:text-dark-primary uppercase tracking-wider">
-              File URL{" "}
-              <span className="text-red-400 normal-case font-normal tracking-normal">
-                *
-              </span>
-            </p>
-            {submitAttempted && !urlComplete && (
-              <span className="text-sm text-red-500">Required</span>
-            )}
-          </div>
+        <div ref={urlSectionRef} className="eg-import-group">
           <TrackFileUrl
             url={trackState.url}
             indexUrl={trackState.indexUrl}
-            urlError={trix?.fileError ?? ""}
+            urlError={trix?.fileError || (submitAttempted && !urlComplete ? "Enter a file URL." : "")}
             isBigGenePred={!!trix}
             showIndex={needsIndex}
             isRefBed={!!search}
@@ -307,10 +252,9 @@ function AddTracks() {
             onUrlChange={handleUrlChange}
             onIndexUrlChange={handleIndexUrlChange}
             onQueryGenomeChange={handleQueryGenomeChange}
-            hasError={!!trix?.fileError || (submitAttempted && !urlComplete)}
           />
           {trix && (
-            <div className="flex flex-col gap-1 text-sm mt-2">
+            <div className="eg-import-field">
               <label htmlFor={searchIndexId}>Trix gene search URL (.ix, optional)</label>
               <input
                 id={searchIndexId}
@@ -323,9 +267,8 @@ function AddTracks() {
                 }}
                 aria-invalid={!!trix.error}
                 aria-describedby={searchIndexId + "-hint"}
-                className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base"
               />
-              <span id={searchIndexId + "-hint"} className={trix.error ? "text-red-500" : "opacity-70"}>
+              <span id={searchIndexId + "-hint"} className={trix.error ? "eg-import-error" : "eg-import-hint"}>
                 {trix.error || "Search requires matching Trix files and a name index inside the .bb file."}
               </span>
               {(trix.value.trim() || trix.indexValue || trix.indexError) && (
@@ -345,9 +288,8 @@ function AddTracks() {
                     aria-invalid={!!trix.indexError}
                     aria-required={!!trix.value && !trix.suggested}
                     aria-describedby={searchIndexId + "-ixx-hint"}
-                    className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base"
                   />
-                  <span id={searchIndexId + "-ixx-hint"} className={trix.indexError ? "text-red-500" : "opacity-70"}>
+                  <span id={searchIndexId + "-ixx-hint"} className={trix.indexError ? "eg-import-error" : "eg-import-hint"}>
                     {trix.indexError || (trix.suggested
                       ? "Leave blank to use the matching .ixx file in the same folder."
                       : "Use the URL of the matching .ixx file.")}
@@ -357,7 +299,7 @@ function AddTracks() {
             </div>
           )}
           {search && (
-            <div className="flex flex-col gap-1 text-sm mt-2">
+            <div className="eg-import-field">
               <div className="flex flex-wrap items-center justify-between gap-1">
                 <label htmlFor={searchIndexId}>Gene search index URL (optional)</label>
                 <button
@@ -365,7 +307,7 @@ function AddTracks() {
                   disabled={!search.suggested}
                   title="Append .names.tsv.gz to the file path without query parameters or fragments"
                   onClick={() => setTrackState(prev => ({ ...prev, searchIndex: null }))}
-                  className="rounded border border-gray-300 px-2 py-0.5 text-xs font-medium text-blue-700 hover:bg-blue-50 dark:border-gray-600 dark:text-blue-300 dark:hover:bg-gray-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="eg-import-link"
                 >
                   Use default
                 </button>
@@ -381,9 +323,8 @@ function AddTracks() {
                 }}
                 aria-invalid={!search.valid}
                 aria-describedby={searchIndexId + "-hint"}
-                className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base"
               />
-              <span id={searchIndexId + "-hint"} className={search.valid ? "opacity-70" : "text-red-500"}>
+              <span id={searchIndexId + "-hint"} className={search.valid ? "eg-import-hint" : "eg-import-error"}>
                 {!search.valid ? "Enter an HTTP or HTTPS URL."
                   : trackState.searchIndex === null && search.value && /[?#]/.test(trackState.url)
                     ? "The default omits query parameters and fragments. Paste a signed index URL if required."
@@ -393,103 +334,61 @@ function AddTracks() {
           )}
         </div>
 
-        {/* 3. Assembly */}
-        <div ref={genomeSectionRef} className="flex flex-col ">
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-semibold text-primary dark:text-dark-primary uppercase tracking-wider">
-              Assembly{" "}
-              <span className="text-red-400 normal-case font-normal tracking-normal">
-                *
-              </span>
-            </p>
-            {submitAttempted && !genomeComplete && (
-              <span className="text-sm text-red-500">Required</span>
+        <div className="eg-import-row">
+          <label ref={genomeSectionRef} className="eg-import-field">
+            <span>Assembly</span>
+            {genomesInSession.length > 0 ? (
+              <select
+                value={trackState.metadata.genome || genomesInSession[0]}
+                onChange={e => handleTrackGenomeChange(e.target.value)}
+                aria-required="true"
+                aria-invalid={submitAttempted && !genomeComplete}
+              >
+                {genomesInSession.map(genome => (
+                  <option key={genome} value={genome}>{genome}</option>
+                ))}
+              </select>
+            ) : (
+              <span className="eg-import-hint">No assemblies in this session.</span>
             )}
-          </div>
-          {genomesInSession.length > 0 ? (
-            <select
-              value={trackState.metadata.genome || genomesInSession[0]}
-              onChange={(e) => handleTrackGenomeChange(e.target.value)}
-              className={`w-full border rounded-lg px-3 py-1.5 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base focus:outline-none focus:ring-2 focus:ring-secondary ${submitAttempted && !genomeComplete
-                ? "border-red-400 focus:ring-red-400"
-                : "border-gray-300 dark:border-gray-600"
-                }`}
-            >
-              {genomesInSession.map((genome) => (
-                <option key={genome} value={genome}>
-                  {genome}
-                </option>
-              ))}
-            </select>
+          </label>
+          <label className="eg-import-field">
+            <span>Track label <span className="eg-import-hint">(optional)</span></span>
+            <input
+              type="text"
+              placeholder="My track"
+              value={trackState.name}
+              onChange={e => {
+                const name = e.currentTarget.value;
+                setTrackState(prev => ({ ...prev, name }));
+              }}
+            />
+          </label>
+        </div>
+
+        <label className="eg-import-field">
+          <span>Options <span className="eg-import-hint">(optional JSON)</span></span>
+          <textarea
+            value={trackState.optionsText ?? ""}
+            rows={2}
+            placeholder='{ "color": "blue", "height": 20 }'
+            onChange={e => handleOptionsChange(e.target.value)}
+          />
+        </label>
+
+        <div className="eg-import-actions">
+          {!submitted ? (
+            <Button onClick={handleSubmit}>Add Track</Button>
           ) : (
-            <p className="text-sm text-primary/50 dark:text-dark-primary/50 italic">
-              No assemblies in current session.
-            </p>
+            <>
+              <span role="status">Track added</span>
+              <Button onClick={handleSubmit} disabled={!canSubmit} outlined>Add Same</Button>
+              <Button onClick={handleAddNew}>Add New</Button>
+            </>
           )}
         </div>
-
-        {/* 4. Track Label — optional */}
-        <div className="flex flex-col ">
-          <p className="text-sm font-semibold text-primary dark:text-dark-primary uppercase tracking-wider">
-            Track Label{" "}
-            <span className="normal-case font-normal tracking-normal opacity-50 text-sm">
-              optional
-            </span>
-          </p>
-          <TrackLabel
-            name={trackState.name}
-            onNameChange={(name) =>
-              setTrackState((prev) => ({ ...prev, name }))
-            }
-          />
-        </div>
-
-        {/* 5. Options — optional */}
-        <div className="flex flex-col ">
-          <p className="text-sm font-semibold text-primary dark:text-dark-primary uppercase tracking-wider">
-            Options{" "}
-            <span className="normal-case font-normal tracking-normal opacity-50 text-sm">
-              optional · JSON
-            </span>
-          </p>
-          <ConfigureTrack value={trackState.optionsText ?? ""} onOptionsChange={handleOptionsChange} />
-        </div>
-
-        {/* Actions */}
-        {!submitted ? (
-          <Button
-            active={canSubmit}
-            onClick={handleSubmit}
-            outlined
-            style={{
-              // backgroundColor: "black",
-              // color: "white",
-              width: "fit-content",
-              padding: "4px 6px",
-            }}
-          >
-            Add Track
-          </Button>
-        ) : (
-          <div className="flex gap-2">
-            <Button
-              onClick={handleSubmit}
-              disabled={!canSubmit}
-              style={{ flex: 1, fontSize: "16px" }}
-            >
-              Add Same
-            </Button>
-            <Button
-              backgroundColor="tint"
-              onClick={handleAddNew}
-              style={{ flex: 1, fontSize: "16px" }}
-            >
-              Add New
-            </Button>
-          </div>
-        )}
       </div>
-    </div>
+    </>
   );
 }
 
@@ -506,10 +405,8 @@ function SelectTrackType({
 }: SelectTrackTypeProps) {
   return (
     <select
-      className={`w-full border rounded-lg px-3 py-1.5 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base focus:outline-none focus:ring-2 focus:ring-secondary ${hasError
-        ? "border-red-400 focus:ring-red-400"
-        : "border-gray-300 dark:border-gray-600"
-        }`}
+      aria-required="true"
+      aria-invalid={hasError}
       value={selectedType}
       onChange={(e) => onTypeChange(e.target.value)}
     >
@@ -538,7 +435,6 @@ interface TrackFileUrlProps {
   onUrlChange: (url: string) => void;
   onIndexUrlChange: (indexUrl: string) => void;
   onQueryGenomeChange?: (queryGenome: string) => void;
-  hasError?: boolean;
 }
 
 function TrackFileUrl({
@@ -553,27 +449,27 @@ function TrackFileUrl({
   onUrlChange,
   onIndexUrlChange,
   onQueryGenomeChange,
-  hasError,
 }: TrackFileUrlProps) {
+  const id = React.useId();
   return (
-    <div className="flex flex-col gap-2">
-      <input
-        type="text"
-        aria-label="File URL"
-        aria-invalid={hasError}
-        placeholder={isBigGenePred ? "https://example.com/genes.bb"
-          : isRefBed ? "https://example.com/genes.refbed.gz" : "https://example.com/track.bigWig"}
-        className={`w-full border rounded-lg px-3 py-1.5 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base focus:outline-none focus:ring-2 focus:ring-secondary ${hasError
-          ? "border-red-400 focus:ring-red-400"
-          : "border-gray-300 dark:border-gray-600"
-          }`}
-        value={url}
-        onChange={(e) => onUrlChange(e.target.value)}
-      />
-      {urlError && <p className="text-sm text-red-500">{urlError}</p>}
+    <>
+      <div className="eg-import-field">
+        <label htmlFor={id}>File URL</label>
+        <input
+          type="text"
+          id={id}
+          aria-invalid={!!urlError}
+          placeholder={isBigGenePred ? "https://example.com/genes.bb"
+            : isRefBed ? "https://example.com/genes.refbed.gz" : "https://example.com/track.bigWig"}
+          aria-required="true"
+          value={url}
+          onChange={(e) => onUrlChange(e.target.value)}
+        />
+        {urlError && <p className="eg-import-error" role="alert">{urlError}</p>}
+      </div>
       {showIndex && (
-        <div className="flex flex-col gap-1">
-          <label className="text-sm text-primary/60 dark:text-dark-primary/60">
+        <div className="eg-import-field">
+          <label htmlFor={id + "-index"}>
             Index URL{" "}
             <span className="opacity-70">
               {isRefBed && /[?#]/.test(url)
@@ -583,70 +479,53 @@ function TrackFileUrl({
           </label>
           <input
             type="text"
+            id={id + "-index"}
             aria-label="Index URL"
-            placeholder={isRefBed ? "https://example.com/genes.refbed.gz.tbi" : "https://example.com/track.bigWig.tbi"}
-            className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base focus:outline-none focus:ring-2 focus:ring-secondary"
+            placeholder={isRefBed ? "https://example.com/genes.refbed.gz.tbi" : "https://example.com/index"}
             value={indexUrl ?? ""}
             onChange={(e) => onIndexUrlChange(e.target.value)}
           />
         </div>
       )}
       {showQueryGenome && (
-        <div className="flex flex-col gap-1">
-          <label className="text-sm text-primary/60 dark:text-dark-primary/60">
-            Query Genome
-          </label>
+        <div className="eg-import-field">
+          <label htmlFor={id + "-query"}>Query genome</label>
           <input
             type="text"
-            className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base focus:outline-none focus:ring-2 focus:ring-secondary"
+            id={id + "-query"}
             value={queryGenome || ""}
             onChange={(e) => onQueryGenomeChange?.(e.target.value)}
           />
         </div>
       )}
-    </div>
+    </>
   );
 }
 
-interface TrackLabelProps {
-  name: string;
-  onNameChange: (name: string) => void;
-  onEnterPress?: () => void;
-}
-
-function TrackLabel({ name, onNameChange, onEnterPress }: TrackLabelProps) {
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
-      onEnterPress?.();
-    }
-  };
-
-  return (
-    <input
-      type="text"
-      placeholder="My track"
-      className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base focus:outline-none focus:ring-2 focus:ring-secondary"
-      value={name}
-      onChange={(e) => onNameChange(e.target.value)}
-      onKeyDown={handleKeyDown}
-    />
+function AvailableTracks() {
+  const currentSession = useAppSelector(selectCurrentSession);
+  const customTracksPool = useAppSelector(selectCustomTracksPool);
+  const dispatch = useAppDispatch();
+  const addedTrackUrls = useMemo(
+    () => new Set(currentSession?.tracks.map(track => track.url || track.name)),
+    [currentSession?.tracks],
   );
-}
-
-interface ConfigureTrackProps {
-  value: string;
-  onOptionsChange: (value: string) => void;
-}
-
-function ConfigureTrack({ value, onOptionsChange }: ConfigureTrackProps) {
+  if (!currentSession || !customTracksPool.length) return null;
   return (
-    <textarea
-      value={value}
-      rows={2}
-      placeholder='{ "color": "blue", "height": 20 }'
-      className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3  bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base focus:outline-none focus:ring-2 focus:ring-secondary font-mono resize-none"
-      onChange={(e) => onOptionsChange(e.target.value)}
-    />
+    <section className="eg-import-available">
+      <h3>Available tracks</h3>
+      <FacetTable
+        tracks={customTracksPool}
+        addedTracks={currentSession.tracks}
+        onTracksAdded={tracks =>
+          dispatch(updateCurrentSession({ tracks: [...currentSession.tracks, ...tracks] }))
+        }
+        publicTrackSets={undefined}
+        addedTrackSets={addedTrackUrls}
+        addTermToMetaSets={() => {}}
+        contentColorSetup={{ color: "var(--panel-text)", background: "var(--panel-bg)" }}
+      />
+    </section>
   );
 }
 
@@ -654,6 +533,7 @@ function ConfigureTrack({ value, onOptionsChange }: ConfigureTrackProps) {
 
 function AddDataHubs({ expanded }: { expanded?: string }) {
   const dispatch = useAppDispatch();
+  const urlId = React.useId();
   const { push } = useNavigation();
   const currentSession = useAppSelector(selectCurrentSession);
   const [inputUrl, setInputUrl] = useState("");
@@ -692,15 +572,10 @@ function AddDataHubs({ expanded }: { expanded?: string }) {
     }
   };
 
-  const handleFileUpload = async (file: File | null) => {
-
-    if (!file) {
-      return;
-    }
-
+  const handleFileUpload = async ([file]: File[]) => {
+    setError("");
     try {
-      const contents: any = await readFileAsText(file);
-      const json = JSON5.parse(contents);
+      const json = JSON5.parse(String(await readFileAsText(file)));
       const parser = new DataHubParser();
 
       const tracks = parser.getTracksInHub(json, "Custom hub");
@@ -714,112 +589,59 @@ function AddDataHubs({ expanded }: { expanded?: string }) {
         );
       }
       dispatch(addCustomTracksPool([...customTracksPool, ...tracks]));
-    } catch (error) {
-      console.error(error);
+    } catch {
+      setError("Could not load the hub file. Check the WashU JSON format.");
     }
   };
-  const addedTrackUrls = useMemo(() => {
-    if (currentSession) {
-      return new Set(
-        currentSession!.tracks.map((track) => track.url || track.name),
-      );
-    } else {
-      return new Set();
-    }
-  }, [currentSession]);
-  function onTracksAdded(tracks: ITrackModel[]) {
-    dispatch(
-      updateCurrentSession({
-        tracks: [...currentSession!.tracks, ...tracks],
-      }),
-    );
-  }
+
   return (
-    <div>
-      {currentSession && customTracksPool.length > 0 && (
-        <div className="border-b border-gray-200 dark:border-gray-700 px-4 pb-3 mb-1">
-          <p className="text-sm font-semibold text-primary dark:text-dark-primary uppercase tracking-wider mb-2">
-            Available Tracks
-          </p>
-          <FacetTable
-            tracks={customTracksPool}
-            addedTracks={currentSession!.tracks}
-            onTracksAdded={onTracksAdded}
-            publicTrackSets={undefined}
-            addedTrackSets={addedTrackUrls as Set<string>}
-            addTermToMetaSets={() => { }}
-            contentColorSetup={{ color: "#222", background: "white" }}
-          />
-        </div>
-      )}
-      <div className="px-4 py-3 flex flex-col gap-4">
-        <div className="flex flex-col gap-2 ">
-          <div className="flex items-center gap-2">
-            <p className="text-sm font-semibold text-primary dark:text-dark-primary uppercase tracking-wider">
-              Remote Hub URL
-            </p>
+    <>
+      <AvailableTracks />
+      <div className="eg-import">
+        <div className="eg-import-field">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label htmlFor={urlId}>Remote Hub URL</label>
             <a
               href={HELP_LINKS.datahub}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-sm text-blue-600 dark:text-blue-400 underline underline-offset-2"
+              className="eg-import-link"
             >
               Documentation
             </a>
           </div>
-          <input
-            aria-label="Remote Hub URL"
-            placeholder="https://example.org/hub.txt"
-            disabled={isLoading}
-            onKeyDown={event => { if (event.key === "Enter") void loadHub(); }}
-            type="text"
-            className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base focus:outline-none focus:ring-2 focus:ring-secondary"
-            value={inputUrl}
-            onChange={(e) => setInputUrl(e.target.value)}
-          />
-          <p className="text-xs text-gray-600 dark:text-gray-300">
+          <div className="eg-import-address">
+            <input
+              id={urlId}
+              placeholder="https://example.org/hub.txt"
+              disabled={isLoading}
+              onKeyDown={event => { if (event.key === "Enter") void loadHub(); }}
+              type="text"
+              value={inputUrl}
+              onChange={e => setInputUrl(e.target.value)}
+            />
+            <Button disabled={!inputUrl.trim() || isLoading} onClick={loadHub}>
+              {isLoading ? "Loading…" : "Load Hub"}
+            </Button>
+          </div>
+          <p className="eg-import-hint">
             Supports WashU JSON and <strong>UCSC track hubs</strong> (hub.txt, genomes.txt or trackDb.txt).
             A standalone trackDb uses {currentSession?.genomeId}.
           </p>
-          <Button
-            active={!!inputUrl.trim() && !isLoading}
-            onClick={loadHub}
-            style={{
-              // backgroundColor: "black",
-              // color: "white",
-              width: "fit-content",
-              padding: "4px 6px",
-            }}
-          >
-            {isLoading ? "Loading…" : "Load Hub"}
-          </Button>
-          {error && <p role="alert" className="text-sm text-red-600 dark:text-red-300">{error}</p>}
         </div>
-
-        <div className="flex items-center gap-3">
-          <div className="flex-1 h-px bg-gray-200 dark:bg-gray-700" />
-          <span className="text-sm text-primary/50 dark:text-dark-primary/50">
-            or
-          </span>
-          <div className="flex-1 h-px bg-gray-200 dark:bg-gray-700" />
+        <div className="eg-import-field">
+          <h3>Upload Hub File</h3>
+          <TrackFileInput
+            label="Choose a JSON file or drop it here"
+            hint="Use full track URLs in the WashU hub file."
+            mode="file"
+            accept=".json"
+            onFilesChange={handleFileUpload}
+          />
         </div>
-
-        <div className="flex flex-col ">
-          <p className="text-sm font-semibold text-primary dark:text-dark-primary uppercase tracking-wider">
-            Upload Hub File
-          </p>
-          <div className="w-full">
-            <FileInput
-              accept=".json"
-              onFileChange={handleFileUpload}
-              dragMessage="Drag and drop a .json hub file here"
-              containerClassName="max-w-md mx-auto w-full"
-              className="w-full"
-            />
-          </div>
-        </div>
+        {error && <p role="alert" className="eg-import-error">{error}</p>}
       </div>
-    </div>
+    </>
   );
 }
 
@@ -890,8 +712,8 @@ export const TYPES_DESC = {
   methylC: "methylation data, processed by tabix in .gz format",
   ballc: "methylation data in ballc format",
   categorical: "categorical data, processed by tabix in .gz format",
-  bed: "annotationd data, processed by tabix in .gz format",
-  bedcolor: "annotationd data with color, processed by tabix in .gz format",
+  bed: "annotation data, processed by tabix in .gz format",
+  bedcolor: "annotation data with color, processed by tabix in .gz format",
   hammock:
     "annotation data with scores (legacy hammock format), processed by tabix in .gz format",
   bigBed: "annotation data",

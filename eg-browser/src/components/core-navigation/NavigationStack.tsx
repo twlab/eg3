@@ -150,7 +150,7 @@ export default function NavigationStack({
 
   return (
     <NavigationStackContext.Provider value={{ path, setPath, panelCounter }}>
-      <div ref={stack} className="flex flex-col h-full bg-white dark:bg-dark-background">
+      <div ref={stack} className="flex flex-col h-full eg-panel-page">
         {/* <NavigationToolbar
           options={currentOptions}
           canGoBack={path.length > 0}
@@ -158,7 +158,7 @@ export default function NavigationStack({
         /> */}
         <div className="relative flex-1 overflow-hidden min-w-[5vw]" ref={ref}>
           <div
-            className="absolute overflow-y-scroll"
+            className="absolute overflow-auto"
             style={{
               width,
               height,
@@ -180,7 +180,7 @@ export default function NavigationStack({
             return (
               <div
                 key={element.path}
-                className="absolute overflow-y-scroll bg-white dark:bg-dark-background"
+                className="absolute overflow-auto eg-panel-page"
                 style={{
                   width,
                   height,

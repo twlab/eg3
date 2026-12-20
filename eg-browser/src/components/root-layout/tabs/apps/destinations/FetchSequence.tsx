@@ -9,6 +9,7 @@ import {
   GenomeCoordinate,
 } from "wuepgg3-track";
 import "./FetchSequence.css";
+import "./AppForms.css";
 import useExpandedNavigationTab from "@/lib/hooks/useExpandedNavigationTab";
 import { useAppSelector } from "@/lib/redux/hooks";
 import { selectCurrentSession } from "@/lib/redux/slices/browserSlice";
@@ -164,147 +165,45 @@ export const FetchSequence: React.FC = () => {
     setQueryList("");
   };
 
-  const renderOversize = () => (
-    <div>
-      Sorry, region length greater than 10KB, please choose a smaller region.
-    </div>
-  );
-
-  const renderCurrentFetch = () => {
-    if (!selectedRegion) return null;
-
-    // if (selectedRegion.getWidth() > SEQ_LIMIT) {
-    //   return renderOversize();
-    // }
-    const region = selectedRegion.currentRegionAsInput();
-    const seq = currentRegionSeq ? `>${region}\n${currentRegionSeq}` : "";
-    return (
-      <div>
-        <p>Fetch sequence for current view region {region}:</p>
-        <div
-          style={{
-            display: "flex",
-            gap: "10px",
-            alignItems: "center",
-            marginBottom: "12px",
-          }}
-        >
-          <button
-            className="btn btn-sm btn-success"
-            onClick={handleCurrentFetch}
-          >
-            Fetch
-          </button>
-          {seq && (
-            <>
-              <CopyToClip value={seq} />
-              <button
-                className="btn btn-sm btn-secondary"
-                onClick={handleClearCurrentSeq}
-              >
-                Clear
-              </button>
-            </>
-          )}
-        </div>
-        <div className="FetchSequence-seq">
-          {seq.split("\n").map((item, key) => (
-            <React.Fragment key={key}>
-              {item}
-              <br />
-            </React.Fragment>
-          ))}
-        </div>
-      </div>
-    );
-  };
-  const styles = {
-    container: {
-      width: "100%",
-      maxWidth: "800px",
-      margin: "0 auto",
-      padding: "20px",
-      background: "#fff",
-      boxShadow: "0 4px 6px rgba(0, 0, 0, 0.1)",
-      borderRadius: "8px",
-    },
-    inputContainer: {
-      marginBottom: "20px",
-    },
-    label: {
-      display: "block",
-      fontWeight: "bold",
-      marginBottom: "8px",
-    },
-
-    separator: {
-      borderTop: "1px solid #eee",
-      margin: "20px 0",
-    },
-    textarea: {
-      width: "100%",
-      border: "1.5px solid #bbb",
-      borderRadius: "6px",
-      padding: "8px",
-      fontSize: "1rem",
-      fontFamily: "monospace",
-      marginBottom: "12px",
-      boxSizing: "border-box" as const,
-      resize: "vertical" as const,
-    },
-  };
   useEffect(() => {
     setCurrentRegionSeq("");
   }, [selectedRegion]);
-  const renderBatchFetch = () => (
-    <div style={{ marginTop: "20px" }}>
-      <div style={styles.separator}></div>
-      <div style={styles.label}>
-        or input a list of coordinates to fetch sequence (max 100 regions, each
-        should less than 10KB, regions longer than 10Kb would be ignored):
-      </div>
-      <textarea
-        style={styles.textarea}
-        value={queryList}
-        onChange={handleListChange}
-        rows={10}
-        cols={40}
-      />
-      <div
-        style={{
-          display: "flex",
-          gap: "10px",
-          alignItems: "center",
-          marginBottom: "12px",
-        }}
-      >
-        <button className="btn btn-sm btn-primary" onClick={handleListFetch}>
-          Batch fetch
-        </button>
-        <button className="btn btn-sm btn-secondary" onClick={resetList}>
-          Reset
-        </button>
-        {listRegionSeq && <CopyToClip value={listRegionSeq} />}
-      </div>
-      <div className="FetchSequence-seq">
-        {listRegionSeq.split("\n").map((item, key) => (
-          <React.Fragment key={key}>
-            {item}
-            <br />
-          </React.Fragment>
-        ))}
-      </div>
-    </div>
-  );
+
+  const region = selectedRegion?.currentRegionAsInput();
+  const seq = region && currentRegionSeq ? '>' + region + '\n' + currentRegionSeq : "";
 
   return (
-    <div style={styles.container}>
-      <div style={styles.label}>
-        To fetch a sequence, choose a region shorter or equal to 10Kb, or input
-        a list of coordinates each less than 10Kb.
-      </div>
-      {renderCurrentFetch()}
-      {renderBatchFetch()}
+    <div className="eg-app-form">
+      {region && (
+        <section className="eg-panel-section">
+          <h2 className="eg-panel-heading">Current region</h2>
+          <div className="eg-app-row">
+            <span>{region}</span>
+            <button className="eg-action" onClick={handleCurrentFetch}>Fetch</button>
+            {seq && <>
+              <CopyToClip value={seq} />
+              <button className="eg-action eg-outline" onClick={handleClearCurrentSeq}>Clear</button>
+            </>}
+          </div>
+          <p className="eg-panel-note">For the current view, zoom to 10 kb or less.</p>
+          {seq && <pre className="FetchSequence-seq">{seq}</pre>}
+        </section>
+      )}
+      <section className="eg-panel-section">
+        <label className="eg-app-field">
+          <span className="eg-panel-heading">List of regions</span>
+          <span className="eg-panel-note font-normal">
+            Enter up to 100 regions, one per line. Regions longer than 10 kb are skipped.
+          </span>
+          <textarea value={queryList} onChange={handleListChange} rows={8} spellCheck={false} />
+        </label>
+        <div className="eg-app-row">
+          <button className="eg-action" onClick={handleListFetch}>Batch fetch</button>
+          <button className="eg-action eg-outline" onClick={resetList}>Reset</button>
+          {listRegionSeq && <CopyToClip value={listRegionSeq} />}
+        </div>
+        {listRegionSeq && <pre className="FetchSequence-seq">{listRegionSeq}</pre>}
+      </section>
     </div>
   );
 };

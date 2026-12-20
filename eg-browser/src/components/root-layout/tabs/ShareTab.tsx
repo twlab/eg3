@@ -13,8 +13,6 @@ import { QRCodeSVG } from "qrcode.react";
 import { shareableView } from "@/lib/shareableView";
 import { useState, useMemo } from "react";
 
-import useMidSizeNavigationTab from "@/lib/hooks/useMidSizeNavigationTab";
-
 // Keep the existing ?blob format. Avoid the function argument limit on large views.
 function encodeView(json: string): string {
   const bytes = new TextEncoder().encode(json);
@@ -29,7 +27,6 @@ function encodeView(json: string): string {
 }
 
 export default function ShareTab() {
-  useMidSizeNavigationTab();
   const session = useAppSelector(selectCurrentSession);
   const shortLink = useAppSelector(selectShortLink);
   const storedFullUrl = useAppSelector(selectFullUrlForShortLink);
@@ -107,16 +104,13 @@ export default function ShareTab() {
     }
   };
 
-  const inputCls =
-    "min-w-0 flex-1 px-3 py-1.5 text-base border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-dark-surface text-primary dark:text-dark-primary focus:outline-none font-mono";
-  const sectionHeading =
-    "text-sm font-semibold text-primary dark:text-dark-primary uppercase tracking-wider";
+  const inputCls = "min-w-0 flex-1";
 
   // Shortening sends the view to TinyURL. Both tabs require an explicit
   // action and share the result for this exact view.
   const createLinkControls = (forQR: boolean) => (
     <div className="flex flex-col items-start gap-2">
-      <p className="text-sm text-primary dark:text-dark-primary">
+      <p className="eg-panel-note">
         {forQR ? "The QR code uses a short link. " : ""}
         Creating a short link sends the full view, including track URLs,
         through this site’s link service to TinyURL. Only shorten views
@@ -124,7 +118,7 @@ export default function ShareTab() {
       </p>
       <button
         type="button"
-        className="rounded bg-blue-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60 dark:bg-blue-600 dark:hover:bg-blue-700"
+        className="eg-action"
         onClick={generateShortLink}
         disabled={isGenerating}
       >
@@ -148,7 +142,7 @@ export default function ShareTab() {
         className={inputCls}
       />
       <Button
-        style={{ padding: "6px 10px" }}
+        outlined
         onClick={() => copyToClipboard(currentShortLink, setCopiedShortLink)}
       >
         {copiedShortLink ? "✓ Copied" : "Copy"}
@@ -157,17 +151,17 @@ export default function ShareTab() {
   );
 
   const UrlTab = () => (
-    <div className="flex flex-col gap-5 p-4">
+    <div>
       {canShorten && (
-        <div className="flex flex-col gap-2">
-          <p className={sectionHeading}>Shortened link</p>
+        <div className="eg-panel-section">
+          <h2 className="eg-panel-heading">Shortened link</h2>
           {currentShortLink ? shortLinkRow : createLinkControls(false)}
         </div>
       )}
 
-      <div className="flex flex-col gap-2">
-        <p className={sectionHeading}>Full link</p>
-        <p className="text-sm text-primary dark:text-dark-primary">
+      <div className="eg-panel-section">
+        <h2 className="eg-panel-heading">Full link</h2>
+        <p className="eg-panel-note">
           Anyone with this link can see the view and its track URLs.
         </p>
         <div className="flex items-center gap-2">
@@ -178,36 +172,27 @@ export default function ShareTab() {
             readOnly
             className={inputCls}
           />
-          <Button onClick={() => copyToClipboard(fullUrl, setCopiedFullLink)}>
+          <Button outlined={canShorten} onClick={() => copyToClipboard(fullUrl, setCopiedFullLink)}>
             {copiedFullLink ? "✓ Copied" : "Copy"}
           </Button>
         </div>
       </div>
 
-      {/* Email */}
-      <div className="flex flex-col gap-1">
-        <p className={sectionHeading}>Email link</p>
-        <p className="text-base text-primary dark:text-dark-primary">
-          <a
-            href={emailLink}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-blue-600 dark:text-blue-400 underline underline-offset-2"
-          >
-            Click here
-          </a>{" "}
-          to email the current browser view.
-        </p>
+      <div className="eg-panel-section">
+        <a className="eg-panel-link w-fit" href={emailLink} target="_blank" rel="noopener noreferrer">
+          Email the current browser view
+        </a>
       </div>
     </div>
   );
 
   const EmbedTab = () => (
-    <div className="flex flex-col gap-4 p-4">
-      <div className="flex flex-col gap-2">
-        <p className={sectionHeading}>Embed code</p>
+    <div>
+      <div className="eg-panel-section">
+        <h2 className="eg-panel-heading">Embed code</h2>
         <textarea
-          className="w-full h-32 px-3 py-2 text-base border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-dark-surface text-primary dark:text-dark-primary font-mono focus:outline-none resize-none"
+          aria-label="Embed code"
+          className="w-full h-32 font-mono resize-y"
           value={iframeContent}
           readOnly
         />
@@ -239,7 +224,7 @@ export default function ShareTab() {
       ) : canShorten ? (
         createLinkControls(true)
       ) : (
-        <p className="text-sm text-primary dark:text-dark-primary">
+        <p className="eg-panel-note">
           QR codes need a short link. Link shortening is unavailable on this
           site. You can copy the full link from the URL tab.
         </p>
@@ -254,9 +239,9 @@ export default function ShareTab() {
   ];
 
   return (
-    <div className="h-full overflow-y-auto bg-white dark:bg-dark-background">
+    <div>
       {(omittedLocalTracks || session?.customGenome) && (
-        <p className="px-4 pt-3 text-sm text-primary dark:text-dark-primary">
+        <p className="px-4 pt-3 eg-panel-note">
           {omittedLocalTracks && "Tracks that use local files are omitted. "}
           {session?.customGenome && "Recipients need the same custom genome installed."}
         </p>

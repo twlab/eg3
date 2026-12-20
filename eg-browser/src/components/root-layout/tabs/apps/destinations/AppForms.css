@@ -1,0 +1,74 @@
+.eg-app-form {
+  color: var(--panel-text);
+  background: var(--panel-bg);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.eg-app-heading, .eg-app-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.eg-app-heading {
+  padding: 10px 14px;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--panel-line);
+}
+.eg-app-heading h3 { font-size: 16px; font-weight: 600; }
+.eg-app-form p { color: var(--panel-muted); }
+.eg-app-form a { color: var(--panel-accent); text-decoration: underline; text-underline-offset: 2px; }
+.eg-app-row:has(> .eg-app-field) { align-items: end; }
+.eg-app-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-weight: 600;
+}
+.eg-app-row > .eg-app-field { flex: 1 1 130px; }
+.eg-app-field :is(input, textarea, select) { width: 100%; font-weight: 400; }
+.eg-app-row.eg-app-plot-fields > .eg-app-field { flex-basis: 190px; }
+.eg-app-row.eg-app-plot-options > .eg-app-field { flex: 0 1 130px; }
+.eg-app-plot-options button[aria-expanded] { min-height: 33px; }
+.eg-app-form textarea { resize: vertical; font-family: monospace; }
+.eg-app-form .eg-app-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 4px;
+  color: var(--panel-muted);
+  cursor: pointer;
+}
+.eg-app-form .eg-app-icon:is(:hover, [aria-expanded=true]) {
+  color: var(--panel-accent);
+  background: var(--panel-hover);
+}
+.eg-app-form :is(.eg-app-delete, [role=alert]) { color: #b33125; }
+[data-theme="dark"] .eg-app-form :is(.eg-app-delete, [role=alert]) { color: #ffafa6; }
+
+.eg-set-row { padding: 8px 14px; }
+.eg-set-row[aria-current=true] { background: var(--panel-hover); }
+.eg-set-row > div:first-child { flex: 1 1 110px; min-width: 0; }
+.eg-set-row strong { display: block; font-weight: 600; }
+.eg-set-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.eg-set-summary span { display: inline-flex; align-items: center; gap: 4px; color: var(--panel-accent); }
+.eg-set-edit { background: var(--panel-header); padding-block: 5px; }
+.eg-set-item { border-bottom: 1px solid var(--panel-line); }
+.eg-set-table { overflow: auto; max-height: 33vh; }
+.eg-set-table table { width: 100%; text-align: left; font-variant-numeric: tabular-nums; }
+.eg-set-table :is(td, th) { padding: 5px 8px; white-space: nowrap; border-bottom: 1px solid var(--panel-line); }
+.eg-set-table th { position: sticky; top: 0; background: var(--panel-header); font-weight: 600; }
+.eg-set-table tbody tr:hover { background: var(--panel-hover); }
+.eg-set-table button:hover { text-decoration: underline; }
+.eg-set-checkbox { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+
+/* Keep fixed-size plot and export previews out of the controls' scroll area. */
+.eg-app-preview { overflow: auto; }
+@container (max-width: 450px) {
+  .eg-app-heading, .eg-app-form .eg-panel-section, .eg-set-row { padding-inline: 10px; }
+  .eg-app-heading h3 { font-size: 14px; }
+}

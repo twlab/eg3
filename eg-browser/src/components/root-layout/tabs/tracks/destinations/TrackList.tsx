@@ -1,269 +1,126 @@
+import { useState } from "react";
+import { MagnifyingGlassIcon, PlusIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import type { ITrackModel } from "wuepgg3-track";
 import useExpandedNavigationTab from "@/lib/hooks/useExpandedNavigationTab";
-import React, { useMemo } from "react";
-import { XMarkIcon, PlusIcon } from "@heroicons/react/24/outline";
-import { useTable, Column, useFilters } from "react-table";
-import { ITrackModel } from "wuepgg3-track";
+import "./TrackDirectory.css";
 
 type TrackListProps = {
   addedTracks: ITrackModel[];
   onTracksAdded: (track: ITrackModel) => void;
   onTrackRemoved: (trackId: string | number) => void;
-  savedDeleteTrackList: Array<ITrackModel>;
+  savedDeleteTrackList: ITrackModel[];
   addTracktoAvailable: (track: ITrackModel) => void;
   removeTrackFromAvailable: (trackId: string | number) => void;
 };
 
-const TrackList: React.FC<TrackListProps> = ({
+function labelFor(track: ITrackModel) {
+  return track.options?.label || track.label || track.name || "Untitled track";
+}
+
+function TrackTable({ tracks, query, action, onAction }: {
+  tracks: ITrackModel[];
+  query: string;
+  action: "Remove" | "Add";
+  onAction: (track: ITrackModel) => void;
+}) {
+  const heading = action === "Remove" ? "Displayed tracks" : "Removed tracks";
+  const Icon = action === "Remove" ? XMarkIcon : PlusIcon;
+  const matches = query
+    ? tracks.filter(track => [labelFor(track), track.name, track.type, track.filetype]
+        .some(value => String(value ?? "").toLowerCase().includes(query)))
+    : tracks;
+
+  return (
+    <section>
+      <header>
+        <h3>{heading}</h3>
+        <span>{query && `${matches.length} of `}{tracks.length}</span>
+      </header>
+      {matches.length === 0 ? (
+        <p className="track-empty">{tracks.length ? "No matching tracks." : "No tracks displayed."}</p>
+      ) : (
+        <table aria-label={heading}>
+          <thead>
+            <tr>
+              <th scope="col">Label</th>
+              <th scope="col" className="track-type">Track type</th>
+              <th scope="col" className="track-action">{action}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {matches.map(track => {
+              const label = labelFor(track);
+              const title = `${action} ${label}`;
+              return (
+                <tr key={track.id}>
+                  <td>{label}</td>
+                  <td className="track-type">{track.type || track.filetype}</td>
+                  <td className="track-action">
+                    <button
+                      type="button"
+                      className={action === "Remove" ? "track-remove" : undefined}
+                      aria-label={title}
+                      title={title}
+                      onMouseDown={e => e.stopPropagation()}
+                      onClick={() => onAction(track)}
+                    >
+                      <Icon aria-hidden="true" />
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+export default function TrackList({
   addedTracks,
   onTracksAdded,
   onTrackRemoved,
   savedDeleteTrackList,
   addTracktoAvailable,
   removeTrackFromAvailable,
-}) => {
+}: TrackListProps) {
   useExpandedNavigationTab();
-  const removeTrack = (index: number) => {
-    const track = addedTracks[index];
-    onTrackRemoved(track.id);
-    addTracktoAvailable(track);
-  };
-
-  const addTrack = (track: ITrackModel) => {
-    removeTrackFromAvailable(track.id);
-    onTracksAdded(track);
-  };
-
-  const columnsForRemove: Column<ITrackModel>[] = useMemo(
-    () => [
-      {
-        Header: "Label",
-        accessor: (row) => row.options.label,
-      },
-      {
-        Header: "Track type",
-        accessor: "type",
-      },
-      {
-        Header: "Remove",
-        id: "remove",
-        Cell: ({ row }) => (
-          <button
-            onClick={() => removeTrack(row.index)}
-            onMouseDown={(e) => e.stopPropagation()}
-            aria-label={`Remove ${row.original.options.label}`}
-            title={`Remove ${row.original.options.label}`}
-            className="p-1 rounded-md text-red-600 hover:bg-red-100 dark:hover:bg-red-700 transition-colors duration-150"
-          >
-            <XMarkIcon className="w-5 h-5" />
-          </button>
-        ),
-        width: 50,
-        disableFilters: true,
-      },
-    ],
-    [addedTracks, onTrackRemoved, addTracktoAvailable]
-  );
-
-  const columnsForAdd: Column<ITrackModel>[] = useMemo(
-    () => [
-      {
-        Header: "Label",
-        accessor: (row) => row.options.label,
-      },
-      {
-        Header: "Track type",
-        accessor: "type",
-      },
-      {
-        Header: "Add",
-        id: "add",
-        Cell: ({ row }) => (
-          <button
-            onClick={() => addTrack(row.original)}
-            onMouseDown={(e) => e.stopPropagation()}
-            aria-label={`Add ${row.original.options.label}`}
-            title={`Add ${row.original.options.label}`}
-            className="p-1 rounded-md text-blue-600 hover:bg-blue-100 dark:hover:bg-blue-700 transition-colors duration-150"
-          >
-            <PlusIcon className="w-5 h-5" />
-          </button>
-        ),
-        width: 50,
-        disableFilters: true,
-      },
-    ],
-    [savedDeleteTrackList, onTracksAdded, removeTrackFromAvailable]
-  );
-
-  const {
-    getTableProps: getTablePropsRemove,
-    getTableBodyProps: getTableBodyPropsRemove,
-    headerGroups: headerGroupsRemove,
-    rows: rowsRemove,
-    prepareRow: prepareRowRemove,
-  } = useTable({ columns: columnsForRemove, data: addedTracks }, useFilters);
-
-  const {
-    getTableProps: getTablePropsAdd,
-    getTableBodyProps: getTableBodyPropsAdd,
-    headerGroups: headerGroupsAdd,
-    rows: rowsAdd,
-    prepareRow: prepareRowAdd,
-  } = useTable(
-    { columns: columnsForAdd, data: savedDeleteTrackList },
-    useFilters
-  );
-
-  const tableStyle = {
-    width: "100%",
-    borderCollapse: "collapse",
-  };
-
-  const thStyle = {
-    background: "#f4f5f7",
-    padding: "10px",
-    border: "1px solid #dee2e6",
-    textAlign: "left",
-  };
-
-  const tdStyle = {
-    padding: "10px",
-    border: "1px solid #dee2e6",
-  };
-
-  const trStyle = {
-    transition: "background-color 0.3s",
-  };
-
-  const trHoverStyle = {
-    backgroundColor: "#f1f3f5",
-  };
+  const [search, setSearch] = useState("");
+  const query = search.trim().toLowerCase();
 
   return (
-    <React.Fragment>
-      <h3>Displayed tracks</h3>
-      <table {...getTablePropsRemove()} style={tableStyle}>
-        <thead>
-          {headerGroupsRemove.map((headerGroup) => {
-            const headerGroupProps = headerGroup.getHeaderGroupProps();
-            const { key: headerGroupKey, ...restHeaderGroupProps } =
-              headerGroupProps;
-            return (
-              <tr
-                key={headerGroupKey}
-                {...restHeaderGroupProps}
-                style={trStyle}
-              >
-                {headerGroup.headers.map((column) => {
-                  const columnProps = column.getHeaderProps();
-                  const { key: columnKey, ...restColumnProps } = columnProps;
-                  return (
-                    <th key={columnKey} {...restColumnProps} style={thStyle}>
-                      {column.render("Header")}
-                    </th>
-                  );
-                })}
-              </tr>
-            );
-          })}
-        </thead>
-        <tbody {...getTableBodyPropsRemove()}>
-          {rowsRemove.map((row) => {
-            prepareRowRemove(row);
-            const { key: rowKey, ...restRowProps } = row.getRowProps();
-            return (
-              <tr
-                key={rowKey}
-                {...restRowProps}
-                style={trStyle}
-                onMouseOver={(e) =>
-                (e.currentTarget.style.backgroundColor =
-                  trHoverStyle.backgroundColor)
-                }
-                onMouseOut={(e) => (e.currentTarget.style.backgroundColor = "")}
-              >
-                {row.cells.map((cell) => {
-                  const cellProps = cell.getCellProps();
-                  const { key: cellKey, ...restCellProps } = cellProps;
-                  return (
-                    <td key={cellKey} {...restCellProps} style={tdStyle}>
-                      {cell.render("Cell")}
-                    </td>
-                  );
-                })}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+    <div className="eg-track-directory">
+      <label className="track-filter">
+        <MagnifyingGlassIcon aria-hidden="true" />
+        <input
+          type="search"
+          aria-label="Search track list"
+          placeholder="Search by label or track type"
+          value={search}
+          onChange={event => setSearch(event.target.value)}
+        />
+      </label>
+      <TrackTable
+        tracks={addedTracks}
+        query={query}
+        action="Remove"
+        onAction={track => {
+          onTrackRemoved(track.id);
+          addTracktoAvailable(track);
+        }}
+      />
       {savedDeleteTrackList.length > 0 && (
-        <React.Fragment>
-
-          <table {...getTablePropsAdd()} style={tableStyle}>
-            <thead>
-              {headerGroupsAdd.map((headerGroup) => {
-                const headerGroupProps = headerGroup.getHeaderGroupProps();
-                const { key: headerGroupKey, ...restHeaderGroupProps } =
-                  headerGroupProps;
-                return (
-                  <tr
-                    key={headerGroupKey}
-                    {...restHeaderGroupProps}
-                    style={trStyle}
-                  >
-                    {headerGroup.headers.map((column) => {
-                      const columnProps = column.getHeaderProps();
-                      const { key: columnKey, ...restColumnProps } =
-                        columnProps;
-                      return (
-                        <th
-                          key={columnKey}
-                          {...restColumnProps}
-                          style={thStyle}
-                        >
-                          {column.render("Header")}
-                        </th>
-                      );
-                    })}
-                  </tr>
-                );
-              })}
-            </thead>
-            <tbody {...getTableBodyPropsAdd()}>
-              {rowsAdd.map((row) => {
-                prepareRowAdd(row);
-                const { key: rowKey, ...restRowProps } = row.getRowProps();
-                return (
-                  <tr
-                    key={rowKey}
-                    {...restRowProps}
-                    style={trStyle}
-                    onMouseOver={(e) =>
-                    (e.currentTarget.style.backgroundColor =
-                      trHoverStyle.backgroundColor)
-                    }
-                    onMouseOut={(e) =>
-                      (e.currentTarget.style.backgroundColor = "")
-                    }
-                  >
-                    {row.cells.map((cell) => {
-                      const cellProps = cell.getCellProps();
-                      const { key: cellKey, ...restCellProps } = cellProps;
-                      return (
-                        <td key={cellKey} {...restCellProps} style={tdStyle}>
-                          {cell.render("Cell")}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </React.Fragment>
+        <TrackTable
+          tracks={savedDeleteTrackList}
+          query={query}
+          action="Add"
+          onAction={track => {
+            removeTrackFromAvailable(track.id);
+            onTracksAdded(track);
+          }}
+        />
       )}
-    </React.Fragment>
+    </div>
   );
-};
-
-export default TrackList;
+}

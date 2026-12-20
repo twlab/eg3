@@ -43,7 +43,7 @@ export default function TabView<T extends string>({
 
   return (
     <div className={`flex flex-col min-h-0 ${centerTabs ? "w-full" : ""} ${className ?? ""}`}>
-      <div className={`flex flex-row items-end border-b border-gray-300 dark:border-gray-600 ${centerTabs ? "w-full genome-picker-tabs" : ""}`}>
+      <div className={`flex flex-row items-end border-b border-gray-300 dark:border-gray-600 ${centerTabs ? "w-full genome-picker-tabs" : "eg-tab-strip"}`}>
         {tabs.map((tab) => {
           const isActive = tab.value === selectedTabId;
           return (

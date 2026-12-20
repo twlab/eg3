@@ -1,0 +1,56 @@
+.eg-find {
+  padding: 0 14px 14px;
+  color: var(--panel-text);
+  font-variant-numeric: tabular-nums;
+}
+.eg-find-header, .eg-find-header label, .eg-find-copy, .eg-find-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.eg-find-header {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--panel-line);
+  padding-block: 10px;
+}
+.eg-find-header label { cursor: pointer; }
+.eg-find-copy {
+  min-width: 0;
+  max-width: 100%;
+  text-align: left;
+  color: var(--panel-accent);
+  overflow-wrap: anywhere;
+}
+.eg-find-copy svg { flex: none; }
+.eg-find-copy:hover span { text-decoration: underline; text-underline-offset: 3px; }
+.eg-find-copy strong { color: var(--panel-text); font-weight: 600; }
+.eg-find .eg-panel-heading {
+  display: block;
+  margin: 12px 0 5px;
+}
+.eg-find :is(.eg-find-row, .eg-snp-input) input { flex: 1; }
+.eg-find .eg-action { min-width: 52px; }
+.eg-find :is(.eg-genes, .eg-iso) {
+  --gene-border: var(--panel-line);
+  --gene-muted: var(--panel-muted);
+  --gene-sheet: var(--panel-bg);
+  --gene-subtle: var(--panel-header);
+  --gene-selected: var(--panel-hover);
+  --gene-accent: var(--panel-accent);
+}
+.eg-find .eg-gene-tabs { margin-top: 2px; }
+.eg-find .eg-gene-tabs [role=tab] { padding-inline: 8px; background: transparent; }
+.eg-find :is(.eg-genes, .eg-snp-input) input {
+  font-size: 13px;
+  border-color: var(--panel-border);
+  padding: 5px 8px;
+}
+.eg-find .eg-snp-result { font-size: 13px; }
+.eg-find [role=alert] { margin-top: 5px; color: #b33125; }
+[data-theme=dark] .eg-find [role=alert] { color: #ffae9d; }
+@container eg-panel (max-width: 395px) {
+  .eg-find .eg-gene-tabs [role=tab] { padding-inline: 5px; }
+  .eg-find .eg-gene-reload { font-size: 0; width: 32px; }
+  .eg-find .eg-gene-reload span { font-size: 17px; }
+}

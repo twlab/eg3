@@ -30,16 +30,11 @@ const FlankingStratConfig: React.FC<FlankingStratConfigProps> = ({
     onNewStrategy(newStrat);
   };
 
-  const inputCls =
-    "border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-1.5 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base focus:outline-none focus:ring-2 focus:ring-secondary w-36 h-[38px]";
-
   return (
-    <div className="flex flex-col gap-2">
-      <p className="text-base font-semibold text-primary dark:text-dark-primary uppercase tracking-wider">
-        3. Set flanking region
-      </p>
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-sm text-primary dark:text-dark-primary">
+    <div className="eg-panel-section">
+      <h4 className="eg-panel-heading">Flanking region</h4>
+      <div className="eg-app-row">
+        <label className="eg-app-field">
           Upstream bases
           <input
             type="number"
@@ -50,10 +45,9 @@ const FlankingStratConfig: React.FC<FlankingStratConfigProps> = ({
               const val = Number.parseInt(e.target.value, 10);
               if (!isNaN(val) && val >= 0) inputChanged("upstream", val);
             }}
-            className={inputCls}
           />
         </label>
-        <label className="flex flex-col gap-1 text-sm text-primary dark:text-dark-primary">
+        <label className="eg-app-field">
           Downstream bases
           <input
             type="number"
@@ -64,17 +58,15 @@ const FlankingStratConfig: React.FC<FlankingStratConfigProps> = ({
               const val = Number.parseInt(e.target.value, 10);
               if (!isNaN(val) && val >= 0) inputChanged("downstream", val);
             }}
-            className={inputCls}
           />
         </label>
-        <label className="flex flex-col gap-1 text-sm text-primary dark:text-dark-primary">
+        <label className="eg-app-field">
           Surrounding
           <select
             value={strategy.type}
             onChange={(event) =>
               inputChanged("type", Number.parseInt(event.target.value, 10))
             }
-            className="border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-1.5 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base focus:outline-none focus:ring-2 focus:ring-secondary w-36 h-[38px]"
           >
             <option value={FlankingStrategy.SURROUND_ALL}>Whole region</option>
             <option value={FlankingStrategy.SURROUND_START}>Region start</option>

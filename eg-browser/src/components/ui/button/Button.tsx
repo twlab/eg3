@@ -3,6 +3,7 @@ import React from "react";
 
 export default function Button({
   children,
+  type,
   onClick,
   leftIcon,
   active = false,
@@ -12,6 +13,7 @@ export default function Button({
   outlined = false,
 }: {
   children: any;
+  type?: React.ButtonHTMLAttributes<HTMLButtonElement>["type"];
   leftIcon?: React.ReactNode;
   onClick?: (event: React.MouseEvent) => void;
   active?: boolean;
@@ -31,7 +33,7 @@ export default function Button({
   const prevActive = React.useRef<boolean>(active);
 
   const mergedStyle = React.useMemo(() => {
-    const s = { fontSize: 16, ...(style || {}) } as React.CSSProperties;
+    const s = { fontSize: "var(--eg-action-size, 16px)", ...(style || {}) } as React.CSSProperties;
     if (active) {
       // when active, force the active blue and white text regardless of incoming style
       s.backgroundColor = "white";
@@ -133,11 +135,15 @@ export default function Button({
   return (
     <button
       ref={buttonRef}
+      type={type}
+      disabled={disabled}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
       onMouseDown={handleMouseDown}
       onMouseUp={handleMouseUp}
       className={classNames(
+        "eg-action",
+        outlined && "eg-outline",
         "rounded-xs flex items-center justify-center",
         "text-sm font-medium select-none",
         "text-gray-700 dark:text-gray-300 bg-gray-100/70 dark:bg-gray-800/50",
