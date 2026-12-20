@@ -27,11 +27,12 @@ class ReleaseTests(unittest.TestCase):
         self.chromosomes.write_text('[{"name":"chr1","length":600000000}]')
         self.output = root / "release" / "example.refbed.gz"
 
-    def build(self, output=None, error=None, *, catalog_search_only=False):
+    def build(self, output=None, error=None, *, catalog_search_only=False, renames=()):
         result = subprocess.run([
             sys.executable, "-B", BUILDER, self.source, output or self.output,
             "--chromosomes", self.chromosomes,
             *(["--catalog-search-only"] if catalog_search_only else []),
+            *(f"--rename-contig={value}" for value in renames),
         ], capture_output=True, text=True)
         if error:
             self.assertNotEqual(result.returncode, 0)
@@ -61,6 +62,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(report["unmatchedContigs"], {"chrUn": 1})
         self.assertNotIn("searchScope", report)
         self.assertNotIn("searchRows", report)
+        self.assertNotIn("contigRename", report)
         self.assertEqual(len(report["artifacts"]), 3)
         for item in [report["source"], report["chromosomes"], *report["artifacts"]]:
             data = next(self.source.parent.rglob(item["file"])).read_bytes()
@@ -95,6 +97,50 @@ class ReleaseTests(unittest.TestCase):
         self.source.write_text(CODING + "\n" + extra.replace("TX2", "TX,2"))
         self.build(error="comma", catalog_search_only=True)
         self.assertFalse(list(self.output.parent.iterdir()))
+
+    def test_contig_rename_updates_both_indexes_and_keeps_input_hash(self):
+        self.chromosomes.write_text('[{"name":"chrM","length":20}]')
+        old = CODING.replace("chr1", "chrMT").replace("α", "α chrMT")
+        extra = NONCODING.replace("chr1", "chrMT_alt")
+        self.source.write_text("\n".join([extra, old, old]))
+        digest = hashlib.sha256(self.source.read_bytes()).hexdigest()
+        self.build(renames=["chrMT=chrM"], catalog_search_only=True)
+        with pysam.TabixFile(str(self.output), encoding="utf-8") as tabix:
+            self.assertEqual(tabix.contigs, ["chrM", "chrMT_alt"])
+            self.assertEqual(list(tabix.fetch("chrM")), [old.replace("chrMT", "chrM", 1)] * 2)
+            self.assertEqual(list(tabix.fetch("chrMT_alt")), [extra])
+        with gzip.open(str(self.output) + ".names.tsv.gz", "rt") as index:
+            self.assertEqual(index.read(), "A\tchrM\t7\t20\t-\tG1\tTX1\n")
+        report = json.loads(Path(str(self.output) + ".manifest.json").read_text())
+        self.assertEqual(report["source"]["sha256"], digest)
+        self.assertEqual(report["contigRename"], {"from": "chrMT", "to": "chrM", "rows": 2})
+        self.assertEqual(report["rowsByContig"], {"chrM": 2, "chrMT_alt": 1})
+        self.assertEqual(report["unmatchedContigs"], {"chrMT_alt": 1})
+        self.assertEqual(report["searchRows"], 2)
+
+    def test_rename_rejects_ambiguous_or_invalid_names(self):
+        self.source.write_text(CODING)
+        for value in ["", "1", "1=", "=chr1", "1=1", "1=chr1=x", "1 2=chr1", "#1=chr1", "1=chr1\t"]:
+            with self.subTest(value=value):
+                self.build(renames=[value], error="expected OLD=NEW")
+        self.build(renames=["1=chr1", "2=chr2"], error="only once")
+        self.build(renames=["1=chr2"], error="chromosomes.json")
+        self.chromosomes.write_text('[{"name":"chr1","length":20},{"name":"1","length":20}]')
+        self.build(renames=["1=chr1"], error="chromosomes.json")
+
+    def test_rename_requires_exact_source_no_collision_and_valid_target_bounds(self):
+        self.chromosomes.write_text('[{"name":"chr1","length":19}]')
+        alias = NONCODING.replace("chr1", "1")
+        for text, message in [
+            (alias + "\n" + NONCODING, "already uses target"),
+            (NONCODING + "\n" + alias, "already uses target"),
+            (NONCODING.replace("chr1", "10"), "absent"),
+            (CODING.replace("chr1", "1"), "invalid bounds on chr1"),
+        ]:
+            with self.subTest(text=text):
+                self.source.write_text(text)
+                self.build(renames=["1=chr1"], error=message)
+                self.assertFalse(list(self.output.parent.iterdir()))
 
     def test_negative_strand_transcript_order_round_trips(self):
         descending = CODING.replace("7,15,\t10,20,", "17,13,7,\t20,15,10,")

@@ -41,6 +41,19 @@ Host the data, its `.tbi` or `.csi` coordinate index and its `.names.tsv.gz` sea
 
 For MANE records with `maneStat` in the final JSON column, the index includes the Ensembl and NCBI transcript and protein IDs and both forms of the NCBI gene ID. Search for `7157`, `GeneID:7157` or `ENST00000269305.9` in the human v1.0 file to find TP53.
 
+### Match a chromosome name to the assembly
+
+If the data and browser use different names for the same sequence, first confirm that the sequences and coordinates agree. Renaming a chromosome does not convert coordinates between assemblies. For example, the danRer10 Ensembl 91 input uses `chrMT` for the chromosome listed as `chrM` in the [danRer10 chromosome list](https://raw.githubusercontent.com/twlab/eg3-genomes/main/source/assemblies/danRer10/chromosomes.json).
+
+```sh
+python prepare_refbed_release.py Danio_rerio.GRCz10.91.chr_Gene.bed release/Ensembl_GRCz10_91.refbed.gz \
+  --chromosomes chromosomes.json --rename-contig chrMT=chrM --catalog-search-only
+```
+
+`--rename-contig OLD=NEW` changes exact matches in the first column before validation and indexing. The data and both indexes use the new name. All other fields stay unchanged. The option accepts one pair. The old name must occur only in the input, and the new name only in the chromosome list. The builder checks coordinates against the destination length. The manifest records the mapping and row count under `contigRename`.
+
+Check the new files together. For this example, 37 rows change chromosome name. Search the Ensembl file for `mt-co1`, select `ENSDART00000093606` and confirm that the transcript appears at `chrM:6425-7975`.
+
 ## Add search to a prepared refBed
 
 If you already have a sorted bgzip file and its Tabix index, this step needs only Python 3. It replaces an existing name index at the output path. Skip it if you just ran the converter.

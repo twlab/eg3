@@ -148,7 +148,7 @@ python prepare_refbed_release.py sgdGene_load release/sgdGene.refbed.gz \
   --chromosomes chromosomes.json
 ```
 
-The tool checks chromosome bounds, coding regions and exons, sorts the rows, chooses TBI or CSI and reads back the indexed records. It preserves the input fields, including descriptions, and refuses to overwrite a release. On the negative strand, exon pairs can be in ascending genomic order or descending transcript order. The tool checks that each start stays paired with its end and rejects mixed order or overlapping exons. Use a local folder that supports hard links and has space to stage all three files.
+The tool checks chromosome bounds, coding regions and exons, sorts the rows, chooses TBI or CSI and reads back the indexed records. By default it preserves the input fields, including descriptions, and refuses to overwrite a release. On the negative strand, exon pairs can be in ascending genomic order or descending transcript order. The tool checks that each start stays paired with its end and rejects mixed order or overlapping exons. Use a local folder that supports hard links and has space to stage all three files.
 
 **Optional for assemblies with extra scaffolds.** By default, the name index includes every contig. When the browser lists only a subset of those contigs, add `--catalog-search-only` to keep unavailable loci from crowding out autocomplete suggestions. For example, use the mm10 chromosome list with its RefSeq input.
 
@@ -162,6 +162,19 @@ The data file and coordinate index still contain all records. The name index use
 1. Check `release/sgdGene.refbed.gz.manifest.json`. Compare the record counts with the input. Review `unmatchedContigs` before publication. These records remain in the file but the browser may be unable to navigate to them. `skippedLines` counts comments and blank lines. Keep the manifest and its file checksums for future verification.
 2. Upload the BGZF file, coordinate index and name index together in a new versioned directory. For [CSI](#long-contigs), set the full `indexUrl`.
 3. Test a few symbols and transcript IDs through [Remote Tracks](#remote). Confirm the isoforms, descriptions and jump coordinates. Then [add the annotation to the catalog](#catalog). Keep the original release available for saved sessions.
+
+### Match a chromosome name to the assembly
+
+If the data and browser use different names for the same sequence, first confirm that the sequences and coordinates agree. Renaming a chromosome does not convert coordinates between assemblies. For example, the danRer10 Ensembl 91 input uses `chrMT` for the chromosome listed as `chrM` in the [danRer10 chromosome list](https://raw.githubusercontent.com/twlab/eg3-genomes/main/source/assemblies/danRer10/chromosomes.json).
+
+```sh
+python prepare_refbed_release.py Danio_rerio.GRCz10.91.chr_Gene.bed release/Ensembl_GRCz10_91.refbed.gz \
+  --chromosomes chromosomes.json --rename-contig chrMT=chrM --catalog-search-only
+```
+
+`--rename-contig OLD=NEW` changes exact matches in the first column before validation and indexing. The data and both indexes use the new name. All other fields stay unchanged. The option accepts one pair. The old name must occur only in the input, and the new name only in the chromosome list. The builder checks coordinates against the destination length. The manifest records the mapping and row count under `contigRename`.
+
+Check the new files together. For this example, 37 rows change chromosome name. Search the Ensembl file for `mt-co1`, select `ENSDART00000093606` and confirm that the transcript appears at `chrM:6425-7975`.
 
 ### MANE identifiers
 
