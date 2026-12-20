@@ -37,6 +37,19 @@ const standalone = await build({
 });
 assert.deepEqual(Object.keys(standalone.metafile.inputs).map(file => path.basename(file)).sort(),
   ["<stdin>", "embed.js"]);
+// Inspect each Basic import independently, including the lazy React runtime.
+for (const [entry, expected] of [
+  ["embed", ["embed-basic.js"]],
+  ["viewer", ["client.js", "viewer-basic-runtime.js", "viewer-basic.js"]],
+]) {
+  const basic = await build({
+    stdin: { contents: `export * from "@twlab/eg/${entry}/basic";`, resolveDir: site },
+    external: entry === "viewer" ? ["react", "react-dom"] : [],
+    bundle: true, write: false, format: "esm", target: "es2020", metafile: true,
+  });
+  assert.deepEqual(Object.keys(basic.metafile.inputs).map(file => path.basename(file)).sort(),
+    ["<stdin>", ...expected]);
+}
 const zip = unzipSync(await readFile(downloads + "eg3-embed.zip"));
 assert.ok(zip["index.html"] && zip["gencode-v50-hg38.json"] && zip["iframe.html"]);
 const credits = Buffer.from(zip["THIRD_PARTY_NOTICES.txt"]).toString();
@@ -52,16 +65,26 @@ import { createRoot } from "react-dom/client";
 import { GenomeHub } from "@twlab/eg/browser";
 import { GenomeViewer } from "@twlab/eg/viewer";
 import { createBrowser } from "@twlab/eg/embed";
+import { GenomeViewer as BasicViewer } from "@twlab/eg/viewer/basic";
+import { createBrowser as createBasic } from "@twlab/eg/embed/basic";
 import "@twlab/eg/style.css";
 const root = createRoot(document.querySelector("main")!);
 const tracks = [{type:"ruler",name:"Ruler"}];
 const customGenome = {id:"tiny",chromosomes:[{name:"chr1",length:9000}],defaultRegion:"chr1:11-3500"};
+const mixed = {genomeName:"tiny",customGenome,tracks:[...tracks,{
+  type:"dynamic",name:"Time course",
+  tracks:["Before","After"].map(name => ({type:"bigwig",name,url:"https://blocked.invalid/"+name+".bw"})),
+}]};
 root.render(<StrictMode>
   <GenomeHub genomeName="hg38" tracks={tracks} viewRegion="chr17:7660000-7690000" height={300} />
   <GenomeHub genomeName="mm10" tracks={tracks} viewRegion="chr1:2000000-2030000" height={300} />
   <GenomeViewer genomeName="tiny" customGenome={customGenome} />
 </StrictMode>);
+const basicRoot = createRoot(document.querySelector("#basic-react")!);
+basicRoot.render(<StrictMode><BasicViewer {...mixed} /></StrictMode>);
 async function start() {
+  const basic = await createBasic(document.getElementById("basic-js")!, mixed);
+  Object.assign(window,{unmountBasic: () => { basic.destroy(); basicRoot.unmount(); }});
   const host = document.querySelector("aside")!;
   const options = {genomeName:"tiny",customGenome};
   const first = await createBrowser(host,options);
@@ -82,8 +105,10 @@ import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { GenomeViewer, GenomeHub } from "@twlab/eg";
 import { createBrowser } from "@twlab/eg/embed";
-for (const C of [GenomeViewer, GenomeHub]) renderToString(createElement(C,{genomeName:"hg38"}));
-if (typeof createBrowser !== "function") throw Error("Missing JavaScript entry");
+import { GenomeViewer as BasicViewer } from "@twlab/eg/viewer/basic";
+import { createBrowser as createBasic } from "@twlab/eg/embed/basic";
+for (const C of [GenomeViewer, GenomeHub, BasicViewer]) renderToString(createElement(C,{genomeName:"hg38"}));
+if (typeof createBrowser !== "function" || typeof createBasic !== "function") throw Error("Missing JavaScript entry");
 `);
 execFileSync("node", [path.join(site, "ssr.mjs")], { stdio: "inherit" });
 
@@ -104,6 +129,7 @@ try {
     if (hostname === "localhost") {
       if (pathname === "/") return route.fulfill({ contentType: "text/html", body: `<!doctype html>
         <link rel="stylesheet" href="/host.css"><h1>Outside</h1><main></main><aside></aside>
+        <div id="basic-js"></div><div id="basic-react"></div>
         <script type="module" src="/host.js"></script>` });
       if (files.has(pathname)) return route.fulfill({
         contentType: pathname.endsWith(".css") ? "text/css" : "text/javascript", body: files.get(pathname),
@@ -166,8 +192,18 @@ try {
   await panel.getByRole("button", { name: "Retry" }).waitFor();
   await page.evaluate(() => window.viewer.destroy());
   assert.equal(await panel.locator(".wuepgg-viewer").count(), 0);
+  // Requests to blocked.invalid would be recorded as unexpected by the route above.
+  for (const id of ["#basic-js", "#basic-react"]) {
+    const basic = page.locator(id);
+    await basic.getByText(/this track needs the full browser/i).waitFor();
+    await basic.locator("svg text.svg-text-bg").first().waitFor();
+    await basic.getByRole("button", { name: "Zoom in" }).click();
+    await basic.locator('input[name="region"][value="chr1:884-2628"]').waitFor();
+  }
+  await page.evaluate(() => window.unmountBasic());
+  assert.equal(await page.locator(":is(#basic-js, #basic-react) .wuepgg-viewer").count(), 0);
   assert.deepEqual(errors, []);
-  console.log("Passed packed React, JavaScript, types, SSR, isolation, alignment, failure and teardown checks.");
+  console.log("Passed packed standard and Basic React, JavaScript, types, SSR, isolation, alignment, failure and teardown checks.");
 } finally {
   await browser.close();
 }

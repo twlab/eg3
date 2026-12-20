@@ -13,7 +13,9 @@ yarn workspace eg3-docs build
 yarn test:embed
 ```
 
-For a packaging-only run, use `yarn package:embed` in place of the docs build. Both write to `docs/static/downloads/embed/`. The test installs the local tarball offline and checks the JavaScript and React APIs in a host app. The ZIP includes the self-contained JavaScript viewer. Check its gene search against public data by serving the extracted folder over localhost.
+For a packaging-only run, use `yarn package:embed` in place of the docs build. Both write to `docs/static/downloads/embed/`. The test installs the local tarball offline and checks the JavaScript and React APIs in a host app. The ZIP includes the self-contained JavaScript viewer. Check its gene search against public data by serving the extracted folder over localhost. To test Basic with that example, copy the installed `embed-basic.js` into the example directory and change its import. Verify the gene search, the region change buttons and the link back to the Browser.
+
+From 64.1.0 the package also includes `@twlab/eg/embed/basic` and `@twlab/eg/viewer/basic`. The same offline tests check their import graphs, TypeScript declarations, server rendering and mixed-track behavior. Compare the gzip sizes printed by the build for each viewer separately. The tarball includes all variants.
 
 3. Inspect the release from the repository root. Check the name and version, exports, examples, license, notices and file list. The tarball should contain only public distribution files.
 
@@ -43,6 +45,6 @@ npm view "@twlab/eg@$version" dist.integrity --registry="$registry"
 node -e "console.log('sha512-' + require('node:crypto').createHash('sha512').update(require('node:fs').readFileSync(process.argv[1])).digest('base64'))" "$archive"
 ```
 
-After npm serves the verified archive, update `docs/embed-release.json` with the published version and integrity and change the version and download link in `docs/docs/embedding.md`. Confirm the [public guide build](../../docs/README.md#publishing) succeeds from the repository root with `yarn workspace eg3-docs build:site`.
+After npm serves the verified archive, update `docs/embed-release.json` with the published version and integrity and review the instructions in `docs/docs/embedding.md`. The public download link follows the pinned version. Local previews show the source version. Confirm the [public guide build](../../docs/README.md#publishing) succeeds from the repository root with `yarn workspace eg3-docs build:site`.
 
 Install `@twlab/eg` in an empty project and try the README example. Update the pinned version and lockfile in [embed-eg3](https://github.com/twlab/embed-eg3), then run its build and lint checks. The legacy `wuepgg` package has a separate release history.
