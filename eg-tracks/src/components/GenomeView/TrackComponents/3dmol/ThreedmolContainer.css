@@ -1,4 +1,4 @@
-#threed-mol-container {
+.threed-mol-container {
   position: relative;
   width: 100%;
   height: 100%;
@@ -8,74 +8,62 @@
   contain: layout style;
 }
 
-/* Promote the WebGL canvas wrappers to their own GPU layers */
-.picture .box1,
-.side .box1 {
-  will-change: contents;
-  transform: translateZ(0);
+.eg-3d-surface {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
 }
 
-/* #box1 {
-    border: 1px red solid;
-} */
-
-/* #box2 {
-    
-} */
-
-.picture {
-  position: relative;
-  display: block;
-}
-
-.side {
+.eg-3d-models {
   position: relative;
   display: flex;
+  flex: 1;
+  min-height: 0;
 }
 
-.picture .box1 {
+.eg-3d-models .box1,
+.eg-3d-models .box2 {
   position: relative;
+  flex: 1;
+  min-width: 0;
 }
 
-.picture .box2 {
+.eg-3d-models.picture .box2 {
   position: absolute;
   right: 0;
   bottom: 0;
-  border: 1px black solid;
+  width: min(42%, 300px);
+  height: min(38%, 240px);
+  border: 1px solid #bdcbd9;
   z-index: 2;
 }
 
-.side .box1 {
-  position: relative;
+.eg-3d-models.side .box2 {
+  border-left: 1px solid #bdcbd9;
 }
 
-.side .box2 {
-  position: relative;
-  border-left: 1px black solid;
-}
-
-#accordion p {
+.enhanced-accordion p {
   margin-bottom: 0;
 }
 
-#accordion ul {
+.enhanced-accordion ul {
   list-style-type: none;
   padding: 0;
   margin: 0;
 }
 
-#accordion input[type="text"] {
+.enhanced-accordion input[type="text"] {
   width: 100%;
 }
 
-#accordion input,
-#accordion button,
-#accordion select {
+.enhanced-accordion input,
+.enhanced-accordion button,
+.enhanced-accordion select {
   margin-right: 1ch;
   /* margin-bottom: 1ch; */
 }
 
-#accordion select {
+.enhanced-accordion select {
   margin-left: 1ch;
 }
 
@@ -102,41 +90,54 @@
   padding: 0.75rem;
 }
 
-#accordion {
+.enhanced-accordion {
   display: flex;
 }
 
-.placement-container {
-  position: absolute;
-  left: 2px;
-  top: 2px;
-  z-index: 1;
+.eg-3d-controls, .eg-3d-message {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 4px 8px;
+  font: 12px/1.5 system-ui, sans-serif;
+  color: var(--fl-color-text);
+  background: var(--fl-color-background);
+  border-bottom: 1px solid var(--fl-color-2);
 }
 
-.placement-container span {
-  display: inline-block;
+.eg-3d-controls label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
-/* .drawer {
-    z-index: 3;
-} */
-
-/* .drawer-handle {
-    background: hotpink;
+.eg-3d-controls span {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
 }
 
-.drawer-top .drawer-handle,
-.drawer-bottom .drawer-handle {
-    right: 25%;
-    margin-left: -20px;
+.eg-3d-controls button, .eg-3d-controls select, .eg-3d-message button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border-radius: 4px;
+  padding: 2px 6px;
+  background: var(--fl-color-background);
+  border: 1px solid var(--fl-color-tabset-divider-line);
 }
-.drawer-left .drawer-handle {
-    top: 17%;
-} */
 
-/* .drawer.drawer-open .drawer-mask {
-    opacity: 0.1;
-} */
+.eg-3d-controls button {
+  color: var(--eg-pane-accent);
+  font-weight: 600;
+}
+
+.eg-3d-controls button:hover { background: var(--fl-color-2); }
+.eg-3d-message { justify-content: space-between; }
+.threed-mol-container .rc-drawer-content-wrapper {
+  box-shadow: 0 0 12px #152f4930;
+  color: #25384f;
+}
 
 .card-header button {
   margin-bottom: 0 !important;
@@ -154,10 +155,63 @@
   list-style-type: circle;
 }
 
-.hoverButtons button {
-  margin: 2px 0;
-  display: block;
+.eg-3d-segment {
+  position: absolute;
+  z-index: 5;
+  box-sizing: border-box;
+  width: min(246px, 100%);
+  max-height: min(100%, 180px);
+  overflow: auto;
+  padding: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  background: #fff;
+  color: #193749;
+  border: 1px solid #bdcbd9;
+  border-radius: 6px;
+  box-shadow: 0 2px 12px #132a4526;
+  text-align: left;
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
+
+.eg-3d-segment > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.eg-3d-segment button {
+  flex: 1;
+  cursor: pointer;
+  min-height: 26px;
+  padding: 3px;
+  border: 1px solid #cedbe5;
+  border-radius: 4px;
+  color: #145477;
+  background: #eff5f9;
+  font: inherit;
+}
+
+.eg-3d-segment > div:first-child button {
+  flex: none;
+  font-size: 18px;
+  line-height: 1;
+  border: 0;
+  background: transparent;
+}
+
+.eg-3d-segment > button {
+  background: #1664a8;
+  color: #fff;
+  font-weight: 600;
+}
+
+.eg-3d-segment button:disabled { opacity: .55; cursor: default; }
+.eg-3d-segment button:enabled:hover { background: #104e88; color: #fff; }
 
 .closeMenu-3d {
   font-size: 36px;
@@ -175,7 +229,7 @@
   width: 8ch;
 }
 
-#static-legend {
+.eg-3d-static-legend {
   position: absolute;
   z-index: 4;
   left: 10px;
@@ -1010,7 +1064,7 @@
 
 /* Keep the annotation picker and import feedback readable in the side drawer. */
 .eg-3d-genes .eg-genes { margin-top: 5px; }
-#accordion .eg-3d-genes :is(input, button, select) { margin-inline: 0; }
+.enhanced-accordion .eg-3d-genes :is(input, button, select) { margin-inline: 0; }
 .eg-3d-genes .eg-genes-hits button { flex-wrap: wrap; gap: 2px 6px; }
 .eg-3d-genes .eg-gene-source {
   display: flex;

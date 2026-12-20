@@ -33,3 +33,25 @@ it("ignores height changes without delaying a pending width update", () => {
     vi.useRealTimers();
   }
 });
+
+it("retains the last visible width when another panel is maximized", () => {
+  vi.useFakeTimers();
+  const pane = { clientWidth: 720 };
+  const setWidth = vi.fn();
+  const disconnect = observeTrackWidth(pane as HTMLDivElement, setWidth);
+  try {
+    pane.clientWidth = 610;
+    notify();
+    pane.clientWidth = 0;
+    notify();
+    vi.advanceTimersByTime(300);
+    expect(setWidth.mock.calls).toEqual([[720]]);
+    pane.clientWidth = 610;
+    notify();
+    vi.advanceTimersByTime(150);
+    expect(setWidth.mock.calls).toEqual([[720], [610]]);
+  } finally {
+    disconnect();
+    vi.useRealTimers();
+  }
+});

@@ -51,6 +51,12 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
   legendWidth,
 }) {
   const pagePortal = React.useContext(PagePortalContext);
+  // The cached SVG retains the click handler from its last draw. A 3D
+  // panel can open or close beside a microscopy pane without a redraw.
+  const showGene = useRef(isThereG3dTrack ? setShow3dGene : undefined);
+  React.useLayoutEffect(() => {
+    showGene.current = isThereG3dTrack ? setShow3dGene : undefined;
+  }, [isThereG3dTrack, setShow3dGene]);
   const geneClickToolTipMap = React.useMemo(
     () => pagePortal ? createClickTooltipMap(pagePortal) : defaultTooltips,
     [pagePortal],
@@ -219,8 +225,7 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
         pageY: event.pageY,
         name: genomeConfig.genome._name,
         onClose: onClose,
-        isThereG3dTrack: isThereG3dTrack,
-        setShow3dGene: setShow3dGene,
+        setShow3dGene: showGene.current,
         configOptions: getConfigOptions(),
       });
     } catch (err) {

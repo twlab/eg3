@@ -1,7 +1,6 @@
 // Rebuild from this checkout. No registry login, credentials or publish step.
 import { execFileSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
@@ -119,14 +118,7 @@ async function fullBrowser() {
     },
   });
   const css = path.join(stage, "style.css");
-  // The layout library uses unprocessed relative PNG paths in its stylesheet.
-  const resolve = createRequire(path.resolve(source, "package.json")).resolve;
-  let content = scopeStyles(await readFile(css, "utf8"));
-  for (const name of ["more", "maximize", "restore"]) {
-    const png = await readFile(resolve(`flexlayout-react/images/${name}.png`));
-    content = content.replaceAll(`./images/${name}.png`, `data:image/png;base64,${png.toString("base64")}`);
-  }
-  await writeFile(css, content);
+  await writeFile(css, scopeStyles(await readFile(css, "utf8")));
 }
 
 const standalone = await viewer(true);

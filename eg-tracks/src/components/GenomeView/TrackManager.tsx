@@ -1,3 +1,4 @@
+import { ResizeObserver } from "@juggle/resize-observer";
 import { reloadRefBed } from "../../geneSearch/isoforms";
 import {
   createRef,
@@ -268,6 +269,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
 
   const fetchGeneration = useRef(0);
   const initialLoad = useRef(true);
+  const requestedRegion = useRef(viewRegion);
   const curGenomeConfig = useRef<any>(null);
   const useFineModeNav = useRef(false);
   const lastSelectedTool = useRef<string | null>("Drag");
@@ -647,11 +649,12 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   }
 
   function getDragX() {
-    if (scrollPanEnabled && scrollRootRef.current && !needScrollReset.current) {
-      return (
-        dragXBase.current -
-        (scrollRootRef.current.scrollLeft - scrollAnchorPx())
-      );
+    const root = scrollRootRef.current;
+    if (scrollPanEnabled && root && !needScrollReset.current) {
+      // A hidden tab reports scrollLeft = 0. Pointer events in 3D must
+      // never interpret that as a pan in the genome browser.
+      const offset = root.clientWidth ? root.scrollLeft : lastScrollLeft.current;
+      return dragXBase.current - (offset - scrollAnchorPx());
     }
     return dragX.current;
   }
@@ -909,7 +912,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   function processScroll() {
     scrollRafPending.current = false;
     const root = scrollRootRef.current;
-    if (!root) {
+    if (!root?.clientWidth) {
       return;
     }
     if (needScrollReset.current) {
@@ -3407,6 +3410,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   }
   const refreshState = () => {
     initialLoad.current = true;
+    preloadedTracks.current = {};
     completedFetchedRegion.current = {
       key: -0,
       done: {},
@@ -3508,6 +3512,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     leftStartCoord.current = curGenomeConfig.current.defaultRegion.start;
     rightStartCoord.current = curGenomeConfig.current.defaultRegion.end;
 
+    prevWindowWidth.current = windowWidthRef.current;
     bpRegionSize.current = rightStartCoord.current - leftStartCoord.current;
     basePerPixel.current = bpRegionSize.current / windowWidthRef.current;
     pixelPerBase.current = windowWidthRef.current / bpRegionSize.current;
@@ -3879,7 +3884,6 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     }
     if (genomeConfig) {
       curGenomeConfig.current = _.cloneDeep(genomeConfig);
-      prevWindowWidth.current = windowWidthRef.current;
       curGenomeConfig.current["defaultRegion"] = new OpenInterval(
         userViewRegion._startBase!,
         userViewRegion._endBase!,
@@ -3965,15 +3969,30 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     // add the listener so it can get the most updated trackCom
     // this also include other state changes values such windowWidth
 
+    let resumeObserver: ResizeObserver | undefined;
     cancelAnimationFrame(frameID.current);
     frameID.current = requestAnimationFrame(() => {
       if (scrollPanEnabled) {
         updateScrollFreeze();
-        if (needScrollReset.current) {
-          needScrollReset.current = false;
-          resetScrollToCenter();
+        const root = scrollRootRef.current;
+        if (!root) return;
+        const syncPosition = () => {
+          if (!root.clientWidth) return;
+          resumeObserver?.disconnect();
+          if (needScrollReset.current) {
+            needScrollReset.current = false;
+            resetScrollToCenter();
+          } else {
+            applyScrollTransforms();
+          }
+        };
+        // A 3D selection can change the locus with the browser tab hidden.
+        // Wait for its scroll area to exist before resetting the anchor.
+        if (!root.clientWidth) {
+          resumeObserver = new ResizeObserver(syncPosition);
+          resumeObserver.observe(root);
         } else {
-          applyScrollTransforms();
+          syncPosition();
         }
         return;
       }
@@ -4001,6 +4020,8 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     document.addEventListener("pointermove", handleMove);
     document.addEventListener("pointerup", handleMouseUp);
     return () => {
+      cancelAnimationFrame(frameID.current);
+      resumeObserver?.disconnect();
       document.removeEventListener("pointermove", handleMove);
       document.removeEventListener("pointerup", handleMouseUp);
     };
@@ -4189,15 +4210,17 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       basePerPixel.current = bpRegionSize.current / windowWidthRef.current;
       pixelPerBase.current = windowWidthRef.current / bpRegionSize.current;
 
-      const rootForResize = scrollRootRef.current;
+      // The browser may already have clamped scrollLeft to the narrower
+      // pane. Scale both offsets from the last observed position so resizing
+      // preserves the locus and cannot create a spurious history entry.
       const effDragXOldWidth =
-        scrollPanEnabled && rootForResize && !needScrollReset.current
+        scrollPanEnabled && !needScrollReset.current
           ? dragXBase.current -
-            (rootForResize.scrollLeft -
-              scrollRunwayWindows * prevStateWindowWidth)
+            (lastScrollLeft.current - scrollRunwayWindows * prevStateWindowWidth)
           : dragX.current;
-      const scaledDragX =
-        effDragXOldWidth * (newWindowWidth / prevStateWindowWidth);
+      const scale = newWindowWidth / prevStateWindowWidth;
+      const scaledDragX = effDragXOldWidth * scale;
+      lastDragX.current *= scale;
       dragX.current = scaledDragX;
       if (scrollPanEnabled) {
         dragXBase.current = scaledDragX;
@@ -4643,51 +4666,25 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   }, [tracks]);
   // MARK: width, regions
   useEffect(() => {
-    if (userViewRegion && !initialLoad.current && curGenomeConfig.current) {
-      if (trackComponents) {
-        const updatedGenomeConfig = _.cloneDeep(curGenomeConfig.current);
-        updatedGenomeConfig.defaultRegion = new OpenInterval(
-          userViewRegion._startBase!,
-          userViewRegion._endBase!,
-        );
-        updatedGenomeConfig.navContext = userViewRegion._navContext;
-        curGenomeConfig.current = updatedGenomeConfig;
-        trackSizeChange();
-
-        cancelAnimationFrame(frameID.current);
-        frameID.current = requestAnimationFrame(() => {
-          if (scrollPanEnabled) {
-            if (needScrollReset.current) {
-              needScrollReset.current = false;
-              resetScrollToCenter();
-            } else {
-              applyScrollTransforms();
-            }
-            return;
-          }
-          if (trackWrapperRef.current) {
-            trackWrapperRef.current.style.transform = `translate3d(${dragX.current}px, 0, 0)`;
-            trackWrapperRef.current
-              .querySelectorAll(".Track-border-container")
-              .forEach((border) => {
-                (border as HTMLElement).style.transform =
-                  `translate3d(${-dragX.current}px, 0, 0)`;
-              });
-          }
-
-          trackComponents.forEach((component) => {
-            if (component.legendRef.current) {
-              (component.legendRef.current as HTMLElement).style.transform =
-                `translate3d(${-dragX.current}px, 0, 0)`;
-            }
-          });
-        });
-      }
+    // A splitter can move before the first fetch completes. The track states
+    // already exist, and dropping this update would leave them at the old scale.
+    if (userViewRegion && curGenomeConfig.current && windowWidth !== prevWindowWidth.current) {
+      const updatedGenomeConfig = _.cloneDeep(curGenomeConfig.current);
+      updatedGenomeConfig.defaultRegion = new OpenInterval(
+        userViewRegion._startBase!,
+        userViewRegion._endBase!,
+      );
+      updatedGenomeConfig.navContext = userViewRegion._navContext;
+      curGenomeConfig.current = updatedGenomeConfig;
+      trackSizeChange();
     }
-  }, [windowWidthRef.current]);
+  }, [windowWidth]);
 
   useEffect(() => {
-    if (!initialLoad.current) {
+    // Selection in 3D may happen while an earlier locus is still loading.
+    // Only skip the initial region, which initializeTracks already requested.
+    if (requestedRegion.current !== viewRegion) {
+      requestedRegion.current = viewRegion;
       const updatedGenomeConfig = _.cloneDeep(genomeConfig);
       if (userViewRegion) {
         updatedGenomeConfig.defaultRegion = new OpenInterval(
@@ -4849,6 +4846,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
               cache.trackType === "ruler" ||
               cache.trackType === "geneannotation" ||
               cache.trackType === "refbed" ||
+              cache.trackType === "omeroidr" ||
               cache.trackType === "biggenepred" ||
               cache.trackType in numericalTracks ||
               cache.trackType === "matplot" ||

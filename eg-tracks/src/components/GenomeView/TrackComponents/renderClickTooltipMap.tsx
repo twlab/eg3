@@ -202,7 +202,7 @@ const tooltipRenderers = (container?: HTMLElement) => ({
   },
 
   geneannotation: function geneTooltip({
-    gene, pageX, pageY, onClose, trackModel, dark, isThereG3dTrack, setShow3dGene,
+    gene, pageX, pageY, onClose, trackModel, dark, setShow3dGene,
   }: {
     gene: Gene;
     pageX: number;
@@ -210,7 +210,6 @@ const tooltipRenderers = (container?: HTMLElement) => ({
     onClose: () => void;
     trackModel?: { label?: string; name?: string };
     dark?: boolean;
-    isThereG3dTrack?: boolean;
     setShow3dGene?: (gene: Gene) => void;
   }) {
     // Anchor and card share a coordinate system in standalone and embedded views.
@@ -232,7 +231,10 @@ const tooltipRenderers = (container?: HTMLElement) => ({
               <OutsideClickDetector onOutsideClick={onClose}>
                 <GeneDetail gene={gene} track={trackModel?.label || trackModel?.name}
                   dark={dark} onClose={onClose} onResize={update}
-                  onShow3d={isThereG3dTrack && setShow3dGene ? () => setShow3dGene(gene) : undefined} />
+                  onShow3d={setShow3dGene ? () => {
+                    setShow3dGene(gene);
+                    onClose();
+                  } : undefined} />
               </OutsideClickDetector>
             </div>
           )}

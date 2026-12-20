@@ -109,9 +109,7 @@ export const g3dParser = function (data, clickCallback?) {
 
         if (clickCallback) {
           atom.clickable = true;
-          atom.callback = (at) => {
-            clickCallback(at);
-          };
+          atom.callback = clickCallback;
         }
 
         hapAtoms.push(atom);
@@ -159,42 +157,6 @@ export const chromColors = {
   chrY: 0xb8860b,
   chrM: 0xb22222,
 };
-/**
- * binary search from https://stackoverflow.com/questions/4431259/formal-way-of-getting-closest-values-in-array-in-javascript-given-a-value-and-a/4431347
- *
- * @param {*} a: data array
- * @param {*} x: number to be search
- */
-export const getClosestValueIndex = (a, x) => {
-  if (!a) {
-    return [undefined, undefined];
-  }
-  if (!a.length) {
-    return [undefined, undefined];
-  }
-  let lo = -1,
-    hi = a.length;
-  if (x < a[0]) {
-    lo = 0;
-  }
-  if (x > a[a.length - 1]) {
-    hi = a.length;
-  }
-  while (hi - lo > 1) {
-    let mid = Math.round((lo + hi) / 2);
-    if (a[mid] <= x) {
-      lo = mid;
-    } else {
-      hi = mid;
-    }
-  }
-  if (a[lo] === x) {
-    hi = lo;
-  }
-  // return [a[lo], a[hi]];
-  return [lo, hi]; // lower index, higher index
-};
-
 /**
  *
  * @param {*} color as number

@@ -7623,10 +7623,10 @@ flatted@^3.2.9:
   resolved "https://registry.yarnpkg.com/flatted/-/flatted-3.4.2.tgz#f5c23c107f0f37de8dbdf24f13722b3b98d52726"
   integrity sha512-PjDse7RzhcPkIJwy5t7KPWQSZ9cAbzQXcafsetQoD7sOJRQlGikNbx7yZp2OotDnJyrDcbyRq3Ttb18iYOqkxA==
 
-flexlayout-react@^0.3.11:
-  version "0.3.11"
-  resolved "https://registry.npmjs.org/flexlayout-react/-/flexlayout-react-0.3.11.tgz"
-  integrity sha512-V+rEfyYJBqNk9oBgotPoXg8rmom4/ji9Mvr6f7T8sIJs83RuyK1D3oOrya2ydZIUCP2T6BIvj7rFTmRRkzpU8w==
+flexlayout-react@0.11.2:
+  version "0.11.2"
+  resolved "https://registry.yarnpkg.com/flexlayout-react/-/flexlayout-react-0.11.2.tgz#c653e57c667facad07cdbd61f57c8ef4bf5fde50"
+  integrity sha512-cInJOtoOaBrg1siFGGcEB41W1RIrO41oYL26l2mMmacpMzEz6elysRzljql819BAlb7oEjk/AxuUvoJUo5+U1Q==
 
 follow-redirects@^1.0.0, follow-redirects@^1.16.2:
   version "1.16.3"

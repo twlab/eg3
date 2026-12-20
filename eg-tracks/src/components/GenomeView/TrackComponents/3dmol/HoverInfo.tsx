@@ -26,13 +26,11 @@ export const HoverInfo = ({
     atom.properties.start + resolution,
   );
 
+  const interval = navContext.convertGenomeIntervalToBases(locus)[0];
   const jumpToAtom = () => {
-    const interval = navContext.convertGenomeIntervalToBases(locus)[0];
-    if (interval) {
-      onNewViewRegion(...interval);
-    } else {
-      console.log("Region not available for this atom", "error", 2000);
-    }
+    if (!interval) return;
+    onNewViewRegion(interval.start, interval.end);
+    removeHover();
   };
 
   const addToRegionSetView = () => {
@@ -74,48 +72,26 @@ export const HoverInfo = ({
 
   return (
     <div
-      style={{
-        padding: 5,
-        position: "absolute",
-        left: x,
-        top: y,
-        zIndex: 3,
-        background: "rgb(191 228 173)",
-        textAlign: "left",
-        border: "solid 1px orange",
-      }}
+      className="eg-3d-segment"
+      style={{ left: `clamp(0px, ${x}px, 100% - 246px)`, top: `clamp(0px, ${y}px, 100% - 180px)` }}
+      role="group"
+      aria-label="3D segment"
     >
       <div>
-        {position(locus.chr, locus.start, locus.end)}
+        <strong>{position(locus.chr, locus.start, locus.end)}</strong>
+        <button type="button" onClick={removeHover} aria-label="Close segment">×</button>
       </div>
-      <div>Resolution: {resolution}</div>
-      <div>{atom.properties.hap}</div>
-      <div className="hoverButtons">
-        <button className="btn btn-sm btn-primary" onClick={jumpToAtom}>
-          Browser region
-        </button>
-        <div style={{ display: "flex", gap: 5 }}>
-          <button
-            className="btn btn-sm btn-success"
-            onClick={addToRegionSetView}
-          >
-            Add to set view
-          </button>
-          <button className="btn btn-sm btn-info" onClick={closeSetView}>
-            Close set view
-          </button>
-        </div>
-        <div style={{ display: "flex", gap: 5 }}>
-          <button className="btn btn-sm btn-success" onClick={addAsShape}>
-            Label as shape
-          </button>
-          <button className="btn btn-sm btn-info" onClick={addAsArrow}>
-            Label as arrow
-          </button>
-        </div>
-        <button className="btn btn-sm btn-seconday" onClick={removeHover}>
-          Close
-        </button>
+      <span>{atom.properties.hap} · {resolution.toLocaleString()} bp</span>
+      <button type="button" onClick={jumpToAtom} disabled={!interval}>
+        {interval ? "Browser region" : "Outside current view context"}
+      </button>
+      <div>
+        <button type="button" onClick={addToRegionSetView}>Add to set view</button>
+        <button type="button" onClick={closeSetView} disabled={!selectedSet}>Close set view</button>
+      </div>
+      <div>
+        <button type="button" onClick={addAsShape}>Label as shape</button>
+        <button type="button" onClick={addAsArrow}>Label as arrow</button>
       </div>
     </div>
   );

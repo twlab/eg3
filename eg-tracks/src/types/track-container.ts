@@ -102,6 +102,7 @@ export interface ITrackModel {
   metadata: ITrackModelMetadata;
   fileObj?: Blob;
   files?: Blob;
+  apiConfig?: Record<string, string>;
   queryEndpoint?: QueryEndpoint;
   querygenome?: string;
   id: number | string;
