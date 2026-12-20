@@ -139,8 +139,13 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await button("Keep open").waitFor();
   assert.equal(await button("Dock right").count(), 0);
-  assert.equal((await panel.boundingBox()).width, 390);
-  assert.equal((await main.boundingBox()).width, 390);
+  // The dock must release the entire available width. A classic scrollbar
+  // reserves its gutter even when the content fits. Overlay scrollbars use 0.
+  const workspace = page.locator(".eg-workspace");
+  assert.equal((await workspace.boundingBox()).width, 390);
+  const mobileWidth = await workspace.evaluate(el => el.clientWidth);
+  assert.equal((await panel.boundingBox()).width, mobileWidth);
+  assert.equal((await main.boundingBox()).width, mobileWidth);
 
   await page.setViewportSize({ width: 1380, height: 824 });
   async function openSearch(genome) {

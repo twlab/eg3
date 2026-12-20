@@ -1,0 +1,85 @@
+// Exercise the compiled site without contacting any external track hosts.
+import assert from "node:assert/strict";
+import path from "node:path";
+import { chromium } from "playwright-core";
+
+const dist = path.resolve("eg-browser/dist");
+const site = "https://epigenomegateway.wustl.edu/browser/";
+const chrome = process.env.CHROME_PATH;
+const browser = await chromium.launch({
+  ...(chrome ? { executablePath: chrome } : { channel: "chrome" }),
+  ignoreDefaultArgs: ["--hide-scrollbars"],
+});
+
+try {
+  const width = 1125;
+  const page = await browser.newPage({ viewport: { width, height: 824 }, serviceWorkers: "block" });
+  page.setDefaultTimeout(10000);
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.route("**/*", route => {
+    const url = new URL(route.request().url());
+    if (url.href.startsWith(site)) {
+      const file = path.resolve(dist, url.pathname.slice("/browser/".length) || "index.html");
+      if (file.startsWith(dist + path.sep)) return route.fulfill({ path: file });
+    }
+    return route.abort();
+  });
+
+  await page.goto(site + "?genome=hg38&position=chr17:7660000-7690000");
+  // Force a classic scrollbar even when the host uses overlay scrollbars.
+  await page.addStyleTag({ content: "::-webkit-scrollbar { width: 17px; }" });
+  const tracks = page.locator("[data-eg-scroll-root]");
+  const workspace = page.locator(".eg-workspace");
+  const button = name => page.getByRole("button", { name, exact: true });
+  const overflow = () => workspace.evaluate(el => el.scrollHeight > el.clientHeight);
+  const snapshot = () => tracks.evaluate(el => ({
+    width: el.clientWidth,
+    offset: el.scrollLeft,
+    top: el.getBoundingClientRect().top,
+  }));
+  await tracks.waitFor();
+  await button("Decline").click();
+  await page.waitForLoadState("networkidle");
+  // Make the page just short enough to require scrolling with both controls.
+  const height = await page.locator(".browser-footer").evaluate(el =>
+    Math.floor(el.getBoundingClientRect().bottom) - 10);
+  await page.setViewportSize({ width, height });
+  await button("Settings").click();
+  await page.waitForTimeout(350); // Allow the 150 ms width debounce to settle.
+  const initial = await snapshot();
+  assert.ok(initial.offset > 0 && await overflow());
+  const original = await tracks.elementHandle();
+  const requests = [];
+  page.on("request", request => requests.push(request.url()));
+
+  for (const name of ["Show navigator", "Show toolbar"]) {
+    const toggle = page.getByRole("switch", { name, exact: true });
+    for (const visible of [false, true]) {
+      await toggle.click();
+      await page.waitForTimeout(350);
+      assert.equal(await toggle.getAttribute("aria-checked"), String(visible));
+      assert.equal(await overflow(), visible);
+      const current = await snapshot();
+      assert.equal(current.width, initial.width, name + " changed track width");
+      assert.equal(current.offset, initial.offset, name + " moved the horizontal position");
+      assert.equal(current.top < initial.top, !visible);
+      assert.ok(await original.evaluate(el => el.isConnected), name + " remounted tracks");
+    }
+  }
+  assert.deepEqual(requests, []);
+
+  // Genuine label and viewport width changes must still reach the renderer.
+  const labels = page.getByLabel("Track label width in pixels");
+  await labels.fill(String(Number(await labels.inputValue()) + 10));
+  await labels.press("Enter");
+  await page.waitForFunction(offset =>
+    document.querySelector("[data-eg-scroll-root]").scrollLeft < offset, initial.offset);
+  await page.setViewportSize({ width: width + 80, height });
+  await page.waitForFunction(expected =>
+    document.querySelector("[data-eg-scroll-root]").clientWidth === expected, initial.width + 80);
+  assert.deepEqual(errors, []);
+  console.log("Settings toggles preserve track layout and requests. Label and viewport resizing passed.");
+} finally {
+  await browser.close();
+}

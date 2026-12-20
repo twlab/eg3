@@ -64,6 +64,9 @@ jobs:
       - name: Test browser panels in Chrome
         run: node scripts/check-panels.mjs
 
+      - name: Test navigator and toolbar toggles in Chrome
+        run: node scripts/check-settings.mjs
+
       - name: Build the documentation
         run: yarn workspace eg3-docs build
 
