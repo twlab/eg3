@@ -11,20 +11,30 @@ from collections import defaultdict
 from pathlib import Path
 
 
-def gene_id(description):
-    """Only use explicit identifiers. Most refBed descriptions are free text."""
+def identifiers(description):
+    """Keep the locus key in sync with refBed.ts. Extra IDs are search terms only."""
     match = re.match(r"Gene ID:(\S+)", description)
     if match:
-        return match[1]
-    if description.startswith("{"):
-        try:
-            metadata = json.loads(description)
-        except ValueError:
-            return ""
-        value = metadata.get("Ensembl gene")
-        if isinstance(value, str):
-            return value
-    return ""
+        return match[1], ()
+    if not description.startswith("{"):
+        return "", ()
+    try:
+        metadata = json.loads(description)
+    except ValueError:
+        return "", ()
+    gene = metadata.get("Ensembl gene")
+    gene = gene if isinstance(gene, str) else ""
+    if not metadata.get("maneStat"):
+        return gene, ()
+    aliases = []
+    for field in ("Ensembl id", "NCBI id", "Ensembl protein", "NCBI protein"):
+        value = metadata.get(field)
+        if isinstance(value, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*\d+(?:\.\d+)?", value):
+            aliases.append(value)
+    ncbi = metadata.get("NCBI gene")
+    if isinstance(ncbi, str) and re.fullmatch(r"GeneID:\d+", ncbi):
+        aliases.extend((ncbi, ncbi.split(":")[1]))
+    return gene, tuple(aliases)
 
 
 def read_transcripts(source):
@@ -45,13 +55,13 @@ def read_transcripts(source):
                 raise ValueError(f"line {number} has invalid strand (use +, - or .)")
             if not re.fullmatch("[0-9]+", start) or not re.fullmatch("[0-9]+", end) or int(start) >= int(end):
                 raise ValueError(f"line {number} needs integer coordinates with 0 <= start < end")
-            stable_id = gene_id(fields[11]) if len(fields) == 12 else ""
+            stable_id, aliases = identifiers(fields[11]) if len(fields) == 12 else ("", ())
             if "," in transcript or "," in stable_id:
                 raise ValueError(f"line {number} has a comma in a gene or transcript ID")
             if any(char in stable_id for char in "\r\n\t") or "\0" in line:
                 raise ValueError(f"line {number} contains an invalid control character")
             key = (symbol, chrom, strand, stable_id)
-            groups[key].append((int(start), int(end), transcript))
+            groups[key].append((int(start), int(end), transcript, aliases))
     if not groups:
         raise ValueError("no refBed records found")
     return groups
@@ -62,7 +72,7 @@ def loci(groups):
     for (symbol, chrom, strand, stable_id), records in groups.items():
         left = right = None
         ids = set()
-        for start, end, transcript in sorted(records):
+        for start, end, transcript, aliases in sorted(records):
             if right is not None and start >= right:
                 yield symbol, chrom, left, right, strand, stable_id, ",".join(sorted(ids))
                 ids.clear()
@@ -72,6 +82,7 @@ def loci(groups):
             right = end if right is None else max(right, end)
             if transcript not in ("", "."):
                 ids.add(transcript)
+            ids.update(aliases)
         yield symbol, chrom, left, right, strand, stable_id, ",".join(sorted(ids))
 
 

@@ -1,0 +1,2 @@
+# GitHub Actions on ubuntu-24.04 x86_64 with CPython 3.12
+pysam==0.22.0 --hash=sha256:cfd2b858c7405cf38c730cba779ddf9f8cff28b4842c6440e64781650dcb9a52
