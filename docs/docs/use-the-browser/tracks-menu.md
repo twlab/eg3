@@ -153,19 +153,25 @@ Search starts on the first page of results. Clear the search to see the whole ce
 
 ### Remote Tracks
 
-**Remote Tracks** adds tracks that you host on a web server. The server must allow the browser to read the files (CORS); see [file-based tracks](../tracks/file-tracks.md) for the formats and for how to set up your server. The page has two tabs, **Add Tracks** and **Add Data Hubs**.
+**Remote Tracks** adds tracks that you host on a web server. See [file-based tracks](../tracks/file-tracks.md) for supported formats and [CORS setup](../tracks/file-tracks.md#configure-your-web-server-to-enable-cors). The page has two tabs, **Add Tracks** and **Add Data Hubs**.
 
 #### Add a single track
 
 1. On the **Add Tracks** tab, choose the **Track type**. The list shows the track types the browser can display, grouped by kind (numerical, annotation, methylation, interaction, and so on), each with a short description.
-2. Paste the address of the file in **File URL**. For types that need an index file (for example bedGraph, bed, methylC, vcf or BAM), an **Index URL** field appears; fill it only if the index file is not in the same folder as the data file.
-3. Check the **Assembly**. It is the current genome; if the view contains a genome comparison track, you can also choose the other genome.
+2. Paste the address of the file in **File URL**. For types that need an index file (for example bedGraph, bed, methylC, vcf or BAM), an **Index URL** field appears. Fill it in if the index uses a different address from the one the Browser expects. For refBed, see the rules below.
+3. Check the **Assembly**. The form selects the current genome. In a comparison view, you can also choose the other genome.
 4. Optionally type a **Track label** and **Options** in JSON format, for example `{ "color": "darkgreen", "height": 60 }`. See [track properties](../datahub/track_properties.md) for the options.
 5. Click **Add Track**.
 
-![Adding a bigWig track from a URL](./img/tracks-menu-remote-track.png)
+To follow the example on hg38, choose **bigWig** and paste this URL.
 
-After the track is added, two buttons replace **Add Track**: **Add Same** adds the same track again, and **Add New** clears the form for another track. The tracks you add this way are also listed in an **Available tracks** facet table at the top of the page (and in **Track Facet Table > Custom**), from which you can add them again later.
+```text
+https://vizhub.wustl.edu/public/hg38/conservation/hg38.phyloP100way.bw
+```
+
+![Adding the hg38 phyloP bigWig track from a URL](./img/tracks-menu-remote-track.png)
+
+Choose **Add Same** to add the same track again, or **Add New** to clear the form for another track. The tracks you add this way are also listed in an **Available tracks** facet table at the top of the page (and in **Track Facet Table > Custom**), from which you can add them again later.
 
 #### Add a searchable refBed track
 
@@ -173,7 +179,7 @@ Choose **refBed** under **Annotation** and enter the compressed **File URL**. Th
 
 | Field | File | When to leave it blank |
 | --- | --- | --- |
-| **Index URL** | Tabix coordinates (`.gz.tbi`) | The address is the data URL followed by `.tbi`. |
+| **Index URL** | Tabix coordinates (`.gz.tbi`) | The data URL is a plain path and the index URL is that path followed by `.tbi`. Enter the full URL for a `.csi` index or signed URL. |
 | **Gene search index URL** | Names and IDs (`.gz.names.tsv.gz`) | You only want to display the track. |
 
 Click **Use default** to fill the name index URL from the data path, or paste a custom URL. Check the assembly and click **Add Track**. Click the coordinates in the top bar and look for your track's tab. Try the [GENCODE v50 example](../tracks/searchable-refbed.md#remote) or [download the tools](../tracks/searchable-refbed.md#downloads).

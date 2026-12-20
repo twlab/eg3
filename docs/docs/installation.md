@@ -73,6 +73,8 @@ To use the [WashU catalog](https://github.com/twlab/eg3-genomes), add the follow
 
 WashU publishes updates to Tree of Life, T2T Pedigree and GenArk through [its catalog workflow](https://github.com/twlab/eg3-genomes/blob/main/docs/publishing.md). Reload the Browser to pick up changes. Sessions on catalog-only assemblies depend on that catalog. Hosting your own copy gives you control over which releases reach your users.
 
+If you host your own catalog, also copy the [ENCODE collection files](https://github.com/twlab/eg3-genomes/blob/main/docs/encode.md) for supported assemblies alongside the index. For example, **Tracks → ENCODE → ChIP signals** on hg38 reads `hg38/collections/encode-chip.json` relative to the catalog URL. The genome exporter below only creates assembly definitions and an index. With no catalog URL, ENCODE uses WashU's hosted lists. [4DN](./use-the-browser/tracks-menu.md#encode-and-4dn) reads the IGV lists directly.
+
 A version 2 hub can enable [on-demand UCSC GenArk search](./genomehub.md#genark-directory) with `"ucscGenArk": true`. This adds an **Explore UCSC GenArk** button. The directory loads only when a user explores it or opens a directory-only assembly. Add [HPRC sample pairs](./genomehub.md#hprc) to the same hub to enable the **HPRC Pangenome** collection and optional epigenome comparisons. Mirror operators can omit both fields to use only the curated catalog.
 
 For regular updates to your own catalog, [download the GenomeHub tools](./genomehub.md) to edit hubs, chromosomes and annotation tracks in separate files. You can start with your existing catalog or export the built-in assemblies. The tools package needs only Node.js 22. Once you have the generated `genomes` directory, continue at step 2 below.

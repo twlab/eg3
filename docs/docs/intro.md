@@ -13,7 +13,13 @@ The **WashU Epigenome Browser** is a web-based genome browser for exploring geno
 
 This documentation describes the current generation of the Browser, available since 2025 at [https://epigenomegateway.wustl.edu/browser/](https://epigenomegateway.wustl.edu/browser/).
 
-## What's new in v64
+## What's new in v64.2
+
+- [Compare a gene in three views](tracks/3d.md#compare-a-locus-with-microscopy). Try **HOXA1** on hg19, choose **Show in 3D** in its gene popup and open its microscopy thumbnail. **Figure 1 layout** puts both views beside the genome.
+- Search [WashU and UCSC hubs](use-the-browser/tracks-menu.md#public-data-hubs) by name or description, then search the tracks in the hubs you open. For [ENCODE and 4DN](use-the-browser/tracks-menu.md#encode-and-4dn), use their own entries under **Tracks**.
+- Choose a searchable gene track when [building a region set](use-the-browser/apps.md#create-a-set) or [labeling a 3D structure](tracks/3d.md#label-genes-and-regions). Available annotations and public collections depend on your site's genome catalog.
+
+### Earlier in v64
 
 - In **v64.1**, the genome picker loads the track viewer and assembly details when you open a genome. A direct link to a region loads just the selected assembly.
 - In the genome picker, [explore UCSC GenArk](use-the-browser/pick-genome.md#explore-genark) or search for `HG00438` to [compare both HPRC haplotypes](use-the-browser/pick-genome.md#hprc) on hg38 or CHM13. These choices depend on the site's catalog.
