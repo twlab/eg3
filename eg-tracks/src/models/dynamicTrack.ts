@@ -9,6 +9,18 @@ export const dynamicNames = {
 type DynamicType = keyof typeof dynamicNames;
 export type CompositeType = DynamicType | "matplot";
 
+// Hub-defined palettes may live on the parent alone and can repeat across frames.
+export function framePaletteColor(index: number, enabled?: boolean, colors?: string[]) {
+  return enabled && colors?.length ? colors[index % colors.length] : undefined;
+}
+
+export function memberColor(track: TrackModel, index: number) {
+  const { useDynamicColors, dynamicColors } = track.options ?? {};
+  const palette = track.type === "matplot" ? undefined
+    : framePaletteColor(index, useDynamicColors, dynamicColors);
+  return palette || track.tracks?.[index]?.options?.color || "blue";
+}
+
 function assembly(track: TrackModel, primary: string) {
   return track.metadata?.genome || track.genome || primary;
 }

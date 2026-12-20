@@ -4,6 +4,8 @@ import {
   DefaultAggregators,
   FeatureAggregator,
 } from "../../../../../models/FeatureAggregator";
+import type Feature from "../../../../../models/Feature";
+import type DisplayedRegionModel from "../../../../../models/DisplayedRegionModel";
 import { ScaleChoices } from "../../../../../models/ScaleChoices";
 import { DEFAULT_OPTIONS } from "./NumericalTrack";
 
@@ -34,7 +36,12 @@ export class NumericalAggregator {
 
   // Dynamic frames draw one signed value per pixel. Combine the records before
   // aggregating so a pixel with values on both sides of zero has one mean.
-  dynamicValues(data, viewRegion, width, options) {
+  dynamicValues(
+    data: Feature[],
+    viewRegion: DisplayedRegionModel,
+    width: number,
+    options: { aggregateMethod?: string; smooth?: number | string },
+  ) {
     const { xToFeaturesForward, xToFeaturesReverse } =
       new FeatureAggregator().makeXMap(data, viewRegion, width);
     const aggregate = DefaultAggregators.fromId(options.aggregateMethod || DefaultAggregators.types.MEAN);
@@ -42,7 +49,7 @@ export class NumericalAggregator {
       const negative = xToFeaturesReverse[x];
       return aggregate(negative.length ? positive.concat(negative) : positive);
     });
-    const smooth = Number.parseInt(options.smooth) || 0;
+    const smooth = Number.parseInt(String(options.smooth), 10) || 0;
     return smooth ? Smooth(values, smooth) : values;
   }
 

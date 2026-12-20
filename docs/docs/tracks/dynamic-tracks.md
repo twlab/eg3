@@ -81,7 +81,7 @@ Try it with four histone marks in mouse CH12 cells. <a href={useBaseUrl('/downlo
 
 ![Four selected CH12 tracks and the Create dynamic plot action](./img/dynamic-create.png)
 
-The Browser adds one animated row at the bottom and leaves the original rows in place. The current frame's label appears inside the row. Numerical frames share a scale so the relative signal heights stay comparable. Use **Undo** to remove the new row or **Redo** to bring it back.
+The Browser adds one animated row at the bottom and leaves the original rows in place. The current frame's label appears inside the row. Numerical frames share a scale so the relative signal heights stay comparable. Hover over the dynamic plot to compare all four values at the same position. The color next to each name matches its legend entry. Use **Undo** to remove the new row or **Redo** to bring it back.
 
 ![The new dynamic plot beneath its four source tracks](./img/dynamic-created.png)
 

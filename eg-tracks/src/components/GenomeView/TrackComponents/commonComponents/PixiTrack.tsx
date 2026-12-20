@@ -1,4 +1,5 @@
 import React from "react";
+import { framePaletteColor } from "../../../../models/dynamicTrack";
 import * as PIXI from "pixi.js";
 import { colorString2number } from "../../../../models/util";
 
@@ -42,10 +43,8 @@ export abstract class PixiTrack<P extends FrameOptions> extends React.PureCompon
 
   protected frameColor(index: number, secondary = false) {
     const { dynamicColors, useDynamicColors, color, color2 } = this.props;
-    if (useDynamicColors && dynamicColors?.length) {
-      return dynamicColors[index % dynamicColors.length];
-    }
-    return (secondary && color2) || color || "blue";
+    return framePaletteColor(index, useDynamicColors, dynamicColors)
+      || (secondary && color2) || color || "blue";
   }
 
   async componentDidMount() {

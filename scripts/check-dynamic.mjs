@@ -55,6 +55,22 @@ try {
   const frame = name => page.locator('canvas[aria-label="' + name + '"]').waitFor();
   await frame("Before");
   await frame("After");
+  // Compare both signed samples at the same locus and test the right edge.
+  const bubble = page.locator(".eg-track-hover");
+  const hover = async (legend, x) => {
+    const bounds = await legend.boundingBox();
+    await page.mouse.move(x, bounds.y + 8);
+    await bubble.waitFor();
+  };
+  await hover(label("Before"), 410);
+  assert.match(await bubble.innerText(), /Before[\s\S]*6\.00[\s\S]*chr17:/);
+  await hover(animation, 410);
+  assert.deepEqual(await bubble.locator(".eg-signal-row strong").allTextContents(), ["6.00", "-3.00"]);
+  await hover(animation, 1220);
+  const bounds = await bubble.boundingBox();
+  assert.ok(bounds.x + bounds.width < 1220);
+  await page.mouse.move(2, 2);
+  await bubble.waitFor({ state: "hidden" });
   await button("Undo").click();
   await animation.waitFor({ state: "hidden" });
   await label("Before").waitFor();

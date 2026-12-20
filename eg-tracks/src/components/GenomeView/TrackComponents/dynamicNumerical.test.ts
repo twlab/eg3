@@ -6,6 +6,7 @@ import Feature from "../../../models/Feature";
 import NavigationContext from "../../../models/NavigationContext";
 import OpenInterval from "../../../models/OpenInterval";
 import TrackModel from "../../../models/TrackModel";
+import { getHoverTooltip } from "./commonComponents/HoverToolTips/HoverToolTip";
 import { GroupedTrackManager } from "./GroupedTrackManager";
 import { trackOptionMap } from "./defaultOptionsMap";
 import { displayModeComponentMap, formatDataByType } from "./displayModeComponentMap";
@@ -79,4 +80,20 @@ it("preserves explicit frame labels and a fixed zero maximum", () => {
   const rendered = render({ dynamicLabels: ["1", "2"], yScale: "fixed", yMin: -12, yMax: 0 });
   expect(rendered.dynamicLabels).toEqual(["1", "2"]);
   expect(rendered.scales).toMatchObject({ min: -12, max: 0 });
+});
+
+it("shows the parent palette, units, a real zero and a missing value at one locus", () => {
+  const model = new TrackModel({
+    name: "Series", type: "dynamic", tracks: trackModel.tracks,
+    options: { useDynamicColors: true, dynamicColors: ["#106f99", "#b94a43"] },
+  });
+  const result = getHoverTooltip.dynamic({
+    trackModel: model, width: 12, viewRegion: visRegion, relativeX: 0,
+    data: [[0], [null]], unit: "RPM",
+  });
+  const html = renderToStaticMarkup(result.toolTip);
+  expect(html).toContain("background-color:#106f99");
+  expect(html).toContain("background-color:#b94a43");
+  expect(html).toMatch(/Before.*0\.00.*RPM.*After.*No data/);
+  expect(html).toContain("chr1:1-1");
 });

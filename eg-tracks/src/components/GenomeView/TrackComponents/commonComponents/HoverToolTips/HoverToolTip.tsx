@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, memo, useContext } from "react";
+import { useLayoutEffect, useEffect, useRef, useState, memo, useContext } from "react";
 import PortalContext from "../../../../../lib/PortalContext";
 import "./Tooltip.css";
 import AlignmentSequence from "../../GenomeAlignComponents/AlignmentCoordinate";
@@ -14,7 +14,7 @@ interface HoverToolTipProps {
   trackIdx?: number;
   length?: number;
   side?: string;
-  trackType: string;
+  trackType: keyof typeof getHoverTooltip;
   trackModel?: TrackModel;
   height: number;
   viewRegion?: any;
@@ -29,6 +29,56 @@ interface HoverToolTipProps {
 }
 import { sameLoci } from "../../../../../models/util";
 import ReactDOM from "react-dom";
+import { memberColor } from "../../../../../models/dynamicTrack";
+
+type HoverData = Record<string, any>;
+
+function signalTooltip(
+  { trackModel, data, data2, hasReverse, relativeX, width, viewRegion, unit, options }: HoverData,
+  kind: "numerical" | "series" | "dbedgraph",
+) {
+  const index = Math.round(relativeX);
+  const title = trackModel?.options?.label || trackModel?.label || trackModel?.name;
+  const primary = options?.color || trackModel?.options?.color || "blue";
+  const single = kind === "numerical" && !hasReverse;
+  const value = (n: unknown) => typeof n === "number" && Number.isFinite(n)
+    ? <strong>{n.toFixed(2)}{unit && <small> {unit}</small>}</strong>
+    : <span className="eg-signal-missing">No data</span>;
+  const swatch = (color: string) => <span aria-hidden="true" className="eg-signal-swatch" style={{ backgroundColor: color }} />;
+  const row = (key: number, label: string, color: string, n: unknown) => (
+    <div key={key} className="eg-signal-row">
+      {swatch(color)}<span>{label}</span>{value(n)}
+    </div>
+  );
+  const array = kind === "dbedgraph" ? data?.[index] : undefined;
+  return {
+    toolTip: (
+      <div className="eg-signal">
+        <div className="eg-signal-title">
+          {single && swatch(primary)}
+          <span>{title}</span>
+          {single && value(data?.[index])}
+        </div>
+        {kind === "numerical" && hasReverse && <>
+          {row(0, "Forward", primary, data?.[index])}
+          {row(1, "Reverse", options?.color2 || "darkorange", data2?.[index])}
+        </>}
+        {kind === "series" && data?.map((series: number[], i: number) => {
+          const member = trackModel.tracks?.[i];
+          const label = options?.dynamicLabels?.[i] || member?.options?.label || member?.label || member?.name;
+          return row(i, label || `Frame ${i + 1}`, memberColor(trackModel, i), series?.[index]);
+        })}
+        {kind === "dbedgraph" && <div className="eg-signal-array">
+          {Array.isArray(array) && array.some(Number.isFinite) ? JSON.stringify(array) : "No data"}
+        </div>}
+        <div className="eg-signal-locus">
+          <GenomicCoordinates viewRegion={viewRegion} width={width} x={relativeX} />
+        </div>
+      </div>
+    ),
+  };
+}
+
 
 export const getHoverTooltip = {
   ruler: function getTooltip(dataObj: { [key: string]: any }) {
@@ -47,55 +97,7 @@ export const getHoverTooltip = {
     };
   },
 
-  numerical: function getTooltip(dataObj: { [key: string]: any }) {
-    const value = dataObj.data[Math.round(dataObj.relativeX)];
-    const value2 = dataObj.hasReverse
-      ? dataObj.data2[Math.round(dataObj.relativeX)]
-      : null;
-    const stringValue =
-      typeof value === "number" && !Number.isNaN(value)
-        ? value.toFixed(2)
-        : "(no data)";
-    const stringValue2 =
-      typeof value2 === "number" && !Number.isNaN(value2)
-        ? value2.toFixed(2)
-        : "(no data)";
-
-    return {
-      toolTip: (
-        <div>
-          <div>
-            <span className="Tooltip-major-text" style={{ marginRight: 3 }}>
-              {dataObj.hasReverse && "Forward: "} {stringValue}
-            </span>
-            {dataObj.unit && (
-              <span className="Tooltip-minor-text">{dataObj.unit}</span>
-            )}
-          </div>
-          {dataObj.hasReverse && (
-            <div>
-              <span className="Tooltip-major-text" style={{ marginRight: 3 }}>
-                Reverse: {stringValue2}
-              </span>
-              {dataObj.unit && (
-                <span className="Tooltip-minor-text">{dataObj.unit}</span>
-              )}
-            </div>
-          )}
-          <div className="Tooltip-minor-text">
-            <GenomicCoordinates
-              viewRegion={dataObj.viewRegion}
-              width={dataObj.width}
-              x={dataObj.relativeX}
-            />
-          </div>
-          <div className="Tooltip-minor-text">
-            {dataObj.trackModel.getDisplayLabel()}
-          </div>
-        </div>
-      ),
-    };
-  },
+  numerical: (data: HoverData) => signalTooltip(data, "numerical"),
   qbed: function getTooltip(dataObj: { [key: string]: any }) {
     function formatCards(quanta: any[]) {
       const head = (
@@ -186,33 +188,7 @@ export const getHoverTooltip = {
       }
     }
   },
-  dbedgraph: function getTooltip(dataObj: { [key: string]: any }) {
-    const { trackModel, viewRegion, width, relativeX, data } = dataObj;
-    if (!data) {
-      return null;
-    }
-    const value = data[Math.round(relativeX)];
-    const stringValues = _.compact(value).length
-      ? JSON.stringify(value)
-      : "(no data)";
-    return {
-      toolTip: (
-        <div>
-          {stringValues}
-          <div className="Tooltip-minor-text">
-            <GenomicCoordinates
-              viewRegion={viewRegion}
-              width={width}
-              x={relativeX}
-            />
-          </div>
-          <div className="Tooltip-minor-text">
-            {trackModel.getDisplayLabel()}
-          </div>
-        </div>
-      ),
-    };
-  },
+  dbedgraph: (data: HoverData) => signalTooltip(data, "dbedgraph"),
   dynamichic: function getTooltip(dataObj: { [key: string]: any }) {
     const { data, relativeX, relativeY } = dataObj;
 
@@ -250,46 +226,7 @@ export const getHoverTooltip = {
       };
     }
   },
-  dynamic: function getTooltip(dataObj: { [key: string]: any }) {
-    const { trackModel, viewRegion, width, unit, data, relativeX } = dataObj;
-    if (!data) {
-      return null;
-    }
-    const values = data.map((value) => value[Math.round(relativeX)]);
-    const stringValues = values.map((value) => {
-      return typeof value === "number" && !Number.isNaN(value)
-        ? value.toFixed(2)
-        : "(no data)";
-    });
-    const divs = stringValues.map((value, i) => {
-      const color = trackModel.tracks[i].options.color || "blue";
-      return (
-        <div key={i}>
-          <span style={{ color: color }}>
-            {trackModel.tracks[i].label} {value}
-          </span>
-          {unit && <span className="Tooltip-minor-text">{unit}</span>}
-        </div>
-      );
-    });
-    return {
-      toolTip: (
-        <div>
-          {divs}
-          <div className="Tooltip-minor-text">
-            <GenomicCoordinates
-              viewRegion={viewRegion}
-              width={width}
-              x={relativeX}
-            />
-          </div>
-          <div className="Tooltip-minor-text">
-            {trackModel.getDisplayLabel()}
-          </div>
-        </div>
-      ),
-    };
-  },
+  dynamic: (data: HoverData) => signalTooltip(data, "series"),
   modbed: function getTooltip(dataObj: { [key: string]: any }) {
     const x = dataObj.relativeX;
     const index = Math.round(x);
@@ -311,46 +248,7 @@ export const getHoverTooltip = {
       ),
     };
   },
-  matplot: function getTooltip(dataObj: { [key: string]: any }) {
-    const { trackModel, viewRegion, width, unit, data, relativeX } = dataObj;
-    if (!data) {
-      return null;
-    }
-    const values = data.map((value) => value[Math.round(relativeX)]);
-    const stringValues = values.map((value) => {
-      return typeof value === "number" && !Number.isNaN(value)
-        ? value.toFixed(2)
-        : "(no data)";
-    });
-    const divs = stringValues.map((value, i) => {
-      const color = trackModel.tracks[i].options.color || "blue";
-      return (
-        <div key={i}>
-          <span style={{ color: color }}>
-            {trackModel.tracks[i].label} {value}
-          </span>
-          {unit && <span className="Tooltip-minor-text">{unit}</span>}
-        </div>
-      );
-    });
-    return {
-      toolTip: (
-        <div>
-          {divs}
-          <div className="Tooltip-minor-text">
-            <GenomicCoordinates
-              viewRegion={viewRegion}
-              width={width}
-              x={relativeX}
-            />
-          </div>
-          <div className="Tooltip-minor-text">
-            {trackModel.getDisplayLabel()}
-          </div>
-        </div>
-      ),
-    };
-  },
+  matplot: (data: HoverData) => signalTooltip(data, "series"),
   boxplot: function getTooltip(dataObj: { [key: string]: any }) {
     const { trackModel, viewRegion, width, unit, data, xAlias, relativeX } =
       dataObj;
@@ -575,7 +473,7 @@ export const getHoverTooltip = {
             </div>
           ),
         }
-      : "";
+      : null;
   },
   interactionArc: function getToolTip(dataObj: { [key: string]: any }) {
     function renderTooltip(relativeX: number, relativeY: number) {
@@ -708,7 +606,7 @@ export const getHoverTooltip = {
     }
     let arcElement = renderTooltip(dataObj.relativeX, dataObj.relativeY);
 
-    return arcElement ? { toolTip: arcElement } : "";
+    return arcElement ? { toolTip: arcElement } : null;
   },
 
   interactionSquareDisplay: function getToolTip(dataObj: {
@@ -761,7 +659,7 @@ export const getHoverTooltip = {
             </div>
           ),
         }
-      : "";
+      : null;
   },
   genomealignFine: function genomeAlignFetch(dataObj: { [key: string]: any }) {
     const { basesPerPixel, primaryGenome, queryGenome } = dataObj.data;
@@ -857,10 +755,25 @@ const HoverTooltip: React.FC<HoverToolTipProps> = memo(function tooltip({
     toolTip: <></>,
     beams: <></>,
   });
-  const handleMouseEnter = (e) => {
+  const cardRef = useRef<HTMLDivElement>(null);
+  const rough = trackType === "genomealignRough";
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    if (!card || rough) return;
+    // Prefer below and to the right, flipping at the viewport edges.
+    const place = (point: number, size: number, limit: number) => {
+      const start = point + size + 20 <= limit ? point + 12 : point - size - 12;
+      return Math.max(8, Math.min(limit - size - 8, start));
+    };
+    const { offsetWidth, offsetHeight } = card;
+    card.style.left = place(rectPosition.mouseXPos, offsetWidth, document.documentElement.clientWidth) + "px";
+    card.style.top = place(rectPosition.mouseYPos, offsetHeight, window.innerHeight) + "px";
+  }, [rectPosition, rough]);
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = targetRef.current!.getBoundingClientRect();
 
-    let dataIdxX = Math.round(e.pageX - rect.left);
+    const dataIdxX = Math.round(e.clientX - rect.left);
     // The overlay follows the plot transform, but its data rows stay in source order.
     const flipped = targetRef.current!.closest(
       "[data-track-flipped], [data-track-flipped-row]",
@@ -868,7 +781,7 @@ const HoverTooltip: React.FC<HoverToolTipProps> = memo(function tooltip({
     const dataIdxY = Math.round((flipped ? rect.bottom - e.clientY : e.clientY - rect.top) + 1);
     // windowwidth going over by 1 pixel because each region pixel array starts at 0
 
-    let trackHoverTooltip;
+    let trackHoverTooltip: { toolTip: React.ReactElement; beams?: React.ReactElement } | null | undefined;
     try {
       trackHoverTooltip = getHoverTooltip[trackType]({
         data:
@@ -906,42 +819,24 @@ const HoverTooltip: React.FC<HoverToolTipProps> = memo(function tooltip({
 
     if (trackHoverTooltip) {
       setPosition({
-        ...rectPosition,
-        mouseYPos: trackType === "genomealignRough" ? rect.top : e.clientY + 10,
-        mouseXPos: e.clientX + 10,
+        mouseYPos: rough ? rect.top : e.clientY,
+        mouseXPos: rough ? e.clientX + 10 : e.clientX,
         toolTip: trackHoverTooltip.toolTip,
-        beams: trackHoverTooltip.beams ? trackHoverTooltip.beams : <></>,
+        beams: trackHoverTooltip.beams ?? <></>,
       });
       setIsVisible(true);
+    } else {
+      setIsVisible(false);
     }
-    // else {
-    //   setIsVisible(false);
-    // }
   };
-  // when creating mouse behavior and events for separate component you have to create handler function outside the useeffect or else state is based
-  // of data in the element in array.  For example, hovering only works on the latest region of the track because the targetRef doesn't have any handler function to call
-  // in the previous regions
-  const handleMouseLeave = () => {
-    setIsVisible(false);
-  };
-  useEffect(() => {
-    setIsVisible(false);
-    if (targetRef.current !== null) {
-      targetRef.current.addEventListener("mousemove", handleMouseEnter);
-      targetRef.current.addEventListener("mouseleave", handleMouseLeave);
-    }
-    return () => {
-      if (targetRef.current !== null) {
-        targetRef.current.removeEventListener("mousemove", handleMouseEnter);
-        targetRef.current.removeEventListener("mouseleave", handleMouseLeave);
-      }
-    };
-  }, [data]);
+  useEffect(() => { setIsVisible(false); }, [data]);
 
   return (
     <div
-      key={`tooltip-${trackIdx}`} // Use a unique key
+      key={`tooltip-${trackIdx}`}
       ref={targetRef}
+      onMouseMove={handleMouseMove}
+      onMouseLeave={() => setIsVisible(false)}
       style={{
         width: windowWidth,
         height: height,
@@ -983,20 +878,14 @@ const HoverTooltip: React.FC<HoverToolTipProps> = memo(function tooltip({
 
           {ReactDOM.createPortal(
             <div
-              style={{
-                position: "fixed",
-                top: rectPosition.mouseYPos,
-                left: rectPosition.mouseXPos,
-                borderRadius: 4,
-                backgroundColor:
-                  trackType === "genomealignRough"
-                    ? "transparent"
-                    : "lightblue",
-                fontSize: 14,
-                zIndex: 9999,
-              }}
+              ref={cardRef}
+              role="tooltip"
+              className={rough ? undefined : "eg-track-hover"}
+              style={rough ? {
+                position: "fixed", top: rectPosition.mouseYPos, left: rectPosition.mouseXPos,
+                fontSize: 14, zIndex: 9999, pointerEvents: "none",
+              } : undefined}
             >
-              {/* {rectPosition.dataIdxX} */}
               {rectPosition.toolTip}
             </div>,
             portalTarget ?? document.body,
