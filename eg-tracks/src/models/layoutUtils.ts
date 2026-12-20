@@ -1,5 +1,5 @@
 import {
-  Actions, DockLocation, Model, Rect, TabNode, TabSetNode, type IJsonTabNode, type IJsonTabSetNode,
+  Actions, DockLocation, Model, Rect, TabNode, TabSetNode, type IJsonModel, type IJsonTabNode, type IJsonTabSetNode,
 } from "flexlayout-react";
 import type TrackModel from "./TrackModel";
 
@@ -31,7 +31,7 @@ export function linkedLayout(
   if (image && narrow && side.length) side[0].children!.push(imageTab);
   else if (image) side.push(panel([imageTab], 38));
   const weight = narrow ? 51 : 42;
-  const model = Model.fromJson({
+  return createLayout({
     global: {
       rootOrientationVertical: narrow,
       tabSetMinWidth: 200, tabSetMinHeight: 120, tabEnableScrollbars: false,
@@ -43,10 +43,33 @@ export function linkedLayout(
         : { type: "row", weight, children: side }],
     },
   }, previous);
+}
+
+function createLayout(json: IJsonModel, previous?: Model) {
+  const model = Model.fromJson(json, previous);
   // Keep a home for docking, even if the user drags a whole group of tabs.
   model.setOnAllowDrop((drag, drop) => drop.node.getLayoutId() === Model.MAIN_LAYOUT_ID ||
     !(drag.getId() === BROWSER || drag.getChildren().some(child => child.getId() === BROWSER)));
   return model;
+}
+
+// FlexLayout constrains floats during a drag. Pinning another tool can
+// shrink the host afterwards, putting the Dock button outside its bounds.
+export function fitFloatingPanels(model: Model, width: number, height: number) {
+  const json = model.toJson();
+  const bounds = new Rect(0, 0, width, height);
+  let changed = false;
+  for (const panel of Object.values(json.subLayouts ?? {})) {
+    if (panel.type !== "float" || !panel.rect) continue;
+    const old = Rect.fromJson(panel.rect);
+    const rect = old.clone();
+    rect.clamp(bounds);
+    if (!rect.equals(old)) {
+      panel.rect = rect.toJson();
+      changed = true;
+    }
+  }
+  return changed ? createLayout(json, model) : model;
 }
 
 function restore(model: Model) {

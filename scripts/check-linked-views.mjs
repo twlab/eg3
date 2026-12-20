@@ -70,6 +70,13 @@ try {
   await button("Float 3D").click();
   await page.locator(".flexlayout__float_window .box1 canvas").waitFor();
   assert.ok((await genome.boundingBox()).width > initialWidth);
+  await page.setViewportSize({ width: 850, height: 640 });
+  await page.waitForFunction(() => {
+    const panel = document.querySelector(".flexlayout__float_window").getBoundingClientRect();
+    const host = document.querySelector(".eg-linked-views").getBoundingClientRect();
+    return panel.right <= host.right + 1 && panel.bottom <= host.bottom + 1;
+  });
+  await page.setViewportSize({ width: 1320, height: 800 });
   await button("Dock 3D").click();
   await button("Float 3D").waitFor();
   assert.equal((await genome.boundingBox()).width, initialWidth);

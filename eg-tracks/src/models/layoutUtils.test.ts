@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { Actions, Model, TabNode } from "flexlayout-react";
 import TrackModel from "./TrackModel";
-import { BROWSER, IMAGE, linkedLayout, revealImage, syncPanels, tabId, toggleFloat } from "./layoutUtils";
+import { BROWSER, IMAGE, fitFloatingPanels, linkedLayout, revealImage, syncPanels, tabId, toggleFloat } from "./layoutUtils";
 
 const structure = (id: number | string, name = "Cell") =>
   new TrackModel({ type: "g3d", name, id, url: "https://example.org/example.g3d" });
@@ -56,4 +56,19 @@ it("keeps changes made while floating and removes closed tracks from every layou
   expect(model.getNodeById(IMAGE)).toBeUndefined();
   expect(model.getNodeById(tabId(second))).toBe(other);
   expect(JSON.stringify(model.toJson())).not.toContain(first.url);
+});
+
+it("keeps a floating panel in bounds after docking a tool without changing its identity", () => {
+  const model = linkedLayout("hg19", [first], false, false);
+  const tab = model.getNodeById(tabId(first)) as TabNode;
+  toggleFloat(model, tab, 1400, 800);
+  expect(fitFloatingPanels(model, 1400, 800)).toBe(model);
+  const fitted = fitFloatingPanels(model, 620, 400);
+  expect(fitted).not.toBe(model);
+  const id = tab.getLayoutId();
+  const rect = fitted.toJson().subLayouts![id].rect!;
+  expect(rect.x + rect.width).toBeLessThanOrEqual(620);
+  expect(rect.y + rect.height).toBeLessThanOrEqual(400);
+  expect(fitted.getNodeById(tabId(first))?.getLayoutId()).toBe(id);
+  expect(fitFloatingPanels(fitted, 620, 400)).toBe(fitted);
 });

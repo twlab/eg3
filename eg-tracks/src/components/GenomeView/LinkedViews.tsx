@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Actions, Layout, Model, TabSetNode } from "flexlayout-react";
-import { BROWSER, IMAGE, linkedLayout, revealImage, syncPanels, tabId, toggleFloat } from "../../models/layoutUtils";
+import { BROWSER, IMAGE, fitFloatingPanels, linkedLayout, revealImage, syncPanels, tabId, toggleFloat } from "../../models/layoutUtils";
 import type TrackModel from "../../models/TrackModel";
 import { MicroscopyPane, type MicroscopyImage } from "./TrackComponents/imageTrackComponents/Microscopy";
 import "flexlayout-react/style/light.css";
@@ -31,8 +31,8 @@ export default function LinkedViews({
   const reset = useCallback(() => {
     const narrow = host.current!.clientWidth < STACK_AT;
     // Reuse the existing tab instances, including their WebGL contexts.
-    setModel(previous => linkedLayout(genome, structures, hasImage, narrow, previous));
-  }, [genome, structures, hasImage]);
+    setModel(linkedLayout(genome, structures, hasImage, narrow, model));
+  }, [genome, structures, hasImage, model]);
 
   useLayoutEffect(() => {
     if (!model) {
@@ -52,17 +52,24 @@ export default function LinkedViews({
   useLayoutEffect(() => {
     if (!model) return;
     const observer = new ResizeObserver(([{ contentRect }]) => {
-      const vertical = contentRect.width < STACK_AT;
-      if (contentRect.width && vertical !== model.isRootOrientationVertical()) {
+      const { width, height } = contentRect;
+      if (!width || !height) return;
+      const vertical = width < STACK_AT;
+      if (vertical !== model.isRootOrientationVertical()) {
         model.doAction(Actions.updateModelAttributes({ rootOrientationVertical: vertical }));
       }
+      const fitted = fitFloatingPanels(model, width, height);
+      if (fitted !== model) setModel(fitted);
     });
     observer.observe(host.current!);
     return () => observer.disconnect();
   }, [model]);
 
+  const selection = useRef<MicroscopyImage | undefined>(undefined);
   useLayoutEffect(() => {
-    if (image && model) revealImage(model);
+    if (!model) return;
+    if (image && selection.current !== image) revealImage(model);
+    selection.current = image;
   }, [model, image]);
 
   return (
