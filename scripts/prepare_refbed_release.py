@@ -119,7 +119,7 @@ def index_rows(source, bed, lengths):
     }
 
 
-def prepare(source, output, chromosomes):
+def prepare(source, output, chromosomes, *, catalog_search_only=False):
     if not output.name.endswith(".refbed.gz"):
         raise ValueError("output must end with .refbed.gz")
     for suffix in ("", ".tbi", ".csi", ".names.tsv.gz", ".manifest.json"):
@@ -133,7 +133,11 @@ def prepare(source, output, chromosomes):
         index, report = index_rows(source, bed, lengths)
         names = Path(str(bed) + ".names.tsv.gz")
         with redirect_stdout(io.StringIO()):
-            build_refbed_index.build(bed, names)
+            search_rows = build_refbed_index.build(
+                bed, names, search_chromosomes=lengths.keys() if catalog_search_only else None
+            )
+        if catalog_search_only:
+            report.update(searchScope="catalog", searchRows=search_rows)
         with gzip.open(names, "rb") as stream:
             report["loci"] = sum(1 for _ in stream)
         report.update(source=fingerprint(source), chromosomes=fingerprint(chromosomes),
@@ -160,12 +164,17 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path, help="input refBed, optionally gzip or BGZF compressed")
     parser.add_argument("output", type=Path, help="new .refbed.gz path")
     parser.add_argument("--chromosomes", type=Path, required=True, help="assembly chromosomes.json")
+    parser.add_argument("--catalog-search-only", action="store_true",
+                        help="index names only for exact chromosome names in chromosomes.json, "
+                             "keeping every row in the refBed and Tabix files")
     args = parser.parse_args()
     try:
-        report = prepare(args.source, args.output, args.chromosomes)
+        report = prepare(args.source, args.output, args.chromosomes, catalog_search_only=args.catalog_search_only)
     except (OSError, EOFError, ValueError, zlib.error) as error:
         parser.error(str(error))
     if report["unmatchedContigs"]:
         print("Warning: retained rows on unknown contigs. Review unmatchedContigs before publication.",
               file=sys.stderr)
+    if args.catalog_search_only:
+        print(f"Catalog search covers {report['searchRows']} of {report['rows']} rows.")
     print(f"{report['rows']} rows, {report['loci']} loci. See {args.output}.manifest.json")

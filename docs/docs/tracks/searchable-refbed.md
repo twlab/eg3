@@ -150,6 +150,15 @@ python prepare_refbed_release.py sgdGene_load release/sgdGene.refbed.gz \
 
 The tool checks chromosome bounds, coding regions and exons, sorts the rows, chooses TBI or CSI and reads back the indexed records. It preserves the input fields, including descriptions, and refuses to overwrite a release. On the negative strand, exon pairs can be in ascending genomic order or descending transcript order. The tool checks that each start stays paired with its end and rejects mixed order or overlapping exons. Use a local folder that supports hard links and has space to stage all three files.
 
+**Optional for assemblies with extra scaffolds.** By default, the name index includes every contig. When the browser lists only a subset of those contigs, add `--catalog-search-only` to keep unavailable loci from crowding out autocomplete suggestions. For example, use the mm10 chromosome list with its RefSeq input.
+
+```sh
+python prepare_refbed_release.py MM10_RefSeq_Gene.bed release/refGene.refbed.gz \
+  --chromosomes chromosomes.json --catalog-search-only
+```
+
+The data file and coordinate index still contain all records. The name index uses only exact chromosome names in your list. Check `searchRows` against the total `rows` in the manifest and review `unmatchedContigs` for naming differences. For example, `MT` does not match `chrM`. Rebuild the name index if the assembly's chromosome list changes.
+
 1. Check `release/sgdGene.refbed.gz.manifest.json`. Compare the record counts with the input. Review `unmatchedContigs` before publication. These records remain in the file but the browser may be unable to navigate to them. `skippedLines` counts comments and blank lines. Keep the manifest and its file checksums for future verification.
 2. Upload the BGZF file, coordinate index and name index together in a new versioned directory. For [CSI](#long-contigs), set the full `indexUrl`.
 3. Test a few symbols and transcript IDs through [Remote Tracks](#remote). Confirm the isoforms, descriptions and jump coordinates. Then [add the annotation to the catalog](#catalog). Keep the original release available for saved sessions.

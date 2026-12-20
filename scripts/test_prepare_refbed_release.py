@@ -27,10 +27,11 @@ class ReleaseTests(unittest.TestCase):
         self.chromosomes.write_text('[{"name":"chr1","length":600000000}]')
         self.output = root / "release" / "example.refbed.gz"
 
-    def build(self, output=None, error=None):
+    def build(self, output=None, error=None, *, catalog_search_only=False):
         result = subprocess.run([
             sys.executable, "-B", BUILDER, self.source, output or self.output,
             "--chromosomes", self.chromosomes,
+            *(["--catalog-search-only"] if catalog_search_only else []),
         ], capture_output=True, text=True)
         if error:
             self.assertNotEqual(result.returncode, 0)
@@ -58,6 +59,8 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual((report["rows"], report["loci"], report["skippedLines"]), (4, 3, 2))
         self.assertEqual(report["rowsByContig"], {"chr1": 3, "chrUn": 1})
         self.assertEqual(report["unmatchedContigs"], {"chrUn": 1})
+        self.assertNotIn("searchScope", report)
+        self.assertNotIn("searchRows", report)
         self.assertEqual(len(report["artifacts"]), 3)
         for item in [report["source"], report["chromosomes"], *report["artifacts"]]:
             data = next(self.source.parent.rglob(item["file"])).read_bytes()
@@ -67,6 +70,31 @@ class ReleaseTests(unittest.TestCase):
         self.build(output=copy)
         for path in self.output.parent.iterdir():
             self.assertEqual(path.read_bytes(), (copy.parent / path.name).read_bytes())
+
+    def test_catalog_search_keeps_all_tabix_rows_and_indexes_exact_contig_names(self):
+        extra = NONCODING.replace("chr1", "chrUn")
+        alias = NONCODING.replace("chr1", "1")
+        self.source.write_text("\n".join([extra, CODING, alias, CODING]))
+        self.assertIn("unmatchedContigs", self.build(catalog_search_only=True))
+        with pysam.TabixFile(str(self.output), encoding="utf-8") as tabix:
+            self.assertEqual(list(tabix.fetch("1")), [alias])
+            self.assertEqual(list(tabix.fetch("chr1")), [CODING, CODING])
+            self.assertEqual(list(tabix.fetch("chrUn")), [extra])
+        with gzip.open(str(self.output) + ".names.tsv.gz", "rt") as index:
+            self.assertEqual(index.read(), "A\tchr1\t7\t20\t-\tG1\tTX1\n")
+        report = json.loads(Path(str(self.output) + ".manifest.json").read_text())
+        self.assertEqual((report["searchScope"], report["searchRows"]), ("catalog", 2))
+        self.assertEqual((report["rows"], report["loci"]), (4, 1))
+        self.assertEqual(report["unmatchedContigs"], {"1": 1, "chrUn": 1})
+
+    def test_catalog_search_rejects_empty_index_and_invalid_off_catalog_rows(self):
+        extra = NONCODING.replace("chr1", "chrUn")
+        self.source.write_text(extra)
+        self.build(error="no refBed records match", catalog_search_only=True)
+        self.assertFalse(list(self.output.parent.iterdir()))
+        self.source.write_text(CODING + "\n" + extra.replace("TX2", "TX,2"))
+        self.build(error="comma", catalog_search_only=True)
+        self.assertFalse(list(self.output.parent.iterdir()))
 
     def test_negative_strand_transcript_order_round_trips(self):
         descending = CODING.replace("7,15,\t10,20,", "17,13,7,\t20,15,10,")
