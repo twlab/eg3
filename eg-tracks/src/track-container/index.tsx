@@ -319,6 +319,14 @@ export function TrackContainerRepresentable({
     ],
   );
 
+  // History comparisons need the immutable session rows. The drawing models
+  // acquire transient layout fields and can be edited by the settings menu.
+  const history = useMemo(() => ({
+    index: currentState?.index,
+    limit: currentState?.limit,
+    sourceTracks: tracks,
+  }), [currentState, tracks]);
+
   return (
     <GenomeRoot
       tracks={convertedTracks}
@@ -342,7 +350,7 @@ export function TrackContainerRepresentable({
       selectedRegionSet={selectedRegionSet}
       setScreenshotData={setScreenshotData}
       isScreenShotOpen={isScreenShotOpen}
-      currentState={currentState}
+      currentState={history}
       darkTheme={darkTheme}
       width={width}
       height={height}

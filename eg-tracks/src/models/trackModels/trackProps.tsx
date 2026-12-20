@@ -33,7 +33,6 @@ export interface TrackProps {
   setShow3dGene: any;
   isThereG3dTrack: boolean;
   signalTrackLoadComplete?: any;
-  legendRef: any;
   staticRef: any;
   posRef: any;
   updateGlobalTrackConfig: any;

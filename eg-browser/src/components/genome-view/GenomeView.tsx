@@ -4,7 +4,7 @@ import { siteConfig } from "@/lib/siteConfig";
 import { useCurrentGenomeState } from "@/lib/hooks/useCurrentGenome";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
 import { selectCurrentSession, setCurrentSession, updateCurrentSession } from "@/lib/redux/slices/browserSlice";
-import { useEffect } from "react";
+import { memo, useEffect } from "react";
 import {
   selectDarkTheme,
   selectIsNavigatorVisible,
@@ -30,7 +30,9 @@ import { TrackPlaceHolder } from "../root-layout/tabs/tracks/destinations/TrackP
 import { selectCurrentState } from "../../lib/redux/selectors";
 import { fetchBundle } from "@/lib/redux/thunk/session";
 
-export default function GenomeView() {
+// The view subscribes to its own inputs. Opening a menu or session panel
+// in RootLayout should not send fresh callbacks through every track.
+export default memo(function GenomeView() {
   const currentSession = useAppSelector(selectCurrentSession);
   const currentState = useAppSelector(selectCurrentState);
 
@@ -144,4 +146,4 @@ export default function GenomeView() {
       />
     </InteractionHost>
   ) : null;
-}
+});

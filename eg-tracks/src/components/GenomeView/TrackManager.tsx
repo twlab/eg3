@@ -1,7 +1,6 @@
 import { ResizeObserver } from "@juggle/resize-observer";
 import { reloadRefBed } from "../../geneSearch/isoforms";
 import {
-  createRef,
   memo,
   // startTransition,
   useCallback,
@@ -25,10 +24,11 @@ import { dynamicTypes } from "../../lib/browserFeatures";
 import { createComposite, type CompositeType } from "../../models/dynamicTrack";
 import TrackModel, { setTrackFlip } from "../../models/TrackModel";
 import _, { throttle } from "lodash";
+import memoizeOne from "memoize-one";
 import ConfigMenuComponent from "../../trackConfigs/config-menu-components.tsx/TrackConfigMenu";
 // import HighlightMenu from "./ToolComponents/HighlightMenu";
 import TrackFactory from "./TrackComponents/TrackFactory";
-import { shouldSyncTracks } from "./trackSync";
+import { isTrackReorder, shouldSyncTracks } from "./trackSync";
 import { acceptsTrackResult, type DrawProgress, prepareTrackReload } from "./trackReload";
 import { SelectableGenomeArea } from "./genomeNavigator/SelectableGenomeArea";
 import React from "react";
@@ -139,6 +139,8 @@ export function objToInstanceAlign(alignment: { [key: string]: any }) {
   if (!alignment) {
     return;
   }
+  // Rebuild even after cloneDeep. A copy can retain the class prototype
+  // while its navigation map is still keyed by the original features.
   let visRegionFeatures: Feature[] = [];
 
   for (let feature of alignment._navContext._features) {
@@ -303,8 +305,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   const isMouseInsideRef = useRef(false);
   const parentRectCache = useRef<DOMRect | null>(null);
   const rafId = useRef<number | null>(null);
-  const stateSize = useRef(currentState.limit);
-  const stateIdx = useRef(currentState.index);
+  const lastHistory = useRef({ currentState, viewRegion, userViewRegion });
   const padding = Math.max(8, Math.min(12, windowWidthRef.current * 0.008));
   const fontSize = Math.max(12, Math.min(12, windowWidthRef.current * 0.009));
 
@@ -354,7 +355,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   const isDragging = useRef(false);
   const rightSectionSize = useRef<Array<any>>([windowWidthRef.current]);
   const leftSectionSize = useRef<Array<any>>([]);
-  const preloadedTracks = useRef<{ [key: string]: any }>({});
+  const preloadedTracks = useRef(new Set<string>());
   const screenshotRows = useRef<Record<string, any> | null>(Object.create(null));
   const preload = useRef<boolean>(false);
   const dataIdx = useRef(-0);
@@ -519,7 +520,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
 
   const processQueue = async () => {
     if (messageQueue.current.length === 0) {
-      setMessageData({});
+      setMessageData(previous => Object.keys(previous).length ? {} : previous);
       return;
     }
 
@@ -671,27 +672,13 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     });
   }
 
-  function applyScrollTransforms() {
-    const root = scrollRootRef.current;
-    if (!root || !trackWrapperRef.current) {
-      return;
-    }
-    const anchor = scrollAnchorPx();
-    const counter = root.scrollLeft - anchor - dragXBase.current;
-    const legendCounter = -(anchor + dragXBase.current);
-    trackWrapperRef.current.style.transform = `translate3d(${anchor + dragXBase.current}px, 0, 0)`;
-    trackWrapperRef.current
-      .querySelectorAll(".Track-border-container")
-      .forEach((border) => {
-        (border as HTMLElement).style.transform =
-          `translate3d(${counter}px, 0, 0)`;
-      });
-    trackComponents.forEach((component) => {
-      if (component.legendRef.current) {
-        (component.legendRef.current as HTMLElement).style.transform =
-          `translate3d(${legendCounter}px, 0, 0)`;
-      }
-    });
+  // The legend and selection border share one sticky layer per row. Native
+  // scrolling keeps both fixed between resets, even for rows added mid-pan.
+  function positionTrackBand(offset: number) {
+    const wrapper = trackWrapperRef.current;
+    if (!wrapper) return;
+    wrapper.style.transform = `translate3d(${offset}px, 0, 0)`;
+    wrapper.style.setProperty("--eg-legend-x", `${-offset}px`);
   }
 
   function resetScrollToCenter() {
@@ -708,7 +695,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     dragXBase.current = dragX.current + (root.scrollLeft - anchor);
     lastScrollLeft.current = root.scrollLeft;
     lastProcSlRef.current = root.scrollLeft;
-    applyScrollTransforms();
+    positionTrackBand(anchor + dragXBase.current);
     releaseScrollGuard();
   }
 
@@ -855,7 +842,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     dragXBase.current = effBefore + (actual - anchor);
     lastScrollLeft.current = actual;
     lastProcSlRef.current = actual;
-    applyScrollTransforms();
+    positionTrackBand(anchor + dragXBase.current);
     scrollDebug.current.reanchors += 1;
     if (syncAfter) {
       syncScrollState(false);
@@ -936,7 +923,6 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
         flushPendingDraw();
       }
       clampScrollTo(dragXBase.current - (lastScrollLeft.current - anchor));
-      applyScrollTransforms();
       return;
     }
     const nowT = performance.now();
@@ -987,7 +973,6 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     ) {
       scheduleSettle();
       lastScrollLeft.current = root.scrollLeft;
-      applyScrollTransforms();
       if (!scrollRafPending.current) {
         scrollRafPending.current = true;
         requestAnimationFrame(processScroll);
@@ -1010,7 +995,6 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     } else {
       lastScrollLeft.current = root.scrollLeft;
     }
-    applyScrollTransforms();
     if (Math.abs(root.scrollLeft - anchor) >= (scrollRunwayWindows - 3) * w) {
       recenterBand(false);
     }
@@ -1159,22 +1143,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     cancelAnimationFrame(frameID.current);
 
     frameID.current = requestAnimationFrame(() => {
-      if (trackWrapperRef.current) {
-        trackWrapperRef.current.style.transform = `translate3d(${dragX.current}px, 0, 0)`;
-        trackWrapperRef.current
-          .querySelectorAll(".Track-border-container")
-          .forEach((border) => {
-            (border as HTMLElement).style.transform =
-              `translate3d(${-dragX.current}px, 0, 0)`;
-          });
-      }
-
-      trackComponents.forEach((component) => {
-        if (component.legendRef.current) {
-          (component.legendRef.current as HTMLElement).style.transform =
-            `translate3d(${-dragX.current}px, 0, 0)`;
-        }
-      });
+      positionTrackBand(dragX.current);
     });
   }
 
@@ -1372,9 +1341,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   //_________________________________________________________________________________________________________________________________
 
   function handleRetryFetchTrack(id: string | number) {
-    const model = trackManagerState.current.tracks.find(
-      (track: ITrackModel) => String(track.id) === String(id),
-    );
+    const model = getTrackModelById(id);
     if (model) reloadRefBed(model);
     const targets = prepareTrackReload(
       String(id),
@@ -1392,12 +1359,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   }
   const handleReorder = useCallback(
     (order: Array<any>) => {
-      const newOrder: Array<any> = [];
-      for (const item of order) {
-        newOrder.push(_.cloneDeep(item.trackModel));
-      }
-
-      trackManagerState.current.tracks = _.cloneDeep(newOrder);
+      trackManagerState.current.tracks = order.map(item => item.trackModel);
 
       onTracksChange(_.cloneDeep(trackManagerState.current.tracks));
     },
@@ -1512,7 +1474,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       item.options = { ...item.options, label: String(value) };
       setConfigMenu(createConfigMenuData(trackId));
     } else {
-      trackManagerState.current.tracks.map((item) => {
+      trackManagerState.current.tracks.forEach((item, trackIdx: number) => {
         if (item.isSelected) {
           let oldOption = _.cloneDeep(item.options);
           let newVal = _.cloneDeep(value);
@@ -1567,10 +1529,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                   // update only this key on the group's configOptions
                   cfg.configOptions = { ...cfg.configOptions, [key]: value };
 
-                  const tm = trackManagerState.current.tracks.find(
-                    (t: any) => `${t.id}` === `${cfgId}`,
-                  );
-
+                  const tm = getTrackModelById(cfgId);
                   if (tm) {
                     let oldOption = _.cloneDeep(tm.options);
                     let newVal = _.cloneDeep(value);
@@ -1604,10 +1563,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
             } else {
               try {
                 const idStr = `${item.id}`;
-                const tm =
-                  trackManagerState.current.tracks.find(
-                    (t: any) => `${t.id}` === idStr,
-                  ) || null;
+                const tm = item;
                 let currentOptions: any = {};
                 if (
                   trackManagerState.current.globalConfig &&
@@ -1631,9 +1587,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                   configOptions: merged,
                   trackModel: tm,
                   id: idStr,
-                  trackIdx: trackManagerState.current.tracks.findIndex(
-                    (t: any) => `${t.id}` === idStr,
-                  ),
+                  trackIdx,
                 });
               } catch (e) {}
             }
@@ -1655,10 +1609,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
             }
             try {
               const idStr = `${item.id}`;
-              const tm =
-                trackManagerState.current.tracks.find(
-                  (t: any) => `${t.id}` === idStr,
-                ) || null;
+              const tm = item;
               let currentOptions: any = {};
               if (
                 trackManagerState.current.globalConfig &&
@@ -1682,9 +1633,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                 configOptions: merged,
                 trackModel: tm,
                 id: idStr,
-                trackIdx: trackManagerState.current.tracks.findIndex(
-                  (t: any) => `${t.id}` === idStr,
-                ),
+                trackIdx,
               });
             } catch (e) {}
           }
@@ -1797,33 +1746,13 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     if (e.button !== 0) return;
     if (e.shiftKey) {
       const trackId = trackDetails;
-      let isSelected;
+      const isSelected = !(trackId in selectedTracks.current);
+      if (isSelected) selectedTracks.current[trackId] = "";
+      else delete selectedTracks.current[trackId];
 
-      if (selectedTracks.current[trackId] === "") {
-        isSelected = false;
-      } else {
-        isSelected = true;
-      }
-
-      if (!isSelected) {
-        delete selectedTracks.current[trackId];
-      } else {
-        selectedTracks.current[trackId] = "";
-      }
-
-      const newTracks = trackManagerState.current.tracks.map((trackModel) => {
-        if (trackModel.id in selectedTracks.current) {
-          return new TrackModel({
-            ...trackModel,
-            isSelected: true,
-          });
-        } else {
-          return new TrackModel({
-            ...trackModel,
-            isSelected: false,
-          });
-        }
-      });
+      const newTracks = trackManagerState.current.tracks.map((trackModel: TrackModel) =>
+        trackModel.id === trackId ? new TrackModel({ ...trackModel, isSelected }) : trackModel,
+      );
       trackManagerState.current.tracks = newTracks;
 
       if (initialLoad.current) syncTrackComponents(newTracks);
@@ -1902,10 +1831,10 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
 
   const onTrackUnSelect = useCallback(() => {
     if (Object.keys(selectedTracks.current).length !== 0) {
-      trackManagerState.current.tracks.forEach((trackModel) => {
-        trackModel.isSelected = false;
-      });
-
+      trackManagerState.current.tracks = trackManagerState.current.tracks.map(
+        (track: TrackModel) => track.isSelected ? new TrackModel({ ...track, isSelected: false }) : track,
+      );
+      if (initialLoad.current) syncTrackComponents(trackManagerState.current.tracks);
       selectedTracks.current = {};
     }
 
@@ -2721,15 +2650,11 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
             (!("dataCache" in curTrackCache[curDataIdx]) ||
               (!curTrackCache.usePrimaryNav && !useFineModeNav.current))
           ) {
-            let curTrackModel: any = trackManagerState.current.tracks.find(
-              (trackModel: any) =>
-                trackModel.id === Number(key) || trackModel.id === key,
-            );
-
+            const curTrackModel = getTrackModelById(key);
             if (curTrackModel) {
               trackManagerState.current.caches[key][curDataIdx]["dataCache"] =
                 null;
-              const tempTrackModel = _.cloneDeep(curTrackModel);
+              const tempTrackModel: any = _.cloneDeep(curTrackModel);
               tempTrackModel["error"] = curTrackCache.error;
 
               tempTrackModel["shouldPlaceRegion"] =
@@ -2953,6 +2878,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
         curViewWindow = globalTrackState.current.viewWindow;
       }
 
+      let hasDraw = false;
       for (const trackId in newDrawData.trackToDrawId) {
         let configOptions;
         let curTrackModel;
@@ -3004,23 +2930,12 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
           );
           completedFetchedRegion.current.done[`${trackId}`] =
             newDrawData.trackToDrawId[`${trackId}`];
-          setDraw({
-            trackToDrawId: { ...completedFetchedRegion.current.done },
-            viewWindow:
-              bpRegionSize.current ===
-              curGenomeConfig.current.navContext._totalBases
-                ? { start: 0, end: windowWidthRef.current }
-                : curViewWindow,
-            completedFetchedRegion,
-          });
+          hasDraw = true;
         }
       }
 
       for (const groupId in completedFetchedRegion.current.groups) {
-        const fetchFinishGroupKeys = Object.keys(
-          completedFetchedRegion.current.groups[`${groupId}`],
-        );
-
+        const group = completedFetchedRegion.current.groups[groupId];
         const groupKeyInState = trackManagerState.current.tracks
           .filter(
             (track) =>
@@ -3033,7 +2948,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
         const haveAllGroupElements =
           groupKeyInState.length > 0 &&
           groupKeyInState.every((trackId) =>
-            fetchFinishGroupKeys.includes(String(trackId)),
+            Object.prototype.hasOwnProperty.call(group, trackId),
           );
 
         if (haveAllGroupElements) {
@@ -3045,25 +2960,21 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
             },
             true,
           );
-          completedFetchedRegion.current.done = {
-            ...completedFetchedRegion.current.done,
-            ...completedFetchedRegion.current.groups[`${groupId}`],
-          };
-
-          setDraw({
-            trackToDrawId: { ...completedFetchedRegion.current.done },
-            viewWindow:
-              bpRegionSize.current ===
-              curGenomeConfig.current.navContext._totalBases
-                ? { start: 0, end: windowWidthRef.current }
-                : curViewWindow,
-            completedFetchedRegion,
-          });
+          Object.assign(completedFetchedRegion.current.done, group);
+          hasDraw = true;
         }
       }
 
-      // ,
-      // );
+      // Rows consume the shared completion map. Publish once per batch,
+      // after all of its scales and draw flags have been calculated.
+      if (hasDraw) {
+        setDraw({
+          viewWindow: bpRegionSize.current === curGenomeConfig.current.navContext._totalBases
+            ? { start: 0, end: windowWidthRef.current }
+            : curViewWindow,
+          completedFetchedRegion,
+        });
+      }
     }
   }
   // MARK: createCache
@@ -3357,15 +3268,6 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     trackManagerState.current.caches[`${initTrackModel.id}`]["trackType"] =
       initTrackModel.type;
 
-    const existing = getTrackModelById(initTrackModel.id);
-    if (existing) {
-      trackManagerState.current.tracks = trackManagerState.current.tracks.map(
-        (t: any) =>
-          String(t.id) === String(initTrackModel.id) ? initTrackModel : t,
-      );
-    } else {
-      trackManagerState.current.tracks.push(initTrackModel);
-    }
     trackManagerState.current.caches[`${initTrackModel.id}`]["error"] = null;
 
     const tm = initTrackModel;
@@ -3393,16 +3295,17 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     };
   }
 
-  function getTrackModelById(id: any) {
-    return (
-      trackManagerState.current.tracks.find(
-        (t: any) => String(t.id) === String(id),
-      ) || null
-    );
+  // Membership, order and selection replace the array. Reuse its lookup for
+  // the many cache, worker and aggregation requests within the same view.
+  const indexTracks = useMemo(() => memoizeOne((rows: TrackModel[]) =>
+    new Map(rows.map(track => [String(track.id), track])),
+  ), []);
+  function getTrackModelById(id: string | number) {
+    return indexTracks(trackManagerState.current.tracks).get(String(id));
   }
   const refreshState = () => {
     initialLoad.current = true;
-    preloadedTracks.current = {};
+    preloadedTracks.current.clear();
     completedFetchedRegion.current = {
       key: -0,
       done: {},
@@ -3515,24 +3418,14 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
 
     const newTrackComponents: Array<any> = [];
 
-    // loop through trackmanager checking to see if the track is already created else if create a new one with default valuies
-
-    for (let i = 0; i < trackManagerState.current.tracks.length; i++) {
-      // else if (trackManagerState.current.tracks[i].type === "bam") {
-      //   fetchInstances.current[`${trackManagerState.current.tracks[i].id}`] =
-      //     new BamSource(trackManagerState.current.tracks[i].url);
-      // }
-
-      const newLegendRef = createRef();
-
-      trackManagerState.current.tracks[i]["legendWidth"] = legendWidth;
-      initTrackFetchCache(trackManagerState.current.tracks[i]);
+    for (const [trackIdx, trackModel] of trackManagerState.current.tracks.entries()) {
+      trackModel.legendWidth = legendWidth;
+      initTrackFetchCache(trackModel);
       newTrackComponents.push({
-        trackIdx: i,
-        id: trackManagerState.current.tracks[i].id,
+        trackIdx,
+        id: trackModel.id,
         component: TrackFactory,
-        legendRef: newLegendRef,
-        trackModel: trackManagerState.current.tracks[i],
+        trackModel,
         hasAllRegionData: false,
       });
     }
@@ -3553,13 +3446,14 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   // MARK: sigTrackLoad
   function signalTrackLoadComplete(trackId: any) {
     if (preload.current) {
-      preloadedTracks.current[`${trackId}`] = "";
+      preloadedTracks.current.add(String(trackId));
       if (
+        preloadedTracks.current.size >= trackManagerState.current.tracks.length &&
         trackManagerState.current.tracks.every(
-          (track: TrackModel) => String(track.id) in preloadedTracks.current,
+          (track: TrackModel) => preloadedTracks.current.has(String(track.id)),
         )
       ) {
-        preloadedTracks.current = {};
+        preloadedTracks.current.clear();
         preload.current = false;
         initialLoad.current = false;
         setSelectedTool((prevState) => {
@@ -3579,38 +3473,9 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
           }
         });
 
-        const isSelected: Array<any> = [];
-        tracks.map((item) => {
-          if (item.isSelected) {
-            isSelected.push(item.id);
-          }
-        });
-
-        for (const key in selectedTracks.current) {
-          if (!(key in isSelected)) {
-            if (trackComponents) {
-              if (trackComponents) {
-                for (const component of trackComponents) {
-                  if (component.id === key) {
-                    delete selectedTracks.current[key];
-                  }
-                }
-              }
-            }
-          }
-        }
-        for (const key of isSelected) {
-          if (key! in selectedTracks.current) {
-            continue;
-          } else {
-            for (const component of trackComponents) {
-              if (component.id === key) {
-                // component.legendRef.current.style.backgroundColor =
-                //   "lightblue";
-                selectedTracks.current[key!] = "";
-              }
-            }
-          }
+        selectedTracks.current = {};
+        for (const track of trackManagerState.current.tracks) {
+          if (track.isSelected) selectedTracks.current[track.id] = "";
         }
       }
     }
@@ -3731,7 +3596,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     setMetaSets((prev) => {
       const allKeys = tracks.map((track) => Object.keys(track.metadata));
       const metaKeys = _.union(...allKeys);
-      const toBeAdded = metaKeys.filter((key) => !prev.terms.includes(key));
+      const toBeAdded = metaKeys.filter(key => !prev.terms.includes(key) && !prev.suggestedMetaSets.has(key));
       if (toBeAdded.length === 0) return prev;
       const newSuggestedMetaSets = new Set([
         ...prev.suggestedMetaSets,
@@ -3935,11 +3800,6 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   }, []);
 
   useEffect(() => {
-    // add Listenser again because javacript dom only have the old trackComponents value
-    // it gets the trackComponents at creation so when trackComponent updates we need to
-    // add the listener so it can get the most updated trackCom
-    // this also include other state changes values such windowWidth
-
     let resumeObserver: ResizeObserver | undefined;
     cancelAnimationFrame(frameID.current);
     frameID.current = requestAnimationFrame(() => {
@@ -3954,7 +3814,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
             needScrollReset.current = false;
             resetScrollToCenter();
           } else {
-            applyScrollTransforms();
+            positionTrackBand(scrollAnchorPx() + dragXBase.current);
           }
         };
         // A 3D selection can change the locus with the browser tab hidden.
@@ -3967,22 +3827,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
         }
         return;
       }
-      if (trackWrapperRef.current) {
-        trackWrapperRef.current.style.transform = `translate3d(${dragX.current}px, 0, 0)`;
-        trackWrapperRef.current
-          .querySelectorAll(".Track-border-container")
-          .forEach((border) => {
-            (border as HTMLElement).style.transform =
-              `translate3d(${-dragX.current}px, 0, 0)`;
-          });
-      }
-
-      trackComponents.forEach((component) => {
-        if (component.legendRef.current) {
-          (component.legendRef.current as HTMLElement).style.transform =
-            `translate3d(${-dragX.current}px, 0, 0)`;
-        }
-      });
+      positionTrackBand(dragX.current);
     });
 
     // Pointer events cover mouse, pen and touch, and the drag can only start
@@ -4450,7 +4295,8 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       for (let i = 0; i < filteredTracks.length; i++) {
         filteredTracks[i]["changeConfigInitial"] = false;
       }
-      const tracksInView = [...trackComponents.map((item) => item.trackModel)];
+      const tracksInView = trackComponents.map(item => item.trackModel);
+      const byId = new Map(trackComponents.map(item => [item.trackModel.id, item]));
 
       if (!arraysHaveSameTrackModels(filteredTracks, tracksInView)) {
         // A list edit or Undo can change membership and selection together.
@@ -4503,69 +4349,41 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
             }
           }
         }
-        const newTrackId: { [key: string]: any } = {};
-        for (const trackModel of filteredTracks) {
-          newTrackId[`${trackModel.id}`] = {};
-        }
-        // check if a track inside trackmanager was deleted
+        // Release per-row state too, including references to removed files.
+        const currentIds = indexTracks(filteredTracks);
         for (const key in trackManagerState.current.caches) {
-          if (!(key in newTrackId)) {
+          if (!currentIds.has(key)) {
             delete trackManagerState.current.caches[key];
+            delete trackManagerState.current.globalConfig?.[key];
+            delete completedFetchedRegion.current.done[key];
+            delete pendingDrawRef.current?.trackToDrawId?.[key];
+            for (const group of Object.values(completedFetchedRegion.current.groups)) {
+              delete group[key];
+            }
+            preloadedTracks.current.delete(key);
           }
         }
 
         const newTrackComponents: Array<any> = [];
 
-        const newAddedTrackModel: Array<any> = [];
-        let checkHasGenAlign = false;
-        for (let i = 0; i < filteredTracks.length; i++) {
-          const curTrackModel = filteredTracks[i];
-
-          let foundComp = false;
-
-          // find tracks already in view
-          for (let trackComponent of trackComponents) {
-            if (trackComponent.trackModel.id === curTrackModel.id) {
-              if (curTrackModel.type === "g3d") {
-                continue;
-              } else {
-                if (trackComponent.trackModel.type === "genomealign") {
-                  checkHasGenAlign = true;
-                }
-                newTrackComponents.push(trackComponent.trackModel.isSelected === curTrackModel.isSelected
-                  ? trackComponent : { ...trackComponent, trackModel: curTrackModel });
-              }
-
-              foundComp = true;
-            }
-          }
-          // if not in view this means that this is the new track that was added.
-          if (!foundComp) {
-            newAddedTrackModel.push(curTrackModel);
-            if (curTrackModel.type === "genomealign") {
-              checkHasGenAlign = true;
-            }
-
-            //create initial state for the new track, give it all the prevregion trackstate, and trigger fetch by updating trackcomponents
-
-            const newLegendRef = createRef();
-
-            curTrackModel["legendWidth"] = legendWidth;
-
+        for (const [trackIdx, trackModel] of filteredTracks.entries()) {
+          const existing = byId.get(trackModel.id);
+          if (existing) {
+            newTrackComponents.push(existing.trackModel.isSelected === trackModel.isSelected
+              ? existing : { ...existing, trackModel });
+          } else {
+            trackModel.legendWidth = legendWidth;
             newTrackComponents.push({
-              trackIdx: i,
-              id: curTrackModel.id,
+              trackIdx,
+              id: trackModel.id,
               component: TrackFactory,
-
-              legendRef: newLegendRef,
-              trackModel: curTrackModel,
+              trackModel,
             });
-            // completedFetchedRegion.current.done[curTrackModel.id] = false;
-            initTrackFetchCache(curTrackModel);
+            initTrackFetchCache(trackModel);
           }
         }
 
-        if (!checkHasGenAlign) {
+        if (!newGenomealignTracks.length) {
           useFineModeNav.current = false;
           hasGenomeAlign.current = false;
         } else {
@@ -4581,58 +4399,28 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
         if (filteredTracks.length) queueRegionToFetch(dataIdx.current);
       } else {
         selectedTracks.current = {};
-        // for options that don't need to redraw tracks, select, legend font color, reorder
-        const newTrackComponents: Array<any> = [];
-
-        let needToToUpdate = false;
-
-        for (let i = 0; i < filteredTracks.length; i++) {
-          const curTrackModel = filteredTracks[i];
-          if (curTrackModel.id !== trackComponents[i].trackModel.id) {
-            needToToUpdate = true;
-          }
+        // Reorder and selection edits retain the mounted row and its data.
+        let changed = false;
+        const next = filteredTracks.map((trackModel, i) => {
+          if (trackModel.isSelected) selectedTracks.current[trackModel.id] = "";
+          const row = byId.get(trackModel.id);
+          const previous = row.trackModel;
           if (
-            curTrackModel.isSelected &&
-            !selectedTracks?.current[`${curTrackModel.id}`]
+            row !== trackComponents[i] ||
+            previous.isSelected !== trackModel.isSelected ||
+            previous.flip !== trackModel.flip ||
+            previous.options?.legendFontColor !== trackModel.options?.legendFontColor ||
+            previous.options?.label !== trackModel.options?.label
           ) {
-            selectedTracks.current[curTrackModel.id] = "";
-            needToToUpdate = true;
+            changed = true;
+            return { ...row, trackModel };
           }
-          // find tracks already in view
+          return row;
+        });
 
-          for (let j = 0; j < trackComponents.length; j++) {
-            const trackComponent = trackComponents[j];
-
-            if (trackComponent.trackModel.id === curTrackModel.id) {
-              if (
-                trackComponent.trackModel.isSelected !==
-                  curTrackModel.isSelected ||
-                trackComponent.trackModel.flip !== curTrackModel.flip ||
-                trackComponent.trackModel?.options?.legendFontColor !==
-                  curTrackModel.options?.legendFontColor ||
-                trackComponent.trackModel?.options?.label !==
-                  curTrackModel.options?.label ||
-                i !== j
-              ) {
-                trackComponent.trackModel = curTrackModel;
-
-                needToToUpdate = true;
-              }
-
-              newTrackComponents.push(trackComponent);
-            }
-          }
-        }
-
-        if (needToToUpdate) {
+        if (changed || !filteredTracks.length) {
           trackManagerState.current.tracks = filteredTracks;
-          setTrackComponents(newTrackComponents);
-        }
-
-        if (filteredTracks.length === 0) {
-          setTrackComponents([]);
-          trackManagerState.current.tracks = [];
-          return;
+          setTrackComponents(next);
         }
       }
       addTermToMetaSets(filteredTracks);
@@ -4682,31 +4470,28 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   }, [viewRegion]);
 
   useEffect(() => {
-    // when we change states through history or redoundo, the currentState.limit is should be the same size
-    // if size is different then new state are being added when not changed directly by the user
-    if (
-      currentState &&
-      !initialLoad.current &&
-      stateSize.current === currentState.limit
-    ) {
-      // this check current index of the state, should only change when its different from the prev index
-      if (currentState.index !== stateIdx.current) {
-        const updatedGenomeConfig = _.cloneDeep(genomeConfig);
-        updatedGenomeConfig.defaultRegion = new OpenInterval(
-          userViewRegion._startBase!,
-          userViewRegion._endBase!,
-        );
-        updatedGenomeConfig.navContext = userViewRegion._navContext;
-        curGenomeConfig.current = updatedGenomeConfig;
+    const previous = lastHistory.current;
+    lastHistory.current = { currentState, viewRegion, userViewRegion };
+    // Undo and redo move the index without growing the history. The track
+    // effect already reordered mounted rows at the same locus.
+    if (!currentState || initialLoad.current ||
+        previous.currentState?.limit !== currentState.limit ||
+        previous.currentState?.index === currentState.index) return;
+    if (previous.viewRegion === viewRegion && previous.userViewRegion === userViewRegion &&
+        isTrackReorder(previous.currentState.sourceTracks, currentState.sourceTracks)) return;
 
-        preload.current = true;
-        refreshState();
-        initializeTracks();
-      }
-    }
-    stateSize.current = currentState.limit;
-    stateIdx.current = currentState.index;
-  }, [currentState]);
+    const updatedGenomeConfig = _.cloneDeep(genomeConfig);
+    updatedGenomeConfig.defaultRegion = new OpenInterval(
+      userViewRegion._startBase!,
+      userViewRegion._endBase!,
+    );
+    updatedGenomeConfig.navContext = userViewRegion._navContext;
+    curGenomeConfig.current = updatedGenomeConfig;
+
+    preload.current = true;
+    refreshState();
+    initializeTracks();
+  }, [currentState, viewRegion, userViewRegion]);
 
   // MARK: viewWIndow useeffect
   useEffect(() => {
@@ -4728,6 +4513,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
           for (const key in trackManagerState.current.caches) {
             const trackCache = trackManagerState.current.caches[key];
             const curtrackModel = getTrackModelById(key);
+            if (!curtrackModel) continue;
             if (trackCache.trackType === "genomealign") {
               genomeAlignTracks.push(curtrackModel);
             } else if (!trackCache.usePrimaryNav) {
@@ -4940,15 +4726,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                         onTracksChange(asTrackModels);
                         addTermToMetaSets(asTrackModels);
 
-                        setTrackComponents((prev) =>
-                          prev.map((component) => ({
-                            ...component,
-                            trackModel:
-                              asTrackModels.find(
-                                (t: any) => t.id === component.trackModel.id,
-                              ) ?? component.trackModel,
-                          })),
-                        );
+                        syncTrackComponents(asTrackModels);
                       }}
                     />
                   </div>
@@ -5054,39 +4832,9 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                             position: "relative",
                           }}
                         >
-                          {/* when selected we want to display an animated border, to do this we have a empty, noninteractable component above our 
-                            track component, if we dont do this, the border will try to align with the track which has a difererent width from the view causing err.
-                            */}
-                          {item.trackModel.isSelected ? (
-                            <div
-                              className="Track-border-container Track-selected-border"
-                              style={
-                                scrollPanEnabled
-                                  ? {
-                                      width: `${windowWidthRef.current + legendWidth}px`,
-                                      right: "auto",
-                                    }
-                                  : undefined
-                              }
-                            ></div>
-                          ) : (
-                            <div
-                              className="Track-border-container"
-                              style={
-                                scrollPanEnabled
-                                  ? {
-                                      width: `${windowWidthRef.current + legendWidth}px`,
-                                      right: "auto",
-                                    }
-                                  : undefined
-                              }
-                            ></div>
-                          )}
-
                           <item.component
                             id={item.trackModel.id}
                             trackModel={item.trackModel}
-                            legendRef={item.legendRef}
                             bpRegionSize={bpRegionSize.current}
                             useFineModeNav={useFineModeNav.current}
                             basePerPixel={basePerPixel.current}

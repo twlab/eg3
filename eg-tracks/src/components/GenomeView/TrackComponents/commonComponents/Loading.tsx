@@ -7,7 +7,6 @@ interface PopoverProps {
   className?: string;
   height: number;
   xOffset?: number;
-  isVisible?: boolean;
   color: string;
   legendWidth: number;
 }
@@ -18,7 +17,6 @@ const Loading: React.FC<PopoverProps> = ({
   className,
   height,
   xOffset = 0,
-  isVisible = true,
   color,
   legendWidth,
 }) => {
@@ -52,9 +50,7 @@ const Loading: React.FC<PopoverProps> = ({
         position: "absolute",
         top: height - 16, // 16 is the height of the button, shift it up to align
         left: xOffset,
-        visibility: isVisible ? "visible" : "hidden", // Control visibility
-        pointerEvents: isVisible ? "auto" : "none", // Make uninteractable when hidden
-        opacity: isVisible ? 1 : 0, // Smooth visual transition
+        pointerEvents: "auto",
       }}
     >
       <button

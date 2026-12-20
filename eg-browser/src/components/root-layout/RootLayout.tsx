@@ -26,7 +26,7 @@ import { siteConfig } from "@/lib/siteConfig";
 import {
   selectCurrentSessionId,
   setCurrentSession,
-  selectSessions,
+  selectSessionCount,
 } from "@/lib/redux/slices/browserSlice";
 
 import GoogleAnalytics from "./GoogleAnalytics";
@@ -90,7 +90,7 @@ export default function RootLayout(props: AppProps & { standalone?: boolean }) {
   const escapeHandlerRef = useRef<(() => void) | null>(null);
   const dispatch = useAppDispatch();
   const sessionId = useAppSelector(selectCurrentSessionId);
-  const sessions = useAppSelector(selectSessions);
+  const sessionCount = useAppSelector(selectSessionCount);
   const darkTheme = useAppSelector(selectDarkTheme);
   const toolbarVisible = useAppSelector(selectIsToolBarVisible);
   const browserRef = useRef<HTMLDivElement>(null);
@@ -158,7 +158,6 @@ export default function RootLayout(props: AppProps & { standalone?: boolean }) {
   // safe and expected — a session was just added, or the user switched to a
   // different one. (Dismissing the banner is the third, and it prunes itself.)
   const storageFull = useAppSelector(selectStorageFull);
-  const sessionCount = sessions.length;
   const lastPruneTrigger = useRef({ count: sessionCount, id: sessionId });
   useEffect(() => {
     if (!persistent) return;

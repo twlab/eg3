@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shouldSyncTracks } from "./trackSync";
+import { isTrackReorder, shouldSyncTracks } from "./trackSync";
 
 describe("track edits during initial rendering", () => {
   const defaults = [{ id: 0, type: "ruler" }, { id: 1, type: "refbed" }];
@@ -21,5 +21,24 @@ describe("track edits during initial rendering", () => {
     expect(shouldSyncTracks([{ ...defaults[0], changeConfigInitial: true }], caches, true)).toBe(true);
     expect(shouldSyncTracks([...defaults, { id: 2, type: "g3d" }], caches, true)).toBe(false);
     expect(shouldSyncTracks(defaults, caches, false)).toBe(true);
+  });
+});
+
+describe("reusing data during a history change", () => {
+  const a = { id: 0, type: "ruler", name: "A", metadata: {}, url: "", isSelected: false };
+  const b = { ...a, id: "b", type: "bigwig", url: "a.bw", options: { height: 40 } };
+
+  it("recognizes a pure reorder with transient UI flags", () => {
+    expect(isTrackReorder([a, b], [{ ...b, isSelected: true }, { ...a, changeConfigInitial: true }])).toBe(true);
+  });
+
+  it("rejects changes to sources, options, composition and membership", () => {
+    for (const change of [{ url: "b.bw" }, { options: { height: 30 } }, { tracks: [a] }, { flip: true }]) {
+      expect(isTrackReorder([a, b], [{ ...b, ...change }, a])).toBe(false);
+    }
+    expect(isTrackReorder([a, b], [b])).toBe(false);
+    expect(isTrackReorder([a, b], [b, b])).toBe(false);
+    expect(isTrackReorder([a, b], [a, b])).toBe(false);
+    expect(isTrackReorder(undefined, [b, a])).toBe(false);
   });
 });
