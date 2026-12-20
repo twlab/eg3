@@ -86,10 +86,14 @@ def loci(groups):
         yield symbol, chrom, left, right, strand, stable_id, ",".join(sorted(ids))
 
 
-def build(source, output):
+def build(source, output, *, search_chromosomes=None):
     if output.exists() and output.samefile(source):
         raise ValueError("the output cannot be the input refBed")
     groups = read_transcripts(source)
+    count = sum(len(records) for (_, chrom, _, _), records in groups.items()
+                if search_chromosomes is None or chrom in search_chromosomes)
+    if not count:
+        raise ValueError("no refBed records match the configured chromosome names")
     rows = sorted(loci(groups), key=lambda row: (row[0].lower(), row))
     # Avoid partial indexes if the disk fills. Omit filenames and timestamps
     # so a rebuild of the same data produces the same gzip bytes.
@@ -99,11 +103,15 @@ def build(source, output):
             filename="", fileobj=stream, mode="wb", compresslevel=6, mtime=0
         ) as compressed:
             # Mirror the worker's limits before publishing an unreadable index.
-            size = terms = 0
+            size = terms = indexed_loci = 0
             for row in rows:
                 symbol, chrom, _, _, _, gene, ids = row
                 if max(len(symbol), len(chrom), len(gene)) > 1024 or len(ids) > 256 * 1024:
                     raise ValueError(f"oversized index entry for {symbol[:80]}")
+                # Validate every locus, but let only searchable ones use the worker budget.
+                if search_chromosomes is not None and chrom not in search_chromosomes:
+                    continue
+                indexed_loci += 1
                 terms += 1 + bool(gene) + (ids.count(",") + 1 if ids else 0)
                 data = ("\t".join(map(str, row)) + "\n").encode("utf-8")
                 size += len(data)
@@ -111,8 +119,8 @@ def build(source, output):
                     raise ValueError("index exceeds 32 MiB expanded or 1,500,000 terms")
                 compressed.write(data)
         temporary.replace(output)
-    count = sum(len(records) for records in groups.values())
-    print(f"Indexed {count} transcript rows in {len(rows)} loci into {output}")
+    print(f"Indexed {count} transcript rows in {indexed_loci} loci into {output}")
+    return count
 
 
 def main():
