@@ -1,473 +1,137 @@
+import { useEffect, useMemo, useRef } from "react";
+import {
+  ArrowUturnLeftIcon, ArrowUturnRightIcon, ArrowsUpDownIcon, BarsArrowDownIcon,
+  BoltIcon, BookOpenIcon, HandRaisedIcon, MagnifyingGlassPlusIcon,
+} from "@heroicons/react/24/outline";
+import { ChevronLeftIcon, ChevronRightIcon } from "@heroicons/react/20/solid";
+import cloneDeep from "lodash/cloneDeep";
+import { GenomeSerializer, Tool, TOGGLE_TOOLS } from "wuepgg3-track";
 import { useAppSelector, useAppDispatch, useUndoRedo } from "@/lib/redux/hooks";
-import {
-  selectToolState,
-  setToggleTool,
-  dispatchAction,
-} from "@/lib/redux/slices/utilitySlice";
+import { selectToolState, setToggleTool, dispatchAction } from "@/lib/redux/slices/utilitySlice";
 import { selectCurrentState } from "@/lib/redux/selectors";
-import { motion } from "framer-motion";
-import { useMemo, useRef, ChangeEvent, useEffect } from "react";
-
-import IconButton from "../../ui/button/IconButton";
+import { selectCurrentSession, updateCurrentSession } from "@/lib/redux/slices/browserSlice";
+import useCurrentGenome from "@/lib/hooks/useCurrentGenome";
+import { shortcuts } from "@/components/root-layout/shortcuts";
 import History from "../../navbar/History";
-
-import {
-  GenomeSerializer,
-  Tool,
-  TOGGLE_TOOLS,
-  ACTION_TOOLS,
-} from "wuepgg3-track";
 import HighlightMenu from "./HighlightMenu";
-import useCurrentGenome from "../../../lib/hooks/useCurrentGenome";
 import ReorderMany from "./ReorderMany";
-import {
-  selectCurrentSession,
-  updateCurrentSession,
-} from "../../../lib/redux/slices/browserSlice";
-import _ from "lodash";
+import "./Toolbar.css";
+
 interface ToolbarProps {
-  onNewRegionSelect: (
-    start: number,
-    end: number,
-    highlightSearch?: boolean,
-  ) => void;
+  onNewRegionSelect: (start: number, end: number, highlightSearch?: boolean) => void;
   windowWidth?: number;
-  viewRegion?: any;
 }
-const Toolbar: React.FC<ToolbarProps> = ({
-  onNewRegionSelect,
-  windowWidth,
-}) => {
-  const toolState = useAppSelector(selectToolState);
+
+function MarkerIcon() {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75"
+    strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
+    <path d="m7 13 11-11 4 4-11 11zM8 14l-4 4h5l1.5-1.5" />
+    <path d="M3 21h14" strokeWidth="2.5" />
+  </svg>;
+}
+
+const modes = [
+  { tool: Tool.Drag, label: "Drag", Icon: HandRaisedIcon, hint: "Drag to move along the genome" },
+  { tool: Tool.Reorder, label: "Reorder", Icon: ArrowsUpDownIcon, hint: "Drag a track up or down" },
+  { tool: Tool.Zoom, label: "Zoom", Icon: MagnifyingGlassPlusIcon, hint: "Drag across a region to zoom in" },
+  { tool: Tool.Highlight, label: "Highlight", Icon: MarkerIcon, hint: "Drag to highlight a region" },
+];
+
+const navigation = [
+  { tool: Tool.PanLeft, label: "Pan left", content: <ChevronLeftIcon /> },
+  { tool: Tool.ZoomInFiveFold, label: "Zoom in 5", content: "+5", hint: "Zoom in to one fifth of the span" },
+  { tool: Tool.ZoomInOneFold, label: "Zoom in 1", content: "+1", hint: "Zoom in to half the span" },
+  { tool: Tool.ZoomInOneThirdFold, label: "Zoom in ⅓", content: "+⅓", hint: "Reduce the span by a third" },
+  { tool: Tool.ZoomOutOneThirdFold, label: "Zoom out ⅓", content: "−⅓", hint: "Increase the span by a third" },
+  { tool: Tool.ZoomOutOneFold, label: "Zoom out 1", content: "−1", hint: "Double the span" },
+  { tool: Tool.ZoomOutFiveFold, label: "Zoom out 5", content: "−5", hint: "Show five times the span" },
+  { tool: Tool.PanRight, label: "Pan right", content: <ChevronRightIcon /> },
+];
+
+function buttonInfo(tool: Tool, label: string, hint = label) {
+  const keys = shortcuts.find(item => item.tool === tool)?.keys.map(key => "Alt+" + key);
+  return {
+    type: "button" as const, "aria-label": label, "aria-keyshortcuts": keys?.join(" "),
+    title: keys ? hint + " (" + keys.join(" or ") + ")" : hint,
+  };
+}
+
+export default function Toolbar({ onNewRegionSelect, windowWidth = 400 }: ToolbarProps) {
   const dispatch = useAppDispatch();
-  const currentSession = useAppSelector(selectCurrentSession);
-  const reorderManyBtnRef = useRef<HTMLButtonElement>(null);
-  const highlightMenuBtnRef = useRef<HTMLSpanElement>(null);
-  const historyBtnRef = useRef<HTMLButtonElement>(null);
-
+  const { tool } = useAppSelector(selectToolState);
+  const session = useAppSelector(selectCurrentSession);
   const currentState = useAppSelector(selectCurrentState);
+  const { undo, redo, canUndo, canRedo, jumpToPast, jumpToFuture, clearHistory } = useUndoRedo();
+  const genome = useCurrentGenome();
+  const genomeConfig = useMemo(() => genome ? GenomeSerializer.deserialize(genome) : null, [genome]);
+  const reorderButton = useRef<HTMLButtonElement>(null);
+  const highlightButton = useRef<HTMLButtonElement>(null);
+  const historyButton = useRef<HTMLButtonElement>(null);
+  const selectAll = useRef<HTMLInputElement>(null);
+  const tracks = session?.tracks ?? [];
+  const allSelected = !!tracks.length && tracks.every(track => track.isSelected);
+  const mixed = !allSelected && tracks.some(track => track.isSelected);
+  useEffect(() => {
+    if (selectAll.current) selectAll.current.indeterminate = mixed;
+  }, [mixed]);
 
-  const {
-    undo,
-    redo,
-    canUndo,
-    canRedo,
-    jumpToPast,
-    jumpToFuture,
-    clearHistory,
-  } = useUndoRedo();
-  const _genomeConfig = useCurrentGenome();
-  const genomeConfig = useMemo(() => {
-    return _genomeConfig ? GenomeSerializer.deserialize(_genomeConfig) : null;
-  }, [_genomeConfig]);
-
-  // Helper functions for responsive sizing
-  const fontSize = Math.max(14, Math.min(18, (windowWidth || 1920) * 0.0083));
-
-  const getIconSize = () => {
-    return Math.max(16, Math.min(24, (windowWidth || 1920) * 0.012));
-  };
-
-  const iconSizeStyle = {
-    width: `${getIconSize()}px`,
-    height: `${getIconSize()}px`,
-  };
-
-  const getButtonClass = (buttonTool: string) => {
-    let isActive: boolean;
-    if (TOGGLE_TOOLS.has(buttonTool)) {
-      isActive = toolState.tool === buttonTool;
-    } else {
-      // Action tools are never shown as "active"
-      isActive = false;
-    }
-    return `hover:bg-gray-300 dark:hover:bg-dark-secondary active:bg-gray-400 dark:active:bg-gray-600 rounded-md transition-colors duration-150 cursor-pointer 
-    ${isActive ? "active-tool bg-blue-200 dark:bg-dark-secondary" : ""}`;
-  };
-
-  const handleToolClick = (clickedTool: string | null): void => {
-    if (clickedTool === null) {
-      dispatch(setToggleTool(null));
-    } else if (TOGGLE_TOOLS.has(clickedTool)) {
-      dispatch(setToggleTool(clickedTool));
-    } else if (ACTION_TOOLS.has(clickedTool)) {
-      dispatch(dispatchAction(clickedTool));
-    }
-  };
-  function selectAllTracks(selectAll: boolean) {
-    if (currentSession) {
-      const updatedTracks: Array<any> = [];
-      if (selectAll) {
-        for (let track of currentSession.tracks) {
-          const tmpTrack = _.cloneDeep(track);
-          tmpTrack.isSelected = true;
-          updatedTracks.push(tmpTrack);
-        }
-      } else {
-        for (let track of currentSession.tracks) {
-          const tmpTrack = _.cloneDeep(track);
-          tmpTrack.isSelected = false;
-          updatedTracks.push(tmpTrack);
-        }
-      }
-
-      dispatch(updateCurrentSession({ tracks: updatedTracks }));
-    }
+  function choose(next: string | null) {
+    if (next === null || TOGGLE_TOOLS.has(next)) dispatch(setToggleTool(next));
   }
 
-  const selectAllRef = useRef<HTMLInputElement | null>(null);
-  const allSelected = currentSession
-    ? currentSession.tracks.every((t: any) => t.isSelected)
-    : false;
-  const someSelected = currentSession
-    ? currentSession.tracks.some((t: any) => t.isSelected)
-    : false;
-
-  useEffect(() => {
-    if (selectAllRef.current) {
-      selectAllRef.current.indeterminate = someSelected && !allSelected;
-    }
-  }, [someSelected, allSelected]);
-
   return (
-    <div className="flex flex-row ">
-      <motion.div
-        className="bg-white/80 dark:bg-dark-background/80 backdrop-blur-md flex flex-row items-center"
-        style={{
-          minHeight: 30,
-          borderRadius: `${Math.max(
-            6,
-            Math.min(10, (windowWidth || 1920) * 0.005),
-          )}px`,
-        }}
-        animate={{
-          opacity: 1,
-        }}
-        transition={{ duration: 0.2 }}
-      >
-        {/* Toolbar Buttons */}
-        <motion.div
-          className="flex flex-row items-center"
-          // animate={{
-          //   opacity: isSearchFocused ? 0.5 : 1,
-          //   scale: isSearchFocused ? 0.95 : 1,
-          // }}
-          // transition={{ duration: 0.2 }}
-        >
-          <motion.div className="genome-tools flex flex-row items-center" style={{ gap: 1 }}>
-            <span className="tool-label">Tools:</span>
-            <label
-              className="inline-flex items-center text-gray-600 dark:text-dark-primary"
-              style={{ padding: "4px 6px 4px 0px" }}
-            >
-              <input
-                ref={selectAllRef}
-                type="checkbox"
-                aria-label="Select All/None tracks"
-                title="Select All/None tracks"
-                checked={allSelected}
-                onChange={(e: ChangeEvent<HTMLInputElement>) => {
-                  if (e.target.checked) {
-                    selectAllTracks(true);
-                  } else {
-                    selectAllTracks(false);
-                  }
-                }}
-                style={{}}
-              />
-            </label>
+    <div className="genome-tools" role="group" aria-label="Track tools">
+      <div className="eg-tool-set eg-modes">
+        <label className="eg-select-all" title="Select or clear all tracks">
+          <input ref={selectAll} type="checkbox" aria-label="Select All/None tracks"
+            checked={allSelected} disabled={!tracks.length} onChange={event => {
+              const isSelected = event.target.checked;
+              dispatch(updateCurrentSession({ tracks: tracks.map(track => Object.assign(cloneDeep(track), { isSelected })) }));
+            }} />
+        </label>
+        {modes.map(({ tool: mode, label, Icon, hint }) =>
+          <button key={mode} {...buttonInfo(mode, label, hint)} aria-pressed={tool === mode}
+            onClick={() => choose(mode)}>
+            <Icon aria-hidden="true" /><span>{label}</span>
+          </button>)}
+        <button ref={reorderButton} {...buttonInfo(Tool.ReorderMany, "Reorder many")}
+          aria-expanded={tool === Tool.ReorderMany} onClick={() => choose(Tool.ReorderMany)}>
+          <BarsArrowDownIcon aria-hidden="true" /><span>Reorder many</span>
+        </button>
+      </div>
 
-            <button
-              onClick={() => handleToolClick(Tool.Drag)}
-              className={getButtonClass(Tool.Drag)}
-              style={{ padding: "4px 6px" }}
-              title="Drag tool
-              (Alt+H or Alt+D)"
-            >
-              <span
-                className="text-gray-600 dark:text-dark-primary flex items-center justify-center"
-                style={{ ...iconSizeStyle, fontSize: `${fontSize}px` }}
-              >
-                ✋
-              </span>
-            </button>
+      <div role="group" aria-label="Pan and zoom" className="eg-tool-set eg-pan-zoom">
+        {navigation.map(({ tool: action, label, hint, content }) =>
+          <button key={action} {...buttonInfo(action, label, hint)}
+            onClick={() => dispatch(dispatchAction(action))}>{content}</button>)}
+      </div>
 
-            <button
-              onClick={() => handleToolClick(Tool.Reorder)}
-              className={getButtonClass(Tool.Reorder)}
-              style={{ padding: "4px 6px" }}
-              title="Reorder tool
-(Alt+R or Alt+S)"
-            >
-              <span
-                className="text-gray-600 dark:text-dark-primary flex items-center justify-center"
-                style={{ ...iconSizeStyle, fontSize: `${fontSize}px` }}
-              >
-                🔀
-              </span>
-            </button>
-            <button
-              onClick={() => handleToolClick(Tool.Zoom)}
-              className={getButtonClass(Tool.Zoom)}
-              style={{ padding: "4px 6px" }}
-              title="Zoom-in tool
-(Alt+M)"
-            >
-              <span
-                className="flex flex-row items-center justify-center text-gray-600 dark:text-dark-primary"
-                style={{
-                  height: `${getIconSize()}px`,
-                  fontSize: `${Math.round(fontSize * 0.9)}px`,
-                  gap: 0,
-                }}
-              >
-                <span>⬚</span>
-                <span style={{ marginLeft: "-1px" }}>🔍</span>
-                <span style={{ marginLeft: "-2px" }}>+</span>
-              </span>
-            </button>
+      <div className="eg-tool-set eg-tool-lists">
+        <button type="button" title="Undo" aria-label="Undo" onClick={undo} disabled={!canUndo}>
+          <ArrowUturnLeftIcon aria-hidden="true" />
+        </button>
+        <button type="button" title="Redo" aria-label="Redo" onClick={redo} disabled={!canRedo}>
+          <ArrowUturnRightIcon aria-hidden="true" />
+        </button>
+        <button ref={historyButton} {...buttonInfo(Tool.History, "Operation history")}
+          aria-expanded={tool === Tool.History} onClick={() => choose(Tool.History)}>
+          <BookOpenIcon aria-hidden="true" /><span>History</span>
+        </button>
+        <button ref={highlightButton} {...buttonInfo(Tool.highlightMenu, "Highlight list")}
+          aria-expanded={tool === Tool.highlightMenu} onClick={() => choose(Tool.highlightMenu)}>
+          <BoltIcon aria-hidden="true" /><span>Highlight list</span>
+        </button>
+      </div>
 
-            <button
-              onClick={() => handleToolClick(Tool.Highlight)}
-              className={getButtonClass(Tool.Highlight)}
-              style={{ padding: "4px 6px" }}
-              title="Highlight tool (Alt+N)"
-            >
-              <span
-                className="text-gray-600 dark:text-dark-primary flex items-center justify-center"
-                style={{ ...iconSizeStyle, fontSize: `${fontSize}px` }}
-              >
-                ⛅
-              </span>
-            </button>
-
-            <button
-              ref={reorderManyBtnRef}
-              onClick={() => handleToolClick(Tool.ReorderMany)}
-              className={getButtonClass(Tool.ReorderMany)}
-              style={{ padding: "4px 6px" }}
-              title="Reorder many (Alt+G)"
-            >
-              <span
-                className="text-gray-600 dark:text-dark-primary flex items-center justify-center"
-                style={{ ...iconSizeStyle, fontSize: `${fontSize}px` }}
-              >
-                🔃
-              </span>
-            </button>
-
-            <div className="h-full border-r border-gray-400" />
-
-            <div className="flex max-sm:order-last border border-gray-300 dark:border-gray-600 rounded-md overflow-hidden">
-              <button
-                onClick={() => handleToolClick(Tool.PanLeft)}
-                className={`${getButtonClass(Tool.PanLeft)} border-r border-gray-300 dark:border-gray-600 !rounded-none`}
-                style={{ padding: "4px 6px" }}
-                title="Pan left (Alt+Z)"
-              >
-                <span
-                  className="text-gray-600 dark:text-dark-primary flex items-center justify-center"
-                  style={{ ...iconSizeStyle, fontSize: `${fontSize}px` }}
-                >
-                  ◀
-                </span>
-              </button>
-              <button
-                onClick={() => handleToolClick(Tool.ZoomInFiveFold)}
-                className={`${getButtonClass(Tool.ZoomInFiveFold)} border-r border-gray-300 dark:border-gray-600 !rounded-none`}
-                style={{ padding: "4px 6px" }}
-                title="Zoom in 5x"
-              >
-                <span
-                  className="text-gray-600 dark:text-dark-primary flex items-center justify-center"
-                  style={{ ...iconSizeStyle, fontSize: `${fontSize}px` }}
-                >
-                  +5
-                </span>
-              </button>
-              <button
-                onClick={() => handleToolClick(Tool.ZoomInOneFold)}
-                className={`${getButtonClass(Tool.ZoomInOneFold)} border-r border-gray-300 dark:border-gray-600 !rounded-none`}
-                style={{ padding: "4px 6px" }}
-                title="Zoom in 1x (Alt+I)"
-              >
-                <span
-                  className="text-gray-600 dark:text-dark-primary flex items-center justify-center"
-                  style={{ ...iconSizeStyle, fontSize: `${fontSize}px` }}
-                >
-                  +1
-                </span>
-              </button>
-              <button
-                onClick={() => handleToolClick(Tool.ZoomInOneThirdFold)}
-                className={`${getButtonClass(Tool.ZoomInOneThirdFold)} border-r border-gray-300 dark:border-gray-600 !rounded-none`}
-                style={{ padding: "4px 6px" }}
-                title="Zoom in ⅓"
-              >
-                <span
-                  className="text-gray-600 dark:text-dark-primary flex items-center justify-center"
-                  style={{ ...iconSizeStyle, fontSize: `${fontSize}px` }}
-                >
-                  +⅓
-                </span>
-              </button>
-              <button
-                onClick={() => handleToolClick(Tool.ZoomOutOneThirdFold)}
-                className={`${getButtonClass(Tool.ZoomOutOneThirdFold)} border-r border-gray-300 dark:border-gray-600 !rounded-none`}
-                style={{ padding: "4px 6px" }}
-                title="Zoom out ⅓"
-              >
-                <span
-                  className="text-gray-600 dark:text-dark-primary flex items-center justify-center"
-                  style={{ ...iconSizeStyle, fontSize: `${fontSize}px` }}
-                >
-                  -⅓
-                </span>
-              </button>
-              <button
-                onClick={() => handleToolClick(Tool.ZoomOutOneFold)}
-                className={`${getButtonClass(Tool.ZoomOutOneFold)} border-r border-gray-300 dark:border-gray-600 !rounded-none`}
-                style={{ padding: "4px 6px" }}
-                title="Zoom out 1x (Alt+O)"
-              >
-                <span
-                  className="text-gray-600 dark:text-dark-primary flex items-center justify-center"
-                  style={{ ...iconSizeStyle, fontSize: `${fontSize}px` }}
-                >
-                  -1
-                </span>
-              </button>
-              <button
-                onClick={() => handleToolClick(Tool.ZoomOutFiveFold)}
-                className={`${getButtonClass(Tool.ZoomOutFiveFold)} border-r border-gray-300 dark:border-gray-600 !rounded-none`}
-                style={{ padding: "4px 6px" }}
-                title="Zoom out 5x"
-              >
-                <span
-                  className="text-gray-600 dark:text-dark-primary flex items-center justify-center"
-                  style={{ ...iconSizeStyle, fontSize: `${fontSize}px` }}
-                >
-                  -5
-                </span>
-              </button>
-              <button
-                onClick={() => handleToolClick(Tool.PanRight)}
-                className={`${getButtonClass(Tool.PanRight)} !rounded-none`}
-                style={{ padding: "4px 6px" }}
-                title="Pan right (Alt+X)"
-              >
-                <span
-                  className="text-gray-600 dark:text-dark-primary flex items-center justify-center"
-                  style={{ ...iconSizeStyle, fontSize: `${fontSize}px` }}
-                >
-                  ▶
-                </span>
-              </button>
-            </div>
-
-            <div className="h-full border-r border-gray-400" />
-
-            {currentSession !== null && (
-              <>
-                <IconButton
-                  onClick={undo}
-                  disabled={!canUndo}
-                  title="Undo"
-                  className={`hover:bg-gray-300 dark:hover:bg-dark-secondary active:bg-gray-400 transition-colors duration-150 !rounded-md !py-[5px] !px-[6px] ${!canUndo ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
-                >
-                  <span
-                    className="text-gray-600 dark:text-dark-primary flex items-center justify-center"
-                    style={{ ...iconSizeStyle, fontSize: `${fontSize}px` }}
-                  >
-                    ⟲
-                  </span>
-                </IconButton>
-                <IconButton
-                  onClick={redo}
-                  disabled={!canRedo}
-                  title="Redo"
-                  className={`hover:bg-gray-300 dark:hover:bg-dark-secondary active:bg-gray-400 transition-colors duration-150 !rounded-md !py-[5px] !px-[6px] ${!canRedo ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}
-                >
-                  <span
-                    className="text-gray-600 dark:text-dark-primary flex items-center justify-center"
-                    style={{ ...iconSizeStyle, fontSize: `${fontSize}px` }}
-                  >
-                    ⟳
-                  </span>
-                </IconButton>
-                <button
-                  ref={historyBtnRef}
-                  onClick={() => handleToolClick(Tool.History)}
-                  className={getButtonClass(Tool.History)}
-                  style={{ padding: "4px 6px" }}
-                  title="Operation history"
-                >
-                  <span
-                    className="text-gray-600 dark:text-dark-primary flex items-center justify-center"
-                    style={{ ...iconSizeStyle, fontSize: `${fontSize}px` }}
-                  >
-                    📗
-                  </span>
-                </button>
-              </>
-            )}
-
-            <span ref={highlightMenuBtnRef} style={{ display: "inline-flex" }}>
-              <IconButton
-                onClick={() => handleToolClick(Tool.highlightMenu)}
-                title="Highlight list (Alt+U)"
-                className={`${getButtonClass(Tool.highlightMenu)} !rounded-md !py-[5px] !px-[6px]`}
-              >
-                <span
-                  className="text-gray-600 dark:text-dark-primary flex items-center justify-center"
-                  style={{ ...iconSizeStyle, fontSize: `${fontSize}px` }}
-                >
-                  ⚡
-                </span>
-              </IconButton>
-            </span>
-          </motion.div>
-
-          {toolState.tool === Tool.highlightMenu ? (
-            <HighlightMenu
-              selectedTool={toolState.tool}
-              onNewRegion={onNewRegionSelect}
-              handleToolClick={handleToolClick}
-              genomeConfig={genomeConfig}
-              windowWidth={windowWidth ? windowWidth : 400}
-              anchorEl={highlightMenuBtnRef}
-            />
-          ) : null}
-
-          {toolState.tool === Tool.ReorderMany ? (
-            <ReorderMany
-              tracks={currentSession ? currentSession.tracks : []}
-              handleToolClick={handleToolClick}
-              windowWidth={windowWidth ? windowWidth : 400}
-              anchorEl={reorderManyBtnRef}
-            />
-          ) : (
-            ""
-          )}
-
-          {toolState.tool === Tool.History ? (
-            <History
-              state={{
-                past: currentState ? currentState.past : [],
-                present: currentState ? currentState.present : null,
-                future: currentState ? currentState.future : [],
-              }}
-              jumpToPast={jumpToPast}
-              jumpToFuture={jumpToFuture}
-              clearHistory={clearHistory}
-              handleToolClick={handleToolClick}
-              anchorEl={historyBtnRef}
-            />
-          ) : null}
-        </motion.div>
-      </motion.div>
+      {tool === Tool.highlightMenu && genomeConfig && <HighlightMenu
+        selectedTool={tool} onNewRegion={onNewRegionSelect} handleToolClick={choose}
+        genomeConfig={genomeConfig} windowWidth={windowWidth} anchorEl={highlightButton} />}
+      {tool === Tool.ReorderMany && <ReorderMany tracks={tracks}
+        handleToolClick={choose} windowWidth={windowWidth} anchorEl={reorderButton} />}
+      {tool === Tool.History && <History
+        state={{ past: currentState?.past ?? [], present: currentState?.present ?? null, future: currentState?.future ?? [] }}
+        jumpToPast={jumpToPast} jumpToFuture={jumpToFuture} clearHistory={clearHistory}
+        handleToolClick={choose} anchorEl={historyButton} />}
     </div>
   );
-};
-
-export default Toolbar;
+}

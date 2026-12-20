@@ -1,0 +1,70 @@
+.eg-view-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  padding-block: 4px;
+  background: var(--bg-color);
+  color: var(--panel-text, var(--font-color));
+}
+/* Measure the space left after metadata headings, the dock and the legend.
+   The viewport alone does not tell us how much space the tools have. */
+.eg-tools-space {
+  flex: 1 1 540px;
+  min-width: 0;
+  container: eg-tools / inline-size;
+}
+.eg-tools-line, .eg-tools-summary, .eg-view-scale, .eg-metadata-trigger {
+  display: flex;
+  align-items: center;
+}
+.eg-tools-line { gap: 4px 8px; flex-wrap: wrap; }
+.eg-tools-summary { margin-left: auto; gap: 12px; }
+.eg-view-scale {
+  color: var(--panel-muted, var(--font-color));
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.eg-view-scale strong { color: var(--panel-text, var(--font-color)); font-weight: 600; }
+.eg-view-scale span::before { content: "·"; padding: 0 6px; }
+.eg-metadata-trigger {
+  border: 1px solid var(--panel-line, #aebac7);
+  color: var(--panel-accent, var(--font-color));
+  border-radius: 5px;
+  background: var(--panel-bg, var(--bg-color));
+  cursor: pointer;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 4px 7px;
+}
+.eg-metadata-trigger:hover, .eg-metadata-trigger[aria-expanded=true] {
+  background: var(--panel-hover, var(--bg-container-color));
+  border-color: var(--panel-border, currentColor);
+}
+.eg-metadata-trigger[aria-expanded=true] svg { transform: rotate(180deg); }
+.eg-metadata-trigger:focus-visible { outline: 2px solid var(--panel-accent, currentColor); }
+.eg-tools-summary .MetadataSelectionMenu {
+  top: calc(100% + 4px);
+  right: 0;
+  width: min(290px, 100cqw);
+  min-width: 0;
+  max-height: min(420px, 50dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  text-align: left;
+  z-index: 20;
+}
+@container eg-tools (min-width: 600px) and (max-width: 784px) {
+  .eg-tools-summary { flex: 1; justify-content: flex-end; }
+}
+@container eg-tools (max-width: 599px) {
+  .eg-tools-summary { width: 100%; justify-content: space-between; gap: 4px; flex-wrap: wrap; }
+}
+@container eg-tools (max-width: 360px) or (785px <= width <= 830px) or (1070px <= width <= 1080px) {
+  .eg-view-pixels { display: none; }
+}

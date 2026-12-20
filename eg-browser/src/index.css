@@ -574,10 +574,6 @@ button:hover {
   outline-offset: 1px;
 }
 
-.genome-tools .tool-label {
-  display: none;
-}
-
 .eg-browser .browser-header {
   padding-block: 7px;
   border-bottom-color: var(--panel-line);
@@ -589,10 +585,6 @@ button:hover {
 
 .eg-browser .region-button {
   background-color: #626c75;
-}
-
-.eg-browser .genome-tools .active-tool {
-  background-color: #076bd4;
 }
 
 @container eg-browser (min-width: 960px) and (max-width: 1199px) {
@@ -611,19 +603,6 @@ button:hover {
   .eg-browser .assembly-button {
     min-width: 160px;
     max-width: 220px;
-  }
-
-  .eg-browser .genome-tools .tool-label {
-    display: inline;
-    margin-right: 8px;
-  }
-
-  .eg-browser .genome-tools button {
-    min-width: 36px;
-    min-height: 36px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
   }
 }
 
@@ -645,11 +624,6 @@ button:hover {
 }
 
 @container eg-browser (max-width: 599px) {
-  .genome-tools {
-    max-width: calc(100cqw - 40px);
-    flex-wrap: wrap;
-  }
-
   .eg-browser .genome-picker-tabs button {
     font-size: 13px;
     padding: 8px 4px;

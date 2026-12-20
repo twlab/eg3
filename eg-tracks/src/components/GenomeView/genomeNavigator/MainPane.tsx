@@ -15,18 +15,12 @@ import OpenInterval from "../../../models/OpenInterval";
 import "./MainPane.css";
 
 const WHEEL_ZOOM_SPEED = 0.2;
-const SVG_HEIGHT = 66;
-
-// const CHROMOSOME_Y = 10;
-const CHROMOSOME_Y = 0;
-// const SELECTED_BOX_Y = 10;
-const SELECTED_BOX_Y = 0;
-// const RULER_Y = CHROMOSOME_Y + 30;
 const RULER_Y = 30;
-const X_OFFSET = 20;
+// Keep the name below the coordinate labels, including when a tick lands
+// over the middle of a chromosome. Leave room for descenders at the bottom.
+const CHROMOSOME_LABEL_Y = RULER_Y + 28;
+const SVG_HEIGHT = CHROMOSOME_LABEL_Y + 4;
 
-const SELECT_BOX_Y = "0px";
-const SELECT_BOX_HEIGHT = "70px";
 interface GenomeViewerProps {
   containerWidth: number;
   viewRegion: DisplayedRegionModel;
@@ -153,8 +147,8 @@ class MainPane extends React.Component<GenomeViewerProps> {
         <SelectableGenomeArea
           selectableRegion={viewRegion}
           dragLimits={new OpenInterval(0, containerWidth)}
-          y={SELECT_BOX_Y}
-          height={SELECT_BOX_HEIGHT}
+          y={0}
+          height={SVG_HEIGHT}
           onRegionSelected={onRegionSelected}
         >
           <svg
@@ -168,7 +162,8 @@ class MainPane extends React.Component<GenomeViewerProps> {
               genomeConfig={genomeConfig}
               viewRegion={viewRegion}
               width={containerWidth}
-              y={CHROMOSOME_Y}
+              y={0}
+              labelOffset={CHROMOSOME_LABEL_Y}
               x={0}
             />
 
@@ -183,7 +178,7 @@ class MainPane extends React.Component<GenomeViewerProps> {
               viewRegion={viewRegion}
               selectedRegion={selectedRegion}
               onNewViewRequested={onNewViewRequested}
-              y={SELECTED_BOX_Y}
+              y={0}
               x={0}
             />
           </svg>

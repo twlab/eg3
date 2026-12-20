@@ -45,13 +45,17 @@ If the view also shows a genome comparison track, the annotation tracks of the o
 
 #### WashU collections
 
-1. Search by project name, collection or description. Click the information icon (ⓘ) for details.
-2. Select `+` beside a hub. A green check mark means its tracks are available in the facet table at the top of the panel. Some WashU hubs open selected default tracks.
-3. Choose a count in the [facet table](#track-facet-table) to browse the matching tracks. Use `+` beside an individual track to display it.
-
-On hg38, search for **tissue and cell** to explore atlases including Eye, Heart, MASLD and SEAHORSE. **SPN Epigenome** is a subset of the larger **BICAN Basal Ganglia** collection. On mm10, those two projects share a listing. Search for **TaRGET-II** on mm10 to filter mouse exposure studies by tissue, assay, exposure, age or sex.
+1. In **Hubs**, search by project name, collection, assembly, description or URL. Try `tissue and cell` on **hg38** to find Eye, Heart, MASLD and SEAHORSE. Click the information icon (ⓘ) for project details.
+2. Click `+` beside **Eye Epigenome** and **Heart Epigenome**. A green check means the track list has loaded. Some hubs also display default tracks.
 
 ![WashU tissue and cell atlases on hg38](./img/tracks-menu-hubs-washu.png)
+
+3. Choose **Loaded tracks** and search for `eye ATAC`. Each word can match a different field, including the hub name, assembly, track name, label, file type or sample metadata. Capitalization and word order do not matter. This search includes tracks you can add from WashU hubs you loaded and public [UCSC hubs](#ucsc-hubs) you connected. Hubs opened by URL stay in **Custom**.
+4. Click **+ Add** beside **Astrocyte ATAC** to display that track. Clear the search to browse the [facet table](#track-facet-table) by sample and assay. Switch back to **Hubs** to load another collection. Each tab remembers its own search while the panel is open.
+
+![Matching tracks across loaded public hubs](./img/tracks-menu-hubs-search.png)
+
+**SPN Epigenome** is a subset of the larger **BICAN Basal Ganglia** collection. On mm10, those two projects share a listing. Search for **TaRGET-II** on mm10 to filter mouse exposure studies by tissue, assay, exposure, age or sex.
 
 Project availability depends on the genome catalog used by your site. The [WashU catalog](https://github.com/twlab/eg3-genomes) maintains separate lists for each assembly.
 
@@ -125,7 +129,7 @@ The lists are snapshots. The [WashU ENCODE catalog](https://github.com/twlab/eg3
 
 ### Track Facet Table
 
-The facet table organizes the tracks of the loaded hubs by their metadata. Open **Tracks → Track Facet Table**. **Public** lists WashU and UCSC directory hubs. **Custom** lists remote tracks and hubs opened by URL. WashU collections also appear at the top of **Public Data Hubs**.
+The facet table organizes the tracks of the loaded hubs by their metadata. Open **Tracks → Track Facet Table**. **Public** lists WashU and UCSC directory hubs. **Custom** lists remote tracks and hubs opened by URL. You can also reach the table from **Public Data Hubs → Loaded tracks** by clearing the search.
 
 - Choose the metadata shown in rows and columns with the **Row** and **Column** menus (for example Sample and Assay). Choose **Not used** to have no columns.
 - Click a `⊞` header (for example **⊞Assay**) to expand it into its values; click `⊟` to collapse it again.
@@ -268,10 +272,10 @@ When all selected tracks are bigWig or bedGraph tracks, the menu also has an **A
 
 To move a track up or down:
 
-1. Click the **Reorder tool** in the toolbar (the 🔀 button, or press `Alt+R`).
+1. Click **Reorder** (the up and down arrows) in the toolbar or press `Alt+R`.
 2. Drag the track to its new position.
 
-To rearrange many tracks, click the **Re-order Many** button (🔃) in the toolbar. A **Reorder Tracks** panel lists all tracks; drag them into the order you want (the **Columns** slider spreads the list over several columns) and click **Apply**. See [the user interface](./browsing-ui.md) for the other toolbar tools.
+To rearrange many tracks, click the **Reorder many** button (list with arrow) in the toolbar. A **Reorder Tracks** panel lists all tracks; drag them into the order you want (the **Columns** slider spreads the list over several columns) and click **Apply**. See [the user interface](./browsing-ui.md) for the other toolbar tools.
 
 ### Metadata color boxes
 

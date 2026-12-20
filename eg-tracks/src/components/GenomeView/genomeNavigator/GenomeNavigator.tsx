@@ -159,7 +159,9 @@ class GenomeNavigator extends React.Component<
   render() {
 
     return (
-      <div style={{ marginTop: 1 }}>
+      // SVG outlines take no layout space. Leave room for the navigator
+      // and track outlines even when the toolbar between them is hidden.
+      <div style={{ marginTop: 1, paddingBottom: 3 }}>
         <MainPane
           viewRegion={this.state.viewRegion}
           selectedRegion={this.props.selectedRegion}

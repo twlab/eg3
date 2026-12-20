@@ -8,10 +8,12 @@ import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
 import {
   selectCurrentSession,
   selectCurrentSessionId,
-  updateCurrentSession,
+  addTracks,
 } from "@/lib/redux/slices/browserSlice";
 
 import FacetTable from "./FacetTable";
+import { useFacetTracks } from "./useFacetTracks";
+import { indexLoadedTracks, searchHubs, trackGenome, trackKey } from "./publicHubSearch";
 import { PlusIcon, CheckIcon, XMarkIcon } from "@heroicons/react/24/solid";
 import { InformationCircleIcon } from "@heroicons/react/24/outline";
 import { ITrackModel } from "wuepgg3-track";
@@ -30,30 +32,29 @@ import useExpandedNavigationTab from "../../../../../lib/hooks/useExpandedNaviga
 // wuepgg3-track Imports
 import { DataHubParser, Json5Fetcher } from "wuepgg3-track";
 
+const PAGE_SIZE = 25;
+type SearchMode = "hubs" | "tracks";
 type HubStatus = { loading?: boolean; error?: string; count?: number };
 export default function PublicDataHubs() {
   useExpandedNavigationTab();
   const loadedPublicHub = useAppSelector(selectLoadedPublicHub);
-  const publicTracksPool = useAppSelector(selectPublicTracksPool);
   const dispatch = useAppDispatch();
   const currentSession = useAppSelector(selectCurrentSession);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [mode, setMode] = useState<SearchMode>("hubs");
+  const [queries, setQueries] = useState({ hubs: "", tracks: "" });
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  const searchQuery = queries[mode];
+  const loaded = mode === "tracks";
+  const publicTracksPool = useFacetTracks("public", loaded);
+  const searchingTracks = loaded && !!searchQuery.trim();
+  const genome = currentSession?.genomeId ?? "";
   const store = useStore<RootState>();
   const sessionId = useAppSelector(selectCurrentSessionId);
   const [status, setStatus] = useState<Record<string, HubStatus>>({});
   const requests = useRef(new Map<string, AbortController>());
   const [infoHub, setInfoHub] = useState<PublicHub | null>(null);
   const [isModalOpen, setIsModalOpen] = useState<string | null>(null);
-  const [showPoolNotice, setShowPoolNotice] = useState(true);
   const rootRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (publicTracksPool.length > 0) {
-      setShowPoolNotice(true);
-      const t = window.setTimeout(() => setShowPoolNotice(false), 5000);
-      return () => window.clearTimeout(t);
-    }
-  }, [publicTracksPool.length]);
 
   const assemblies = useHubAssemblies();
   const scope = JSON.stringify(assemblies.map(config => config.id));
@@ -71,12 +72,33 @@ export default function PublicDataHubs() {
     (config.publicHubList ?? []).map(hub => ({ ...hub, genome: config.id }))),
   [assemblies]);
 
-  const filtered = useMemo(() => {
-    const term = searchQuery.trim().toLowerCase();
-    return hubs.filter(hub => [hub.name, hub.genome, hub.collection, hub.url, JSON.stringify(hub.description)]
-      .some(value => value?.toLowerCase().includes(term)));
-  }, [hubs, searchQuery]);
+  const filtered = useMemo(() => searchHubs(hubs, queries.hubs), [hubs, queries.hubs]);
   const groupedHubs = _.groupBy(filtered, "collection");
+  const searchTracks = useMemo(() => searchingTracks ? indexLoadedTracks(publicTracksPool, genome) : null,
+    [searchingTracks, publicTracksPool, genome]);
+  const results = useMemo(() => searchTracks?.(queries.tracks) ?? [], [searchTracks, queries.tracks]);
+  const displayed = new Set(currentSession?.tracks.map(track => trackKey(track, genome)));
+
+  function changeSearch(next: SearchMode, query = queries[next]) {
+    setMode(next);
+    setQueries(prev => ({ ...prev, [next]: query }));
+    setLimit(PAGE_SIZE);
+    rootRef.current?.scrollIntoView({ block: "start" });
+  }
+
+  function onTracksAdded(tracks: ITrackModel[]) {
+    // Hub requests can finish after a different hub or a manual addition.
+    const session = selectCurrentSession(store.getState());
+    if (!session || session.id !== sessionId) return;
+    const seen = new Set(session.tracks.map(track => trackKey(track, session.genomeId)));
+    const fresh = tracks.filter(track => {
+      const key = trackKey(track, session.genomeId);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    if (fresh.length) dispatch(addTracks(fresh));
+  }
 
   const loadHub = async (hub: PublicHub) => {
     const key = hub.url;
@@ -105,7 +127,7 @@ export default function PublicDataHubs() {
       }
       dispatch(addPublicTracksPool([...selectPublicTracksPool(state), ...tracks]));
       const defaults = tracks.filter(track => track.showOnHubLoad);
-      if (defaults.length) dispatch(updateCurrentSession({ tracks: [...session.tracks, ...defaults] }));
+      if (defaults.length) onTracksAdded(defaults);
       dispatch(updateLoadedPublicHub({ ...selectLoadedPublicHub(state), [key]: true }));
       report({ count: tracks.length });
     } catch {
@@ -161,50 +183,73 @@ export default function PublicDataHubs() {
       ref={searchBarGeometry.ref}
       className="sticky top-0 z-20 bg-white dark:bg-dark-background pb-1"
     >
-      <div className="flex items-center gap-3 py-1">
-        <input
-          type="search"
-          aria-label="Search hubs"
-          placeholder="Search hubs..."
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          className="min-w-0 flex-1 px-3 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-md focus:ring-2 focus:ring-blue-500 bg-white dark:bg-dark-background text-primary dark:text-white"
-        />
+      <div className="flex flex-wrap items-center justify-between gap-2 py-1">
+        <div role="group" aria-label="Search in" className="inline-flex gap-1 text-sm">
+          {(["hubs", "tracks"] as const).map(key => (
+            <button key={key} type="button" aria-pressed={mode === key}
+              className={`rounded px-2 py-1 font-medium ${mode === key
+                ? "bg-blue-100 text-blue-900 dark:bg-blue-900 dark:text-blue-100"
+                : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"}`}
+              onClick={() => changeSearch(key)}>
+              {key === "hubs" ? "Hubs" : "Loaded tracks"}
+            </button>
+          ))}
+        </div>
         <span className="text-xs text-gray-600 dark:text-gray-300" role="status">
-          {filtered.length === hubs.length ? hubs.length : filtered.length + " of " + hubs.length} {hubs.length === 1 ? "hub" : "hubs"}
+          {loaded ? searchingTracks
+            ? `${results.length.toLocaleString()} ${results.length === 1 ? "match" : "matches"}`
+            : `${publicTracksPool.length.toLocaleString()} loaded`
+            : `${filtered.length === hubs.length ? "" : filtered.length + " of "}${hubs.length} ${hubs.length === 1 ? "hub" : "hubs"}`}
         </span>
       </div>
-      {publicTracksPool.length > 0 && showPoolNotice ? (
-        <div className="px-4  flex justify-center">
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() =>
-              rootRef.current?.scrollIntoView({ behavior: "smooth" })
-            }
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                rootRef.current?.scrollIntoView({ behavior: "smooth" });
-              }
-            }}
-            className="cursor-pointer text-sm rounded-md px-3 py-2 shadow z-30 flex items-center justify-between mx-auto bg-green-200 dark:bg-green-900 text-black dark:text-white"
-            aria-live="polite"
-          >
-            <span>View tracks in the facet table</span>
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                setShowPoolNotice(false);
-              }}
-              aria-label="Dismiss"
-              className="ml-2 "
-            >
-              <XMarkIcon className="size-4 text-gray-600 dark:text-gray-200" />
+      <div className="flex items-center gap-1">
+        <input type="search" aria-label={loaded ? "Search loaded tracks" : "Search hubs"}
+          placeholder={loaded ? "Track, sample, assay or hub" : "Hub, collection or genome"}
+          value={searchQuery} onChange={event => changeSearch(mode, event.target.value)}
+          className="min-w-0 flex-1 px-3 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-md focus:ring-2 focus:ring-blue-500 bg-white dark:bg-dark-background text-primary dark:text-white"
+        />
+        {searchQuery && <button type="button" aria-label="Clear search" className="p-1"
+          onClick={() => changeSearch(mode, "")}><XMarkIcon className="size-4" /></button>}
+      </div>
+      {publicTracksPool.length > 0 && (
+        <div className="pt-1 text-xs text-gray-600 dark:text-gray-300">
+          {loaded ? "Search covers loaded WashU hubs and connected public UCSC hubs." : (
+            <button type="button" className="underline text-blue-700 dark:text-blue-300"
+              onClick={() => changeSearch("tracks", "")}>
+              View tracks in the facet table
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+
+  const renderMatches = () => (
+    <div className="text-sm text-primary dark:text-white">
+      {!results.length && <p className="py-3">No loaded tracks match your search.</p>}
+      {results.slice(0, limit).map(track => {
+        const key = trackKey(track, genome);
+        const added = displayed.has(key);
+        const label = track.options?.label || track.label || track.name || track.url;
+        return (
+          <div key={key} className="flex items-center justify-between gap-2 border-b border-gray-200 dark:border-gray-700 py-2">
+            <div className="min-w-0 break-words">
+              <div className="font-medium">{label}</div>
+              <div className="text-xs text-gray-600 dark:text-gray-300">
+                {[trackGenome(track, genome), track.type, track.datahub].filter(Boolean).join(" · ")}
+              </div>
+            </div>
+            <button type="button" disabled={added} aria-label={`${added ? "Displayed" : "Add"} ${label}`}
+              className="shrink-0 rounded px-2 py-1 text-blue-700 hover:bg-blue-50 disabled:text-gray-500 dark:text-blue-300 dark:hover:bg-gray-800 dark:disabled:text-gray-400"
+              onClick={() => onTracksAdded([track])}>
+              {added ? "Displayed" : "+ Add"}
             </button>
           </div>
-        </div>
-      ) : null}
+        );
+      })}
+      {results.length > limit && <button type="button"
+        className="my-2 text-blue-700 dark:text-blue-300 underline"
+        onClick={() => setLimit(value => value + PAGE_SIZE)}>Show more tracks</button>}
     </div>
   );
 
@@ -304,35 +349,26 @@ export default function PublicDataHubs() {
     );
   };
 
-  const addedTrackUrls = useMemo(() => {
-    if (currentSession) {
-      return new Set(
-        currentSession.tracks.map((track) => track.url || track.name),
-      );
-    } else {
-      return new Set();
-    }
-  }, [currentSession]);
-  function onTracksAdded(tracks: ITrackModel[]) {
-    if (currentSession) {
-      dispatch(
-        updateCurrentSession({
-          tracks: [...currentSession.tracks, ...tracks],
-        }),
-      );
-    }
-  }
+  const addedTrackUrls = useMemo(() => new Set(
+    currentSession?.tracks.map(track => track.url || track.name),
+  ), [currentSession]);
 
   return (
     <div ref={rootRef} className="px-2 pt-1">
-      {currentSession && publicTracksPool.length > 0 ? (
-        <div>
+      {!isModalOpen && renderSearchBar()}
+      {loaded && !publicTracksPool.length && (
+        <p className="py-3 text-sm">No tracks loaded yet. Use + in Hubs or connect a public hub in Tracks → UCSC Hubs.</p>
+      )}
+      {searchingTracks && publicTracksPool.length > 0 && renderMatches()}
+      {loaded && !searchingTracks && currentSession && publicTracksPool.length > 0 && (
+        <>
+          {!isModalOpen && <h2 className="mt-2 text-sm font-semibold text-primary dark:text-white">Facet table</h2>}
           <FacetTable
             tracks={publicTracksPool}
-            addedTracks={currentSession!.tracks as ITrackModel[]}
+            addedTracks={currentSession.tracks}
             onTracksAdded={onTracksAdded}
             publicTrackSets={undefined}
-            addedTrackSets={addedTrackUrls as Set<string>}
+            addedTrackSets={addedTrackUrls}
             addTermToMetaSets={() => {}}
             contentColorSetup={{
               color: "var(--font-color)",
@@ -340,14 +376,11 @@ export default function PublicDataHubs() {
             }}
             setIsModalOpen={setIsModalOpen}
           />
-        </div>
-      ) : (
-        ""
+        </>
       )}
 
-      {!isModalOpen ? (
+      {!loaded && (
         <>
-          {renderSearchBar()}
           {filtered.length === 0 && (
             <p className="py-3 text-sm">{hubs.length ? "No hubs match your search." :
               `No public hubs listed for ${assemblies.map(config => config.id).join(", ")}.`}</p>
@@ -359,8 +392,6 @@ export default function PublicDataHubs() {
           </div>
           {renderInfoModal()}
         </>
-      ) : (
-        ""
       )}
     </div>
   );
