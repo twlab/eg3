@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { indexLoadedTracks, searchHubs, trackKey } from "./publicHubSearch";
+import { indexLoadedTracks, searchHubs, searchUcscHubs, trackKey } from "./publicHubSearch";
 
 const hub = {
   name: "Cardiac atlas", genome: "hg38", collection: "Human tissues",
@@ -11,11 +11,21 @@ const track = {
   metadata: { Sample: ["tissue", { name: "Ventricle" }], Assay: "H3K27ac", Replicate: 3 },
 };
 
-describe("WashU public hub search", () => {
+describe("Public hub search", () => {
   it("matches all words across directory fields, without using track data", () => {
     expect(searchHubs([hub], "  HUMAN hg38   atrium cardiac  ")).toEqual([hub]);
     expect(searchHubs([hub], "heart.json mouse")).toEqual([]);
     expect(searchHubs([hub], "H3K27ac")).toEqual([]);
+  });
+
+  it("searches the live UCSC directory across fields and keeps the current assemblies separate", () => {
+    const heart = { name: "Heart", description: "Cardiac atlas", url: hub.url, genomes: ["hg38","mm10"] };
+    const other = { ...heart, name: "Archive", genomes: ["hg380"] };
+    const hubs = [other, heart];
+    expect(searchUcscHubs(hubs, ["hg38"], "cardiac HEART hg38")).toEqual([{ genome: "hg38", hubs: [heart] }]);
+    expect(searchUcscHubs(hubs, ["hg38", "mm10"], "atlas").map(s => s.genome)).toEqual(["hg38", "mm10"]);
+    expect(searchUcscHubs(hubs, ["hg38"], "archive")).toEqual([]);
+    expect(searchUcscHubs(hubs, ["hg38"], "archive", false)).toEqual([{ genome: "", hubs: [other] }]);
   });
 
   it("finds loaded tracks by label, name, hub, genome, type and nested metadata", () => {

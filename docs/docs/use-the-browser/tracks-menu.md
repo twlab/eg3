@@ -19,7 +19,7 @@ To add several tracks while watching the results, open a page such as **Annotati
 | Entry | What it does |
 | --- | --- |
 | **Annotation Tracks** | Add annotation tracks of the current genome (genes, repeats, conservation, etc.). |
-| **Public Data Hubs** | Browse WashU collections for the current genome. |
+| **[Public Data Hubs](#public-data-hubs)** | Search WashU and UCSC hubs for this genome, then search tracks in the hubs you load. |
 | **[UCSC Hubs](#ucsc-hubs)** | Search the UCSC public directory or open a hub by URL. |
 | **[ENCODE](#encode-and-4dn)** | Search signals, contact maps, peaks and annotations for this assembly. |
 | **[4DN](#encode-and-4dn)** | Find contact matrices, compartments, insulation scores and boundaries. |
@@ -41,12 +41,18 @@ If the view also shows a genome comparison track, the annotation tracks of the o
 
 ### Public Data Hubs
 
-**Tracks → Public Data Hubs** opens the **WashU** collection for your assembly. For the UCSC directory, choose [**Tracks → UCSC Hubs**](#ucsc-hubs). When comparing genomes, check the assembly shown beside a hub or in its group heading.
+Open **Tracks → Public Data Hubs**. The **Hubs** tab starts with WashU collections for the current genome. Type `heart` on **hg38** to find **Heart Epigenome** at WashU and the **Cotney Lab Human Embryonic Heart Hub** at UCSC. Choose **All**, **WashU** or **UCSC** to filter the results. When comparing genomes, check the assembly next to each result or in its group heading.
+
+![Searching for heart across the WashU and UCSC directories](./img/tracks-menu-hubs-search-live.png)
+
+The first search requests the [UCSC directory](#ucsc-hubs). The browser matches words locally against hub names, descriptions, assembly IDs and URLs. Your search terms stay in the browser. If UCSC is unavailable, you can still search WashU or click **Retry**. Clear the search to return to WashU collections.
+
+Choose **+ Load** for a WashU hub or **Browse** for a UCSC hub to load its track list. You can then search across those lists in **Loaded tracks**. Individual tracks in unopened hubs are outside this search. [ENCODE and 4DN](#encode-and-4dn) have their own search panels.
 
 #### WashU collections
 
-1. In **Hubs**, search by project name, collection, assembly, description or URL. Try `tissue and cell` on **hg38** to find Eye, Heart, MASLD and SEAHORSE. Click the information icon (ⓘ) for project details.
-2. Click `+` beside **Eye Epigenome** and **Heart Epigenome**. A green check means the track list has loaded. Some hubs also display default tracks.
+1. In **Hubs**, search for the collection `tissue and cell` on **hg38**, then choose **WashU**. Click the information icon (ⓘ) for project details.
+2. Click **+ Load** beside **Eye Epigenome** and **Heart Epigenome**. A check mark means the track list has loaded. Some hubs also display default tracks.
 
 ![WashU tissue and cell atlases on hg38](./img/tracks-menu-hubs-washu.png)
 

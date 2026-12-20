@@ -1,3 +1,4 @@
+.public-hub-query::-webkit-search-cancel-button { appearance: none; }
 .ucsc-ui {
   --hub-text: #20364a;
   --hub-muted: #526579;

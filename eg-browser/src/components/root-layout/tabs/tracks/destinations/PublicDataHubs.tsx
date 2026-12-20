@@ -11,6 +11,8 @@ import {
   addTracks,
 } from "@/lib/redux/slices/browserSlice";
 
+import { UcscResults } from "./UcscDirectory";
+import { useUcscDirectory } from "./useUcscDirectory";
 import FacetTable from "./FacetTable";
 import { useFacetTracks } from "./useFacetTracks";
 import { indexLoadedTracks, searchHubs, trackGenome, trackKey } from "./publicHubSearch";
@@ -57,7 +59,15 @@ export default function PublicDataHubs() {
   const rootRef = useRef<HTMLDivElement | null>(null);
 
   const assemblies = useHubAssemblies();
-  const scope = JSON.stringify(assemblies.map(config => config.id));
+  const genomes = useMemo(() => assemblies.map(config => config.id), [assemblies]);
+  const scope = JSON.stringify(genomes);
+  const searchingHubs = !loaded && !!queries.hubs.trim();
+  const [source, setSource] = useState("All");
+  const ucsc = useUcscDirectory(genomes, queries.hubs, searchingHubs);
+  const hasLoadedTracks = publicTracksPool.length > 0 ||
+    ucsc.loaded.some(hub => hub.source === "public" && hub.tracks.length > 0);
+  const showWashu = !searchingHubs || source !== "UCSC";
+  const showUcsc = searchingHubs && source !== "WashU";
   useEffect(() => {
     const pending = requests.current;
     setStatus({});
@@ -80,6 +90,8 @@ export default function PublicDataHubs() {
   const displayed = new Set(currentSession?.tracks.map(track => trackKey(track, genome)));
 
   function changeSearch(next: SearchMode, query = queries[next]) {
+    if (next === "hubs" && !query.trim()) setSource("All");
+    if (next !== mode || query !== searchQuery) ucsc.cancelPending();
     setMode(next);
     setQueries(prev => ({ ...prev, [next]: query }));
     setLimit(PAGE_SIZE);
@@ -142,12 +154,15 @@ export default function PublicDataHubs() {
     const { loading, error, count } = status[key] ?? {};
     const isLoaded = loadedPublicHub[key];
     const total = count ?? hub.numTracks;
+    const trackCount = total != null && `${total.toLocaleString()} ${total === 1 ? "track" : "tracks"}`;
     return (
-      <div key={key} className="py-1 text-primary dark:text-white">
-        <div className="flex items-center justify-between gap-2 text-sm">
+      <div key={key} className={searchingHubs ? "ucsc-directory-row" : "py-1 text-primary dark:text-white"}>
+        <div className={searchingHubs ? "contents" : "flex items-center justify-between gap-2 text-sm"}>
           <div className="min-w-0 break-words">
-            <span className="mr-2 text-gray-500 dark:text-gray-300">{hub.genome}</span>
-            {hub.name}
+            {searchingHubs ? <strong>{hub.name}</strong> : <>
+              <span className="mr-2 text-gray-500 dark:text-gray-300">{hub.genome}</span>
+              {hub.name}
+            </>}
             <button
               className="inline-flex align-middle ml-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800"
               onClick={() => setInfoHub(hub)}
@@ -155,11 +170,13 @@ export default function PublicDataHubs() {
             >
               <InformationCircleIcon className="size-4" />
             </button>
+            {searchingHubs && <div className="ucsc-links">{hub.genome}{trackCount && ` · ${trackCount}`}</div>}
+            {error && <p className="text-xs text-red-700 dark:text-red-300" role="alert">{error}</p>}
           </div>
           <div className="flex items-center flex-shrink-0 gap-2">
-            {total != null && <span className="text-xs">{total.toLocaleString()} {total === 1 ? "track" : "tracks"}</span>}
+            {!searchingHubs && trackCount && <span className="text-xs">{trackCount}</span>}
             <button
-              className={`size-7 rounded-md flex items-center justify-center ${isLoaded
+              className={searchingHubs ? "ucsc-open flex items-center gap-1" : `size-7 rounded-md flex items-center justify-center ${isLoaded
                 ? "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200"
                 : "bg-secondary hover:bg-purple-200 dark:bg-dark-secondary dark:text-dark-primary"}`}
               aria-label={`${isLoaded ? "Loaded" : loading ? "Loading" : "Load"} ${hub.name} for ${hub.genome}`}
@@ -168,10 +185,10 @@ export default function PublicDataHubs() {
             >
               {loading ? <span className="size-4 border-2 border-gray-400 border-t-transparent rounded-full animate-spin" />
                 : isLoaded ? <CheckIcon className="size-4" /> : <PlusIcon className="size-4" />}
+              {searchingHubs && (isLoaded ? "Loaded" : loading ? "Loading…" : "Load")}
             </button>
           </div>
         </div>
-        {error && <p className="text-xs text-red-700 dark:text-red-300" role="alert">{error}</p>}
       </div>
     );
   };
@@ -199,19 +216,34 @@ export default function PublicDataHubs() {
           {loaded ? searchingTracks
             ? `${results.length.toLocaleString()} ${results.length === 1 ? "match" : "matches"}`
             : `${publicTracksPool.length.toLocaleString()} loaded`
-            : `${filtered.length === hubs.length ? "" : filtered.length + " of "}${hubs.length} ${hubs.length === 1 ? "hub" : "hubs"}`}
+            : searchingHubs ? genomes.join(" · ") : `${hubs.length} WashU ${hubs.length === 1 ? "hub" : "hubs"}`}
         </span>
       </div>
       <div className="flex items-center gap-1">
         <input type="search" aria-label={loaded ? "Search loaded tracks" : "Search hubs"}
-          placeholder={loaded ? "Track, sample, assay or hub" : "Hub, collection or genome"}
+          placeholder={loaded ? "Track, sample, assay or hub" : "Search WashU and UCSC hubs"}
           value={searchQuery} onChange={event => changeSearch(mode, event.target.value)}
-          className="min-w-0 flex-1 px-3 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-md focus:ring-2 focus:ring-blue-500 bg-white dark:bg-dark-background text-primary dark:text-white"
+          className="public-hub-query min-w-0 flex-1 px-3 py-1 text-sm border border-gray-300 dark:border-gray-600 rounded-md focus:ring-2 focus:ring-blue-500 bg-white dark:bg-dark-background text-primary dark:text-white"
         />
         {searchQuery && <button type="button" aria-label="Clear search" className="p-1"
           onClick={() => changeSearch(mode, "")}><XMarkIcon className="size-4" /></button>}
       </div>
-      {publicTracksPool.length > 0 && (
+      {searchingHubs && (
+        <div role="group" aria-label="Hub source" className="flex flex-wrap items-center gap-1 pt-2 text-xs">
+          {["All", "WashU", "UCSC"].map(name => (
+            <button key={name} type="button" aria-pressed={source === name} onClick={() => {
+              ucsc.cancelPending();
+              setSource(name);
+              rootRef.current?.scrollIntoView({ block: "start" });
+            }} className={`rounded px-2 py-1 ${source === name
+              ? "bg-blue-100 text-blue-900 dark:bg-blue-900 dark:text-blue-100"
+              : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700"}`}>
+              {name}{name === "WashU" ? " · " + filtered.length : name === "UCSC" && ucsc.ready ? " · " + ucsc.count : ""}
+            </button>
+          ))}
+        </div>
+      )}
+      {hasLoadedTracks && (
         <div className="pt-1 text-xs text-gray-600 dark:text-gray-300">
           {loaded ? "Search covers loaded WashU hubs and connected public UCSC hubs." : (
             <button type="button" className="underline text-blue-700 dark:text-blue-300"
@@ -254,16 +286,17 @@ export default function PublicDataHubs() {
   );
 
   const renderHubGroup = (collection: string, hubs: PublicHub[]) => (
-    <div key={collection} className="mb-2 relative">
+    <div key={collection} className={searchingHubs ? "ucsc-ui relative" : "mb-2 relative"}>
       <h2
-        className="text-sm font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400 sticky z-10 bg-white dark:bg-dark-background"
+        className={searchingHubs ? "ucsc-section sticky z-10" :
+          "text-sm font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400 sticky z-10 bg-white dark:bg-dark-background"}
         style={{
           top: `${searchBarGeometry.height}px`,
         }}
       >
-        {collection}
+        {searchingHubs && "WashU · "}{collection}
       </h2>
-      <div className="pl-3 border-l border-gray-200 dark:border-dark-secondary">
+      <div className={searchingHubs ? undefined : "pl-3 border-l border-gray-200 dark:border-dark-secondary"}>
         {hubs.map((hub) => renderHubItem(hub))}
       </div>
     </div>
@@ -357,7 +390,7 @@ export default function PublicDataHubs() {
     <div ref={rootRef} className="px-2 pt-1">
       {!isModalOpen && renderSearchBar()}
       {loaded && !publicTracksPool.length && (
-        <p className="py-3 text-sm">No tracks loaded yet. Use + in Hubs or connect a public hub in Tracks → UCSC Hubs.</p>
+        <p className="py-3 text-sm">No tracks loaded yet. In Hubs, use + to load a WashU hub or Browse to connect a UCSC hub.</p>
       )}
       {searchingTracks && publicTracksPool.length > 0 && renderMatches()}
       {loaded && !searchingTracks && currentSession && publicTracksPool.length > 0 && (
@@ -381,15 +414,15 @@ export default function PublicDataHubs() {
 
       {!loaded && (
         <>
-          {filtered.length === 0 && (
-            <p className="py-3 text-sm">{hubs.length ? "No hubs match your search." :
-              `No public hubs listed for ${assemblies.map(config => config.id).join(", ")}.`}</p>
+          {showWashu && Object.entries(groupedHubs).map(([collection, items]) =>
+            renderHubGroup(collection, items),
           )}
-          <div>
-            {Object.entries(groupedHubs).map(([collection, hubs]) =>
-              renderHubGroup(collection, hubs),
-            )}
-          </div>
+          {showUcsc && <div className="ucsc-ui"><UcscResults directory={ucsc} inline /></div>}
+          {(!showWashu || !filtered.length) && (!showUcsc || (ucsc.ready && !ucsc.count)) && (
+            <p className="py-3 text-sm">{searchingHubs
+              ? "No matching hubs. Try a project name or use Loaded tracks to search by sample or assay."
+              : `No WashU hubs listed for ${genomes.join(", ")}. Type a name to search UCSC hubs.`}</p>
+          )}
           {renderInfoModal()}
         </>
       )}

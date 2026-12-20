@@ -1,4 +1,5 @@
 import type { ITrackModel } from "wuepgg3-track";
+import type { UcscHub } from "@/lib/ucscPublicHubs";
 import type { PublicHub } from "./useHubAssemblies";
 
 export type LoadedTrack = ITrackModel & { datahub?: string };
@@ -20,6 +21,20 @@ export function searchHubs(hubs: PublicHub[], query: string) {
   if (!query.trim()) return hubs;
   const matches = matchWords(query);
   return hubs.filter(hub => matches(text([hub.name, hub.genome, hub.collection, hub.url, hub.description])));
+}
+
+export function searchUcscHubs(hubs: UcscHub[], genomes: string[], query: string, currentOnly = true) {
+  const matches = matchWords(query);
+  const eligible = hubs.filter(hub => matches(text([
+    hub.name, hub.description, hub.url, hub.genomes,
+  ]))).sort((a, b) => a.name.localeCompare(b.name));
+  const sections = genomes.map(genome => ({
+    genome, hubs: eligible.filter(hub => hub.genomes.includes(genome)),
+  }));
+  if (!currentOnly) sections.push({
+    genome: "", hubs: eligible.filter(hub => !genomes.some(id => hub.genomes.includes(id))),
+  });
+  return sections.filter(section => section.hubs.length);
 }
 
 export function trackGenome(track: LoadedTrack, fallback: string) {

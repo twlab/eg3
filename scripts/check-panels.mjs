@@ -169,6 +169,26 @@ try {
 
   // WashU directory search should span hub fields. Only an explicit load
   // makes the hub's individual tracks searchable.
+  const directoryUrl = "https://api.genome.ucsc.edu/list/publicHubs";
+  const hubRoute = "https://api.genome.ucsc.edu/list/tracks?*";
+  const registryRequests = [];
+  const liveHub = "https://example.org/retina/hub.txt";
+  const headers = { "access-control-allow-origin": "*" };
+  await page.route(directoryUrl, route => {
+    registryRequests.push(route.request().url());
+    if (registryRequests.length === 1) return route.fulfill({ status: 503, headers });
+    return route.fulfill({ headers, json: { publicHubs: [
+      { hubUrl: liveHub, shortLabel: "Retina study", longLabel: "Eye group", dbList: "hg38," },
+      { hubUrl: liveHub + ".other", shortLabel: "Other retina", longLabel: "Eye group", dbList: "hg19," },
+    ] } });
+  });
+  let liveReads = 0;
+  await page.route(hubRoute, route => {
+    liveReads++;
+    return route.fulfill({ headers, json: { hubUrl: liveHub, hg38: {
+      signal: { shortLabel: "Retina glia ATAC", type: "bigWig", bigDataUrl: "https://example.org/test/glia.bw" },
+    } } });
+  });
   const hubFile = "https://example.org/test/eye.json";
   const hubReads = [];
   const genomePath = site + "assets/genomes/hg38-*.json";
@@ -192,7 +212,19 @@ try {
   await tracks.click();
   await button("Public Data Hubs").click();
   const directoryQuery = panel.getByLabel("Search hubs", { exact: true });
+  assert.deepEqual(registryRequests, []);
   await directoryQuery.fill("hg38 retina group");
+  await button("Load Eye atlas for hg38").waitFor();
+  await panel.getByRole("button", { name: "Retry", exact: true }).click();
+  await button("Load Retina study for hg38").waitFor();
+  await directoryQuery.fill("retina");
+  assert.equal(await panel.getByText("Other retina", { exact: true }).count(), 0);
+  await directoryQuery.fill("hg38 retina group");
+  await button("WashU · 1").click();
+  assert.equal(await button("Load Retina study for hg38").count(), 0);
+  await button("All").click();
+  assert.deepEqual(registryRequests, [directoryUrl, directoryUrl]);
+  assert.equal(liveReads, 0);
   assert.equal(await button("Load Heart atlas for hg38").count(), 0);
   assert.deepEqual(hubReads, []);
   await button("Load Eye atlas for hg38").click();
@@ -210,6 +242,19 @@ try {
   await panel.getByText("Facet table", { exact: true }).waitFor();
   await button("Hubs").click();
   assert.equal(await directoryQuery.inputValue(), "hg38 retina group");
+  await button("Load Retina study for hg38").click();
+  await panel.getByRole("checkbox", { name: "Retina glia ATAC" }).waitFor();
+  await button("Back").click();
+  await button("Loaded tracks").click();
+  await panel.getByLabel("Search loaded tracks").fill("glia atac");
+  await panel.getByText("2 matches", { exact: true }).waitFor();
+  assert.ok(await button("Displayed Astrocyte").isDisabled());
+  assert.ok(await button("Add Retina glia ATAC").isEnabled());
+  assert.equal(liveReads, 1);
+  assert.equal(registryRequests.length, 2);
+  assert.ok(!hubReads.some(url => url.includes("glia.bw")));
+  await page.unroute(hubRoute);
+  await page.unroute(directoryUrl);
   await page.unroute(genomePath);
 
   // Public hub discovery is opt-in. Only a matching assembly can be loaded,
@@ -217,7 +262,7 @@ try {
   let directories = 0;
   let listings = 0;
   let signals = 0;
-  const hubUrl = "https://tracks.example.org/hub.txt";
+  const hubUrl = "https://custom.example.org/hub.txt";
   const cors = { "access-control-allow-origin": "*" };
   await page.route("https://tracks.example.org/**", route => {
     signals++;
@@ -327,7 +372,8 @@ try {
 
   // Native hub metadata is fetched directly, including nested relative paths.
   // Only a selection should start the data reader, never a hidden sibling.
-  const custom = "https://custom.example.org/hub.txt";
+  // A custom connection to a listed URL must not replace the public connection.
+  const custom = hubUrl;
   const metadata = {
     "/hub.txt": "hub lab\nshortLabel Lab\ngenomesFile genomes.txt",
     "/genomes.txt": "genome hg19\ntrackDb wrong.txt\n\ngenome hg38\ntrackDb hg38/trackDb.txt",
@@ -376,7 +422,7 @@ try {
   // The shared search includes connected public UCSC tracks, never pasted
   // custom hubs, unsupported rows or HTTP-only metadata previews.
   await button("Public Data Hubs").click();
-  await button("Loaded tracks").click();
+  await button("View tracks in the facet table").click();
   const publicQuery = panel.getByLabel("Search loaded tracks");
   await publicQuery.fill("signal");
   await panel.getByText("1 match", { exact: true }).waitFor();
