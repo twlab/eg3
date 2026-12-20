@@ -68,6 +68,30 @@ class ReleaseTests(unittest.TestCase):
         for path in self.output.parent.iterdir():
             self.assertEqual(path.read_bytes(), (copy.parent / path.name).read_bytes())
 
+    def test_negative_strand_transcript_order_round_trips(self):
+        descending = CODING.replace("7,15,\t10,20,", "17,13,7,\t20,15,10,")
+        self.source.write_text(descending + "\n")
+        self.build()
+        with pysam.TabixFile(str(self.output), encoding="utf-8") as tabix:
+            self.assertEqual(list(tabix.fetch("chr1", 7, 20)), [descending])
+        with gzip.open(str(self.output) + ".names.tsv.gz", "rt") as index:
+            self.assertEqual(index.read(), "A\tchr1\t7\t20\t-\tG1\tTX1\n")
+
+    def test_rejects_invalid_exon_order_and_pairs(self):
+        for strand, starts, ends in [
+            ("+", "17,13,7", "20,15,10"),
+            (".", "17,13,7", "20,15,10"),
+            ("-", "17,7,13", "20,10,15"),
+            ("-", "17,13,7", "20,18,10"),
+            ("-", "17,13,7", "20,12,10"),
+            ("-", "17,13,7", "20,15"),
+        ]:
+            with self.subTest(strand=strand, starts=starts, ends=ends):
+                row = CODING.replace("\t-\t", f"\t{strand}\t")
+                self.source.write_text(row.replace("7,15,\t10,20,", f"{starts}\t{ends}"))
+                self.build(error="exon")
+                self.assertFalse(list(self.output.parent.iterdir()))
+
     def test_index_boundary_and_no_overwrite(self):
         for end, suffix in [(2**29, ".tbi"), (2**29 + 1, ".csi")]:
             output = self.output.parent / f"{end}.refbed.gz"

@@ -72,6 +72,11 @@ def bounds(line, number, lengths):
         raise ValueError(f"line {number} has invalid CDS bounds")
     if len(starts) != len(ends):
         raise ValueError(f"line {number} has unequal exon counts")
+    # Some legacy minus-strand files list exons in transcript order. Walk
+    # those pairs backwards for validation only, preserving the original row.
+    if fields[5] == "-" and starts[0] > starts[-1]:
+        starts.reverse()
+        ends.reverse()
     previous = start
     for left, right in zip(starts, ends):
         if not previous <= left < right <= end:

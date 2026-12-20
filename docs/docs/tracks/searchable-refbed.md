@@ -148,7 +148,7 @@ python prepare_refbed_release.py sgdGene_load release/sgdGene.refbed.gz \
   --chromosomes chromosomes.json
 ```
 
-The tool checks chromosome bounds, coding regions and exons, sorts the rows, chooses TBI or CSI and reads back the indexed records. It preserves the input fields, including descriptions, and refuses to overwrite a release. Use a local folder that supports hard links and has space to stage all three files.
+The tool checks chromosome bounds, coding regions and exons, sorts the rows, chooses TBI or CSI and reads back the indexed records. It preserves the input fields, including descriptions, and refuses to overwrite a release. On the negative strand, exon pairs can be in ascending genomic order or descending transcript order. The tool checks that each start stays paired with its end and rejects mixed order or overlapping exons. Use a local folder that supports hard links and has space to stage all three files.
 
 1. Check `release/sgdGene.refbed.gz.manifest.json`. Compare the record counts with the input. Review `unmatchedContigs` before publication. These records remain in the file but the browser may be unable to navigate to them. `skippedLines` counts comments and blank lines. Keep the manifest and its file checksums for future verification.
 2. Upload the BGZF file, coordinate index and name index together in a new versioned directory. For [CSI](#long-contigs), set the full `indexUrl`.

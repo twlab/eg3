@@ -4,6 +4,7 @@
  * @author Silas Hsu
  */
 
+import { referenceGenome } from "../geneSearch/referenceGenome";
 import parseColor from "parse-color";
 import _ from "lodash";
 // import iwanthue from "iwanthue";
@@ -366,7 +367,7 @@ export const getSymbolRegions = async (genomeName: string, symbol: string) => {
     getOnlyNames: false,
   };
 
-  const url = new URL(`${AWS_API}/${genomeName}/genes/queryName`);
+  const url = new URL(`${AWS_API}/${referenceGenome(genomeName)}/genes/queryName`);
   Object.keys(params).forEach((key) =>
     url.searchParams.append(key, params[key])
   );

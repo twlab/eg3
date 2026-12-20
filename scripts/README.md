@@ -33,7 +33,7 @@ python prepare_refbed_release.py sgdGene_load release/sgdGene.refbed.gz \
   --chromosomes chromosomes.json
 ```
 
-The builder checks transcript, coding and exon bounds. It sorts the rows, compresses the data and reads every record back using the coordinate index. It retains duplicate records, unknown contigs, empty descriptions and structured JSON. Check `unmatchedContigs` and the row counts in `sgdGene.refbed.gz.manifest.json` before publishing. `skippedLines` counts blank and comment lines. The manifest includes SHA-256 hashes of the inputs and all three output files. Archive it with the release.
+The builder checks transcript, coding and exon bounds. Negative-strand transcripts can list exon pairs in ascending genomic order or descending transcript order. The original order is preserved. Mixed order and overlapping exons cause an error. It sorts the rows, compresses the data and reads every record back using the coordinate index. It retains duplicate records, unknown contigs, empty descriptions and structured JSON. Check `unmatchedContigs` and the row counts in `sgdGene.refbed.gz.manifest.json` before publishing. `skippedLines` counts blank and comment lines. The manifest includes SHA-256 hashes of the inputs and all three output files. Archive it with the release.
 
 Host the data, its `.tbi` or `.csi` coordinate index and its `.names.tsv.gz` search index in a new versioned folder. Set `options.searchIndex` in the catalog. For CSI, set `indexUrl` explicitly. The builder works in memory and needs a local output folder that supports hard links. It refuses to replace a previous release.
 
