@@ -101,6 +101,7 @@ export interface ITrackModel {
   url: string;
   indexUrl?: string;
   metadata: ITrackModelMetadata;
+  datahub?: string;
   fileObj?: Blob;
   files?: Blob;
   apiConfig?: Record<string, string>;

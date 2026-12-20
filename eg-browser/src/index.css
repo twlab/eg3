@@ -55,8 +55,8 @@ body {
   /* rounded */
 }
 
-/* The open track menu already identifies the selection. */
-.eg-browser:has(.TrackContextMenu-body) .track-selection-notice {
+/* The track menu and list already identify the selection. */
+.eg-browser:has(.TrackContextMenu-body, .eg-track-list) .track-selection-notice {
   display: none;
 }
 

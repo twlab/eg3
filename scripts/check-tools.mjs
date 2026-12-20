@@ -23,7 +23,7 @@ try {
     if (!file.startsWith(dist + path.sep)) return route.abort();
     if (/\/assets\/genomes\/hg38-[\w-]+\.json$/.test(url.pathname)) {
       const genome = JSON.parse(readFileSync(file, "utf8"));
-      genome.defaultTracks = ["First", "Second"].map(name => ({ type: "ruler", name, metadata: { sample: name } }));
+      genome.defaultTracks = ["First", "Second"].map(name => ({ type: "ruler", name, metadata: { sample: name, tissue: name === "First" ? "heart" : "lung" } }));
       return route.fulfill({ json: genome });
     }
     return route.fulfill({ path: file });
@@ -191,8 +191,65 @@ try {
       .some(bounds => bounds.left < left && bounds.right > left);
   }, originalPosition);
   await checkRuler();
+  // Track List shares selection with the viewer. Filtered actions must
+  // leave previously selected rows outside the filter alone.
+  const command = name => page.getByRole("button", { name, exact: true });
+  const list = page.locator(".eg-track-list");
+  const openList = async () => {
+    await command("Tracks").click();
+    await command("Track List").click();
+    await list.waitFor();
+  };
+  const closeList = async () => {
+    await command("Close").click();
+    // Let the exiting navigation stack unmount before re-opening Tracks.
+    await page.locator(".eg-menu-anchor").waitFor({ state: "detached" });
+  };
+  const order = (...expected) => page.waitForFunction(names => {
+    const labels = Array.from(document.querySelectorAll(".TrackLegend-label"), el => el.textContent);
+    return names.length === labels.length && names.every((name, i) => labels[i] === name);
+  }, expected);
+  await legends.first().click({ modifiers: ["Shift"] });
+  await openList();
+  assert.ok(await list.getByLabel("Select First").isChecked());
+  await list.getByLabel("Search track list").fill("LUNG ruler");
+  await list.getByLabel("Select matches").check();
+  await command("Move to top").click();
+  await order("Second", "First");
+  await command("Remove (1)").click();
+  await order("First");
+  await command("Show all").click();
+  assert.ok(await list.getByLabel("Select First").isChecked());
+  await closeList();
+  await button("Undo").click();
+  await order("Second", "First");
+  await openList();
+  assert.equal(await list.getByRole("table", { name: "Removed tracks" }).count(), 0);
+  await closeList();
+  await button("Redo").click();
+  await order("First");
+  await openList();
+  await command("Add Second").click();
+  await order("First", "Second");
+
+  // Emptying the view must clear the renderer's selection references too.
+  await list.getByLabel("Select all", { exact: true }).check();
+  await command("Remove (2)").click();
+  await order();
+  await page.keyboard.press("Escape");
+  await list.waitFor({ state: "hidden" });
+  await openList();
+  await command("Restore all (2)").click();
+  await order("First", "Second");
+  await closeList();
+  await legends.first().click({ button: "right" });
+  await command("Remove track").click();
+  await order("Second");
+  await openList();
+  await command("Add First").click();
+  await order("Second", "First");
   assert.deepEqual(errors, []);
-  console.log("Passed offline toolbar, shortcuts, navigation, history, track selection, mobile layout and ruler checks.");
+  console.log("Passed offline toolbar, shortcuts, navigation, history, track selection, Track List, mobile layout and ruler checks.");
 } finally {
   await browser.close();
 }

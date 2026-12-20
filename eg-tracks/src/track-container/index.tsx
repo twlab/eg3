@@ -67,6 +67,7 @@ export function TrackContainerRepresentable({
       url: track.url,
       indexUrl: track.indexUrl,
       metadata: track.metadata,
+      ...(track.datahub && { datahub: track.datahub }),
       ...(track.type === "omeroidr" && { apiConfig: track.apiConfig }),
       queryEndpoint: track.queryEndpoint,
       querygenome: track.querygenome,
@@ -96,6 +97,7 @@ export function TrackContainerRepresentable({
         url: track.url,
         indexUrl: track.indexUrl,
         metadata: track.metadata,
+        datahub: track.datahub,
         apiConfig: track.apiConfig,
         queryEndpoint: track.queryEndpoint,
         querygenome: track.querygenome,
@@ -122,7 +124,11 @@ export function TrackContainerRepresentable({
         cache.set(cacheKey, new TrackModel(track));
       }
 
-      result.push(cache.get(cacheKey)!);
+      const model = cache.get(cacheKey)!;
+      // The manager consumes this flag. A second edit can reuse the same rows
+      // (for example a reorder while the first request is still pending).
+      if (track.changeConfigInitial) model.changeConfigInitial = true;
+      result.push(model);
     }
 
     for (const key of cache.keys()) {

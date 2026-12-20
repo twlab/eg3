@@ -132,6 +132,8 @@ With the reorder tool, drag a track up or down and release it where it should go
 
 To move many tracks at once, click **Reorder many**. The panel lists all tracks with their type. Drag and drop them into the order you want, then click **Apply**. The **Columns** slider spreads the list over several columns, which helps when there are many tracks.
 
+To move a group by label, assay or tissue, open [**Tracks → Track List**](tracks-menu.md#track-list), search, then choose **Select matches**. Use the arrows to move the group in one step.
+
 ![The Reorder Tracks panel](./img/browsing-ui-reorder-many.png)
 
 ## Highlight regions

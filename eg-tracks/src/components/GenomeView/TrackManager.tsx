@@ -4460,9 +4460,8 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   // MARK: [tracks]
 
   useEffect(() => {
-    if (!initialLoad.current && tracks && tracks.length === 0) {
-      setTrackComponents([]);
-    } else if (
+    if (
+      tracks.length === 0 ||
       shouldSyncTracks(tracks, trackManagerState.current.caches, initialLoad.current)
     ) {
       const filteredTracks = tracks.filter(
@@ -4474,6 +4473,13 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       const tracksInView = [...trackComponents.map((item) => item.trackModel)];
 
       if (!arraysHaveSameTrackModels(filteredTracks, tracksInView)) {
+        // A list edit or Undo can change membership and selection together.
+        selectedTracks.current = {};
+        activeColorSelection.current = null;
+        setConfigMenu(null);
+        for (const track of filteredTracks) {
+          if (track.isSelected) selectedTracks.current[track.id] = "";
+        }
         const newGenomealignTracks = filteredTracks.filter(
           (item) => item.type === "genomealign",
         );
@@ -4546,7 +4552,8 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                 if (trackComponent.trackModel.type === "genomealign") {
                   checkHasGenAlign = true;
                 }
-                newTrackComponents.push(trackComponent);
+                newTrackComponents.push(trackComponent.trackModel.isSelected === curTrackModel.isSelected
+                  ? trackComponent : { ...trackComponent, trackModel: curTrackModel });
               }
 
               foundComp = true;
@@ -4589,8 +4596,9 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
         trackManagerState.current.tracks = filteredTracks;
 
         setTrackComponents(newTrackComponents);
-        queueRegionToFetch(dataIdx.current);
-        onTracksChange(filteredTracks);
+        // The containing session supplied this change. Echoing normalized
+        // models back to it would create another history entry on Undo.
+        if (filteredTracks.length) queueRegionToFetch(dataIdx.current);
       } else {
         selectedTracks.current = {};
         // for options that don't need to redraw tracks, select, legend font color, reorder
@@ -4908,7 +4916,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
           onRegionSelected={onRegionSelected}
         />
       )}
-      <OutsideClickDetector onOutsideClick={checkOutsideClick}>
+      <OutsideClickDetector onOutsideClick={checkOutsideClick} ignoreSelector="[data-eg-track-controls]">
         {showToolBar === true ? (
           <div className="eg-view-tools" style={{ width: windowWidthRef.current + legendWidth }}>
             <div className="eg-tools-space">
