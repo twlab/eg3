@@ -1,17 +1,21 @@
 .TrackLegend-wrap {
   display: flex;
   width: 100%;
+  min-width: 0;
+  overflow: hidden;
   flex-direction: column;
   justify-content: space-between;
 }
 
 .TrackLegend-label {
-  margin: 0px;
-  min-height: 11px;
-  font-size: x-small;
-  line-height: 1;
-  word-wrap: break-word;
-  word-break: break-all;
+  margin: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 14px;
+  white-space: normal;
+  overflow-wrap: anywhere;
   overflow: hidden;
 }
 

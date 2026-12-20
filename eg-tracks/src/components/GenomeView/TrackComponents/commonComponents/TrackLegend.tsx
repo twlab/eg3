@@ -11,6 +11,7 @@ import { BASE_COLORS, Sequence } from "../GenomeAlignComponents/Sequence";
 import LinearDrawingModel from "../../../../models/LinearDrawingModel";
 import DisplayedRegionModel from "../../../../models/DisplayedRegionModel";
 
+import HiddenIndicator from "./HiddenIndicator";
 import "./TrackLegend.css";
 
 interface TrackLegendProps {
@@ -28,6 +29,7 @@ interface TrackLegendProps {
   selectedRegion?: DisplayedRegionModel; // the region for viewing, without expansion
   axisLegend?: any;
   label?: string;
+  hiddenItems?: { count: number; xOffset: number };
   legendWidth?: number;
 }
 
@@ -164,16 +166,6 @@ class TrackLegend extends React.PureComponent<
     }
   }
 
-  getLabelWidth() {
-    if (this.props.axisScale) {
-      return (
-        (this.props.legendWidth ? this.props.legendWidth : 120) - AXIS_WIDTH
-      );
-    } else {
-      return undefined;
-    }
-  }
-
   plotATCGLegend() {
     const divs = Object.entries(BASE_COLORS).map((base) => {
       return (
@@ -197,6 +189,7 @@ class TrackLegend extends React.PureComponent<
       trackWidth,
       selectedRegion,
       label,
+      hiddenItems,
       forceSvg,
     } = this.props;
     if (height <= 0) {
@@ -204,10 +197,12 @@ class TrackLegend extends React.PureComponent<
     }
 
     const axisHeight = axisScaleReverse ? height * 0.5 : height;
+    const labelText = trackModel.options?.label || label || "";
+    const legendWidth = this.props.legendWidth || 120;
     const styleObj = {
       display: "flex",
-      width: this.props.legendWidth ? this.props.legendWidth : 120,
-      minWidth: 120,
+      width: legendWidth,
+      minWidth: legendWidth,
       height: axisHeight,
 
       zIndex: 10,
@@ -220,9 +215,15 @@ class TrackLegend extends React.PureComponent<
       styleObj["color"] = "var(--font-color)";
     }
     const divStyle = Object.assign(styleObj, style);
+    // Leave one row for the count. On single-row annotations put a compact
+    // count beside the name instead of covering it.
+    const compact = !!hiddenItems && axisHeight < 30;
+    const countWidth = compact ? Math.min(48, Math.floor(legendWidth * 0.4)) : legendWidth;
+    const labelHeight = axisHeight - (hiddenItems && !compact ? 16 : 0);
     const pStyle = {
-      width: this.getLabelWidth(),
-      maxHeight: height,
+      maxHeight: labelHeight,
+      marginRight: compact ? countWidth : undefined,
+      WebkitLineClamp: Math.max(1, Math.floor(labelHeight / 14)),
     };
 
     let axis;
@@ -232,7 +233,7 @@ class TrackLegend extends React.PureComponent<
         <svg
           width={AXIS_WIDTH}
           height={axisHeight}
-          style={{ overflow: "visible" }}
+          style={{ overflow: "visible", flexShrink: 0 }}
         >
           <title>{axisScale.domain().join(" to ")}</title>
           <TranslatableG innerRef={this.handleRef} x={AXIS_WIDTH - 1} />
@@ -312,23 +313,9 @@ class TrackLegend extends React.PureComponent<
       <div ref={this.containerRef} style={{ ...divStyle, cursor: "pointer" }}>
         <div
           className="TrackLegend-wrap"
-          title={[
-            trackModel.options ? trackModel.options.label : "",
-            ...subTrackLabels,
-          ]
-            .filter(Boolean)
-            .join("\n")}
+          title={[labelText, ...subTrackLabels].filter(Boolean).join("\n")}
         >
-          <p
-            className="TrackLegend-label"
-            style={{ ...pStyle, wordWrap: "break-word", whiteSpace: "normal" }}
-          >
-            {trackModel?.options?.label
-              ? trackModel?.options?.label
-              : label
-                ? label
-                : ""}
-          </p>
+          <p className="TrackLegend-label" style={pStyle}>{labelText}</p>
           <div
             style={{ display: "flex", alignItems: "center", fontSize: "12px" }}
           >
@@ -348,6 +335,15 @@ class TrackLegend extends React.PureComponent<
           )}
         </div>
         {axis}
+        {hiddenItems && (
+          <HiddenIndicator
+            numHidden={hiddenItems.count}
+            height={axisHeight}
+            xOffset={hiddenItems.xOffset}
+            width={countWidth}
+            compact={compact}
+          />
+        )}
       </div>
     );
   }
