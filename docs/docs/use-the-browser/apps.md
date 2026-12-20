@@ -16,6 +16,7 @@ Some examples below show an earlier panel layout. The instructions use the curre
 - [Session](#session) lets guests save, share and load sessions.
 - [Go Live](./share-settings-help.md#go-live) lets a presenter share a view with read-only followers. Signed-in hosts can also [collaborate on tracks](./share-settings-help.md#collaborate-on-tracks) with approved editors.
 - [Screenshot](#screenshot) exports the current view as an SVG or PDF image.
+- [Export Movie](#export-movie) saves a dynamic track as MP4 or animated GIF.
 - [Fetch Sequence](#fetch-sequence) retrieves the genomic sequence of the current view or a list of regions.
 
 ## Region Set View
@@ -134,6 +135,19 @@ The Screenshot app re-draws the tracks of the current view as a vector image, fo
 ![The Screenshot app](./img/apps-screenshot.png)
 
 The image is taken when the app opens. If you change the view while the panel is open, click **Retake Screenshot** to update it. If there are no tracks in the view, the panel shows "No tracks in view".
+
+## Export Movie
+
+To share an animation of one track, open the full Browser and [add a dynamic track](../tracks/dynamic-tracks.md#create-a-dynamic-track-from-selected-rows). You can also use a dynamic bedgraph file. The movie includes the visible genomic interval. Other rows and Browser controls stay out of the movie.
+
+1. Zoom to the region of interest and wait for the track to load. Open **Apps** → **Export Movie**.
+2. Choose a **Dynamic track**. Play the preview, drag the slider or step between frames. Previewing and exporting work even if the track is paused.
+3. Choose **MP4** and the number of **Cycles**, or **GIF** for a continuously looping animation. Adjust **Speed**. Turn off **Include labels** to omit the frame number, sample name and coordinates.
+4. Check the output dimensions and duration, then choose **Download MP4** or **Download GIF**. Each export starts at the first frame and keeps the track's vertical orientation. Leave the view unchanged until the download starts.
+
+![Export Movie preview of four mouse histone signals with speed, cycle and label controls](./img/apps-export-movie.png)
+
+The Browser creates the file locally. If MP4 encoding is unavailable in your browser, choose GIF. Each export supports up to 1,000 frames including repeats. Reduce **Cycles** if needed. **Cancel** stops the export without changing the track.
 
 ## Fetch Sequence
 

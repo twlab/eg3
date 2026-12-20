@@ -13,6 +13,7 @@ import { displayModeComponentMap, formatDataByType } from "./displayModeComponen
 
 vi.mock("../TrackManager", () => ({}));
 const scene = vi.hoisted(() => vi.fn((_props: any) => null));
+vi.mock("./AnimatedPlots", () => import("./DynamicRenderers"));
 vi.mock("./commonComponents/numerical/PixiScene", () => ({ PixiScene: scene }));
 
 const chr = new Feature("chr1", new ChromosomeInterval("chr1", 0, 12));
@@ -96,4 +97,20 @@ it("shows the parent palette, units, a real zero and a missing value at one locu
   expect(html).toContain("background-color:#b94a43");
   expect(html).toMatch(/Before.*0\.00.*RPM.*After.*No data/);
   expect(html).toContain("chr1:1-1");
+});
+
+it("keeps a zero baseline for negative dynamic bedGraph samples", () => {
+  const renderArray = (values: number[]) => {
+    renderToStaticMarkup(displayModeComponentMap.dbedgraph({
+      trackModel: new TrackModel({ name: "Array", type: "dbedgraph" }),
+      xvaluesData: Array(12).fill(values), formattedData: [], initialLoad: true,
+      trackState: { visWidth: 12, visRegion, viewWindow },
+      configOptions: trackOptionMap.dbedgraph.defaultOptions,
+    }));
+    return scene.mock.lastCall![0].scales;
+  };
+  const negative = renderArray([-4, -4]);
+  expect(negative).toMatchObject({ min: -4, max: 0 });
+  expect(negative.valueToY(-4)).toBeGreaterThan(negative.valueToY(0));
+  expect(renderArray([0, 0])).toMatchObject({ min: 0, max: 1 });
 });

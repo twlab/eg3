@@ -1,3 +1,4 @@
+import { needsFullBrowser } from "../lib/browserFeatures";
 import DisplayedRegionModel from "../models/DisplayedRegionModel";
 import type { GenomeConfig } from "../models/genomes/GenomeConfig";
 import { TrackModel } from "../models/TrackModel";
@@ -57,7 +58,7 @@ export interface ViewerResult {
 
 async function readTrack(request: ViewerRequest) {
   const { model, region, genomeName, width, reload } = request;
-  if (model.type === "genomealign" || model.type === "g3d") {
+  if (model.type === "genomealign" || model.type === "g3d" || needsFullBrowser(model.type)) {
     return { error: "This track needs the full browser.", records: [] };
   }
   // Use the shared loader once, including its indexed BAM and Hi-C readers.

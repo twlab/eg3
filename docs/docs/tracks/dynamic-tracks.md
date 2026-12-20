@@ -24,6 +24,8 @@ The screenshots on this page show a single frame. In the Browser these tracks ke
 
 To animate tracks already on screen, [create a dynamic track from selected rows](#create-a-dynamic-track-from-selected-rows).
 
+All five types support [**Apps** → **Export Movie**](../use-the-browser/apps.md#export-movie) in the full Browser. The animation renderer loads when a dynamic track opens. The [basic mirror and viewer](../installation.md#basic-builds) omit animation and 3D.
+
 ## Dynamic bedgraph (`dbedgraph`)
 
 ### File format

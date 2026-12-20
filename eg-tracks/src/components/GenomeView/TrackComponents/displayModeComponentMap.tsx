@@ -52,12 +52,14 @@ import InteractionTrackComponent from "./InteractionComponents/InteractionTrackC
 import { GenomeInteraction } from "../../../getRemoteData/GenomeInteraction";
 import FiberTrackComponent from "./bedComponents/FiberTrackComponent";
 import FiberAnnotation from "./bedComponents/FiberAnnotation";
-import DynamicplotTrackComponent from "./commonComponents/numerical/DynamicplotTrackComponent";
+import {
+  DynamicplotTrackComponent,
+  DynamicInteractionTrackComponents,
+  DynamicBedTrackComponents,
+  DynamicNumericalTrack,
+} from "./AnimatedPlots";
 import QBedTrackComponents from "./QBedComponents/QBedTrackComponents";
 import BoxplotTrackComponents from "./commonComponents/stats/BoxplotTrackComponents";
-import DynamicInteractionTrackComponents from "./InteractionComponents/DynamicInteractionTrackComponents";
-import DynamicBedTrackComponents from "./bedComponents/DynamicBedTrackComponents";
-import DynamicNumericalTrack from "./commonComponents/numerical/DynamicNumericalTrack";
 import Snp from "../../../models/Snp";
 import SnpAnnotation from "./SnpComponents/SnpAnnotation";
 import { BamAlignment } from "../../../models/BamAlignment";

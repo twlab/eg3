@@ -1,3 +1,4 @@
+import { needsFullBrowser } from "wuepgg3-track/src/lib/browserFeatures";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigation, type NavigationComponentProps } from "@/components/core-navigation/NavigationStack";
 import { openBrowserHub } from "@/lib/ucscConnection";
@@ -655,7 +656,7 @@ function AddDataHubs({ expanded }: { expanded?: string }) {
 function supportedOnly(groups: { [group: string]: string[] }) {
   const result: { [group: string]: string[] } = {};
   for (const [group, types] of Object.entries(groups)) {
-    const supported = types.filter(isSupportedTrackType);
+    const supported = types.filter(type => isSupportedTrackType(type) && !needsFullBrowser(type));
     if (supported.length > 0) {
       result[group] = supported;
     }

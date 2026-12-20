@@ -12,6 +12,7 @@ import postcss from "postcss";
 import { zipSync } from "fflate";
 import { createNotices } from "./embed-notices.mjs";
 
+const basic = process.argv.includes("--basic");
 const root = fileURLToPath(new URL("../", import.meta.url));
 const source = path.resolve(root, "../eg-tracks/src/embed");
 const downloads = path.resolve(root, "../docs/static/downloads/embed");
@@ -23,15 +24,27 @@ const peers = [/^react(\/.*)?$/, /^react-dom(\/.*)?$/];
 
 const output = path.resolve(root, "../dist");
 await mkdir(output, { recursive: true });
-await mkdir(downloads, { recursive: true });
-// A clean staging directory prevents old hashed chunks from entering a new tarball.
-const stage = await mkdtemp(path.join(output, "twlab-eg-"));
 const defines = {
   global: "globalThis",
   "process.env.NODE_ENV": JSON.stringify("production"),
   "process.env": "{}",
   __BUILD_VERSION__: JSON.stringify(manifest.version),
+  __EG3_BASIC__: JSON.stringify(basic),
 };
+
+// Check the actual Rollup graph, including inline workers, before minification.
+function viewerPlugins() {
+  return [notices.plugin, basic && {
+    name: "check-basic-viewer",
+    renderChunk(_, chunk) {
+      for (const id of Object.keys(chunk.modules)) {
+        if (/\/(?:pixi\.js|@pixi|3dmol)\//i.test(id.replaceAll("\\", "/"))) {
+          this.error("Unexpected renderer in the basic viewer: " + id);
+        }
+      }
+    },
+  }];
+}
 
 async function viewer(standalone) {
   // GenomeViewer receives its assembly explicitly. Shared session utilities also
@@ -39,8 +52,8 @@ async function viewer(standalone) {
   const result = await build({
     root, configFile: false, publicDir: false, envFile: false, logLevel: "error",
     define: defines,
-    worker: { plugins: () => [notices.plugin] },
-    plugins: [notices.plugin, react(), {
+    worker: { plugins: viewerPlugins },
+    plugins: [...viewerPlugins(), react(), {
       name: "external-assembly", enforce: "pre",
       resolveId(id) { if (id.endsWith("/genomes/allGenomes")) return "\0embed-catalog"; },
       load(id) {
@@ -81,7 +94,8 @@ async function viewer(standalone) {
     define: { __WUEPGG_CSS__: JSON.stringify(String(css.source).replaceAll(":root", ":host")) },
   });
   const bytes = gzipSync(js.code).byteLength;
-  console.log(`${standalone ? "Standalone" : "React"} viewer: ${bytes} bytes gzip`);
+  const name = basic ? "Basic" : standalone ? "Standalone" : "React";
+  console.log(`${name} viewer: ${bytes} bytes gzip`);
   if (bytes > 1_000_000) throw new Error("The viewer exceeds its 1 MB gzip budget");
   return js.code;
 }
@@ -102,7 +116,7 @@ function scopeStyles(css) {
   return sheet.toString();
 }
 
-async function fullBrowser() {
+async function fullBrowser(stage) {
   await build({
     root, configFile: false, publicDir: false, envFile: false, logLevel: "error",
     worker: { plugins: () => [notices.plugin] },
@@ -121,38 +135,64 @@ async function fullBrowser() {
   await writeFile(css, scopeStyles(await readFile(css, "utf8")));
 }
 
-const standalone = await viewer(true);
-await writeFile(path.join(stage, "embed.js"), standalone);
-await writeFile(path.join(stage, "viewer-runtime.js"), await viewer(false));
-await fullBrowser();
-// Keep the checkout private. Only the clean directory containing the built
-// runtime, typings and license files can become a public npm package.
-if (manifest.name !== "@twlab/eg" || manifest.private !== true) {
-  throw new Error("Expected the private @twlab/eg source manifest");
+async function packageBasic(standalone) {
+  if (/pixi\.js|pixijs|3dmol/i.test(standalone)) {
+    throw new Error("The basic viewer still references PixiJS or 3Dmol");
+  }
+  const archive = zipSync({
+    "embed.js": Buffer.from(standalone),
+    "embed.d.ts": await readFile(path.join(example, "embed.d.ts")),
+    "api.d.ts": await readFile(path.join(source, "api.ts")),
+    "index.html": await readFile(path.join(example, "index.html")),
+    "gencode-v50-hg38.json": await readFile(hub),
+    "README.md": await readFile(path.join(example, "README-basic.md")),
+    "LICENSE.txt": await readFile(path.resolve(root, "../LICENSE.txt")),
+    "THIRD_PARTY_NOTICES.txt": Buffer.from(await notices.text()),
+  }, { mtime: new Date(2000, 0, 1) });
+  await writeFile(path.join(output, "eg3-embed-basic.zip"), archive);
+  console.log(`Verified basic viewer without PixiJS or 3Dmol. Wrote dist/eg3-embed-basic.zip (${archive.byteLength} bytes).`);
 }
-delete manifest.private;
-await writeFile(path.join(stage, "package.json"), JSON.stringify(manifest, null, 2) + "\n");
-await writeFile(path.join(stage, "THIRD_PARTY_NOTICES.txt"), await notices.text());
-for (const file of [
-  "index.js", "client.js", "viewer.js", "embed.d.ts", "viewer.d.ts", "index.d.ts",
-  "browser.d.ts", "style.d.ts", "README.md", "index.html", "iframe.html",
-]) await cp(path.join(example, file), path.join(stage, file));
-await cp(path.resolve(root, "../LICENSE.txt"), path.join(stage, "LICENSE.txt"));
-await cp(path.join(source, "api.ts"), path.join(stage, "api.d.ts"));
-await cp(hub, path.join(stage, "gencode-v50-hg38.json"));
 
-const files = {};
-for (const name of ["index.html", "iframe.html", "embed.js", "gencode-v50-hg38.json", "README.md", "LICENSE.txt", "THIRD_PARTY_NOTICES.txt"]) {
-  files[name] = await readFile(path.join(stage, name));
-  await writeFile(path.join(downloads, name), files[name]);
+async function packageDownloads(standalone) {
+  await mkdir(downloads, { recursive: true });
+  // A clean staging directory prevents old hashed chunks from entering a new tarball.
+  const stage = await mkdtemp(path.join(output, "twlab-eg-"));
+  await writeFile(path.join(stage, "embed.js"), standalone);
+  await writeFile(path.join(stage, "viewer-runtime.js"), await viewer(false));
+  await fullBrowser(stage);
+  // Keep the checkout private. Only the clean directory containing the built
+  // runtime, typings and license files can become a public npm package.
+  if (manifest.name !== "@twlab/eg" || manifest.private !== true) {
+    throw new Error("Expected the private @twlab/eg source manifest");
+  }
+  delete manifest.private;
+  await writeFile(path.join(stage, "package.json"), JSON.stringify(manifest, null, 2) + "\n");
+  await writeFile(path.join(stage, "THIRD_PARTY_NOTICES.txt"), await notices.text());
+  for (const file of [
+    "index.js", "client.js", "viewer.js", "embed.d.ts", "viewer.d.ts", "index.d.ts",
+    "browser.d.ts", "style.d.ts", "README.md", "index.html", "iframe.html",
+  ]) await cp(path.join(example, file), path.join(stage, file));
+  await cp(path.resolve(root, "../LICENSE.txt"), path.join(stage, "LICENSE.txt"));
+  await cp(path.join(source, "api.ts"), path.join(stage, "api.d.ts"));
+  await cp(hub, path.join(stage, "gencode-v50-hg38.json"));
+
+  const files = {};
+  for (const name of ["index.html", "iframe.html", "embed.js", "gencode-v50-hg38.json", "README.md", "LICENSE.txt", "THIRD_PARTY_NOTICES.txt"]) {
+    files[name] = await readFile(path.join(stage, name));
+    await writeFile(path.join(downloads, name), files[name]);
+  }
+  await writeFile(path.join(downloads, "eg3-embed.zip"), zipSync(files));
+  const packed = JSON.parse(execFileSync("npm", ["pack", "--cache", path.join(output, ".npm-cache"), "--ignore-scripts", "--json", "--pack-destination", downloads], {
+    cwd: stage, encoding: "utf8",
+  }));
+  const [archive] = packed;
+  if (archive.name !== manifest.name || archive.version !== manifest.version ||
+      archive.filename !== `twlab-eg-${manifest.version}.tgz`) {
+    throw new Error("Unexpected npm archive name or version");
+  }
+  console.log("Ready in", downloads, archive.filename);
 }
-await writeFile(path.join(downloads, "eg3-embed.zip"), zipSync(files));
-const packed = JSON.parse(execFileSync("npm", ["pack", "--cache", path.join(output, ".npm-cache"), "--ignore-scripts", "--json", "--pack-destination", downloads], {
-  cwd: stage, encoding: "utf8",
-}));
-const [archive] = packed;
-if (archive.name !== manifest.name || archive.version !== manifest.version ||
-    archive.filename !== `twlab-eg-${manifest.version}.tgz`) {
-  throw new Error("Unexpected npm archive name or version");
-}
-console.log("Ready in", downloads, archive.filename);
+
+const standalone = await viewer(true);
+if (basic) await packageBasic(standalone);
+else await packageDownloads(standalone);

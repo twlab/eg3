@@ -10,12 +10,11 @@ import { DEFAULT_OPTIONS as defaultQBedTrack } from "./QBedComponents/QBedTrackC
 import { DEFAULT_OPTIONS as defaultFiberTrack } from "./bedComponents/FiberTrackComponent";
 import { DEFAULT_OPTIONS as defaultInteractTrack } from "./InteractionComponents/InteractionTrackComponent";
 import { DEFAULT_OPTIONS as defaultGenomeAlignTrack } from "./GenomeAlignComponents/GenomeAlignComponents";
-import { DEFAULT_OPTIONS as defaultDynamic } from "./commonComponents/numerical/DynamicplotTrackComponent";
+import { defaultDynamic, defaultDynamicInteraction } from "./dynamicDefaults";
 import { DEFAULT_OPTIONS as defaultMatplot } from "./commonComponents/numerical/MatplotTrackComponent";
 import { DEFAULT_OPTIONS as defaultGeneAnnotationTrack } from "./geneAnnotationTrackComponents/GeneAnnotation";
 import { DEFAULT_OPTIONS as defaultHammockTrack } from "../../../trackConfigs/config-menu-models.tsx/HammockTrackConfig";
 
-import { DEFAULT_OPTIONS as defaultDynamicInteraction } from "./InteractionComponents/DynamicInteractionTrackComponents";
 import { DEFAULT_OPTIONS as defaultBedcolorTrack } from "../../../trackConfigs/config-menu-models.tsx/BedcolorTrackConfig";
 
 import BedAnnotation, {

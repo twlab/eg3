@@ -19,6 +19,8 @@ The [panel check](../scripts/check-panels.mjs) runs the [startup tests](../scrip
 ```sh
 yarn install --frozen-lockfile
 yarn package:browser
+yarn package:basic
+node scripts/check-basic.mjs
 node scripts/check-tools.mjs
 node scripts/check-dynamic.mjs
 node scripts/check-panels.mjs
@@ -28,6 +30,8 @@ yarn workspace eg3-docs build
 yarn test:embed
 node docs/scripts/site-embed.mjs
 ```
+
+Keep the optional `eg3-browser-basic-*.zip` and `eg3-embed-basic.zip` separate from the full release. Check that hg38 opens with no 3D or animation requests, then open a dynamic track and verify **Apps** → **Export Movie** in the full build. Test an animated GIF and, on a browser with AVC encoding, an MP4.
 
 The [packaging command](../eg-browser/scripts/package-browser.mjs) builds `eg-browser/dist/`, checks the generated files and verifies the filenames and SHA-256 hashes of all 67 built-in assemblies. It writes `eg3-browser-<version>-<build>.zip` and a matching `.sha256` file to the repository's top-level `dist/`. Keep the pair with the reviewed commit ID. Keep the same build for the tests and both sites.
 

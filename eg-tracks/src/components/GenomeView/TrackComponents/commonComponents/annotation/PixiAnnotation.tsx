@@ -4,7 +4,7 @@ import {
   getFeatureName,
   getFeatureIsReverseStrand,
 } from "../../../../../models/Feature";
-import { PixiTrack } from "../PixiTrack";
+import { PixiTrack, type FrameTrack } from "../PixiTrack";
 
 export const TOP_PADDING = 2;
 export const ROW_VERTICAL_PADDING = 2;
@@ -21,9 +21,7 @@ interface PixiAnnotationProps {
   useDynamicColors?: boolean;
   dynamicColors?: string[];
   playing?: boolean;
-  trackModel?: {
-    tracks: { label: string }[];
-  };
+  trackModel?: FrameTrack;
   rowHeight?: number;
   maxRows: number;
 }

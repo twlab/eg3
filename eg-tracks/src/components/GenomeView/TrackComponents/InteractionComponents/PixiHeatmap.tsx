@@ -3,7 +3,7 @@ import * as PIXI from "pixi.js";
 
 import { colorString2number } from "../../../../models/util";
 import HoverToolTip from "../commonComponents/HoverToolTips/HoverToolTip";
-import { PixiTrack } from "../commonComponents/PixiTrack";
+import { PixiTrack, type FrameTrack } from "../commonComponents/PixiTrack";
 
 const ANGLE = Math.PI / 4;
 const SIDE_SCALE = Math.sin(ANGLE);
@@ -23,15 +23,14 @@ interface PixiHeatmapProps {
   dynamicColors?: string[];
   playing?: boolean;
   viewer3dNumFrames?: { viewer3d?: any; numFrames?: number };
-  trackModel?: { tracks: { label?: string }[] };
+  trackModel?: FrameTrack;
 }
 
 export class PixiHeatmap extends PixiTrack<PixiHeatmapProps> {
   private readonly hmData: any[][] = [];
   private lastFrame?: number;
 
-  protected showFrame(index: number) {
-    super.showFrame(index);
+  protected onPlaybackFrame(index: number) {
     const { viewer3d, numFrames } = this.props.viewer3dNumFrames ?? {};
     if (viewer3d && numFrames && this.lastFrame !== index) {
       viewer3d.setFrame(index % numFrames).then(() => viewer3d.render());
@@ -92,7 +91,7 @@ export class PixiHeatmap extends PixiTrack<PixiHeatmapProps> {
           topY < height
         ) {
           this.hmData[index].push({
-            label: this.props.trackModel?.tracks[index]?.label,
+            label: this.props.trackModel?.tracks?.[index]?.label,
             points,
             interaction: placedInteraction.interaction,
           });

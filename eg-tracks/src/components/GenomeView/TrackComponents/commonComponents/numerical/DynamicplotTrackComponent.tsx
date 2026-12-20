@@ -1,25 +1,8 @@
 import React, { useMemo } from "react";
 import _ from "lodash";
 import { numericalAxis, visibleBounds } from "./NumericalScale";
-import { DefaultAggregators } from "../../../../../models/FeatureAggregator";
 import { ScaleChoices } from "../../../../../models/ScaleChoices";
 import { PixiScene } from "./PixiScene";
-
-export const DEFAULT_OPTIONS = {
-  aggregateMethod: DefaultAggregators.types.MEAN,
-  height: 80,
-  yScale: ScaleChoices.AUTO,
-  yMax: 10,
-  yMin: 0,
-  smooth: 0,
-  color: "blue",
-  backgroundColor: "white",
-  playing: true,
-  speed: [10],
-  dynamicColors: [],
-  useDynamicColors: false,
-  dynamicLabels: [],
-};
 
 import TrackModel from "../../../../../models/TrackModel";
 import HoverToolTip from "../HoverToolTips/HoverToolTip";
@@ -155,6 +138,7 @@ const DynamicplotTrackComponent: React.FC<DynamicplotTrackProps> = (props) => {
         />
       </div>
       <PixiScene
+        trackModel={trackModel}
         xToValue={xToValueZipped}
         scales={scales}
         width={width}

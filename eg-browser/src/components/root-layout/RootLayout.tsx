@@ -4,6 +4,7 @@ import {
   useUndoRedo,
 } from "../../lib/redux/hooks";
 
+import { MovieProvider } from "@/lib/movieSources";
 import GenomePicker from "../genome-picker/GenomePicker";
 
 import TabView from "../ui/tab-view/TabView";
@@ -237,6 +238,7 @@ export default function RootLayout(props: AppProps & { standalone?: boolean }) {
 
   return (
     <EscapeHandlerContext.Provider value={escapeHandlerRef}>
+      <MovieProvider>
       <PortalContext.Provider value={portalContainer}>
         <div
           ref={browserRef}
@@ -443,6 +445,7 @@ export default function RootLayout(props: AppProps & { standalone?: boolean }) {
           <MouseFollowingTooltip />
         </div>
       </PortalContext.Provider>
+      </MovieProvider>
     </EscapeHandlerContext.Provider>
   );
 }
