@@ -822,18 +822,51 @@ Zoom in to a few kilobases to see the reads. In **FULL** mode each read is drawn
 
 Menu items: **Display mode** (FULL, DENSITY), **Max rows (including overflow row)**, **Primary color**, **Secondary color**, **Mismatched base color** (in FULL mode), **Y-axis scale** and **Smooth** (in DENSITY mode), **Background color**.
 
+### Alignment segments (pairwise, snv and snv2) {#segments}
+
+Use these types to reopen a segment track from the 2022 Browser. `pairwise` and `snv` are two names for the same format. `snv2` uses separate columns for the details. The [SNV track from the web service](./api-tracks.md#snv-track) uses the separate type `snp`.
+
+Open **hg38** at `chr17:7660000-7690000`. Copy the <a href={useBaseUrl('/downloads/segments/hub.json')}>example hub URL</a> into **Tracks → Remote Tracks → Add Data Hubs** and click **Load Hub**. Both rows contain synthetic examples. Click the first teal block in **Categories** to see its coordinates and notes.
+
+![Segment colors and custom categories in the two example tracks](./img/segment-tracks.png)
+
+To try one row at a time, download its two files. In **Tracks → Local Tracks**, choose the type, select both files together and click **Add Track**.
+
+| Track type | Data | Index |
+| --- | --- | --- |
+| `pairwise` or `snv` | <a href={useBaseUrl('/downloads/segments/pairwise.bed.gz')} download>pairwise.bed.gz</a> | <a href={useBaseUrl('/downloads/segments/pairwise.bed.gz.tbi')} download>pairwise.bed.gz.tbi</a> |
+| `snv2` | <a href={useBaseUrl('/downloads/segments/snv2.bed.gz')} download>snv2.bed.gz</a> | <a href={useBaseUrl('/downloads/segments/snv2.bed.gz.tbi')} download>snv2.bed.gz.tbi</a> |
+
+Files use tab-separated columns and BED coordinates. The start is zero-based and the end is excluded. For example, the interval below starts at position 7,665,301 in the Browser.
+
+- For `pairwise` and `snv`, column four contains a category and value separated by a colon. The first colon separates the fields. Later colons remain part of the value.
+
+```text
+chr17	7665300	7667550	deletion: example
+```
+
+- For `snv2`, column four is a category. Each nonempty field after it becomes a line in the details.
+
+```text
+chr17	7665300	7667550	Region A	Sample 1		Manually reviewed
+```
+
+[Prepare the files](#prepare-track-files) with the BED preset. For a hosted file, choose **Tracks → Remote Tracks → Add Tracks → Alignment**, choose the track type and paste the data URL. Use **Index URL** if the index lives elsewhere.
+
+Right-click the track to switch between **Full** and **Density**. Full mode shows colored blocks and gives short segments at least two pixels. Increase **Max rows** to separate overlapping records. Density counts overlapping segments. To change the colors, see [segment colors in a data hub](../datahub/example_datahub.md#segments).
+
 ### genome-align
 
 `genomealign` tracks show a pairwise whole-genome alignment between the current genome and another genome. See [Comparative browsing](../use-the-browser/comparative-browsing.md).
 
 ## Other track types
 
-- **Image tracks** (`omeroidr`) show microscopy images from the Image Data Resource placed on the genes they belong to. See [Image tracks](image-tracks.md).
+- **Image tracks** show [IDR thumbnails](image-tracks.md) (`omeroidr`) or [4DN microscopy intervals and image links](image-tracks.md#4dn) (`omero4dn`).
 - **3D structure** (`g3d`) files are shown in the 3D viewer. See [3D structure](3d.md).
 - **Dynamic tracks** (`dynamic`, `dynamicbed`, `dbedgraph`, `dynamichic`, `dynamiclongrange`) animate several tracks over time. See [Dynamic tracks](dynamic-tracks.md).
 - **Gene annotation** (`geneannotation`) and **SNV** (`snp`) tracks get their data from a web service, not from a file. See [API based tracks](api-tracks.md).
 
 :::info
 
-`cool`, `omero4dn` and the pairwise SNV types (`pairwise`, `snv`, `snv2`) of the previous version of the Browser are not supported in this version.
+For legacy `cool` tracks, [convert the original Cooler file to HiC](#hic).
 :::

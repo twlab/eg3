@@ -33,7 +33,7 @@ export function Copy({ value, field }: { value: string; field: string }) {
 
 interface CardProps {
   title: string;
-  kind: "gene" | "peak";
+  kind: "gene" | "peak" | "segment" | "image";
   copyName?: string;
   track?: string;
   dark?: boolean;

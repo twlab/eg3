@@ -268,6 +268,10 @@ function SelectTrackType({ selectedType, onTypeChange }: SelectTrackTypeProps) {
         <option value="modbed">modbed — {TYPES_DESC.modbed}</option>
         <option value="categorical">categorical — {TYPES_DESC.categorical}</option>
         <option value="bed">bed — {TYPES_DESC.bed}</option>
+        <option value="pairwise">pairwise — {TYPES_DESC.pairwise}</option>
+        <option value="snv">snv — {TYPES_DESC.snv}</option>
+        <option value="snv2">snv2 — {TYPES_DESC.snv2}</option>
+        <option value="omero4dn">omero4dn — {TYPES_DESC.omero4dn}</option>
         <option value="vcf">vcf — {TYPES_DESC.vcf}</option>
         <option value="refBed">refBed — {TYPES_DESC.refBed}</option>
         <option value="longrange">longrange — {TYPES_DESC.longrange}</option>
@@ -436,13 +440,13 @@ export const TYPES_DESC = {
   bigInteract: "long range interaction data in bigInteract format",
   cool: "long range interaction data in cool format, use data uuid instead of URL",
   bam: "reads alignment data",
-  pairwise: "pairwise nucleotide alignment data (same as snv)",
-  snv: "pairwise nucleotide alignment data",
-  snv2: "pairwise nucleotide alignment data with amino acid level mutations",
+  pairwise: "alignment segments with type and value (same as snv)",
+  snv: "alignment segments with type and value (same as pairwise)",
+  snv2: "segment categories with optional detail columns",
   qBED: "quantized numerical data, processed by tabix in .gz format",
   g3d: "3D structure in .g3d format",
   dbedgraph: "Dynamic bedgraph data",
-  omero4dn: "image data from 4DN (4D Nucleome Data Portal)",
+  omero4dn: "4DN microscopy regions and image links",
   omeroidr: "image data from IDR (Image Data Resource)",
   dynseq: "dynamic sequence",
   rgbpeak: "bigBed peaks colored by itemRgb and scaled by score",

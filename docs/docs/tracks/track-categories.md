@@ -26,10 +26,11 @@ Tracks fall into **two main types**, based on how the data are fetched:
 | Statistics | `boxplot` | [Statistical tracks](stats-tracks.md) |
 | Methylation | `methylc`, `modbed` | [File-based tracks](file-tracks.md) |
 | Long-range interaction | `hic`, `longrange`, `biginteract` | [File-based tracks](file-tracks.md) |
+| Alignment segments | `pairwise`, `snv`, `snv2` | [Segment files](file-tracks.md#segments) |
 | Read alignment | `bam` | [File-based tracks](file-tracks.md) |
 | Genome alignment | `genomealign` | [Comparative browsing](../use-the-browser/comparative-browsing.md) |
 | Dynamic (animated) | `dynamic`, `dynamicbed`, `dbedgraph`, `dynamichic`, `dynamiclongrange` | [Dynamic tracks](dynamic-tracks.md) |
-| Images | `omeroidr` | [Image tracks](image-tracks.md) |
+| Images | `omeroidr`, `omero4dn` | [Image tracks](image-tracks.md) |
 | 3D structure | `g3d` | [3D structure](3d.md) |
 
 Track types are not case-sensitive: `bigWig` and `bigwig` are the same type.

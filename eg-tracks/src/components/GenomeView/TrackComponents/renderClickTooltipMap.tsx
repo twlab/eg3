@@ -6,6 +6,10 @@ import HammockDetail from "./commonComponents/annotation/HammockDetail";
 import JasparDetail from "./commonComponents/annotation/JasparDetail";
 import type Gene from "../../../models/Gene";
 import type { ReactNode } from "react";
+import type { FourDnFeature } from "../../../models/FourDnFeature";
+import type { SegmentFeature } from "../../../models/SegmentFeature";
+import { FourDnDetail } from "./imageTrackComponents/FourDnDetail";
+import { imageCount } from "./bedComponents/IndexedAnnotation";
 import type { rgbPeak } from "../../../models/RgbPeak";
 import { FeatureCard, FeatureLocation } from "./commonComponents/annotation/FeatureCard";
 import GeneDetail from "./geneAnnotationTrackComponents/GeneDetail";
@@ -242,6 +246,31 @@ const tooltipRenderers = (container?: HTMLElement) => ({
       </Manager>,
       container ?? document.body,
     );
+  },
+
+  pairwise(props: DetailProps & { feature: SegmentFeature }) {
+    const { feature, trackModel, dark, onClose } = props;
+    const { category, segmentValue: value, details, locus } = feature;
+    return detailPopover(container, props, () => (
+      <FeatureCard kind="segment" title={category}
+        track={trackModel?.label || trackModel?.name} dark={dark} onClose={onClose}>
+        {value && <div className="eg-gene-row"><span>Value</span><strong>{value}</strong></div>}
+        <FeatureLocation chr={locus.chr} start={locus.start} end={locus.end} />
+        {details.map((detail, i) => <p key={i}>{detail}</p>)}
+      </FeatureCard>
+    ));
+  },
+
+  omero4dn(props: DetailProps & { feature: FourDnFeature }) {
+    const { feature, trackModel, dark, onClose } = props;
+    const { images, locus } = feature;
+    return detailPopover(container, props, () => (
+      <FeatureCard kind="image" title={"4DN · " + imageCount(images.length)}
+        track={trackModel?.label || trackModel?.name} dark={dark} onClose={onClose}>
+        <FeatureLocation chr={locus.chr} start={locus.start} end={locus.end} />
+        <FourDnDetail images={images} />
+      </FeatureCard>
+    ));
   },
 
   rgbpeak(props: DetailProps & { feature: ReturnType<typeof rgbPeak> & { chr: string } }) {
@@ -1259,7 +1288,10 @@ const tooltipRenderers = (container?: HTMLElement) => ({
 
 export function createClickTooltipMap(container?: HTMLElement): Record<string, any> {
   const map = tooltipRenderers(container);
-  return { ...map, refbed: map.geneannotation, biggenepred: map.geneannotation };
+  return {
+    ...map, refbed: map.geneannotation, biggenepred: map.geneannotation,
+    snv: map.pairwise, snv2: map.pairwise,
+  };
 }
 
 export const geneClickToolTipMap = createClickTooltipMap();

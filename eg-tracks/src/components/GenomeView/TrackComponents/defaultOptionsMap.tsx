@@ -36,6 +36,8 @@ import { DefaultAggregators } from "../../../models/FeatureAggregator";
 import { Fiber, JasparFeature } from "../../../models/Feature";
 import Vcf from "./VcfComponents/Vcf";
 
+import { indexedOptions } from "../../../trackConfigs/config-menu-models.tsx/IndexedAnnotationTrackConfig";
+
 const ROW_VERTICAL_PADDING = 5;
 
 // bam options
@@ -111,6 +113,10 @@ export const trackOptionMap: { [key: string]: any } = {
       boxLabelPadding(getFeatureName(feature, "bigbedcolor"), xSpan, options),
     ROW_HEIGHT: 9 + ROW_VERTICAL_PADDING,
   },
+  pairwise: indexedOptions("pairwise"),
+  snv: indexedOptions("snv"),
+  snv2: indexedOptions("snv2"),
+  omero4dn: indexedOptions("omero4dn"),
   rgbpeak: {
     defaultOptions: {
       ...defaultAnnotationTrack,

@@ -75,6 +75,9 @@ jobs:
       - name: Test local RGB peak tracks and SVG export in both builds
         run: node scripts/check-rgbpeak.mjs
 
+      - name: Test indexed segment and 4DN tracks in both builds
+        run: PYTHON="$RUNNER_TEMP/refbed/bin/python" node scripts/check-indexed-annotations.mjs
+
       - name: Test dynamic track creation and playback in Chrome
         run: node scripts/check-dynamic.mjs
 

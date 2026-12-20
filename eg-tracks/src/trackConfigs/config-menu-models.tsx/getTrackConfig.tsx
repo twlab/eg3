@@ -23,15 +23,13 @@ import { SnpTrackConfig } from "./SnpTrackConfig";
 import { MatplotTrackConfig } from "./MatplotTrackConfig";
 import { DynamicplotTrackConfig } from "./DynamicplotTrackConfig";
 import { HammockTrackConfig } from "./HammockTrackConfig";
-// import { PairwiseSegmentTrackConfig } from "./PairwiseSegmentTrackConfig";
-// import { SnvSegmentTrackConfig } from "./SnvSegmentTrackConfig";
+import { IndexedAnnotationTrackConfig } from "./IndexedAnnotationTrackConfig";
 // import { G3dTrackConfig } from "./G3dTrackConfig";
 // import { ProteinTrackConfig } from "./ProteinTrackConfig";
 import { DynamicBedGraphTrackConfig } from "./DynamicBedGraphTrackConfig";
 import { DynamicHicTrackConfig } from "./DynamicHicTrackConfig";
 import { DynamicLongrangeTrackConfig } from "./DynamicLongrangeTrackConfig";
 import { OmeroidrTrackConfig } from "./OmeroidrTrackConfig";
-// import { Omero4dnTrackConfig } from "./Omero4dnTrackConfig";
 import { DynseqTrackConfig } from "./DynseqTrackConfig";
 import { RgbpeakTrackConfig } from "./RgbpeakTrackConfig";
 import { VcfTrackConfig } from "./VcfTrackConfig";
@@ -74,9 +72,9 @@ export const TYPE_NAME_TO_CONFIG = {
   ruler: RulerTrackConfig,
   matplot: MatplotTrackConfig,
   hammock: HammockTrackConfig,
-  // pairwise: PairwiseSegmentTrackConfig,
-  // snv: PairwiseSegmentTrackConfig,
-  // snv2: SnvSegmentTrackConfig,
+  pairwise: IndexedAnnotationTrackConfig,
+  snv: IndexedAnnotationTrackConfig,
+  snv2: IndexedAnnotationTrackConfig,
   // protein: ProteinTrackConfig,
   rgbpeak: RgbpeakTrackConfig,
   vcf: VcfTrackConfig,
@@ -87,7 +85,7 @@ export const TYPE_NAME_TO_CONFIG = {
   dynseq: DynseqTrackConfig,
 
   omeroidr: OmeroidrTrackConfig,
-  // omero4dn: Omero4dnTrackConfig,
+  omero4dn: IndexedAnnotationTrackConfig,
 
   bam: BamTrackConfig,
   // brgfa: BrgfaTrackConfig,

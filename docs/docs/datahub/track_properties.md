@@ -15,9 +15,10 @@ sidebar_position: 3
 | numerical | `bigWig`, `bedGraph`, `qBED`, `boxplot`, `dynseq`, `matplot` |
 | methylation | `methylC`, `modbed` |
 | interaction | `hic`, `longrange`, `longrangecolor`, `bigInteract` |
-| alignment | `bam`, `genomealign` |
+| alignment | `bam`, `genomealign`, [`pairwise`, `snv`, `snv2`](../tracks/file-tracks.md#segments) |
 | dynamic | `dynamic`, `dynamicbed`, `dbedgraph`, `dynamichic`, `dynamiclongrange` |
-| other | `ruler`, `omeroidr`, `g3d` |
+| image | `omeroidr`, [`omero4dn`](../tracks/image-tracks.md#4dn) |
+| other | `ruler`, `g3d` |
 
 The file format behind each type is described in [Track file formats](../tracks/file-tracks.md).
 A `g3d` track is shown in a 3D viewer panel rather than as a track row. A track whose type is not
@@ -307,7 +308,7 @@ The two top tracks below have independent maxima of 13 and 32. The bottom two sh
 | type | display mode |
 | --- | --- |
 | bigWig, bedGraph | *auto* (default), *bar*, *heatmap* |
-| bed, bigBed, rgbpeak, bigGenePred, refBed, geneAnnotation, repeatmasker | *full* (default), *density* |
+| bed, bigBed, rgbpeak, bigGenePred, refBed, geneAnnotation, repeatmasker, pairwise, snv, snv2, omero4dn | *full* (default), *density* |
 | hic, longrange, longrangecolor, bigInteract | *heatmap* (default), *arc*, *flatarc*, *square* |
 
 In *auto* mode a numerical track is drawn as bars, or as a heatmap when the track is very short.
