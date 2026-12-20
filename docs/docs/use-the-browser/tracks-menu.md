@@ -31,9 +31,9 @@ To add several tracks while watching the results, open a page such as **Annotati
 
 ### Annotation Tracks
 
-**Annotation Tracks** lists the annotation tracks that come with the current genome. Click the genome name (for example **hg38**, marked **Primary**) to expand its list. Tracks are grouped by kind, for example Ruler, Genes, Transcription Factor, Variation, RepeatMasker, Conservation, Genome Annotation (CpG islands, GC percent, blacklist), Genome Comparison and Mappability. Type in the **Search...** box to filter the list.
+**Annotation Tracks** lists the annotation tracks that come with the current genome. The **Primary** genome opens automatically. Click a genome name to expand or collapse its list. Tracks are grouped by kind, for example Ruler, Genes, Transcription Factor, Variation, RepeatMasker, Conservation, Genome Annotation (CpG islands, GC percent, blacklist), Genome Comparison and Mappability. Use **Search annotations** to filter the list. Your filter stays in place when you collapse a genome.
 
-Click the `+` button next to a track to add it. A green check mark means the track is already displayed. On hg38, the **Genes** group includes [GENCODE v50](../tracks/searchable-refbed.md) alongside the existing RefSeq, MANE and older GENCODE tracks.
+Click **+ Add** next to a track. A green check mark and **Added** mark tracks already in the view. On hg38, the **Genes** group includes [GENCODE v50](../tracks/searchable-refbed.md) alongside the existing RefSeq, MANE and older GENCODE tracks.
 
 ![Annotation tracks of hg38](./img/tracks-menu-annotation.png)
 
@@ -139,13 +139,13 @@ The facet table organizes the tracks of the loaded hubs by their metadata. Open 
 
 - Choose the metadata shown in rows and columns with the **Row** and **Column** menus (for example Sample and Assay). Choose **Not used** to have no columns.
 - Click a `⊞` header (for example **⊞Assay**) to expand it into its values; click `⊟` to collapse it again.
-- Click the green `⇆` button to swap rows and columns.
+- Click the double arrow between the menus to swap rows and columns.
 
-Each cell shows two numbers: the number of tracks of that cell that are displayed (green) and the number of tracks in the cell. Below, the rows are assays and the 4DN hub has, for example, 180 ATAC-seq tracks, none displayed.
+Each count shows how many tracks are displayed out of the total for that cell. For example, **0/28** means the hub offers 28 tracks and none are displayed. The example below uses a [WashU 4DN hub](https://vizhub.wustl.edu/public/update2025/4dn-GRCh38-mar2025.json) opened by URL on hg38. Choose **Custom** and expand **Assay** to see the different experiments.
 
 ![The facet table with assays as rows](./img/tracks-menu-facet-table.png)
 
-Click a cell to open the **Track Table** with the tracks of that cell. Displayed tracks have a check mark (✓); click `+` to add a track, or **Add all in page** to add every track on the current page. Type in the search box to filter the tracks by label and metadata, and use the page controls to move through long lists. Click **← Back** to return to the facet table.
+Click a count to browse those tracks. Select **+ Add** to display one or **Add all in page** to add all remaining tracks on a page of 30 or fewer. Tracks in the view are marked **Added**. Filter by label or metadata, or use the page controls to move through long lists. In a narrow panel the metadata appears under the track name. Choose **Back to facet table** to return to the counts.
 
 ![Track table of the ChIP-seq cell](./img/tracks-menu-facet-tracks.png)
 
@@ -155,15 +155,15 @@ Click a cell to open the **Track Table** with the tracks of that cell. Displayed
 
 #### Add a single track
 
-1. On the **Add Tracks** tab, choose the **Track Type**. The list shows the track types the browser can display, grouped by kind (numerical, annotation, methylation, interaction, and so on), each with a short description.
+1. On the **Add Tracks** tab, choose the **Track type**. The list shows the track types the browser can display, grouped by kind (numerical, annotation, methylation, interaction, and so on), each with a short description.
 2. Paste the address of the file in **File URL**. For types that need an index file (for example bedGraph, bed, methylC, vcf or BAM), an **Index URL** field appears; fill it only if the index file is not in the same folder as the data file.
 3. Check the **Assembly**. It is the current genome; if the view contains a genome comparison track, you can also choose the other genome.
-4. Optionally type a **Track Label** and **Options** in JSON format, for example `{ "color": "darkgreen", "height": 60 }`. See [track properties](../datahub/track_properties.md) for the options.
+4. Optionally type a **Track label** and **Options** in JSON format, for example `{ "color": "darkgreen", "height": 60 }`. See [track properties](../datahub/track_properties.md) for the options.
 5. Click **Add Track**.
 
 ![Adding a bigWig track from a URL](./img/tracks-menu-remote-track.png)
 
-After the track is added, two buttons replace **Add Track**: **Add Same** adds the same track again, and **Add New** clears the form for another track. The tracks you add this way are also listed in an **Available Tracks** facet table at the top of the page (and in **Track Facet Table > Custom**), from which you can add them again later.
+After the track is added, two buttons replace **Add Track**: **Add Same** adds the same track again, and **Add New** clears the form for another track. The tracks you add this way are also listed in an **Available tracks** facet table at the top of the page (and in **Track Facet Table > Custom**), from which you can add them again later.
 
 #### Add a searchable refBed track
 
@@ -191,7 +191,7 @@ The **Remote Hub URL** field accepts both [UCSC hubs](#connect-a-ucsc-hub-by-url
 
 You can also select or drop a JSON file from your computer on **Upload Hub File**. Use full file URLs in an uploaded hub. Try the [downloadable GENCODE v50 hub](../tracks/searchable-refbed.md#hub) on hg38.
 
-WashU tracks that have `"showOnHubLoad": true` are displayed at once. All the tracks of the hub are listed in the **Available Tracks** facet table at the top of the page (and in **Track Facet Table > Custom**), where you can add the others. In the example below, the hub `https://vizhub.wustl.edu/public/hg38/roadmap_hmm.json` has 352 chromatin-state tracks, 3 of which are displayed when the hub is loaded.
+WashU tracks that have `"showOnHubLoad": true` are displayed at once. All the tracks of the hub are listed in the **Available tracks** facet table at the top of the page (and in **Track Facet Table > Custom**), where you can add the others. In the example below, the hub `https://vizhub.wustl.edu/public/hg38/roadmap_hmm.json` has 352 chromatin-state tracks, 3 of which are displayed when the hub is loaded.
 
 ![A data hub loaded from a URL](./img/tracks-menu-remote-hub.png)
 
@@ -207,7 +207,7 @@ Instead of a URL you can load a hub file from your computer: drag a `.json` hub 
 
 ### Track List
 
-**Track List** shows the displayed tracks in a table with their label and track type. Click the red `×` in the **Remove** column to remove a track from the view. Tracks removed here are kept in a second table below, from which you can put them back with the `+` button in the **Add** column.
+**Track List** shows the displayed tracks in a table with their label and track type. Search by label or track type to filter both **Displayed tracks** and **Removed tracks**. Click the red `×` in the **Remove** column to remove a track from the view. Tracks removed here are kept in a second table below, from which you can put them back with the `+` button in the **Add** column.
 
 ![The Track List, with one removed track in the lower table](./img/tracks-menu-track-list.png)
 

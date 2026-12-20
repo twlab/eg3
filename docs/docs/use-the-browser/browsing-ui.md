@@ -48,7 +48,7 @@ If **Highlight search** is checked, the region you jump to is also highlighted (
 
 Type a gene symbol such as `TP53`. Suggestions appear after three characters. Press **Enter** for shorter symbols.
 
-On hg38, **GENCODE v50** opens first. You can search it while it is hidden. To display it, open **Tracks → Annotation Tracks**, expand **hg38** and add **GENCODE v50** under **Genes**. The **Reference genes** tab searches the [original hg38 gene sets](../tracks/api-tracks.md#gene-annotation-tracks) together.
+On hg38, **GENCODE v50** opens first. You can search it while it is hidden. To display it, open **Tracks → Annotation Tracks**, find **hg38** and add **GENCODE v50** under **Genes**. The **Reference genes** tab searches the [original hg38 gene sets](../tracks/api-tracks.md#gene-annotation-tracks) together.
 
 For other genomes, the first searchable [refBed](../tracks/searchable-refbed.md) or [bigGenePred](../tracks/file-tracks.md#biggenepred) track in the annotation catalog opens by default. If there is no preferred index, a built-in genome with a configured `geneAnnotation` track opens **Reference genes**. A genome with only indexed files shows just those files.
 
@@ -56,7 +56,7 @@ If you see **Gene search is unavailable**, you can still enter coordinates in **
 
 Choose another annotation tab to search the same text in that release. Only the first configured index loads in the background. Other files load when you select their tabs. Use the scroll buttons to see more tabs, or use the left and right arrow keys and press **Enter** to activate one. Switching from a file to **Reference genes** clears the input to keep file queries local.
 
-If an annotation has changed at the same URL, choose its tab and click **Reload index** to update the search while keeping your query. To refresh the drawing as well, right-click the track and choose [Reload track](../tracks/searchable-refbed.md#refresh).
+If an annotation has changed at the same URL, choose its tab and click **Reload index** (↻ in narrow panels) to update the search while keeping your query. To refresh the drawing as well, right-click the track and choose [Reload track](../tracks/searchable-refbed.md#refresh).
 
 ![TP53 and other matches in the selected GENCODE annotation](./img/browsing-ui-gene-suggestions.png)
 
@@ -82,7 +82,7 @@ The default genomes with SNP search are **hg38** and **hg19**. The field is hidd
 
 ### Region search
 
-Under **REGION SEARCH**, the current region is shown in blue; click it to copy it. To go to another region, type its coordinates in the box and press Enter or click **Go**. Both `chr6:52258852-52260880` and `chr6 52258852 52260880` work.
+Click the blue coordinates at the top of **Find a region** to copy the current position. To go to another region, enter coordinates in **Region search** and press **Enter** or click **Go**. Both `chr6:52258852-52260880` and `chr6 52258852 52260880` work.
 
 :::note
 Type the coordinates without commas: `chr6:52,258,852-52,260,880` is not understood. Always give a start and an end.

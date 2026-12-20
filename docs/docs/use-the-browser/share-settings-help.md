@@ -22,11 +22,11 @@ Recipients need access to the track data. The Browser leaves out tracks that use
 
 ### URL
 
-![The Share panel with Create TinyURL, Copy beside Full link, and Email link](./img/share-settings-help-share-url.png)
+![The Share panel with Create TinyURL, Copy beside Full link, and an email option](./img/share-settings-help-share-url.png)
 
 To shorten a public link, click **Create TinyURL**. When the short link appears, click **Copy** beside it. If shortening fails, you can still copy the full link. The button appears only on sites with a [TinyURL proxy](../installation.md#optional-tinyurl-proxy) enabled and stays hidden on localhost and private network addresses.
 
-To email the view, select **Click here** under **Email link**. Your email application opens a new message with the link. Email and embed code use the full link until you create a short link for this view.
+To email the view, select **Email the current browser view**. Your email application opens a new message with the link. Email and embed code use the full link until you create a short link for this view.
 
 If you change regions or tracks while **Share** is open, the full link updates automatically. A short link you already sent still opens the earlier view. Click **Create TinyURL** again to shorten the new view.
 

@@ -87,7 +87,7 @@ smooth_muscle_H3K4me3.bigWig
 To load it:
 
 1. Click **Tracks**, then **Local Tracks**, and switch to the **Add Local Hub** tab.
-2. Either drag the folder onto the **Choose Folder** box (or click the box and select the folder), or drag the files, including `hub.config.json`, onto the **Choose Multiple Files** box (or click the box and select them).
+2. Click **Choose folder** to select the hub directory. Alternatively, click **Choose multiple files** or drop all the files there together, including `hub.config.json` and any indexes.
 
 ![The Add Local Hub tab](./img/local-tracks-hub-form.png)
 
