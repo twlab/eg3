@@ -10,6 +10,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { transform } from "esbuild";
 import postcss from "postcss";
 import { zipSync } from "fflate";
+import { genomeValidator } from "./genomeValidator.mjs";
 import { createNotices } from "./embed-notices.mjs";
 
 const basic = process.argv.includes("--basic");
@@ -34,7 +35,7 @@ const defines = {
 
 // Check the actual Rollup graph, including inline workers, before minification.
 function viewerPlugins() {
-  return [notices.plugin, basic && {
+  return [notices.plugin, genomeValidator(notices), basic && {
     name: "check-basic-viewer",
     renderChunk(_, chunk) {
       for (const id of Object.keys(chunk.modules)) {
@@ -96,7 +97,8 @@ async function viewer(standalone) {
   const bytes = gzipSync(js.code).byteLength;
   const name = basic ? "Basic" : standalone ? "Standalone" : "React";
   console.log(`${name} viewer: ${bytes} bytes gzip`);
-  if (bytes > 1_000_000) throw new Error("The viewer exceeds its 1 MB gzip budget");
+  const budget = basic ? 512 * 1024 : 1_000_000;
+  if (bytes > budget) throw new Error(name + " viewer exceeds its gzip budget of " + budget + " bytes");
   return js.code;
 }
 
@@ -120,7 +122,7 @@ async function fullBrowser(stage) {
   await build({
     root, configFile: false, publicDir: false, envFile: false, logLevel: "error",
     worker: { plugins: () => [notices.plugin] },
-    plugins: [notices.plugin, react(), tailwindcss()], define: defines,
+    plugins: [notices.plugin, genomeValidator(notices), react(), tailwindcss()], define: defines,
     resolve: { alias: { "@": path.join(root, "src") } },
     build: {
       outDir: stage, emptyOutDir: false,

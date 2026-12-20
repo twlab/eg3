@@ -1,6 +1,7 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
+import { genomeValidator } from "./scripts/genomeValidator.mjs";
 import { genomeAssets } from "./scripts/genomeAssets";
 
 import tailwindcss from "@tailwindcss/vite";
@@ -27,7 +28,7 @@ function versionFile(): Plugin {
 const standalone = !process.env.VITEST;
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), tailwindcss(), versionFile(), standalone && genomeAssets()],
+  plugins: [react(), tailwindcss(), versionFile(), genomeValidator(), standalone && genomeAssets()],
   define: {
     __EG3_BASIC__: JSON.stringify(mode === "basic"),
     global: "globalThis",

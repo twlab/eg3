@@ -1,22 +1,10 @@
 import type { SnpSearchConfig } from "../types/genome-hub";
+import genomeDataSchema from "./genomeDataSchema.json";
 
-const speciesName = /^[a-z][a-z0-9_]*$/;
-const assemblyName = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
-
-export const snpSearchSchema = {
-  oneOf: [
-    { const: false },
-    {
-      type: "object",
-      required: ["species", "assembly"],
-      additionalProperties: false,
-      properties: {
-        species: { type: "string", pattern: speciesName.source },
-        assembly: { type: "string", pattern: assemblyName.source },
-      },
-    },
-  ],
-};
+export const snpSearchSchema = genomeDataSchema.properties.snpSearch;
+const names = snpSearchSchema.oneOf[1].properties!;
+const speciesName = new RegExp(names.species.pattern);
+const assemblyName = new RegExp(names.assembly.pattern);
 
 /** Only explicit Ensembl aliases and assembly names are accepted, never URLs. */
 export function isSnpSearchConfig(value: unknown, id?: string): value is SnpSearchConfig {

@@ -38,6 +38,7 @@ export function createNotices() {
   }
 
   return {
+    add,
     plugin: {
       name: "embed-notices",
       generateBundle(_, bundle) {

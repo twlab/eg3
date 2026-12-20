@@ -57,6 +57,8 @@ To build Full without packaging, run `yarn build` in `eg-browser/`. The output i
 
 **Basic** leaves out the 3D viewer, dynamic tracks and movie export. Its main benefit is a smaller package to distribute. For a mixed hub or session, Basic shows the ordinary tracks and names the rows that need Full. It skips downloading the unavailable tracks' data and keeps their definitions when you edit visible rows. Reopen the session in Full to display them.
 
+Both editions validate custom genomes in the browser. The build generates the validation code from the genome schema. Updating a genome in a remote catalog or a public data hub requires no browser rebuild. A change to the schema itself requires a new build.
+
 Basic is a build choice. To add these features later, deploy the Full ZIP using the same steps above. You can build both editions side by side. The Basic mirror writes to `eg-browser/dist-basic/` and leaves `eg-browser/dist/` intact.
 
 If you also need the [Basic JavaScript viewer](embedding.md#basic-javascript-viewer) for a separate web page, build both Basic archives at once from the repository root.

@@ -120,7 +120,7 @@ export default function PublicDataHubs() {
     const report = (result: HubStatus) => setStatus(prev => ({ ...prev, [key]: result }));
     report({ loading: true });
     try {
-      const raw = await new Json5Fetcher().get(hub.url);
+      const raw = await new Json5Fetcher().get(hub.url, controller.signal);
       // Another hub may have finished, or the user may have switched sessions.
       const state = store.getState();
       const session = selectCurrentSession(state);

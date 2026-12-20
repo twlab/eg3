@@ -39,7 +39,6 @@
     "generic-filehandle": "^2.2.1",
     "generic-filehandle2": "^2.0.14",
     "hic-straw": "^2.1.1",
-    "jquery": "^3.7.1",
     "json5": "^2.2.3",
     "lodash": "^4.17.21",
     "memoize-one": "^6.0.0",
