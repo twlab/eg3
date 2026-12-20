@@ -1,5 +1,26 @@
 # Version history
 
+## 64.2.0
+
+### Connect genome, 3D and microscopy views
+
+- [Float, dock or maximize the 3D viewer](docs/docs/tracks/3d.md#arrange-linked-views) while keeping your camera angle and labels. Choose **Show in 3D** in a gene popup to mark a transcript. To jump back to the genome, click a structure segment and choose **Browser region**.
+- Use **Figure 1 layout** to compare the genome, structure and microscopy image together. Try the [HOXA1 example on hg19](docs/docs/tracks/3d.md#compare-a-locus-with-microscopy).
+
+### Find public tracks
+
+- Search [Public Data Hubs](docs/docs/use-the-browser/tracks-menu.md#public-data-hubs) across WashU and UCSC. Open a hub to include its tracks in **Loaded tracks**. The [Track Facet Table](docs/docs/use-the-browser/tracks-menu.md#track-facet-table) now applies the first search reliably. Try a file accession or a combination like `hg38 H3K27ac liver`.
+- Browse [UCSC Hubs](docs/docs/use-the-browser/tracks-menu.md#ucsc-hubs) by assembly or paste a UCSC hub URL. Expand a group, inspect the metadata and select the tracks to display.
+- Search [ENCODE and 4DN](docs/docs/use-the-browser/tracks-menu.md#encode-and-4dn) separately under **Tracks**. On hg38, try `K562 H3K27ac` in ENCODE ChIP signals or `WTC-11 cardiac` in 4DN.
+
+### Work with genes and coordinates
+
+- Choose a searchable refBed or indexed bigGenePred track when [creating a region set](docs/docs/use-the-browser/apps.md#create-a-set) or [labeling a 3D model](docs/docs/tracks/3d.md#label-genes-and-regions). **Reference genes** remains available where configured. You can also enter coordinates alone.
+- The [toolbar](docs/docs/use-the-browser/browsing-ui.md#tool-bar) keeps its familiar order on narrow screens. Hiding the toolbar or navigator preserves the region. Ruler labels adapt to the available width on screen and in SVG exports.
+- For long chromosomes, supply a remote refBed track's `.csi` URL in **Index URL**. The [refBed tools](docs/docs/tracks/searchable-refbed.md) validate transcripts, build both coordinate and name indexes, and optionally limit gene suggestions to the assembly's configured chromosomes.
+
+The [WashU genome catalog](https://github.com/twlab/eg3-genomes) updates separately from the Browser. Available collections and default annotations depend on the catalog your site uses.
+
 ## 64.1.0
 
 ### Faster startup

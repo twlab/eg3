@@ -63,8 +63,8 @@ jobs:
       - name: Run browser tests
         run: yarn workspace eg-next test
 
-      - name: Build the browser
-        run: yarn workspace eg-next build
+      - name: Build and verify the browser upgrade ZIP
+        run: yarn package:browser
 
       - name: Test toolbar actions and layout in Chrome
         run: node scripts/check-tools.mjs

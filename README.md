@@ -45,7 +45,9 @@
 
 ### Releasing v64
 
-Read the [v64.1.0 release notes](Version.md#6410) and use the [release checklist](docs/release-64.md) to test the candidate, preserve each site's settings and verify the rollout. The [editable WashU GenomeHub catalog](https://github.com/twlab/eg3-genomes) has a separate publication workflow.
+Read the [v64.2.0 release notes](Version.md#6420) and use the [release checklist](docs/release-64.md) to test the candidate, preserve each site's settings and verify the rollout. The [editable WashU GenomeHub catalog](https://github.com/twlab/eg3-genomes) has a separate publication workflow.
+
+Run `yarn package:browser` in a clean Git checkout to build the site and create an upgrade ZIP and SHA-256 checksum in `dist/`. The archive omits `browser/config.json` so each site keeps its settings. The command runs locally and does not publish.
 
 ### Running a mirror
 
@@ -74,8 +76,14 @@ node --test backend/test/*.test.mjs
 yarn workspace wuepgg3-track typecheck
 yarn workspace wuepgg3-track test
 yarn workspace eg-next test
-yarn workspace eg-next build
+yarn package:browser
+node scripts/check-tools.mjs
+node scripts/check-panels.mjs
+node scripts/check-linked-views.mjs
+node scripts/check-settings.mjs
 yarn workspace eg3-docs build
+yarn test:embed
+node docs/scripts/site-embed.mjs
 ```
 
 The track type check must pass. The stricter browser configuration still reports existing errors. CI compares the browser against the PR base or the revision before the push, using each revision's own locked dependencies. It fails on new errors, including extra occurrences of an existing error in the same file. Moving a line within a file is fine. Renaming a file or changing an error message can count as a new error.
