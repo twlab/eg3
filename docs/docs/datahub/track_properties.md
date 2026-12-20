@@ -39,7 +39,7 @@ in this list is not displayed.
 
 ## flip
 
-*Optional*. Set `"flip": true` on a track to display its plot upside down. The default is `false`. The Browser keeps the genomic coordinates and data values unchanged. You can toggle [Flip vertically](../use-the-browser/tracks-menu.md#the-track-menu) in the right-click menu. The screenshot preview and SVG download use the same orientation.
+*Optional*. Set `"flip": true` on a track to display its plot upside down. The default is `false`. The Browser keeps the genomic coordinates and data values unchanged. You can toggle [Flip vertically](../use-the-browser/tracks-menu.md#the-track-menu) in the right-click menu. The [Screenshot preview](../use-the-browser/apps.md#screenshot) and SVG, PDF and PNG downloads use the same orientation.
 
 ```json
 {

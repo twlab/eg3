@@ -115,7 +115,7 @@ export default function AppsTab({
             description={live.active ? "Manage your presentation and viewer link" : "Present this view to read-only followers"} />
         )}
         {(!signedIn || live) && <div role="separator" className="eg-menu-separator" />}
-        <DescriptiveNavigationLink compact icon={CameraIcon} path="screenshot" title="Screenshot" description="Capture and export browser views as images" />
+        <DescriptiveNavigationLink compact icon={CameraIcon} path="screenshot" title="Screenshot" description="Choose tracks and export a figure as SVG, PDF or high-resolution PNG" />
         {!BASIC && <DescriptiveNavigationLink compact icon={FilmIcon} path="export-movie" title="Export Movie" description="Save a dynamic track as MP4 or animated GIF" />}
         <DescriptiveNavigationLink compact icon={CodeBracketIcon} path="fetch-sequence" title="Fetch Sequence" description="Retrieve and analyze genomic sequences" />
       </div>

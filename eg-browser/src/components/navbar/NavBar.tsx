@@ -340,7 +340,7 @@ export default function NavBar(props: NavBarProps) {
       <button
         key={tab}
         className="browser-menu-button browser-command shrink-0"
-        data-eg-track-controls={tab === "tracks" || undefined}
+        data-eg-track-controls={tab === "tracks" || tab === "apps" || undefined}
         aria-expanded={currentTab === tab}
         style={{ "--command-color": color } as React.CSSProperties}
         onClick={(event) => openTab(tab, event)}
@@ -555,8 +555,10 @@ export default function NavBar(props: NavBarProps) {
           {currentTab !== null && currentSession !== null && (
             <motion.div
               ref={anchorRef}
-              data-eg-track-controls={currentTab === "tracks" &&
-                (!navigationPath.length || navigationPath[0].path === "track-list") || undefined}
+              data-eg-track-controls={
+                (currentTab === "tracks" && (!navigationPath.length || navigationPath[0].path === "track-list")) ||
+                (currentTab === "apps" && (!navigationPath.length || navigationPath[0].path === "screenshot")) ||
+                undefined}
               data-docked={docked || undefined}
               className={`eg-menu-anchor absolute ${
                 isSmallScreen ? "top-full left-0 right-0" : ""
