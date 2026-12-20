@@ -113,7 +113,7 @@ export default function TracksTab({ panelCounter, onNavigationPathChange }: { pa
         <DescriptiveNavigationLink compact icon={FolderOpenIcon} path="local-tracks" title="Local Tracks" description="Manage tracks loaded from your local files" />
         <DescriptiveNavigationLink compact icon={DocumentTextIcon} path="local-text-tracks" title="Local Text Tracks" description="Create and edit simple text-based genomic tracks" />
         <div role="separator" className="eg-menu-separator" />
-        <DescriptiveNavigationLink compact icon={ListBulletIcon} path="track-list" title="Track List" description="View all available tracks in a comprehensive list format" />
+        <DescriptiveNavigationLink compact icon={ListBulletIcon} path="track-list" title="Track List" description="Search, reorder, remove or restore tracks in this view" />
         {!!hubs.length && <>
           <div role="separator" className="eg-menu-separator" />
           <h3 className="px-3 py-1 text-xs font-semibold text-gray-500 dark:text-gray-300">Connected UCSC hubs</h3>

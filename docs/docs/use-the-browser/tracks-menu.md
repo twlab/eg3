@@ -27,7 +27,7 @@ To add several tracks while watching the results, open a page such as **Annotati
 | **Remote Tracks** | Add a track or a data hub from a URL. |
 | **Local Tracks** | View track files from your computer. |
 | **Local Text Tracks** | View plain-text track files from your computer. |
-| **Track List** | See the displayed tracks as a list, and remove or restore them. |
+| **[Track List](#track-list)** | Search, select, reorder, remove or restore tracks in this view. |
 
 ### Annotation Tracks
 
@@ -215,9 +215,19 @@ Instead of a URL you can load a hub file from your computer: drag a `.json` hub 
 
 ### Track List
 
-**Track List** shows the displayed tracks in a table with their label and track type. Search by label or track type to filter both **Displayed tracks** and **Removed tracks**. Click the red `×` in the **Remove** column to remove a track from the view. Tracks removed here are kept in a second table below, from which you can put them back with the `+` button in the **Add** column.
+Open **Tracks → Track List** to manage the tracks in your current view. Choose **Dock right** on a wide screen to watch the browser update as you work.
 
-![The Track List, with one removed track in the lower table](./img/tracks-menu-track-list.png)
+1. **Find tracks.** Search both tables by label, name, track type, hub, genome, accession or metadata. For example, enter `heart ATAC` to find tracks with both words, even if one is the tissue and the other is the assay. To find new tracks, use [Public Data Hubs](#public-data-hubs).
+2. **Select rows.** Check individual labels or choose **Select matches**. When the search is empty, **Select all** checks the whole view. You can also Shift-click tracks in the browser before opening the list.
+3. **Move or remove.** The single arrows move the checked rows one position in the full view. The double arrows move them to the top or bottom, preserving their order. **Remove** takes the checked rows out of the view. Click a row’s red × to remove just that track.
+
+While you search, the list’s move and remove buttons act only on checked matches. **Show all** reveals any other checked tracks. Clear the search to review the whole selection before using the browser’s right-click menu.
+
+![Track List with RefSeq and MANE selected, and two tracks available to restore](./img/tracks-menu-track-list.png)
+
+**Restore tracks.** Tracks removed here or through the right-click menu appear in **Removed tracks**. Click **+** to add one back at the bottom, or use **Restore matches** or **Restore all** to add several with their settings. To put a group back in its original position immediately after removal, choose **Undo** once.
+
+The removed list is temporary. Reloading the browser or switching sessions clears it. Removing a row leaves its source file intact.
 
 ## Track customization
 

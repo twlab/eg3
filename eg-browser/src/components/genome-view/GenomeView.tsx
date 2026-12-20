@@ -1,3 +1,4 @@
+import { editViewTracks } from "@/lib/redux/thunk/trackList";
 import { sessionPosition } from "@/lib/sessionPosition";
 import { siteConfig } from "@/lib/siteConfig";
 import { useCurrentGenomeState } from "@/lib/hooks/useCurrentGenome";
@@ -63,7 +64,7 @@ export default function GenomeView() {
   };
 
   const handleTracksChange = (tracks: ITrackModel[]) => {
-    dispatch(updateCurrentSession({ tracks }));
+    dispatch(editViewTracks(tracks));
   };
 
   const handleNewRegion = (coordinate: GenomeCoordinate) => {

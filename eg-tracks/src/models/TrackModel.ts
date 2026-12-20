@@ -40,6 +40,7 @@ interface ITrackModel {
   url?: string;
   indexUrl?: string;
   metadata?: ITrackModelMetadata;
+  datahub?: string;
   fileObj?: Blob;
   queryEndpoint?: QueryEndpoint;
   querygenome?: string;
@@ -76,6 +77,7 @@ export class TrackModel {
   url!: string;
   indexUrl?: string;
   metadata!: ITrackModelMetadata;
+  datahub?: string;
   id!: number | string;
   isSelected!: boolean;
   /** Reflect the track vertically without reversing genomic coordinates. */

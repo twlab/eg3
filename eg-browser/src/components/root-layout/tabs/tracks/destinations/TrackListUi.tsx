@@ -1,63 +1,28 @@
+import { useMemo } from "react";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
-import {
-  selectCurrentSession,
-  updateCurrentSession,
-} from "@/lib/redux/slices/browserSlice";
+import { selectCurrentSession } from "@/lib/redux/slices/browserSlice";
+import { selectSavedDeleteTrackList } from "@/lib/redux/slices/hubSlice";
+import { editViewTracks } from "@/lib/redux/thunk/trackList";
+import { removedTracks } from "@/lib/trackList";
 import TrackList from "./TrackList";
 
-import {
-  selectSavedDeleteTrackList,
-  updateSavedDeleteTrackList,
-} from "@/lib/redux/slices/hubSlice";
-
-import { ITrackModel } from "wuepgg3-track";
 export default function TrackListUi() {
-  const savedDeleteTrackList = useAppSelector(selectSavedDeleteTrackList);
+  const saved = useAppSelector(selectSavedDeleteTrackList);
+  const session = useAppSelector(selectCurrentSession);
   const dispatch = useAppDispatch();
-  const currentSession = useAppSelector(selectCurrentSession);
+  const displayed = session?.tracks;
+  const removed = useMemo(() => removedTracks(saved, displayed ?? []), [saved, displayed]);
 
-  function addTracktoAvailable(track: ITrackModel) {
-    dispatch(updateSavedDeleteTrackList([...savedDeleteTrackList, track]));
-  }
-  function removeTrackFromAvailable(trackId: string | number) {
-    const updatedTracks = savedDeleteTrackList.filter(
-      (track) => track.id !== trackId
-    );
-    dispatch(updateSavedDeleteTrackList(updatedTracks));
-  }
-
-  const onTrackRemoved = (trackId: string | number) => {
-    if (currentSession) {
-      const updatedTracks = currentSession.tracks.filter(
-        (track) => track.id !== trackId
-      );
-      dispatch(
-        updateCurrentSession({
-          tracks: updatedTracks,
-        })
-      );
-    }
-  };
-  function onTracksAdded(track: ITrackModel) {
-    if (currentSession) {
-      dispatch(
-        updateCurrentSession({
-          tracks: [...currentSession.tracks, track],
-        })
-      );
-    }
-  }
-
-  return currentSession && savedDeleteTrackList ? (
+  return session ? (
     <TrackList
-      addedTracks={currentSession.tracks}
-      onTracksAdded={onTracksAdded}
-      onTrackRemoved={onTrackRemoved}
-      savedDeleteTrackList={savedDeleteTrackList}
-      addTracktoAvailable={addTracktoAvailable}
-      removeTrackFromAvailable={removeTrackFromAvailable}
+      key={session.id}
+      genome={session.genomeId}
+      displayed={session.tracks}
+      removed={removed}
+      onChange={tracks => {
+        // Let selection and ordering reach rows still waiting for their first fetch.
+        dispatch(editViewTracks(tracks.map(track => ({ ...track, changeConfigInitial: true }))));
+      }}
     />
-  ) : (
-    ""
-  );
+  ) : null;
 }

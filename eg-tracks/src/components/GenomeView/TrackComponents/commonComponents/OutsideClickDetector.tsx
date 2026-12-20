@@ -1,6 +1,7 @@
 import React, { useRef, useEffect } from "react";
 
 interface OutsideClickDetectorProps {
+  ignoreSelector?: string;
   onOutsideClick?: () => void;
   innerRef?: (node: Node | null) => void;
   children: React.ReactNode;
@@ -8,7 +9,7 @@ interface OutsideClickDetectorProps {
 
 const OutsideClickDetector: React.FC<OutsideClickDetectorProps> = ({
   onOutsideClick,
-
+  ignoreSelector,
   children,
 }) => {
   const nodeRef = useRef<Node | null>(null);
@@ -18,10 +19,12 @@ const OutsideClickDetector: React.FC<OutsideClickDetectorProps> = ({
   };
 
   const detectOutsideClick = (event: MouseEvent) => {
+    const path = event.composedPath();
     if (
       nodeRef.current &&
       // A shadow root retargets event.target to the host for document listeners.
-      !event.composedPath().includes(nodeRef.current) &&
+      !path.includes(nodeRef.current) &&
+      !(ignoreSelector && path.some(node => node instanceof Element && node.matches(ignoreSelector))) &&
       onOutsideClick
     ) {
       onOutsideClick();
