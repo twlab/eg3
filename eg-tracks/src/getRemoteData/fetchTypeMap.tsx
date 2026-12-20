@@ -10,7 +10,7 @@ import ChromosomeInterval from "../models/ChromosomeInterval";
 import NavigationContext from "../models/NavigationContext";
 import DisplayedRegionModel from "../models/DisplayedRegionModel";
 import BigSourceWorker from "./BigSourceWorker";
-import BigGenePredSource from "./BigGenePredSource";
+import BigBedFeatureSource from "./BigBedFeatureSource";
 import { ZOOM_REQUIRED } from "./trackFetchError";
 function objToInstanceAlign(alignment: { [key: string]: any }) {
   let visRegionFeatures: Feature[] = [];
@@ -68,7 +68,7 @@ const BED_OR_TABIX = new Set([
   "genomealign",
 ]);
 const BIG = new Set(["boxplot", "bigwig", "dynseq", "biginteract"]);
-const BIGBED = new Set(["bigbed", "bigbedcolor", "biggenepred"]);
+const BIGBED = new Set(["bigbed", "bigbedcolor", "biggenepred", "rgbpeak"]);
 const JASPAR = new Set(["jaspar"]);
 const REPEATMASKER = new Set(["repeatmasker"]);
 const RMSKV2 = new Set(["rmskv2"]);
@@ -97,7 +97,7 @@ const ALL_TYPES = [
 const cachedFetchInstance: { [key: string]: any } = {};
 // GMOD reads the entire contig tree on first use. Keep a few warm
 // readers per worker so panning across a large assembly stays responsive.
-const recentBigGenePred = new Set<string>();
+const recentBigBedFeatures = new Set<string>();
 
 export const fetchTypeMap: { [key: string]: any } = ALL_TYPES.reduce(
   (map, type) => {
@@ -251,7 +251,7 @@ function createFetchInstance(type: string, url: string, indexUrl: any, reload: b
   const cache = reload ? "reload" : "default";
   if (BED_OR_TABIX.has(type)) return new TabixSource(url, indexUrl, undefined, cache, type);
   if (VCF.has(type)) return new VcfSource(url, indexUrl, cache);
-  if (type === "biggenepred") return new BigGenePredSource(url, cache);
+  if (type === "biggenepred" || type === "rgbpeak") return new BigBedFeatureSource(url, type, cache);
   if (BIGBED.has(type)) return new BigSourceWorker(url, cache);
   if (BIG.has(type)) return new BigSourceWorkerGmod(url, cache);
   if (REPEATMASKER.has(type)) return new BigSourceWorker(url, cache);
@@ -288,7 +288,7 @@ async function fetchFromSource(regionData: any) {
     cachedFetchInstance[key] = createFetchInstance(type, url, indexUrl, regionData.reload);
   }
   const fetchInstance = cachedFetchInstance[key];
-  if (type === "biggenepred") recentBigGenePred.delete(key);
+  if (fetchInstance instanceof BigBedFeatureSource) recentBigBedFeatures.delete(key);
 
   try {
     if (!fetchInstance) {
@@ -322,11 +322,11 @@ async function fetchFromSource(regionData: any) {
   } finally {
     // A late completion must never evict a replacement opened by Reload track.
     if (!HIC.has(type) && cachedFetchInstance[key] === fetchInstance) {
-      if (type === "biggenepred" && !regionData.reload) {
-        recentBigGenePred.add(key);
-        if (recentBigGenePred.size > 4) {
-          const oldest = recentBigGenePred.values().next().value!;
-          recentBigGenePred.delete(oldest);
+      if (fetchInstance instanceof BigBedFeatureSource && !regionData.reload) {
+        recentBigBedFeatures.add(key);
+        if (recentBigBedFeatures.size > 4) {
+          const oldest = recentBigBedFeatures.values().next().value!;
+          recentBigBedFeatures.delete(oldest);
           delete cachedFetchInstance[oldest];
         }
       } else {

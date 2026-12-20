@@ -1,11 +1,12 @@
 import { BigBed } from "@gmod/bbi";
 import { BlobFile, RemoteFile } from "generic-filehandle2";
+import { rgbPeak } from "../models/RgbPeak";
 import { hprcContig, isHprcTrack } from "./hprcContig";
 import { displayChrom } from "../geneSearch/sources";
 import { ZOOM_REQUIRED } from "./trackFetchError";
 import type { IChromosomeInterval } from "../models/ChromosomeInterval";
 
-export function openBigGenePred(
+export function openBigBed(
   file: string | Blob,
   cache: RequestCache = "default",
 ): BigBed {
@@ -27,25 +28,32 @@ export function openBigGenePred(
   return new BigBed({ filehandle });
 }
 
-// The standard BigBed display reader reduces records to intervals. Gene
-// rendering needs all BED12+8 columns, including the exon blocks in `rest`.
-export default class BigGenePredSource {
+// BigBed zoom summaries lose per-record scores, colors and exon blocks.
+// Both rgbpeak and bigGenePred need the original rows at every scale.
+export default class BigBedFeatureSource {
   private readonly reader: BigBed;
   private readonly hprc: boolean;
 
-  constructor(file: string | Blob, cache: RequestCache = "default") {
-    this.reader = openBigGenePred(file, cache);
-    this.hprc = isHprcTrack(file, "biggenepred");
+  constructor(
+    file: string | Blob,
+    private readonly type: "biggenepred" | "rgbpeak",
+    cache: RequestCache = "default",
+  ) {
+    this.reader = openBigBed(file, cache);
+    this.hprc = type === "biggenepred" && isHprcTrack(file, type);
   }
 
   async getData(loci: IChromosomeInterval[]) {
-    // BigBed summaries do not contain transcripts. Bound unzoomed reads
-    // instead of downloading a whole chromosome for a genome-wide view.
+    // Bound unzoomed reads instead of downloading a whole chromosome.
     if (loci.reduce((sum, { start, end }) => sum + end - start, 0) > 50_000_000) {
       throw new Error(ZOOM_REQUIRED);
     }
-    const { fileType, fieldCount, refsByName } = await this.reader.getHeader();
-    if (fileType !== "bigbed" || fieldCount < 20) {
+    const { fileType, fieldCount, definedFieldCount, refsByName } = await this.reader.getHeader();
+    if (this.type === "rgbpeak") {
+      if (fileType !== "bigbed" || fieldCount < 5 || definedFieldCount < 5) {
+        throw new Error("Expected a bigBed file with a BED score in column 5.");
+      }
+    } else if (fileType !== "bigbed" || fieldCount < 20) {
       throw new Error("Expected a bigGenePred file with BED12+8 fields.");
     }
     return Promise.all(loci.map(async ({ chr, start, end }) => {
@@ -57,7 +65,10 @@ export default class BigGenePredSource {
       // A BigBed block can span contigs. GMOD filters by start/end within
       // the block, so also require the indexed chromosome ID.
       const data = records.filter(record => record.chromId === refsByName[ref]);
-      return { chr, data };
+      return {
+        chr,
+        data: this.type === "rgbpeak" ? data.map(record => rgbPeak(record, definedFieldCount)) : data,
+      };
     }));
   }
 }

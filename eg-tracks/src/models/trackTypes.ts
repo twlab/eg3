@@ -17,6 +17,7 @@ export const SUPPORTED_TRACK_TYPES: readonly string[] = [
   "bedcolor",
   "bigbed",
   "bigbedcolor",
+  "rgbpeak",
   "refbed",
   "biggenepred",
   "hammock",

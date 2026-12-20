@@ -50,6 +50,7 @@ export const numericalTracks = {
 };
 export const possibleNumericalTracks = {
   bigbed: "",
+  rgbpeak: "",
   geneannotation: "",
   vcf: "",
   modbed: "",
@@ -486,6 +487,7 @@ export class GroupedTrackManager {
                 curTrackModel.type === "repeatmasker" ||
                 curTrackModel.type === "rmskv2" ||
                 curTrackModel.type === "bigbedcolor" ||
+                curTrackModel.type === "rgbpeak" ||
                 // ...so the track is as tall as its `height` option, not its
                 // row count
                 isHammockBarplot

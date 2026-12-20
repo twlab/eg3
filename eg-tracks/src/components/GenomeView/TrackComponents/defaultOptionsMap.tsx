@@ -111,6 +111,18 @@ export const trackOptionMap: { [key: string]: any } = {
       boxLabelPadding(getFeatureName(feature, "bigbedcolor"), xSpan, options),
     ROW_HEIGHT: 9 + ROW_VERTICAL_PADDING,
   },
+  rgbpeak: {
+    defaultOptions: {
+      ...defaultAnnotationTrack,
+      maxRows: 1,
+      hiddenPixels: 0,
+      yScale: "auto",
+      yMax: 1000,
+      yMin: 0,
+      backgroundColor: "var(--bg-color)",
+    },
+    getGenePadding: 0,
+  },
   geneannotation: geneTrackOptions(),
   genomealign: {
     defaultOptions: {

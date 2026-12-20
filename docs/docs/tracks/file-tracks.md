@@ -139,7 +139,7 @@ After this, copy the URL of the file and add it to the Browser.
 
 For remote tracks, host the files at reader-accessible URLs. The Browser requests compressed blocks covering the region on screen. For local viewing, use [Local Tracks](./local-tracks.md).
 
-Binary formats ([bigWig](#bigwig), [bigBed](#bigbed), [bigGenePred](#biggenepred), [hic](#hic), [bigInteract](#biginteract)) can be used directly.
+Binary formats ([bigWig](#bigwig), [bigBed](#bigbed), [rgbpeak](#rgbpeak), [bigGenePred](#biggenepred), [hic](#hic), [bigInteract](#biginteract)) can be used directly.
 
 Text formats ([bed](#bed), [bedGraph](#bedgraph), [bedcolor](#bedcolor), [refBed](#refbed), [hammock](#hammock), [categorical](#categorical), [methylC](#methylc), [modbed](#modbed), [qBED](#qbed), [longrange](#longrange), [longrangecolor](#longrangecolor), [VCF](#vcf)) must be [compressed by bgzip and indexed by tabix](http://www.htslib.org/doc/tabix.html). The index file (suffix `.tbi`) must sit at the same URL as the `.gz` file, with `.tbi` added; otherwise give its address in **Index URL** (or `indexUrl` in a datahub).
 
@@ -280,6 +280,44 @@ It can be uploaded as a local text track, or compressed with bgzip, indexed with
 ```
 
 Menu items: **Display mode** (FULL, DENSITY), **Height (pixels)**, **Background color**.
+
+### rgbpeak
+
+Choose `rgbpeak` to display scored peaks from a bigBed file. In **Full** mode each bar spans one interval. Its height follows the BED score (column 5) and its color comes from `itemRgb` (column 9). Use [bigbedcolor](#bigbedcolor) for full-height blocks with a separate `color` field.
+
+#### Try the example
+
+Open **hg38** at `chr17:7660000-7690000`. The example contains eight synthetic peaks. Choose one way to load them.
+
+- **Local file** — Download <a href={useBaseUrl('/downloads/rgbpeak/example.bb')} download>example.bb</a>. In **Tracks → Local Tracks**, choose **rgbpeak**, select just the `.bb` file and click **Add Track**. The file contains its own index.
+- **Remote file** — In **Tracks → Remote Tracks → Add Tracks**, choose **rgbpeak** under **Peak**. Copy the link to <a href={useBaseUrl('/downloads/rgbpeak/example.bb')}>example.bb</a> into **File URL** and click **Add Track**.
+- **Data hub** — Copy the <a href={useBaseUrl('/downloads/rgbpeak/hub.json')}>example hub URL</a> into **Tracks → Remote Tracks → Add Data Hubs** and choose **Load Hub**. The [hub settings](../datahub/example_datahub.md#rgbpeak) give the track a height of 92 pixels.
+
+Compare the two teal bars. `Peak_A` (score 500) is half as tall as `Peak_D` (score 1000). Click a peak to inspect its score and coordinates. The scale follows the highest visible score as you navigate. A zero score appears as a one-pixel mark.
+
+![Eight example peaks on hg38, with the two teal bars showing scores of 500 and 1000](./img/rgbpeak.png)
+
+To compare different regions at the same scale, right-click the track and set **Y-axis scale** to **Fixed**. For BED scores from 0 to 1000, use a minimum of 0 and a maximum of 1000. Choose **Flip vertically** to draw the bars downward. SVG screenshots preserve the colors, heights and orientation.
+
+Choose **Density** in the right-click menu to see counts of overlapping peaks. If the Browser asks you to zoom in, narrow the region. The Browser reads individual records to preserve colors and scores and limits each request to 50 Mb.
+
+#### Prepare a file
+
+Start with a tab-separated [BED9](https://genome.ucsc.edu/FAQ/FAQformat.html#format1) file. The nine columns are chromosome, start, end, name, score, strand, thick start, thick end and `itemRgb`. Use zero-based starts and exclusive ends, integer scores from 0 to 1000 and comma-separated red, green and blue values from 0 to 255. When `itemRgb` is missing or invalid, the Browser uses blue.
+
+```text
+chr17	7660700	7663300	Peak_A	500	+	7660700	7663300	0,127,131
+chr17	7664100	7667100	Peak_B	780	-	7664100	7667100	20,105,174
+```
+
+Download the <a href={useBaseUrl('/downloads/rgbpeak/example.bed')} download>source BED9</a> and [hg38 chromosome sizes](https://hgdownload.soe.ucsc.edu/goldenPath/hg38/bigZips/hg38.chrom.sizes). Sort the intervals and convert them with [UCSC bedToBigBed](https://genome.ucsc.edu/goldenPath/help/bigBed.html).
+
+```sh
+LC_ALL=C sort -k1,1 -k2,2n example.bed > example.sorted.bed
+bedToBigBed -tab -type=bed9 example.sorted.bed hg38.chrom.sizes example.bb
+```
+
+For another assembly, use its chromosome sizes. To share the `.bb` file, host it on a server that supports [CORS and byte ranges](#configure-your-web-server-to-enable-cors).
 
 ### refbed
 
@@ -797,5 +835,5 @@ Menu items: **Display mode** (FULL, DENSITY), **Max rows (including overflow row
 
 :::info
 
-`rgbpeak`, `cool`, `omero4dn` and the pairwise SNV types (`pairwise`, `snv`, `snv2`) of the previous version of the Browser are not supported in this version.
+`cool`, `omero4dn` and the pairwise SNV types (`pairwise`, `snv`, `snv2`) of the previous version of the Browser are not supported in this version.
 :::

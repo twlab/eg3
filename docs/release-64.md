@@ -22,6 +22,7 @@ yarn package:browser
 yarn package:basic
 node scripts/check-basic.mjs
 node scripts/check-tools.mjs
+node scripts/check-rgbpeak.mjs
 node scripts/check-dynamic.mjs
 node scripts/check-interactions.mjs
 node scripts/check-interactions.mjs --basic

@@ -212,6 +212,24 @@ available for a genome are listed in **Tracks** > **Annotation Tracks**.
 }
 ```
 
+## Example rgbpeak track {#rgbpeak}
+
+Open **hg38** at `chr17:7660000-7690000`. Load this <a href={useBaseUrl('/downloads/rgbpeak/hub.json')}>hub URL</a> through **Tracks → Remote Tracks → Add Data Hubs** to see eight synthetic peaks. The [rgbpeak track](../tracks/file-tracks.md#rgbpeak) reads each peak's height and color from the bigBed file.
+
+```json
+[
+  {
+    "type": "rgbpeak",
+    "name": "RGB peaks",
+    "url": "example.bb",
+    "showOnHubLoad": true,
+    "options": { "height": 92 }
+  }
+]
+```
+
+To host this example, place <a href={useBaseUrl('/downloads/rgbpeak/example.bb')} download>example.bb</a> beside `hub.json`. If you use **Upload Hub File**, replace `example.bb` in the JSON with the full HTTPS address of the bigBed file.
+
 ## Example bed track
 
 ``` json

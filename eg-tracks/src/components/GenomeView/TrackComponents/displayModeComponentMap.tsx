@@ -80,11 +80,10 @@ import VcfAnnotation from "./VcfComponents/VcfAnnotation";
 import { makeVcfColorScale } from "./VcfComponents/VcfColorScale";
 import Vcf from "./VcfComponents/Vcf";
 import Bedcolor from "./bedComponents/Bedcolor";
-import HammockBar, {
-  computeHammockBarScale,
-  thinHammockBars,
-} from "./bedComponents/HammockBar";
-import { HammockDisplayModes } from "../../../models/Hammock";
+import HammockBar from "./bedComponents/HammockBar";
+import RgbPeak, { peakScore } from "./bedComponents/RgbPeak";
+import { computeBarScale, thinBars } from "./bedComponents/scoreBars";
+import { HammockDisplayModes, getHammockScore } from "../../../models/Hammock";
 import { FiberDisplayModes } from "../../../trackConfigs/config-menu-models.tsx/DisplayModes";
 import { chromAlias } from "../../../getRemoteData/fetchFunctions";
 export const interactionTracks = new Set(INTERACTION_TYPES);
@@ -116,7 +115,7 @@ function makeAnnotationElementMap(context: any) {
     onClose,
     onHideTooltip,
     trackModel,
-    hammockBarScale,
+    barScale,
   } = context;
 
   function getAnnotationElement(
@@ -210,6 +209,10 @@ function makeAnnotationElementMap(context: any) {
     biggenepred: getAnnotationElement,
     bed: (placedGroup: any, y: number, isLastRow: boolean, index: number) =>
       getBedAnnotationElement(placedGroup, y, isLastRow, index),
+    rgbpeak: (group: any) =>
+      group.placedFeatures.map((placement: any, i: number) => (
+        <RgbPeak key={i} placement={placement} scale={barScale.scale} onClick={renderTooltip} />
+      )),
     hammock: function renderHammock(
       placedGroup: any,
       y: number,
@@ -218,7 +221,7 @@ function makeAnnotationElementMap(context: any) {
     ) {
       if (
         configOptions.displayMode !== HammockDisplayModes.BARPLOT ||
-        !hammockBarScale
+        !barScale
       ) {
         // full mode: same look as a bed track, names read from the 4th column
         return getBedAnnotationElement(placedGroup, y, isLastRow, index);
@@ -229,7 +232,7 @@ function makeAnnotationElementMap(context: any) {
           key={i}
           feature={placement.feature}
           xSpan={placement.xSpan}
-          barScale={hammockBarScale}
+          barScale={barScale}
           scoreIndex={configOptions.scoreIndex}
           color={configOptions.color}
           reverseStrandColor={configOptions.color2}
@@ -616,7 +619,7 @@ const FullVisualizer: React.FC<any> = ({
   renderTooltip,
   scales,
   onClose,
-  hammockBarScale,
+  barScale,
 }) => {
   const getAnnotationElementMap = makeAnnotationElementMap({
     configOptions,
@@ -625,7 +628,7 @@ const FullVisualizer: React.FC<any> = ({
     scales,
     onClose,
     trackModel,
-    hammockBarScale,
+    barScale,
   });
 
   function renderAnnotation(placedGroup: any, i: number) {
@@ -846,6 +849,7 @@ export const displayModeComponentMap: { [key: string]: any } = {
       height =
         trackModel.type === "repeatmasker" ||
         trackModel.type === "rmskv2" ||
+        trackModel.type === "rgbpeak" ||
         trackModel.type === "categorical" ||
         isHammockBarplot(trackModel, configOptions)
           ? configOptions.height
@@ -861,15 +865,12 @@ export const displayModeComponentMap: { [key: string]: any } = {
     if (trackModel.type === "vcf" && !scales) {
       scales = makeVcfColorScale(placeFeatureData.placements, configOptions);
     }
-    // hammock barplot: one shared score scale drives both the bars and the
-    // legend axis, auto-ranged to the items inside the view window.
-    const hammockBarScale = isHammockBarplot(trackModel, configOptions)
-      ? computeHammockBarScale(
-          placeFeatureData.placements,
-          configOptions,
-          height,
-          trackState.viewWindow,
-        )
+    // Score bars and their legend share one scale, including in exported SVG.
+    const readScore = trackModel.type === "rgbpeak"
+      ? peakScore
+      : isHammockBarplot(trackModel, configOptions) ? getHammockScore : undefined;
+    const barScale = readScore
+      ? computeBarScale(readScore, placeFeatureData.placements, configOptions, height, trackState.viewWindow)
       : undefined;
     const legendProps = {
       height,
@@ -882,8 +883,8 @@ export const displayModeComponentMap: { [key: string]: any } = {
       forceSvg: configOptions.forceSvg,
       legendWidth: legendWidth,
       axisScale:
-        hammockBarScale && !hammockBarScale.isFlat
-          ? hammockBarScale.scale
+        barScale && !barScale.isFlat
+          ? barScale.scale
           : undefined,
     };
     if (updatedLegend) {
@@ -901,11 +902,8 @@ export const displayModeComponentMap: { [key: string]: any } = {
     const svgDATA = (
       <FullVisualizer
         placements={
-          hammockBarScale
-            ? thinHammockBars(
-                placeFeatureData.placements,
-                configOptions.scoreIndex,
-              )
+          readScore
+            ? thinBars(readScore, placeFeatureData.placements, configOptions.scoreIndex)
             : placeFeatureData.placements
         }
         width={trackState.visWidth}
@@ -920,7 +918,7 @@ export const displayModeComponentMap: { [key: string]: any } = {
         renderTooltip={renderTooltip}
         scales={scales}
         onClose={onClose}
-        hammockBarScale={hammockBarScale}
+        barScale={barScale}
       />
     );
 
@@ -3003,6 +3001,7 @@ const formatFunctions: {
   bed: formatBedData,
   // hammock renders straight from its raw records (see rawRenderTracks)
   hammock: (genesArr: any[]) => genesArr,
+  rgbpeak: (genesArr: any[]) => genesArr,
   bedcolor: formatBedColorData,
   categorical: formatCategoricalData,
   bam: formatBamData,
@@ -3157,6 +3156,7 @@ export const rawRenderTracks: { [type: string]: string } = {
   hammock: "",
   bigbed: "",
   bigbedcolor: "",
+  rgbpeak: "",
   jaspar: "",
   categorical: "",
   bedcolor: "",

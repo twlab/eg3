@@ -53,7 +53,8 @@ describe("supported track types", () => {
   it("are matched case-insensitively", () => {
     expect(isSupportedTrackType("bigWig")).toBe(true);
     expect(isSupportedTrackType("HAMMOCK")).toBe(true);
-    expect(isSupportedTrackType("rgbpeak")).toBe(false);
+    expect(isSupportedTrackType("RGBPeak")).toBe(true);
+    expect(isSupportedTrackType("cool")).toBe(false);
     expect(isSupportedTrackType(undefined)).toBe(false);
   });
 

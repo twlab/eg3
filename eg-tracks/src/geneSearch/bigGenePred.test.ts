@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ITrackModel } from "../types/track-container";
-import { openBigGenePred } from "../getRemoteData/BigGenePredSource";
+import { openBigBed } from "../getRemoteData/BigBedFeatureSource";
 import { bigGenePredGene } from "./bigGenePred";
 import { bigGenePredIsoforms } from "./bigGenePredIsoforms";
 import { reloadGeneSearch } from "./isoforms";
 import { geneSearchTabs, geneSearchUrls, preferredGeneSource, resolveRefBedUrls } from "./sources";
 import { parseTrixDirectory, preloadTrix, searchTrix } from "./trix";
 
-vi.mock("../getRemoteData/BigGenePredSource", () => ({ openBigGenePred: vi.fn() }));
+vi.mock("../getRemoteData/BigBedFeatureSource", () => ({ openBigBed: vi.fn() }));
 
 const base = "https://example.org/";
 const source = {
@@ -71,7 +71,7 @@ describe("bigGenePred annotations", () => {
       searchExtraIndex: vi.fn().mockResolvedValue([record("X1")]),
       getFeatures: vi.fn().mockResolvedValue([record("X1"), record("X2", 1), record("other"), record("X2")]),
     };
-    vi.mocked(openBigGenePred).mockReturnValue(reader as unknown as ReturnType<typeof openBigGenePred>);
+    vi.mocked(openBigBed).mockReturnValue(reader as unknown as ReturnType<typeof openBigBed>);
     const match = { source, ids: ["X1", "X2", "X2"] };
     const genes = await bigGenePredIsoforms(match, { chr1: {} }, signal);
     expect(genes.map(g => [g.locus.chr, g.id])).toEqual([["chr1", "X1"], ["chr1", "X2"]]);
@@ -107,7 +107,7 @@ describe("UCSC Trix", () => {
     expect(await searchTrix(source, "XM_14.2", signal)).toEqual([]);
     reloadGeneSearch(source);
     await searchTrix(source, "TP53", signal);
-    expect(openBigGenePred).toHaveBeenCalledWith(source.url, "reload");
+    expect(openBigBed).toHaveBeenCalledWith(source.url, "reload");
     expect(fetch.mock.calls.slice(-2).map(([url, opts]) => [url, opts.cache]))
       .toEqual([[source.indexUrl, "reload"], [source.namesUrl, "reload"]]);
   });

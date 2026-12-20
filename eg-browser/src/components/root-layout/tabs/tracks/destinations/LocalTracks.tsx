@@ -255,6 +255,7 @@ function SelectTrackType({ selectedType, onTypeChange }: SelectTrackTypeProps) {
       <optgroup label="Select only the track file (can select many)">
         <option value="bigWig">bigWig — {TYPES_DESC.bigWig}</option>
         <option value="bigBed">bigBed — {TYPES_DESC.bigBed}</option>
+        <option value="rgbpeak">rgbpeak — {TYPES_DESC.rgbpeak}</option>
         <option value="bigGenePred">bigGenePred — {TYPES_DESC.bigGenePred}</option>
         <option value="hic">HiC — {TYPES_DESC.hic}</option>
         <option value="bigInteract">bigInteract — {TYPES_DESC.bigInteract}</option>
@@ -444,7 +445,7 @@ export const TYPES_DESC = {
   omero4dn: "image data from 4DN (4D Nucleome Data Portal)",
   omeroidr: "image data from IDR (Image Data Resource)",
   dynseq: "dynamic sequence",
-  rgbpeak: "peak in bigbed format with RGB value",
+  rgbpeak: "bigBed peaks colored by itemRgb and scaled by score",
   vcf: "Variant Call Format",
   boxplot: "show numerical data as boxplots",
   rmskv2: "RepeatMasker V2 structure with color",

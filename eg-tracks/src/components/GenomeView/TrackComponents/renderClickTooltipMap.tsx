@@ -5,6 +5,9 @@ import FeatureDetail from "./commonComponents/annotation/FeatureDetail";
 import HammockDetail from "./commonComponents/annotation/HammockDetail";
 import JasparDetail from "./commonComponents/annotation/JasparDetail";
 import type Gene from "../../../models/Gene";
+import type { ReactNode } from "react";
+import type { rgbPeak } from "../../../models/RgbPeak";
+import { FeatureCard, FeatureLocation } from "./commonComponents/annotation/FeatureCard";
 import GeneDetail from "./geneAnnotationTrackComponents/GeneDetail";
 import SnpDetail from "./SnpComponents/SnpDetail";
 import Vcf from "./VcfComponents/Vcf";
@@ -22,6 +25,46 @@ import {
 const BACKGROUND_COLOR = "rgba(173, 216, 230, 0.9)"; // lightblue with opacity adjustment
 
 const ARROW_SIZE = 16;
+interface DetailProps {
+  pageX: number;
+  pageY: number;
+  onClose: () => void;
+  trackModel?: { label?: string; name?: string };
+  dark?: boolean;
+}
+
+function detailPopover(
+  container: HTMLElement | undefined,
+  { pageX, pageY, onClose }: DetailProps,
+  render: (update?: () => void) => ReactNode,
+) {
+  // Anchor and card share a coordinate system in standalone and embedded views.
+  return ReactDOM.createPortal(
+    <Manager>
+      <Reference>
+        {({ ref }) => <div ref={ref} style={{ position: "absolute", left: pageX, top: pageY, width: 0, height: 0 }} />}
+      </Reference>
+      <Popper placement="bottom-start" modifiers={[
+        { name: "offset", options: { offset: [-20, 10] } },
+        { name: "flip", options: { padding: 8 } },
+        { name: "preventOverflow", options: { altAxis: true, padding: 8, tether: false } },
+      ]}>
+        {({ ref, style, update }) => (
+          <div ref={ref} style={{ ...style, zIndex: 1001, pointerEvents: "auto" }}
+            onPointerDown={event => event.stopPropagation()}
+            onMouseDown={event => event.stopPropagation()}
+            onClick={event => event.stopPropagation()}>
+            <OutsideClickDetector onOutsideClick={onClose}>
+              {render(update)}
+            </OutsideClickDetector>
+          </div>
+        )}
+      </Popper>
+    </Manager>,
+    container ?? document.body,
+  );
+}
+
 // Keep both the anchor and the popover inside an embedded viewer's root.
 const tooltipRenderers = (container?: HTMLElement) => ({
   bigbed: function bedClickToolTip({
@@ -201,47 +244,32 @@ const tooltipRenderers = (container?: HTMLElement) => ({
     );
   },
 
-  geneannotation: function geneTooltip({
-    gene, pageX, pageY, onClose, trackModel, dark, setShow3dGene,
-  }: {
-    gene: Gene;
-    pageX: number;
-    pageY: number;
-    onClose: () => void;
-    trackModel?: { label?: string; name?: string };
-    dark?: boolean;
-    setShow3dGene?: (gene: Gene) => void;
-  }) {
-    // Anchor and card share a coordinate system in standalone and embedded views.
-    return ReactDOM.createPortal(
-      <Manager>
-        <Reference>
-          {({ ref }) => <div ref={ref} style={{ position: "absolute", left: pageX, top: pageY, width: 0, height: 0 }} />}
-        </Reference>
-        <Popper placement="bottom-start" modifiers={[
-          { name: "offset", options: { offset: [-20, 10] } },
-          { name: "flip", options: { padding: 8 } },
-          { name: "preventOverflow", options: { altAxis: true, padding: 8, tether: false } },
-        ]}>
-          {({ ref, style, update }) => (
-            <div ref={ref} style={{ ...style, zIndex: 1001, pointerEvents: "auto" }}
-              onPointerDown={event => event.stopPropagation()}
-              onMouseDown={event => event.stopPropagation()}
-              onClick={event => event.stopPropagation()}>
-              <OutsideClickDetector onOutsideClick={onClose}>
-                <GeneDetail gene={gene} track={trackModel?.label || trackModel?.name}
-                  dark={dark} onClose={onClose} onResize={update}
-                  onShow3d={setShow3dGene ? () => {
-                    setShow3dGene(gene);
-                    onClose();
-                  } : undefined} />
-              </OutsideClickDetector>
-            </div>
-          )}
-        </Popper>
-      </Manager>,
-      container ?? document.body,
-    );
+  rgbpeak(props: DetailProps & { feature: ReturnType<typeof rgbPeak> & { chr: string } }) {
+    const { feature, trackModel, dark, onClose } = props;
+    const name = feature.name === "." ? "" : feature.name;
+    return detailPopover(container, props, () => (
+      <FeatureCard kind="peak" title={name || "Peak"} copyName={name}
+        track={trackModel?.label || trackModel?.name} dark={dark} onClose={onClose}>
+        <div className="eg-gene-row">
+          <span>Score</span>
+          <i aria-hidden="true" style={{ background: feature.color, width: 12, height: 12, borderRadius: 2 }} />
+          <strong>{feature.score}</strong>
+        </div>
+        <FeatureLocation chr={feature.chr} start={feature.start} end={feature.end} strand={feature.strand} />
+      </FeatureCard>
+    ));
+  },
+
+  geneannotation(props: DetailProps & { gene: Gene; setShow3dGene?: (gene: Gene) => void }) {
+    const { gene, trackModel, dark, onClose, setShow3dGene } = props;
+    return detailPopover(container, props, update => (
+      <GeneDetail gene={gene} track={trackModel?.label || trackModel?.name}
+        dark={dark} onClose={onClose} onResize={update}
+        onShow3d={setShow3dGene ? () => {
+          setShow3dGene(gene);
+          onClose();
+        } : undefined} />
+    ));
   },
 
   bed: function bedClickTooltip({

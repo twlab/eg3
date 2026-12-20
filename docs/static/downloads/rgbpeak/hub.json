@@ -1,0 +1,9 @@
+[
+  {
+    "type": "rgbpeak",
+    "name": "RGB peaks",
+    "url": "example.bb",
+    "showOnHubLoad": true,
+    "options": { "height": 92 }
+  }
+]
