@@ -1,4 +1,6 @@
-import React, { useLayoutEffect, useRef } from "react";
+import { InteractionViews } from "../../lib/InteractionViews";
+import { INTERACTION_TYPES } from "../config-menu-models.tsx/getTrackConfig";
+import React, { useContext, useLayoutEffect, useRef } from "react";
 import {
   RemoveOption,
   TrackMoreInfo,
@@ -11,6 +13,7 @@ import type TrackModel from "../../models/TrackModel";
 import "./TrackContextMenu.css";
 
 function ConfigMenuComponent({ menuData, darkTheme }: any) {
+  const views = useContext(InteractionViews);
   const menuRef = useRef<HTMLDivElement>(null);
   const tracks: TrackModel[] = menuData.tracks;
   const multiple = tracks.length > 1;
@@ -55,6 +58,20 @@ function ConfigMenuComponent({ menuData, darkTheme }: any) {
         </button>
       </div>
       <CompositeActions tracks={tracks} primaryGenome={menuData.primaryGenome} onAdd={menuData.handleAdd} />
+      {views && tracks.length === 1 && INTERACTION_TYPES.includes(tracks[0].type) &&
+        (["circlet", "chord"] as const).map(mode => (
+          <button className="TrackContextMenu-action" type="button" key={mode} onClick={() => {
+            menuData.onConfigMenuClose();
+            views.open({ id: String(tracks[0].id), mode });
+          }}>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.25">
+              <circle cx="8" cy="8" r="6.5" />
+              <path d={mode === "circlet" ? "M2 6Q9 9 10 2M4 13Q7 8 14 9M6 2Q5 8 12 13"
+                : "M2 5Q8 8 14 10L12 13Q8 8 5 2Z"} fill={mode === "chord" ? "currentColor" : "none"} />
+            </svg>
+            {mode === "circlet" ? "Circlet view" : "Chord view"}
+          </button>
+        ))}
       <SingleInputConfig
         optionName="flip"
         label="Flip vertically"

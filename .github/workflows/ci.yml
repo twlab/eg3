@@ -75,6 +75,9 @@ jobs:
       - name: Test dynamic track creation and playback in Chrome
         run: node scripts/check-dynamic.mjs
 
+      - name: Test Circlet and Chord interaction views in Chrome
+        run: node scripts/check-interactions.mjs
+
       - name: Test browser panels in Chrome
         run: node scripts/check-panels.mjs
 

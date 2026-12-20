@@ -14,6 +14,7 @@ import useBaseUrl from '@docusaurus/useBaseUrl';
 | --- | --- |
 | A public locus with the full hosted Browser | [HTML iframe](#html-iframe) |
 | A gene page with its own controls and tracks | [JavaScript](#javascript) |
+| A smaller single-file gene panel without animation | [Build the Basic JavaScript viewer](#basic-javascript-viewer) |
 | A React panel or the complete Browser with menus | [React](#react) |
 
 ## Install the package
@@ -98,11 +99,19 @@ The JavaScript viewer includes its own runtime and styles. It needs no separate 
 
 ### Basic JavaScript viewer
 
-For a site that needs standard tracks and gene navigation, build a smaller single-file viewer with `yarn package:embed --basic` from the repository root. The [basic build command](installation.md#basic-builds) also creates this viewer alongside the mirror.
+Use **Basic** for a gene database that needs search, navigation and standard tracks such as refBed and bigWig. The standard JavaScript viewer bundles the animation renderer into its single file. Basic omits that code. Both use the same `createBrowser` API and keep drawing supported rows when a hub also contains a track they cannot display.
 
-Extract `dist/eg3-embed-basic.zip` and use the same `import { createBrowser } from "./embed.js"` as in the example above. The archive includes a runnable gene explorer, TypeScript declarations and license notices. Serve the example over HTTP. It reads gene annotations from the network.
+Basic is a separate build from [the EG3 source](installation.md#run-the-browser-locally). The npm entry points and the standard ZIP above stay unchanged. From the repository root after installing dependencies, run the following command.
 
-The basic viewer omits animation and 3D. It reports unsupported tracks alongside the rows it can display. For dynamic tracks, use the standard standalone viewer. For linked 3D views, use the [full browser](#full-browser). Building the basic archive leaves the npm package and the standard downloads unchanged.
+```sh
+yarn package:embed --basic
+```
+
+1. Extract `dist/eg3-embed-basic.zip`. Run `python3 -m http.server 8000 --bind 127.0.0.1` in the extracted folder. Visit [localhost:8000](http://localhost:8000/) and select **EGFR** to test navigation. The example reads public annotations over the network.
+2. Copy `embed.js`, `LICENSE.txt` and `THIRD_PARTY_NOTICES.txt` to your site. TypeScript users can put `embed.d.ts` and `api.d.ts` next to the module. Copy `gencode-v50-hg38.json` if using the example hub.
+3. Use the [HTML example above](#without-a-bundler). For a project that already imports `@twlab/eg/embed`, change the import to `import { createBrowser } from "./embed.js"` with the path to your local copy. Keep your existing options and event handlers.
+
+To enable dynamic tracks later, switch to the standard JavaScript module and its matching notices. For linked 3D views and genome alignments, use the [full React Browser](#full-browser) or a [Full mirror](installation.md#build-and-deploy). To build a mirror and Basic viewer together, see [Basic builds](installation.md#basic-builds).
 
 ### Connect your own results
 
@@ -217,4 +226,4 @@ For a public locus, paste this HTML into a page. No package installation or addi
   style="width:100%;height:650px;border:0"></iframe>
 ```
 
-The ZIP also includes `iframe.html` with a click-to-load button. See [URL parameters](url-params.md) for other public regions and data hubs.
+The [standard viewer ZIP](#without-a-bundler) also includes `iframe.html` with a click-to-load button. See [URL parameters](url-params.md) for other public regions and data hubs.

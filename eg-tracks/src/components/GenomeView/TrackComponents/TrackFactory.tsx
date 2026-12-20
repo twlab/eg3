@@ -1,3 +1,4 @@
+import { InteractionGenome } from "../../../lib/InteractionViews";
 import React, { memo } from "react";
 import { useEffect, useRef, useState } from "react";
 import { TrackProps } from "../../../models/trackModels/trackProps";
@@ -8,6 +9,7 @@ import ErrorBoundary from "./commonComponents/ErrorBoundary";
 
 import {
   dynamicMatplotTracks,
+  interactionTracks,
   getDisplayModeFunction,
 } from "./displayModeComponentMap";
 const TOP_PADDING = 2;
@@ -817,7 +819,11 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
                 transform: flipPlot ? "scaleY(-1)" : undefined,
               }}
             >
-              {viewComponent.component}
+              {interactionTracks.has(trackModel.type) ? (
+                <InteractionGenome.Provider value={isLoading || fetchError.current ? null : genomeConfig}>
+                  {viewComponent.component}
+                </InteractionGenome.Provider>
+              ) : viewComponent.component}
               {selectedRegionSet ? (
                 <VerticalDivider visData={viewComponent.visData} />
               ) : (

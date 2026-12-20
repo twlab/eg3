@@ -6,7 +6,7 @@ sidebar_position: 6
 
 Most users only need the public Browser at [https://epigenomegateway.wustl.edu/browser/](https://epigenomegateway.wustl.edu/browser/). This page is for people who want to run the Browser on their own computer or server, or use it inside their own web application.
 
-The Browser is a static web application: once built, it is a folder of files that any web server can serve. There is no server-side program to install.
+Both [Full](#build-and-deploy) and [Basic](#basic-builds) run on a static web server. Choose Full for a general-purpose mirror. Choose Basic for a smaller distribution if your users only need standard tracks. To put a gene panel on an existing page, see [Embed the Browser](embedding.md).
 
 ## Run the Browser locally
 
@@ -38,37 +38,34 @@ The repository holds three packages: `eg-browser` (the web application), `eg-tra
 
 ## Build and deploy
 
-In the `eg-browser` folder, run:
+The **Full** mirror loads the [3D viewer](tracks/3d.md) and the [animation renderer](tracks/dynamic-tracks.md) when their respective tracks open. The [movie encoder](use-the-browser/apps.md#export-movie) loads when a user requests a download.
 
-```sh
-yarn build
-```
+From a Git checkout with dependencies installed, run one of these commands at the **repository root**. Keep the default `eg-browser/public/config.json` set to `{}` while packaging. Both commands build locally.
 
-Serve the entire `eg-browser/dist` folder at `/browser/` on your web server. Include `assets/genomes/`, the JavaScript and CSS files under `assets/`, and `3Dmol-min.js`. The picker loads the track viewer when a genome opens. Only a 3D view needs the 3D library. Publish assets before replacing `index.html`, keep older assets available to open tabs, and preserve your [site configuration](#optional-settings).
+| Build | Command | Mirror ZIP in `dist/` |
+| --- | --- | --- |
+| Full | `yarn package:browser` | `eg3-browser-<version>-<build>.zip` |
+| Basic | `yarn package:browser --basic` | `eg3-browser-basic-<version>-<build>.zip` |
 
-:::info note
+1. Verify the ZIP using its adjacent `.sha256` file, then extract it. Both archives contain a `browser/` directory. For a local test, run `python3 -m http.server 8000 --bind 127.0.0.1` from its **parent directory** and visit [hg38 in the local mirror](http://localhost:8000/browser/?genome=hg38).
+2. Serve the extracted directory at `/browser/` on your web server. The base path is set in `eg-browser/vite.config.ts`. Copy the entire directory, including `assets/genomes/` and all JavaScript and CSS files. Full also ships `3Dmol-min.js` and `movie-notices.txt`.
+3. Keep the site's [`/browser/config.json`](#optional-settings) when upgrading or switching editions. Both ZIPs omit this file. Publish assets before replacing `index.html` and keep old assets available for open tabs. The Browser checks `version.json` periodically and offers to reload when a new build appears.
 
-The build expects to be served from the path `/browser/`. This is set by `base` in `eg-browser/vite.config.ts`.
-:::
-
-Each build includes a `version.json` file. A Browser page that is already open checks this file every few minutes and offers to reload when a newer build has been deployed, so users do not stay on an old version.
+To build Full without packaging, run `yarn build` in `eg-browser/`. The output in `eg-browser/dist/` includes a default `config.json`. Preserve the server’s own copy when deploying from that directory.
 
 ## Basic builds
 
-Choose the full Browser if users might open 3D structures or dynamic tracks from a shared session. The full site downloads the 3D viewer and animation renderer only when the corresponding tracks open. Movie encoders load when someone requests a download.
+**Basic** leaves out the 3D viewer, dynamic tracks and movie export. Its main benefit is a smaller package to distribute. For a mixed hub or session, Basic shows the ordinary tracks and names the rows that need Full. It skips downloading the unavailable tracks' data and keeps their definitions when you edit visible rows. Reopen the session in Full to display them.
 
-For a mirror or a gene panel that only needs standard tracks, run the following from the **repository root** after installing dependencies.
+Basic is a build choice. To add these features later, deploy the Full ZIP using the same steps above. You can build both editions side by side. The Basic mirror writes to `eg-browser/dist-basic/` and leaves `eg-browser/dist/` intact.
+
+If you also need the [Basic JavaScript viewer](embedding.md#basic-javascript-viewer) for a separate web page, build both Basic archives at once from the repository root.
 
 ```sh
 yarn package:basic
 ```
 
-| Output in the top-level `dist/` folder | How to use it |
-| --- | --- |
-| `eg3-browser-basic-<version>-<build>.zip` | Verify the adjacent SHA-256 file and extract the `browser/` folder under your web root. Keep your site's `browser/config.json`. |
-| `eg3-embed-basic.zip` | Extract and serve the [JavaScript viewer and example](embedding.md#basic-javascript-viewer) alongside your site. |
-
-Both archives omit the 3D viewer, dynamic renderer and movie encoders. If a hub mixes standard and unsupported tracks, the basic mirror shows the standard tracks and identifies the rows that need the full Browser. Switch to the full build to view those rows. You can build both editions in the same checkout. The basic mirror uses `eg-browser/dist-basic/` and leaves `eg-browser/dist/` unchanged.
+This creates the Basic mirror ZIP and `dist/eg3-embed-basic.zip`. Each archive works independently. The viewer uses the same `createBrowser` API as the standard JavaScript viewer.
 
 ## Optional settings
 
