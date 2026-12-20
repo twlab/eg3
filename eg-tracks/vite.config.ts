@@ -23,7 +23,7 @@ export default defineConfig({
           d3: ['d3'],
           gmod: ['@gmod/bam', '@gmod/bbi', '@gmod/tabix', '@gmod/twobit', '@gmod/vcf'],
           pixi: ['pixi.js'],
-          utils: ['lodash', 'axios', 'jquery'],
+          utils: ['lodash', 'axios'],
         },
       },
     },

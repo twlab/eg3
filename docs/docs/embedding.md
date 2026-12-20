@@ -107,6 +107,8 @@ Basic is a separate build from [the EG3 source](installation.md#run-the-browser-
 yarn package:embed --basic
 ```
 
+The build reports the gzip size of `embed.js` separately from the ZIP, which also includes the example, types and licenses. In this build the Basic module is about 497 kB gzipped. For a smaller download, serve the JavaScript with gzip or Brotli compression. The module includes a validator for custom assemblies. Your page needs no separate schema library.
+
 1. Extract `dist/eg3-embed-basic.zip`. Run `python3 -m http.server 8000 --bind 127.0.0.1` in the extracted folder. Visit [localhost:8000](http://localhost:8000/) and select **EGFR** to test navigation. The example reads public annotations over the network.
 2. Copy `embed.js`, `LICENSE.txt` and `THIRD_PARTY_NOTICES.txt` to your site. TypeScript users can put `embed.d.ts` and `api.d.ts` next to the module. Copy `gencode-v50-hg38.json` if using the example hub.
 3. Use the [HTML example above](#without-a-bundler). For a project that already imports `@twlab/eg/embed`, change the import to `import { createBrowser } from "./embed.js"` with the path to your local copy. Keep your existing options and event handlers.
