@@ -38,6 +38,27 @@ try {
   await legends.nth(1).waitFor();
   await page.getByRole("button", { name: "Decline", exact: true }).click();
   await scale(30);
+  // The navigator SVG draws its outline outside its content box. Both the
+  // opaque toolbar and the track frame below it must clear that outline.
+  const checkNavigatorEdge = async () => {
+    const edge = await page.locator(".MainPane svg").first().evaluate(svg =>
+      svg.getBoundingClientRect().bottom + parseFloat(getComputedStyle(svg).outlineWidth));
+    const toolbar = await tools.isVisible() ? await tools.boundingBox() : null;
+    if (toolbar) assert.ok(toolbar.y >= edge, "Toolbar covers the navigator outline");
+    const tracks = await page.locator("[data-eg-scroll-root]").boundingBox();
+    assert.ok(tracks.y - 1 >= edge, "Track frame covers the navigator outline");
+  };
+  await checkNavigatorEdge();
+  const settings = page.getByRole("button", { name: "Settings", exact: true });
+  await settings.click();
+  const showTools = page.getByRole("switch", { name: "Show toolbar", exact: true });
+  await showTools.click();
+  await tools.waitFor({ state: "hidden" });
+  await checkNavigatorEdge();
+  await showTools.click();
+  await tools.waitFor();
+  await settings.click();
+
   const names = ["Drag", "Reorder", "Zoom", "Highlight", "Reorder many", "Pan left", "Pan right",
     "Zoom in 5", "Zoom in 1", "Zoom in ⅓", "Zoom out ⅓", "Zoom out 1", "Zoom out 5",
     "Undo", "Redo", "Operation history", "Highlight list", "Metadata"];
@@ -109,6 +130,7 @@ try {
         return box.left >= -1 && box.right <= innerWidth + 1;
       });
     });
+    await checkNavigatorEdge();
   }
   await button("Metadata").click();
   await button("Metadata", { expanded: true }).waitFor();
