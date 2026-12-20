@@ -18,7 +18,6 @@ import Loading from "./commonComponents/Loading";
 import "./commonComponents/loading.css";
 import { createClickTooltipMap, geneClickToolTipMap as defaultTooltips } from "./renderClickTooltipMap";
 import { PagePortalContext } from "../../../lib/PortalContext";
-import HiddenIndicator from "./commonComponents/HiddenIndicator";
 import { groupTracksArrMatPlot } from "./CommonTrackStateChangeFunctions.tsx/cacheFetchedData";
 import VerticalDivider from "./commonComponents/VerticalDivider";
 import TrackLegend from "./commonComponents/TrackLegend";
@@ -605,6 +604,9 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
   // Keep the retry message upright even if the data plot is flipped.
   const flipPlot = trackModel.flip && !fetchError.current;
 
+  const isLoading = trackModel.id in messageData || !viewComponent || dataIdx !== viewComponent.dataIdx;
+  const hiddenCount = isLoading ? 0 : viewComponent?.numHidden;
+
   // MARK: RENDER
   return (
     <div
@@ -654,18 +656,6 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
             pointerEvents: "auto",
           }}
         >
-          {/* <p
-            className="TrackLegend-label"
-            style={{
-              position: "absolute",
-              wordWrap: "break-word",
-              whiteSpace: "normal",
-              margin: 0,
-              zIndex: 1,
-            }}
-          >
-            {trackModel.options?.label ?? legend?.label ?? ""}
-          </p> */}
           <TrackLegend
             trackModel={trackModel}
             height={
@@ -679,6 +669,10 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
                   ? svgHeight.current
                   : getConfigOptions().height)
             }
+            hiddenItems={hiddenCount ? {
+              count: hiddenCount,
+              xOffset: windowWidth / 2 + legendWidth - (15 * metaSets.terms.length - 1),
+            } : undefined}
             axisScale={legend?.axisScale}
             axisLegend={legend?.axisLegend}
             label={trackModel.options?.label ?? legend?.label ?? ""}
@@ -716,11 +710,7 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
                   : 40
           }
           color={trackModel.isSelected ? "black" : "var(--font-color)"}
-          isVisible={
-            trackModel.id in messageData ||
-            !viewComponent ||
-            (viewComponent && dataIdx !== viewComponent.dataIdx)
-          }
+          isVisible={isLoading}
           legendWidth={legendWidth}
         >
           <div>
@@ -737,37 +727,6 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
               : ""}
           </div>
         </Loading>
-
-        <HiddenIndicator
-          numHidden={
-            viewComponent && viewComponent.numHidden
-              ? viewComponent.numHidden
-              : ""
-          }
-          color={trackModel.isSelected ? "black" : "var(--font-color)"}
-          height={
-            getConfigOptions().displayMode === "full"
-              ? !fetchError.current
-                ? svgHeight.current
-                : 40
-              : !fetchError.current
-                ? getConfigOptions().height
-                : 40
-          }
-          xOffset={
-            windowWidth / 2 + legendWidth - (15 * metaSets.terms.length - 1)
-          }
-          isVisible={
-            viewComponent &&
-            viewComponent.numHidden &&
-            !(
-              trackModel.id in messageData ||
-              !viewComponent ||
-              (viewComponent && dataIdx !== viewComponent.dataIdx)
-            )
-          }
-          legendWidth={legendWidth}
-        />
 
         <div
           style={{

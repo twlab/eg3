@@ -19,7 +19,7 @@ This page describes the main window of the Browser once a genome is open, and ho
    - **Sessions** opens the [session panel](manage-sessions.md). The folder icon changes to a cloud for linked online sessions. If you sign in, use **My sessions** to manage your views.
 2. **Genome navigator.** The chromosome ideogram with its bands and a coordinate scale. A thin green line or box marks the region shown in the tracks. See [Genome navigator](#genome-navigator).
 3. **Tool bar.** Tools to move, zoom, reorder and highlight, undo and redo, the size of the current view, and the **Metadata** button. See [Tool bar](#tool-bar).
-4. **Track legends.** The name of each track. Their width can be changed in [Settings](share-settings-help.md#settings).
+4. **Track legends.** Hover over a shortened name to read it in full. The smaller count below the name shows how many items are hidden at this zoom level. On short tracks the count appears as `+N` beside the name. Click it for details, or zoom in to see more items. Adjust the label width in [Settings](share-settings-help.md#settings).
 5. **Track area.** The data. Right-click a track to open its menu, where you change its color, height, display mode and other options (see [Tracks menu](tracks-menu.md)).
 
 The text in the tool bar, for example `150.0 Kb in 1124px, 1px equals 133 bp`, gives the size of the region shown, the width of the track area in pixels, and how many base pairs one pixel covers.

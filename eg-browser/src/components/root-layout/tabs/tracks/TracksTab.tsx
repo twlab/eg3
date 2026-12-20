@@ -103,7 +103,7 @@ export default function TracksTab({ panelCounter, onNavigationPathChange }: { pa
     <NavigationStack destinations={destinations} panelCounter={panelCounter} onPathChange={onNavigationPathChange}>
       <div className="flex flex-col">
         <DescriptiveNavigationLink compact icon={RectangleStackIcon} path="annotation-tracks" title="Annotation Tracks" description="View and manage genomic annotation tracks like genes, transcripts, and regulatory elements" />
-        <DescriptiveNavigationLink compact icon={GlobeAltIcon} path="public-data-hubs" title="Public Data Hubs" description="Browse the WashU public track collections for this genome" />
+        <DescriptiveNavigationLink compact icon={GlobeAltIcon} path="public-data-hubs" title="Public Data Hubs" description="Search WashU and UCSC hubs or find tracks in loaded hubs" />
         <DescriptiveNavigationLink compact icon={ServerStackIcon} path="UCSC-hubs" title="UCSC Hubs" description="Browse public UCSC track hubs or connect a hub by URL" />
         {collections.includes("ENCODE") && <DescriptiveNavigationLink compact icon={CircleStackIcon} path="ENCODE" title="ENCODE" description="Find signals, contact maps, peaks and annotations from ENCODE" />}
         {collections.includes("4DN") && <DescriptiveNavigationLink compact icon={CubeTransparentIcon} path="4DN" title="4DN" description="Explore contact maps, compartments, insulation and boundaries from 4D Nucleome" />}
@@ -120,7 +120,7 @@ export default function TracksTab({ panelCounter, onNavigationPathChange }: { pa
           {hubs.map(hub => (
             <DescriptiveNavigationLink key={hub.id} compact icon={GlobeAltIcon} path="choose-tracks"
               params={{ id: hub.id }} title={hub.name + " · " + hub.genome}
-              description={hub.preview ? "Metadata only" : hub.tracks.length + " tracks"} />
+              description={hub.preview ? "Metadata only" : (hub.source === "custom" ? "Custom · " : "") + hub.tracks.length + " tracks"} />
           ))}
         </>}
       </div>

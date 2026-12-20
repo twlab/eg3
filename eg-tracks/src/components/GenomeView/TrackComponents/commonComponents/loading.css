@@ -114,3 +114,52 @@
   pointer-events: auto;
   transform: translateY(0) scale(1);
 }
+
+.popover-btn.TrackLegend-hidden,
+.TrackLegend-hidden-detail {
+  position: absolute;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-family: inherit;
+  font-size: 10px;
+  line-height: 1.2;
+  color: inherit;
+}
+.popover-btn.TrackLegend-hidden {
+  right: 0;
+  padding: 0 2px;
+  opacity: 0.8;
+  overflow: hidden;
+  background: transparent;
+  border: none;
+  pointer-events: auto;
+}
+.TrackLegend-hidden:hover, .TrackLegend-hidden:focus-visible {
+  opacity: 1;
+}
+.TrackLegend-hidden > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.TrackLegend-hidden .popover-arrow {
+  border-color: currentColor;
+  flex-shrink: 0;
+}
+.TrackLegend-hidden:hover > span:first-child,
+.TrackLegend-hidden-detail button {
+  text-decoration: underline;
+}
+.TrackLegend-hidden-detail {
+  transform: translateX(-50%);
+  white-space: nowrap;
+  pointer-events: none;
+  height: 16px;
+  color: var(--font-color);
+  background: var(--bg-color);
+}
+.TrackLegend-hidden-detail button {
+  cursor: pointer;
+  pointer-events: auto;
+}

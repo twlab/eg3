@@ -16,7 +16,9 @@ export type ConnectedHub = {
   preview?: UcscPreview[];
 };
 
-export const hubId = (url: string, genome: string) => JSON.stringify([genome, url]);
+// A pasted URL belongs to Custom even if the same hub is in the public directory.
+export const hubId = (url: string, genome: string, source: ConnectedHub["source"]) =>
+  JSON.stringify([source, genome, url]);
 
 export function connectHub(
   hub: UcscHub, genome: string, source: ConnectedHub["source"],
@@ -29,7 +31,7 @@ export function connectHub(
     throw new Error(`No supported HTTPS tracks for ${genome}. Check the assembly, track types and file URLs.`);
   }
   const { url, name, description, descriptionUrl } = hub;
-  return { id: hubId(url, genome), url, name, description, descriptionUrl, genome, source, ...result };
+  return { id: hubId(url, genome, source), url, name, description, descriptionUrl, genome, source, ...result };
 }
 
 // Keep the directory hierarchy out of saved sessions, screenshots and shared links.
