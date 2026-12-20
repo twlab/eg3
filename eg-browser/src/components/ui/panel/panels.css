@@ -163,6 +163,12 @@
   min-height: 0;
   overflow: auto;
 }
+/* Hiding the navigator or toolbar can remove the vertical scrollbar. Reserve
+   its space only on the scrolling pane so the genomic scale stays fixed. */
+.eg-browser[data-standalone] > .eg-workspace:not(:has(.eg-menu-anchor[data-docked])),
+.eg-workspace:has(.eg-menu-anchor[data-docked]) > .eg-main {
+  scrollbar-gutter: stable;
+}
 /* Anchor the dock to the workspace. The live presenter can add a row
    above the navigation, and the consent notice owns its own space below. */
 .eg-workspace:has(.eg-menu-anchor[data-docked]) {

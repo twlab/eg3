@@ -1,0 +1,80 @@
+.eg-collection {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 330px;
+  container-type: inline-size;
+  color: var(--panel-text);
+  background: var(--panel-bg);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.eg-collection :is(header, footer), .collection-pages, .collection-tabs, .collection-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 8px 14px;
+}
+.eg-collection header strong { font-size: 16px; }
+.eg-collection header span {
+  background: var(--panel-header);
+  color: var(--panel-muted);
+  padding: 2px 7px;
+  border-radius: 4px;
+  margin: 0 auto 0 -6px;
+}
+.eg-collection :is(button, a) { color: var(--panel-accent); cursor: pointer; }
+.eg-collection a { display: inline-flex; align-items: center; gap: 3px; }
+.eg-collection a svg { width: 13px; height: 13px; }
+.eg-collection :is(button:enabled, a):hover { text-decoration: underline; text-underline-offset: 3px; }
+.eg-collection button:disabled { color: var(--panel-muted); opacity: .65; cursor: default; }
+.collection-tabs { padding-block: 0; gap: 0 18px; border-bottom: 1px solid var(--panel-line); }
+.collection-tabs button { border-bottom: 2px solid transparent; padding: 6px 0; }
+.collection-tabs button[aria-pressed=true] { border-color: currentColor; font-weight: 600; }
+.collection-filters { padding-top: 12px; padding-bottom: 2px; gap: 8px; }
+.collection-filters label { position: relative; flex: 2.2; }
+.collection-filters label svg { position: absolute; top: 8px; left: 8px; width: 17px; color: var(--panel-muted); }
+.collection-filters :is(input, select) {
+  color: var(--panel-text);
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  padding: 4px 7px;
+  height: 33px;
+  min-width: 0;
+  flex: 1;
+}
+.collection-filters input { width: 100%; padding-left: 30px; }
+.collection-pages, .eg-collection footer { color: var(--panel-muted); font-variant-numeric: tabular-nums; }
+.collection-pages span, .eg-collection footer span { margin-right: auto; }
+.collection-list { overflow-y: auto; flex: 1; scrollbar-gutter: stable; overscroll-behavior: contain; }
+.collection-grid {
+  display: grid;
+  grid-template-columns: 16px 1.35fr 1fr minmax(146px, .85fr);
+  gap: 5px 12px;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--panel-line);
+  overflow-wrap: anywhere;
+}
+.collection-grid input { accent-color: #145b99; height: 15px; width: 15px; margin-top: 2px; }
+.collection-grid small { display: block; color: var(--panel-muted); font-size: 12px; margin-top: 2px; }
+.collection-head { position: sticky; top: 0; padding-block: 6px; font-weight: 600; background: var(--panel-header); }
+.collection-file label { display: grid; grid-column: span 3; grid-template-columns: subgrid; cursor: pointer; }
+.collection-file b { font-weight: 600; }
+.collection-file:has(input:checked), .collection-file:hover { background: var(--panel-hover); }
+.collection-file:has(input:disabled) label { cursor: default; color: var(--panel-muted); }
+.eg-collection footer { border-top: 1px solid var(--panel-line); padding-right: 20px; }
+.eg-collection .collection-add { border-radius: 4px; background: #145b99; color: white; font-weight: 600; padding: 6px 14px; }
+.eg-collection .collection-add:disabled { background: var(--panel-header); }
+.collection-message { flex: 1; padding: 18px 14px; color: var(--panel-muted); }
+@container (max-width: 570px) {
+  .collection-tabs { display: grid; grid-template-columns: 1fr 1.3fr; gap: 0 6px; }
+  .collection-filters label { flex: 1 0 100%; }
+  .collection-grid { grid-template-columns: 16px 1fr 1fr; padding-inline: 10px; gap: 4px 8px; }
+  .collection-file > span { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 2px 10px; }
+  .collection-head span:last-child { display: none; }
+  .eg-collection :is(header, footer), .collection-pages { font-size: 12px; gap: 5px 9px; padding-inline: 10px 14px; }
+  .eg-collection header strong { font-size: 14px; }
+  .eg-collection .collection-add { padding-inline: 8px; }
+}

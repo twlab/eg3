@@ -21,6 +21,8 @@ To add several tracks while watching the results, open a page such as **Annotati
 | **Annotation Tracks** | Add annotation tracks of the current genome (genes, repeats, conservation, etc.). |
 | **Public Data Hubs** | Browse WashU collections for the current genome. |
 | **[UCSC Hubs](#ucsc-hubs)** | Search the UCSC public directory or open a hub by URL. |
+| **[ENCODE](#encode-and-4dn)** | Search signals, contact maps, peaks and annotations for this assembly. |
+| **[4DN](#encode-and-4dn)** | Find contact matrices, compartments, insulation scores and boundaries. |
 | **Track Facet Table** | Browse and add the tracks of the hubs you have loaded. |
 | **Remote Tracks** | Add a track or a data hub from a URL. |
 | **Local Tracks** | View track files from your computer. |
@@ -89,6 +91,37 @@ EG3 reads pasted hubs directly from their hosts. It follows `genomesFile`, the c
 EG3 translates common group, label, color, scale and visibility settings. It skips duplicate files and unsupported entries. Supported formats include bigWig, bigBed, bigNarrowPeak, bigGenePred, bigInteract, Hi-C, BAM and indexed VCF or BED. Specialized UCSC displays may differ.
 
 When you add a track, your browser reads the file directly from its provider. **Metadata only** means all data URLs use HTTP. You can still search the groups and read sample details. Some providers allow the UCSC server to read files but block web browsers. Data and indexes need HTTPS, [CORS and byte-range support](../tracks/file-tracks.md#configure-your-web-server-to-enable-cors). For pasted hubs, all the linked metadata files also need HTTPS and CORS. If the directory is unavailable, use **Retry** or paste a hub URL.
+
+### ENCODE and 4DN
+
+The **Tracks** menu shows **ENCODE** and **4DN** when the primary assembly has a matching collection. Opening one loads only its file list for that assembly. Each ENCODE category loads when you first choose it. You can explore the metadata without loading any track data.
+
+| Collection | Assemblies | Available tracks |
+| --- | --- | --- |
+| **ENCODE** | hg38, hg19, mm10 | ChIP signals, other signals, contact maps, peaks and annotations |
+| **ENCODE** | mm9 | Other signals and contact maps |
+| **ENCODE** | dm6, ce11 | ChIP signals, peaks and annotations |
+| **4DN** | hg38, mm10, danRer11, dm6, galGal5 | Contact matrices, compartments, insulation scores and boundaries, depending on the experiment |
+
+#### Find an ENCODE signal
+
+1. On **hg38**, open **Tracks → ENCODE → ChIP signals**. Search for `K562 H3K27ac`. The words can match different fields, such as the biosample and target.
+2. Narrow the results with **All assays** or **All outputs**. Check the output and replicates to distinguish a signal p-value from fold change over control. Click an accession to inspect the original file record.
+3. Check a file, for example `ENCFF094XCU`. You can also choose files on another page or from another ENCODE category before clicking **Add**.
+
+![ENCODE ChIP signals filtered by K562 and H3K27ac on hg38](./img/tracks-encode.png)
+
+#### Compare 4DN files from one experiment
+
+1. On **hg38**, open **Tracks → 4DN**. Search for `WTC-11 cardiac` and look for experiment `4DNESW7WYVHO`. You can also paste that experiment ID directly into the search field.
+2. Choose the contact matrix, compartments and boundaries for that experiment. The accession links open [4D Nucleome](https://data.4dnucleome.org/) file records.
+3. Click **Add 3 tracks** and close the panel. Try `chr1:1400000-2450000` to compare the signals at the same locus.
+
+![4DN picker showing three files from the same WTC-11 experiment](./img/tracks-4dn.png)
+
+In both pickers, the header checkbox selects only the current page. **Reset filters** preserves checks. **Clear selection** removes pending checks across the picker. Files already displayed are checked and disabled. Add your selections before going back or closing the panel.
+
+The lists are snapshots. The [WashU ENCODE catalog](https://github.com/twlab/eg3-genomes/blob/main/docs/encode.md) matches [IGV metadata](https://github.com/igvteam/igv-data/tree/main/data/encode) to released files in [ENCODE's public bucket](https://registry.opendata.aws/encode-project/). The 4DN picker reads [IGV's assembly lists](https://github.com/igvteam/igv-data/tree/main/data/4dn) directly. Both projects host their own data. For newer studies or other formats, check the original portal and use **Remote Tracks** for supported file types.
 
 ### Track Facet Table
 
