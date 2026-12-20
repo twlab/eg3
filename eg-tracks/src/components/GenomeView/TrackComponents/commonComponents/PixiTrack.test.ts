@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import * as PIXI from "pixi.js";
+import type { MovieSource } from "../../../../lib/MovieFrames";
+import { PixiHeatmap } from "../InteractionComponents/PixiHeatmap";
 import { PixiAnnotation } from "./annotation/PixiAnnotation";
 import { PixiScene } from "./numerical/PixiScene";
 
@@ -21,8 +23,8 @@ function setup() {
     Object.defineProperty(this, "renderer", { value: { background: {} } });
   });
   vi.spyOn(PIXI.Application.prototype, "render").mockImplementation(() => {});
-  const tick = () => frames.forEach(fn => fn({ deltaTime: 40 } as PIXI.Ticker));
-  return { frames, stage, destroy, tick };
+  const tick = (deltaTime = 40) => frames.forEach(fn => fn({ deltaTime } as PIXI.Ticker));
+  return { frames, stage, destroy, tick, canvas };
 }
 
 afterEach(() => {
@@ -96,4 +98,77 @@ it("disposes of a renderer closed while WebGL initializes", async () => {
   expect(host.appendChild).not.toHaveBeenCalled();
   expect(destroy).toHaveBeenCalledOnce();
   expect(frames.size).toBe(0);
+});
+
+it("exports a caption-free frame from the requested backing pixels without moving the playhead", async () => {
+  const { canvas, frames, stage, tick } = setup();
+  const scene = new PixiScene({
+    width: 2, height: 20, trackModel: { id: 0 }, speed: [5],
+    xToValue: [[2, -4], [null, 1]], scales: { min: -4, valueToY: value => 10 - value },
+    dynamicLabels: ["before", "after"],
+  });
+  Object.assign(scene["host"], { current: { appendChild: vi.fn() } });
+  const close = vi.fn();
+  const register = vi.fn((_source: MovieSource) => close);
+  scene.context = register;
+  await scene.componentDidMount();
+  const source = register.mock.calls[0][0];
+  expect(source).toMatchObject({ id: "0", count: 2, fps: 1.5, canvas });
+  expect(source.label(1)).toBe("after");
+  const [bars, caption] = stage.children;
+  tick(20); // halfway through the first frame
+  const drawImage = vi.fn(() => {
+    expect(caption.visible).toBe(false);
+    expect(bars.children[0].scale.y).toBe(4);
+  });
+  const target = { drawImage } as unknown as CanvasRenderingContext2D;
+  const crop = [3, 0, 2, 20, 0, 10, 4, 40] as const;
+  source.draw(1, target, ...crop);
+  expect(drawImage).toHaveBeenCalledWith(canvas, ...crop);
+  expect(caption).toMatchObject({ visible: true, text: "before" });
+  expect(bars.children[0].scale.y).toBe(-2);
+  expect(frames.size).toBe(1);
+  tick(20);
+  expect(caption).toMatchObject({ text: "after" });
+  expect(register).toHaveBeenCalledOnce();
+  expect(() => source.draw(2, target, ...crop)).toThrow(RangeError);
+  const prev = { ...scene.props };
+  Object.assign(scene.props, { xToValue: [[2, 3, 4]], speed: [10] });
+  scene.componentDidUpdate(prev);
+  expect(close).toHaveBeenCalledOnce();
+  expect(() => source.draw(1, target, ...crop)).toThrow(/track changed/);
+  const refreshed = register.mock.calls[1][0];
+  expect(refreshed).toMatchObject({ count: 3, fps: 3 });
+  scene.componentWillUnmount();
+  expect(close).toHaveBeenCalledTimes(2);
+  expect(() => refreshed.draw(0, target, ...crop)).toThrow(/track changed/);
+});
+
+it("restores a paused heatmap after a failed copy without advancing linked 3D", async () => {
+  const { frames, stage } = setup();
+  const setFrame = vi.fn(async (_index: number) => {});
+  const track = new PixiHeatmap({
+    width: 2, height: 20, playing: false,
+    trackModel: { id: "matrix", tracks: [{ label: "a" }, { label: "b" }] },
+    viewWindow: { start: 0, end: 2 }, opacityScale: n => n,
+    placedInteractionsArray: [[], []],
+    viewer3dNumFrames: { viewer3d: { setFrame, render: vi.fn() }, numFrames: 2 },
+  });
+  Object.assign(track["host"], { current: { appendChild: vi.fn() } });
+  const register = vi.fn((_source: MovieSource) => vi.fn());
+  track.context = register;
+  await track.componentDidMount();
+  const source = register.mock.calls[0][0];
+  expect(source.label(0)).toBe("a");
+  const visible = () => stage.children.map(layer => layer.visible);
+  const drawImage = () => {
+    expect(visible()).toEqual([false, true, false]);
+    throw new Error("failed copy");
+  };
+  const target = { drawImage } as unknown as CanvasRenderingContext2D;
+  expect(() => source.draw(1, target, 0, 0, 2, 20, 0, 0, 2, 20)).toThrow("failed copy");
+  expect(visible()).toEqual([true, false, true]);
+  expect(setFrame.mock.calls).toEqual([[0]]);
+  expect(frames.size).toBe(0);
+  track.componentWillUnmount();
 });

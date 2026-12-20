@@ -53,6 +53,23 @@ The build expects to be served from the path `/browser/`. This is set by `base` 
 
 Each build includes a `version.json` file. A Browser page that is already open checks this file every few minutes and offers to reload when a newer build has been deployed, so users do not stay on an old version.
 
+## Basic builds
+
+Choose the full Browser if users might open 3D structures or dynamic tracks from a shared session. The full site downloads the 3D viewer and animation renderer only when the corresponding tracks open. Movie encoders load when someone requests a download.
+
+For a mirror or a gene panel that only needs standard tracks, run the following from the **repository root** after installing dependencies.
+
+```sh
+yarn package:basic
+```
+
+| Output in the top-level `dist/` folder | How to use it |
+| --- | --- |
+| `eg3-browser-basic-<version>-<build>.zip` | Verify the adjacent SHA-256 file and extract the `browser/` folder under your web root. Keep your site's `browser/config.json`. |
+| `eg3-embed-basic.zip` | Extract and serve the [JavaScript viewer and example](embedding.md#basic-javascript-viewer) alongside your site. |
+
+Both archives omit the 3D viewer, dynamic renderer and movie encoders. If a hub mixes standard and unsupported tracks, the basic mirror shows the standard tracks and identifies the rows that need the full Browser. Switch to the full build to view those rows. You can build both editions in the same checkout. The basic mirror uses `eg-browser/dist-basic/` and leaves `eg-browser/dist/` unchanged.
+
 ## Optional settings
 
 A static mirror needs no backend. The default `eg-browser/public/config.json` contains `{}`. The Browser saves sessions locally and supports switching sessions, importing session JSON, downloading sessions and datahubs, and sharing [full links](use-the-browser/share-settings-help.md#share). Tracks and hubs still load from their configured sources.

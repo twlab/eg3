@@ -43,22 +43,6 @@ interface DynamicInteractionTrackComponentsProps {
 // values brighten the low/mid scores. 0.5 is a sqrt curve.
 const OPACITY_GAMMA = 0.5;
 
-export const DEFAULT_OPTIONS = {
-  color: "#B8008A",
-  color2: "#006385",
-  backgroundColor: "white",
-  scoreScale: ScaleChoices.AUTO,
-  scoreMax: 10,
-  scoreMin: 0,
-  height: 500,
-  playing: true,
-  speed: [5],
-  lineWidth: 1,
-  useDynamicColors: false,
-  dynamicColors: [] as any[],
-  displayMode: DynamicInteractionDisplayMode.HEATMAP,
-};
-
 const DynamicInteractionTrackComponents: React.FC<
   DynamicInteractionTrackComponentsProps
 > = (props) => {

@@ -1,7 +1,8 @@
-import { useMemo } from "react";
+import { lazy, Suspense, useMemo } from "react";
 import {
   BookmarkSquareIcon,
   CameraIcon,
+  FilmIcon,
   ChartBarIcon,
   CodeBracketIcon,
   MapIcon,
@@ -17,9 +18,15 @@ import { GoLivePanel, useLiveControls } from "./destinations/GoLive";
 import ScatterPlot from "./destinations/ScatterPlot";
 import Session from "./destinations/Session";
 import Screenshot from "./destinations/Screenshot";
-import DynamicRecord from "./destinations/DynamicRecord";
+import { BASIC } from "wuepgg3-track/src/lib/browserFeatures";
 import FetchSequence from "./destinations/FetchSequence";
 import RegionSetSelector from "./destinations/region-set/RegionSetSelector";
+
+const MoviePanel = BASIC ? null : lazy(() => import("./destinations/DynamicRecord"));
+
+function ExportMovie() {
+  return MoviePanel && <Suspense fallback={<p>Loading preview…</p>}><MoviePanel /></Suspense>;
+}
 
 export default function AppsTab({
   signedIn,
@@ -76,10 +83,10 @@ export default function AppsTab({
         },
       },
       {
-        path: "dynamic-record",
-        component: DynamicRecord,
+        path: "export-movie",
+        component: ExportMovie,
         options: {
-          title: "Dynamic Record",
+          title: "Export Movie",
         },
       },
       {
@@ -109,6 +116,7 @@ export default function AppsTab({
         )}
         {(!signedIn || live) && <div role="separator" className="eg-menu-separator" />}
         <DescriptiveNavigationLink compact icon={CameraIcon} path="screenshot" title="Screenshot" description="Capture and export browser views as images" />
+        {!BASIC && <DescriptiveNavigationLink compact icon={FilmIcon} path="export-movie" title="Export Movie" description="Save a dynamic track as MP4 or animated GIF" />}
         <DescriptiveNavigationLink compact icon={CodeBracketIcon} path="fetch-sequence" title="Fetch Sequence" description="Retrieve and analyze genomic sequences" />
       </div>
     </NavigationStack>

@@ -22,7 +22,7 @@ function standardTerms(packages) {
   const text = name => packages.find(pkg => pkg.name === name)?.body;
   return {
     MIT: text("react")?.match(/Permission is hereby granted[\s\S]+$/)?.[0],
-    "Apache-2.0": text("dompurify")?.match(/^Apache License[\s\S]+?END OF TERMS AND CONDITIONS/)?.[0],
+    "Apache-2.0": (text("dompurify") ?? text("fuse.js") ?? text("long"))?.match(/^Apache License[\s\S]+?END OF TERMS AND CONDITIONS/)?.[0],
   };
 }
 

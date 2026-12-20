@@ -1,3 +1,4 @@
+import { BASIC } from "../../lib/browserFeatures";
 import _ from "lodash";
 import "./TrackContextMenu.css";
 import { CopyToClip } from "../../components/GenomeView/TrackComponents/commonComponents/CopyToClipboard";
@@ -14,7 +15,7 @@ export function CompositeActions({ tracks, primaryGenome, onAdd }: {
   primaryGenome: string;
   onAdd: (tracks: TrackModel[], type: CompositeType) => void;
 }) {
-  const type = dynamicType(tracks, primaryGenome);
+  const type = BASIC ? null : dynamicType(tracks, primaryGenome);
   if (!type && !canMatplot(tracks)) return null;
   return (
     <>

@@ -104,11 +104,10 @@ const DynamicNumericalTrack: React.FC<DynamicNumericalTrackProps> = (props) => {
   const computeScales = useCallback(
     memoizeOne((xToValue, height) => {
       const visibleValues = xToValue.slice(viewWindow.start, viewWindow.end);
-      const max = _.max(visibleValues.map((x) => _.max(x))) || 1;
-      let min: any = _.min(visibleValues.map((x) => _.min(x))) || 0;
-      if (min > 0) {
-        min = 0;
-      }
+      // The bars start at zero, even when every visible sample is negative.
+      const min = Math.min(0, _.min(visibleValues.map(x => _.min(x))) ?? 0);
+      const upper = Math.max(0, _.max(visibleValues.map(x => _.max(x))) ?? 0);
+      const max = min === 0 && upper === 0 ? 1 : upper;
       return {
         valueToY: scaleLinear()
           .domain([max, min])
@@ -175,6 +174,7 @@ const DynamicNumericalTrack: React.FC<DynamicNumericalTrackProps> = (props) => {
           />
         </div>
         <PixiScene
+          trackModel={trackModel}
           xToValue={xToValue}
           scales={scales}
           width={width}

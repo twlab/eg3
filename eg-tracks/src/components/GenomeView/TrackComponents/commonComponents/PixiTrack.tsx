@@ -1,7 +1,13 @@
 import React from "react";
+import { MovieFramesContext } from "../../../../lib/MovieFrames";
 import { framePaletteColor } from "../../../../models/dynamicTrack";
 import * as PIXI from "pixi.js";
 import { colorString2number } from "../../../../models/util";
+
+export interface FrameTrack {
+  id?: string | number;
+  tracks?: { label?: string; name?: string }[];
+}
 
 interface FrameOptions {
   width: number;
@@ -12,7 +18,7 @@ interface FrameOptions {
   speed?: number[];
   steps?: number;
   dynamicLabels?: string[];
-  trackModel?: { tracks?: { label?: string; name?: string }[] };
+  trackModel?: FrameTrack;
   color?: string;
   color2?: string;
   useDynamicColors?: boolean;
@@ -22,6 +28,10 @@ interface FrameOptions {
 // Keep one canvas and one caption per track. The first frame must be drawn
 // even when a saved session opens paused or a frame has no features.
 export abstract class PixiTrack<P extends FrameOptions> extends React.PureComponent<P> {
+  static contextType = MovieFramesContext;
+  declare context: React.ContextType<typeof MovieFramesContext>;
+
+  private unregister?: () => void;
   private readonly host = React.createRef<HTMLDivElement>();
   private app?: PIXI.Application;
   private generation = 0;
@@ -40,6 +50,9 @@ export abstract class PixiTrack<P extends FrameOptions> extends React.PureCompon
   protected showFrame(index: number) {
     this.layers.forEach((layer, i) => { layer.visible = i === index; });
   }
+
+  // Only live playback should advance linked panels such as the 3D viewer.
+  protected onPlaybackFrame?(index: number): void;
 
   protected frameColor(index: number, secondary = false) {
     const { dynamicColors, useDynamicColors, color, color2 } = this.props;
@@ -71,8 +84,14 @@ export abstract class PixiTrack<P extends FrameOptions> extends React.PureCompon
     this.redraw();
   }
 
-  componentWillUnmount() {
+  private invalidateMovie() {
     this.generation++;
+    this.unregister?.();
+    this.unregister = undefined;
+  }
+
+  componentWillUnmount() {
+    this.invalidateMovie();
     PIXI.Ticker.shared.remove(this.tick);
     this.app?.destroy(true, { children: true });
     this.app = undefined;
@@ -86,6 +105,7 @@ export abstract class PixiTrack<P extends FrameOptions> extends React.PureCompon
   }
 
   private redraw() {
+    this.invalidateMovie();
     const app = this.app!;
     const { width, height, backgroundColor } = this.props;
     if (app.screen.width !== width || app.screen.height !== height) {
@@ -110,14 +130,66 @@ export abstract class PixiTrack<P extends FrameOptions> extends React.PureCompon
     if (this.position >= this.count) this.position = 0;
     this.display();
     this.syncPlayback();
+    this.registerMovie();
+  }
+
+  private frameLabel(index: number) {
+    const member = this.props.trackModel?.tracks?.[index];
+    return this.props.dynamicLabels?.[index] ?? member?.label ?? member?.name ?? "";
+  }
+
+  private get framesPerSecond() {
+    return (this.props.speed?.[0] || 5) * 3 / 10;
+  }
+
+  private registerMovie() {
+    const id = this.props.trackModel?.id;
+    if (!this.context || id == null || id === "" || !Number.isSafeInteger(this.count) || this.count < 1) return;
+    const app = this.app!;
+    const caption = this.caption!;
+    const generation = this.generation;
+    const check = (index: number) => {
+      // Never mix newly loaded loci or track settings into an earlier export.
+      if (generation !== this.generation) throw new Error("The track changed. Start the export again.");
+      if (!Number.isInteger(index) || index < 0 || index >= this.count) {
+        throw new RangeError("Frame outside the track sequence.");
+      }
+    };
+    this.unregister = this.context({
+      id: String(id),
+      canvas: app.canvas,
+      count: this.count,
+      fps: this.framesPerSecond,
+      label: index => {
+        check(index);
+        return this.frameLabel(index);
+      },
+      draw: (index, context, ...rect) => {
+        check(index);
+        const current = Math.floor(this.position);
+        const visible = caption.visible;
+        // Render and copy in one turn, before WebGL can discard the buffer.
+        // Neither the ticker nor the playback cursor needs to be changed.
+        try {
+          caption.visible = false;
+          if (current !== index) this.showFrame(index);
+          app.render();
+          context.drawImage(app.canvas, ...rect);
+        } finally {
+          caption.visible = visible;
+          if (current !== index) this.showFrame(current);
+          app.render();
+        }
+      },
+    });
   }
 
   private display() {
     const app = this.app!;
     const index = Math.floor(this.position);
     this.showFrame(index);
-    const member = this.props.trackModel?.tracks?.[index];
-    const label = this.props.dynamicLabels?.[index] ?? member?.label ?? member?.name ?? "";
+    this.onPlaybackFrame?.(index);
+    const label = this.frameLabel(index);
     this.caption!.text = label;
     this.caption!.visible = !!label;
     if (label) app.canvas.setAttribute("aria-label", label);
@@ -141,8 +213,7 @@ export abstract class PixiTrack<P extends FrameOptions> extends React.PureCompon
   // duration, and avoid rendering (or updating React) between frame changes.
   private tick = (ticker: PIXI.Ticker) => {
     const previous = Math.floor(this.position);
-    const speed = this.props.speed?.[0] || 5;
-    this.position = (this.position + 0.005 * speed * ticker.deltaTime) % this.count;
+    this.position = (this.position + this.framesPerSecond * ticker.deltaTime / 60) % this.count;
     if (Math.floor(this.position) !== previous) this.display();
   };
 

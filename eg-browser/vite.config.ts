@@ -26,9 +26,10 @@ function versionFile(): Plugin {
 // Packages and Node-based tests retain the synchronous genome API.
 const standalone = !process.env.VITEST;
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss(), versionFile(), standalone && genomeAssets()],
   define: {
+    __EG3_BASIC__: JSON.stringify(mode === "basic"),
     global: "globalThis",
     "process.env": "{}",
     __BUILD_VERSION__: JSON.stringify(buildVersion),
@@ -47,4 +48,4 @@ export default defineConfig({
     ],
   },
   base: "/browser/",
-});
+}));

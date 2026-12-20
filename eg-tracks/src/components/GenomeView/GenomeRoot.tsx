@@ -2,7 +2,7 @@ import React, { lazy, memo, Suspense, useCallback, useLayoutEffect, useMemo, use
 import type { ITrackContainerState } from "../../types";
 import type TrackModel from "../../models/TrackModel";
 import Gene from "../../models/Gene";
-import G3dViewer from "./TrackComponents/3dmol/G3dViewer";
+import { BASIC, needsFullBrowser, restoreHiddenRows } from "../../lib/browserFeatures";
 import { MicroscopyContext, type MicroscopyImage } from "./TrackComponents/imageTrackComponents/Microscopy";
 import useResizeObserver from "./TrackComponents/commonComponents/Resize";
 import TrackManager from "./TrackManager";
@@ -13,6 +13,7 @@ const MAX_WORKERS = 5;
 export const AWS_API = "https://lambda.epigenomegateway.org/v2";
 
 // The linear browser doesn't need the docking library or its styles.
+const G3dViewer = BASIC ? null : lazy(() => import("./TrackComponents/3dmol/G3dViewer"));
 const LinkedViews = lazy(() => import("./LinkedViews"));
 
 function LinearPane({ children }: { children: (width: number) => React.ReactNode }) {
@@ -23,7 +24,7 @@ function LinearPane({ children }: { children: (width: number) => React.ReactNode
 }
 
 const GenomeRoot: React.FC<ITrackContainerState> = memo(function GenomeRoot({
-  tracks,
+  tracks: allTracks,
   getGeneTabs,
   genomeConfig,
   highlights,
@@ -61,6 +62,12 @@ const GenomeRoot: React.FC<ITrackContainerState> = memo(function GenomeRoot({
     hasOnMessage: boolean;
   } | null>(null);
 
+  // Keep unsupported rows in saved sessions, but never fetch them in a basic build.
+  const unavailable = useMemo(() => BASIC
+    ? allTracks.flatMap((track, index) => needsFullBrowser(track.type) ? [{ track, index }] : [])
+    : [], [allTracks]);
+  const tracks = useMemo(() => unavailable.length ? allTracks.filter(t => !needsFullBrowser(t.type)) : allTracks,
+    [allTracks, unavailable]);
   const structures = useMemo(() => tracks.filter(track => track.type === "g3d"), [tracks]);
   const has3dTracks = structures.length > 0;
   const geneTabs = useMemo(
@@ -78,10 +85,11 @@ const GenomeRoot: React.FC<ITrackContainerState> = memo(function GenomeRoot({
 
   // Some TrackManager listeners outlive the render that installed them.
   // Always merge linear edits with the currently open models, including after close.
-  const latest = useRef({ structures, onTracksChange });
-  useLayoutEffect(() => { latest.current = { structures, onTracksChange }; }, [structures, onTracksChange]);
+  const latest = useRef({ structures, unavailable, onTracksChange });
+  useLayoutEffect(() => { latest.current = { structures, unavailable, onTracksChange }; }, [structures, unavailable, onTracksChange]);
   const completeTracksChange = useCallback((linear: TrackModel[]) => {
-    latest.current.onTracksChange([...linear, ...latest.current.structures]);
+    const { onTracksChange, structures, unavailable } = latest.current;
+    onTracksChange(unavailable.length ? restoreHiddenRows(linear, unavailable) : [...linear, ...structures]);
   }, []);
 
   // TrackManager queues its first requests in a passive effect. Start the
@@ -122,6 +130,11 @@ const GenomeRoot: React.FC<ITrackContainerState> = memo(function GenomeRoot({
 
   const browser = (
     <MicroscopyContext.Provider value={setImage}>
+      {unavailable.length > 0 && (
+        <div role="status" style={{ padding: "6px 12px", fontSize: 14 }}>
+          Open the full browser to view these tracks: {unavailable.map(({ track }) => track.label || track.name || track.type).join(", ")}
+        </div>
+      )}
       <LinearPane>
         {paneWidth => (
           <TrackManager
@@ -167,7 +180,7 @@ const GenomeRoot: React.FC<ITrackContainerState> = memo(function GenomeRoot({
         image={image}
         onCloseImage={() => setImage(undefined)}
         onCloseStructures={closed => onTracksChange(tracks.filter(item => !closed.includes(item)))}
-        renderStructure={track => userViewRegion && (
+        renderStructure={track => G3dViewer && userViewRegion && (
           <G3dViewer
             tracks={tracks}
             g3dtrack={track}

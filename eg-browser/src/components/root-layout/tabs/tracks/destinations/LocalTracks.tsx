@@ -1,3 +1,4 @@
+import { needsFullBrowser } from "wuepgg3-track/src/lib/browserFeatures";
 import { localPairs } from "@/lib/localPairs";
 import { TrackFileInput } from "@/components/ui/input/FileInput";
 import "./TrackImport.css";
@@ -258,7 +259,7 @@ function SelectTrackType({ selectedType, onTypeChange }: SelectTrackTypeProps) {
         <option value="hic">HiC — {TYPES_DESC.hic}</option>
         <option value="bigInteract">bigInteract — {TYPES_DESC.bigInteract}</option>
         <option value="dynseq">dynseq — {TYPES_DESC.dynseq}</option>
-        <option value="g3d">G3D — {TYPES_DESC.g3d}</option>
+        {!needsFullBrowser("g3d") && <option value="g3d">G3D — {TYPES_DESC.g3d}</option>}
       </optgroup>
       <optgroup label="Select track + index file (1 pair at a time)">
         <option value="bedGraph">bedGraph — {TYPES_DESC.bedGraph}</option>
@@ -386,7 +387,7 @@ function AddLocalHub() {
 function supportedOnly(groups: { [group: string]: string[] }) {
   const result: { [group: string]: string[] } = {};
   for (const [group, types] of Object.entries(groups)) {
-    const supported = types.filter(isSupportedTrackType);
+    const supported = types.filter(type => isSupportedTrackType(type) && !needsFullBrowser(type));
     if (supported.length > 0) {
       result[group] = supported;
     }

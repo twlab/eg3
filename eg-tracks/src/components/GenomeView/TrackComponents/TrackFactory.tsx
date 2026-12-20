@@ -615,6 +615,9 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
   // MARK: RENDER
   return (
     <div
+      data-eg-track-row={trackModel.id}
+      data-eg-legend-width={legendWidth}
+      aria-busy={isLoading}
       style={{
         display: "flex",
         position: "relative",

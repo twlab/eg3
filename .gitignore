@@ -9,3 +9,5 @@ build/
 /package-lock.json
 /backend/.aws-sam/
 /backend/samconfig.toml
+
+eg-browser/dist-basic/

@@ -47,6 +47,8 @@
 
 Read the [v64.2.0 release notes](Version.md#6420) and use the [release checklist](docs/release-64.md) to test the candidate, preserve each site's settings and verify the rollout. The [editable WashU GenomeHub catalog](https://github.com/twlab/eg3-genomes) has a separate publication workflow.
 
+The full site loads 3D and dynamic renderers on demand. For a smaller mirror and single-file JavaScript viewer without 3D, animation or movie export, run `yarn package:basic` from the repository root. See [basic builds](docs/docs/installation.md#basic-builds) for the two ZIP files in `dist/`.
+
 Run `yarn package:browser` in a clean Git checkout to build the site and create an upgrade ZIP and SHA-256 checksum in `dist/`. The archive omits `browser/config.json` so each site keeps its settings. The command runs locally and does not publish.
 
 ### Running a mirror
@@ -77,6 +79,8 @@ yarn workspace wuepgg3-track typecheck
 yarn workspace wuepgg3-track test
 yarn workspace eg-next test
 yarn package:browser
+yarn package:basic
+node scripts/check-basic.mjs
 node scripts/check-tools.mjs
 node scripts/check-dynamic.mjs
 node scripts/check-panels.mjs

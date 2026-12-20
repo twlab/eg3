@@ -96,6 +96,14 @@ To show the searchable GENCODE v50 example, copy `node_modules/@twlab/eg/gencode
 
 The JavaScript viewer includes its own runtime and styles. It needs no separate React installation, sign-in or session backend. Both examples use public data from WashU. Omit `dataHub` and `tracks` to use the selected assembly's default tracks.
 
+### Basic JavaScript viewer
+
+For a site that needs standard tracks and gene navigation, build a smaller single-file viewer with `yarn package:embed --basic` from the repository root. The [basic build command](installation.md#basic-builds) also creates this viewer alongside the mirror.
+
+Extract `dist/eg3-embed-basic.zip` and use the same `import { createBrowser } from "./embed.js"` as in the example above. The archive includes a runnable gene explorer, TypeScript declarations and license notices. Serve the example over HTTP. It reads gene annotations from the network.
+
+The basic viewer omits animation and 3D. It reports unsupported tracks alongside the rows it can display. For dynamic tracks, use the standard standalone viewer. For linked 3D views, use the [full browser](#full-browser). Building the basic archive leaves the npm package and the standard downloads unchanged.
+
 ### Connect your own results
 
 Keep the same viewer for each row in your gene table. Add this code inside `start()` after creating `viewer`, or after the `await` in the HTML example. EG3 accepts one-based, inclusive positions on a single chromosome. To show a zero-based, half-open BED interval, add one to its start and keep its end.

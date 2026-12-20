@@ -28,7 +28,7 @@ import { makeVcfColorScale } from "./VcfComponents/VcfColorScale";
 import {
   getBedPadding,
   getHeight as getDynamicBedHeight,
-} from "./bedComponents/DynamicBedTrackComponents";
+} from "./bedComponents/dynamicBedLayout";
 import { FiberDisplayModes } from "../../../trackConfigs/config-menu-models.tsx/DisplayModes";
 import * as d3 from "d3";
 import { groupTracksArrMatPlot } from "./CommonTrackStateChangeFunctions.tsx/cacheFetchedData";

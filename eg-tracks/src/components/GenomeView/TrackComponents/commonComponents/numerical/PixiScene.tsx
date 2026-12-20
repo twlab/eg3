@@ -1,6 +1,6 @@
 import * as PIXI from "pixi.js";
 import { colorString2number } from "../../../../../models/util";
-import { PixiTrack } from "../PixiTrack";
+import { PixiTrack, type FrameTrack } from "../PixiTrack";
 
 interface PixiSceneProps {
   xToValue: Array<ArrayLike<unknown>>;
@@ -16,6 +16,7 @@ interface PixiSceneProps {
   playing?: boolean;
   viewWindow?: { start: number };
   dynamicLabels?: string[];
+  trackModel?: FrameTrack;
 }
 
 export class PixiScene extends PixiTrack<PixiSceneProps> {

@@ -1,14 +1,9 @@
 import React, { useMemo } from "react";
 import memoizeOne from "memoize-one";
-import _ from "lodash";
+import { getBedPadding, getHeight } from "./dynamicBedLayout";
 import FeatureArranger from "../../../../models/FeatureArranger";
 import { PixiAnnotation } from "../commonComponents/annotation/PixiAnnotation";
 import TrackLegend from "../commonComponents/TrackLegend";
-import { getFeatureName } from "../../../../models/Feature";
-
-export const TOP_PADDING = 2;
-export const ROW_VERTICAL_PADDING = 2;
-
 export const DEFAULT_OPTIONS = {
   color: "blue",
   color2: "red",
@@ -37,24 +32,6 @@ interface DynamicBedTrackProps {
   // renders straight from it instead of arranging here.
   placeFeature?: any;
 }
-
-export const getBedPadding = (bed: any, rowHeight: number) =>
-  getFeatureName(bed).length * rowHeight + 2;
-
-export const getHeight = (
-  results: any[],
-  rowHeight: number,
-  maxRows: number,
-) => {
-  // `_.max([])` is undefined (empty/initial data), which would make rowsToDraw
-  // NaN and propagate an invalid `maxHeight` into the legend — clamp to 0 first.
-  const maxRow = _.max(results.map((r) => r.numRowsAssigned ?? 0)) ?? 0;
-  let rowsToDraw = Math.min(maxRow, maxRows);
-  if (!(rowsToDraw >= 1)) {
-    rowsToDraw = 1;
-  }
-  return rowsToDraw * (rowHeight + ROW_VERTICAL_PADDING) + TOP_PADDING;
-};
 
 const DynamicBedTrackComponents: React.FC<DynamicBedTrackProps> = ({
   data,
