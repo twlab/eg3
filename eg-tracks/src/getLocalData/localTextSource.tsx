@@ -42,6 +42,9 @@ class TextSource {
     return new Promise((resolve, reject) => {
       Papa.parse(src, {
         config,
+        // The partner and RGB fields both contain commas. Never let the
+        // delimiter detector treat them as column boundaries.
+        ...(this.config.type === "longrangecolor" && { delimiter: "\t" }),
         error: (err, file) => {
           console.error(err, file);
           reject(err);

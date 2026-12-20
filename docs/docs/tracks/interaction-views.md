@@ -10,7 +10,7 @@ import useBaseUrl from '@docusaurus/useBaseUrl';
 
 Use **Circlet** to see where individual interactions land. Use **Chord** to compare totals for pairs of chromosomes.
 
-Right-click a single [HiC](./file-tracks.md#hic), [longrange](./file-tracks.md#longrange) or [bigInteract](./file-tracks.md#biginteract) track and choose **Circlet view** or **Chord view**. Both views open in the same movable panel. Select **Keep open** to pan or zoom the browser while watching the diagram update.
+Right-click a single [HiC](./file-tracks.md#hic), [longrange](./file-tracks.md#longrange), [longrangecolor](./file-tracks.md#longrangecolor) or [bigInteract](./file-tracks.md#biginteract) track and choose **Circlet view** or **Chord view**. Both views open in the same movable panel. Select **Keep open** to pan or zoom the browser while watching the diagram update.
 
 ## Try the hg19 example
 
@@ -21,7 +21,7 @@ Right-click a single [HiC](./file-tracks.md#hic), [longrange](./file-tracks.md#l
 
 ![K562 interactions in a 6 Mb region of chromosome 12. Circlet draws the top 500 of 1,273 contacts.](./img/interaction-circlet.png)
 
-**Top links** draws the strongest interactions by absolute score, starting with 500. Red indicates negative scores. Hover over a link for its coordinates and score. Change **Shape** to **Ribbons** to see the anchor widths. **Flank (bp)** widens the drawn anchors for visibility.
+**Top links** draws the strongest interactions by absolute score, starting with 500. Red indicates negative scores by default. A `longrangecolor` link uses its supplied color, regardless of sign. Hover over a link for its coordinates and score. Change **Shape** to **Ribbons** to see the anchor widths. **Flank (bp)** widens the drawn anchors for visibility.
 
 **Ring layout** changes where the links are drawn. For example, you can place the same links on a ring of whole chromosomes. The set of contacts stays the same. To change which contacts are included, use **Data range**.
 
@@ -34,7 +34,7 @@ Right-click a single [HiC](./file-tracks.md#hic), [longrange](./file-tracks.md#l
 | **Chromosomes in view** | Both ends belong to chromosomes visible in the browser. Uses the Hi-C overview. |
 | **Whole genome** | All available chromosome pairs in the Hi-C overview. |
 
-The first two choices reuse the track data, including its resolution and filters. Matching reciprocal rows in a `longrange` file count once. For a `.hic` track, a contact represents a bin pair. A count of bin pairs is different from the number of sequencing reads.
+The first two choices reuse the track data, including its resolution and filters. Matching reciprocal rows in a `longrange` or `longrangecolor` file count once. For a `.hic` track, a contact represents a bin pair. A count of bin pairs is different from the number of sequencing reads.
 
 **Hi-C overview.** The last two choices load the file’s coarse, unnormalized whole-genome matrix when available. The first request can transfer several megabytes. The panel reuses the overview until you close it or change tracks. The bin size appears below the diagram. A bin spanning a chromosome boundary is assigned to the chromosome with the largest overlap. Positions are approximate and small chromosomes may be missing. Use one of the first two choices for regional detail.
 

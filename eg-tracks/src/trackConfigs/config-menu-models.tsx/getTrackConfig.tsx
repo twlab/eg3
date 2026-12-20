@@ -13,7 +13,6 @@ import { GeneAnnotationTrackConfig } from "./GeneAnnotationTrackConfig";
 import TrackModel from "../../models/TrackModel";
 import { HicTrackConfig } from "./HicTrackConfig";
 import { LongRangeTrackConfig } from "./LongRangeTrackConfig";
-// import { LongRangeColorTrackConfig } from "./LongRangeColorTrackConfig";
 import { BigInteractTrackConfig } from "./BigInteractTrackConfig";
 import { MethylCTrackConfig } from "./MethylCTrackConfig";
 import { RepeatMaskerTrackConfig } from "./RepeatMaskerTrackConfig";
@@ -43,7 +42,7 @@ import { JasparTrackConfig } from "./JasparTrackConfig";
 // import { BrgfaTrackConfig } from "./BrgfaTrackConfig";
 import { FiberTrackConfig } from "./FiberTrackConfig";
 
-export const INTERACTION_TYPES = ["hic", "longrange", "biginteract"];
+export { INTERACTION_TYPES } from "../../models/trackTypes";
 export const ALIGNMENT_TYPES = ["genomealign"];
 export const MOD_TYPES = ["modbed"];
 export const DYNAMIC_TYPES = [
@@ -61,6 +60,7 @@ export const TYPE_NAME_TO_CONFIG = {
   bigwig: BigWigTrackConfig,
   hic: HicTrackConfig,
   longrange: LongRangeTrackConfig,
+  longrangecolor: LongRangeTrackConfig,
   bedcolor: BedcolorTrackConfig,
   biginteract: BigInteractTrackConfig,
   geneannotation: GeneAnnotationTrackConfig,
@@ -78,7 +78,6 @@ export const TYPE_NAME_TO_CONFIG = {
   // snv: PairwiseSegmentTrackConfig,
   // snv2: SnvSegmentTrackConfig,
   // protein: ProteinTrackConfig,
-  // longrangecolor: LongRangeColorTrackConfig,
   // rgbpeak: RgbpeakTrackConfig,
   vcf: VcfTrackConfig,
 

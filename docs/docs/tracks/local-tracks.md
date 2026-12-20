@@ -30,7 +30,7 @@ The **Track Type** list has two groups:
 | Group | Track types | What to select |
 | --- | --- | --- |
 | Select only the track file (can select many) | bigWig, bigBed, bigGenePred, HiC, bigInteract, dynseq, G3D | One or more files of the chosen type. Each file becomes one track. |
-| Select track + index file (1 pair at a time) | bedGraph, methylC, modbed, categorical, bed, vcf, refBed, longrange, qBED, BAM | The bgzip-compressed data file **and** its index file, selected together. The index must have the name of the data file plus `.tbi` (`.bai` for BAM), for example `sample.bedGraph.gz` and `sample.bedGraph.gz.tbi`. |
+| Select track + index file (1 pair at a time) | bedGraph, methylC, modbed, categorical, bed, vcf, refBed, longrange, [longrangecolor](./file-tracks.md#longrangecolor), qBED, BAM | The bgzip-compressed data file **and** its index file, selected together. The index must have the name of the data file plus `.tbi` (`.bai` for BAM), for example `sample.bedGraph.gz` and `sample.bedGraph.gz.tbi`. |
 
 For **bigGenePred**, select a single `.bb` file to display transcripts. Gene search requires a [remote bigGenePred track with Trix files](./file-tracks.md#biggenepred).
 

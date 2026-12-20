@@ -25,6 +25,11 @@ class BedTextSource {
   }
 
   convertToBedRecord(item) {
+    if (this.type === "longrangecolor" && item.length === 1) {
+      // The old sample uses spaces. Keep RGB triplets with spaces intact.
+      const fields = item[0].trim().split(/\s+/);
+      item = [...fields.slice(0, 5), fields.slice(5).join(" ")];
+    }
     if (this.type !== "longrange") {
       const record = {
         chr: item[0],

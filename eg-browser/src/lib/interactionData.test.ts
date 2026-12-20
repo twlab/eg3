@@ -87,3 +87,13 @@ it("counts diagonal contacts once and adds signed scores by naturally ordered ch
   ]);
   expect(chromosomePairs([])).toEqual([]);
 });
+
+it("pairs reciprocal colored rows only when the name, color and score match", () => {
+  const a = { ...contact(one, two, -4), name: "Loop A", color: "teal" };
+  const back = { ...a, locus1: two, locus2: one };
+  const b = { ...back, name: "Loop B" };
+  const c = { ...back, color: "orange" };
+  const records = selectContacts([a, b, c, back], "longrangecolor", [one, two], "both");
+  expect(records).toEqual([a, b, c]);
+  expect(chromosomePairs(records)).toEqual([{ a: "chr1", b: "chr2", count: 3, score: -12 }]);
+});

@@ -14,7 +14,7 @@ interface HeatmapProps {
   viewWindow: OpenInterval;
   width: number;
   height: number;
-  opacityScale: ScaleLinear<number, number>;
+  opacityScale: (score: number) => number;
   color: any;
   color2: any;
   forceSvg?: boolean;

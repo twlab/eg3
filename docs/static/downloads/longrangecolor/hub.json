@@ -1,0 +1,9 @@
+[
+  {
+    "type": "longrangecolor",
+    "name": "Colored loops",
+    "url": "example.tsv.gz",
+    "showOnHubLoad": true,
+    "options": { "displayMode": "arc", "height": 120, "lineWidth": 3 }
+  }
+]

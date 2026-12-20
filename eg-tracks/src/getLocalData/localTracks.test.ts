@@ -17,7 +17,10 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn());
   vi.stubGlobal("FileReader", class {
     result?: ArrayBuffer;
-    onload?: () => void;
+    async readAsText(blob: Blob) {
+      this.onload?.({ target: { result: await blob.text() } });
+    }
+    onload?: (e?: any) => void;
     async readAsArrayBuffer(blob: Blob) {
       this.result = await blob.arrayBuffer();
       this.onload?.();
@@ -120,6 +123,34 @@ function tabixPair(record: string) {
     new File([gzipSync(index)], "test.gz.tbi"),
   ];
 }
+
+it("reads tab and space separated longrangecolor text with commas inside the color", async () => {
+  const text = "chr1\t10\t20\tchr1:40-50,-7.25\tFeature A\trgb(10, 20, 30)\n" +
+    "chr1     40   50    chr1:10-20,2  FeatureB   #A7226E\n";
+  const track = await readTrack({
+    type: "longrangecolor", fileObj: new File([text], "loops.txt"), isText: true, textConfig: {},
+  });
+  expect(track.errorType).toBeNull();
+  expect(track.result).toMatchObject([{ chr: "chr1", data: [
+    { 3: "chr1:40-50,-7.25", 4: "Feature A", 5: "rgb(10, 20, 30)" },
+    { 3: "chr1:10-20,2", 4: "FeatureB", 5: "#A7226E" },
+  ] }]);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it.each(["local", "remote"])("reads %s indexed longrangecolor tracks", async (source) => {
+  const [data, index] = tabixPair("chr1:40-50,-7.25\tFeature A\t#A7226E");
+  const url = "https://example.org/loops.gz";
+  const files = source === "local" ? { fileObj: index, files: [index, data] } : { url };
+  if (source === "remote") {
+    vi.stubGlobal("fetch", async (input: string) => new Response(input === url ? data : index));
+  }
+  const track = await readTrack({ type: "longrangecolor", ...files });
+  expect(track.errorType).toBeNull();
+  expect(track.result).toMatchObject([
+    { chr: "chr1", data: [{ start: 10, 3: "chr1:40-50,-7.25", 4: "Feature A", 5: "#A7226E" }] },
+  ]);
+});
 
 it("reads local longrange data with the index selected first", async () => {
   const [data, index] = tabixPair("chr1:40-50,7\t1\t+");

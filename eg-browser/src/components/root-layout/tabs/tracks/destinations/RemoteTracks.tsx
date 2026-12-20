@@ -726,7 +726,7 @@ export const TYPES_DESC = {
   hic: "long range interaction data in hic format",
   longrange: "long range interaction data in longrange format",
   longrangecolor:
-    "long range interaction data in longrange format with feature and color",
+    "interaction pairs with a name and color per link",
   bigInteract: "long range interaction data in bigInteract format",
   cool: "long range interaction data in cool format, use data uuid instead of URL",
   bam: "reads alignment data",

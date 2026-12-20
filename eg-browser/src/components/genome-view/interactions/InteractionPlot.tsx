@@ -88,13 +88,13 @@ export const InteractionPlot = memo(function InteractionPlot({
         {bands.map((band, i) => {
           const { a, b, value, contact } = band;
           const highlight = !focus || (a === focus.a && b === focus.b) || (a === focus.b && b === focus.a);
-          const fill = value < 0 ? negative : contact ? color : colors.get(a);
+          const fill = contact?.color || (value < 0 ? negative : contact ? color : colors.get(a));
           const curve = contact && !ribbons;
           const strength = Math.sqrt(Math.abs(value) / largest);
           const density = Math.min(1, Math.sqrt(140 / bands.length));
           const opacity = contact ? (0.11 + 0.76 * strength) * density : single ? 0.23 : 0.74;
           const text = contact
-            ? rangeText(contact.locus1) + " ↔ " + rangeText(contact.locus2) + " · Score " + number(value)
+            ? (contact.name ? contact.name + " · " : "") + rangeText(contact.locus1) + " ↔ " + rangeText(contact.locus2) + " · Score " + number(value)
             : a + " ↔ " + b + " · " + (metric === "count" ? "Contacts " : "Total score ") + number(value);
           return <path key={i} className="eg-interaction-band" d={curve ? curvePath(band) : ribbonPath(band)}
             fill={curve ? "none" : fill} stroke={contact ? fill : "#fff"} strokeWidth={curve ? 1.2 : contact ? 0.65 : 0.12}

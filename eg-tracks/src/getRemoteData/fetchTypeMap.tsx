@@ -63,6 +63,7 @@ const BED_OR_TABIX = new Set([
   "matplot",
   "categorical",
   "longrange",
+  "longrangecolor",
   "methylc",
   "genomealign",
 ]);

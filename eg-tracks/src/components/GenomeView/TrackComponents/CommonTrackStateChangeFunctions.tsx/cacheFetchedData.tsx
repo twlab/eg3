@@ -34,6 +34,7 @@ export const trackUsingExpandedLoci = {
   dynamiclongrange: "",
   hic: "",
   longrange: "",
+  longrangecolor: "",
   genomealign: "",
 };
 

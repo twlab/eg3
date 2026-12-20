@@ -1,12 +1,10 @@
 import React from "react";
 import { PlacedInteraction } from "../../../../models/getXSpan/FeaturePlacer";
 import OpenInterval from "../../../../models/OpenInterval";
-import { GenomeInteraction } from "../../../../getRemoteData/GenomeInteraction";
 import DesignRenderer, {
   RenderTypes,
 } from "../commonComponents/art/DesignRenderer";
 import { moveTo, cubicCurveTo } from "./ArcDisplay";
-import { ScaleLinear } from "d3-scale";
 
 interface CubicCurveDisplayProps {
   placedInteractions: PlacedInteraction[];
@@ -14,8 +12,7 @@ interface CubicCurveDisplayProps {
   width: number;
   height: number;
   lineWidth?: number;
-  heightScale: ScaleLinear<number, number>;
-  // opacityScale: ScaleLinear<number, number>;
+  heightScale: (score: number) => number;
   color: string;
   color2?: string;
   forceSvg?: boolean;
@@ -79,7 +76,7 @@ export class CubicCurveDisplay extends React.PureComponent<
         }
         fill="none"
         // opacity={opacityScale(score)}
-        stroke={score >= 0 ? color : color2}
+        stroke={placedInteraction.interaction.color || (score >= 0 ? color : color2)}
         strokeWidth={lineWidth}
         // onMouseMove={event => onInteractionHovered(event, placedInteraction.interaction)} // tslint:disable-line
       />

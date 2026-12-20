@@ -1,3 +1,5 @@
+import { color as parseColor } from "d3";
+import { INTERACTION_TYPES } from "../../../models/trackTypes";
 import { refBedGene } from "../../../geneSearch/refBed";
 import { bigGenePredGene } from "../../../geneSearch/bigGenePred";
 import { TrackFetchError } from "./TrackFetchError";
@@ -85,7 +87,7 @@ import HammockBar, {
 import { HammockDisplayModes } from "../../../models/Hammock";
 import { FiberDisplayModes } from "../../../trackConfigs/config-menu-models.tsx/DisplayModes";
 import { chromAlias } from "../../../getRemoteData/fetchFunctions";
-export const interactionTracks = new Set(["hic", "biginteract", "longrange"]);
+export const interactionTracks = new Set(INTERACTION_TYPES);
 
 export const dynamicMatplotTracks = new Set([
   "matplot",
@@ -2933,6 +2935,33 @@ function formatBigInteract(records: any[]) {
   }
   return contacts;
 }
+// The 2022 longrangecolor format has a name and a CSS color where
+// conventional longrange rows have an ID and strand. Keep them separate.
+function formatLongRangeColor(records: any[]) {
+  const contacts: GenomeInteraction[] = [];
+  for (const row of records) {
+    if (!row?.chr || !Number.isSafeInteger(row.start) || !Number.isSafeInteger(row.end) ||
+        row.start < 0 || row.end <= row.start || typeof row[3] !== "string") continue;
+    const partner = /^(\S+):(\d+)-(\d+),([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)$/i.exec(row[3].trim());
+    if (!partner) continue;
+    const start = Number(partner[2]);
+    const end = Number(partner[3]);
+    const score = Number(partner[4]);
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || end <= start ||
+        !Number.isFinite(score)) continue;
+    const name = String(row[4] ?? "").trim();
+    const color = String(row[5] ?? "").trim();
+    // Accept literal colors only. SVG paint servers (url(...)) and invalid
+    // colors must fall back to the track's positive or negative color.
+    contacts.push(new GenomeInteraction(
+      new ChromosomeInterval(normalizeChrName(row.chr), row.start, row.end),
+      new ChromosomeInterval(normalizeChrName(partner[1]), start, end),
+      score, name === "." ? "" : name, parseColor(color) ? color : "",
+    ));
+  }
+  return contacts;
+}
+
 function formatLongRange(genesArr: any[]) {
   return genesArr
     .map((record) => {
@@ -2997,6 +3026,7 @@ const formatFunctions: {
   biginteract: formatBigInteract,
   vcf: formatVcf,
   longrange: formatLongRange,
+  longrangecolor: formatLongRangeColor,
 };
 // A per-locus source returns its data grouped as `{ chr, data }[]` (one group
 // per requested locus) instead of stamping every feature with `chr`. That keeps
