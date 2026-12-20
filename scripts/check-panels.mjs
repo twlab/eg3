@@ -372,10 +372,20 @@ try {
   await button("Back").click();
   await button("Track Facet Table").click();
   await panel.locator(".facet-item").filter({ hasText: "0/1" }).first().click();
-  await panel.getByLabel("Search track labels and metadata").fill("unmatched-label");
+  // Search as soon as the facet opens. The first query used to be lost
+  // until another keystroke, even if its value was visible in the box.
+  const facetQuery = panel.getByLabel("Search track labels and metadata");
+  const addPage = panel.getByRole("button", { name: "Add all in page" });
+  await facetQuery.fill("unmatched-label");
   await panel.getByText("No matching tracks.").waitFor();
-  await panel.getByLabel("Search track labels and metadata").fill("");
-  await panel.getByRole("button", { name: "Add all in page" }).waitFor();
+  assert.ok(await addPage.isDisabled());
+  assert.equal(await button("Add Heart signal").count(), 0);
+  await facetQuery.fill("heart");
+  await facetQuery.fill("unmatched-label");
+  await facetQuery.fill("");
+  await button("Add Heart signal").waitFor();
+  assert.ok(await addPage.isEnabled());
+  assert.equal(signals, 0);
   await button("Back to facet table").click();
   await button("Back").click();
 
@@ -387,7 +397,7 @@ try {
     "/hub.txt": "hub lab\nshortLabel Lab\ngenomesFile genomes.txt",
     "/genomes.txt": "genome hg19\ntrackDb wrong.txt\n\ngenome hg38\ntrackDb hg38/trackDb.txt",
     "/hg38/trackDb.txt": "track set\nshortLabel Samples\ncompositeTrack on\ntype bigWig\n\ninclude assays/signals.txt",
-    "/hg38/assays/signals.txt": ["One", "Two"].map(name =>
+    "/hg38/assays/signals.txt": ["One", "Two", ...Array.from({ length: 10 }, (_, i) => "Row" + i)].map(name =>
       "track " + name + "\nparent set\nshortLabel Signal " + name + "\nbigDataUrl ../" + name + ".bw"
     ).join("\n\n"),
   };
@@ -456,6 +466,26 @@ try {
   assert.equal(await one.isChecked(), false);
   assert.deepEqual(requests.filter(file => file.endsWith(".txt")), Object.keys(metadata));
   assert.equal(listings, 1);
+
+  // Filtering from page two must return to page one and restrict a bulk
+  // add to the visible matches. All data and trackDb requests are intercepted.
+  await button("Back").click();
+  await button("Track Facet Table").click();
+  await panel.getByRole("button", { name: "Custom", exact: true }).click();
+  await panel.locator(".facet-item").filter({ hasText: "0/12" }).first().click();
+  await button("Next page").first().click();
+  await panel.locator('.hub-page input[value="2"]').first().waitFor();
+  await facetQuery.fill("  hG38  TWO   samples  bigwig ");
+  await button("Add Signal Two").waitFor();
+  assert.equal(await panel.locator(".hub-table-scroll tbody tr").count(), 1);
+  assert.equal(await panel.locator(".hub-page input").first().inputValue(), "1");
+  assert.equal(requests.filter(file => file.endsWith(".bw")).length, 0);
+  const onlyTwo = page.waitForRequest("https://custom.example.org/hg38/Two.bw");
+  await addPage.click();
+  await onlyTwo;
+  await panel.locator(".hub-table-scroll").getByText("Added", { exact: true }).waitFor();
+  assert.ok(await addPage.isDisabled());
+  assert.deepEqual([...new Set(requests.filter(file => file.endsWith(".bw")))], ["/hg38/Two.bw"]);
 
   // Collections are on demand. A category change must not lose prior picks,
   // and no accession file may load just because it appeared in the results.

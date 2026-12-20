@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 
 import _ from "lodash";
 import HubTrackTable from "./HubTrackTable";
@@ -146,6 +146,10 @@ const FacetTable: React.FC<FacetTableProps> = ({
       }
       setState((prevState) => ({
         ...prevState,
+        // The open cell is a snapshot of the old pool. Never offer its rows
+        // after a hub is replaced or disconnected.
+        showModalId: null,
+        modalFound: null,
         rowList,
         columnList,
         tracks,
@@ -161,6 +165,7 @@ const FacetTable: React.FC<FacetTableProps> = ({
 
   useEffect(() => {
     initializeTracks(tracks);
+    setIsModalOpen?.(null);
   }, [tracks]);
 
   const handleOpenModal = (id: string, found: any[]) => {

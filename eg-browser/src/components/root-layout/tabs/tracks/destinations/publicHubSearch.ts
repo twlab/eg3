@@ -45,18 +45,35 @@ export function trackKey(track: LoadedTrack, fallback: string) {
   return JSON.stringify([trackGenome(track, fallback), track.url || [track.type, track.name]]);
 }
 
-// Build only after typing in Loaded tracks. Multiple hubs may list the same
-// file with different labels, so match each listing before removing duplicates.
-export function indexLoadedTracks(tracks: LoadedTrack[], genome: string) {
+// Some 4DN hubs list several files with the same name and put their
+// distinguishing accessions in details rather than the facet metadata.
+export function trackAccession(track: LoadedTrack) {
+  const { details, metadata } = track;
+  const accession = metadata?.accession || metadata?.Accession ||
+    (details && typeof details === "object" && "accession" in details && details.accession);
+  return typeof accession === "string" ? accession.trim() : "";
+}
+
+// Keep every matching row in a facet cell, even if two listings share a URL.
+export function indexTrackRows<T extends LoadedTrack>(tracks: T[], genome = "") {
   const fields = tracks.map(track => text([
     track.name, track.label, track.options?.label, track.type, track.filetype,
-    track.datahub, trackGenome(track, genome), track.metadata,
+    track.datahub, trackGenome(track, genome), track.metadata, trackAccession(track),
   ]));
   return (query: string) => {
+    if (!query.trim()) return tracks;
     const matches = matchWords(query);
+    return tracks.filter((_, index) => matches(fields[index]));
+  };
+}
+
+// The global Loaded tracks list deduplicates after matching, so alternate
+// hub names for the same file remain searchable.
+export function indexLoadedTracks(tracks: LoadedTrack[], genome: string) {
+  const search = indexTrackRows(tracks, genome);
+  return (query: string) => {
     const seen = new Set<string>();
-    return tracks.filter((track, index) => {
-      if (!matches(fields[index])) return false;
+    return search(query).filter(track => {
       const key = trackKey(track, genome);
       if (seen.has(key)) return false;
       seen.add(key);
