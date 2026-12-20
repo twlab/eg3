@@ -1,4 +1,6 @@
 import { localPairs } from "@/lib/localPairs";
+import { TrackFileInput } from "@/components/ui/input/FileInput";
+import "./TrackImport.css";
 import Button from "@/components/ui/button/Button";
 import TabView from "@/components/ui/tab-view/TabView";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
@@ -40,14 +42,13 @@ interface TrackOptions {
 
 interface LocalTrackState {
   type: string;
-  assembly: string;
-  files: FileList | null;
+  files: File[];
   options?: TrackOptions;
   indexSuffix: string;
-    metadata: {
+  metadata: {
     genome: string;
   };
-  msg: string;
+  msg?: { text: string; error?: boolean };
 }
 
 const ONE_TRACK_FILE_LIST = [
@@ -63,21 +64,17 @@ const ONE_TRACK_FILE_LIST = [
 
 function AddLocalTracks() {
   useMidSizeNavigationTab();
-  
+
   const currentSession = useAppSelector(selectCurrentSession);
   const dispatch = useAppDispatch();
-    const _genomeConfig = useCurrentGenome();
+  const _genomeConfig = useCurrentGenome();
   const [trackState, setTrackState] = React.useState<LocalTrackState>({
     type: "bigWig",
-    assembly: currentSession?.genomeId ?? "hg19",
-    files: null,
+    files: [],
     indexSuffix: ".tbi",
-metadata: { genome: currentSession?.genomeId ?? "" },
-    msg: "",
+    metadata: { genome: currentSession?.genomeId ?? "" },
   });
 
-  const [submitAttempted, setSubmitAttempted] = React.useState(false);
-  const trackFileInputRef = React.useRef<HTMLInputElement>(null);
   const genomesInSession = useMemo(() => {
     const querySet = new Set<string>();
     if (
@@ -100,21 +97,18 @@ metadata: { genome: currentSession?.genomeId ?? "" },
 
   const handleTypeChange = (type: string) => {
     const indexSuffix = type.toLowerCase() === "bam" ? ".bai" : ".tbi";
-    setTrackState((prev) => ({ ...prev, type, indexSuffix }));
+    setTrackState((prev) => ({ ...prev, type, indexSuffix, msg: undefined }));
   };
-
 
   const handleTrackGenomeChange = (genome: string) => {
     setTrackState((prev) => ({
       ...prev,
-      queryGenome: genome,
       metadata: { ...prev.metadata, genome },
     }));
   };
 
-
-  const handleFileChange = (files: FileList | null) => {
-    setTrackState((prev) => ({ ...prev, files }));
+  const handleFileChange = (files: File[]) => {
+    setTrackState((prev) => ({ ...prev, files, msg: undefined }));
   };
 
   const handleOptionsChange = (value: string) => {
@@ -128,18 +122,16 @@ metadata: { genome: currentSession?.genomeId ?? "" },
   };
 
   const handleSubmit = () => {
-    setSubmitAttempted(true);
-    const { files} = trackState;
+    const { files } = trackState;
     let tracks: TrackModel[] = [];
-    if (!files) {
-      setTrackState((prev) => ({ ...prev, msg: "Please select files" }));
+    if (!files.length) {
+      setTrackState((prev) => ({ ...prev, msg: { text: "Please select files", error: true } }));
       return;
     }
 
-    const fileList = Array.from(files);
     if (ONE_TRACK_FILE_LIST.includes(trackState.type.toLowerCase())) {
-      tracks = fileList.map(
-        (file: any) =>
+      tracks = files.map(
+        (file) =>
           new TrackModel({
             type: trackState.type,
             url: "",
@@ -148,17 +140,16 @@ metadata: { genome: currentSession?.genomeId ?? "" },
             label: file.name,
             files: undefined,
             options: trackState.options ? trackState.options : {},
-                metadata: { genome: trackState.metadata.genome },
+            metadata: { genome: trackState.metadata.genome },
             id: generateUUID(),
-         
           })
       );
     } else {
-      const matchingFiles = localPairs(fileList, trackState.indexSuffix);
+      const matchingFiles = localPairs(files, trackState.indexSuffix);
       if (matchingFiles.length === 0) {
         setTrackState((prev) => ({
           ...prev,
-          msg: "Please select both track and index files",
+          msg: { text: "Please select both track and index files", error: true },
         }));
         return null;
       }
@@ -183,127 +174,67 @@ metadata: { genome: currentSession?.genomeId ?? "" },
         tracks: [...currentSession!.tracks, ...tracks],
       })
     );
-    setTrackState((prev) => ({ ...prev, msg: "Track added successfully" }));
+    setTrackState((prev) => ({ ...prev, msg: { text: "Track added successfully" } }));
   };
 
-  const filesComplete = !!trackState.files;
-  const assemblyComplete = !!trackState.assembly;
-  const canSubmit = filesComplete && assemblyComplete;
+  const singleFile = ONE_TRACK_FILE_LIST.includes(trackState.type.toLowerCase());
 
   return (
-    <div className="px-4 py-3 flex flex-col gap-3">
-      {/* 1. Track Type */}
-      <div className="flex flex-col gap-1.5">
-        <p className="text-sm font-semibold text-primary dark:text-dark-primary uppercase tracking-wider">
-          Track Type
-        </p>
+    <div className="eg-import">
+      <label className="eg-import-field">
+        <span>Track type</span>
         <SelectTrackType
           selectedType={trackState.type}
           onTypeChange={handleTypeChange}
         />
-      </div>
+      </label>
 
-      {/* 2. Track File */}
-      <div className="flex flex-col gap-1.5">
-        <div className="flex items-center justify-between">
-          <p className="text-sm font-semibold text-primary dark:text-dark-primary uppercase tracking-wider">
-            Track File{" "}
-            <span className="text-red-400 normal-case font-normal tracking-normal">*</span>
-          </p>
-          {submitAttempted && !filesComplete && (
-            <span className="text-sm text-red-500">Required</span>
-          )}
-        </div>
-        <input
-          ref={trackFileInputRef}
-          type="file"
-          multiple
-          className="hidden"
-          onChange={(e) => handleFileChange(e.target.files)}
+      <div className="eg-import-field">
+        <h3>Track file</h3>
+        <TrackFileInput
+          label="Choose files or drop them here"
+          hint={singleFile
+            ? `Select one or more ${trackState.type} files.`
+            : `Include each ${trackState.type} file and its matching ${trackState.indexSuffix} index.`}
+          files={trackState.files}
+          invalid={trackState.msg?.error}
+          onFilesChange={handleFileChange}
         />
-        <div className="max-w-md mx-auto w-full">
-          <div
-            className={`w-full border-dashed border-1 rounded-md h-25 flex flex-col items-center justify-center cursor-pointer ${submitAttempted && !filesComplete ? "border-red-400" : "border-gray-400"
-              }`}
-            onClick={() => trackFileInputRef.current?.click()}
-            onDrop={(e) => { e.preventDefault(); handleFileChange(e.dataTransfer.files); }}
-            onDragOver={(e) => e.preventDefault()}
+      </div>
+
+      <label className="eg-import-field">
+        <span>Assembly</span>
+        {genomesInSession.length > 0 ? (
+          <select
+            value={trackState.metadata.genome || genomesInSession[0]}
+            onChange={e => handleTrackGenomeChange(e.target.value)}
           >
-            <h2>Drag and drop track files here</h2>
-            <p>- or -</p>
-            <h2>Click to select files</h2>
-          </div>
-        </div>
-      </div>
+            {genomesInSession.map(genome => (
+              <option key={genome} value={genome}>{genome}</option>
+            ))}
+          </select>
+        ) : (
+          <span className="eg-import-hint">No assemblies in this session.</span>
+        )}
+      </label>
 
-      {/* 3. Assembly */}
-      <div className="flex flex-col gap-1.5">
-        <div className="flex items-center justify-between">
-          <p className="text-sm font-semibold text-primary dark:text-dark-primary uppercase tracking-wider">
-            Assembly{" "}
-            <span className="text-red-400 normal-case font-normal tracking-normal">*</span>
+      <label className="eg-import-field">
+        <span>Options <span className="eg-import-hint">(optional JSON)</span></span>
+        <textarea
+          rows={2}
+          placeholder='{ "color": "blue", "height": 20 }'
+          onChange={e => handleOptionsChange(e.target.value)}
+        />
+      </label>
+
+      <div className="eg-import-actions">
+        {trackState.msg && (
+          <p role={trackState.msg.error ? "alert" : "status"} className={trackState.msg.error ? "eg-import-error" : undefined}>
+            {trackState.msg.text}
           </p>
-          {submitAttempted && !assemblyComplete && (
-            <span className="text-sm text-red-500">Required</span>
-          )}
-        </div>
-      {genomesInSession.length > 0 ? (
-            <select
-              value={trackState.metadata.genome || genomesInSession[0]}
-              onChange={(e) => handleTrackGenomeChange(e.target.value)}
-              className={`w-full border rounded-lg px-3 py-1.5 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base focus:outline-none focus:ring-2 focus:ring-secondary ${submitAttempted 
-                ? "border-red-400 focus:ring-red-400"
-                : "border-gray-300 dark:border-gray-600"
-                }`}
-            >
-              {genomesInSession.map((genome) => (
-                <option key={genome} value={genome}>
-                  {genome}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <p className="text-sm text-primary/50 dark:text-dark-primary/50 italic">
-              No assemblies in current session.
-            </p>
-          )}
+        )}
+        <Button onClick={handleSubmit}>Add Track</Button>
       </div>
-
-      {/* 4. Options */}
-      <div className="flex flex-col ">
-        <p className="text-sm font-semibold text-primary dark:text-dark-primary uppercase tracking-wider">
-          Options{" "}
-          <span className="normal-case font-normal tracking-normal opacity-50 text-sm">
-            optional · JSON
-          </span>
-        </p>
-        <ConfigureTrack onOptionsChange={handleOptionsChange} />
-      </div>
-
-      {trackState.msg && (
-        <p
-          className={`text-sm italic ${trackState.msg.toLowerCase().includes("success")
-            ? "text-green-600"
-            : "text-red-500"
-            }`}
-        >
-          {trackState.msg}
-        </p>
-      )}
-
-      <Button
-        active={canSubmit}
-        onClick={handleSubmit}
-        outlined
-        style={{
-          // backgroundColor: "black",
-          // color: "white",
-          width: "fit-content",
-          padding: "4px 6px",
-        }}
-      >
-        Add Track
-      </Button>
     </div>
   );
 }
@@ -316,7 +247,7 @@ interface SelectTrackTypeProps {
 function SelectTrackType({ selectedType, onTypeChange }: SelectTrackTypeProps) {
   return (
     <select
-      className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base focus:outline-none focus:ring-2 focus:ring-secondary"
+      aria-required="true"
       value={selectedType}
       onChange={(e) => onTypeChange(e.target.value)}
     >
@@ -345,63 +276,27 @@ function SelectTrackType({ selectedType, onTypeChange }: SelectTrackTypeProps) {
   );
 }
 
-interface ConfigureTrackProps {
-  onOptionsChange: (value: string) => void;
-}
-
-function ConfigureTrack({ onOptionsChange }: ConfigureTrackProps) {
-  return (
-    <textarea
-      rows={2}
-      placeholder='{ "color": "blue", "height": 20 }'
-      className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3  bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base focus:outline-none focus:ring-2 focus:ring-secondary font-mono resize-none"
-      onChange={(e) => onOptionsChange(e.target.value)}
-    />
-  );
-}
-
 // MARK: - Add Local Hub
 
 function AddLocalHub() {
   useMidSizeNavigationTab();
   const session = useAppSelector(selectCurrentSession);
   const dispatch = useAppDispatch();
-  const folderInputRef = React.useRef<HTMLInputElement>(null);
-  const multiInputRef = React.useRef<HTMLInputElement>(null);
-  const handleFileChange = async (files: FileList | null | Array<any>) => {
-    if (!files) {
-      return null;
-    }
-    let fileList: Array<any> = [];
-    let hubFile: any;
-    if (files instanceof FileList) {
-      const hubFileKey: any = Object.keys(files).find(
-        (key) => files[key].name === "hub.config.json"
-      );
+  const [error, setError] = React.useState("");
+  const [added, setAdded] = React.useState(0);
 
-      if (!hubFileKey) {
-        return null;
-      }
-      hubFile = files[hubFileKey];
-      fileList = Object.entries(files).map(([key, value]) => {
-        if (key !== "length" && key !== "hub.config.json") {
-          return value;
-        }
-      });
-    } else {
-      fileList = Array.from(files as any);
-      hubFile = fileList.find((f: any) => f.name === "hub.config.json");
+  const handleFileChange = async (fileList: File[]) => {
+    setError("");
+    setAdded(0);
+    const hubFile = fileList.find(file => file.name === "hub.config.json");
+    if (!hubFile) {
+      setError("Include hub.config.json with the track files.");
+      return;
     }
 
     const tracks: TrackModel[] = [];
-
-    if (!hubFile) {
-      console.error("Aborting, cannot find `hub.config.json` file");
-      return null;
-    }
-
-    const idxFiles: any = fileList.filter(
-      (f: any) => f.name.endsWith(".tbi") || f.name.endsWith(".bai")
+    const idxFiles = fileList.filter(
+      f => f.name.endsWith(".tbi") || f.name.endsWith(".bai")
     );
     const idxHash: Record<string, File> = {};
     const fileHash: Record<string, File> = {};
@@ -423,11 +318,10 @@ function AddLocalHub() {
       fileHash[fileName] = file;
     }
 
-    const hubContent: any = await readFileAsText(hubFile);
-    const json = JSON5.parse(hubContent);
+    const json = JSON5.parse(String(await readFileAsText(hubFile)));
 
     for (const item of json) {
-      if (fileHash.hasOwnProperty(item.filename)) {
+      if (Object.prototype.hasOwnProperty.call(fileHash, item.filename)) {
         const trackType = item.type.toLowerCase();
         const indexSuffix = trackType === "bam" ? ".bai" : ".tbi";
         const files = ONE_TRACK_FILE_LIST.includes(trackType)
@@ -435,7 +329,6 @@ function AddLocalHub() {
           : [fileHash[item.filename], idxHash[item.filename + indexSuffix]];
         const track = new TrackModel({
           type: trackType,
-          url: null,
           fileObj: fileHash[item.filename],
           name: item.name || item.filename,
           label: item.label || item.name || item.filename,
@@ -452,78 +345,35 @@ function AddLocalHub() {
     }
 
     if (tracks.length > 0) {
-      dispatch(
-        updateCurrentSession({
-          tracks: [...session!.tracks, ...tracks],
-        })
-      );
+      dispatch(updateCurrentSession({ tracks: [...session!.tracks, ...tracks] }));
+      setAdded(tracks.length);
     } else {
-      console.error(
-        "No local tracks could be found, please check your files and configuration"
-      );
-      return null;
+      setError("No tracks matched the file names in hub.config.json.");
     }
+  };
 
-    //_________________________________________________________________________________________________________________
+  const loadHub = (files: File[]) => {
+    handleFileChange(files).catch(() => setError("Could not read the hub. Check hub.config.json and try again."));
   };
 
   return (
-    <div className="px-4 py-3 flex flex-col gap-6">
-      <div className="flex flex-col gap-1.5">
-        <p className="text-sm font-semibold text-primary dark:text-dark-primary uppercase tracking-wider">
-          Choose Folder
-        </p>
-        <p className="text-sm text-primary/60 dark:text-dark-primary/60">
-          Select a folder containing hub.config.json
-        </p>
-        <input
-          ref={folderInputRef}
-          type="file"
-          className="hidden"
-          // @ts-ignore webkitdirectory is a valid attribute but not in TypeScript's types
-          webkitdirectory="true"
-          onChange={(e) => handleFileChange(e.target.files)}
-        />
-        <div className="max-w-md mx-auto w-full">
-          <div
-            className="w-full border-dashed border-1 border-gray-400 rounded-md h-25 flex flex-col items-center justify-center cursor-pointer"
-            onClick={() => folderInputRef.current?.click()}
-            onDrop={(e) => { e.preventDefault(); handleFileChange(e.dataTransfer.files); }}
-            onDragOver={(e) => e.preventDefault()}
-          >
-            <h2>Drag and drop folder here</h2>
-            <p>- or -</p>
-            <h2>Click to select a folder</h2>
-          </div>
-        </div>
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <p className="text-sm font-semibold text-primary dark:text-dark-primary uppercase tracking-wider">
-          Choose Multiple Files
-        </p>
-        <p className="text-sm text-primary/60 dark:text-dark-primary/60">
-          Select multiple files including hub.config.json
-        </p>
-        <input
-          ref={multiInputRef}
-          type="file"
-          className="hidden"
-          multiple
-          onChange={(e) => handleFileChange(e.target.files)}
-        />
-        <div className="max-w-md mx-auto w-full">
-          <div
-            className="w-full border-dashed border-1 border-gray-400 rounded-md h-25 flex flex-col items-center justify-center cursor-pointer"
-            onClick={() => multiInputRef.current?.click()}
-            onDrop={(e) => { e.preventDefault(); handleFileChange(e.dataTransfer.files); }}
-            onDragOver={(e) => e.preventDefault()}
-          >
-            <h2>Drag and drop files here</h2>
-            <p>- or -</p>
-            <h2>Click to select files</h2>
-          </div>
-        </div>
-      </div>
+    <div className="eg-import">
+      <p className="eg-import-hint">
+        Include <strong>hub.config.json</strong>, track files and any indexes. Tracks open as soon as you select the files.
+      </p>
+      <TrackFileInput
+        label="Choose folder"
+        hint="Open the folder containing your hub."
+        mode="folder"
+        onFilesChange={loadHub}
+      />
+      <TrackFileInput
+        label="Choose multiple files"
+        hint="Select the files together or drop them here."
+        onFilesChange={loadHub}
+      />
+      {error && <p role="alert" className="eg-import-error">{error}</p>}
+      {added > 0 && <p role="status">{added} {added === 1 ? "track" : "tracks"} added.</p>}
     </div>
   );
 }
@@ -568,14 +418,14 @@ export const TYPES_DESC = {
   methylC: "methylation data, processed by tabix in .gz format",
   ballc: "methylation data in ballc format",
   categorical: "categorical data, processed by tabix in .gz format",
-  bed: "annotationd data, processed by tabix in .gz format",
-  bedcolor: "annotationd data with color, processed by tabix in .gz format",
+  bed: "annotation data, processed by tabix in .gz format",
+  bedcolor: "annotation data with color, processed by tabix in .gz format",
   hammock:
     "annotation data with scores (legacy hammock format), processed by tabix in .gz format",
   bigBed: "annotation data",
   bigGenePred: "gene models in a BigBed file (.bb)",
   repeatmasker: "repeats annotation data in bigBed format",
-  refBed: "gene annotationd data, processed by tabix in .gz format",
+  refBed: "gene annotation data, processed by tabix in .gz format",
   hic: "long range interaction data in hic format",
   longrange: "long range interaction data in longrange format",
   longrangecolor:

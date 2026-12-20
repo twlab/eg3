@@ -1,0 +1,104 @@
+/* The annotation picker and the displayed/removed track tables use the same columns. */
+.eg-track-directory {
+  --track-type-width: clamp(116px, 28%, 180px);
+  --track-action-width: 90px;
+  --track-gutter: 14px;
+  background: var(--panel-bg);
+  color: var(--panel-text);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.eg-track-directory :is(header, .track-genome, .track-filter) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px var(--track-gutter);
+}
+.eg-track-directory :is(header, .track-genome) {
+  color: var(--panel-muted);
+  font-variant-numeric: tabular-nums;
+}
+.eg-track-directory :is(header h3, .track-genome strong) {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--panel-text);
+}
+.eg-track-directory .track-genome {
+  width: 100%;
+  text-align: left;
+  border-bottom: 1px solid var(--panel-line);
+}
+.eg-track-directory .track-genome span:last-child { margin-left: auto; flex: none; }
+.eg-track-directory .track-genome[aria-expanded=false] svg { transform: rotate(-90deg); }
+.eg-track-directory svg { width: 17px; height: 17px; flex: none; }
+.eg-track-directory .track-filter {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  background: var(--panel-bg);
+}
+.eg-track-directory .track-filter svg {
+  position: absolute;
+  left: calc(var(--track-gutter) + 8px);
+  color: var(--panel-muted);
+  pointer-events: none;
+}
+.eg-track-directory .track-filter input[type=search] { width: 100%; padding-left: 31px; }
+.eg-track-directory .track-empty { padding: 8px var(--track-gutter); color: var(--panel-muted); }
+.eg-track-directory .track-group { position: sticky; z-index: 1; }
+.eg-track-directory table { width: 100%; table-layout: fixed; text-align: left; }
+.eg-track-directory :is(th, .track-group) {
+  background: var(--panel-header);
+  padding: 6px var(--track-gutter);
+  font-weight: 600;
+  font-size: 13px;
+}
+.eg-track-directory .track-row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr var(--track-type-width) var(--track-action-width);
+  min-height: 38px;
+  padding-block: 4px;
+}
+.eg-track-directory :is(td, .track-row > span) { padding-inline: var(--track-gutter); }
+.eg-track-directory td { padding-block: 4px; }
+.eg-track-directory :is(tbody tr, .track-row) { border-bottom: 1px solid var(--panel-line); }
+.eg-track-directory :is(tbody tr, .track-row, .track-genome):hover { background: var(--panel-hover); }
+.eg-track-directory .track-unavailable { grid-column: 2 / -1; text-align: right; color: var(--panel-muted); }
+.eg-track-directory .track-type { width: var(--track-type-width); padding-inline: 4px; }
+.eg-track-directory .track-row .track-type { width: auto; }
+.eg-track-directory :is(td, span).track-type { color: var(--panel-muted); }
+.eg-track-directory .track-action { width: var(--track-action-width); text-align: center; }
+.eg-track-directory .track-action :is(button, .track-added) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 30px;
+  min-width: 30px;
+  white-space: nowrap;
+  color: var(--panel-accent);
+  border-radius: 4px;
+  font-weight: 600;
+}
+.eg-track-directory .track-action button:hover { background: var(--panel-bg); box-shadow: inset 0 0 0 1px currentColor; }
+.eg-track-directory .track-row button { width: 100%; }
+.eg-track-directory .track-action .track-remove { color: #b33125; }
+.eg-track-directory .track-action .track-added { color: #18714d; }
+[data-theme=dark] .eg-track-directory .track-action .track-remove { color: #fda69c; }
+[data-theme=dark] .eg-track-directory .track-action .track-added { color: #8cdeb4; }
+@container (max-width: 440px) {
+  .eg-track-directory {
+    --track-gutter: 9px;
+    --track-action-width: 80px;
+    --track-type-width: 117px;
+  }
+}
+@container eg-panel (max-width: 335px) {
+  .eg-track-directory .track-row { grid-template-columns: 1fr var(--track-action-width); }
+  .eg-track-directory .track-row .track-type { grid-column: 1; padding-inline: var(--track-gutter); }
+  .eg-track-directory .track-row .track-action { grid-column: 2; grid-row: 1 / 3; }
+  .eg-track-directory .track-row .track-unavailable { grid-column: 1 / -1; text-align: left; }
+  .eg-track-directory table .track-type { width: 32%; }
+}

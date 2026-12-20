@@ -1,6 +1,7 @@
 import React, { useContext } from "react";
 import { PortalContext } from "wuepgg3-track";
 import "./HighlightMenu.css";
+import { navigationInput } from "wuepgg3-track/src/models/navigationInput";
 import ResizablePanel from "../../ui/panel/ResizablePanel";
 import {
   selectCurrentSession,
@@ -89,7 +90,7 @@ const HighlightMenu: React.FC<HighlightMenuProps> = ({
   const panelLeft = anchorRect ? Math.round(anchorRect.left) : 100;
 
   const highlightElements = currentSession?.highlights?.length ? (
-    <ol style={{ display: "flex", flexDirection: "column", gap: "0.2em" }}>
+    <ol>
       {currentSession.highlights.map(
         (item: HighlightInterval, index: number) => (
           <HighlightItem
@@ -104,36 +105,11 @@ const HighlightMenu: React.FC<HighlightMenuProps> = ({
       )}
     </ol>
   ) : (
-    <div
-      style={{
-        textAlign: "center",
-        color: "#3c4043",
-        display: "flex", // Added flexbox for centering
-        flexDirection: "column", // Ensure vertical alignment
-        alignItems: "center", // Center horizontally
-        justifyContent: "center", // Center vertically
-      }}
-    >
-      <img
-        src="/browser/img/favicon-144.png"
-        alt="Browser Icon"
-        style={{
-          height: "clamp(80px, 10vw, 150px)",
-          width: "auto",
-          marginLeft: "clamp(15px, 1.5vw, 25px)",
-          marginRight: "clamp(15px, 1.5vw, 25px)",
-        }}
-      />
-      <h4 style={{ fontSize: "clamp(16px, 1.2vw, 20px)" }}>No highlights</h4>
-      <h5
-        style={{
-          width: "clamp(300px, 40vw, 500px)",
-          textAlign: "center",
-          fontSize: "clamp(12px, 1vw, 16px)",
-        }}
-      >
+    <div className="eg-panel-section">
+      <h4 className="eg-panel-heading">No highlights</h4>
+      <p className="eg-panel-note">
         Select a region with the highlight tool and it will show up here.
-      </h5>
+      </p>
     </div>
   );
 
@@ -155,25 +131,18 @@ const HighlightMenu: React.FC<HighlightMenuProps> = ({
         header
         excludeRefs={anchorEl ? [anchorEl] : []}
       >
-        <div className="p-4">
-          <div
-            className="flex items-center justify-end mb-3"
-            style={{ fontSize: "16px" }}
-          >
-            {(currentSession?.highlights?.length ?? 0) > 0 && (
-              <button
-                onClick={() =>
-                  dispatch(updateCurrentSession({ highlights: [] }))
-                }
-                className="px-3 py-1 text-sm border-1 border-blue-500 text-blue-500 bg-transparent rounded hover:bg-blue-50 transition-colors"
-              >
-                Remove all
-              </button>
-            )}
+        {(currentSession?.highlights?.length ?? 0) > 0 && (
+          <div className="eg-tool-actions">
+            <button
+              type="button"
+              onClick={() => dispatch(updateCurrentSession({ highlights: [] }))}
+              className="eg-action eg-outline"
+            >
+              Remove all
+            </button>
           </div>
-
-          <div>{highlightElements}</div>
-        </div>
+        )}
+        {highlightElements}
       </ResizablePanel>
     </div>,
     portalTarget ?? document.body,
@@ -203,22 +172,13 @@ const HighlightItem: React.FC<HighlightItemProps> = ({
   const navContext = genomeConfig.navContext;
 
   return (
-    <li
-      style={{
-        border: `2px solid ${interval.color}`,
-        borderRadius: "clamp(4px, 0.5vw, 8px)",
-        padding: "clamp(0.5em, 1vw, 1.5em)",
-        fontSize: "clamp(10px, 0.9vw, 16px)",
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-        // gap: "clamp(4px, 0.5vw, 8px)",
-      }}
-    >
+    <li className="eg-tool-entry eg-highlight-entry" style={{ borderLeftColor: interval.color }}>
       <span>
-        {navContext.getLociInInterval(interval.start, interval.end).toString()}
+        {navContext.getLociInInterval(interval.start, interval.end)
+          .map((locus: { toString(): string }) => navigationInput(locus.toString()))
+          .join(", ")}
       </span>
-      <div style={{ display: "flex", gap: "clamp(4px, 0.5vw, 8px)" }}>
+      <div className="eg-highlight-actions">
         <ColorPicker
           color={interval.color}
           disableAlpha={false}
@@ -235,7 +195,8 @@ const HighlightItem: React.FC<HighlightItemProps> = ({
         />
         <button
           onClick={() => onHandleHighlightIntervalUpdate(true, index)}
-          style={{ fontSize: "clamp(10px, 0.8vw, 16px)" }}
+          type="button"
+          className="eg-panel-link"
         >
           Delete
         </button>
@@ -250,13 +211,15 @@ const HighlightItem: React.FC<HighlightItemProps> = ({
             );
             onHandleHighlightIntervalUpdate(false, index, newInterval);
           }}
-          style={{ fontSize: "clamp(10px, 0.8vw, 16px)" }}
+          type="button"
+          className="eg-panel-link"
         >
           {interval.display ? "Hide" : "Show"}
         </button>
         <button
           onClick={() => onHandleViewRegionJump(interval)}
-          style={{ fontSize: "clamp(10px, 0.8vw, 16px)" }}
+          type="button"
+          className="eg-panel-link"
         >
           Jump
         </button>

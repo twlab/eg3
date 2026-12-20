@@ -1,0 +1,46 @@
+.eg-track-order {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.eg-order-actions, .eg-order-columns, .eg-order-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.eg-order-actions { justify-content: space-between; }
+.eg-order-columns { font-weight: 600; font-variant-numeric: tabular-nums; }
+.eg-order-columns input {
+  flex: 1;
+  min-width: 0;
+  min-height: 24px;
+  accent-color: var(--panel-primary);
+  cursor: pointer;
+}
+.eg-order-grid {
+  display: grid;
+  gap: 6px;
+  padding: 10px 14px 16px;
+  border-top: 1px solid var(--panel-line);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.eg-order-item {
+  min-height: 36px;
+  padding: 5px 8px;
+  border: 1px solid var(--panel-line);
+  border-left: 4px solid var(--panel-border);
+  border-radius: 4px;
+  background: var(--panel-bg);
+  cursor: grab;
+  overflow-wrap: anywhere;
+  user-select: none;
+}
+.eg-order-grip {
+  flex: none;
+  color: var(--panel-muted);
+  touch-action: none;
+}
+.eg-order-item:hover, .eg-order-item:focus-visible { background: var(--panel-hover); }
+.eg-order-item:focus-visible { outline: 2px solid var(--panel-accent); }
+.eg-order-item:active { cursor: grabbing; }

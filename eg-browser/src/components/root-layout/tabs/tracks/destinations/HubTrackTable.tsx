@@ -1,11 +1,10 @@
 import React, { useMemo, useState, useEffect, useCallback } from "react";
-import { useTable, usePagination, useFilters, Column } from "react-table";
+import { useTable, usePagination, useFilters, type Column, type Cell, type Row, type HeaderGroup } from "react-table";
 import Fuse from "fuse.js";
 import _ from "lodash";
 import TrackSearchBox from "./TrackSearchBox";
 import { TrackModel } from "wuepgg3-track";
-import { useAppSelector } from "@/lib/redux/hooks";
-import { selectDarkTheme } from "@/lib/redux/slices/settingsSlice";
+import "./HubTrackTable.css";
 
 const UNUSED_META_KEY = "notused";
 
@@ -67,58 +66,25 @@ const HubTrackTable: React.FC<Props> = ({
   const handleSearchChangeRequest = (
     event: React.ChangeEvent<HTMLInputElement>,
   ) => {
-    const search = event.target.value.trim();
+    const search = event.target.value;
     setSearchText(search);
-    handleSearchChange(search);
+    handleSearchChange(search.trim());
   };
 
-  const isDarkTheme = useAppSelector(selectDarkTheme);
-
-  const textColor = isDarkTheme ? "#e5e7eb" : "#333";
-  const mutedColor = isDarkTheme ? "#9CA3AF" : "#6c757d";
-  const borderColor = isDarkTheme ? "#374151" : "#ddd";
-  const inputBg = isDarkTheme ? "#0b1220" : "#fff";
-  const buttonBg = isDarkTheme ? "#111827" : "#fff";
-  const buttonColor = isDarkTheme ? "#e5e7eb" : "#333";
-  const buttonDisabledBg = isDarkTheme ? "#1f2937" : "#f9f9f9";
-  const buttonDisabledColor = isDarkTheme ? "#6b7280" : "#ccc";
-  const tableBg = isDarkTheme ? "#0b1220" : "#ffffff";
-  const headerFontSize = 13;
-  const cellFontSize = 13;
-
   const getAddTrackCell = useCallback(
-    (row: any) => {
-      const track = row.original;
-
+    ({ original: track }: { original: TrackModel }) => {
       if (addedTrackSets.has(track.url) || addedTrackSets.has(track.name)) {
-        return <span>✓</span>;
+        return <span className="eg-panel-note">Added</span>;
       }
       return (
-        <button
-          onMouseDown={(e) => {
-            e.stopPropagation();
-            onTracksAdded([filteredTracks[row.index]]);
-          }}
-          style={{ cursor: "pointer" }}
-        >
-          +
+        <button type="button" className="eg-panel-link" aria-label={`Add ${track.label || track.name}`}
+          onClick={() => onTracksAdded([track])}>
+          + Add
         </button>
       );
     },
-    [addedTrackSets, onTracksAdded, filteredTracks],
+    [addedTrackSets, onTracksAdded],
   );
-
-  const handleAddAll = (page) => {
-    const pageTracks = page.map((row) => row.original);
-    if (pageTracks.length > 30) {
-      return [];
-    }
-    const availableTracks = pageTracks.filter(
-      (track: TrackModel) =>
-        !(addedTrackSets.has(track.url) || addedTrackSets.has(track.name)),
-    );
-    onTracksAdded(availableTracks);
-  };
 
   const columns: Column<TrackModel>[] = useMemo(() => {
 
@@ -129,11 +95,8 @@ const HubTrackTable: React.FC<Props> = ({
         width: 100,
       },
       {
-        Header: <span style={{ fontSize: headerFontSize, color: textColor }}>Name</span>,
+        Header: "Name",
         accessor: "name",
-        Cell: ({ value }: any) => (
-          <span style={{ fontSize: cellFontSize, color: textColor }}>{value}</span>
-        ),
       },
       { Header: "Data hub", accessor: "datahub" },
       { Header: "Format", accessor: "type", width: 100 },
@@ -149,7 +112,7 @@ const HubTrackTable: React.FC<Props> = ({
       baseColumns.splice(3, 0, {
         Header: rowHeader,
         accessor: (data: TrackModel) =>
-          data.getMetadataAsArray(rowHeader)!.join(" > "),
+          data.getMetadataAsArray(rowHeader)?.join(" > ") ?? "",
         Filter: ({ column: { setFilter } }) => (
           <TrackSearchBox
             tracks={filteredTracks}
@@ -165,7 +128,7 @@ const HubTrackTable: React.FC<Props> = ({
       baseColumns.splice(4, 0, {
         Header: columnHeader,
         accessor: (data: TrackModel) =>
-          data.getMetadataAsArray(columnHeader)!.join(" > "),
+          data.getMetadataAsArray(columnHeader)?.join(" > ") ?? "",
         Filter: ({ column: { setFilter } }) => (
           <TrackSearchBox
             tracks={filteredTracks}
@@ -177,8 +140,9 @@ const HubTrackTable: React.FC<Props> = ({
       });
     }
 
-    return baseColumns;
-  }, [filteredTracks, getAddTrackCell, rowHeader, columnHeader, textColor]);
+    // A hub may omit genome metadata on every row.
+    return tracks.some(track => track.getMetadata("genome")) ? baseColumns : baseColumns.slice(1);
+  }, [tracks, filteredTracks, getAddTrackCell, rowHeader, columnHeader]);
 
   const {
     getTableProps,
@@ -188,7 +152,6 @@ const HubTrackTable: React.FC<Props> = ({
     prepareRow,
     canPreviousPage,
     canNextPage,
-    pageOptions,
     pageCount,
     gotoPage,
     nextPage,
@@ -205,340 +168,76 @@ const HubTrackTable: React.FC<Props> = ({
     usePagination,
   );
 
-  // Memoized row to avoid re-rendering entire table when unrelated props change
-  const MemoRow = React.memo(
-    ({ row, prepareRow }: any) => {
-      prepareRow(row);
-      return (
-        <tr {...row.getRowProps()} key={row.id}>
-          {row.cells.map((cell: any) => (
-            <td
-              {...cell.getCellProps()}
-              key={cell.column.id}
-              style={{ borderBottom: `1px solid ${borderColor}`, padding: "2px", color: textColor, fontSize: cellFontSize }}
-            >
-              {cell.render("Cell")}
-            </td>
-          ))}
-        </tr>
-      );
-    },
-    (prev: any, next: any) => {
-      if (prev.row.id !== next.row.id) return false;
-      const prevVals = prev.row.cells.map((c: any) => c.value);
-      const nextVals = next.row.cells.map((c: any) => c.value);
-      if (prevVals.length !== nextVals.length) return false;
-      for (let i = 0; i < prevVals.length; i++) {
-        if (prevVals[i] !== nextVals[i]) return false;
-      }
-      return true;
-    },
+  // Preserve the existing limit, but explain it instead of ignoring the click.
+  const available = page.map((row: Row<TrackModel>) => row.original).filter((track: TrackModel) =>
+    !addedTrackSets.has(track.url) && !addedTrackSets.has(track.name)
+  );
+  const pagination = (
+    <div className="hub-page">
+      <div className="hub-page-links">
+        <button aria-label="First page" disabled={!canPreviousPage} onClick={() => gotoPage(0)}>«</button>
+        <button aria-label="Previous page" disabled={!canPreviousPage} onClick={previousPage}>‹</button>
+        <button aria-label="Next page" disabled={!canNextPage} onClick={nextPage}>›</button>
+        <button aria-label="Last page" disabled={!canNextPage} onClick={() => gotoPage(pageCount - 1)}>»</button>
+      </div>
+      <label>
+        Page
+        <input key={pageIndex} type="number" min={1} max={pageCount || 1}
+          defaultValue={pageIndex + 1} disabled={!pageCount}
+          onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }}
+          onBlur={e => {
+            const input = e.currentTarget;
+            if (input.value && input.validity.valid) gotoPage(Number(input.value) - 1);
+            else input.value = String(pageIndex + 1);
+          }} />
+        of {pageCount || 1}
+      </label>
+      <select aria-label="Tracks per page" value={pageSize} onChange={e => setPageSize(Number(e.target.value))}>
+        {[10, 20, 30, 40, 50].map(size => <option key={size} value={size}>{size} per page</option>)}
+      </select>
+    </div>
   );
 
-  const buttonStyle: React.CSSProperties = {
-    padding: "6px 12px",
-    margin: "0 4px",
-    backgroundColor: buttonBg,
-    color: buttonColor,
-    border: `1px solid ${borderColor}`,
-    borderRadius: "4px",
-    cursor: "pointer",
-    fontSize: "12px",
-    transition: "all 0.2s ease",
-  };
-
-  const buttonHoverStyle: React.CSSProperties = {
-    backgroundColor: isDarkTheme ? "#111827" : "#f5f5f5",
-    borderColor: isDarkTheme ? "#9CA3AF" : "#999",
-  };
-
-  const buttonDisabledStyle: React.CSSProperties = {
-    backgroundColor: buttonDisabledBg,
-    color: buttonDisabledColor,
-    cursor: "not-allowed",
-    borderColor: borderColor,
-  };
-
-  const containerStyle: React.CSSProperties = {
-    backgroundColor: tableBg,
-    color: textColor,
-    padding: 8,
-    borderRadius: 4,
-  };
-
-  const PaginationPlaceholder: React.FC = () => {
-    return (
-      <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, width: "100%", justifyContent: "center" }}>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            border: `1px solid ${borderColor}`,
-            borderRadius: 8,
-            overflow: "hidden",
-            height: 32,
-            background: buttonBg,
-          }}
-        >
-          <button
-            onClick={() => gotoPage(0)}
-            disabled={!canPreviousPage}
-            style={{
-              padding: "4px 2px",
-              border: "none",
-              background: "transparent",
-              color: canPreviousPage ? buttonColor : buttonDisabledColor,
-              cursor: canPreviousPage ? "pointer" : "not-allowed",
-              fontSize: 12,
-              height: "100%",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              opacity: canPreviousPage ? 1 : 0.45,
-            }}
-            onMouseEnter={(e) =>
-              canPreviousPage && Object.assign(e.currentTarget.style, buttonHoverStyle)
-            }
-            onMouseLeave={(e) =>
-              canPreviousPage && Object.assign(e.currentTarget.style, { backgroundColor: "transparent" })
-            }
-            aria-disabled={!canPreviousPage}
-          >
-            First
-          </button>
-          <div style={{ width: 1, height: 18, backgroundColor: borderColor }} />
-          <button
-            onClick={() => previousPage()}
-            disabled={!canPreviousPage}
-            style={{
-              padding: "4px 10px",
-              border: "none",
-              background: "transparent",
-              color: canPreviousPage ? buttonColor : buttonDisabledColor,
-              cursor: canPreviousPage ? "pointer" : "not-allowed",
-              fontSize: 14,
-              height: "100%",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              opacity: canPreviousPage ? 1 : 0.45,
-            }}
-            onMouseEnter={(e) =>
-              canPreviousPage && Object.assign(e.currentTarget.style, buttonHoverStyle)
-            }
-            onMouseLeave={(e) =>
-              canPreviousPage && Object.assign(e.currentTarget.style, { backgroundColor: "transparent" })
-            }
-            aria-disabled={!canPreviousPage}
-          >
-            ‹
-          </button>
-          <div style={{ width: 1, height: 18, backgroundColor: borderColor }} />
-          <button
-            onClick={() => nextPage()}
-            disabled={!canNextPage}
-            style={{
-              padding: "4px 10px",
-              border: "none",
-              background: "transparent",
-              color: canNextPage ? buttonColor : buttonDisabledColor,
-              cursor: canNextPage ? "pointer" : "not-allowed",
-              fontSize: 14,
-              height: "100%",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              opacity: canNextPage ? 1 : 0.45,
-            }}
-            onMouseEnter={(e) => canNextPage && Object.assign(e.currentTarget.style, buttonHoverStyle)}
-            onMouseLeave={(e) => canNextPage && Object.assign(e.currentTarget.style, { backgroundColor: "transparent" })}
-            aria-disabled={!canNextPage}
-          >
-            ›
-          </button>
-          <div style={{ width: 1, height: 18, backgroundColor: borderColor }} />
-          <button
-            onClick={() => gotoPage(pageCount - 1)}
-            disabled={!canNextPage}
-            style={{
-              padding: "4px 2px",
-              border: "none",
-              background: "transparent",
-              color: canNextPage ? buttonColor : buttonDisabledColor,
-              cursor: canNextPage ? "pointer" : "not-allowed",
-              fontSize: 12,
-              height: "100%",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              opacity: canNextPage ? 1 : 0.45,
-            }}
-            onMouseEnter={(e) => canNextPage && Object.assign(e.currentTarget.style, buttonHoverStyle)}
-            onMouseLeave={(e) => canNextPage && Object.assign(e.currentTarget.style, { backgroundColor: "transparent" })}
-            aria-disabled={!canNextPage}
-          >
-            Last
-          </button>
-        </div>
-
-        <div style={{ width: 8 }} />
-
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <input
-              type="number"
-              defaultValue={pageIndex + 1}
-              onChange={(e) => {
-                const page = e.target.value ? Number(e.target.value) - 1 : 0;
-                gotoPage(page);
-              }}
-              style={{
-                width: 44,
-                padding: "4px 6px",
-                border: `1px solid ${borderColor}`,
-                borderRadius: 6,
-                fontSize: 12,
-                backgroundColor: inputBg,
-                color: textColor,
-                textAlign: "center",
-                height: 28,
-              }}
-              placeholder="Page"
-            />
-            <select
-              value={pageSize}
-              onChange={(e) => setPageSize(Number(e.target.value))}
-              style={{
-                padding: "4px 2px",
-                border: `1px solid ${borderColor}`,
-                borderRadius: 6,
-                fontSize: 12,
-                backgroundColor: inputBg,
-                color: textColor,
-                cursor: "pointer",
-                height: 28,
-              }}
-            >
-              {[10, 20, 30, 40, 50].map((size) => (
-                <option key={size} value={size}>
-                  {size} per page
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div style={{ color: mutedColor, fontSize: 12 }}>
-            <span style={{ color: textColor, fontWeight: 600 }}>{pageIndex + 1}</span>
-            <span style={{ margin: "0 6px" }}>/</span>
-            <span style={{ color: textColor, fontWeight: 600 }}>{pageOptions.length}</span>
-          </div>
-        </div>
-      </div>
-    );
-  };
-
   return (
-    <React.Fragment>
-      <div style={containerStyle}>
-        <h1 style={{ margin: 0, textAlign: "center", marginBottom: 4 }}>
-          Track Table
-        </h1>
-        <div style={{ flex: "1", overflow: "auto" }}>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "12px",
-
-            }}
-          >
-            <input
-              type="text"
-              id="searchTrack"
-              style={{
-
-                width: "300px",
-                backgroundColor: inputBg,
-                color: textColor,
-                border: `1px solid ${borderColor}`,
-                borderRadius: "4px",
-                padding: "3px",
-                fontSize: 14,
-              }}
-              placeholder="H1 or H3K4me3, etc..."
-              value={searchText}
-              onChange={handleSearchChangeRequest}
-            />
-            <small id="searchTrackHelp" style={{ color: mutedColor }}>
-              Free text search over track labels and metadata.
-            </small>
-            <button
-              type="button"
-              style={{
-                padding: "3px",
-                backgroundColor: "#1F7D53",
-                color: "#fff",
-                border: "none",
-                borderRadius: "4px",
-                cursor: "pointer",
-                marginLeft: "auto",
-
-
-                fontSize: 14,
-              }}
-              onClick={() => handleAddAll(page)}
-            >
-              Add all in page
-            </button>
-          </div>
-          {/* Top pagination controls */}
-          <div style={{ display: "flex", justifyContent: "center", marginBottom: 8 }}>
-            <PaginationPlaceholder />
-          </div>
-          <table
-            {...getTableProps()}
-            style={{
-              width: "100%",
-              borderCollapse: "collapse",
-              marginBottom: "4px",
-            }}
-          >
-            <thead>
-              {headerGroups.map((headerGroup) => (
-                <tr
-                  {...headerGroup.getHeaderGroupProps()}
-                  key={headerGroup.id || headerGroup.getHeaderGroupProps().key}
-                >
-                  {headerGroup.headers.map((column) => (
-                    <th
-                      {...column.getHeaderProps()}
-                      key={column.id}
-                      style={{
-                        borderBottom: `1px solid ${borderColor}`,
-                        padding: "6px 2px",
-                        textAlign: "left",
-                        color: textColor,
-                        fontSize: headerFontSize,
-                      }}
-                    >
-                      {column.render("Header")}
-                    </th>
+    <>
+      <div className="hub-filters">
+        <input type="search" aria-label="Search track labels and metadata"
+          placeholder="Search track labels and metadata" value={searchText} onChange={handleSearchChangeRequest} />
+        <button type="button" className="eg-action" disabled={!available.length || page.length > 30}
+          onClick={() => onTracksAdded(available)}>Add all in page</button>
+      </div>
+      {page.length > 30 && <p className="eg-panel-note">Choose 30 tracks per page or fewer to add the whole page.</p>}
+      {pagination}
+      <div className="hub-table-scroll">
+        <table {...getTableProps()}>
+          <thead>
+            {headerGroups.map((headerGroup: HeaderGroup<TrackModel>) => (
+              <tr {...headerGroup.getHeaderGroupProps()} key={headerGroup.getHeaderGroupProps().key}>
+                {headerGroup.headers.map((column: HeaderGroup<TrackModel>) => (
+                  <th {...column.getHeaderProps()} key={column.id}>{column.render("Header")}</th>
+                ))}
+              </tr>
+            ))}
+          </thead>
+          <tbody {...getTableBodyProps()}>
+            {page.map((row: Row<TrackModel>) => {
+              prepareRow(row);
+              return (
+                <tr {...row.getRowProps()} key={row.id}>
+                  {row.cells.map((cell: Cell<TrackModel>) => (
+                    <td {...cell.getCellProps()} key={cell.column.id} data-label={cell.column.Header}>
+                      {cell.render("Cell")}
+                    </td>
                   ))}
                 </tr>
-              ))}
-            </thead>
-            <tbody {...getTableBodyProps()}>
-              {page.map((row) => (
-                <MemoRow row={row} prepareRow={prepareRow} key={row.id} />
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div style={{ display: "flex", justifyContent: "center", marginTop: 8 }}>
-          <PaginationPlaceholder />
-        </div>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
-    </React.Fragment>
+      {!page.length && <p className="eg-panel-note" role="status">No matching tracks.</p>}
+      {page.length >= 10 && pagination}
+    </>
   );
 };
 

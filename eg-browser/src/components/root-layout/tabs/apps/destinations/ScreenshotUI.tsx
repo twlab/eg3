@@ -3,6 +3,7 @@ import _ from "lodash";
 import { jsPDF } from "jspdf";
 import "svg2pdf.js"; // augments jsPDF instances with the .svg() method
 import Button from "../../../../ui/button/Button";
+import "./AppForms.css";
 import {
   ArrowDownTrayIcon,
   DocumentArrowDownIcon,
@@ -128,7 +129,6 @@ function getRegionSetDividerXs(visData: any): number[] {
 }
 
 const ScreenshotUI: React.FC<Props> = (props) => {
-  const [display, setDisplay] = useState<string>("");
   const [svgView, setSvgView] = useState<any>(null);
   const [msg, setMsg] = useState<string>("");
   // const svgDataURL = (svg: SVGElement) => {
@@ -589,19 +589,6 @@ const ScreenshotUI: React.FC<Props> = (props) => {
       document.body.removeChild(holder);
     }
   };
-  const styles = {
-    container: {
-      display: "flex",
-      flexDirection: "column",
-      alignItems: "center", // Centers children horizontally
-      paddingTop: "20px",
-      height: "100vh", // Full height to center within the whole view height
-    },
-    message: {
-      fontWeight: "bold",
-      marginBottom: "10px", // Add some space between the message and the loader
-    },
-  };
   // const downloadPdf = () => {
   //   const svgContent = prepareSvg();
   //   const tracks = Array.from(
@@ -763,15 +750,11 @@ const ScreenshotUI: React.FC<Props> = (props) => {
   };
   function updateScreenshot() {
     props.retakeScreenshot();
-    setMsg(
-      "Please wait for the following browser view to finish loading, then click the Download button below to download the browser view as an SVG file.",
-    );
+    setMsg("Preparing screenshot…");
   }
   useEffect(() => {
     if (props.trackData && Object.keys(props.trackData).length > 0) {
-      setMsg(
-        "Please wait for the following browser view to finish loading, then click the Download button below to download the browser view as an SVG file.",
-      );
+      setMsg("Preparing screenshot…");
     }
   }, [props.trackData]);
 
@@ -790,73 +773,48 @@ const ScreenshotUI: React.FC<Props> = (props) => {
   }, [msg, props.trackData]);
 
   return (
-    <div style={{ display, backgroundColor: "var(--bg-color)" }}>
-      {msg !== "" ? (
-        <div style={styles.container}>
-          <p style={styles.message}>{msg}</p>
-          <ClipLoader color="#09f" loading={true} size={24} />
+    <>
+      {msg && (
+        <div className="eg-panel-section eg-app-form" role="status">
+          <div className="eg-app-row">
+            <ClipLoader color="var(--panel-accent)" size={16} />
+            {msg}
+          </div>
         </div>
-      ) : (
-        ""
       )}
-      {svgView ? (
+      {svgView && (
         <>
-          <div className="font-italic">
-            You can get the updated view of the tracks by retaking your
-            screenshot.
+          <div className="eg-panel-section eg-app-form">
+            <div className="eg-app-row">
+              <Button
+                onClick={downloadSvg}
+                leftIcon={<ArrowDownTrayIcon className="size-4" />}
+              >
+                Download SVG
+              </Button>
+              <Button
+                outlined
+                onClick={downloadPdf}
+                leftIcon={<DocumentArrowDownIcon className="size-4" />}
+              >
+                Download PDF
+              </Button>
+              <Button
+                outlined
+                onClick={updateScreenshot}
+                leftIcon={<CameraIcon className="size-4" />}
+              >
+                Retake Screenshot
+              </Button>
+            </div>
+            <p>Retake the screenshot to include changes to the current view.</p>
           </div>
-          <div style={{ display: "flex", gap: "1ch", marginBottom: "2ch" }}>
-            <Button
-              onClick={downloadSvg}
-              backgroundColor="tint"
-              leftIcon={<ArrowDownTrayIcon style={{ width: 15, height: 15 }} />}
-              style={{
-                width: "fit-content",
-                padding: "4px 8px",
-                fontSize: "14px",
-              }}
-            >
-              Download SVG
-            </Button>
-
-            <Button
-              onClick={downloadPdf}
-              leftIcon={
-                <DocumentArrowDownIcon style={{ width: 15, height: 15 }} />
-              }
-              style={{
-                width: "fit-content",
-                padding: "4px 8px",
-                fontSize: "14px",
-                backgroundColor: "#C0392B",
-                color: "white",
-              }}
-            >
-              Download PDF
-            </Button>
-
-            <Button
-              onClick={updateScreenshot}
-              outlined
-              leftIcon={<CameraIcon style={{ width: 15, height: 15 }} />}
-              style={{
-                width: "fit-content",
-                padding: "4px 8px",
-                fontSize: "14px",
-                backgroundColor: "white",
-                color: "#374151",
-              }}
-            >
-              Retake Screenshot
-            </Button>
+          <div id="screenshotContainer" className="eg-app-preview" style={{ backgroundColor: "var(--bg-color)" }}>
+            {svgView}
           </div>
-          <div id="screenshotContainer">{svgView}</div>
-          {/* <div id="pdfContainer"></div> */}
         </>
-      ) : (
-        ""
       )}
-    </div>
+    </>
   );
 };
 

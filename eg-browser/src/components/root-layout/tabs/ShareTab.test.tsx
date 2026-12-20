@@ -13,7 +13,6 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/siteConfig", () => ({ siteConfig: state.siteConfig }));
-vi.mock("@/lib/hooks/useMidSizeNavigationTab", () => ({ default: () => {} }));
 vi.mock("@/lib/redux/hooks", () => ({
   useAppSelector: (read: () => unknown) => read(),
   useAppDispatch: () => vi.fn(),

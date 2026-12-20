@@ -11,6 +11,7 @@ import {
 } from "@/lib/redux/slices/browserSlice";
 import { ChevronDownIcon } from "@heroicons/react/24/solid";
 import useExpandedNavigationTab from "@/lib/hooks/useExpandedNavigationTab";
+import "./TrackDirectory.css";
 
 export default function AnnotationTracks() {
   useExpandedNavigationTab();
@@ -18,9 +19,9 @@ export default function AnnotationTracks() {
   const session = useAppSelector(selectCurrentSession);
   const genomeConfig = useCurrentGenome();
   const queryGenomes = useQueryGenomes(session?.tracks, genomeConfig?.id);
-  const [expandedGenomes, setExpandedGenomes] = useState<Set<string>>(
-    new Set([genomeConfig?.name].filter(Boolean) as string[]),
-  );
+  // The primary genome can arrive after the panel mounts. Remember only
+  // explicit choices so it starts open, even on a cold catalog load.
+  const [expanded, setExpanded] = useState(new Map<string, boolean>());
 
   const selectedIds = useMemo(() => {
     return new Set(
@@ -43,7 +44,7 @@ export default function AnnotationTracks() {
         return trackId;
       }),
     );
-  }, [session?.tracks]);
+  }, [session?.tracks, genomeConfig?.name]);
 
   const combinedGenomeData = useMemo(() => {
     const querySet = new Set<string>();
@@ -165,68 +166,35 @@ export default function AnnotationTracks() {
     );
   };
 
-  const toggleGenome = (genomeName: string) => {
-    setExpandedGenomes((prev) => {
-      const newSet = new Set(prev);
-      if (newSet.has(genomeName)) {
-        newSet.delete(genomeName);
-      } else {
-        newSet.add(genomeName);
-      }
-      return newSet;
-    });
-  };
-
   return (
-    <div className="space-y-2">
+    <div className="eg-track-directory">
       {combinedGenomeData.map((genomeData) => {
-        const isExpanded = expandedGenomes.has(genomeData.genomeName);
         const isPrimary = genomeData.genomeName === genomeConfig?.name;
+        const isExpanded = expanded.get(genomeData.genomeName) ?? isPrimary;
 
         return (
-          <div
-            key={genomeData.genomeName}
-            className="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden bg-white dark:bg-dark-background shadow-sm"
-          >
+          <section key={genomeData.genomeName}>
             <button
-              onClick={() => toggleGenome(genomeData.genomeName)}
-              className="w-full px-4 py-3 flex items-center justify-between hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors duration-150"
+              type="button"
+              className="track-genome"
+              aria-expanded={isExpanded}
+              onClick={() => setExpanded(prev => new Map(prev).set(genomeData.genomeName, !isExpanded))}
             >
-              <div className="flex items-center gap-2">
-                <ChevronDownIcon
-                  className={`w-5 h-5 text-gray-500 dark:text-gray-400 transition-transform duration-200 ${
-                    isExpanded ? "rotate-0" : "-rotate-90"
-                  }`}
-                />
-                <span className="font-medium text-gray-900 dark:text-gray-100">
-                  {genomeData.genomeName}
-                </span>
-                {isPrimary && (
-                  <span className="px-2 py-0.5 text-xs font-medium bg-blue-100 dark:bg-blue-900 text-blue-800 dark:text-blue-200 rounded-full">
-                    Primary
-                  </span>
-                )}
-              </div>
-              <span className="text-sm text-gray-500 dark:text-gray-400">
-                {genomeData.tracks.length} track
-                {genomeData.tracks.length !== 1 ? "s" : ""}
-              </span>
+              <ChevronDownIcon aria-hidden="true" />
+              <strong>{genomeData.genomeName}</strong>
+              {isPrimary && <span>Primary</span>}
+              <span>{genomeData.tracks.length} track{genomeData.tracks.length !== 1 && "s"}</span>
             </button>
-            <div
-              className={`overflow-hidden transition-all duration-300 ease-in-out ${
-                isExpanded ? "max-h-[2000px] opacity-100" : "max-h-0 opacity-0"
-              }`}
-            >
-              <div className="px-4 py-3 border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-dark-background text-primary dark:text-dark-primary">
-                <CollectionView
-                  isPrimaryGenome={isPrimary}
-                  data={genomeData.tracks}
-                  selectedIds={selectedIds}
-                  onSelect={handleSelect}
-                />
-              </div>
+            <div hidden={!isExpanded}>
+              <CollectionView
+                isPrimaryGenome={isPrimary}
+                data={genomeData.tracks}
+                selectedIds={selectedIds}
+                onSelect={handleSelect}
+                searchLabel={`Search ${genomeData.genomeName} annotations`}
+              />
             </div>
-          </div>
+          </section>
         );
       })}
     </div>

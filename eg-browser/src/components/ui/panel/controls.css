@@ -1,0 +1,122 @@
+/* Shared by the floating and docked EG3 panels. Rich controls such as
+   the track renderer and third-party chart editors keep their own styles. */
+.eg-panel-content {
+  container: eg-panel / inline-size;
+  font-size: 13px;
+  line-height: 1.45;
+  --eg-action-size: 13px;
+  --panel-primary: #145b99;
+}
+.eg-panel-page {
+  background: var(--panel-bg);
+  color: var(--panel-text);
+  overscroll-behavior: contain;
+}
+.eg-panel-content :where(input:not([type]), input[type="text"], input[type="search"],
+  input[type="url"], input[type="number"], input[type="email"], select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 33px;
+  padding: 5px 8px;
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  background: var(--panel-bg);
+  color: var(--panel-text);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.eg-panel-content :where(input, textarea)::placeholder {
+  color: var(--panel-muted);
+  opacity: .88;
+}
+.eg-panel-content :where(input[type=checkbox], input[type=radio]) {
+  accent-color: var(--panel-primary);
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.eg-panel-content :where(input, textarea, select):focus-visible {
+  border-color: var(--panel-accent);
+  outline: 2px solid var(--panel-accent);
+  outline-offset: -1px;
+}
+.eg-panel-content :is(input, textarea)[aria-invalid=true] { border-color: #c94b45; }
+.eg-panel-content .eg-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 33px;
+  padding: 5px 12px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  font-size: var(--eg-action-size);
+  line-height: 1.4;
+  font-weight: 600;
+  color: white;
+  background: var(--panel-primary);
+  box-shadow: none;
+  transition: none;
+}
+.eg-panel-content .eg-action.eg-outline {
+  background: var(--panel-bg);
+  color: var(--panel-accent);
+  border-color: var(--panel-border);
+}
+.eg-panel-content .eg-action:hover:enabled { background: #0b477b; }
+.eg-panel-content .eg-action.eg-outline:hover:enabled {
+  background: var(--panel-hover);
+  border-color: var(--panel-accent);
+}
+.eg-panel-content .eg-action:disabled {
+  opacity: .7;
+  background: var(--panel-header);
+  color: var(--panel-muted);
+  cursor: default;
+}
+.eg-panel-content .eg-tab-strip {
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 18px;
+  padding: 0 14px;
+  border-color: var(--panel-line);
+  background: var(--panel-bg);
+}
+.eg-panel-content .eg-tab-strip > button {
+  background: transparent;
+  color: var(--panel-accent);
+  box-shadow: none;
+  font-weight: 500;
+  font-size: 13px;
+  line-height: 1.4;
+  padding: 8px 0 6px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+}
+.eg-panel-content .eg-tab-strip > button[aria-pressed=true] {
+  border-bottom-color: currentColor;
+  font-weight: 600;
+}
+.eg-panel-content .eg-tab-strip > button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.eg-panel-content .eg-tab-strip > button:focus-visible {
+  outline: 2px solid var(--panel-accent);
+  outline-offset: -2px;
+}
+.eg-panel-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  min-width: 0;
+}
+.eg-panel-section + .eg-panel-section { border-top: 1px solid var(--panel-line); }
+.eg-panel-heading {
+  color: var(--panel-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+.eg-panel-note { color: var(--panel-muted); }
+.eg-panel-link { color: var(--panel-accent); }
+.eg-panel-link:hover { text-decoration: underline; text-underline-offset: 3px; }

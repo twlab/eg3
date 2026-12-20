@@ -5,7 +5,7 @@ import HubTrackTable from "./HubTrackTable";
 import { TrackModel, ITrackModel, variableIsObject } from "wuepgg3-track";
 
 import "./FacetTable.css";
-import { useNavigation } from "@/components/core-navigation/NavigationStack";
+import { ArrowsRightLeftIcon, ChevronLeftIcon } from "@heroicons/react/24/outline";
 
 const DEFAULT_ROW = "Sample";
 const DEFAULT_COLUMN = "Assay";
@@ -24,11 +24,10 @@ type FacetTableProps = {
 
 const FacetTable: React.FC<FacetTableProps> = ({
   tracks,
-  addedTracks,
   onTracksAdded,
   addTermToMetaSets,
   addedTrackSets,
-  publicTrackSets, setIsModalOpen
+  setIsModalOpen
 }) => {
   const [state, setState] = useState<any>({
     tracks: [] as TrackModel[],
@@ -416,7 +415,7 @@ const FacetTable: React.FC<FacetTableProps> = ({
   };
 
   const countTracks = (row: any, col: any) => {
-    const { tracks, rowHeader, columnHeader, showModalId } = state;
+    const { tracks, rowHeader, columnHeader } = state;
 
     let found: Array<any> = [];
     for (let track of tracks) {
@@ -457,8 +456,9 @@ const FacetTable: React.FC<FacetTableProps> = ({
         <button
           onClick={() => handleOpenModal(id, found)}
           className="facet-item"
+          title={`View tracks (${addUrls.length} of ${found.length} displayed)`}
         >
-          <span className="green">{addUrls.length}</span>/{found.length}
+          <span>{addUrls.length}</span>/{found.length}
         </button>
       </div>
     );
@@ -484,7 +484,7 @@ const FacetTable: React.FC<FacetTableProps> = ({
 
     return (
       <label>
-        {isColumn ? "Column: " : "Row: "}
+        {isColumn ? "Column" : "Row"}
         <select value={stateToRead} onChange={changeCallback}>
           {state.metaKeys
             .filter((metaKey) => metaKey !== otherState)
@@ -547,86 +547,55 @@ const FacetTable: React.FC<FacetTableProps> = ({
   };
 
   if (!state.tracks.length) {
-    return <p>Table is empty, please add some tracks.</p>;
-  } else {
+    return <p className="eg-panel-section eg-panel-note">Load a data hub to browse its tracks by metadata.</p>;
+  }
+  if (state.showModalId && state.modalFound) {
     return (
-      <>
-        {state.showModalId && state.modalFound ? (
-          <div
-            style={{
-              backgroundColor: "rgba(111,107,101, 0.07)",
-
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-            onClick={handleCloseModal}
-            role="dialog"
-            aria-label="track list"
-          >
-            <div
-              style={{
-
-                backgroundColor: "white",
-
-
-                textAlign: "left",
-                width: "100%",
-                maxWidth: "90vw",
-
-
-              }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <button
-                type="button"
-                className="facet-modal-back"
-                onClick={handleCloseModal}
-                aria-label="Back"
-              >
-                ← Back
-              </button>
-              <HubTrackTable
-                key={state.showModalId || "modal"}
-                tracks={state.modalFound}
-                addedTrackSets={addedTrackSets}
-                onTracksAdded={onTracksAdded}
-                rowHeader={state.rowHeader}
-                columnHeader={state.columnHeader}
-              />
-            </div>
-          </div>
-        ) : <div className="facet-container">
-          <div className="facet-config">
-            <div>{renderHeaderSelection(false)}</div>
-            <div
-              className="facet-swap"
-              title="swap row/column"
-              onClick={swapHeader}
-            >
-              &#8646;
-            </div>
-            <div>{renderHeaderSelection(true)}</div>
-          </div>
-          <div className="facet-outer">
-            <div
-              className="facet-content"
-              style={{ "--colNum": Math.max(1, state.columnList.length) + 1 } as React.CSSProperties}
-            >
-              <div className="facet-holder"></div>
-              {renderColumnHeaders(state.columnList)}
-              {renderRowHeaders(state.rowList)}
-              {renderMatrixGrid(
-                state.rowList,
-                state.columnList,
-                state.columnHeader,
-              )}
-            </div>
-          </div>
-        </div>}
-      </>
+      <div className="eg-facet-results" role="region" aria-label="Facet tracks">
+        <button type="button" autoFocus className="eg-panel-link" onClick={handleCloseModal}>
+          <ChevronLeftIcon width={15} aria-hidden="true" /> Back to facet table
+        </button>
+        <HubTrackTable
+          key={state.showModalId}
+          tracks={state.modalFound}
+          addedTrackSets={addedTrackSets}
+          onTracksAdded={onTracksAdded}
+          rowHeader={state.rowHeader}
+          columnHeader={state.columnHeader}
+        />
+      </div>
     );
   }
+  return (
+    <div className="facet-container">
+      <div className="facet-config">
+        {renderHeaderSelection(false)}
+        <button
+          type="button"
+          className="eg-action eg-outline"
+          title="Swap row and column"
+          aria-label="Swap row and column"
+          onClick={swapHeader}
+          disabled={state.columnHeader === UNUSED_META_KEY}
+        >
+          <ArrowsRightLeftIcon width={16} aria-hidden="true" />
+        </button>
+        {renderHeaderSelection(true)}
+      </div>
+      <p className="eg-panel-note">Select a count to browse tracks. Counts show displayed tracks out of the total.</p>
+      <div className="facet-outer">
+        <div
+          className="facet-content"
+          style={{ "--colNum": Math.max(1, state.columnList.length) + 1 } as React.CSSProperties}
+        >
+          <div className="facet-holder"></div>
+          {renderColumnHeaders(state.columnList)}
+          {renderRowHeaders(state.rowList)}
+          {renderMatrixGrid(state.rowList, state.columnList, state.columnHeader)}
+        </div>
+      </div>
+    </div>
+  );
 };
 
 export default FacetTable;

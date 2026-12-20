@@ -17,12 +17,8 @@ import {
 // Local Component
 import FlankingStratConfig from "./FlankingStratConfig";
 import Button from "@/components/ui/button/Button";
-import { PlusIcon, XMarkIcon } from "@heroicons/react/24/outline";
-import { motion, AnimatePresence } from "framer-motion";
+import { PlusIcon } from "@heroicons/react/24/outline";
 
-// Redux Imports
-import { selectCurrentSession } from "@/lib/redux/slices/browserSlice";
-import { useAppSelector } from "@/lib/redux/hooks";
 
 const DEFAULT_LIST = `CYP4A22
 chr10:96796528-96829254
@@ -39,13 +35,51 @@ interface RegionSetConfigProps {
   genome: Genome;
 }
 
+function RegionListForm({
+  value, onChange, onSubmit, loading, error, onCancel,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  onSubmit: React.FormEventHandler<HTMLFormElement>;
+  loading: boolean;
+  error: string;
+  onCancel?: () => void;
+}) {
+  const errorId = React.useId();
+  return (
+    <form onSubmit={onSubmit} className="eg-panel-section">
+      <label className="eg-app-field">
+        Gene names or coordinates
+        <span className="eg-panel-note font-normal">
+          Enter one per line, for example CYP4A22 or chr1:345-678.
+        </span>
+        <textarea
+          value={value}
+          readOnly={loading}
+          aria-invalid={!!error}
+          aria-describedby={error ? errorId : undefined}
+          onChange={(e) => onChange(e.target.value)}
+          rows={onCancel ? 6 : 8}
+          placeholder={`CYP4A22\nchr10:96796528-96829254\nBRCA1`}
+        />
+      </label>
+      {error && <span id={errorId} role="alert">{error}</span>}
+      <div className="eg-app-row">
+        <Button type="submit" disabled={loading || !value.trim()}>Add</Button>
+        <Button type="button" outlined disabled={loading} onClick={() => onChange("")}>Clear</Button>
+        {onCancel && <Button type="button" outlined disabled={loading} onClick={onCancel}>Cancel</Button>}
+        {loading && <span role="status">Loading regions…</span>}
+      </div>
+    </form>
+  );
+}
+
 const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
   set: propSet,
   onSetConfigured,
   onClose,
   genome,
 }) => {
-  const currentSession = useAppSelector(selectCurrentSession);
 
   const [regionSet, setRegionSet] = useState<RegionSet | null>(null);
 
@@ -53,115 +87,73 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
   const [newRegionLocus, setNewRegionLocus] = useState("");
   const [newRegionError, setNewRegionError] = useState<Error | null>(null);
   const [regionList, setRegionList] = useState(DEFAULT_LIST);
-  const [loadingMsg, setLoadingMsg] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [listError, setListError] = useState("");
   const [originalSet, setOriginalSet] = useState<RegionSet | null>(null);
   const [showBulkAdd, setShowBulkAdd] = useState(false);
   const [bulkList, setBulkList] = useState("");
-  const [bulkLoadingMsg, setBulkLoadingMsg] = useState("");
 
-  // Ensure hooks are not called conditionally
   useEffect(() => {
-    if (!currentSession || !genome) {
-      return;
-    }
-  }, [currentSession, genome]);
-  useEffect(() => {
-    const initRegionSet = getRegionSetFromProps({ set: propSet, genome });
-    setRegionSet(initRegionSet);
+    setRegionSet(propSet ?? null);
   }, [propSet]);
-  function getRegionSetFromProps(
-    props: RegionSetConfigProps,
-  ): RegionSet | null {
-    return props.set ? props.set : null;
-  }
-
-  const handleListChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setRegionList(event.target.value);
-  };
-
-  const resetList = () => {
-    setRegionList("");
-  };
 
   const handleAddList = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const entries = (regionSet ? bulkList : regionList)
+      .split("\n")
+      .map(line => line.trim())
+      .filter(Boolean);
+    if (loading || !entries.length) return;
 
-    setLoadingMsg("loading");
-    const inputListRaw = regionList.trim().split("\n");
-    const inputList = inputListRaw
-      .map((item) => item.trim())
-      .filter((item) => item !== "");
-
-    if (inputList.length === 0) {
-      console.log(
-        "Input content is empty or cannot find any location on genome",
-        "error",
-        2000,
-      );
-      setLoadingMsg("");
-      return;
-    }
-
-    const parsed = await Promise.all(
-      inputList.map(async (symbol) => {
+    setLoading(true);
+    setListError("");
+    try {
+      const features = await Promise.all(entries.map(async entry => {
+        let locus: ChromosomeInterval | undefined;
         try {
-          const locus = ChromosomeInterval.parse(symbol);
-          if (locus) {
-            const displayName = symbol.replace(/[:\-]/g, " ");
-            return new Feature(displayName, locus, "+"); // coordinates default have + as strand
+          locus = ChromosomeInterval.parse(entry);
+        } catch {
+          // A gene name is also a valid entry.
+        }
+        if (locus) {
+          if (!genome.intersectInterval(locus)) {
+            throw new RangeError(`“${entry}” is outside ${genome.getName()}.`);
           }
-        } catch (error) {}
-        return getSymbolRegions(genome.getName(), symbol);
-      }),
-    );
-
-    const parsed2 = parsed.map((item, index) => {
-      if (Array.isArray(item)) {
-        if (item.length === 0) {
-          return null;
+          return new Feature(entry.replace(/[:-]/g, " "), locus, "+");
         }
-        const hits = item
-          .map((gene) =>
-            gene.name.toLowerCase() === inputList[index].toLowerCase()
-              ? new Feature(
-                  gene.name,
-                  new ChromosomeInterval(gene.chrom, gene.txStart, gene.txEnd),
-                  gene.strand,
-                )
-              : null,
-          )
-          .filter((hit) => hit);
 
-        if (hits.length === 0) {
-          return null;
+        const genes = await getSymbolRegions(genome.getName(), entry);
+        if (!Array.isArray(genes)) throw new Error("Gene lookup failed");
+        const gene = genes.find(hit => hit.name.toLowerCase() === entry.toLowerCase());
+        if (!gene) {
+          throw new RangeError(`Could not find “${entry}” in ${genome.getName()}. Check the gene name or coordinates.`);
         }
-        return hits[0] || null;
+        return new Feature(
+          gene.name,
+          new ChromosomeInterval(gene.chrom, gene.txStart, gene.txEnd),
+          gene.strand,
+        );
+      }));
+
+      if (regionSet) {
+        // Validate every row before committing any additions.
+        let updated = regionSet;
+        for (const feature of features) updated = updated.cloneAndAddFeature(feature);
+        setRegionSet(updated);
+        setBulkList("");
+        setShowBulkAdd(false);
       } else {
-        return item;
+        setRegionSet(new RegionSet(
+          "New set", features, genome, new FlankingStrategy(), genome.getName(),
+        ));
       }
-    });
-
-    const nullList = parsed2.filter(
-      (item) => item === null || "statusCode" in item,
-    );
-    if (nullList.length > 0) {
-      console.log(
-        `${nullList.length} item(s) cannot find location(s) on genome`,
-        "error",
-        2000,
-      );
-    } else {
-      console.log(`${parsed2.length} region(s) added`, "success", 2000);
-      const newSet = new RegionSet(
-        "New set",
-        parsed2.filter((item) => item !== null) as Feature[],
-        genome!,
-        new FlankingStrategy(),
-        genome._name,
-      );
-      setRegionSet(newSet);
+    } catch (error) {
+      setListError(error instanceof RangeError
+        ? error.message
+        : "Could not load gene locations. Check your connection and try again.");
+    } finally {
+      setLoading(false);
     }
-    setLoadingMsg("");
   };
 
   const changeSetName = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -219,59 +211,6 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
     }
   };
 
-  const handleBulkAdd = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!regionSet) return;
-    setBulkLoadingMsg("loading");
-    const inputListRaw = bulkList.trim().split("\n");
-    const inputList = inputListRaw.map((i) => i.trim()).filter((i) => i !== "");
-    if (inputList.length === 0) {
-      setBulkLoadingMsg("");
-      return;
-    }
-
-    const parsed = await Promise.all(
-      inputList.map(async (symbol) => {
-        try {
-          const locus = ChromosomeInterval.parse(symbol);
-          if (locus) {
-            return new Feature(symbol.replace(/[:\-]/g, " "), locus, "+");
-          }
-        } catch (_) {}
-        return getSymbolRegions(genome.getName(), symbol);
-      }),
-    );
-
-    const features: Feature[] = [];
-    parsed.forEach((item, idx) => {
-      if (Array.isArray(item)) {
-        const hit = item.find(
-          (g) => g.name.toLowerCase() === inputList[idx].toLowerCase(),
-        );
-        if (hit) {
-          features.push(
-            new Feature(
-              hit.name,
-              new ChromosomeInterval(hit.chrom, hit.txStart, hit.txEnd),
-              hit.strand,
-            ),
-          );
-        }
-      } else if (item) {
-        features.push(item as Feature);
-      }
-    });
-
-    let updated = regionSet;
-    for (const f of features) {
-      updated = updated.cloneAndAddFeature(f);
-    }
-    setRegionSet(updated);
-    setBulkList("");
-    setShowBulkAdd(false);
-    setBulkLoadingMsg("");
-  };
-
   const data = useMemo(() => regionSet?.features || [], [regionSet]);
 
   const flankedFeatures = useMemo(
@@ -309,7 +248,7 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
         Header: "Delete",
         Cell: ({ row }) => (
           <button
-            className="text-sm text-red-600 dark:text-red-400 hover:underline cursor-pointer"
+            className="eg-app-delete cursor-pointer"
             onClick={() => deleteRegion(row.index)}
           >
             Delete
@@ -326,220 +265,78 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
   const { getTableProps, getTableBodyProps, headerGroups, rows, prepareRow } =
     tableInstance;
 
-  const isSaveButtonDisabled = () => {
-    return (
-      regionSet === propSet ||
-      regionSet!.makeFlankedFeatures().some((feature) => feature === null)
-    );
-  };
-
-  const cancelPressed = () => {
-    setRegionSet(getRegionSetFromProps({ set: propSet, genome }));
-  };
-
-  const inputCls =
-    "border border-gray-200 dark:border-gray-600 rounded-lg px-3 py-0.5 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base focus:outline-none focus:ring-2 focus:ring-secondary";
-
   return (
-    <div className="flex flex-col gap-3 px-4 py-1">
+    <>
       {!regionSet && (
-        <div className="flex flex-col gap-1">
-          <p className="text-sm text-primary/70 dark:text-dark-primary/70 leading-relaxed">
-            Input gene names or coordinates, one per line. Coordinates must be
-            in the form{" "}
-            <code className="bg-gray-100 dark:bg-dark-surface px-1 rounded text-sm">
-              chr1:345-678
-            </code>
-            .
-          </p>
-          <form onSubmit={handleAddList} className="flex flex-col gap-2">
-            <textarea
-              value={regionList}
-              onChange={handleListChange}
-              rows={8}
-              className={`w-full ${inputCls} font-mono resize-y text-sm`}
-            />
-            <div className="flex items-center gap-2">
-              <Button
-                onClick={() => {}}
-                style={{
-                  backgroundColor: "#5E7AC4",
-                  color: "#fff",
-                  padding: "4px 6px",
-                }}
-              >
-                <input
-                  type="submit"
-                  value="Add"
-                  className="cursor-pointer bg-transparent border-none outline-none text-inherit"
-                />
-              </Button>
-              <Button
-                onClick={resetList}
-                style={{
-                  backgroundColor: "#6c757d",
-                  color: "#fff",
-                  padding: "4px 6px",
-                }}
-              >
-                Clear
-              </Button>
-              {loadingMsg && (
-                <span className="text-base italic text-red-500">
-                  {loadingMsg}
-                </span>
-              )}
-            </div>
-          </form>
-        </div>
+        <RegionListForm
+          value={regionList}
+          onChange={value => { setListError(""); setRegionList(value); }}
+          onSubmit={handleAddList}
+          loading={loading}
+          error={listError}
+        />
       )}
 
-      {regionSet && regionSet.features.length > 0 && (
-        <React.Fragment>
-          <div className="flex flex-col gap-1">
-            <label className="text-base font-semibold text-primary dark:text-dark-primary uppercase tracking-wider">
-              1. Set name
+      {regionSet && (
+        <>
+          <div className="eg-panel-section">
+            <label className="eg-app-field">
+              Set name
+              <input
+                type="text"
+                placeholder="Set name"
+                value={regionSet.name}
+                onChange={changeSetName}
+              />
             </label>
-            <input
-              type="text"
-              placeholder="Set name"
-              value={regionSet ? regionSet.name : "New set"}
-              onChange={changeSetName}
-              className={`w-64 ${inputCls}`}
-            />
           </div>
-
-          <div className="flex flex-col">
-            <p className="text-base font-semibold text-primary dark:text-dark-primary uppercase tracking-wider">
-              2. Add or remove regions
-            </p>
-            <div className="flex flex-wrap items-end gap-3">
-              <label className="flex flex-col gap-1 text-sm text-primary dark:text-dark-primary">
+          <div className="eg-panel-section">
+            <h4 className="eg-panel-heading">Add or remove regions</h4>
+            <div className="eg-app-row">
+              <label className="eg-app-field">
                 Name
                 <input
                   type="text"
                   placeholder="e.g. BRCA1"
                   value={newRegionName}
                   onChange={(event) => setNewRegionName(event.target.value)}
-                  className={`w-44 ${inputCls}`}
                 />
               </label>
-              <label className="flex flex-col gap-1 text-sm text-primary dark:text-dark-primary">
+              <label className="eg-app-field">
                 Locus
                 <input
                   type="text"
                   placeholder="chr1:345-678"
                   value={newRegionLocus}
                   onChange={(event) => setNewRegionLocus(event.target.value)}
-                  className={`w-52 ${inputCls}`}
                 />
               </label>
-              <Button
-                onClick={addRegion}
-                style={{ width: "fit-content", padding: "4px 6px" }}
-                leftIcon={<PlusIcon className="w-4 h-4" />}
-              >
+              <Button outlined onClick={addRegion} leftIcon={<PlusIcon className="size-4" />}>
                 Add
               </Button>
-              <Button
-                onClick={() => setShowBulkAdd((v) => !v)}
-                leftIcon={
-                  <div style={{ display: "flex", flexDirection: "row" }}>
-                    <PlusIcon className="w-4 h-4" />
-                    <PlusIcon className="w-4 h-4" />
-                  </div>
-                }
-                style={{ width: "fit-content", padding: "4px 6px" }}
-              >
+              <Button outlined disabled={loading} onClick={() => {
+                setListError("");
+                setShowBulkAdd(v => !v);
+              }}>
                 Add Multiple
               </Button>
             </div>
-            {newRegionError && (
-              <span className="text-base text-red-600 dark:text-red-400">
-                {newRegionError.message}
-              </span>
-            )}
-
-            {/* Bulk add panel */}
-            <AnimatePresence initial={false}>
-              {showBulkAdd && (
-                <motion.div
-                  key="bulk-panel"
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: "auto" }}
-                  exit={{ opacity: 0, height: 0 }}
-                  transition={{ duration: 0.2, ease: "easeInOut" }}
-                  className="overflow-hidden"
-                >
-                  <div className="flex flex-col pt-2 border-t border-gray-200 dark:border-gray-700 mt-1">
-                    <div className="flex items-center justify-between">
-                      <p className="text-sm text-primary/70 dark:text-dark-primary/70">
-                        Input gene names or coordinates, one per line.
-                        Coordinates must be in the form{" "}
-                        <code className="bg-gray-100 dark:bg-dark-surface px-1 rounded">
-                          chr1:345-678
-                        </code>
-                        .
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => setShowBulkAdd(false)}
-                        className="p-1 rounded-md text-primary/50 dark:text-dark-primary/50 hover:bg-gray-100 dark:hover:bg-dark-surface transition-colors shrink-0 ml-2"
-                      >
-                        <XMarkIcon className="w-4 h-4" />
-                      </button>
-                    </div>
-                    <form onSubmit={handleBulkAdd} className="flex flex-col">
-                      <textarea
-                        value={bulkList}
-                        onChange={(e) => setBulkList(e.target.value)}
-                        rows={6}
-                        placeholder={`CYP4A22\nchr10:96796528-96829254\nBRCA1`}
-                        className={`w-full ${inputCls} font-mono resize-y text-sm`}
-                      />
-                      <div className="flex items-center gap-2">
-                        <Button
-                          onClick={() => {}}
-                          style={{
-                            backgroundColor: "#5E7AC4",
-                            color: "#fff",
-                            padding: "4px 6px",
-                          }}
-                        >
-                          <input
-                            type="submit"
-                            value="Add"
-                            className="cursor-pointer bg-transparent border-none outline-none text-inherit"
-                          />
-                        </Button>
-                        <Button
-                          onClick={() => setBulkList("")}
-                          style={{
-                            backgroundColor: "#6c757d",
-                            color: "#fff",
-                            padding: "4px 6px",
-                          }}
-                        >
-                          Clear
-                        </Button>
-                        {bulkLoadingMsg && (
-                          <span className="text-base italic text-red-500">
-                            {bulkLoadingMsg}
-                          </span>
-                        )}
-                      </div>
-                    </form>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+            {newRegionError && <span role="alert">{newRegionError.message}</span>}
           </div>
 
-          <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
-            <table
-              {...getTableProps()}
-              className="w-full text-sm text-primary dark:text-dark-primary"
-            >
+          {showBulkAdd && (
+            <RegionListForm
+              value={bulkList}
+              onChange={value => { setListError(""); setBulkList(value); }}
+              onSubmit={handleAddList}
+              loading={loading}
+              error={listError}
+              onCancel={() => setShowBulkAdd(false)}
+            />
+          )}
+
+          <div className="eg-set-table">
+            <table {...getTableProps()}>
               <thead>
                 {headerGroups.map((headerGroup) => (
                   <tr
@@ -551,7 +348,7 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
                         {...column.getHeaderProps(
                           column.getSortByToggleProps(),
                         )}
-                        className="px-3 py-0 text-left text-sm font-semibold uppercase tracking-wider border-b border-gray-200 dark:border-gray-700 cursor-pointer select-none"
+                        className="text-left cursor-pointer select-none"
                       >
                         {column.render("Header")}
                         <span className="ml-1">
@@ -570,12 +367,9 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
                 {rows.map((row) => {
                   prepareRow(row);
                   return (
-                    <tr
-                      {...row.getRowProps()}
-                      className="border-b border-gray-100 dark:border-gray-700 last:border-0"
-                    >
+                    <tr {...row.getRowProps()}>
                       {row.cells.map((cell) => (
-                        <td {...cell.getCellProps()} className="px-3 py-0">
+                        <td {...cell.getCellProps()}>
                           {cell.render("Cell")}
                         </td>
                       ))}
@@ -591,53 +385,35 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
             onNewStrategy={changeSetStrategy}
           />
 
-          <label
-            htmlFor="flip"
-            className="flex items-center gap-2 text-sm text-primary dark:text-dark-primary cursor-pointer"
-          >
-            <input
-              type="checkbox"
-              name="flip"
-              id="flip"
-              onChange={handleFlipChange}
-              className="rounded"
-            />
-            No flip for regions on <strong>-</strong> strand
-          </label>
-
-          <div className="flex items-center gap-2">
-            <Button
-              onClick={() => {
-                onSetConfigured?.(regionSet);
-                onClose?.();
-              }}
-              style={{
-                backgroundColor: "#5E7AC4",
-                color: "#fff",
-                width: "fit-content",
-                padding: "4px 6px",
-              }}
-            >
-              Save changes
-            </Button>
-            <Button
-              onClick={() => {
-                cancelPressed();
-                onClose?.();
-              }}
-              style={{
-                backgroundColor: "#6c757d",
-                color: "#fff",
-                width: "fit-content",
-                padding: "4px 6px",
-              }}
-            >
-              Cancel
-            </Button>
+          <div className="eg-panel-section">
+            <label className="eg-set-checkbox">
+              <input type="checkbox" name="flip" id="flip" onChange={handleFlipChange} />
+              No flip for regions on the negative strand
+            </label>
+            <div className="eg-app-row">
+              <Button
+                disabled={!regionSet.features.length}
+                onClick={() => {
+                  onSetConfigured?.(regionSet);
+                  onClose?.();
+                }}
+              >
+                Save changes
+              </Button>
+              <Button
+                outlined
+                onClick={() => {
+                  setRegionSet(propSet ?? null);
+                  onClose?.();
+                }}
+              >
+                Cancel
+              </Button>
+            </div>
           </div>
-        </React.Fragment>
+        </>
       )}
-    </div>
+    </>
   );
 };
 

@@ -38,30 +38,15 @@ interface SessionUIProps extends HasBundleId {
   curBundle: any;
 }
 
-function SectionCard({
-  accent,
-  title,
-  description,
-  children,
-}: {
-  /** Colour of the rule that marks the section. */
-  accent: "load" | "save";
+function SessionSection({ title, description, children }: {
   title: string;
   description: string;
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white/70 dark:bg-dark-background/40 p-3">
-      <div className="flex items-stretch gap-2.5 mb-3">
-        <div className="min-w-0">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-primary dark:text-dark-primary">
-            {title}
-          </h2>
-          <p className="text-xs text-primary/70 dark:text-dark-primary/70">
-            {description}
-          </p>
-        </div>
-      </div>
+    <section className="eg-panel-section">
+      <h2 className="eg-panel-heading">{title}</h2>
+      <p className="eg-panel-note">{description}</p>
       {children}
     </section>
   );
@@ -551,12 +536,10 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
     );
   }
   if (siteConfig.sessionProvider !== "firebase") {
-    const buttonStyle = { padding: "6px 12px", fontSize: "14px" };
     return (
-      <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 py-3">
+      <div className="mx-auto flex w-full max-w-2xl flex-col">
         {siteConfig.sessionProvider === "api" && <OnlineSessionPanel />}
-        <SectionCard
-          accent="save"
+        <SessionSection
           title="Save a copy"
           description="Sessions are stored in this browser. Download a JSON file to keep a backup or move your work to another computer."
         >
@@ -564,7 +547,6 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
             <Button
               backgroundColor="tint"
               onClick={downloadAsSession}
-              style={buttonStyle}
               disabled={!state}
             >
               Download current session
@@ -572,15 +554,13 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
             <Button
               outlined
               onClick={downloadAsHub}
-              style={buttonStyle}
               disabled={!state}
             >
               Download as datahub
             </Button>
           </div>
-        </SectionCard>
-        <SectionCard
-          accent="load"
+        </SessionSection>
+        <SessionSection
           title="Load a session"
           description="Open a JSON file as a new session. Your current session stays in the list."
         >
@@ -602,7 +582,7 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
               {restoreError}
             </p>
           )}
-        </SectionCard>
+        </SessionSection>
       </div>
     );
   }
@@ -681,8 +661,7 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
       <div className={classes.inputContainer}>
         {!withGenomePicker && (
           <div className="flex flex-col gap-3">
-            <SectionCard
-              accent="load"
+            <SessionSection
               title="Load a session"
               description="Retrieve a saved bundle by its ID, or upload a session file."
             >
@@ -717,10 +696,9 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
                   className="!h-8 px-3 border border-gray-300 rounded-lg text-sm whitespace-nowrap w-auto"
                 />
               </div>
-            </SectionCard>
+            </SessionSection>
 
-            <SectionCard
-              accent="save"
+            <SessionSection
               title="Save this session"
               description="Store the current view remotely and get a bundle ID you can share."
             >
@@ -1111,7 +1089,7 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
                   </motion.div>
                 )}
               </AnimatePresence>
-            </SectionCard>
+            </SessionSection>
           </div>
         )}
 

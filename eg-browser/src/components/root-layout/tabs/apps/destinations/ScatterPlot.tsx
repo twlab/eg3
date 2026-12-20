@@ -13,6 +13,7 @@ import {
 import { lazy, Suspense } from "react";
 
 import Button from "@/components/ui/button/Button";
+import "./AppForms.css";
 
 // Local Imports
 import RegionSetSelector from "./region-set/RegionSetSelector";
@@ -38,7 +39,6 @@ const ScatterPlot: React.FC = () => {
   const [layout, setLayout] = useState<any>({});
   const [markerColor, setMarkerColor] = useState("blue");
   const [markerSize, setMarkerSize] = useState(12);
-  const [showModal, setShowModal] = useState(true);
 
   const currentSession = useAppSelector(selectCurrentSession);
   const _genomeConfig = useCurrentGenome();
@@ -79,12 +79,6 @@ const ScatterPlot: React.FC = () => {
     };
   }, []);
 
-  function handleCloseModal() {
-    setShowModal(false);
-  }
-  function handleOpenModal() {
-    setShowModal(true);
-  }
   const renderRegionList = () => {
     const setList = sets.map((item, index) => (
       <option key={index} value={item.name}>
@@ -95,9 +89,8 @@ const ScatterPlot: React.FC = () => {
       <select
         value={setName}
         onChange={handleSetChange}
-        className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base focus:outline-none focus:ring-2 focus:ring-secondary"
       >
-        <option value="">-- Select region set --</option>
+        <option value="">Select region set</option>
         {setList}
       </select>
     );
@@ -123,9 +116,8 @@ const ScatterPlot: React.FC = () => {
       <select
         value={trackIdX}
         onChange={handleTrackXChange}
-        className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base focus:outline-none focus:ring-2 focus:ring-secondary"
       >
-        <option value="">-- Select track --</option>
+        <option value="">Select track</option>
         {trackList}
       </select>
     );
@@ -151,9 +143,8 @@ const ScatterPlot: React.FC = () => {
       <select
         value={trackIdY}
         onChange={handleTrackYChange}
-        className="w-full border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1.5 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base focus:outline-none focus:ring-2 focus:ring-secondary"
       >
-        <option value="">-- Select track --</option>
+        <option value="">Select track</option>
         {trackList}
       </select>
     );
@@ -380,8 +371,8 @@ const ScatterPlot: React.FC = () => {
 
   const renderMarkerSizeInput = () => {
     return (
-      <label className="flex items-center gap-2 text-base text-primary dark:text-dark-primary">
-        Marker size:
+      <label className="eg-app-field">
+        Marker size
         <input
           type="number"
           id="markerSize"
@@ -390,86 +381,56 @@ const ScatterPlot: React.FC = () => {
           max="100"
           value={markerSize}
           onChange={handleMarkerChangeRequest}
-          className="border border-gray-300 dark:border-gray-600 rounded-lg px-2 py-1 bg-white dark:bg-dark-surface text-primary dark:text-dark-primary text-base focus:outline-none w-16"
         />
       </label>
     );
   };
+  if (!currentSession) return null;
+  if (!sets.length) return <RegionSetSelector />;
+
   return (
-    <div className="flex flex-col">
-      {currentSession && sets && sets.length === 0 ? (
-        <>
-          <p className="text-base text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3 mx-4 mt-4 mb-2">
-            There is no region set yet, please submit a region set below.
-          </p>
-          <RegionSetSelector />
-        </>
-      ) : currentSession && showModal ? (
-        <>
-          <div className="px-4 py-4 flex flex-col gap-5">
-            <div className="flex flex-col gap-2">
-              <p className="text-sm font-semibold text-primary dark:text-dark-primary uppercase tracking-wider">
-                1. Region Set
-              </p>
-              {renderRegionList()}
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <p className="text-sm font-semibold text-primary dark:text-dark-primary uppercase tracking-wider">
-                2.{" "}
-                <a
-                  href={HELP_LINKS.numerical}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-blue-600 dark:text-blue-400 underline underline-offset-2 normal-case font-normal"
-                >
-                  Numerical Track
-                </a>{" "}
-                (X-axis)
-              </p>
-              {renderTrackXList()}
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <p className="text-sm font-semibold text-primary dark:text-dark-primary uppercase tracking-wider">
-                3. Numerical Track (Y-axis)
-              </p>
-              {renderTrackYList()}
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <p className="text-sm font-semibold text-primary dark:text-dark-primary uppercase tracking-wider">
-                4. Plot Configuration
-              </p>
-              <div className="flex items-center gap-4 flex-wrap">
-                {renderMarkerColorPicker()}
-                {renderMarkerSizeInput()}
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <Button onClick={getScatterPlotData}>Plot</Button>
-              {plotMsg && (
-                <span
-                  className={`text-base ${
-                    plotMsg === "Loading..."
-                      ? "text-primary dark:text-dark-primary"
-                      : "text-red-600 dark:text-red-400"
-                  }`}
-                >
-                  {plotMsg}
-                </span>
-              )}
-            </div>
-          </div>
-          <div>
-            <Suspense fallback={<div role="status">Loading tool…</div>}>
-              <Plot data={[data]} layout={layout} />
-            </Suspense>
-          </div>
-        </>
-      ) : (
-        ""
+    <div className="eg-app-form">
+      <div className="eg-panel-section">
+        <div className="eg-app-row eg-app-plot-fields">
+          <label className="eg-app-field">
+            Region set
+            {renderRegionList()}
+          </label>
+          <label className="eg-app-field">
+            Numerical track (X-axis)
+            {renderTrackXList()}
+          </label>
+          <label className="eg-app-field">
+            Numerical track (Y-axis)
+            {renderTrackYList()}
+          </label>
+        </div>
+        <p>
+          Choose two bigWig or bedGraph tracks from your current view.{" "}
+          <a href={HELP_LINKS.numerical} target="_blank" rel="noopener noreferrer">
+            Numerical track guide
+          </a>
+        </p>
+      </div>
+      <div className="eg-panel-section">
+        <div className="eg-app-row eg-app-plot-options">
+          {renderMarkerSizeInput()}
+          {renderMarkerColorPicker()}
+        </div>
+        <p>Each point compares the mean values of the two tracks in one region.</p>
+        <div className="eg-app-row">
+          <Button onClick={getScatterPlotData}>Plot</Button>
+          {plotMsg && (
+            <span role={plotMsg === "Loading..." ? "status" : "alert"}>{plotMsg}</span>
+          )}
+        </div>
+      </div>
+      {data.x && (
+        <div className="eg-app-preview">
+          <Suspense fallback={<div role="status">Loading tool…</div>}>
+            <Plot data={[data]} layout={layout} />
+          </Suspense>
+        </div>
       )}
     </div>
   );

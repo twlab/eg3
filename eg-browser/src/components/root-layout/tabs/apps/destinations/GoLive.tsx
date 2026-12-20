@@ -175,7 +175,6 @@ export function LivePresenter({ children, owner, enabled, collaborate }: {
   </LiveContext.Provider>;
 }
 
-const action = "rounded bg-blue-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50";
 
 export function GoLivePanel() {
   useMidSizeNavigationTab();
@@ -204,7 +203,7 @@ function TrackPreview({ controls }: { controls: Controls }) {
   const unchanged = active && selected.length === active.approved.length &&
     selected.every(key => active.approved.includes(key));
   const link = active && viewerLink(active.publisher.room);
-  return <div className="space-y-3 p-4 text-sm">
+  return <div className="eg-panel-section">
     {active && link ? <>
       <div className="flex items-center justify-between">
         <label className="font-semibold" htmlFor="live-link">Viewer link</label>
@@ -226,7 +225,7 @@ function TrackPreview({ controls }: { controls: Controls }) {
       <p>Anyone with the link can see these track names and URLs. Choose only tracks you can share.</p>
     </>}
     <fieldset className="min-w-0">
-      <legend className="mb-1 font-semibold">Tracks to share ({selected.length})</legend>
+      <legend className="eg-panel-heading mb-1">Tracks to share ({selected.length})</legend>
       <div className="max-h-56 divide-y divide-gray-200 overflow-y-auto rounded border border-gray-300 dark:divide-gray-700 dark:border-gray-600">
         {choices.map(({ key, track }) => <label key={key} className="flex items-start gap-2 p-2 hover:bg-gray-50 dark:hover:bg-gray-800">
           <input type="checkbox" className="mt-1" checked={selection.includes(key)}
@@ -241,7 +240,7 @@ function TrackPreview({ controls }: { controls: Controls }) {
     {omitted > 0 && <p>{omitted} unavailable. Local files, combined tracks and URLs with credentials or query strings stay private.</p>}
     {!collaboration && <p>New tracks stay private until you select them here and update the list.</p>}
     {error && !active && <p role="alert" className="text-red-600">{error}</p>}
-    <button className={action} disabled={busy || !selected.length || Boolean(unchanged)} onClick={() => start(selected, collaboration)}>
+    <button className="eg-action self-start" disabled={busy || !selected.length || Boolean(unchanged)} onClick={() => start(selected, collaboration)}>
       {active ? "Update shared tracks" : busy ? "Starting…" : collaboration ? "Start collaboration" : "Start presentation"}
     </button>
   </div>;

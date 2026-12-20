@@ -581,8 +581,9 @@ export default function NavBar(props: NavBarProps) {
                 docked={docked}
                 onDockChange={canDock ? active => setDockedTab(active ? currentTab : null) : undefined}
                 onPinChange={currentTab === "regions" ? setKeepSearch : undefined}
-                initialWidth={280}
-                initialHeight={currentTab === "tracks" ? tracksHeight
+                initialWidth={currentTab === "regions" || currentTab === "share" ? 550 : 280}
+                initialHeight={currentTab === "regions" || currentTab === "share" ? "auto"
+                  : currentTab === "tracks" ? tracksHeight
                   : currentTab === "help" ? 326 : currentTab === "settings" ? 250 : 300}
                 onClose={() => dispatch(setNavigationTab(null))}
                 onIncrement={incrementPanelCounter}

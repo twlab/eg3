@@ -2,6 +2,7 @@ import React, { useContext, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { PortalContext } from "wuepgg3-track";
 import ResizablePanel from "../ui/panel/ResizablePanel";
+import "../genome-view/toolbar/HighlightMenu.css";
 /**
  * A component to show users' history of operations
  * @param props The component props
@@ -44,7 +45,7 @@ const History: React.FC<Props> = ({
     const { past, present, future } = state;
 
     if ((past.length === 0 && future.length === 0) || checkStateEmpty) {
-      return <div>No operation history yet!</div>;
+      return <p className="eg-panel-section eg-panel-note">No operation history yet!</p>;
     }
 
     const pastItems = makeItemList(past, (index) => jumpToPast(index), "past");
@@ -59,17 +60,16 @@ const History: React.FC<Props> = ({
 
     return (
       <div>
-        {past.length > 0 && <p>Go back:</p>}
+        {past.length > 0 && <h3 className="eg-history-group">Go back</h3>}
         {pastItems}
-        {presentItems && <p>Current:</p>}
+        {presentItems && <h3 className="eg-history-group">Current</h3>}
         {presentItems}
-        {future.length > 0 && <p>Go forward:</p>}
+        {future.length > 0 && <h3 className="eg-history-group">Go forward</h3>}
         {futureItems}
       </div>
     );
   };
 
-  // Updated History component to match the style of HighlightMenu
   const makeItemList = (
     stateList: any[],
     callback: (index: number) => void,
@@ -86,78 +86,34 @@ const History: React.FC<Props> = ({
         stateData = value.sessions.entities[`${currentSessionKey}`];
       }
 
-      return (
-        <li
-          key={index}
-          onClick={isCurrent ? undefined : () => callback(index)}
-          style={{
-            border: isCurrent ? "1px solid #3b82f6" : "1px solid #ccc",
-            backgroundColor: isCurrent ? "#eff6ff" : undefined,
-            borderRadius: "4px",
-            padding: "clamp(0.4em, 0.5vw, 0.4em)",
-            fontSize: "clamp(10px, 0.9vw, 16px)",
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: "clamp(4px, 0.5vw, 8px)",
-            marginBottom: "0.1em",
-            cursor: isCurrent ? "default" : "pointer",
-          }}
-        >
-          <span>
-            Region:{" "}
-            {stateData && stateData.userViewRegion
-              ? stateData.userViewRegion
-              : stateData && stateData.viewRegion
-                ? stateData.viewRegion
-                : "(None)"}
-            , # of tracks:{" "}
-            {stateData && stateData.tracks ? stateData.tracks.length : 0}
+      const trackCount = stateData?.tracks?.length ?? 0;
+      const highlightCount = stateData?.highlights?.length ?? 0;
+      const details = (
+        <span>
+          {stateData?.userViewRegion || stateData?.viewRegion || "(None)"}
+          <span className="eg-panel-note">
+            {" · "}{trackCount} {trackCount === 1 ? "track" : "tracks"}
+            {highlightCount > 0 && ` · ${highlightCount} ${highlightCount === 1 ? "highlight" : "highlights"}`}
           </span>
+        </span>
+      );
+      return (
+        <li key={index}>
           {isCurrent ? (
-            <span
-              style={{
-                fontSize: "clamp(10px, 0.8vw, 16px)",
-                marginRight: "4px",
-                fontStyle: "italic",
-                color: "#3b82f6",
-                padding: "2px 6px",
-              }}
-            >
-              Current
-            </span>
+            <div className="eg-tool-entry" aria-current="step">
+              {details}
+              <strong>Current</strong>
+            </div>
           ) : (
-            <button
-              style={{
-                fontSize: "clamp(10px, 0.8vw, 16px)",
-                marginRight: "4px",
-                fontStyle: "italic",
-                textDecoration: "underline",
-                padding: "2px 6px",
-                border: "1px solid transparent",
-                borderRadius: "3px",
-                transition: "background-color 0.2s, border-color 0.2s",
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.backgroundColor = "#f3f4f6";
-                e.currentTarget.style.borderColor = "#d1d5db";
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.backgroundColor = "transparent";
-                e.currentTarget.style.borderColor = "transparent";
-              }}
-            >
-              Select
+            <button type="button" className="eg-tool-entry" onClick={() => callback(index)}>
+              {details}
+              <span className="eg-panel-link">Select</span>
             </button>
           )}
         </li>
       );
     });
-    return (
-      <ol style={{ display: "flex", flexDirection: "column", gap: "0.1em" }}>
-        {items}
-      </ol>
-    );
+    return <ol>{items}</ol>;
   };
   useEffect(() => {
     setCheckStateEmpty(false);
@@ -180,19 +136,12 @@ const History: React.FC<Props> = ({
                 header
                 excludeRefs={anchorEl ? [anchorEl] : []}
               >
-                <div className="p-4">
-                  <div className="flex items-center justify-end mb-3">
-                    <button
-                      onClick={() => handleClear()}
-                      className="px-2 py-0.5 text-base border-1 border-blue-500 text-blue-500 bg-transparent rounded hover:bg-blue-50 transition-colors"
-                    >
-                      Clear History
-                    </button>
-                  </div>
-                  <div className="max-h-80 overflow-y-auto">
-                    {renderHistory()}
-                  </div>
+                <div className="eg-tool-actions">
+                  <button type="button" onClick={handleClear} className="eg-action eg-outline">
+                    Clear History
+                  </button>
                 </div>
+                {renderHistory()}
               </ResizablePanel>
             </div>
           );

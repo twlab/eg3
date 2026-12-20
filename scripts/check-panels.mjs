@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import { readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
+import { checkSubmenus } from "./check-submenus.mjs";
 import { checkStartup } from "./check-startup.mjs";
 
 const dist = path.resolve("eg-browser/dist");
@@ -26,6 +27,7 @@ try {
   page.on("pageerror", error => errors.push(error.message));
   await page.route("**/*", route => {
     const url = new URL(route.request().url());
+    if (url.href === site + "config.json") return route.fulfill({ json: {} });
     if (url.href.startsWith(site)) {
       const file = path.resolve(dist, url.pathname.slice("/browser/".length) || "index.html");
       if (file.startsWith(dist + path.sep)) return route.fulfill({ path: file });
@@ -166,6 +168,8 @@ try {
   assert.equal(await panel.getByText(/^SNP search$/i).count(), 0);
   assert.equal(await snp.count(), 0);
   assert.equal(snpRequests.length, 3);
+
+  await checkSubmenus(page, site);
 
   // WashU directory search should span hub fields. Only an explicit load
   // makes the hub's individual tracks searchable.
@@ -367,7 +371,12 @@ try {
   await button("Back").click();
   await button("Back").click();
   await button("Track Facet Table").click();
-  await panel.locator(".facet-item").filter({ hasText: "0/1" }).first().waitFor();
+  await panel.locator(".facet-item").filter({ hasText: "0/1" }).first().click();
+  await panel.getByLabel("Search track labels and metadata").fill("unmatched-label");
+  await panel.getByText("No matching tracks.").waitFor();
+  await panel.getByLabel("Search track labels and metadata").fill("");
+  await panel.getByRole("button", { name: "Add all in page" }).waitFor();
+  await button("Back to facet table").click();
   await button("Back").click();
 
   // Native hub metadata is fetched directly, including nested relative paths.

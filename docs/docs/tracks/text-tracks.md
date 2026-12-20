@@ -13,10 +13,10 @@ After a page refresh, the browser loses access to local text files just as it do
 ## Add a text track
 
 1. Click **Tracks** in the navigation bar, then **Local Text Tracks**.
-2. Choose the **Track Type**. A short description and an example of the format are shown below the list.
+2. Choose the **Track Type**. Read the description below the list and open **Example** to see sample rows.
 3. Drag your file onto the **Track File** box, or click the box and select it. You can select several files at once if they are all of the same type; each file becomes one track.
 4. Optionally type **Options** in JSON format, for example `{ "color": "blue", "height": 40 }`; see [track properties](../datahub/track_properties.md).
-5. If the file is very large, tick **Use a Worker thread** so the file is read in the background.
+5. If the file is very large, tick **Use a Worker thread for large files** so the file is read in the background.
 6. Click **Add Track**. The message "Track added successfully." appears and the track is added at the bottom of the view, labeled with the file name.
 
 ![The Local Text Tracks page](./img/text-tracks-form.png)
@@ -114,6 +114,6 @@ After a text track is added you can change it like any other track from its righ
 
 ## What if the text file is huge?
 
-The whole file is read into the browser, so very large text files are slow. For large data it is better to convert the file to an indexed format (for example bgzip and tabix, or bigWig/bigBed) and add it as a [local track](./local-tracks.md) or a remote track. If you still want to use the text file, tick **Use a Worker thread** before clicking **Add Track**, so the file is read in a background thread.
+The whole file is read into the browser, so very large text files are slow. For large data it is better to convert the file to an indexed format (for example bgzip and tabix, or bigWig/bigBed) and add it as a [local track](./local-tracks.md) or a remote track. If you still want to use the text file, tick **Use a Worker thread for large files** before clicking **Add Track**, so the file is read in a background thread.
 
 If you need another text format, [contact us](../contact.md).
