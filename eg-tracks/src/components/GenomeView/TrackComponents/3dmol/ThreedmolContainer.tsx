@@ -563,7 +563,7 @@ class ThreedmolContainer extends React.Component<
       this.updateModelFrames();
     }
     if (this.props.anchors3d !== prevProps.anchors3d) {
-      if (this.props.anchors3d.length) {
+      if (this.props.anchors3d?.length) {
         this.addAnchors3dToMyArrows(this.props.anchors3d);
       }
     }
@@ -1204,10 +1204,7 @@ class ThreedmolContainer extends React.Component<
     });
     this.setState({ modelDisplayConfig: { ...modelDisplayConfig } }, () => {
       this.highlightRegions();
-      const { myShapes, myArrows, modelDisplayConfig } = this.state;
-      if (!_.isEmpty(myShapes)) this.drawMyShapes(modelDisplayConfig);
-      if (!_.isEmpty(myArrows)) this.drawAnchors3d(modelDisplayConfig);
-      if (this.props.imageInfo) this.drawImageLabel(modelDisplayConfig);
+      this.redrawLabels();
     });
 
     // get max/min of x, y, z
@@ -1437,27 +1434,17 @@ class ThreedmolContainer extends React.Component<
       this.model[hap].hide();
     }
     this.viewer2.render();
-    this.setState({ modelDisplayConfig: newDisplayConfig });
-    if (this.props.anchors3d.length) {
-      this.drawAnchors3d(newDisplayConfig);
-    } else {
-      this.viewer.render(); //avoid dup render in drawAnchors3d
-    }
-    if (!_.isEmpty(this.state.myShapes)) {
-      this.drawMyShapes(newDisplayConfig);
-    } else {
-      this.viewer.render(); //avoid dup render in drawAnchors3d
-    }
-    if (!_.isEmpty(this.state.myArrows)) {
-      this.drawAnchors3d(newDisplayConfig);
-    } else {
-      this.viewer.render(); //avoid dup render in drawAnchors3d
-    }
-    if (this.props.imageInfo) {
-      this.drawImageLabel(newDisplayConfig);
-    } else {
-      this.viewer.render();
-    }
+    this.setState({ modelDisplayConfig: newDisplayConfig }, this.redrawLabels);
+  };
+
+  redrawLabels = () => {
+    // Both uploaded and individually selected labels live in these groups,
+    // including arrows created from optional external anchors.
+    const { myShapes, myArrows, modelDisplayConfig } = this.state;
+    if (!_.isEmpty(myShapes)) this.drawMyShapes(modelDisplayConfig);
+    if (!_.isEmpty(myArrows)) this.drawAnchors3d(modelDisplayConfig);
+    if (this.props.imageInfo) this.drawImageLabel(modelDisplayConfig);
+    if (_.isEmpty(myShapes) && _.isEmpty(myArrows)) this.viewer.render();
   };
 
   updateLegendColor = (k, color) => {
