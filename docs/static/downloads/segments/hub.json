@@ -1,0 +1,20 @@
+[
+  {
+    "type": "pairwise",
+    "name": "Segments",
+    "url": "pairwise.bed.gz",
+    "showOnHubLoad": true
+  },
+  {
+    "type": "snv2",
+    "name": "Categories",
+    "url": "snv2.bed.gz",
+    "showOnHubLoad": true,
+    "options": {
+      "segmentColors": {
+        "Region A": "#177c80",
+        "Region B": "#715aa5"
+      }
+    }
+  }
+]

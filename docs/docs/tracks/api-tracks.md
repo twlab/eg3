@@ -58,6 +58,8 @@ The API only knows the gene sets of the genomes the Browser hosts. For your own 
 
 ## SNV track
 
+For a 2022 hub with type `snv`, `pairwise` or `snv2`, see [alignment segment files](file-tracks.md#segments). The service described here uses type `snp`.
+
 For human hg19 and hg38, the `snp` track shows single nucleotide variants (and other short variants) from [Ensembl](https://rest.ensembl.org), queried from these APIs:
 
 | Genome | API |

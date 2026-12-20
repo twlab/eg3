@@ -239,6 +239,7 @@ function AddTracks() {
 
         <div ref={urlSectionRef} className="eg-import-group">
           <TrackFileUrl
+            trackType={trackState.type}
             url={trackState.url}
             indexUrl={trackState.indexUrl}
             urlError={trix?.fileError || (submitAttempted && !urlComplete ? "Enter a file URL." : "")}
@@ -425,6 +426,7 @@ function SelectTrackType({
 }
 
 interface TrackFileUrlProps {
+  trackType: string;
   url: string;
   indexUrl?: string;
   urlError: string;
@@ -439,6 +441,7 @@ interface TrackFileUrlProps {
 }
 
 function TrackFileUrl({
+  trackType,
   url,
   indexUrl,
   urlError,
@@ -452,6 +455,8 @@ function TrackFileUrl({
   onQueryGenomeChange,
 }: TrackFileUrlProps) {
   const id = React.useId();
+  const indexedExample = ["pairwise", "snv", "snv2", "omero4dn"].includes(trackType)
+    ? "https://example.com/" + trackType + ".bed.gz" : "";
   return (
     <>
       <div className="eg-import-field">
@@ -461,7 +466,7 @@ function TrackFileUrl({
           id={id}
           aria-invalid={!!urlError}
           placeholder={isBigGenePred ? "https://example.com/genes.bb"
-            : isRefBed ? "https://example.com/genes.refbed.gz" : "https://example.com/track.bigWig"}
+            : isRefBed ? "https://example.com/genes.refbed.gz" : indexedExample || "https://example.com/track.bigWig"}
           aria-required="true"
           value={url}
           onChange={(e) => onUrlChange(e.target.value)}
@@ -484,7 +489,8 @@ function TrackFileUrl({
             type="text"
             id={id + "-index"}
             aria-label="Index URL"
-            placeholder={isRefBed ? "https://example.com/genes.refbed.gz.tbi" : "https://example.com/index"}
+            placeholder={isRefBed ? "https://example.com/genes.refbed.gz.tbi"
+              : indexedExample ? indexedExample + ".tbi" : "https://example.com/index"}
             value={indexUrl ?? ""}
             onChange={(e) => onIndexUrlChange(e.target.value)}
           />
@@ -697,6 +703,7 @@ const TYPES_NEED_INDEX = [
   "pairwise",
   "snv",
   "snv2",
+  "omero4dn",
   "qbed",
   "dbedgraph",
   "vcf",
@@ -730,13 +737,13 @@ export const TYPES_DESC = {
   bigInteract: "long range interaction data in bigInteract format",
   cool: "long range interaction data in cool format, use data uuid instead of URL",
   bam: "reads alignment data",
-  pairwise: "pairwise nucleotide alignment data (same as snv)",
-  snv: "pairwise nucleotide alignment data",
-  snv2: "pairwise nucleotide alignment data with amino acid level mutations",
+  pairwise: "alignment segments with type and value (same as snv)",
+  snv: "alignment segments with type and value (same as pairwise)",
+  snv2: "segment categories with optional detail columns",
   qBED: "quantized numerical data, processed by tabix in .gz format",
   g3d: "3D structure in .g3d format",
   dbedgraph: "Dynamic bedgraph data",
-  omero4dn: "image data from 4DN (4D Nucleome Data Portal)",
+  omero4dn: "4DN microscopy regions and image links",
   omeroidr: "image data from IDR (Image Data Resource)",
   dynseq: "dynamic sequence",
   rgbpeak: "bigBed peaks colored by itemRgb and scaled by score",

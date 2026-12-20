@@ -51,6 +51,10 @@ export const numericalTracks = {
 export const possibleNumericalTracks = {
   bigbed: "",
   rgbpeak: "",
+  pairwise: "",
+  snv: "",
+  snv2: "",
+  omero4dn: "",
   geneannotation: "",
   vcf: "",
   modbed: "",
@@ -88,7 +92,11 @@ function getHeight(numRows: number, trackModel, configOptions): number {
   let options = configOptions;
 
   if (configOptions.rowHeight) {
+    // A padded row must use the same step as the full-mode renderer.
     rowHeight = configOptions.rowHeight;
+    if (trackOptionMap[trackModel.type]?.rowPadding) {
+      rowHeight += trackOptionMap[trackModel.type].rowPadding;
+    }
   } else if (configOptions.ROW_HEIGHT) {
     rowHeight = configOptions.ROW_HEIGHT;
   }

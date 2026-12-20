@@ -283,12 +283,11 @@ export class FeaturePlacer {
             continue;
           }
 
-          // Distinct isoforms can have identical outer bounds or clip to the
-          // same window. Collapse repeated fetches of each transcript only.
+          // Collapse repeated fetches, preserving distinct transcripts, segment
+          // annotations and microscopy records that clip to the same span.
           const span = `${contextLocation.start}-${contextLocation.end}`;
-          const spanKey = isAnnotationMode && feature instanceof Gene && feature.id
-            ? `${span}:${feature.id}`
-            : span;
+          const key = isAnnotationMode && feature instanceof Gene ? feature.id : feature.placementKey;
+          const spanKey = key ? `${span}:${key}` : span;
           if (seenSpans.has(spanKey)) {
             continue;
           }

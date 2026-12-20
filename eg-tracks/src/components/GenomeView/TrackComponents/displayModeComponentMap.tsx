@@ -19,6 +19,10 @@ import Feature, {
 import { Rmskv2Feature } from "../../../models/Rmskv2Feature";
 import FeatureArranger from "../../../models/FeatureArranger";
 import Gene from "../../../models/Gene";
+import type BedRecord from "../../../models/BedRecord";
+import { SegmentFeature } from "../../../models/SegmentFeature";
+import { FourDnFeature } from "../../../models/FourDnFeature";
+import IndexedAnnotation from "./bedComponents/IndexedAnnotation";
 import OpenInterval from "../../../models/OpenInterval";
 import { SortItemsOptions } from "../../../models/SortItemsOptions";
 import NumericalTrack from "./commonComponents/numerical/NumericalTrack";
@@ -118,6 +122,13 @@ function makeAnnotationElementMap(context: any) {
     barScale,
   } = context;
 
+  function drawIndexedGroup(group: any, y: number) {
+    return group.placedFeatures.map((placement: any, i: number) => (
+      <IndexedAnnotation key={i} placement={placement} y={y} options={configOptions}
+        viewWindow={trackState.viewWindow} onClick={renderTooltip} />
+    ));
+  }
+
   function getAnnotationElement(
     placedGroup: any,
     y: number,
@@ -209,6 +220,10 @@ function makeAnnotationElementMap(context: any) {
     biggenepred: getAnnotationElement,
     bed: (placedGroup: any, y: number, isLastRow: boolean, index: number) =>
       getBedAnnotationElement(placedGroup, y, isLastRow, index),
+    pairwise: drawIndexedGroup,
+    snv: drawIndexedGroup,
+    snv2: drawIndexedGroup,
+    omero4dn: drawIndexedGroup,
     rgbpeak: (group: any) =>
       group.placedFeatures.map((placement: any, i: number) => (
         <RgbPeak key={i} placement={placement} scale={barScale.scale} onClick={renderTooltip} />
@@ -1883,32 +1898,46 @@ function formatGeneAnnotationData(
   initialLoad: boolean,
   regionLoci?: Array<any>,
 ) {
-  return groupGenes(genesArr.map(record => new Gene(record)), initialLoad, regionLoci);
+  return groupFeatures(genesArr.map(record => new Gene(record)), initialLoad, regionLoci);
 }
 
-function groupGenes(genes: Gene[], initialLoad: boolean, regionLoci?: Array<any>) {
+function groupFeatures<T extends Feature>(features: T[], initialLoad: boolean, regionLoci?: Array<any>) {
   if (initialLoad && regionLoci && regionLoci.length > 0) {
-    const regionGroups: Gene[][] = regionLoci.map(() => []);
+    const regionGroups: T[][] = regionLoci.map(() => []);
 
-    for (const gene of genes) {
+    for (const feature of features) {
       for (let i = 0; i < regionLoci.length; i++) {
         if (
           checkOverlapWithRegionGroup(
-            gene.locus.chr,
-            gene.locus.start,
-            gene.locus.end,
+            feature.locus.chr,
+            feature.locus.start,
+            feature.locus.end,
             regionLoci[i],
           )
         ) {
-          regionGroups[i].push(gene);
+          regionGroups[i].push(feature);
         }
       }
     }
     return regionGroups;
   }
 
-  return genes;
+  return features;
 }
+
+function indexedFormatter(parse: (record: BedRecord) => Feature | null) {
+  return (records: BedRecord[], initialLoad: boolean, regionLoci?: any[]) => {
+    const features: Feature[] = [];
+    for (const record of records) {
+      const feature = parse(record);
+      if (feature) features.push(feature);
+    }
+    return groupFeatures(features, initialLoad, regionLoci);
+  };
+}
+
+const formatPairwise = indexedFormatter(record => SegmentFeature.fromBed(record, "pairwise"));
+
 function formatRepeatMasker(
   genesArr: any[],
   initialLoad: boolean,
@@ -1977,7 +2006,7 @@ function formatRefBedData(
   const records = grouped ? flattenLocusGroups(genesArr) : genesArr;
   const toGene = (r: any) =>
     refBedGene(r, grouped ? r.chr : normalizeChrName(r.chr), r.start, r.end);
-  return groupGenes(records.map(toGene), initialLoad, regionLoci);
+  return groupFeatures(records.map(toGene), initialLoad, regionLoci);
 }
 
 function formatBigGenePredData(
@@ -1990,7 +2019,7 @@ function formatBigGenePredData(
     const gene = bigGenePredGene(record, record.chr);
     if (gene) genes.push(gene);
   }
-  return groupGenes(genes, initialLoad, regionLoci);
+  return groupFeatures(genes, initialLoad, regionLoci);
 }
 
 function formatBedColorData(
@@ -2999,6 +3028,10 @@ const formatFunctions: {
   refbed: formatRefBedData,
   biggenepred: formatBigGenePredData,
   bed: formatBedData,
+  pairwise: formatPairwise,
+  snv: formatPairwise,
+  snv2: indexedFormatter(record => SegmentFeature.fromBed(record, "snv2")),
+  omero4dn: indexedFormatter(FourDnFeature.fromBed),
   // hammock renders straight from its raw records (see rawRenderTracks)
   hammock: (genesArr: any[]) => genesArr,
   rgbpeak: (genesArr: any[]) => genesArr,

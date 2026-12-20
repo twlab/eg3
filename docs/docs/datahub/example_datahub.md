@@ -230,6 +230,32 @@ Open **hg38** at `chr17:7660000-7690000`. Load this <a href={useBaseUrl('/downlo
 
 To host this example, place <a href={useBaseUrl('/downloads/rgbpeak/example.bb')} download>example.bb</a> beside `hub.json`. If you use **Upload Hub File**, replace `example.bb` in the JSON with the full HTTPS address of the bigBed file.
 
+## Segment colors in a data hub {#segments}
+
+Open **hg38** at `chr17:7660000-7690000` and load the <a href={useBaseUrl('/downloads/segments/hub.json')}>example hub</a>. It uses these two entries. Each URL is relative to the hub file. To host your own copy, put the [two data files and their indexes](../tracks/file-tracks.md#segments) alongside `hub.json`.
+
+```json
+[
+  {
+    "type": "pairwise",
+    "name": "Segments",
+    "url": "pairwise.bed.gz",
+    "showOnHubLoad": true
+  },
+  {
+    "type": "snv2",
+    "name": "Categories",
+    "url": "snv2.bed.gz",
+    "showOnHubLoad": true,
+    "options": {
+      "segmentColors": { "Region A": "#177c80", "Region B": "#715aa5" }
+    }
+  }
+]
+```
+
+For `snv2`, match the category in column four exactly. For `pairwise` or its alias `snv`, use the category before the colon. To override individual values within a category, nest the colors under its name, for example `"segmentColors": { "mismatch": { "C": "#cc5500" } }`. Other categories keep their default colors. Unrecognized labels appear in blue.
+
 ## Example bed track
 
 ``` json
