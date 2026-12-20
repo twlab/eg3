@@ -15,7 +15,7 @@ import { UcscResults } from "./UcscDirectory";
 import { useUcscDirectory } from "./useUcscDirectory";
 import FacetTable from "./FacetTable";
 import { useFacetTracks } from "./useFacetTracks";
-import { indexLoadedTracks, searchHubs, trackGenome, trackKey } from "./publicHubSearch";
+import { indexLoadedTracks, searchHubs, trackAccession, trackGenome, trackKey } from "./publicHubSearch";
 import { PlusIcon, CheckIcon, XMarkIcon } from "@heroicons/react/24/solid";
 import { InformationCircleIcon } from "@heroicons/react/24/outline";
 import { ITrackModel } from "wuepgg3-track";
@@ -268,7 +268,7 @@ export default function PublicDataHubs() {
             <div className="min-w-0 break-words">
               <div className="font-medium">{label}</div>
               <div className="text-xs text-gray-600 dark:text-gray-300">
-                {[trackGenome(track, genome), track.type, track.datahub].filter(Boolean).join(" · ")}
+                {[trackGenome(track, genome), track.type, track.datahub, trackAccession(track)].filter(Boolean).join(" · ")}
               </div>
             </div>
             <button type="button" disabled={added} aria-label={`${added ? "Displayed" : "Add"} ${label}`}

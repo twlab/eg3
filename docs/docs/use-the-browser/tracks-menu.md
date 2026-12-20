@@ -145,7 +145,9 @@ Each count shows how many tracks are displayed out of the total for that cell. F
 
 ![The facet table with assays as rows](./img/tracks-menu-facet-table.png)
 
-Click a count to browse those tracks. Select **+ Add** to display one or **Add all in page** to add all remaining tracks on a page of 30 or fewer. Tracks in the view are marked **Added**. Filter by label or metadata, or use the page controls to move through long lists. In a narrow panel the metadata appears under the track name. Choose **Back to facet table** to return to the counts.
+Click a count to browse that cell. Search by track name, label, data hub, genome, format, metadata or file accession. Where available, the accession appears below the track name to help distinguish files with the same name. The words can be in any order and can match different fields. For example, `hg38 H3K27ac liver` finds tracks that match all three terms. For a single word with no direct match, the table may offer spelling suggestions marked **Showing similar tracks**.
+
+Search starts on the first page of results. Clear the search to see the whole cell again. Select **+ Add** to display one track or **Add all in page** to add the remaining tracks on the visible page (up to 30). Tracks already in the view are marked **Added**. In a narrow panel the metadata appears under the track name. Choose **Back to facet table** to return to the counts.
 
 ![Track table of the ChIP-seq cell](./img/tracks-menu-facet-tracks.png)
 

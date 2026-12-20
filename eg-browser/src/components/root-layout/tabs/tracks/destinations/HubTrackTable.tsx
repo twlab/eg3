@@ -1,7 +1,7 @@
-import React, { useMemo, useState, useEffect, useCallback } from "react";
+import React, { useMemo, useState, useCallback } from "react";
 import { useTable, usePagination, useFilters, type Column, type Cell, type Row, type HeaderGroup } from "react-table";
-import Fuse from "fuse.js";
-import _ from "lodash";
+import { indexFacetTracks } from "./facetTrackSearch";
+import { trackAccession } from "./publicHubSearch";
 import TrackSearchBox from "./TrackSearchBox";
 import { TrackModel } from "wuepgg3-track";
 import "./HubTrackTable.css";
@@ -24,52 +24,12 @@ const HubTrackTable: React.FC<Props> = ({
   addedTrackSets,
   rowHeader = UNUSED_META_KEY,
   columnHeader = UNUSED_META_KEY,
-
 }) => {
-  const [filteredTracks, setFilteredTracks] = useState(tracks);
   const [searchText, setSearchText] = useState("");
-  const [fuse, setFuse] = useState<Fuse<TrackModel> | null>(null);
-
-  useEffect(() => {
-    const metaKeys = tracks.map((tk) => Object.keys(tk.metadata));
-    const uniqKeys = _.uniq(_.flatten(metaKeys));
-    const keys = [
-      "label",
-      ...uniqKeys.filter((k) => k !== "Track type").map((k) => `metadata.${k}`),
-    ];
-    const fuseOptions: any = {
-      shouldSort: true,
-      threshold: 0.4,
-      location: 3,
-      distance: 100,
-      maxPatternLength: 32,
-      minMatchCharLength: 2,
-      keys,
-    };
-    const fuseInstance = new Fuse(tracks, fuseOptions);
-    setFuse(fuseInstance);
-    setFilteredTracks(tracks);
-  }, []);
-
-  const handleSearchChange = useCallback(
-    _.debounce((value: string) => {
-      if (value.length > 0 && fuse) {
-        const result = fuse.search(value);
-        setFilteredTracks(result.map((res) => res.item));
-      } else {
-        setFilteredTracks(tracks);
-      }
-    }, 250),
-    [fuse, tracks],
-  );
-
-  const handleSearchChangeRequest = (
-    event: React.ChangeEvent<HTMLInputElement>,
-  ) => {
-    const search = event.target.value;
-    setSearchText(search);
-    handleSearchChange(search.trim());
-  };
+  // The first keystroke can arrive before a mount effect runs. Derive the
+  // rows and Add actions together, with no pending timer or stale result set.
+  const search = useMemo(() => indexFacetTracks(tracks), [tracks]);
+  const { matches: filteredTracks, similar } = useMemo(() => search(searchText), [search, searchText]);
 
   const getAddTrackCell = useCallback(
     ({ original: track }: { original: TrackModel }) => {
@@ -97,6 +57,14 @@ const HubTrackTable: React.FC<Props> = ({
       {
         Header: "Name",
         accessor: "name",
+        Cell: ({ row: { original } }: { row: Row<TrackModel> }) => {
+          const accession = trackAccession(original);
+          const name = original.name || original.label;
+          return <>
+            {name}
+            {accession && accession !== name && <div className="eg-panel-note">{accession}</div>}
+          </>;
+        },
       },
       { Header: "Data hub", accessor: "datahub" },
       { Header: "Format", accessor: "type", width: 100 },
@@ -140,8 +108,11 @@ const HubTrackTable: React.FC<Props> = ({
       });
     }
 
-    // A hub may omit genome metadata on every row.
-    return tracks.some(track => track.getMetadata("genome")) ? baseColumns : baseColumns.slice(1);
+    // A directly linked hub may provide neither a hub name nor a genome column.
+    const hasGenome = tracks.some(track => track.getMetadata("genome"));
+    const hasHub = tracks.some(track => "datahub" in track && track.datahub);
+    return baseColumns.filter(column =>
+      (column.Header !== "Genome" || hasGenome) && (column.Header !== "Data hub" || hasHub));
   }, [tracks, filteredTracks, getAddTrackCell, rowHeader, columnHeader]);
 
   const {
@@ -202,10 +173,19 @@ const HubTrackTable: React.FC<Props> = ({
     <>
       <div className="hub-filters">
         <input type="search" aria-label="Search track labels and metadata"
-          placeholder="Search track labels and metadata" value={searchText} onChange={handleSearchChangeRequest} />
+          placeholder="Search track labels and metadata" value={searchText}
+          onChange={event => {
+            setSearchText(event.target.value);
+            if (pageIndex) gotoPage(0);
+          }} />
         <button type="button" className="eg-action" disabled={!available.length || page.length > 30}
           onClick={() => onTracksAdded(available)}>Add all in page</button>
       </div>
+      {searchText.trim() && filteredTracks.length > 0 && (
+        <p className="eg-panel-note" role="status">
+          {similar && "Showing similar tracks · "}{filteredTracks.length.toLocaleString()} of {tracks.length.toLocaleString()} tracks
+        </p>
+      )}
       {page.length > 30 && <p className="eg-panel-note">Choose 30 tracks per page or fewer to add the whole page.</p>}
       {pagination}
       <div className="hub-table-scroll">
