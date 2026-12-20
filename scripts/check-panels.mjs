@@ -346,6 +346,81 @@ try {
   assert.deepEqual(requests.filter(file => file.endsWith(".txt")), Object.keys(metadata));
   assert.equal(listings, 1);
 
+  // Collections are on demand. A category change must not lose prior picks,
+  // and no accession file may load just because it appeared in the results.
+  const catalogs = [];
+  const files = [];
+  const folder = "2020/07/23/d37ff369-d331-400c-9e2a-200841f1bb2c";
+  const encodeRoot = "https://encode-public.s3.amazonaws.com/";
+  const fourDnRoot = "https://4dn-open-data-public.s3.amazonaws.com/";
+  const boundary = fourDnRoot + "fourfront-webprod/wfoutput/1d071487-fc3d-46fd-b652-b5d322b726ae/4DNFI4DXOG39.bed.gz";
+  const chip = encodeRoot + folder + "/ENCFF000AAA.bigWig";
+  for (const base of [encodeRoot, fourDnRoot]) {
+    await page.route(base + "**", route => {
+      files.push(route.request().url());
+      return route.abort();
+    });
+  }
+  await page.route("https://washu-track-host.s3.amazonaws.com/public/eg3/genomes/hg38/collections/*.json", route => {
+    const category = route.request().url().split("encode-")[1].split(".")[0];
+    catalogs.push(category);
+    if (catalogs.length === 1) return route.fulfill({ headers: cors, status: 503 });
+    const rows = Array.from({ length: category === "chip" ? 31 : 1 }, (_, i) =>
+      ["ENCFF" + String(i).padStart(3, "0") + (category === "chip" ? "AAA" : "BBB"),
+        i ? "GM12878" : "K562", "ChIP-seq", "H3K27ac", "1", "1_1", i ? "signal" : "fold change",
+        category === "chip" ? "bigWig" : "bigBed", "Lab", "ENCSR214UZE", folder]);
+    return route.fulfill({ headers: cors, json: { genome: "hg38", category, rows } });
+  });
+  await page.route("https://raw.githubusercontent.com/igvteam/igv-data/main/data/4dn/4dn_GRCh38_tracks.txt", route => {
+    catalogs.push("4dn");
+    return route.fulfill({ headers: cors, body: [
+      "url\tProject\tAssembly\tType\tBiosource\tAssay\tReplicate\tDataset\tDescription\tLab\tPublications\tAccession\tExperiment\tname\tcolor\taltColor",
+      [boundary, "4DN", "GRCh38", "boundaries", "WTC-11", "DpnII", "merged", "Hi-C", "", "Lab", "",
+        "4DNFI4DXOG39", "DNESW7WYVHO", "", "", ""].join("\t"),
+    ].join("\n") });
+  });
+  await page.goto(site + "?genome=hg38");
+  await tracks.click();
+  assert.deepEqual(catalogs, []);
+  await button("ENCODE").click();
+  await button("Try again").click();
+  const checkFile = name => panel.getByRole("checkbox", { name, exact: true });
+  const first = checkFile("ENCFF000AAA");
+  await first.check();
+  await button("Next").click();
+  await checkFile("ENCFF030AAA").waitFor();
+  await panel.getByLabel("Search files").fill("k562 h3K27ac");
+  await panel.getByText("1 file").waitFor();
+  assert.equal(await first.isChecked(), true);
+  await panel.getByLabel("Output", { exact: true }).selectOption("signal");
+  await panel.getByText(/No matching files/).waitFor();
+  await button("Reset filters").click();
+  await first.waitFor();
+  await button("Peaks & annotations").click();
+  await checkFile("ENCFF000BBB").check();
+  await button("Add 2 tracks").waitFor();
+  await checkFile("ENCFF000BBB").uncheck();
+  assert.deepEqual(catalogs, ["chip", "chip", "other"]);
+  assert.deepEqual(files, []);
+  const selectedFile = page.waitForRequest(chip);
+  await button("Add 1 track").click();
+  await selectedFile;
+  await button("ChIP signals").click();
+  await first.waitFor();
+  assert.equal(await first.isDisabled(), true);
+  await button("Back").click();
+  await button("4DN").click();
+  await checkFile("4DNFI4DXOG39").check();
+  assert.equal(catalogs.at(-1), "4dn");
+  const selectedBed = page.waitForRequest(boundary);
+  await button("Add 1 track").click();
+  await selectedBed;
+  assert.ok(files.every(url => url === boundary || url === chip));
+  await page.goto(site + "?genome=hg19");
+  await tracks.click();
+  await button("ENCODE").waitFor();
+  assert.equal(await button("4DN").count(), 0);
+
   // Exercise discovery from the navbar without contacting UCSC in CI.
   const id = "GCF_002007445.2";
   const listing = "https://hgdownload.soe.ucsc.edu/hubs/";
@@ -416,7 +491,7 @@ try {
   assert.deepEqual(seen, ["UCSC_GI.assemblyHubList.txt", "hub.txt", id + ".chrom.sizes.txt"]);
   assert.equal(analytics, 0);
   assert.deepEqual(errors, []);
-  console.log("Passed version and update checks, panel navigation, docking, search, public and custom UCSC hubs, GenArk, HPRC, consent and mobile checks.");
+  console.log("Passed version and update checks, panel navigation, docking, search, public and custom UCSC hubs, ENCODE, 4DN, GenArk, HPRC, consent and mobile checks.");
 } finally {
   await browser.close();
 }

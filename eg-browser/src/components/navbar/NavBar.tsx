@@ -1,3 +1,4 @@
+import { projectsFor } from "@/lib/collections";
 import { sessionPosition } from "@/lib/sessionPosition";
 import SessionControls from "../sessions/SessionControls";
 import { accountView, subscribeSessions } from "@/lib/accountSessions";
@@ -93,10 +94,10 @@ export default function NavBar(props: NavBarProps) {
   const currentTab = useAppSelector(selectNavigationTab);
   const hubCount = useAppSelector(state => selectUcscHubs(state).length);
   const rowHeight = isSmallScreen ? 39 : 33;
+  const currentSession: BrowserSession | null = useAppSelector(selectCurrentSession);
+  const menuRows = 8 + projectsFor(currentSession).length;
   // Include the connected hubs heading and up to four shortcuts before scrolling.
-  const tracksHeight = 66 + 8 * rowHeight + (hubCount ? 38 + Math.min(hubCount, 4) * rowHeight : 0);
-  const currentSession: BrowserSession | null =
-    useAppSelector(selectCurrentSession);
+  const tracksHeight = 66 + menuRows * rowHeight + (hubCount ? 38 + Math.min(hubCount, 4) * rowHeight : 0);
 
   const anchorRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);

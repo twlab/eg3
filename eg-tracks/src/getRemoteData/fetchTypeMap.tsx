@@ -1,4 +1,5 @@
 import TabixSource from "./tabixSource";
+import { fetchFourDnBoundaries, isFourDnBoundaryUrl } from "./fourDnBoundaries";
 import BigSourceWorkerGmod from "./BigSourceWorkerGmod";
 import VcfSource from "./VcfSource";
 import { HicSource } from "./hicSource";
@@ -272,6 +273,11 @@ async function fetchFromSource(regionData: any) {
   const { type, indexUrl: indexPath } = regionData.trackModel;
   const indexUrl = indexPath ? resolveTrackUrl(indexPath) : null;
   const url = resolveTrackUrl(regionData.trackModel.url);
+
+  if (type === "bed" && !indexUrl && regionData.trackModel.options?.unindexedBed === true &&
+      isFourDnBoundaryUrl(url)) {
+    return fetchFourDnBoundaries(url, regionData.nav, regionData.reload);
+  }
 
   // A shared data URL may have different explicit indexes or readers.
   const key = JSON.stringify([type, url, indexUrl]);

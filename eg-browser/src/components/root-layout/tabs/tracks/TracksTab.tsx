@@ -1,6 +1,8 @@
 import { useMemo } from "react";
 import {
   CloudArrowDownIcon,
+  CircleStackIcon,
+  CubeTransparentIcon,
   DocumentTextIcon,
   FolderOpenIcon,
   GlobeAltIcon,
@@ -15,6 +17,9 @@ import NavigationStack, {
 import DescriptiveNavigationLink from "../../../ui/navigation/DescriptiveNavigationLink";
 import AnnotationTracks from "./destinations/AnnotationTracks";
 import { useAppSelector } from "@/lib/redux/hooks";
+import { selectCurrentSession } from "@/lib/redux/slices/browserSlice";
+import { projectsFor } from "@/lib/collections";
+import { EncodeTracks, FourDnTracks } from "./destinations/PublicCollection";
 import { selectUcscHubs } from "@/lib/redux/slices/hubSlice";
 import UcscDirectory from "./destinations/UcscDirectory";
 import UcscTrackPicker from "./destinations/UcscTrackPicker";
@@ -26,6 +31,7 @@ import LocalTextTracks from "./destinations/LocalTextTracks";
 import TrackListUi from "./destinations/TrackListUi";
 
 export default function TracksTab({ panelCounter, onNavigationPathChange }: { panelCounter?: number; onNavigationPathChange?: (path: any) => void }) {
+  const collections = projectsFor(useAppSelector(selectCurrentSession));
   const hubs = useAppSelector(selectUcscHubs);
   const destinations: NavigationDestination[] = useMemo(
     () => [
@@ -48,6 +54,8 @@ export default function TracksTab({ panelCounter, onNavigationPathChange }: { pa
         component: UcscDirectory,
         options: { title: "UCSC Hubs" },
       },
+      { path: "ENCODE", component: EncodeTracks, options: { title: "ENCODE" } },
+      { path: "4DN", component: FourDnTracks, options: { title: "4DN" } },
       {
         path: "choose-tracks",
         component: UcscTrackPicker,
@@ -97,6 +105,8 @@ export default function TracksTab({ panelCounter, onNavigationPathChange }: { pa
         <DescriptiveNavigationLink compact icon={RectangleStackIcon} path="annotation-tracks" title="Annotation Tracks" description="View and manage genomic annotation tracks like genes, transcripts, and regulatory elements" />
         <DescriptiveNavigationLink compact icon={GlobeAltIcon} path="public-data-hubs" title="Public Data Hubs" description="Browse the WashU public track collections for this genome" />
         <DescriptiveNavigationLink compact icon={ServerStackIcon} path="UCSC-hubs" title="UCSC Hubs" description="Browse public UCSC track hubs or connect a hub by URL" />
+        {collections.includes("ENCODE") && <DescriptiveNavigationLink compact icon={CircleStackIcon} path="ENCODE" title="ENCODE" description="Find signals, contact maps, peaks and annotations from ENCODE" />}
+        {collections.includes("4DN") && <DescriptiveNavigationLink compact icon={CubeTransparentIcon} path="4DN" title="4DN" description="Explore contact maps, compartments, insulation and boundaries from 4D Nucleome" />}
         <DescriptiveNavigationLink compact icon={TableCellsIcon} path="track-facet-table" title="Track Facet Table" description="Organize and filter tracks using customizable categories and metadata" />
         <div role="separator" className="eg-menu-separator" />
         <DescriptiveNavigationLink compact icon={CloudArrowDownIcon} path="remote-tracks" title="Remote Tracks" description="Add a track, WashU JSON hub or UCSC track hub by URL" />
