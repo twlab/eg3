@@ -7,6 +7,21 @@
 - [Float, dock or maximize the 3D viewer](docs/docs/tracks/3d.md#arrange-linked-views) while keeping your camera angle and labels. Choose **Show in 3D** in a gene popup to mark a transcript. To jump back to the genome, click a structure segment and choose **Browser region**.
 - Use **Figure 1 layout** to compare the genome, structure and microscopy image together. Try the [HOXA1 example on hg19](docs/docs/tracks/3d.md#compare-a-locus-with-microscopy).
 
+### Animate tracks and share a movie
+
+- Select compatible signals, BED tracks or interactions and [create a dynamic track](docs/docs/tracks/dynamic-tracks.md#create-a-dynamic-track-from-selected-rows) from the right-click menu. The legend, plot and hover card use the same frame colors.
+- In **Apps → [Export Movie](docs/docs/use-the-browser/apps.md#export-movie)**, preview a dynamic track and download a looping GIF or an MP4 where AVC encoding is available. Choose the playback speed and whether to include labels. Export runs locally.
+
+### Explore interactions
+
+- Right-click a HiC, longrange or bigInteract track for [Circlet and Chord views](docs/docs/tracks/interaction-views.md). Inspect individual links or compare chromosome pairs, filter by score and save the diagram as SVG. Regional views reuse loaded data. The coarse, unnormalized Hi-C overview loads on request.
+- Fixed missing bigInteract records when an integer value appeared alongside a text label, including GTEx eQTLs.
+
+### Choose a mirror or embed
+
+- The Full mirror loads 3D, animation and interaction views when you open them. The smaller [Basic mirror](docs/docs/installation.md#basic-builds) includes Circlet and Chord and omits 3D, dynamic tracks and movie export. If a session contains a track that needs Full, Basic keeps its definition.
+- For a gene or variant page, the [Basic JavaScript viewer](docs/docs/embedding.md#basic-javascript-viewer) uses the same `createBrowser` API as the standard JavaScript viewer. Run `yarn package:basic` to build both Basic ZIPs.
+
 ### Find public tracks
 
 - Search [Public Data Hubs](docs/docs/use-the-browser/tracks-menu.md#public-data-hubs) across WashU and UCSC. Open a hub to include its tracks in **Loaded tracks**. The [Track Facet Table](docs/docs/use-the-browser/tracks-menu.md#track-facet-table) now applies the first search reliably. Try a file accession or a combination like `hg38 H3K27ac liver`.

@@ -92,9 +92,12 @@ node scripts/check-basic.mjs
 node scripts/check-tools.mjs
 node scripts/check-dynamic.mjs
 node scripts/check-interactions.mjs
+node scripts/check-interactions.mjs --basic
 node scripts/check-panels.mjs
 node scripts/check-linked-views.mjs
 node scripts/check-settings.mjs
+node scripts/verify-browser.mjs
+node scripts/verify-browser.mjs --basic
 yarn workspace eg3-docs build
 yarn test:embed
 node docs/scripts/site-embed.mjs

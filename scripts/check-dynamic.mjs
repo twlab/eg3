@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { BufferSource, Input, MP4 } from "mediabunny";
 import { chromium } from "playwright-core";
 
 const dist = path.resolve("eg-browser/dist");
@@ -139,6 +140,41 @@ try {
     return result;
   }, Array.from(gif));
   assert.deepEqual(pixels, [[true, false, false, false], [false, true, false, false]]);
+  assert.equal(await canvas.getAttribute("aria-label"), sourceFrame);
+
+  // Use the app's AVC probe for the actual frame dimensions. Some headless
+  // browsers provide VideoEncoder without an H.264 encoder. Only the explicit
+  // unsupported-format message is an acceptable alternative to a download.
+  await button("MP4").click();
+  await panel.getByLabel("Cycles").selectOption("2");
+  await panel.getByText("4 frames", { exact: true }).waitFor();
+  const alert = panel.getByRole("alert");
+  const result = Promise.race([
+    page.waitForEvent("download"),
+    alert.waitFor().then(() => null),
+  ]);
+  await button("Download MP4").click();
+  const movie = await result;
+  if (movie) {
+    assert.match(movie.suggestedFilename(), /\.mp4$/i);
+    const input = new Input({ formats: [MP4], source: new BufferSource(readFileSync(await movie.path())) });
+    try {
+      const track = await input.getPrimaryVideoTrack();
+      assert.ok(track, "Expected an MP4 video track");
+      assert.equal(await track.getCodec(), "avc");
+      assert.deepEqual([await track.getDisplayWidth(), await track.getDisplayHeight()], size.map(n => n + n % 2));
+      assert.equal((await track.computePacketStats()).packetCount, 4);
+    } finally {
+      input.dispose();
+    }
+    console.log("MP4 export passed with four AVC frames across two cycles.");
+  } else {
+    assert.match(await alert.innerText(), /^This browser cannot encode MP4 at this size\. Choose GIF/);
+    await button("GIF").click();
+    await alert.waitFor({ state: "hidden" });
+    await button("Download GIF").waitFor();
+    console.log("AVC encoding unavailable. Verified the GIF fallback.");
+  }
   assert.equal(await canvas.getAttribute("aria-label"), sourceFrame);
   await page.keyboard.press("Escape");
   await animation.click({ button: "right" });

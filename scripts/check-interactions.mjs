@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
 
-const dist = path.resolve("eg-browser/dist");
+const basic = process.argv.includes("--basic");
+const dist = path.resolve(basic ? "eg-browser/dist-basic" : "eg-browser/dist");
 const site = "https://epigenomegateway.wustl.edu/browser/";
 const chrome = process.env.CHROME_PATH;
 const browser = await chromium.launch(chrome ? { executablePath: chrome } : { channel: "chrome" });
@@ -13,10 +14,11 @@ try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: "block" });
   const page = await context.newPage();
   page.setDefaultTimeout(12000);
-  const errors = [], requests = [];
+  const errors = [], requests = [], panelScripts = [];
   page.on("pageerror", error => errors.push(error.message));
   await context.route("**/*", route => {
     const url = new URL(route.request().url());
+    if (/\/InteractionPanel-[^/]+\.js$/.test(url.pathname)) panelScripts.push(url.href);
     if (["fetch", "xhr"].includes(route.request().resourceType()) && /^https?:$/.test(url.protocol)) {
       requests.push(url.href);
     }
@@ -60,6 +62,7 @@ try {
   await page.keyboard.press("Escape");
   await rightClick("Loops");
   await button("Chord view").waitFor();
+  assert.equal(panelScripts.length, 0, "Opening track settings should not load the panel");
   requests.length = 0;
   await button("Circlet view").click();
   const panel = page.getByRole("region", { name: "Interaction views", exact: true });
@@ -67,6 +70,7 @@ try {
   const plot = count => panel.locator(`svg.eg-interaction-plot[data-contacts="${count}"]`);
   await range.selectOption("both");
   await plot(3).waitFor();
+  assert.equal(panelScripts.length, 1, "Load interaction views on first use");
   await range.selectOption("either");
   await plot(5).waitFor();
   await panel.getByLabel("Between chromosomes only").check();
@@ -103,7 +107,8 @@ try {
   await panel.getByRole("button", { name: "Close", exact: true }).click();
   await panel.waitFor({ state: "hidden" });
   assert.deepEqual(errors, []);
-  console.log("Interaction menus, reciprocal contacts, range filtering, Chord and SVG download passed.");
+  assert.equal(panelScripts.length, 1, "Reuse the panel between views");
+  console.log(basic ? "Basic" : "Full", "interaction menus, reciprocal contacts, range filtering, Chord and SVG download passed.");
 } finally {
   await browser.close();
 }
