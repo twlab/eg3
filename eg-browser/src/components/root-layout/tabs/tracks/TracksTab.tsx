@@ -2,6 +2,7 @@ import { lazy, Suspense, useMemo } from "react";
 import {
   CloudArrowDownIcon,
   DocumentPlusIcon,
+  QueueListIcon,
   CircleStackIcon,
   CubeTransparentIcon,
   DocumentTextIcon,
@@ -32,6 +33,12 @@ import LocalTextTracks from "./destinations/LocalTextTracks";
 import TrackListUi from "./destinations/TrackListUi";
 
 const GeneTrackBuilder = lazy(() => import("./destinations/GeneTrackBuilder"));
+
+const DataHubBuilder = lazy(() => import("./destinations/DataHubBuilder"));
+
+function BuildDataHub({ params }: { params?: Record<string, string> }) {
+  return <Suspense fallback={<p role="status">Loading data hub builder…</p>}><DataHubBuilder params={params} /></Suspense>;
+}
 
 function BuildGeneTrack() {
   return <Suspense fallback={<p role="status">Loading gene track builder…</p>}><GeneTrackBuilder /></Suspense>;
@@ -82,6 +89,11 @@ export default function TracksTab({ panelCounter, onNavigationPathChange }: { pa
         },
       },
       {
+        path: "build-data-hub",
+        component: BuildDataHub,
+        options: { title: "Build Data Hub" },
+      },
+      {
         path: "build-gene-track",
         component: BuildGeneTrack,
         options: { title: "Build Gene Track" },
@@ -124,6 +136,7 @@ export default function TracksTab({ panelCounter, onNavigationPathChange }: { pa
         <DescriptiveNavigationLink compact icon={CloudArrowDownIcon} path="remote-tracks" title="Remote Tracks" description="Add a track, WashU JSON hub or UCSC track hub by URL" />
         <DescriptiveNavigationLink compact icon={FolderOpenIcon} path="local-tracks" title="Local Tracks" description="Manage tracks loaded from your local files" />
         <DescriptiveNavigationLink compact icon={DocumentPlusIcon} path="build-gene-track" title="Build Gene Track" description="Convert GTF or GFF3 into a searchable refBed track" />
+        <DescriptiveNavigationLink compact icon={QueueListIcon} path="build-data-hub" title="Build Data Hub" description="Create a WashU hub from track URLs, a spreadsheet, this view or local files" />
         <DescriptiveNavigationLink compact icon={DocumentTextIcon} path="local-text-tracks" title="Local Text Tracks" description="Create and edit simple text-based genomic tracks" />
         <div role="separator" className="eg-menu-separator" />
         <DescriptiveNavigationLink compact icon={ListBulletIcon} path="track-list" title="Track List" description="Search, reorder, remove or restore tracks in this view" />

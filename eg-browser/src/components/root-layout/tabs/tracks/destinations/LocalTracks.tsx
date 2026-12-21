@@ -1,18 +1,16 @@
 import { needsFullBrowser } from "wuepgg3-track/src/lib/browserFeatures";
 import { useNavigation } from "@/components/core-navigation/NavigationStack";
 import { localPairs } from "@/lib/localPairs";
+import { localHubTracks, ONE_TRACK_FILE_LIST } from "@/lib/localHub";
 import { TrackFileInput } from "@/components/ui/input/FileInput";
 import "./TrackImport.css";
 import Button from "@/components/ui/button/Button";
 import TabView from "@/components/ui/tab-view/TabView";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
-import { selectCurrentSession } from "@/lib/redux/slices/browserSlice";
-import { updateCurrentSession } from "@/lib/redux/slices/browserSlice";
-import { generateUUID, isSupportedTrackType } from "wuepgg3-track";
+import { addTracks, selectCurrentSession, updateCurrentSession } from "@/lib/redux/slices/browserSlice";
+import { generateUUID, isSupportedTrackType, TrackModel } from "wuepgg3-track";
 import React, { useMemo } from "react";
 import JSON5 from "json5";
-
-import { readFileAsText, TrackModel } from "wuepgg3-track";
 
 import useMidSizeNavigationTab from "@/lib/hooks/useMidSizeNavigationTab";
 import useCurrentGenome from "@/lib/hooks/useCurrentGenome";
@@ -53,16 +51,7 @@ interface LocalTrackState {
   msg?: { text: string; error?: boolean };
 }
 
-const ONE_TRACK_FILE_LIST = [
-  "bigwig",
-  "bigbed",
-  "biggenepred",
-  "hic",
-  "biginteract",
-  "g3d",
-  "dynseq",
-  "rgbpeak",
-]; // all lower case
+export { ONE_TRACK_FILE_LIST };
 
 function AddLocalTracks() {
   useMidSizeNavigationTab();
@@ -303,86 +292,42 @@ function SelectTrackType({ selectedType, onTypeChange }: SelectTrackTypeProps) {
 
 function AddLocalHub() {
   useMidSizeNavigationTab();
-  const session = useAppSelector(selectCurrentSession);
+  const { push } = useNavigation();
+  const sessionId = useAppSelector(selectCurrentSession)?.id;
   const dispatch = useAppDispatch();
   const [error, setError] = React.useState("");
   const [added, setAdded] = React.useState(0);
+  const request = React.useRef(0);
+  React.useEffect(() => () => { request.current++; }, [sessionId]);
 
-  const handleFileChange = async (fileList: File[]) => {
+  const loadHub = async (files: File[]) => {
+    const current = ++request.current;
     setError("");
     setAdded(0);
-    const hubFile = fileList.find(file => file.name === "hub.config.json");
-    if (!hubFile) {
-      setError("Include hub.config.json with the track files.");
+    const configs = files.filter(file => file.name === "hub.config.json");
+    if (configs.length !== 1) {
+      setError(configs.length ? "Select only one hub.config.json." : "Include hub.config.json with the track files.");
       return;
     }
-
-    const tracks: TrackModel[] = [];
-    const idxFiles = fileList.filter(
-      f => f.name.endsWith(".tbi") || f.name.endsWith(".bai")
-    );
-    const idxHash: Record<string, File> = {};
-    const fileHash: Record<string, File> = {};
-
-    idxFiles.forEach((item) => {
-      idxHash[item.name] = item;
-    });
-
-    for (const file of fileList) {
-      const fileName = file.name;
-      if (
-        fileName.startsWith(".") ||
-        fileName.endsWith(".tbi") ||
-        fileName.endsWith(".bai") ||
-        fileName === "hub.config.json"
-      ) {
-        continue;
-      }
-      fileHash[fileName] = file;
-    }
-
-    const json = JSON5.parse(String(await readFileAsText(hubFile)));
-
-    for (const item of json) {
-      if (Object.prototype.hasOwnProperty.call(fileHash, item.filename)) {
-        const trackType = item.type.toLowerCase();
-        const indexSuffix = trackType === "bam" ? ".bai" : ".tbi";
-        const files = ONE_TRACK_FILE_LIST.includes(trackType)
-          ? null
-          : [fileHash[item.filename], idxHash[item.filename + indexSuffix]];
-        const track = new TrackModel({
-          type: trackType,
-          fileObj: fileHash[item.filename],
-          name: item.name || item.filename,
-          label: item.label || item.name || item.filename,
-          files: files || undefined,
-          options: item.options || {},
-          metadata: item.metadata || {},
-        });
-        tracks.push(track);
-      } else {
-        console.warn(
-          `Skipping ${item.filename} not found in 'hub.config.json'`
-        );
-      }
-    }
-
-    if (tracks.length > 0) {
-      dispatch(updateCurrentSession({ tracks: [...session!.tracks, ...tracks] }));
+    try {
+      const text = await configs[0].text();
+      if (current !== request.current) return;
+      const { tracks, warning } = localHubTracks(JSON5.parse(text), files);
+      if (tracks.length) dispatch(addTracks(tracks));
       setAdded(tracks.length);
-    } else {
-      setError("No tracks matched the file names in hub.config.json.");
+      setError(warning);
+    } catch {
+      setError("Could not read the hub. Check hub.config.json and try again.");
     }
-  };
-
-  const loadHub = (files: File[]) => {
-    handleFileChange(files).catch(() => setError("Could not read the hub. Check hub.config.json and try again."));
   };
 
   return (
     <div className="eg-import">
       <p className="eg-import-hint">
-        Include <strong>hub.config.json</strong>, track files and any indexes. Tracks open as soon as you select the files.
+        Include <strong>hub.config.json</strong>, track files and any indexes. Tracks open as soon as you select the files.{" "}
+        <button type="button" className="eg-import-link" onClick={() => push({ path: "build-data-hub", params: { mode: "local" } })}>
+          Build a local hub
+        </button>
       </p>
       <TrackFileInput
         label="Choose folder"
@@ -417,6 +362,8 @@ function supportedOnly(groups: { [group: string]: string[] }) {
   return result;
 }
 
+// Only formats with a local reader can be included in a new local hub.
+// The importer still accepts older hub.config.json files.
 export const TRACK_TYPES = supportedOnly({
   Numerical: ["bigWig", "bedGraph", "qBED"],
   Variant: ["vcf"],
@@ -424,15 +371,11 @@ export const TRACK_TYPES = supportedOnly({
   Annotation: ["bed", "bigBed", "bigGenePred", "refBed", "bedcolor", "hammock"],
   Peak: ["rgbpeak"],
   Categorical: ["categorical"],
-  "Genome graph": ["brgfa", "graph"],
-  Methylation: ["methylC", "modbed", "ballc"],
-  Interaction: ["hic", "cool", "bigInteract", "longrange", "longrangecolor"],
-  Stats: ["boxplot"],
-  Repeats: ["rmskv2", "repeatmasker"],
-  Alignment: ["bam", "pairwise", "snv", "snv2", "bigchain", "genomealign"],
+  Methylation: ["methylC", "modbed"],
+  Interaction: ["hic", "bigInteract", "longrange", "longrangecolor"],
+  Alignment: ["bam", "pairwise", "snv", "snv2"],
   "3D Structure": ["g3d"],
-  Dynamic: ["dbedgraph"],
-  Image: ["omero4dn", "omeroidr"],
+  Image: ["omero4dn"],
 });
 
 export const TYPES_DESC = {

@@ -1,0 +1,4 @@
+url,type,name,color,height,showOnHubLoad,searchIndex,Assay,genome
+https://washu-track-host.s3.amazonaws.com/public/hg38/gencode/v50/gencode.v50.annotation.refbed.gz,refbed,GENCODE v50,,,true,https://washu-track-host.s3.amazonaws.com/public/hg38/gencode/v50/gencode.v50.annotation.refbed.gz.names.tsv.gz,Gene annotation,hg38
+https://vizhub.wustl.edu/public/hg38/conservation/hg38.phyloP100way.bw,bigwig,PhyloP 100-way,#11689c,62,true,,Conservation,hg38
+https://vizhub.wustl.edu/public/hg38/conservation/hg38.phastCons100way.bw,bigwig,PhastCons 100-way,#168375,48,false,,Conservation,hg38

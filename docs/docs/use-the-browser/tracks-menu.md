@@ -27,6 +27,7 @@ To add several tracks while watching the results, open a page such as **Annotati
 | **Remote Tracks** | Add a track or a data hub from a URL. |
 | **Local Tracks** | View track files from your computer. |
 | **[Build Gene Track](../tracks/searchable-refbed.md#builder)** | Convert GTF or GFF3 into a searchable refBed track. |
+| **[Build Data Hub](../datahub/datahub.md#builder)** | Make a WashU hub from URLs, a spreadsheet, tracks in the view or local files. |
 | **Local Text Tracks** | View plain-text track files from your computer. |
 | **[Track List](#track-list)** | Search, select, reorder, remove or restore tracks in this view. |
 
@@ -213,6 +214,10 @@ If the data files themselves are on your computer, use [Local Tracks](../tracks/
 ### Build Gene Track
 
 Select GTF or GFF3, or choose **Try an example**. Preview a transcript, download all three files in one ZIP and add the track to your view. See [Build a searchable track in the Browser](../tracks/searchable-refbed.md#builder).
+
+### Build Data Hub
+
+Choose which tracks open together, edit their labels and colors, then load the hub or download the JSON. [Build a data hub](../datahub/datahub.md#builder) walks through an hg38 example with downloadable Excel, CSV and TSV files.
 
 ### Local Text Tracks
 

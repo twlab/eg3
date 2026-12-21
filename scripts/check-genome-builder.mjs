@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { checkHubBuilder } from "./check-hub-builder.mjs";
 import { checkGeneBuilder } from "./check-gene-builder.mjs";
 
 // Exercise the installed mirror with empty storage and local files only.
@@ -121,7 +122,11 @@ export async function checkGenomeBuilder(browser, dist, site) {
     await button("Add Track").click();
     await button("Back").click();
     await page.locator(".TrackLegend-wrap + svg title").filter({ hasText: /^10 to 0$/ }).waitFor({ state: "attached" });
-    await checkGeneBuilder(page);
+    const files = await checkGeneBuilder(page);
+    const hubPage = await context.newPage();
+    hubPage.on("pageerror", error => errors.push(error.message));
+    hubPage.setDefaultTimeout(12000);
+    await checkHubBuilder(hubPage, site, files);
     assert.deepEqual(errors, []);
     console.log("Passed custom genome sizes, FASTA index, JSON round trip, ID conflict and reload.");
   } finally {
