@@ -3,6 +3,8 @@ slug: /
 sidebar_position: 1
 ---
 
+import exampleProject from './use-the-browser/img/example.eg3.zip';
+
 # Introduction
 
 ![eg logo](/img/home/eg.png)
@@ -13,7 +15,15 @@ The **WashU Epigenome Browser** is a web-based genome browser for exploring geno
 
 This documentation describes the current generation of the Browser, available since 2025 at [https://epigenomegateway.wustl.edu/browser/](https://epigenomegateway.wustl.edu/browser/).
 
-## What's new in v64.4
+## What's new in v64.5
+
+**Try a custom genome.** <a href={exampleProject} download="example.eg3.zip">Download the example project</a>. Choose **Add custom genome → Open project** and select the intact ZIP. Click the coordinates, choose **Curated genes** and search for `DEMO1` to compare its two isoforms. You can do this in Full or Basic without signing in.
+
+- **Use your own data.** Start with [chromosome sizes or a FASTA index](use-the-browser/pick-genome.md#build-from-chromosome-sizes-or-a-fasta-index), then [build a searchable gene track](tracks/searchable-refbed.md#builder) from a GTF or GFF3 file. Keep a copy with [Tracks → Save Genome Project](use-the-browser/pick-genome.md#genome-project) to reopen the files after a refresh or on another device.
+- **Build a hub.** [Import a spreadsheet](datahub/datahub.md#builder), match its columns to track settings and metadata, then download the hub JSON.
+- **Share your results.** [Reopen a saved analysis](use-the-browser/apps.md#save-and-reopen-an-analysis) in Gene Plot or Scatter Plot. [Include metadata and a color key](use-the-browser/apps.md#include-metadata-in-a-figure) when exporting a browser figure.
+
+### Highlights from v64.4
 
 - **Open a local variant file.** Load a compressed [VCF](tracks/file-tracks.md#vcf) and its Tabix index from your computer. Click a variant to inspect its genotypes.
 - **Compare signals.** In [Gene Plot](use-the-browser/apps.md#gene-plot), export a plot as SVG. In [Scatter Plot](use-the-browser/apps.md#scatter-plot), draw a box or lasso around points of interest and save the view as PNG. Both apps now use D3.
@@ -44,7 +54,7 @@ This documentation describes the current generation of the Browser, available si
 2. **Move around.** Search for a gene, a SNP or a region, then pan and zoom. See [User interface](use-the-browser/browsing-ui.md).
 3. **Add annotation and public data tracks.** The Browser gives access to public datasets from consortia such as ENCODE, 4DN, Roadmap Epigenomics and IHEC. See [Add and customize tracks](use-the-browser/tracks-menu.md).
 4. **Add your own data.** Show files hosted on a web server by their URL, or files on your own computer. See [Track file formats](tracks/file-tracks.md), [Local tracks](tracks/local-tracks.md) and [Datahub](datahub/datahub.md).
-5. **Analyze and share.** Use the [Apps](use-the-browser/apps.md) for region sets, gene plots, screenshots and more, and keep or share your work as a [session](use-the-browser/manage-sessions.md) or a [link](url-params.md).
+5. **Analyze and share.** Use the [Apps](use-the-browser/apps.md) for region sets, gene plots, screenshots and more, and keep or share your work as a [session](use-the-browser/manage-sessions.md) or a [link](url-params.md). For a custom genome with local gene tracks, share the [project ZIP](use-the-browser/pick-genome.md#genome-project) so the recipient gets the files too.
 
 ## Where to find what
 
@@ -52,7 +62,9 @@ This documentation describes the current generation of the Browser, available si
 | --- | --- |
 | learn the interface | [Use the Browser](use-the-browser/pick-genome.md) |
 | know which file formats are supported and how to prepare them | [Tracks](tracks/file-tracks.md) |
-| describe many tracks in one file | [Datahub](datahub/datahub.md) |
+| search my own GTF or GFF3 by gene symbol or transcript ID | [Build Gene Track](tracks/searchable-refbed.md#builder) |
+| describe many tracks in one file | [Build Data Hub](datahub/datahub.md#builder) |
+| share a plot with its values and settings | [Analysis downloads](use-the-browser/apps.md#save-and-reopen-an-analysis) |
 | build a link that opens the Browser on my data | [URL parameters](url-params.md) |
 | compare genomes | [Comparative browsing](use-the-browser/comparative-browsing.md) |
 | view 3D genome structure | [3D structure](tracks/3d.md) |

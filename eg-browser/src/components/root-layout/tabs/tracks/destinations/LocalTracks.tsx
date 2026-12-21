@@ -1,3 +1,4 @@
+import { trackAssemblies } from "@/lib/trackAssemblies";
 import { needsFullBrowser } from "wuepgg3-track/src/lib/browserFeatures";
 import { useNavigation } from "@/components/core-navigation/NavigationStack";
 import { localPairs } from "@/lib/localPairs";
@@ -67,25 +68,7 @@ function AddLocalTracks() {
     metadata: { genome: currentSession?.genomeId ?? "" },
   });
 
-  const genomesInSession = useMemo(() => {
-    const querySet = new Set<string>();
-    if (
-      currentSession &&
-      _genomeConfig &&
-      (currentSession.genomeId === _genomeConfig.name ||
-        currentSession.genomeId === _genomeConfig.id)
-    ) {
-      querySet.add(currentSession.genomeId);
-      for (const track of currentSession.tracks) {
-        if (track?.type === "genomealign" && track?.querygenome) {
-          querySet.add(track.querygenome);
-        } else if (track?.type === "genomealign" && track?.metadata?.genome) {
-          querySet.add(track.metadata.genome);
-        }
-      }
-    }
-    return Array.from(querySet);
-  }, [_genomeConfig, currentSession]);
+  const genomesInSession = useMemo(() => trackAssemblies(currentSession), [currentSession]);
 
   const handleTypeChange = (type: string) => {
     const indexSuffix = type.toLowerCase() === "bam" ? ".bai" : ".tbi";

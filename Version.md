@@ -1,5 +1,20 @@
 # Version history
 
+## 64.5.0
+
+### Browse your own assembly
+
+- In **Add custom genome**, [build an assembly](https://epgg.github.io/use-the-browser/pick-genome#build-from-chromosome-sizes-or-a-fasta-index) from a chromosome sizes file or FASTA index (`.fai`). Choose an opening interval and save the assembly on your device.
+- **Tracks → [Build Gene Track](https://epgg.github.io/tracks/searchable-refbed#builder)** converts GTF or GFF3 into refBed, a coordinate index and a name index in your browser. Search by gene symbol, gene ID or transcript ID, compare isoforms and jump to a transcript.
+- **Tracks → [Save Genome Project](https://epgg.github.io/use-the-browser/pick-genome#genome-project)** packages a custom assembly and selected searchable local gene tracks in one ZIP. Use **Add custom genome → Open project** on another computer or after a refresh. Keep the ZIP to restore local files. It contains chromosome sizes and annotations but omits the underlying DNA sequence.
+
+### Build hubs and share results
+
+- When you add an alignment from Annotation Tracks, both [Remote Tracks and Local Tracks](https://epgg.github.io/use-the-browser/comparative-browsing#show-tracks-of-the-query-genome) now offer the aligned assembly. For example, after adding the hg38 to mm10 comparison, you can load a mouse signal on mm10.
+- Create a WashU hub from [an Excel, CSV or TSV table](https://epgg.github.io/datahub#builder), pasted URLs, tracks in the current view or local files. Review the tracks and metadata before downloading the hub JSON.
+- [Save a Gene Plot or Scatter Plot analysis](https://epgg.github.io/use-the-browser/apps#save-and-reopen-an-analysis) with its values, intervals, settings and selections. Reopen the JSON without fetching the original tracks, or download a ZIP with the analysis, figures and tables.
+- [Screenshot](https://epgg.github.io/use-the-browser/apps#include-metadata-in-a-figure) includes visible metadata columns and an optional color key in SVG, PDF and PNG. Metadata controls, session panels and track popups share a consistent layout. Cytoband labels and ruler ticks have separate space.
+
 ## 64.4.0
 
 ### Explore tracks and analyze signals

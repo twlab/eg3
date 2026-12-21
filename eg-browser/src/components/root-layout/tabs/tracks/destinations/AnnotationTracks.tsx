@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { isGenomeAlignment } from "@/lib/trackAssemblies";
 import { useQueryGenomes } from "@/lib/hooks/useQueryGenomes";
 import CollectionView, {
   ICollectionViewDataSource,
@@ -27,7 +28,7 @@ export default function AnnotationTracks() {
     return new Set(
       session?.tracks?.map((track) => {
         let trackId;
-        if (track.type === "genomealign") {
+        if (isGenomeAlignment(track)) {
           trackId = track.url;
         } else {
           const secondaryId = track?.metadata?.genome

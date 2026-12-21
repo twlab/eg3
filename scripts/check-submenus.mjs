@@ -179,4 +179,22 @@ export async function checkSubmenus(page, site) {
   await fits();
   await button("Close").click();
   await page.setViewportSize({ width: 1380, height: 824 });
+
+  // The built-in comparison uses filetype. Both forms must offer the
+  // query assembly immediately, without reloading or editing the track.
+  await button("Tracks").click();
+  await button("Annotation Tracks").click();
+  await filter.fill("mm10");
+  await button("Add Query mouse mm10 to hg38 blastz").click();
+  await back();
+  for (const form of ["Remote Tracks", "Local Tracks"]) {
+    await button(form).click();
+    const assembly = panel.getByRole("combobox", { name: "Assembly", exact: true });
+    await assembly.waitFor();
+    assert.deepEqual(await assembly.locator("option").allTextContents(), ["hg38", "mm10"]);
+    await assembly.selectOption("mm10");
+    assert.equal(await assembly.inputValue(), "mm10");
+    await back();
+  }
+  await button("Close").click();
 }

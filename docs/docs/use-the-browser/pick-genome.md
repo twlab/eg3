@@ -127,6 +127,8 @@ A genome project keeps a custom assembly and its searchable gene tracks together
 2. Navigate to the region you want to share. Open **Tracks → Save Genome Project**, available only on custom genomes.
 3. Select 1–100 local searchable refBed tracks and click **Download project ZIP**. The project files can total up to 256 MiB.
 
+![Save Genome Project with both example tracks selected for download](./img/save-genome-project.png)
+
 The ZIP includes chromosome names, lengths and bands, the selected tracks with both indexes, and their labels, flip settings and common color and height options. It opens at your current region if the view covers one interval. Otherwise it uses the assembly’s default region. DNA sequence, remote tracks, other track types, session data and user settings stay out of the ZIP.
 
 ### Import JSON
