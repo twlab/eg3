@@ -1,5 +1,5 @@
 import { axisOf, overBubble, readsSite, siteReads, stepsBetweenOf } from "./pointer";
-import { adjacencyOf, clustersOf, handleOf, leaksInGraph, nodeOfHandle, sealStops, sealedInterior } from "./sites";
+import { clustersOf, handleOf, leaksInGraph, linksOf, placeStops, sealedPlaces } from "./sites";
 import { plainSets } from "./sets";
 import type { PlainSets, SetRead, TraceTables } from "./sets";
 import {
@@ -12,6 +12,7 @@ import {
   pathIsCanonical,
 } from "./codec";
 import type { PathAnchor, Pos } from "./codec";
+import type { Links } from "./sites";
 import { locateHaplotypes } from "./locate";
 import type { Located } from "./locate";
 import { GbzRecord } from "./record";
@@ -555,7 +556,7 @@ export function queryInterval(
     const keep = query.haplotypes ? new Set(query.haplotypes) : null;
     const named = new Map<number, GbzPath | null>();
     const nameOf = (handle: number) => {
-      if (!named.has(handle)) named.set(handle, source.getPath(handle));
+      if (!named.has(handle)) named.set(handle, pathNamed(source, handle));
       return named.get(handle)!;
     };
     /* The walks followed: the shown haplotypes' - every haplotype's when
@@ -656,8 +657,14 @@ export function queryInterval(
     light: new Map(),
     whole: (named) => !shownKeys || !named || named.sample === path.sample || shownKeys.has(`${named.sample}#${named.haplotype}`),
   };
-  const json = writeJson(source, records, extracted, path, refStart, out);
-  const kept = query.haplotypes ? keepHaplotypes(json, query.haplotypes) : json;
+  /* With haplotypes picked only the walks are written here, and after them
+     the nodes and links of the kept ones and their neighbours
+     (keepHaplotypes). The band's other nodes and links stay in its records,
+     where the tally reads them (`band`). */
+  const band = bandOf(records);
+  const json = writeJson(source, records, extracted, path, refStart, out, !query.haplotypes);
+  const picked = query.haplotypes ? keepHaplotypes(json.paths, records, query.haplotypes) : null;
+  const kept = picked ? picked.kept : json;
   /* A walk the reply holds always has its steps. `out.whole` names the same
      walks as keepHaplotypes by its own writing of the key, so none is
      without them today; this holds should the two ever differ. */
@@ -669,7 +676,7 @@ export function queryInterval(
       out.light.delete(one);
     }
   }
-  const around = query.haplotypes ? aroundKept(json, kept) : undefined;
+  const around = picked?.around;
   /* Where the reference reads each kept node off the window's walk (the
      pointer places every step by it, pointer.ts): a node the extraction
      named, by the reference's own walks through it; any other - walked on,
@@ -678,7 +685,7 @@ export function queryInterval(
      pans (2026-12-04; until then the walk-on's cover of enumerated
      stretches placed the others, and what it held depended on the band and
      on what earlier fetches had read). */
-  const referenceAt = referenceElsewhere(json, kept);
+  const referenceAt = referenceElsewhere(json.paths, band, (id) => id in kept.nodes);
   if (query.walkOn && extracted.refId !== null) {
     const ctx = makeContext(cache, source, path, extracted.paths[extracted.refId], [query.start, query.end]);
     for (const id of Object.keys(kept.nodes)) {
@@ -690,7 +697,8 @@ export function queryInterval(
   }
   const beyond = query.walkOn && extracted.refId !== null ? referenceBeyond(cache, source, path, extracted.paths[extracted.refId], [query.start, query.end], kept, referenceAt) : undefined;
   const traced = { tables: extracted.tables, written: out.written, light: out.light, touched };
-  const tally = () => countCarriers(json, kept, around ? Object.keys(around.lengths) : [], cache, Number(source.tags?.().chains ?? 0) > 0, referenceAt, traced);
+  const everyWalk = json.paths;
+  const tally = () => countCarriers(everyWalk, band, kept, around ? Object.keys(around.lengths) : [], cache, Number(source.tags?.().chains ?? 0) > 0, referenceAt, traced);
   if (query.tally === "later") {
     /* The rows do not wait for the tally (PLAN-rows-first.md): it is kept
        to be run when asked for, on exactly what it would have run on. */
@@ -966,18 +974,20 @@ export function tallyOf(source: GbzSource, id: number): Carriers | null {
  * jumps from the window straight to where it rejoins, kilobases on, and
  * that is one step. The reference's walk through them comes back with
  * everything else, so where they are is known - CHM13's chr6 at 32,370,696
- * from a window at 32,365,651 - and taken from `all`, before
- * keepHaplotypes drops the reference's walks other than the queried one.
+ * from a window at 32,365,651 - and taken from every walk written (`paths`),
+ * the reference's other than the queried one among them, which the reply
+ * does not hold.
  */
 function referenceElsewhere(
-  all: SubgraphJson,
-  kept: SubgraphJson,
+  paths: JsonPath[],
+  band: Band,
+  isKept: (id: string) => boolean,
 ): Record<string, number> {
-  const queried = all.paths.find((path) => path.is_reference);
+  const queried = paths.find((path) => path.is_reference);
   if (!queried) return {};
   const onQueried = new Set(queried.path.map((step) => step.id));
   const out: Record<string, number> = {};
-  for (const walk of all.paths) {
+  for (const walk of paths) {
     if (walk === queried || !walk.interval) continue;
     if (
       walk.sample !== queried.sample ||
@@ -990,10 +1000,10 @@ function referenceElsewhere(
        start. */
     let prefix = 0;
     for (const step of walk.path) {
-      const length = all.nodes[step.id]?.length ?? 0;
+      const length = band.seq(step.id)?.length ?? 0;
       const at = walk.interval.start + prefix;
       prefix += length;
-      if (onQueried.has(step.id) || !(step.id in kept.nodes)) continue;
+      if (onQueried.has(step.id) || !isKept(step.id)) continue;
       if (!(step.id in out)) out[step.id] = at;
     }
   }
@@ -1005,7 +1015,10 @@ function referenceElsewhere(
  * `kept`, and what they read at each site its walks read with a bubble.
  */
 function countCarriers(
-  all: SubgraphJson,
+  /* Every walk written, the reply's and the rest. */
+  everyWalk: JsonPath[],
+  /* The band's nodes and links, read from its records. */
+  band: Band,
   kept: SubgraphJson,
   alsoNodes: Iterable<string> = [],
   cache?: RecordCache,
@@ -1019,7 +1032,7 @@ function countCarriers(
      walk is read by the pointer, one at a time. */
   traced?: { tables: TraceTables<PathInfo>; written: Map<PathInfo, JsonPath>; light: Map<JsonPath, PathInfo>; touched: (info: PathInfo) => boolean },
 ): Carriers {
-  const reference = all.paths.find((path) => path.is_reference);
+  const reference = everyWalk.find((path) => path.is_reference);
 
   /* What is counted: the kept nodes. */
   /* `first` and `seq`: where a version comes in its site's list - by its
@@ -1042,8 +1055,8 @@ function countCarriers(
   const refSteps = (reference?.path ?? []).map((step) => ({ id: step.id, reverse: !!step.is_reverse }));
   const refStartAt = Number(/\[(\d+)-\d+\]$/.exec(reference?.name ?? "")?.[1] ?? 0);
   const refPos = [refStartAt];
-  for (const step of refSteps) refPos.push(refPos[refPos.length - 1] + (all.nodes[step.id] ?? "").length);
-  const elsewhere = { ...referenceElsewhere(all, all), ...placedAt };
+  for (const step of refSteps) refPos.push(refPos[refPos.length - 1] + (band.seq(step.id) ?? "").length);
+  const elsewhere = { ...referenceElsewhere(everyWalk, band, band.has), ...placedAt };
   const axis = axisOf(refSteps, refPos, (id) => elsewhere[id]);
   const refSample = reference ? haplotypeKey(reference).split("#")[0] : null;
   const toStep = (step: JsonPath["path"][number]) => ({ node: step.id, reverse: !!step.is_reverse });
@@ -1051,7 +1064,7 @@ function countCarriers(
   /* A walk's own steps from one index up to another, made when asked for (stepsBetweenOf). */
   const ownSteps = (path: JsonPath) => (from: number, to: number) => path.path.slice(from, to).map(toStep);
   const basesOf = (step: { node: string; reverse: boolean }) => {
-    const forward = all.nodes[step.node] ?? "";
+    const forward = band.seq(step.node) ?? "";
     return step.reverse ? reverseComplementOf(forward) : forward;
   };
   const refBases = (k0: number, k1: number) => {
@@ -1077,7 +1090,7 @@ function countCarriers(
   /* A haplotype's walks read together, so it counts once for anything it
      reaches more than once: whatever it last counted is marked with it. */
   const byHaplotype = new Map<string, JsonPath[]>();
-  for (const path of all.paths) {
+  for (const path of everyWalk) {
     const key = haplotypeKey(path);
     const walks = byHaplotype.get(key);
     if (walks) walks.push(path);
@@ -1099,7 +1112,7 @@ function countCarriers(
     const { tables, written, touched } = traced;
     const hapOfKey = new Map<string, number>();
     for (const key of byHaplotype.keys()) hapOfKey.set(key, hapOfKey.size);
-    all.paths.forEach((path, rank) => rankOfPath.set(path, rank));
+    everyWalk.forEach((path, rank) => rankOfPath.set(path, rank));
     const eligible = new Uint8Array(tables.infoOf.length);
     hapOfTrace = new Int32Array(tables.infoOf.length).fill(-1);
     rankOfTrace = new Int32Array(tables.infoOf.length).fill(-1);
@@ -1133,12 +1146,31 @@ function countCarriers(
      would otherwise pass). A cluster of two or more pairs that seals is a
      merged site; its pairs stay for the card. */
   const pos: number[] = [0];
-  for (const step of axis.steps) pos.push(pos[pos.length - 1] + (all.nodes[step.id] ?? "").length);
-  const adjacency = adjacencyOf(all.edges);
+  for (const step of axis.steps) pos.push(pos[pos.length - 1] + (band.seq(step.id) ?? "").length);
+  /* The band's links as numbers, and the seal checks on them (sites.ts,
+     2026-12-19): a handle is 2 * node id + strand, a place its index in the
+     band's list of handles. */
+  const links = band.links();
+  const handleAt = (hand: { id: string; reverse: boolean }) => encodeNode(Number(hand.id), hand.reverse);
+  const stepHandles = axis.steps.map(handleAt);
+  /* A place's node id as the tally names nodes, made when first asked. */
+  const nodeNames: string[] = [];
+  const nodeNameAt = (place: number): string => (nodeNames[place] ??= String(nodeId(links.handles[place])));
+  /* The nodes inside a sealed stretch, its two ends left out; null where it
+     does not seal (sealedInterior's answer). */
+  const interiorBetween = (entrance: number, exit: number, stop?: (place: number) => boolean): Set<string> | null => {
+    const taken = sealedPlaces(links, entrance, exit, stop);
+    if (!taken) return null;
+    const e = links.at(entrance);
+    const x = links.at(exit);
+    const interior = new Set<string>();
+    for (const place of taken) if (place !== e && place !== x) interior.add(nodeNameAt(place));
+    return interior;
+  };
   /* Where a seal's search can answer "not sealed" at once: without them a
      stretch that does not seal is followed out over the rest of the band
-     before it fails (sites.ts sealStops; the same answers either way). */
-  const stops = sealStops(axis.steps, adjacency);
+     before it fails (sites.ts placeStops; the same answers either way). */
+  const stops = placeStops(stepHandles, links);
   const successorsOf = cache
     ? (id: string, reverse: boolean): string[] | null => {
         const record = cache.get(encodeNode(Number(id), reverse));
@@ -1148,7 +1180,7 @@ function countCarriers(
   const sealedStretch = (k0: number, k1: number): boolean => {
     const entrance = axis.steps[k0];
     const exit = axis.steps[k1];
-    const interior = sealedInterior(adjacency, handleOf(entrance.id, entrance.reverse), handleOf(exit.id, exit.reverse), stops.site(k0, k1));
+    const interior = interiorBetween(stepHandles[k0], stepHandles[k1], stops.site(k0, k1));
     if (!interior) return false;
     return successorsOf ? !leaksInGraph(interior, entrance, exit, successorsOf) : true;
   };
@@ -1184,7 +1216,7 @@ function countCarriers(
      pass is of the steps alone. Its pairs are not listed again: they are the earlier walk's,
      and what is made of the list - the different pairs in the order they first come
      (distinctPairs), and their clusters (sites.ts clustersOf) - is the same without them. */
-  const walksRead = all.paths.filter((path) => !path.is_reference && !inSets.has(path));
+  const walksRead = everyWalk.filter((path) => !path.is_reference && !inSets.has(path));
   const firstOf = repeatedWalks(walksRead);
   const repeated = new Set(firstOf.values());
   for (const path of walksRead) {
@@ -1378,7 +1410,7 @@ function countCarriers(
     let version = versions.get(key);
     if (!version) {
       const nodes = steps.map((step) => ({ id: step.node, reverse: step.reverse }));
-      version = { ...fresh(), nodes, bases: nodes.reduce((n, node) => n + (all.nodes[node.id] ?? "").length, 0), first: reading, seq: made++ };
+      version = { ...fresh(), nodes, bases: nodes.reduce((n, node) => n + (band.seq(node.id) ?? "").length, 0), first: reading, seq: made++ };
       versions.set(key, version);
     }
     tally(version);
@@ -1472,7 +1504,7 @@ function countCarriers(
       let version = versions.get(key);
       if (!version) {
         const nodes = steps.map((step) => ({ id: step.node, reverse: step.reverse }));
-        version = { ...fresh(), nodes, bases: nodes.reduce((n, node) => n + (all.nodes[node.id] ?? "").length, 0), first: Infinity, seq: made++ };
+        version = { ...fresh(), nodes, bases: nodes.reduce((n, node) => n + (band.seq(node.id) ?? "").length, 0), first: Infinity, seq: made++ };
         versions.set(key, version);
       }
       const entry = version;
@@ -1587,8 +1619,8 @@ function countCarriers(
     return at;
   };
   const sealedBetween = (from: Hand, to: Hand): boolean => {
-    const exit = handleOf(to.id, to.reverse);
-    const interior = sealedInterior(adjacency, handleOf(from.id, from.reverse), exit, stops.inner(exit));
+    const exit = handleAt(to);
+    const interior = interiorBetween(handleAt(from), exit, stops.inner(exit));
     if (!interior) return false;
     return successorsOf ? !leaksInGraph(interior, from, to, successorsOf) : true;
   };
@@ -1596,18 +1628,28 @@ function countCarriers(
      it, the search has passed the outer site's exit without passing y, and nothing beyond the
      exit leads back in, so x..y cannot seal: the same answer as the whole seal, without its walk
      through the rest of the band (a repeat's thousands of nodes). */
+  const withinSeen = new Int32Array(links.handles.length);
+  let withinSearch = 0;
   const staysWithin = (from: Hand, to: Hand, bound: Set<string>): boolean => {
-    const start = handleOf(from.id, from.reverse);
-    const stop = handleOf(to.id, to.reverse);
-    const seen = new Set<string>([start]);
+    const start = links.at(handleAt(from));
+    /* A handle the band does not hold leads nowhere. */
+    if (start < 0) return true;
+    const stop = links.at(handleAt(to));
+    if (withinSearch === 2147483647) {
+      withinSeen.fill(0);
+      withinSearch = 0;
+    }
+    const mark = (withinSearch += 1);
+    withinSeen[start] = mark;
     const stack = [start];
     while (stack.length) {
       const v = stack.pop()!;
       if (v === stop) continue;
-      for (const w of adjacency.out.get(v) ?? []) {
-        if (seen.has(w)) continue;
-        if (w !== stop && !bound.has(nodeOfHandle(w))) return false;
-        seen.add(w);
+      for (let p = links.outStart[v], end = p + links.outLen[v]; p < end; p++) {
+        const w = links.outTo[p];
+        if (withinSeen[w] === mark) continue;
+        if (w !== stop && !bound.has(nodeNameAt(w))) return false;
+        withinSeen[w] = mark;
         stack.push(w);
       }
     }
@@ -1686,9 +1728,7 @@ function countCarriers(
   const interiors = new Map<object, Set<string> | null>();
   const interiorOf = (site: { k0: number; k1: number }) => {
     if (!interiors.has(site)) {
-      const entrance = axis.steps[site.k0];
-      const exit = axis.steps[site.k1];
-      interiors.set(site, sealedInterior(adjacency, handleOf(entrance.id, entrance.reverse), handleOf(exit.id, exit.reverse), stops.site(site.k0, site.k1)));
+      interiors.set(site, interiorBetween(stepHandles[site.k0], stepHandles[site.k1], stops.site(site.k0, site.k1)));
     }
     return interiors.get(site)!;
   };
@@ -1728,7 +1768,7 @@ function countCarriers(
         const mid = nodes.slice(i + 1, j);
         const key = mid.map(handOf).join(" ");
         let found = site.readings.get(key);
-        if (!found) site.readings.set(key, (found = { count: 0, last: -1, nodes: mid, bases: mid.reduce((n, node) => n + (all.nodes[node.id] ?? "").length, 0), first: reading, seq: made++ }));
+        if (!found) site.readings.set(key, (found = { count: 0, last: -1, nodes: mid, bases: mid.reduce((n, node) => n + (band.seq(node.id) ?? "").length, 0), first: reading, seq: made++ }));
         reach(found);
       }
     };
@@ -1807,7 +1847,7 @@ function countCarriers(
     for (const version of list) {
       if (version.bases > VERSION_BASES_CAP) continue;
       for (const node of version.nodes) {
-        if (!(node.id in kept.nodes) && node.id in all.nodes) versionNodes[node.id] = all.nodes[node.id];
+        if (!(node.id in kept.nodes) && band.has(node.id)) versionNodes[node.id] = band.seq(node.id)!;
       }
     }
   }
@@ -1818,7 +1858,7 @@ function countCarriers(
     for (const version of list) {
       if (version.bases > VERSION_BASES_CAP) continue;
       for (const node of version.nodes) {
-        if (!(node.id in kept.nodes) && node.id in all.nodes) versionNodes[node.id] = all.nodes[node.id];
+        if (!(node.id in kept.nodes) && band.has(node.id)) versionNodes[node.id] = band.seq(node.id)!;
       }
     }
   }
@@ -2425,8 +2465,11 @@ function writeJson(
   refPath: GbzPath,
   refStart: { pos: Pos; nodeOffset: number; seqOffset: number },
   out?: Written,
+  /* False: the walks alone, no node and no link. The caller then writes
+     the nodes and links of the walks it keeps (keepHaplotypes). */
+  graph = true,
 ): SubgraphJson {
-  const handles = [...records.keys()].sort((a, b) => a - b);
+  const handles = graph ? [...records.keys()].sort((a, b) => a - b) : [];
 
   const nodes: Record<string, string> = {};
   for (const handle of handles) {
@@ -2451,7 +2494,7 @@ function writeJson(
   const names = new Map<number, GbzPath>();
   for (const info of extracted.paths) {
     if (info.pathHandle !== null && !names.has(info.pathHandle)) {
-      const named = source.getPath(info.pathHandle);
+      const named = pathNamed(source, info.pathHandle);
       if (named) names.set(info.pathHandle, named);
     }
   }
@@ -2602,29 +2645,61 @@ function writeJson(
   return { nodes, edges, paths };
 }
 
+/* ── The band's graph, read from its records ─────────────────────────── */
+
 /**
- * The kept nodes' links to fetched nodes no shown walk uses, with those
- * nodes' lengths: a card lists every fetched neighbour of a node, the
- * alternatives other haplotypes take included, not only the shown
- * haplotypes' (which is all keepHaplotypes leaves in `edges`).
+ * The band's nodes and links as its records hold them, for the tally. Until
+ * 2026-12-19 every node and link of the band was written out (writeJson),
+ * the shown walks' picked back out of that copy (keepHaplotypes) and the
+ * tally read the rest from it; now only what the reply holds is written,
+ * and the tally reads the records.
  */
-function aroundKept(
-  all: SubgraphJson,
-  kept: SubgraphJson,
-): { edges: Record<string, JsonLink[]>; lengths: Record<string, number> } {
-  const edges: Record<string, JsonLink[]> = {};
-  const lengths: Record<string, number> = {};
-  for (const [from, links] of Object.entries(all.edges)) {
-    for (const link of links) {
-      const fromKept = from in kept.nodes;
-      const toKept = link.to in kept.nodes;
-      if (fromKept === toKept) continue;
-      (edges[from] ??= []).push(link);
-      const other = fromKept ? link.to : from;
-      lengths[other] = all.nodes[other]?.length ?? 0;
-    }
-  }
-  return { edges, lengths };
+interface Band {
+  /** Whether the node is in the band. */
+  has(id: string): boolean;
+  /** A node's bases on its forward strand; undefined off the band. */
+  seq(id: string): string | undefined;
+  /** Every link between nodes of the band, both strands, as numbers
+      (sites.ts linksOf): each link taken once, in the form edgeIsCanonical
+      names, by the node it leaves, ascending, the forward strand's before
+      the reverse's. */
+  links(): Links;
+}
+
+function bandOf(records: Map<number, GbzRecord>): Band {
+  /* A node's bases by its id, once read: the tally asks for the same nodes
+     many times over. */
+  const seqs = new Map<string, string>();
+  return {
+    has: (id) => records.has(encodeNode(Number(id), false)),
+    seq: (id) => {
+      let seq = seqs.get(id);
+      if (seq === undefined) {
+        seq = records.get(encodeNode(Number(id), false))?.sequence;
+        if (seq !== undefined) seqs.set(id, seq);
+      }
+      return seq;
+    },
+    links: () =>
+      linksOf([...records.keys()].sort((a, b) => a - b), (handle, each) => {
+        for (const edge of records.get(handle)!.edges) {
+          const successor = edge.node;
+          if (successor !== ENDMARKER && records.has(successor) && edgeIsCanonical(handle, successor)) each(successor);
+        }
+      }),
+  };
+}
+
+/* A path's name and place by its handle: a fact of the database, asked once
+   a source (the fetch asked twice a band: to choose the walks followed on,
+   and to write them). */
+const pathNames = new WeakMap<GbzSource, Map<number, GbzPath | null>>();
+function pathNamed(source: GbzSource, handle: number): GbzPath | null {
+  let names = pathNames.get(source);
+  if (!names) pathNames.set(source, (names = new Map()));
+  let named = names.get(handle);
+  if (named === undefined) names.set(handle, (named = source.getPath(handle)));
+  return named;
 }
 
 /** A walk's haplotype as `sample#haplotype`, from its fields or its name. */
@@ -2637,30 +2712,82 @@ export function haplotypeKey(path: JsonPath): string {
 }
 
 /**
- * The subgraph with only the walks of `haplotypes` - `sample#haplotype`
- * keys - and the reference's walk, and only the nodes and edges those walks
- * use: a node only an unpicked haplotype reads is not part of what was
- * asked for.
+ * Of every walk written, the walks of `haplotypes` - `sample#haplotype`
+ * keys - and the reference's walk, with only the nodes and links those
+ * walks use (`kept`): a node only an unpicked haplotype reads is not part of
+ * what was asked for.
+ *
+ * And the kept nodes' links to fetched nodes no shown walk uses, with those
+ * nodes' lengths (`around`): a card lists every fetched neighbour of a node,
+ * the alternatives other haplotypes take included, not only the shown
+ * haplotypes'.
+ *
+ * Both written straight from the records of the kept nodes, in one pass over
+ * them: a link is stored once, in the form edgeIsCanonical names, under the
+ * node it leaves, the forward strand's links before the reverse's. Until
+ * 2026-12-19 every node and link of the band was written first and these
+ * picked out of that.
  */
-export function keepHaplotypes(
-  json: SubgraphJson,
+function keepHaplotypes(
+  walks: JsonPath[],
+  records: Map<number, GbzRecord>,
   haplotypes: Iterable<string>,
-): SubgraphJson {
+): { kept: SubgraphJson; around: { edges: Record<string, JsonLink[]>; lengths: Record<string, number> } } {
   const wanted = new Set(haplotypes);
-  const paths = json.paths.filter(
+  const paths = walks.filter(
     (path) => path.is_reference || wanted.has(haplotypeKey(path)),
   );
-  const nodes: Record<string, string> = {};
+  const isKept = new Set<number>();
   for (const path of paths) {
     for (const step of path.path) {
-      if (step.id in json.nodes) nodes[step.id] = json.nodes[step.id];
+      const id = Number(step.id);
+      if (!isKept.has(id) && records.has(encodeNode(id, false))) isKept.add(id);
     }
   }
+  const nodes: Record<string, string> = {};
   const edges: Record<string, JsonLink[]> = {};
-  for (const [from, links] of Object.entries(json.edges)) {
-    if (!(from in nodes)) continue;
-    const kept = links.filter((link) => link.to in nodes);
-    if (kept.length) edges[from] = kept;
+  const around: Record<string, JsonLink[]> = {};
+  const lengths: Record<string, number> = {};
+  /* The nodes not kept that a kept node has a link with: such a link may be
+     stored under the other node, in its other form. */
+  const outside = new Set<number>();
+  /** A node's stored links, sorted by whether the far end is kept. */
+  const links = (id: number, toKept: JsonLink[] | null, toOther: JsonLink[] | null): void => {
+    for (let strand = 0; strand < 2; strand++) {
+      const handle = encodeNode(id, strand === 1);
+      const record = records.get(handle);
+      if (!record) continue;
+      for (const edge of record.edges) {
+        const successor = edge.node;
+        if (successor === ENDMARKER || !records.has(successor)) continue;
+        const to = nodeId(successor);
+        const kept = isKept.has(to);
+        if (!kept && toOther) outside.add(to);
+        const list = kept ? toKept : toOther;
+        if (list && edgeIsCanonical(handle, successor)) list.push({ to: String(to), from_is_reverse: strand === 1, to_is_reverse: isReverse(successor) });
+      }
+    }
+  };
+  /* Written by node id, ascending, as the whole band's lists were: the order
+     of the reply's keys does not then rest on how an object orders its keys
+     (ascending for ids under 2^32 only). */
+  const ascending = (a: number, b: number) => a - b;
+  const aroundOf = new Map<number, JsonLink[]>();
+  for (const id of [...isKept].sort(ascending)) {
+    nodes[id] = records.get(encodeNode(id, false))!.sequence;
+    const own: JsonLink[] = [];
+    const off: JsonLink[] = [];
+    links(id, own, off);
+    if (own.length) edges[id] = own;
+    if (off.length) aroundOf.set(id, off);
   }
-  return { nodes, edges, paths };
+  const others = [...outside].sort(ascending);
+  for (const id of others) {
+    lengths[id] = records.get(encodeNode(id, false))?.sequenceLength ?? 0;
+    const back: JsonLink[] = [];
+    links(id, back, null);
+    if (back.length) aroundOf.set(id, back);
+  }
+  for (const id of [...aroundOf.keys()].sort(ascending)) around[id] = aroundOf.get(id)!;
+  return { kept: { nodes, edges, paths }, around: { edges: around, lengths } };
 }

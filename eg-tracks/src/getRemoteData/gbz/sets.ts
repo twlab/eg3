@@ -127,8 +127,6 @@ export function plainSets<W>(
     blocked[t] = 1;
     leaveRange(t, 0, walkOf[t].length, why);
   };
-  /* By trace: whether it reads a step of the band's reference, on the reference's strand. */
-  const onBand = new Uint8Array(eligible.length);
   for (let k = 0; k < n; k++) {
     const id = Number(steps[k].id);
     const own = indexOf.get(encodeNode(id, steps[k].reverse));
@@ -141,8 +139,6 @@ export function plainSets<W>(
     stepAt[k] = own;
     stepOf[own] = k;
     block(other);
-    const w = walkOf[own];
-    for (let o = 0; o < w.length; o++) if (w[o] >= 0) onBand[w[o]] = 1;
   }
   for (let t = 0; t < handles.length; t++) {
     const id = String(nodeId(handles[t]));
@@ -221,8 +217,24 @@ export function plainSets<W>(
     }
   }
 
+  /* By trace: whether it reads a step of the band's reference, on the reference's strand. Only a
+     walk that reads a node the reference reads off the band is asked this (the others are read by
+     sets or left whatever the answer), so the records are gone through only where there is one. */
   const plain = new Uint8Array(eligible.length);
-  for (let id = 0; id < plain.length; id++) plain[id] = eligible[id] && !(left[id] & 1) && !(left[id] & 2 && onBand[id]) ? 1 : 0;
+  let asked = false;
+  for (let id = 0; id < plain.length; id++) {
+    plain[id] = eligible[id] && !(left[id] & 1) ? 1 : 0;
+    if (plain[id] && left[id] & 2) asked = true;
+  }
+  if (asked) {
+    const onBand = new Uint8Array(eligible.length);
+    for (let k = 0; k < n; k++) {
+      if (stepAt[k] < 0) continue;
+      const w = walkOf[stepAt[k]];
+      for (let o = 0; o < w.length; o++) if (w[o] >= 0) onBand[w[o]] = 1;
+    }
+    for (let id = 0; id < plain.length; id++) if (plain[id] && left[id] & 2 && onBand[id]) plain[id] = 0;
+  }
   const each = (read: { at: number; lo: number; hi: number }, fn: (trace: number) => void) => {
     const w = walkOf[read.at];
     for (let o = read.lo; o < read.hi; o++) {
@@ -243,30 +255,39 @@ export function plainSets<W>(
 
   /* By step and visit: the first step of the straight stretch the walk is
      on - it came from there to here by the reference's own edges alone. */
-  const runAt: Array<Int32Array | null> = new Array(n).fill(null);
-  for (let k = 0; k < n; k++) {
+  /* One list holds every step's visits in a row; `runFrom0[k]` is where step k's begin. */
+  const runFrom0 = new Int32Array(n + 1);
+  for (let k = 0; k < n; k++) runFrom0[k + 1] = runFrom0[k] + (stepAt[k] < 0 ? 0 : walkOf[stepAt[k]].length);
+  const runAt = new Int32Array(runFrom0[n]);
+  for (let k = 0; k < n; k++) runAt.fill(k, runFrom0[k], runFrom0[k + 1]);
+  for (let k = 0; k + 1 < n; k++) {
     const t = stepAt[k];
-    if (t < 0) continue;
-    const run = runAt[k] ?? (runAt[k] = new Int32Array(walkOf[t].length).fill(k));
-    const tNext = k + 1 < n ? stepAt[k + 1] : -1;
-    if (tNext < 0) continue;
-    const next = (runAt[k + 1] = new Int32Array(walkOf[tNext].length).fill(k + 1));
+    const tNext = stepAt[k + 1];
+    if (t < 0 || tNext < 0) continue;
     const direct = targetAt[t].indexOf(tNext);
     if (direct < 0) continue;
+    const here = runFrom0[k];
+    const there = runFrom0[k + 1];
+    const length = runFrom0[k + 1] - here;
+    const nextLength = runFrom0[k + 2] - there;
     for (let r = runFirst[t], stop = runFirst[t + 1]; r < stop; r++) {
       if (runEdge[r] !== direct) continue;
       const from = runFrom[r];
       const l = runLands[r];
-      const m = Math.min(runLen[r], next.length - l);
-      if (m > 0) next.set(run.subarray(from, from + m), l);
+      /* As many as the run has, as the step's own visits hold from there, and as the next step's hold from where it lands. */
+      const m = Math.min(runLen[r], length - from, nextLength - l);
+      if (m > 0) {
+        if (from < 0 || l < 0) throw new RangeError("a run before its record");
+        runAt.copyWithin(there + l, here + from, here + from + m);
+      }
     }
   }
   const eachStraight = (k0: number, k1: number, fn: (trace: number) => void) => {
-    const run = runAt[k1];
-    if (!run || stepAt[k0] < 0) return;
+    if (!(stepAt[k1] >= 0) || stepAt[k0] < 0) return;
     const w = walkOf[stepAt[k1]];
-    for (let o = 0; o < run.length; o++) {
-      if (run[o] > k0) continue;
+    const from = runFrom0[k1];
+    for (let o = 0, length = runFrom0[k1 + 1] - from; o < length; o++) {
+      if (runAt[from + o] > k0) continue;
       const id = w[o];
       if (id >= 0 && plain[id]) fn(id);
     }
@@ -309,7 +330,17 @@ export function plainSets<W>(
     return out;
   };
 
+  /* By trace: its haplotype where the walk is read by sets, NOT_PLAIN where not; made for the list of haplotypes first asked with. */
+  const NOT_PLAIN = -2147483648;
+  let hapOfPlain: Int32Array | null = null;
+  let hapOfPlainFor: Int32Array | null = null;
   const countAtNode = (id: number, hapOf: Int32Array, stamp: Int32Array, token: number): number => {
+    if (hapOfPlainFor !== hapOf) {
+      hapOfPlainFor = hapOf;
+      hapOfPlain = new Int32Array(plain.length);
+      for (let x = 0; x < plain.length; x++) hapOfPlain[x] = plain[x] ? hapOf[x] : NOT_PLAIN;
+    }
+    const haps = hapOfPlain!;
     let added = 0;
     for (let strand = 0; strand < 2; strand++) {
       const t = indexOf.get(encodeNode(id, strand === 1));
@@ -317,9 +348,9 @@ export function plainSets<W>(
       const w = walkOf[t];
       for (let o = 0; o < w.length; o++) {
         const x = w[o];
-        if (x < 0 || !plain[x]) continue;
-        const h = hapOf[x];
-        if (stamp[h] === token) continue;
+        if (x < 0) continue;
+        const h = haps[x];
+        if (h === NOT_PLAIN || stamp[h] === token) continue;
         stamp[h] = token;
         added += 1;
       }

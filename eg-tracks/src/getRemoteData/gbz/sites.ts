@@ -55,22 +55,15 @@ export function clustersOf(pairs: Pair[], pos: number[]): Cluster[] {
     /* The pairs come in order of their first anchor, so every pair q already in a cluster
        starts at or before p, and their open spans meet exactly when q ends after p starts
        (max(k0) < min(k1), p's own span being open): the cluster's own end says whether one
-       of its pairs does, without asking each. */
-    const joined = clusters.filter((c) => c.k1 > p.k0);
-    if (!joined.length) {
+       of its pairs does, without asking each. And only the last cluster can: a cluster was
+       begun by a pair that every cluster before it had ended at or before, and the pairs
+       since start no earlier, so none of those has grown or will. */
+    const into = clusters[clusters.length - 1];
+    if (!into || !(into.k1 > p.k0)) {
       clusters.push({ k0: p.k0, k1: p.k1, pairs: [p] });
       continue;
     }
-    const into = joined[0];
-    for (const other of joined.slice(1)) {
-      into.pairs.push(...other.pairs);
-      clusters.splice(clusters.indexOf(other), 1);
-    }
     into.pairs.push(p);
-    for (const other of joined.slice(1)) {
-      into.k0 = Math.min(into.k0, other.k0);
-      into.k1 = Math.max(into.k1, other.k1);
-    }
     into.k0 = Math.min(into.k0, p.k0);
     into.k1 = Math.max(into.k1, p.k1);
   }
@@ -293,4 +286,230 @@ export function leaksInGraph(
   if (check(exit.id, !exit.reverse)) return true;
   for (const id of interior) if (check(id, false) || check(id, true)) return true;
   return false;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   The same checks on numbers (2026-12-19, PLAN-one-walk.md fix 9).
+
+   The checks above follow tables of sets of handle names ("12+"). A band's
+   tally asks them about nearly every node, and making the names and the
+   sets cost more than the checks. Here the band's links are two lists of
+   numbers, a handle is its place in the band's list of handles, and a
+   search marks the places it has seen in a list of numbers. The answers are
+   the same; the checks above stay for the test tools and as the reference
+   these are compared with.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/** The band's links by number. A handle (2 * node id + strand) has a place
+    in `handles`; the lists hold places. */
+export interface Links {
+  /** The handles, ascending. */
+  handles: number[];
+  /** A handle's place, -1 for one the band does not hold. */
+  at(handle: number): number;
+  /** The place of each handle's other strand. */
+  flip: Int32Array;
+  /** The places a place leads to: `outTo[outStart[i] .. outStart[i] + outLen[i])`, in the order
+      adjacencyOf lists them. `inn` the same for the places that lead to it. */
+  outStart: Int32Array;
+  outLen: Int32Array;
+  outTo: Int32Array;
+  innStart: Int32Array;
+  innLen: Int32Array;
+  innTo: Int32Array;
+  /** Two lists of marks for a search, and the number the current search marks with. */
+  seen: Int32Array;
+  back: Int32Array;
+  search: number;
+}
+
+/**
+ * The links of a band. `handles` are every handle of the band, both strands
+ * of each node, ascending; `stored` gives, for a handle, the handles its
+ * stored links lead to (each link in one of its two forms, see adjacencyOf).
+ * Both forms are noted, in the order adjacencyOf notes them, each once.
+ */
+export function linksOf(handles: number[], stored: (handle: number, each: (to: number) => void) => void): Links {
+  const n = handles.length;
+  const place = new Map<number, number>();
+  for (let i = 0; i < n; i++) place.set(handles[i], i);
+  const at = (handle: number) => place.get(handle) ?? -1;
+  const flip = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    flip[i] = at(handles[i] % 2 === 0 ? handles[i] + 1 : handles[i] - 1);
+    if (flip[i] < 0) throw new Error(`The band holds one strand only of handle ${handles[i]}`);
+  }
+  const from: number[] = [];
+  const to: number[] = [];
+  for (let i = 0; i < n; i++) {
+    stored(handles[i], (successor) => {
+      const j = at(successor);
+      if (j < 0) return;
+      from.push(i, flip[j]);
+      to.push(j, flip[i]);
+    });
+  }
+  const outStart = new Int32Array(n + 1);
+  const innStart = new Int32Array(n + 1);
+  for (let k = 0; k < from.length; k++) {
+    outStart[from[k] + 1] += 1;
+    innStart[to[k] + 1] += 1;
+  }
+  for (let i = 0; i < n; i++) {
+    outStart[i + 1] += outStart[i];
+    innStart[i + 1] += innStart[i];
+  }
+  const outTo = new Int32Array(from.length);
+  const innTo = new Int32Array(from.length);
+  const outLen = new Int32Array(n);
+  const innLen = new Int32Array(n);
+  /* A link noted twice counts once, as in a set (a link to a node's own other
+     strand is its own other form). */
+  const add = (list: Int32Array, start: number, len: Int32Array, i: number, value: number) => {
+    const end = start + len[i];
+    for (let p = start; p < end; p++) if (list[p] === value) return;
+    list[end] = value;
+    len[i] += 1;
+  };
+  for (let k = 0; k < from.length; k++) {
+    add(outTo, outStart[from[k]], outLen, from[k], to[k]);
+    add(innTo, innStart[to[k]], innLen, to[k], from[k]);
+  }
+  return { handles, at, flip, outStart, outLen, outTo, innStart, innLen, innTo, seen: new Int32Array(n), back: new Int32Array(n), search: 0 };
+}
+
+/**
+ * sealedInterior on numbers: whether the stretch from the entrance to the
+ * exit (two handles) is sealed. Returns the places the search took in, the
+ * entrance's and the exit's among them, in the order it met them; null when
+ * the stretch is not sealed. `stop` is asked about a place.
+ */
+export function sealedPlaces(links: Links, entrance: number, exit: number, stop?: (place: number) => boolean): number[] | null {
+  const e = links.at(entrance);
+  const x = links.at(exit);
+  /* A handle the band does not hold has no link: the search stays where it
+     starts, or never reaches the exit. */
+  if (e < 0 || x < 0) return entrance === exit ? [] : null;
+  const { flip, outStart, outLen, outTo, innStart, innLen, innTo, seen, back } = links;
+  if (links.search === 2147483647) {
+    /* The marks are 32-bit: begun again before a search's number could pass the largest. */
+    seen.fill(0);
+    back.fill(0);
+    links.search = 0;
+  }
+  const mark = (links.search += 1);
+  const entranceFlip = flip[e];
+  const exitFlip = flip[x];
+  const taken = [e];
+  seen[e] = mark;
+  const stack = [e];
+  while (stack.length) {
+    const v = stack.pop()!;
+    if (v === x) continue;
+    for (let p = outStart[v], end = p + outLen[v]; p < end; p++) {
+      const w = outTo[p];
+      if (w === e || w === entranceFlip || w === exitFlip) return null;
+      if (stop && w !== x && stop(w)) return null;
+      if (seen[w] !== mark) {
+        seen[w] = mark;
+        taken.push(w);
+        stack.push(w);
+      }
+    }
+  }
+  if (seen[x] !== mark) return null;
+  for (const v of taken) {
+    if (v === e || v === x) continue;
+    for (let p = innStart[v], end = p + innLen[v]; p < end; p++) if (seen[innTo[p]] !== mark) return null;
+    for (let p = outStart[v], end = p + outLen[v]; p < end; p++) if (seen[outTo[p]] !== mark) return null;
+  }
+  for (let p = innStart[x], end = p + innLen[x]; p < end; p++) if (seen[innTo[p]] !== mark) return null;
+  /* Backward from the exit, not through the entrance: the same places. */
+  let reached = 1;
+  back[x] = mark;
+  stack.push(x);
+  while (stack.length) {
+    const v = stack.pop()!;
+    if (v === e) continue;
+    for (let p = innStart[v], end = p + innLen[v]; p < end; p++) {
+      const u = innTo[p];
+      if (seen[u] !== mark) return null;
+      if (back[u] !== mark) {
+        back[u] = mark;
+        reached += 1;
+        stack.push(u);
+      }
+    }
+  }
+  return reached === taken.length ? taken : null;
+}
+
+/** sealStops on numbers: `steps` are the reference walk's handles; the stops
+    are asked about a place, `inner` about an exit handle. */
+export interface PlaceStops {
+  site(k0: number, k1: number): (place: number) => boolean;
+  inner(exit: number): ((place: number) => boolean) | undefined;
+}
+export function placeStops(steps: number[], links: Links): PlaceStops {
+  const n = links.handles.length;
+  const { outStart, outLen, outTo, flip } = links;
+  const reachedFromLast = new Uint8Array(n);
+  const last = steps.length ? links.at(steps[steps.length - 1]) : -1;
+  if (last >= 0) {
+    reachedFromLast[last] = 1;
+    const stack = [last];
+    while (stack.length) {
+      const v = stack.pop()!;
+      for (let p = outStart[v], end = p + outLen[v]; p < end; p++) {
+        const w = outTo[p];
+        if (!reachedFromLast[w]) {
+          reachedFromLast[w] = 1;
+          stack.push(w);
+        }
+      }
+    }
+  }
+  /* The step of each node the reference reads once, by node and by the
+     places of its two strands. */
+  const node = (handle: number) => Math.floor(handle / 2);
+  const stepOf = new Map<number, number>();
+  const readTwice = new Set<number>();
+  steps.forEach((handle, k) => {
+    if (stepOf.has(node(handle))) readTwice.add(node(handle));
+    else stepOf.set(node(handle), k);
+  });
+  for (const id of readTwice) stepOf.delete(id);
+  const stepAt = new Int32Array(n).fill(-1);
+  const placeOfStep = steps.map((handle) => links.at(handle));
+  for (const k of stepOf.values()) {
+    const i = placeOfStep[k];
+    if (i < 0) continue;
+    stepAt[i] = k;
+    stepAt[flip[i]] = k;
+  }
+  return {
+    site(k0, k1) {
+      if (readTwice.has(node(steps[k0])) || readTwice.has(node(steps[k1]))) return () => false;
+      const exitPlace = placeOfStep[k1];
+      const lastReachesExit = exitPlace >= 0 && reachedFromLast[exitPlace] === 1;
+      return (place) => {
+        const k = stepAt[place];
+        if (k < 0) return false;
+        if (k < k0) return true;
+        if (k <= k1) return false;
+        return place !== placeOfStep[k] || !lastReachesExit;
+      };
+    },
+    inner(exit) {
+      const x = links.at(exit);
+      if ((x >= 0 && reachedFromLast[x] === 1) || readTwice.has(node(exit))) return undefined;
+      /* The exit's step, where it is a step of the reference on its strand. */
+      const exitStep = stepOf.get(node(exit));
+      const exitAt = exitStep !== undefined && exit === steps[exitStep] ? exitStep : -1;
+      return (place) => {
+        const k = stepAt[place];
+        return k >= 0 && place === placeOfStep[k] && exitAt <= k;
+      };
+    },
+  };
 }
