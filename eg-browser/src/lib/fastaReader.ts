@@ -48,7 +48,7 @@ class ReferenceJob {
 
 function reader(job: ReferenceJob, input: ReferenceInput): FastaReader {
   return {
-    // Never put a remote URL, signed query or file handle in Redux or the DOM.
+    // The active reader never exposes a private URL or file handle.
     filename: "url" in input ? "Remote FASTA" : input.fasta.name,
     remote: "url" in input,
     dispose: () => job.stop(),
@@ -59,6 +59,14 @@ function reader(job: ReferenceJob, input: ReferenceInput): FastaReader {
       return sequences.map((sequence, i) => new SequenceData(intervals[i], sequence));
     },
   };
+}
+
+// An automatic reconnect belongs to the active assembly. Cancel a pending
+// connection when the user changes sessions or chooses a different source.
+export function connectSavedFasta(input: ReferenceInput, chromosomes: Chromosomes) {
+  const job = new ReferenceJob();
+  const ready = job.run({ type: "open", input, chromosomes }).then(() => reader(job, input));
+  return { ready, cancel: () => job.stop() };
 }
 
 // Only a successful attachment hands the worker to the session. Replacing a

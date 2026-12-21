@@ -4,6 +4,7 @@ import { ArrowUpTrayIcon, CheckCircleIcon, XMarkIcon } from "@heroicons/react/24
 import { GenomeHubManager, TrackModel, type GenomeCoordinate } from "wuepgg3-track";
 import { isSiteAssemblyId } from "wuepgg3-track/src/genome-hub/chromosomeValidation";
 import type { Project } from "@/lib/genomeProject/model";
+import { samePublicFasta, savedPublicFasta } from "@/lib/savedPublicFasta";
 import useProjectJob from "@/lib/genomeProject/useProjectJob";
 import type { RootState } from "@/lib/redux/createStore";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
@@ -13,6 +14,7 @@ import { addCustomCollection, addGenomeToCollection } from "@/lib/redux/slices/s
 import { createLocalGenome } from "@/lib/redux/thunk/genome-hub";
 import { beginSessionOpen, matchesCustomGenome } from "@/lib/sessionOpen";
 import { prepareTracks } from "../genome-view/TrackRenderer";
+import { PublicFastaChoice } from "./PublicFastaChoice";
 import "./assemblyBuilder.css";
 
 export default function OpenGenomeProject({ collection }: { collection: string }) {
@@ -29,10 +31,12 @@ export default function OpenGenomeProject({ collection }: { collection: string }
   const [project, setProject] = useState<Project>();
   const [filename, setFilename] = useState("");
   const [id, setId] = useState("");
+  const [connectFasta, setConnectFasta] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const local = existing.find(g => g.id === id);
+  const installedFasta = savedPublicFasta(local?.publicFasta);
   const problem = !isSiteAssemblyId(id)
     ? "Use an ID starting with a letter or number. Only letters, numbers, dots, hyphens and underscores are allowed. Avoid reserved names such as “index”."
     : local && project && !matchesCustomGenome(local, project.genome.chromosomes)
@@ -42,6 +46,7 @@ export default function OpenGenomeProject({ collection }: { collection: string }
   function read(file: File) {
     setError("");
     setFilename(file.name);
+    setConnectFasta(false);
     job.run({ file }, result => {
       if ("project" in result) {
         setId(result.project.genome.id);
@@ -56,7 +61,13 @@ export default function OpenGenomeProject({ collection }: { collection: string }
     setSaving(true);
     setError("");
     try {
-      const assembly = local ?? { ...genome, id, name: genome.name === genome.id ? id : genome.name };
+      // A portable URL requires this recipient's permission. Reusing an ID
+      // always keeps the installed assembly and its existing preferences.
+      const { publicFasta, ...definition } = genome;
+      const assembly = local ?? {
+        ...definition, id, name: genome.name === genome.id ? id : genome.name,
+        ...(connectFasta && publicFasta && { publicFasta }),
+      };
       const genes = tracks.map(({ label, options, flip, files }) => new TrackModel({
         type: "refbed", name: files[0].name, url: "", label, options: { ...options, label },
         flip, files, fileObj: files[0], metadata: { genome: assembly.name || id },
@@ -65,7 +76,9 @@ export default function OpenGenomeProject({ collection }: { collection: string }
         // Another tab may have replaced the local definition during review.
         const all = await GenomeHubManager.getInstance().listCustomGenomes();
         const installed = all.find(g => g.id === id);
-        if (!installed || !matchesCustomGenome(installed, genome.chromosomes)) {
+        if (!installed || !matchesCustomGenome(installed, genome.chromosomes) ||
+            installed.twoBitURL !== local.twoBitURL ||
+            !samePublicFasta(savedPublicFasta(installed.publicFasta), installedFasta)) {
           throw new Error("This local assembly changed. Reload the genome picker or choose a new ID.");
         }
       } else {
@@ -106,11 +119,23 @@ export default function OpenGenomeProject({ collection }: { collection: string }
       <fieldset disabled={saving}>
         <label>Assembly ID
           <input maxLength={128} value={id} spellCheck={false} aria-invalid={!!problem}
-            onChange={e => { setId(e.target.value); setError(""); }} />
+            onChange={e => { setId(e.target.value); setConnectFasta(false); setError(""); }} />
         </label>
         {problem ? <div className="ab-error" role="alert">{problem}</div> : local
           ? <p>This assembly is already on this device. A new session will use it without replacing it.</p>
           : <p>This assembly will be saved in <strong>{collection}</strong> on this device.</p>}
+        {!problem && local && installedFasta && <PublicFastaChoice reference={installedFasta}
+          label="Use the public FASTA saved on this device"
+          hint="Opening this assembly connects to its saved reference. Enter a new ID to open offline."
+          disabled checked onChange={() => {}} />}
+        {!problem && local?.twoBitURL && !installedFasta &&
+          <p>This assembly uses its saved 2bit reference. Enter a new ID to open offline.</p>}
+        {!problem && project.genome.publicFasta && !samePublicFasta(project.genome.publicFasta, installedFasta) &&
+          <PublicFastaChoice reference={project.genome.publicFasta}
+            label={local ? "Public FASTA in this ZIP" : "Save and connect the public FASTA"}
+            hint={local ? "Enter a new ID to use the FASTA links in this ZIP."
+              : "Connect when you open this assembly. Leave unchecked to open offline without saving these links."}
+            checked={!local && connectFasta} onChange={setConnectFasta} disabled={!!local || saving} />}
         <h2>Searchable gene tracks · {project.tracks.length}</h2>
         <ul className="ab-project-tracks">
           {project.tracks.map(t => <li key={t.files[0].name}><CheckCircleIcon aria-hidden />{t.label}</li>)}

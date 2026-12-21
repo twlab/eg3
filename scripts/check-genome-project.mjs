@@ -70,6 +70,74 @@ async function openProject(page, zip) {
   await page.keyboard.press("Escape");
 }
 
+async function checkPublicFastaProject(page, zip) {
+  // Shrink the example assembly around its two gene tracks and serve the
+  // matching FASTA only through the browser context, including worker reads.
+  const reference = { url: "https://example.org/genes.fa", fai: "https://example.org/sizes.fai" };
+  const files = unzipSync(zip.buffer);
+  const genome = JSON.parse(new TextDecoder().decode(files["genome.json"]));
+  genome.chromosomes = [{ name: "chr1", length: 100000 }, { name: "chr2", length: 20000 }];
+  const project = JSON.parse(new TextDecoder().decode(files["project.json"]));
+  files["project.json"] = Buffer.from(JSON.stringify({ ...project, region: "chr1:1-40" }));
+  const bases = "ACgt".repeat(10);
+  const fasta = Buffer.from(">chr1\n" + bases.repeat(2500) + "\n>chr2\n" + "N".repeat(20000) + "\n");
+  const requests = new Set();
+  await page.context().route("https://example.org/**", route => {
+    const req = route.request();
+    const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*",
+      "access-control-expose-headers": "Content-Range" };
+    if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+    requests.add(req.url());
+    if (req.url() === reference.fai) {
+      return route.fulfill({ headers, body: "chr1\t100000\t6\t100000\t100001\nchr2\t20000\t100013\t20000\t20001\n" });
+    }
+    const range = /^bytes=(\d+)-(\d+)$/.exec(req.headers().range);
+    if (req.url() !== reference.url || !range) return route.abort();
+    const start = +range[1], end = Math.min(+range[2], fasta.length - 1);
+    return route.fulfill({ status: 206, body: fasta.subarray(start, end + 1),
+      headers: { ...headers, "content-range": "bytes " + start + "-" + end + "/" + fasta.length } });
+  });
+
+  const panel = page.getByRole("region", { name: "Open genome project" });
+  async function review(publicFasta) {
+    files["genome.json"] = Buffer.from(JSON.stringify({ ...genome, publicFasta }));
+    const tab = button(page, "Add custom genome");
+    if (await tab.getAttribute("aria-pressed") !== "true") await tab.click();
+    await button(page, "Open project").click();
+    await panel.getByLabel("Choose project ZIP").setInputFiles({ ...zip, buffer: Buffer.from(zipSync(files, { level: 0 })) });
+  }
+  await review(reference);
+  const consent = panel.getByRole("checkbox", { name: /Save and connect the public FASTA/ });
+  assert.equal(await consent.isChecked(), false);
+  await consent.check();
+  assert.equal(requests.size, 0);
+  await button(panel, "Open project").click();
+  await page.waitForFunction(text => Array.from(document.querySelectorAll('svg text[dominant-baseline="middle"]'),
+    node => node.textContent).join("").includes(text), bases);
+  assert.deepEqual(requests, new Set([reference.url, reference.fai]));
+
+  // Reusing the ID must keep the previously approved location, even when
+  // another ZIP offers a different reference for the same chromosomes.
+  await page.getByTitle("Back to genome selection").click();
+  await review({ url: "https://example.org/other.fa" });
+  const installed = panel.getByRole("checkbox", { name: /Use the public FASTA saved on this device/ });
+  assert.ok(await installed.isChecked() && await installed.isDisabled());
+  await button(panel, "Open project").click();
+  await button(page, "Tracks").click();
+  await button(page, "Save Genome Project").click();
+  const include = page.getByRole("checkbox", { name: /Include public FASTA links in the ZIP/ });
+  assert.ok(await include.isChecked());
+  for (const expected of [reference, undefined]) {
+    if (!expected) await include.uncheck();
+    const pending = page.waitForEvent("download");
+    await button(page, "Download project ZIP").click();
+    const copy = unzipSync(readFileSync(await (await pending).path()));
+    assert.deepEqual(JSON.parse(new TextDecoder().decode(copy["genome.json"])).publicFasta, expected);
+  }
+  assert.deepEqual(requests, new Set([reference.url, reference.fai]));
+  console.log("Passed public FASTA project consent, reconnect, same-ID reuse and optional ZIP export.");
+}
+
 export async function checkGenomeProject(offlineContext, site) {
   // Nothing except the downloaded bytes can carry over to the recipient.
   async function onDevice(run) {
@@ -136,5 +204,6 @@ export async function checkGenomeProject(offlineContext, site) {
     assert.equal(Object.keys(contents).length, 6);
     assert.equal(JSON.parse(new TextDecoder().decode(contents["hub.config.json"]))[0].label, "Curated genes");
   });
+  await onDevice(page => checkPublicFastaProject(page, zip));
   console.log("Passed offline genome project transfer, same-name tracks, isoforms, jump, reopen, ID conflict and selection.");
 }

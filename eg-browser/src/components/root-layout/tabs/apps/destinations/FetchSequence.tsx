@@ -1,3 +1,4 @@
+import { matchesCustomGenome } from "@/lib/sessionOpen";
 import { sessionPosition } from "@/lib/sessionPosition";
 import { useFastaJob } from "@/lib/fastaReader";
 import type { ReferenceInput } from "@/lib/fastaBytes";
@@ -10,7 +11,13 @@ import { CopyToClip, DisplayedRegionModel, TwoBitSource, GenomeSerializer, Regio
 import "./FetchSequence.css";
 import "./AppForms.css";
 import useExpandedNavigationTab from "@/lib/hooks/useExpandedNavigationTab";
-import { useAppSelector } from "@/lib/redux/hooks";
+import { downloadGenome } from "@/components/genome-hub/downloadGenome";
+import { openingRegion, portableGenome } from "@/lib/genomeProject/model";
+import { PublicFastaDetails } from "@/components/genome-hub/PublicFastaChoice";
+import { savedPublicFasta } from "@/lib/savedPublicFasta";
+import { updatePublicFasta } from "@/lib/redux/thunk/genome-hub";
+import { selectCustomGenomeById } from "@/lib/redux/slices/genomeHubSlice";
+import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
 import { selectCurrentSession } from "@/lib/redux/slices/browserSlice";
 import useCurrentGenome from "@/lib/hooks/useCurrentGenome";
 
@@ -41,18 +48,60 @@ async function readRegion(source: SequenceSource, region: DisplayedRegionModel, 
 type SequenceProps = { source?: SequenceSource; region: DisplayedRegionModel };
 
 function LocalReference({ session, genome }: { session: BrowserSession; genome: IGenome }) {
-  const { reference, setReference } = useLocalReference(session);
+  const dispatch = useAppDispatch();
+  const localAssembly = useAppSelector(state => selectCustomGenomeById(state, session.genomeId));
+  const installed = useMemo(() => localAssembly && matchesCustomGenome(localAssembly, session.chromosomes)
+    && matchesCustomGenome(localAssembly, genome.chromosomes) ? localAssembly : undefined,
+    [localAssembly, session.chromosomes, genome.chromosomes]);
+  const saved = savedPublicFasta(installed?.publicFasta);
+  const { reference, setReference, connecting, connectionError, reconnect } = useLocalReference(session);
+  const [saving, setSaving] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
   const [urlForm, setUrlForm] = useState(false);
   const job = useFastaJob();
 
-  async function attach(files: ReferenceInput) {
+  function downloadReference() {
+    if (!installed || !saved) return;
+    try {
+      downloadGenome(portableGenome({ ...installed, defaultRegion: openingRegion(installed) }));
+    } catch {
+      setError("Could not export this assembly. Check its ID, sequence names and chromosome bands.");
+    }
+  }
+
+  async function forget() {
+    if (!installed || !saved) return;
+    setSaving(true);
+    setError("");
+    try {
+      await dispatch(updatePublicFasta({ genome: installed })).unwrap();
+      if (reference?.saved || connectionError) setReference(session);
+    } catch {
+      setError("Could not remove the saved link. Reopen the assembly and try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function attach(files: ReferenceInput, remember = false) {
     setError("");
     try {
       const source = await job.open(files, genome.chromosomes);
       if (source) {
-        setReference(session, source);
+        const link = remember ? savedPublicFasta(files) : undefined;
+        if (link && installed) {
+          setSaving(true);
+          try {
+            await dispatch(updatePublicFasta({ genome: installed, reference: link })).unwrap();
+          } catch {
+            source.dispose();
+            throw new Error("Could not save the public link. Reopen the assembly and try again.");
+          } finally {
+            setSaving(false);
+          }
+        }
+        setReference(session, source, link);
         setUrlForm(false);
       }
     } catch (err) {
@@ -73,7 +122,10 @@ function LocalReference({ session, genome }: { session: BrowserSession; genome: 
           event.target.value = "";
         }} />
       <strong role="status">{reference?.source.filename ?? (genome.twoBitURL ? "Remote reference" : "No reference attached")}</strong>
-      {!urlForm && (job.busy ? <>
+      {!urlForm && (connecting ? <>
+        <span role="status">Connecting saved FASTA…</span>
+        <button type="button" className="eg-action eg-outline" onClick={() => setReference(session)}>Cancel</button>
+      </> : job.busy ? <>
         <span role="status">Checking reference…</span>
         <button type="button" className="eg-action eg-outline" onClick={job.cancel}>Cancel</button>
       </> : <>
@@ -85,9 +137,21 @@ function LocalReference({ session, genome }: { session: BrowserSession; genome: 
           onClick={() => { setError(""); setReference(session); }}>Detach</button>}
       </>)}
     </div>
-    {urlForm ? <RemoteFastaForm action="Connect reference" busy={job.busy}
+    {urlForm ? <RemoteFastaForm action="Connect reference" allowSave={!!installed} saving={saving} busy={job.busy || saving}
       onCancel={() => { job.cancel(); setError(""); setUrlForm(false); }} onSubmit={attach} />
-    : <p className="eg-panel-note">{reference
+    : saved ? <>
+      <p className="eg-panel-note">{reference?.saved ? "This public FASTA reconnects when the assembly opens."
+        : reference ? "Using a temporary reference. The saved FASTA will reconnect after refresh."
+        : "A public FASTA is saved for this assembly."}</p>
+      <PublicFastaDetails reference={saved} />
+      {!connecting && !job.busy && <div className="eg-app-row">
+        {!reference && <button type="button" disabled={saving} className="eg-action eg-outline"
+          onClick={() => { setError(""); reconnect(session); }}>{connectionError ? "Retry" : "Reconnect"}</button>}
+        <button type="button" disabled={saving} className="eg-action eg-outline"
+          title="Download the assembly, ruler and saved public FASTA links" onClick={downloadReference}>Download genome JSON</button>
+        <button type="button" disabled={saving} className="eg-action eg-outline" onClick={forget}>Forget saved link</button>
+      </div>}
+    </> : <p className="eg-panel-note">{reference
       ? "Connected for this session. Reconnect after refreshing." + (genome.twoBitURL ? " Detach to use the remote reference." : "")
       : "Choose the FASTA and .fai together. Include .gzi for BGZF. Each index can be up to 32 MiB."}</p>}
     {error && <p role="alert">{error}</p>}

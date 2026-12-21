@@ -255,7 +255,14 @@ Try **Fetch** at `ctgA:1-40`. For **Batch fetch**, enter `ctgB:1-20` and `ctgA:2
 
 ![Fetch Sequence showing the local reference and both example results](./img/local-fasta-fetch.png)
 
-Use **Replace files** or **Use URL** to update the source. A failed replacement leaves the current reference in place. **Detach** clears the local results and restores the assembly's remote reference if one was configured. Reconnect the files or URL after refreshing the page.
+For automatic reconnection, choose **Use URL**, enter a public address, check **[Remember this public FASTA](pick-genome.md#remember-fasta)** and click **Connect reference**. Expand the host name to check the saved addresses.
+
+![Fetch Sequence with a saved FASTA, Download genome JSON and Forget saved link](./img/remember-saved.png)
+
+- **Download genome JSON** saves a copy of the assembly with a ruler and its public reference links. Use a [project ZIP](pick-genome.md#genome-project) to include searchable gene tracks.
+- **Replace files** and **Use URL** let you switch temporarily. A failed replacement leaves the current reference in place. Only checking **Remember this public FASTA** replaces the saved link.
+- **Detach** clears the current results and disconnects the FASTA. **Reconnect** restores the saved reference. **Forget saved link** removes it from this device.
+- After a refresh, local files and temporary links must be selected again. A saved public reference reconnects automatically.
 
 ### Sequence of the current view
 

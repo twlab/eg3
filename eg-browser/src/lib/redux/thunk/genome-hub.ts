@@ -21,7 +21,7 @@ export const refreshLocalGenomes = createAsyncThunk(
       const customGenomes = await genomeHubManager.listCustomGenomes();
       thunkApi.dispatch(localGenomes(customGenomes));
       thunkApi.dispatch(setCustomGenomesLoadStatus("success"));
-    } catch (error) {
+    } catch {
       thunkApi.dispatch(setCustomGenomesLoadStatus("failed"));
     }
   },
@@ -44,6 +44,14 @@ export const createLocalGenome = createAsyncThunk(
     }
     thunkApi.dispatch(localGenomes(genomes));
     thunkApi.dispatch(setCustomGenomesLoadStatus("success"));
+  },
+);
+
+export const updatePublicFasta = createAsyncThunk(
+  "genome-hub/updatePublicFasta",
+  async ({ genome, reference }: { genome: IGenome; reference?: IGenome["publicFasta"] }, thunkApi) => {
+    const genomes = await GenomeHubManager.getInstance().updatePublicFasta(genome, reference);
+    thunkApi.dispatch(localGenomes(genomes));
   },
 );
 

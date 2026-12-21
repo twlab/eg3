@@ -1,3 +1,5 @@
+import type { PublicFasta } from "../genome-hub/publicFasta";
+
 export interface SnpSearchConfig {
   species: string;
   assembly: string;
@@ -15,6 +17,7 @@ export interface IGenome {
   publicHubData?: any;
   annotationTracks?: any;
   twoBitURL?: string;
+  publicFasta?: PublicFasta;
   snpSearch?: false | SnpSearchConfig;
   customGenome?: boolean | null;
 }

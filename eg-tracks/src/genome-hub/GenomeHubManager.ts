@@ -1,5 +1,6 @@
 import type { IGenome } from "../types/genome-hub";
 import LocalGenomeRepository from "./LocalGenomeRepository";
+import type { PublicFasta } from "./publicFasta";
 
 export default class GenomeHubManager {
   private readonly localGenomeRepository: LocalGenomeRepository;
@@ -51,6 +52,13 @@ export default class GenomeHubManager {
   async createGenome(genome: IGenome): Promise<IGenome[]> {
     const genomes = await this.localGenomeRepository.createGenome(genome);
     this.genomeCache.set(genome.id, genome);
+    return genomes;
+  }
+
+  async updatePublicFasta(genome: IGenome, reference?: PublicFasta): Promise<IGenome[]> {
+    const genomes = await this.localGenomeRepository.updatePublicFasta(genome, reference);
+    const updated = genomes.find(item => item.id === genome.id);
+    if (updated) this.genomeCache.set(genome.id, updated);
     return genomes;
   }
 

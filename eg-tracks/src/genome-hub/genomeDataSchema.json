@@ -103,6 +103,16 @@
       }
     },
     "twoBitURL": { "type": "string" },
+    "publicFasta": {
+      "type": "object",
+      "required": ["url"],
+      "additionalProperties": false,
+      "properties": {
+        "url": { "type": "string" },
+        "fai": { "type": "string" },
+        "gzi": { "type": "string" }
+      }
+    },
     "snpSearch": {
       "oneOf": [
         { "const": false },

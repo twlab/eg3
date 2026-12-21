@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ArrowDownTrayIcon } from "@heroicons/react/24/outline";
 import type { IGenome } from "wuepgg3-track";
 import { isSiteAssemblyId } from "wuepgg3-track/src/genome-hub/chromosomeValidation";
+import { PublicFastaChoice } from "@/components/genome-hub/PublicFastaChoice";
 import { suggestAssemblyId } from "@/components/genome-hub/assemblyBuilder";
 import { useNavigation } from "@/components/core-navigation/NavigationStack";
 import Button from "@/components/ui/button/Button";
@@ -13,6 +14,7 @@ import useCurrentGenome from "@/lib/hooks/useCurrentGenome";
 import useMidSizeNavigationTab from "@/lib/hooks/useMidSizeNavigationTab";
 import { useAppSelector } from "@/lib/redux/hooks";
 import { selectCurrentSession, type BrowserSession } from "@/lib/redux/slices/browserSlice";
+import { savedPublicFasta } from "@/lib/savedPublicFasta";
 import { matchesCustomGenome } from "@/lib/sessionOpen";
 import { sessionPosition, sessionRegionLabel } from "@/lib/sessionPosition";
 import "./TrackImport.css";
@@ -35,6 +37,9 @@ function ProjectForm({ session, genome }: { session: BrowserSession; genome: IGe
   const job = useProjectJob();
   const [excluded, setExcluded] = useState(new Set<string | number>());
   const [saved, setSaved] = useState("");
+  const [includeFasta, setIncludeFasta] = useState(true);
+  // A replacement or a signed link attached in this session is never exported.
+  const publicFasta = savedPublicFasta(genome.publicFasta);
   const needsId = !isSiteAssemblyId(genome.id);
   const [id, setId] = useState(() => needsId ? suggestAssemblyId(genome.id) : genome.id);
   const tracks = session.tracks.flatMap(t => {
@@ -59,7 +64,10 @@ function ProjectForm({ session, genome }: { session: BrowserSession; genome: IGe
     setSaved("");
     const { name, chromosomes, cytobands } = genome;
     job.run({ project: {
-      genome: { id, name, chromosomes, cytobands, defaultRegion: openingRegion(genome) },
+      genome: {
+        id, name, chromosomes, cytobands, defaultRegion: openingRegion(genome),
+        ...(includeFasta && publicFasta && { publicFasta }),
+      },
       region, tracks: selected.map(t => t.track),
     } }, result => {
       if (!("archive" in result)) return;
@@ -106,7 +114,11 @@ function ProjectForm({ session, genome }: { session: BrowserSession; genome: IGe
           </label>)}
         </div>
       </fieldset>
-      <p className="eg-import-hint">The ZIP includes chromosome sizes, local gene data and both indexes. DNA sequence, remote resources and session settings stay out of the ZIP.
+      {publicFasta && <PublicFastaChoice reference={publicFasta} checked={includeFasta} disabled={busy}
+        label="Include public FASTA links in the ZIP"
+        hint="Anyone with the ZIP can see these saved links. Temporary references stay in this session."
+        onChange={checked => { setIncludeFasta(checked); setSaved(""); }} />}
+      <p className="eg-import-hint">The ZIP includes chromosome sizes, local gene data and both indexes. DNA sequence, remote tracks and session settings stay out of the ZIP.
         {other > 0 && " " + other + (other === 1 ? " other track is" : " other tracks are") + " excluded."}</p>
       {(limit || job.error) && <p role="alert" className="eg-import-error">{job.error || "Choose up to 100 tracks and 256 MiB of files per project."}</p>}
       {saved && <p role="status">Keep <strong>{saved}</strong> to restore these files after a reload. Go to Add custom genome → Open project.</p>}

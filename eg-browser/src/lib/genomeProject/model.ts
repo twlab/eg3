@@ -1,4 +1,5 @@
 import type { IGenome, ITrackModel } from "wuepgg3-track";
+import { parsePublicFasta } from "wuepgg3-track/src/genome-hub/publicFasta";
 import { refBedUrls } from "wuepgg3-track/src/geneSearch/sources";
 import { isSiteAssemblyId, reserved, validBandRange, validChromosomeName } from "wuepgg3-track/src/genome-hub/chromosomeValidation";
 import { buildAssembly } from "@/components/genome-hub/assemblyBuilder";
@@ -68,8 +69,8 @@ export function openingRegion(genome: IGenome) {
     first.name + ":1-" + Math.min(100000, first.length);
 }
 
-// Construct a new local definition, even for a previously imported JSON genome.
-// Project files must never cause a remote sequence, hub or script to be fetched.
+// Construct a new definition. Only public FASTA links are portable.
+// Preview must never fetch the reference, tracks or any other remote data.
 export function portableGenome(input: unknown): IGenome {
   if (!record(input) || !isSiteAssemblyId(input.id) || !Array.isArray(input.chromosomes) || !input.chromosomes.length) {
     throw new Error("Check the assembly ID and chromosome list in genome.json.");
@@ -91,6 +92,7 @@ export function portableGenome(input: unknown): IGenome {
   const [chromosome, limits] = region.split(":");
   const [start, end] = limits.split("-");
   const genome = buildAssembly(input.id, chromosomes, chromosome, start, end);
+  if (input.publicFasta !== undefined) genome.publicFasta = parsePublicFasta(input.publicFasta);
   genome.name = label(input.name || input.id);
   if (reserved(genome.name)) throw new Error("Choose a non-reserved assembly name.");
   if (input.cytobands != null) {

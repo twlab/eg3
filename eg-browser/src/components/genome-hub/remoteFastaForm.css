@@ -13,4 +13,4 @@
 .eg-reference-url summary { cursor: pointer; color: var(--panel-accent); }
 .eg-reference-url details label { margin-top: 8px; }
 .eg-reference-url p { font-size: 13px; color: var(--panel-muted); }
-.eg-reference-url > div { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.eg-reference-url > .eg-reference-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }

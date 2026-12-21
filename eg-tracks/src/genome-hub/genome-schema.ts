@@ -3,6 +3,7 @@ import validate from "./validateGenomeStructure";
 import type { IGenome } from "../types/genome-hub";
 import { validBandRange, validChromosomeName } from "./chromosomeValidation";
 import { validSnpSearch } from "./snpSearch";
+import { parsePublicFasta } from "./publicFasta";
 
 export { genomeDataSchema };
 
@@ -59,6 +60,16 @@ export function validateGenomeData(data: any): {
           keyword: "snpSearch", schemaPath: "#/properties/snpSearch", params: {},
           instancePath: "/snpSearch", message: "SNP search must match the species and assembly",
         });
+      }
+      if (item.publicFasta !== undefined) {
+        try {
+          parsePublicFasta(item.publicFasta);
+        } catch (error) {
+          errors.push({
+            keyword: "publicFasta", schemaPath: "#/properties/publicFasta", params: {},
+            instancePath: "/publicFasta", message: error instanceof Error ? error.message : "Invalid public FASTA reference",
+          });
+        }
       }
     }
     if (errors.length) {

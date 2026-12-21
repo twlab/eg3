@@ -35,7 +35,7 @@ import { fetchBundle } from "@/lib/redux/thunk/session";
 // in RootLayout should not send fresh callbacks through every track.
 export default memo(function GenomeView() {
   const currentSession = useAppSelector(selectCurrentSession);
-  const { reference } = useLocalReference(currentSession);
+  const { reference, connectionError, reconnect, setReference } = useLocalReference(currentSession);
   const currentState = useAppSelector(selectCurrentState);
 
   const dispatch = useAppDispatch();
@@ -59,7 +59,7 @@ export default memo(function GenomeView() {
 
   // const bundleId = currentSession.bundleId;
 
-  const setScreenshotData = (screenShotData: { [key: string]: any }) => {
+  const setScreenshotData = (screenShotData: Record<string, unknown>) => {
     dispatch(updateScreenShotData(screenShotData));
   };
 
@@ -116,6 +116,12 @@ export default memo(function GenomeView() {
     genomeConfig &&
     (currentSession.genomeId === genomeConfig.name ||
       currentSession.genomeId === genomeConfig.id) ? (
+    <>
+    {connectionError && <div role="alert" className="px-3 py-1 text-sm">
+      {connectionError} You can still browse tracks.
+      <button type="button" className="ml-2 underline" onClick={() => reconnect(currentSession)}>Retry</button>
+      <button type="button" className="ml-2 underline" onClick={() => setReference(currentSession)}>Dismiss</button>
+    </div>}
     <InteractionHost key={currentSession.id} tracks={currentSession.tracks}>
       <TrackContainerRepresentable
         genomeName={currentSession.genomeId}
@@ -148,5 +154,6 @@ export default memo(function GenomeView() {
         height={currentSession.height}
       />
     </InteractionHost>
+    </>
   ) : null;
 });
