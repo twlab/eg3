@@ -1,5 +1,9 @@
 import { sessionPosition } from "@/lib/sessionPosition";
-import { useId, useMemo, useState } from "react";
+import { createLocalFasta } from "@/lib/localFasta";
+import { fastaPair, MAX_INDEX_BYTES, useLocalReference } from "@/lib/localReferences";
+import type { BrowserSession } from "@/lib/redux/slices/browserSlice";
+import type { IGenome, SequenceSource } from "wuepgg3-track";
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { CopyToClip, DisplayedRegionModel, TwoBitSource, GenomeSerializer, RegionSet } from "wuepgg3-track";
 import "./FetchSequence.css";
 import "./AppForms.css";
@@ -14,7 +18,7 @@ chr1:10001000-10001400`;
 
 type Result = { fasta: string } | { error: string };
 
-async function readRegion(source: TwoBitSource, region: DisplayedRegionModel, label: string): Promise<Result> {
+async function readRegion(source: SequenceSource, region: DisplayedRegionModel, label: string): Promise<Result> {
   try {
     // Require one segment before the track reader merges nearby loci.
     const segments = region.getFeatureSegments();
@@ -24,12 +28,65 @@ async function readRegion(source: TwoBitSource, region: DisplayedRegionModel, la
       return { error: "The reference has no complete sequence for this region." };
     }
     return { fasta: `>${label}\n${record.sequence}` };
-  } catch {
+  } catch (error) {
+    if ("filename" in source && error instanceof Error && !(error instanceof DOMException)) {
+      return { error: error.message };
+    }
     return { error: "Could not read the reference sequence. Check the region and try again." };
   }
 }
 
-type SequenceProps = { source?: TwoBitSource; region: DisplayedRegionModel };
+type SequenceProps = { source?: SequenceSource; region: DisplayedRegionModel };
+
+function LocalReference({ session, genome }: { session: BrowserSession; genome: IGenome }) {
+  const { reference, setReference } = useLocalReference(session);
+  const input = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const request = useRef(0);
+  useEffect(() => () => { request.current++; }, []);
+
+  async function attach(files: FileList) {
+    const pair = fastaPair(files);
+    if (!pair) {
+      setError("Choose the uncompressed FASTA and its .fai index together.");
+      return;
+    }
+    const token = ++request.current;
+    setError("");
+    setBusy(true);
+    try {
+      if (pair.index.size > MAX_INDEX_BYTES) throw new Error("Choose a FASTA index up to 32 MB.");
+      const source = await createLocalFasta(pair.fasta, await pair.index.text(), genome.chromosomes);
+      if (request.current === token) setReference(session, source);
+    } catch (err) {
+      if (request.current === token) setError(err instanceof Error ? err.message : "Could not open the files.");
+    } finally {
+      if (request.current === token) setBusy(false);
+    }
+  }
+
+  return <section className="eg-panel-section">
+    <h2 className="eg-panel-heading">Reference DNA</h2>
+    <div className="eg-app-row">
+      <input hidden type="file" multiple ref={input} aria-label="Local FASTA and index"
+        onChange={event => {
+          if (event.target.files?.length) void attach(event.target.files);
+          event.target.value = "";
+        }} />
+      <strong role="status">{reference?.source.filename ?? (genome.twoBitURL ? "Remote reference" : "No reference attached")}</strong>
+      <button type="button" className="eg-action eg-outline" disabled={busy} onClick={() => input.current?.click()}>
+        {busy ? "Checking…" : reference ? "Replace files" : "Choose FASTA and index"}
+      </button>
+      {reference && <button type="button" className="eg-action eg-outline" disabled={busy}
+        onClick={() => { setError(""); setReference(session); }}>Detach</button>}
+    </div>
+    <p className="eg-panel-note">{reference
+      ? "Local to this session. Reconnect after refreshing." + (genome.twoBitURL ? " Detach to use the remote reference." : "")
+      : "Select the uncompressed FASTA and its .fai index together. Both stay on this device."}</p>
+    {error && <p role="alert">{error}</p>}
+  </section>;
+}
 
 function CurrentSequence({ source, region }: SequenceProps) {
   const [result, setResult] = useState<Result>();
@@ -60,8 +117,8 @@ function CurrentSequence({ source, region }: SequenceProps) {
   </section>;
 }
 
-function BatchSequence({ source, region }: SequenceProps) {
-  const [query, setQuery] = useState(defaultQueryList);
+function BatchSequence({ source, region, initialQuery }: SequenceProps & { initialQuery: string }) {
+  const [query, setQuery] = useState(initialQuery);
   const [busy, setBusy] = useState(false);
   const [validation, setValidation] = useState("");
   const [fasta, setFasta] = useState("");
@@ -134,6 +191,7 @@ function BatchSequence({ source, region }: SequenceProps) {
 export function FetchSequence() {
   useExpandedNavigationTab();
   const session = useAppSelector(selectCurrentSession);
+  const { reference } = useLocalReference(session);
   const genome = useCurrentGenome();
   const config = useMemo(() => genome && GenomeSerializer.deserialize(genome), [genome]);
   const set = session?.selectedRegionSet;
@@ -150,15 +208,20 @@ export function FetchSequence() {
     }
   }, [config, set, position]);
   const url = config?.twoBitURL;
-  const source = useMemo(() => url ? new TwoBitSource(url) : undefined, [url]);
+  const local = reference?.source;
+  const source = useMemo(() => local ?? (url ? new TwoBitSource(url) : undefined), [local, url]);
 
   return <div className="eg-app-form" key={session?.id}>
     {!config ? <p className="eg-panel-section" role="status">Loading genome…</p>
       : !region ? <p className="eg-panel-section" role="alert">Choose a valid region in the browser first.</p>
       : <>
-        {!source && <p className="eg-panel-section" role="status">This assembly has no reference sequence file.</p>}
-        <CurrentSequence key={region.currentRegionAsInput()} source={source} region={region} />
-        <BatchSequence source={source} region={region} />
+        {session?.customGenome && genome ? <LocalReference session={session} genome={genome} />
+          : !source && <p className="eg-panel-section" role="status">This assembly has no reference sequence file.</p>}
+        <Fragment key={reference?.revision ?? 0}>
+          <CurrentSequence key={region.currentRegionAsInput()} source={source} region={region} />
+          <BatchSequence source={source} region={region}
+            initialQuery={session?.customGenome ? (region.getWidth() <= SEQ_LIMIT ? region.currentRegionAsInput() : "") : defaultQueryList} />
+        </Fragment>
       </>}
   </div>;
 }

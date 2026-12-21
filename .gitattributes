@@ -1,1 +1,3 @@
 docs/static/downloads/eg3-mirror.yaml linguist-generated=true
+# FASTA index offsets depend on the exact line endings.
+docs/static/downloads/local/example.fa text eol=lf

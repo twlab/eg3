@@ -88,7 +88,7 @@ Open **Add custom genome** on the start page. The Browser saves your assembly on
 
 ### Build from chromosome sizes or a FASTA index
 
-1. Under **Build from sizes**, click **Try an example** to start with three chromosomes. For your own assembly, choose or drop a plain-text chromosome sizes file or a five-column FASTA index (`.fai`) up to 32 MB. Use the index beside your FASTA file. Only sequence names and lengths are saved.
+1. Under **Build from sizes**, click **Try an example** to start with three chromosomes. For your own assembly, choose or drop a plain-text chromosome sizes file or a five-column FASTA index (`.fai`) up to 32 MB. Use the index alone for coordinates or [include the FASTA](#local-fasta) to display DNA. Only sequence names and lengths are saved from the index.
 2. Check the sequence count and **Assembly ID**. Choose a new ID for each local assembly. The builder prevents overwriting an existing ID.
 3. Choose the chromosome or contig and the **Start** and **End** of the opening region. Positions start at 1 and include both ends. The initial view covers the first 100,000 bases or the entire sequence if shorter.
 4. If you want a portable copy, click **Download JSON** before opening. Click **Save and open** to see the ruler.
@@ -106,6 +106,28 @@ contig-43  25000
 
 **Try gene search.** Open **Tracks → [Build Gene Track](../tracks/searchable-refbed.md#builder)** and choose **Try an example → Build track → Add to browser**. Click the coordinates, search for `DEMO1` and compare the two isoforms. You can also supply your own GTF or GFF3.
 
+### View a local FASTA reference {#local-fasta}
+
+An uncompressed FASTA and its matching five-column index let you see bases on the ruler and retrieve DNA without uploading your reference. The Browser uses the index to read small sections of the file.
+
+**Try the example**
+
+1. Download <a href={useBaseUrl('/downloads/local/example.fa')} download="example.fa">example.fa</a> and <a href={useBaseUrl('/downloads/local/example.fa.fai')} download="example.fa.fai">example.fa.fai</a>. Keep the original line endings.
+2. In **Add custom genome → Build from sizes**, select or drop both files together. If you already chose the index, click **Choose FASTA** to add the sequence.
+3. Choose an unused assembly ID, keep **ctgA** and set **End** to **40**. Click **Save and open**.
+
+![The example index and FASTA ready to open at ctgA bases 1 to 40](./img/local-fasta-builder.png)
+
+Zoom in until the individual letters appear. The example begins with `ACGTGCTAACgtca`. Lowercase bases stay lowercase.
+
+![The navigator and ruler showing the first 40 bases of ctgA](./img/local-fasta-ruler.png)
+
+**Reconnect after refresh** or after opening a project ZIP. Open **Apps → [Fetch Sequence](apps.md#fetch-sequence) → Choose FASTA and index** and select both files together. You can also attach a reference to an assembly built from chromosome sizes. All sequence names and lengths must match. **Replace files** refreshes the reference even if the filenames are unchanged. **Detach** removes the reference from this session.
+
+**Use your own files.** If you need an index, run [samtools faidx](https://www.htslib.org/doc/samtools-faidx.html) on the uncompressed FASTA. For example, `samtools faidx reference.fa` creates `reference.fa.fai`. Regenerate it after editing or rewrapping the FASTA. A matching index describes the file layout and cannot verify every base. The Browser checks the index and samples the file when you open it, then checks other sequence headers as you browse. Compressed FASTA files are not supported for local display.
+
+The Browser keeps access to the selected file for this session until you detach it, delete the session or reload the page. The assembly JSON, saved sessions and project ZIP omit the FASTA and its index. Exported figures can show the bases visible on screen.
+
 ### Save and open a genome project {#genome-project}
 
 A genome project keeps a custom assembly and its searchable gene tracks together in one ZIP. You can reopen it on another computer or send a copy to a colleague. The Browser reads and writes the project locally.
@@ -119,7 +141,7 @@ A genome project keeps a custom assembly and its searchable gene tracks together
 
 ![Open project preview showing the assembly ID, opening region and gene tracks](./img/open-genome-project.png)
 
-**Keep the ZIP.** After a refresh, the assembly stays on this device. Open the ZIP again to restore the local tracks and gene search.
+**Keep the ZIP.** After a refresh, the assembly stays on this device. Open the ZIP again to restore the local tracks and gene search. To see DNA, [reconnect the FASTA and index](#local-fasta) separately.
 
 **Save your own project**
 

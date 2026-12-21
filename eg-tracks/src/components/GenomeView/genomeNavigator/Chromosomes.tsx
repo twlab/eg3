@@ -13,6 +13,8 @@ import {
   FeaturePlacer,
   PlacementMode,
 } from "../../../models/getXSpan/FeaturePlacer";
+import { SequenceSourceContext } from "../../../lib/SequenceSourceContext";
+import type { SequenceSource } from "../../../types";
 import TwoBitSource from "../../../getRemoteData/TwoBitSource";
 import { TranslatableG } from "../TrackComponents/geneAnnotationTrackComponents/TranslatableG";
 import { SequenceData } from "../../../models/SequenceData";
@@ -60,7 +62,7 @@ interface ChromosomesProps {
 }
 
 interface ChromosomesState {
-  sequenceData: Array<any>; // Optional array of features within the sequence
+  sequenceData: SequenceData[];
 }
 
 class Chromosomes extends React.PureComponent<
@@ -85,8 +87,10 @@ class Chromosomes extends React.PureComponent<
     minXwidthPerBase: 1,
     hideCytoband: false,
   };
-  twoBitSource: TwoBitSource | null;
-  fastaSeq: any;
+  static contextType = SequenceSourceContext;
+  declare context: React.ContextType<typeof SequenceSourceContext>;
+  private remote = memoizeOne((url: string) => new TwoBitSource(url));
+  private request?: { source: SequenceSource | string; region: DisplayedRegionModel };
   featurePlacer: FeaturePlacer;
 
   constructor(props) {
@@ -94,15 +98,6 @@ class Chromosomes extends React.PureComponent<
     this.state = {
       sequenceData: [],
     };
-    this.twoBitSource = props.genomeConfig.twoBitURL
-      ? new TwoBitSource(props.genomeConfig.twoBitURL)
-      : null;
-    this.fastaSeq = props.genomeConfig.fastaSeq
-      ? props.genomeConfig.fastaSeq
-      : "";
-    this.fetchSequence = throttle(this.fetchSequence, 500);
-    // this.fetchSequence(props);
-
     this.featurePlacer = new FeaturePlacer();
     this.featurePlacer.placeFeatures = memoizeOne(
       this.featurePlacer.placeFeatures
@@ -110,67 +105,62 @@ class Chromosomes extends React.PureComponent<
   }
 
   componentDidMount() {
-    this.fetchSequence(this.props);
+    this.updateSequence();
   }
-  /**
-   * Fetches sequence data for the view region stored in `props`, if zoomed in enough.
-   *
-   * @param {Object} props - props as specified by React
-   */
-  fetchSequence = async (props) => {
-    if (!(this.twoBitSource || this.fastaSeq.length)) {
+
+  componentDidUpdate() {
+    this.updateSequence();
+  }
+
+  componentWillUnmount() {
+    this.request = undefined;
+    this.fetchSequence.cancel();
+  }
+
+  private getSource(): SequenceSource | string | undefined {
+    if (this.context) return this.context;
+    const { fastaSeq, twoBitURL } = this.props.genomeConfig;
+    if (fastaSeq) return fastaSeq;
+    return twoBitURL ? this.remote(twoBitURL) : undefined;
+  }
+
+  private updateSequence() {
+    const { viewRegion, width, minXwidthPerBase } = this.props;
+    const visible = width / viewRegion.getWidth() > (minXwidthPerBase ?? 1);
+    const source = visible ? this.getSource() : undefined;
+
+    // Keep throttling pans, but update immediately on attach, detach, or
+    // crossing the zoom threshold (including a change in viewport width).
+    if (source !== this.request?.source) {
+      this.fetchSequence.cancel();
+    } else if (!source || this.request?.region === viewRegion) {
       return;
     }
 
-    const drawModel = new LinearDrawingModel(props.viewRegion, props.width);
-    if (drawModel.basesToXWidth(1) > props.minXwidthPerBase) {
-      let sequence: Array<any> = [];
-      if (this.fastaSeq.length) {
-        const interval = props.viewRegion.getContextCoordinates();
-        const seq = this.fastaSeq.slice(interval.start, interval.end);
-        sequence = props.viewRegion
-          .getGenomeIntervals()
-          .map((locus) => new SequenceData(locus, seq));
-        this.setState({ sequenceData: sequence });
-      } else {
-        try {
-          sequence = await this.twoBitSource!.getData(props.viewRegion);
-          if (this.props.viewRegion === props.viewRegion) {
-            // Check that when the data comes in, we still want it
-            this.setState({ sequenceData: sequence });
-          }
-        } catch (error) {
-          console.error(error);
-        }
-      }
-    }
-  };
-
-  /**
-   * If zoomed in enough, fetches sequence.
-   *
-   * @param {Object} nextProps - props as specified by React
-   */
-  // UNSAFE_componentWillReceiveProps(nextProps) {
-  //     if (this.props.viewRegion !== nextProps.viewRegion) {
-  //         const drawModel = new LinearDrawingModel(nextProps.viewRegion, nextProps.width);
-  //         if (drawModel.basesToXWidth(1) > nextProps.minXwidthPerBase) {
-  //             this.fetchSequence(nextProps);
-  //         }
-  //     }
-  // }
-
-  componentDidUpdate(prevProps, prevState) {
-    if (this.props.viewRegion !== prevProps.viewRegion) {
-      const drawModel = new LinearDrawingModel(
-        this.props.viewRegion,
-        this.props.width
-      );
-      if (drawModel.basesToXWidth(1) > this.props.minXwidthPerBase!) {
-        this.fetchSequence(this.props);
-      }
-    }
+    this.request = source ? { source, region: viewRegion } : undefined;
+    if (this.state.sequenceData.length) this.setState({ sequenceData: [] });
+    if (source) this.fetchSequence();
   }
+
+  private fetchSequence = throttle(async () => {
+    const request = this.request;
+    if (!request) return;
+    const { source, region } = request;
+    try {
+      let sequenceData: SequenceData[];
+      if (typeof source === "string") {
+        const { start, end } = region.getContextCoordinates();
+        const seq = source.slice(start, end);
+        sequenceData = region.getGenomeIntervals().map(locus => new SequenceData(locus, seq));
+      } else {
+        sequenceData = await source.getData(region);
+      }
+      // A replacement file can have exactly the same region as a pending read.
+      if (this.request === request) this.setState({ sequenceData });
+    } catch (error) {
+      if (this.request === request) console.error(error);
+    }
+  }, 500);
 
   /**
    *

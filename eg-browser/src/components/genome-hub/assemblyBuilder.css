@@ -63,6 +63,8 @@
 }
 .ab-paste textarea { font-family: ui-monospace, monospace; margin: 12px 0 8px; }
 .eg-assembly-builder fieldset h2 { margin: 16px 0 8px; }
+.ab-reference { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; align-items: center; }
+.ab-reference > div { flex: 1 1 220px; min-width: 0; }
 .ab-region { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 12px; margin-bottom: 6px; }
 .ab-bottom { border-top: 1px solid var(--panel-line); margin-top: 16px; padding-top: 14px; justify-content: space-between; }
 .ab-bottom > p { max-width: 26em; }

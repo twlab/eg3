@@ -8,12 +8,15 @@ import { createSession } from "@/lib/redux/slices/browserSlice";
 import { selectCustomGenomes } from "@/lib/redux/slices/genomeHubSlice";
 import { addCustomCollection, addGenomeToCollection } from "@/lib/redux/slices/settingsSlice";
 import { createLocalGenome } from "@/lib/redux/thunk/genome-hub";
+import { createLocalFasta } from "@/lib/localFasta";
+import { fastaPair, MAX_INDEX_BYTES, useLocalReference } from "@/lib/localReferences";
+import { selectCurrentSession } from "@/lib/sessionPosition";
 import { beginSessionOpen } from "@/lib/sessionOpen";
 import { prepareTracks } from "../genome-view/TrackRenderer";
 import { buildAssembly, parseAssemblyText, suggestAssemblyId } from "./assemblyBuilder";
 import "./assemblyBuilder.css";
 
-type Source = ReturnType<typeof parseAssemblyText> & { filename: string };
+type Source = ReturnType<typeof parseAssemblyText> & { filename: string; indexText?: string };
 const sample = "chr1\t248956422\nchr2\t242193529\nchr3\t198295559";
 const bp = (length: number) => length.toLocaleString("en-US") + " bp";
 
@@ -31,6 +34,9 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
   const store = useStore<RootState>();
   const existing = useAppSelector(selectCustomGenomes);
   const input = useRef<HTMLInputElement>(null);
+  const { setReference } = useLocalReference();
+  const [fasta, setFasta] = useState<File>();
+  const sequenceInput = useRef<HTMLInputElement>(null);
   const read = useRef(0);
   const mounted = useRef(false);
   const [source, setSource] = useState<Source>();
@@ -56,16 +62,31 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
     setError("");
   }
 
-  async function load(data: File | string, label: string) {
+  function chooseFiles(files: FileList) {
+    if (!files.length) return;
+    if (files.length === 1) return load(files[0], files[0].name);
+    const pair = fastaPair(files);
+    if (!pair) {
+      read.current++;
+      setError("Choose one sizes file, or one .fai index and its uncompressed FASTA file.");
+      return;
+    }
+    return load(pair.index, pair.index.name, pair.fasta);
+  }
+
+  async function load(data: File | string, label: string, sequence?: File) {
     const token = ++read.current;
     setError("");
     try {
-      if (typeof data !== "string" && data.size > 32 * 1024 * 1024) {
-        throw new Error("Choose a chromosome sizes file or FASTA index up to 32 MB. The FASTA sequence itself is unnecessary.");
+      if (typeof data !== "string" && data.size > MAX_INDEX_BYTES) {
+        throw new Error("Choose a chromosome sizes file or FASTA index up to 32 MB. To include DNA, select the FASTA together with its .fai index.");
       }
-      const parsed = parseAssemblyText(typeof data === "string" ? data : await data.text());
+      const content = typeof data === "string" ? data : await data.text();
+      const parsed = parseAssemblyText(content);
+      if (sequence && parsed.format !== "fai") throw new Error("Choose a five-column FASTA index with the sequence file.");
       if (token !== read.current) return;
-      setSource({ ...parsed, filename: label });
+      setSource({ ...parsed, filename: label, indexText: parsed.format === "fai" ? content : undefined });
+      setFasta(sequence);
       setId(typeof data === "string" ? (data === sample ? "example" : "") : suggestAssemblyId(label));
       const first = parsed.chromosomes[0];
       selectSequence(first.name, first.length);
@@ -92,6 +113,10 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
     setError("");
     const active = beginSessionOpen(store.getState);
     try {
+      const reference = fasta && source?.indexText
+        ? await createLocalFasta(fasta, source.indexText, assembly.chromosomes)
+        : undefined;
+      if (!mounted.current || !active()) return;
       await dispatch(createLocalGenome(assembly)).unwrap();
       dispatch(addCustomCollection(collection));
       dispatch(addGenomeToCollection({
@@ -102,6 +127,8 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
       if (mounted.current && active()) {
         prepareTracks();
         dispatch(createSession({ genome: { ...assembly, customGenome: true } }));
+        const session = selectCurrentSession(store.getState());
+        if (reference && session) setReference(session, reference);
       }
     } catch (e) {
       setError((e as { message?: string })?.message ?? "Could not save this assembly.");
@@ -123,7 +150,7 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
     <section className="eg-assembly-builder" aria-label="Build from sizes">
       {!source ? <>
         <h2>Choose your chromosome sizes</h2>
-        <p>Start with a two-column sizes file or a FASTA index (.fai). Files stay in this browser.</p>
+        <p>Choose a sizes file or a FASTA index (.fai). To see DNA bases, include the uncompressed FASTA with its index.</p>
         {paste ? <div className="ab-paste">
           <textarea autoFocus rows={5} spellCheck={false} aria-label="Chromosome sizes or FASTA index"
             value={text} placeholder={sample} onChange={event => { setText(event.target.value); setError(""); }} />
@@ -132,10 +159,9 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
             <button className="ab-primary" type="button" disabled={!text.trim()} onClick={() => load(text, "Pasted sizes")}>Read sizes</button>
           </div>
         </div> : <>
-          <input hidden ref={input} type="file" aria-label="Choose chromosome sizes or FASTA index"
+          <input hidden ref={input} type="file" multiple aria-label="Choose chromosome sizes or FASTA index"
             onChange={event => {
-              const file = event.target.files?.[0];
-              if (file) void load(file, file.name);
+              if (event.target.files) void chooseFiles(event.target.files);
               event.target.value = "";
             }} />
           <button type="button" className="ab-drop" data-dragging={dragging}
@@ -145,12 +171,11 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
             onDrop={event => {
               event.preventDefault();
               setDragging(false);
-              const file = event.dataTransfer.files[0];
-              if (file) void load(file, file.name);
+              void chooseFiles(event.dataTransfer.files);
             }}>
             <ArrowUpTrayIcon />
-            <strong>Choose a file or drop it here</strong>
-            <span>.chrom.sizes, .fai or plain text</span>
+            <strong>Choose files or drop them here</strong>
+            <span>.chrom.sizes, plain text, .fai or FASTA + .fai</span>
           </button>
           <div className="ab-actions">
             <button type="button" onClick={() => { read.current++; setError(""); setPaste(true); }}>Paste sizes</button>
@@ -165,9 +190,25 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
             <p>{source.format === "fai" ? "FASTA index" : "Chromosome sizes"} · {list.length.toLocaleString()} {list.length === 1 ? "sequence" : "sequences"} · {bp(source.total)}</p>
           </div>
           <button type="button" title="Change input" aria-label="Change input" disabled={saving}
-            onClick={() => { setSource(undefined); setError(""); }}><XMarkIcon /></button>
+            onClick={() => { setSource(undefined); setFasta(undefined); setError(""); }}><XMarkIcon /></button>
         </div>
         <fieldset disabled={saving} onChange={() => setError("")}>
+          {source.indexText && <div className="ab-reference">
+            <div>
+              <strong>{fasta?.name ?? "Reference DNA (optional)"}</strong>
+              <p>{fasta ? "Local to this session. Reconnect after refresh in Apps → Fetch Sequence."
+                : "Choose the matching uncompressed FASTA to see bases as you zoom in."}</p>
+            </div>
+            <input type="file" hidden ref={sequenceInput} aria-label="Choose reference FASTA"
+              onChange={event => {
+                const file = event.target.files?.[0];
+                if (file) setFasta(file);
+                event.target.value = "";
+              }} />
+            <button type="button" onClick={() => sequenceInput.current?.click()}>{fasta ? "Change FASTA" : "Choose FASTA"}</button>
+            {fasta && <button type="button" aria-label="Remove FASTA" title="Remove FASTA"
+              onClick={() => { setFasta(undefined); setError(""); }}><XMarkIcon /></button>}
+          </div>}
           <label>Assembly ID<input autoComplete="off" spellCheck={false} value={id}
             required onChange={event => setId(event.target.value)} placeholder="e.g. sample_v1" /></label>
           <h2>Opening region</h2>

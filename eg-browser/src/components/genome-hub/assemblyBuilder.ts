@@ -8,7 +8,9 @@ function unsigned(value: string) {
   return /^\d+$/.test(value) && Number.isSafeInteger(Number(value));
 }
 
-export function parseAssemblyText(text: string): {
+export type FaiEntry = { name: string; length: number; offset: number; bases: number; width: number };
+
+export function parseAssemblyText(text: string, onFaiEntry?: (row: FaiEntry) => void): {
   format: Format;
   chromosomes: Chromosomes;
   total: number;
@@ -42,7 +44,7 @@ export function parseAssemblyText(text: string): {
     if (!unsigned(size) || Number(size) < 1) {
       throw new Error(where + "Use a whole number from 1 to 9,007,199,254,740,991 for the sequence length.");
     }
-    // Confirm the FAI structure, but never retain offsets or infer a sequence URL.
+    // Keep byte offsets out of the saved assembly. Only the local reader requests them.
     if (kind === "fai" && (!unsigned(offset) || !unsigned(bases) || !unsigned(width) ||
         Number(bases) < 1 || Number(width) < Number(bases))) {
       throw new Error(where + "Check the FASTA index offset, bases per line and bytes per line.");
@@ -54,6 +56,9 @@ export function parseAssemblyText(text: string): {
     }
     names.add(name);
     chromosomes.push({ name, length });
+    if (kind === "fai") {
+      onFaiEntry?.({ name, length, offset: Number(offset), bases: Number(bases), width: Number(width) });
+    }
   }
   if (!format) throw new Error("Provide at least one sequence name and length.");
   return { format, chromosomes, total };

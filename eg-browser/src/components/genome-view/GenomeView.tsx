@@ -1,4 +1,5 @@
 import { editViewTracks } from "@/lib/redux/thunk/trackList";
+import { useLocalReference } from "@/lib/localReferences";
 import { sessionPosition } from "@/lib/sessionPosition";
 import { siteConfig } from "@/lib/siteConfig";
 import { useCurrentGenomeState } from "@/lib/hooks/useCurrentGenome";
@@ -34,6 +35,7 @@ import { fetchBundle } from "@/lib/redux/thunk/session";
 // in RootLayout should not send fresh callbacks through every track.
 export default memo(function GenomeView() {
   const currentSession = useAppSelector(selectCurrentSession);
+  const { reference } = useLocalReference(currentSession);
   const currentState = useAppSelector(selectCurrentState);
 
   const dispatch = useAppDispatch();
@@ -118,6 +120,7 @@ export default memo(function GenomeView() {
       <TrackContainerRepresentable
         genomeName={currentSession.genomeId}
         customGenome={!!currentSession.customGenome}
+        sequenceSource={reference?.source}
         tracks={currentSession.tracks}
         highlights={currentSession.highlights}
         genomeConfig={genomeConfig}
