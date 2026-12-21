@@ -8,7 +8,7 @@ export interface Figure {
 // jsPDF's built-in Helvetica cannot encode arbitrary Unicode. Do not
 // generate a file with corrupted labels. The minus sign is mapped below.
 export function needsUnicodeFont(text: string) {
-  return /[^\u0009\u000A\u000D\u0020-\u007E\u00A0-\u00FF\u2212]/u.test(text);
+  return /[^\t\n\r\u0020-\u007E\u00A0-\u00FF\u2212]/u.test(text);
 }
 
 export function pdfIssue(figure: Figure) {
@@ -47,7 +47,7 @@ function svgBlob(figure: Figure) {
   return new Blob([figure.svg], { type: "image/svg+xml;charset=utf-8" });
 }
 
-async function pngBlob(figure: Figure, scale: number) {
+export async function pngBlob(figure: Figure, scale: number) {
   const issue = pngIssue(figure, scale);
   if (issue) throw new Error(issue);
   const url = URL.createObjectURL(svgBlob(figure));
@@ -105,11 +105,15 @@ export async function downloadFigure(
   }
   const blob = format === "pdf" ? await pdfBlob(figure)
     : format === "png" ? await pngBlob(figure, scale) : svgBlob(figure);
+  downloadBlob(blob, baseName + "." + format);
+}
+
+export function downloadBlob(blob: Blob, filename: string) {
   const link = document.createElement("a");
   const url = URL.createObjectURL(blob);
   try {
     link.href = url;
-    link.download = baseName + "." + format;
+    link.download = filename;
     document.body.appendChild(link);
     link.click();
   } catch {

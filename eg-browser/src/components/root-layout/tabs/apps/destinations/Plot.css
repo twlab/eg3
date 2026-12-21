@@ -66,3 +66,42 @@
   .eg-plot-tools { padding: 5px 6px; }
   .eg-plot-tools .eg-plot-save { margin-left: auto; }
 }
+
+.eg-plot-tools .eg-plot-save[aria-expanded=true] { color: white; background: #1767a2; }
+.eg-plot-save svg:last-child { width: 13px; }
+.eg-plot-save[aria-expanded=true] svg:last-child { transform: rotate(180deg); }
+.eg-plot-export {
+  padding: 10px 14px;
+  background: var(--panel-header);
+  border-bottom: 1px solid var(--panel-line);
+}
+.eg-plot-downloads, .eg-plot-downloads > div > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.eg-plot-downloads {
+  gap: 9px 24px;
+  margin-bottom: 8px;
+}
+.eg-plot-downloads strong { display: block; font-weight: 600; margin-bottom: 4px; }
+.eg-plot-downloads button, .eg-plot-downloads select {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  max-width: 100%;
+  font-size: 13px;
+  padding-inline: 10px;
+  border: 1px solid var(--panel-border);
+  border-radius: 5px;
+  background: var(--panel-bg);
+  cursor: pointer;
+}
+.eg-plot-downloads button { color: var(--panel-accent); font-weight: 600; }
+.eg-plot-downloads button:hover { background: var(--panel-hover); border-color: var(--panel-accent); }
+.eg-plot-downloads button[aria-label="Download ZIP"] { background: #1767a2; color: white; border-color: #1767a2; }
+.eg-plot-downloads button[aria-label="Download ZIP"]:hover { background: #125282; }
+.eg-plot-downloads button:disabled { opacity: .6; cursor: progress; }
+.eg-plot-export p { font-size: 12px; margin: 0; }

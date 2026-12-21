@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { format, scaleLinear } from "d3";
 import {
   ArrowDownTrayIcon,
+  ChevronDownIcon,
   ArrowPathIcon,
   HandRaisedIcon,
   MagnifyingGlassIcon,
@@ -9,8 +10,9 @@ import {
   PlusIcon,
   StopIcon,
 } from "@heroicons/react/24/outline";
-import { downloadFigure } from "@/lib/figureDownload";
-import type { PlotProps } from "./plotData";
+import { chartData, type PlotAnalysis } from "./plotAnalysis";
+import { downloadPlot, type PlotFormat } from "./plotDownload";
+import PlotExport from "./PlotExport";
 import { plotExtent, summarizeBins, type View } from "./plotGeometry";
 import { Heatmap, PlotMarks } from "./PlotMarks";
 import { hoverLabel, ink, lineColor } from "./plotLabels";
@@ -23,18 +25,15 @@ const title = { box: "Box plot", line: "Line plot", heatmap: "Heatmap", scatter:
 const tick = format(".4~s");
 const truncate = (label: string, n: number) => (label.length > n ? label.slice(0, n - 1) + "…" : label);
 
-export default function Plot(data: PlotProps) {
-  return <Chart key={data.kind} data={data} />;
-}
-
-function Chart({ data }: { data: PlotProps }) {
+export default function Plot({ analysis }: { analysis: PlotAnalysis }) {
+  const data = useMemo(() => chartData(analysis), [analysis]);
   const svg = useRef<SVGSVGElement>(null);
   const clip = useId().replace(/:/g, "");
   const [font, setFont] = useState(15);
-  const [error, setError] = useState("");
-  const [hidden, setHidden] = useState(new Set<number>());
-  const [page, setPage] = useState(0);
-  const [view, setView] = useState<View>();
+  const [exporting, setExporting] = useState(false);
+  const [hidden, setHidden] = useState(() => new Set(analysis.hidden));
+  const [page, setPage] = useState(analysis.page);
+  const [view, setView] = useState<View | undefined>(analysis.view);
   const scatter = data.kind === "scatter";
   const heat = data.kind === "heatmap";
   const source = scatter ? data.points : data.rows;
@@ -42,9 +41,9 @@ function Chart({ data }: { data: PlotProps }) {
   const bounds = useMemo(() => plotExtent(data), [data]);
   const boxRows = data.kind === "box" ? data.rows : null;
   const boxes = useMemo(() => (boxRows ? summarizeBins(boxRows) : []), [boxRows]);
-  const left = (heat ? 9 : scatter ? 5.9 : 4.8) * font;
+  const left = (heat ? 9 : 5.9) * font;
   const right = width - (data.kind === "line" ? 10.5 : heat ? 6.5 : 2.6) * font;
-  const top = scatter ? 52 : 26,
+  const top = Math.max(52, 2.7 * font),
     bottom = height - font * 3.2;
   const x = useMemo(() => scaleLinear((view ?? bounds).x, [left, right]), [view, bounds, left, right]);
   const y = useMemo(() => scaleLinear((view ?? bounds).y, [bottom, top]), [view, bounds, bottom, top]);
@@ -54,6 +53,7 @@ function Chart({ data }: { data: PlotProps }) {
     x,
     y,
     setView,
+    analysis.selected,
   );
   const marks = { data, x, y, boxes, hidden, selected };
   const tooltip = hover && hoverLabel(marks, hover);
@@ -61,13 +61,14 @@ function Chart({ data }: { data: PlotProps }) {
   const perPage = Math.floor((bottom - top) / (font * 1.62));
   const pages = Math.ceil(source.length / perPage);
   const first = Math.min(page, pages - 1) * perPage;
-  const fileType = scatter ? "png" : "svg";
   const xTicks = x.ticks(Math.floor((right - left) / (font * (scatter ? 4.4 : 3))));
   const capacity = Math.floor((bottom - top) / (font * 1.45));
   const yTicks =
     heat && y.domain()[1] - y.domain()[0] <= capacity
       ? Array.from({ length: count }, (_, i) => i).filter((i) => y(i) >= top && y(i) <= bottom)
       : y.ticks(heat ? Math.floor(capacity * 0.85) : Math.floor((bottom - top) / (font * 3.3)));
+  const heading = analysis.setName + " · " + analysis.genome + " · n = " + count;
+  const headingWidth = (right - left) / font - (scatter ? 9 : heat ? 8 : 0);
   const label = `${title[data.kind]} · ${count} ${count === 1 ? "region" : "regions"}`;
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => {
@@ -76,11 +77,6 @@ function Chart({ data }: { data: PlotProps }) {
     observer.observe(svg.current!);
     return () => observer.disconnect();
   }, []);
-  useEffect(() => {
-    reset();
-    setHidden(new Set());
-    setPage(0);
-  }, [source, reset]);
 
   const toggle = (i: number) => {
     const next = new Set(hidden);
@@ -89,22 +85,11 @@ function Chart({ data }: { data: PlotProps }) {
     setHidden(next);
   };
 
-  const save = async () => {
+  const save = async (format: PlotFormat, scale: number) => {
     if (!svg.current) return;
-    setError("");
-    try {
-      const copy = svg.current.cloneNode(true) as SVGSVGElement;
-      copy.querySelectorAll("[data-overlay]").forEach((el) => el.remove());
-      copy.removeAttribute("class");
-      await downloadFigure(
-        { svg: new XMLSerializer().serializeToString(copy), width, height },
-        fileType,
-        scatter ? "scatter_plot" : "gene_plot",
-        1,
-      );
-    } catch {
-      setError("Couldn’t download the chart. Try again or check your browser’s download settings.");
-    }
+    await downloadPlot(svg.current, {
+      ...analysis, hidden: [...hidden], selected: [...selected], view, page: Math.floor(first / perPage),
+    }, format, scale);
   };
 
   return (
@@ -166,12 +151,13 @@ function Chart({ data }: { data: PlotProps }) {
         <button type="button" title="Reset axes" aria-label="Reset axes" onClick={reset}>
           <ArrowPathIcon />
         </button>
-        <button type="button" className="eg-plot-save" onClick={save}>
-          <ArrowDownTrayIcon />
-          Download {fileType.toUpperCase()}
+        <button type="button" className="eg-plot-save" aria-expanded={exporting} onClick={() => setExporting(!exporting)}>
+          <ArrowDownTrayIcon aria-hidden />
+          Export
+          <ChevronDownIcon aria-hidden />
         </button>
       </div>
-      {error && <p role="alert">{error}</p>}
+      {exporting && <PlotExport box={data.kind === "box"} save={save} />}
       <div className="eg-plot-frame">
         <svg
           ref={svg}
@@ -191,6 +177,16 @@ function Chart({ data }: { data: PlotProps }) {
             </clipPath>
           </defs>
           <rect width={width} height={height} fill="white" />
+          <text x={left} y={Math.max(32, font * 1.5)} fontWeight="bold">
+            {truncate(heading, Math.max(4, Math.floor(headingWidth * 1.45)))}
+            <title>{heading}</title>
+          </text>
+          {heat && (
+            <text x={right + 14} y={Math.max(32, font * 1.5)} textAnchor="end" fontWeight="bold">
+              {truncate(analysis.tracks[0].label, 12)}
+              <title>{analysis.tracks[0].label}</title>
+            </text>
+          )}
           {xTicks
             .filter((v) => scatter || (Number.isInteger(v) && v >= 1))
             .map((v) => (
@@ -223,31 +219,31 @@ function Chart({ data }: { data: PlotProps }) {
             fontWeight="bold"
             fill={scatter ? ink(data.xColor) : "#354e65"}
           >
-            {scatter ? truncate(data.xLabel, Math.floor(((right - left) / font) * 1.6)) : "Bin"}
+            {scatter ? truncate(data.xLabel, Math.floor(((right - left) / font) * 1.6)) : "Bin (5′ → 3′)"}
             {scatter && <title>{data.xLabel}</title>}
           </text>
+          {!heat && (
+            <text
+              textAnchor="middle"
+              transform={`translate(${font + 4} ${(top + bottom) / 2}) rotate(-90)`}
+              fill={scatter ? ink(data.yColor) : "#354e65"}
+              fontWeight="bold"
+            >
+              {truncate(analysis.tracks[scatter ? 1 : 0].label, Math.floor(((bottom - top) / font) * 1.6))}
+              <title>{analysis.tracks[scatter ? 1 : 0].label}</title>
+            </text>
+          )}
           {scatter && (
-            <>
-              <text
-                textAnchor="middle"
-                transform={`translate(${font + 4} ${(top + bottom) / 2}) rotate(-90)`}
-                fill={ink(data.yColor)}
-                fontWeight="bold"
-              >
-                {truncate(data.yLabel, Math.floor(((bottom - top) / font) * 1.6))}
-                <title>{data.yLabel}</title>
-              </text>
-              <text
-                x={right}
-                y="32"
-                textAnchor="end"
-                fill={ink(data.color)}
-                fontSize={font * 1.16}
-                fontWeight="bold"
-              >
-                {Number.isFinite(data.correlation) ? `R = ${data.correlation.toFixed(4)}` : "R unavailable"}
-              </text>
-            </>
+            <text
+              x={right}
+              y={Math.max(32, font * 1.5)}
+              textAnchor="end"
+              fill={ink(data.color)}
+              fontSize={font * 1.16}
+              fontWeight="bold"
+            >
+              {Number.isFinite(data.correlation) ? `R = ${data.correlation.toFixed(4)}` : "R unavailable"}
+            </text>
           )}
           {data.kind === "line" && (
             <g className="eg-plot-legend">

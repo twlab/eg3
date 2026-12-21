@@ -1,0 +1,264 @@
+import { color } from "d3";
+import { isPlotTrack } from "@/lib/regionPlot";
+import type { Feature, Genome, ITrackModel } from "wuepgg3-track";
+import type { IFlankingStrategy } from "wuepgg3-track/src/models/FlankingStrategy";
+import { isPortableTrack } from "wuepgg3-track/src/models/portableTrack";
+import { isLiveUrl } from "../../../../../../../backend/api/live/view.mjs";
+import { version } from "../../../../../../package.json";
+import { genePlotBins, isPair, scatterFromMeans, type PlotProps, type ScatterMean } from "./plotData";
+import { plotExtent, type Pair, type View } from "./plotGeometry";
+
+export const binCounts = [50, 60, 70, 80, 90, 100];
+export const fileLimit = 32 * 1024 * 1024;
+const maxRegions = 10000;
+export type NumericalTrack = ITrackModel & { type: "bigwig" | "bedgraph" };
+export type GeneKind = "box" | "line" | "heatmap";
+type TrackSource = {
+  label: string;
+  type: NumericalTrack["type"];
+  color: string;
+  url?: string;
+  indexUrl?: string;
+  ensemblStyle?: boolean;
+};
+type Interval = {
+  name: string;
+  chr: string;
+  chromosomeLength: number;
+  start: number;
+  end: number;
+  strand: string;
+};
+
+export type PlotAnalysis = {
+  format: "eg3-plot";
+  version: 1;
+  browserVersion: string;
+  genome: string;
+  tracks: TrackSource[];
+  setName: string;
+  flanking: IFlankingStrategy;
+  // The final 0-based half-open intervals, after flanking and clipping.
+  regions: Interval[];
+  color: string;
+  view?: View;
+  selected: number[];
+  hidden: number[];
+  page: number;
+} & (
+  | { kind: GeneKind; dataPoints: number; values: number[][] }
+  | { kind: "scatter"; size: number; means: ScatterMean[] }
+);
+
+export const analysisHeader = { format: "eg3-plot", version: 1, browserVersion: version } as const;
+
+function trackLabel(track: ITrackModel) {
+  const label = String(track.options?.label || track.label || track.name || "");
+  if (label && !/(?:[a-z]+:\/\/|blob:|data:|[?&]\w+=|^(?:[A-Z]:[\\/]|\/))/i.test(label)) return label;
+  const filename = track.url && isLiveUrl(track.url) && new URL(track.url).pathname.split("/").pop();
+  return filename || String(track.type);
+}
+
+// A query assembly in an alignment has a different coordinate system.
+// Remote Tracks can supply mixed-case types, while data readers use lowercase.
+export function plotTracks(tracks: ITrackModel[], genomeId: string): NumericalTrack[] {
+  const labels = new Set<string>();
+  const result: NumericalTrack[] = [];
+  for (const track of tracks) {
+    const assembly = track.metadata?.genome || track.genome;
+    if (assembly && assembly !== genomeId) continue;
+    if (!track.url && !(track.fileObj instanceof File)) continue;
+    const item = { ...track, type: track.type?.toLowerCase() };
+    if (!isPlotTrack(item)) continue;
+    const base = trackLabel(item);
+    let label = base;
+    for (let n = 2; labels.has(label); n++) label = base + " (" + n + ")";
+    labels.add(label);
+    result.push({ ...item, label, options: { ...item.options, label } });
+  }
+  return result;
+}
+
+// A saved analysis is a data file, never a session or a list of URLs to fetch.
+// Keep only plain public addresses for matching tracks already in this view.
+export function trackSource(track: NumericalTrack): TrackSource {
+  const { url, indexUrl, type } = track;
+  const label = trackLabel(track);
+  const portable = isPortableTrack(track) && url && isLiveUrl(url) && isLiveUrl(indexUrl);
+  const raw = track.options?.color;
+  return {
+    type,
+    label,
+    color: typeof raw === "string" && color(raw) ? raw : "blue",
+    ...(typeof track.options?.ensemblStyle === "boolean" ? { ensemblStyle: track.options.ensemblStyle } : {}),
+    ...(portable ? { url, ...(indexUrl && { indexUrl }) } : {}),
+  };
+}
+
+export function matchingTrack(source: TrackSource, tracks: NumericalTrack[]) {
+  if (!source.url) return "";
+  const matches = tracks.filter(t => t.type === source.type && t.url === source.url &&
+    (t.indexUrl || undefined) === source.indexUrl && t.options?.ensemblStyle === source.ensemblStyle && isPortableTrack(t));
+  return matches.length === 1 ? String(matches[0].id) : "";
+}
+
+export function analysisRegions(regions: Feature[], genome: Genome): Interval[] {
+  return regions.map(feature => {
+    const { chr, start, end } = feature.locus;
+    return { name: feature.getName(), chr, start, end, strand: feature.getStrand(),
+      chromosomeLength: genome.getChromosome(chr).getLength() };
+  });
+}
+
+export function chartData(a: PlotAnalysis): PlotProps {
+  if (a.kind === "scatter") {
+    const [x, y] = a.tracks;
+    return {
+      kind: a.kind, size: a.size, color: a.color, xLabel: x.label, yLabel: y.label,
+      xColor: x.color, yColor: y.color, ...scatterFromMeans(a.regions, a.means),
+    };
+  }
+  return { kind: a.kind, color: a.color, rows: a.regions.map(({ name }, i) => ({ name, values: a.values[i] })) };
+}
+
+export function analysisJSON(a: PlotAnalysis) {
+  if (a.regions.length > maxRegions) throw new Error("Save up to 10,000 regions per analysis or download the table.");
+  if (a.kind !== "scatter" && a.values.some(row => row.some(v => !Number.isFinite(v)))) {
+    throw new Error("A bin has a non-finite value. Check the source track.");
+  }
+  const text = JSON.stringify(a, null, 2) + "\n";
+  if (new Blob([text]).size > fileLimit) throw new Error("This analysis exceeds 32 MiB. Use a smaller set or save the table.");
+  return text;
+}
+
+function check(ok: unknown, message = "Invalid analysis. Choose a JSON file saved by Gene Plot or Scatter Plot."): asserts ok {
+  if (!ok) throw new Error(message);
+}
+
+function record(value: unknown): Record<string, unknown> {
+  check(value && typeof value === "object" && !Array.isArray(value));
+  return value as Record<string, unknown>;
+}
+
+function list(value: unknown, length?: number): unknown[] {
+  check(Array.isArray(value) && (length === undefined || value.length === length));
+  return value;
+}
+
+function integer(value: unknown, lo = 0, hi = Number.MAX_SAFE_INTEGER) {
+  check(typeof value === "number" && Number.isSafeInteger(value) && value >= lo && value <= hi);
+  return value;
+}
+
+function text(value: unknown) {
+  check(typeof value === "string" && !value.includes("\0"));
+  return value;
+}
+
+function paint(value: unknown) {
+  check(typeof value === "string" && color(value));
+  return value;
+}
+
+function readTrack(value: unknown): TrackSource {
+  const { type, label, color, url, indexUrl, ensemblStyle } = record(value);
+  check(type === "bedgraph" || type === "bigwig");
+  const source: TrackSource = { type, label: text(label), color: paint(color) };
+  if (ensemblStyle !== undefined) {
+    check(typeof ensemblStyle === "boolean");
+    source.ensemblStyle = ensemblStyle;
+  }
+  if (url !== undefined) {
+    check(typeof url === "string" && !!url && isLiveUrl(url));
+    source.url = url;
+  }
+  if (indexUrl !== undefined) {
+    check(url && typeof indexUrl === "string" && !!indexUrl && isLiveUrl(indexUrl));
+    source.indexUrl = indexUrl;
+  }
+  return source;
+}
+
+function indices(value: unknown, count: number) {
+  const ids = list(value).map(i => integer(i, 0, count - 1));
+  check(new Set(ids).size === ids.length);
+  return ids;
+}
+
+function readAxis(value: unknown, [lo, hi]: Pair): Pair {
+  const [a, b] = list(value, 2);
+  const tolerance = (hi - lo) * 1e-8;
+  check(typeof a === "number" && typeof b === "number" && a < b && a >= lo - tolerance && b <= hi + tolerance,
+    "The saved plot limits are outside the data range.");
+  return [a, b];
+}
+
+// Rebuild only supported fields. In particular, do not deserialize a TrackModel,
+// open files, or change the browser's session in response to imported JSON.
+export function readAnalysis(raw: string, scatter: boolean, genomeId: string, genome: Genome): PlotAnalysis {
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    throw new Error("Could not read this JSON file. Open the analysis JSON, or extract it from the ZIP first.");
+  }
+  const a = record(value);
+  const { kind } = a;
+  check(a.format === "eg3-plot" && a.version === 1);
+  check(kind === "scatter" || kind === "line" || kind === "box" || kind === "heatmap");
+  check(scatter === (kind === "scatter"), "Open this file in " + (scatter ? "Gene Plot." : "Scatter Plot."));
+  check(typeof a.genome === "string" && a.genome === genomeId, "This analysis is for a different genome. Open its original assembly first.");
+  const inputs = list(a.regions);
+  check(inputs.length > 0 && inputs.length <= maxRegions, "Choose an analysis with 1 to 10,000 regions.");
+  const regions = inputs.map(item => {
+    const r = record(item);
+    const chr = text(r.chr);
+    const chromosomeLength = integer(r.chromosomeLength, 1);
+    check(genome.getChromosome(chr)?.getLength?.() === chromosomeLength,
+      "A chromosome in this analysis does not match the current assembly.");
+    const start = integer(r.start, 0, chromosomeLength - 1);
+    const end = integer(r.end, start + 1, chromosomeLength);
+    const strand = text(r.strand);
+    check(["+", "-", ".", ""].includes(strand));
+    return { name: text(r.name), chr, chromosomeLength, start, end, strand };
+  });
+  const f = record(a.flanking);
+  const type = f.type;
+  check(type === 0 || type === 1 || type === 2);
+  const flanking: IFlankingStrategy = { type, upstream: integer(f.upstream, Number.MIN_SAFE_INTEGER),
+    downstream: integer(f.downstream, Number.MIN_SAFE_INTEGER) };
+  const common = {
+    ...analysisHeader, browserVersion: text(a.browserVersion), genome: genomeId, regions,
+    tracks: list(a.tracks, scatter ? 2 : 1).map(readTrack), setName: text(a.setName),
+    flanking, color: paint(a.color), page: integer(a.page, 0, kind === "line" ? regions.length - 1 : 0),
+    hidden: indices(a.hidden, kind === "line" ? regions.length : 0),
+  };
+  let result: PlotAnalysis;
+  if (kind === "scatter") {
+    const means = list(a.means, regions.length).map(item => {
+      const { x, y } = record(item);
+      check((x === null || (typeof x === "number" && Number.isFinite(x))) &&
+        (y === null || (typeof y === "number" && Number.isFinite(y))));
+      return { x, y };
+    });
+    const paired = means.filter(isPair).length;
+    check(paired > 0);
+    result = { ...common, kind, means, size: integer(a.size, 1, 100), selected: indices(a.selected, paired) };
+  } else {
+    const dataPoints = integer(a.dataPoints);
+    check(binCounts.includes(dataPoints));
+    const values = list(a.values, regions.length).map((item, i) => {
+      const { start, end } = regions[i];
+      const row = list(item, genePlotBins(start, end, dataPoints).lefts.length);
+      check(row.every(v => typeof v === "number" && Number.isFinite(v)));
+      return row as number[];
+    });
+    result = { ...common, kind, values, dataPoints, selected: indices(a.selected, 0) };
+  }
+  if (a.view !== undefined) {
+    const view = record(a.view);
+    const bounds = plotExtent(chartData(result));
+    result.view = { x: readAxis(view.x, bounds.x), y: readAxis(view.y, bounds.y) };
+  }
+  return result;
+}

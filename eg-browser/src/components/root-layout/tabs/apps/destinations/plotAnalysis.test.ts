@@ -1,0 +1,95 @@
+import { describe, expect, it } from "vitest";
+import Chromosome from "wuepgg3-track/src/models/Chromosome";
+import Genome from "wuepgg3-track/src/models/Genome";
+import {
+  analysisHeader, analysisJSON, chartData, matchingTrack, plotTracks, readAnalysis, trackSource,
+  type NumericalTrack, type PlotAnalysis,
+} from "./plotAnalysis";
+
+const genome = new Genome("test", [new Chromosome("chr1", 1000)]);
+const track: NumericalTrack = {
+  name: "Signal", type: "bigwig", url: "https://example.org/a.bw", metadata: {}, id: 7, isSelected: true,
+};
+const gene: PlotAnalysis = {
+  ...analysisHeader, genome: "test", setName: "Promoters",
+  regions: [{ name: "A", chr: "chr1", start: 5, end: 7, strand: "-", chromosomeLength: 1000 }],
+  flanking: { type: 1, upstream: 1, downstream: 1 }, tracks: [trackSource(track)],
+  kind: "line", dataPoints: 50, color: "#168375", values: [[1.5, -1.25]], page: 0, hidden: [0], selected: [],
+  view: { x: [1.2, 2], y: [-0.2, 0.3] },
+};
+const read = (a: unknown) => readAnalysis(JSON.stringify(a), false, "test", genome);
+
+describe("saved analyses", () => {
+  it("keeps exact strand-oriented values, zoom, hidden lines and intervals without session objects", () => {
+    const opened = read({ ...gene, session: { id: "ignore" }, tracks: [{ ...gene.tracks[0], options: { token: "ignore" } }] });
+    expect(opened).toEqual(gene);
+    expect(analysisJSON(opened)).not.toContain("ignore");
+    expect(chartData(opened)).toMatchObject({ rows: [{ name: "A", values: [1.5, -1.25] }] });
+  });
+
+  it("recomputes correlation from complete pairs and preserves skipped rows", () => {
+    const data = {
+      ...gene, kind: "scatter", size: 12, hidden: [], selected: [1], view: undefined,
+      tracks: [gene.tracks[0], gene.tracks[0]], regions: Array(3).fill(gene.regions[0]),
+      means: [{ x: 1, y: 4 }, { x: 0, y: null }, { x: 2, y: -1 }], correlation: 0,
+    };
+    const opened = readAnalysis(JSON.stringify(data), true, "test", genome);
+    expect(opened).toMatchObject({ selected: [1], means: data.means });
+    expect(chartData(opened)).toMatchObject({ correlation: -1, points: [{ x: 1, y: 4 }, { x: 2, y: -1 }] });
+    expect(() => readAnalysis(JSON.stringify({ ...data, selected: [2] }), true, "test", genome)).toThrow();
+    expect(() => read(data)).toThrow(/Scatter Plot/);
+  });
+
+  it("only matches the same chromosome naming choice on a rerun", () => {
+    const explicit = { ...track, options: { ensemblStyle: true } };
+    const source = read({ ...gene, tracks: [trackSource(explicit)] }).tracks[0];
+    expect(matchingTrack(source, [track])).toBe("");
+    expect(matchingTrack(source, [explicit])).toBe("7");
+    expect(() => read({ ...gene, tracks: [{ ...source, ensemblStyle: "true" }] })).toThrow();
+  });
+
+  it.each([
+    { version: 99 }, { genome: "another" }, { regions: [] }, { regions: [{ ...gene.regions[0], end: 1001 }] },
+    { regions: [{ ...gene.regions[0], chromosomeLength: 950 }] }, { values: [[1]] }, { values: [[null, 4]] },
+    { view: { x: [2, 1], y: [0, 1] } }, { hidden: [1] }, { selected: [0] }, { dataPoints: 0 },
+    { tracks: [{ ...gene.tracks[0], url: "https://example.org/a?token=secret" }] },
+    { color: "url(https://example.org/paint)" },
+  ])("rejects incompatible or malformed settings %j", changes => {
+    expect(() => read({ ...gene, ...changes })).toThrow();
+  });
+
+  it("does not emit an analysis that cannot be reopened", () => {
+    expect(() => analysisJSON({ ...gene, values: [[Infinity]] })).toThrow(/non-finite/);
+    expect(() => analysisJSON({ ...gene, regions: Array(10001).fill(gene.regions[0]) })).toThrow(/10,000/);
+  });
+});
+
+describe("plot sources", () => {
+  it("allows mixed-case formats and excludes missing files and foreign assemblies", () => {
+    const list = plotTracks([
+      { ...track, name: "", type: "bigWig" }, { ...track, name: "", type: "bedGraph", id: 9 },
+      { ...track, genome: "other" }, { ...track, metadata: { genome: "other" } }, { ...track, url: "" },
+      { ...track, url: "", fileObj: new File([], "signal.bw") },
+    ], "test");
+    expect(list.map(t => [t.type, t.label])).toEqual([
+      ["bigwig", "a.bw"], ["bedgraph", "a.bw (2)"], ["bigwig", "Signal"],
+    ]);
+    expect(matchingTrack(trackSource(track), list)).toBe("7");
+    expect(matchingTrack(trackSource(track), [track, track])).toBe("");
+    expect(matchingTrack(trackSource({ ...track, indexUrl: "https://example.org/a.tbi" }), list)).toBe("");
+  });
+
+  it("omits private addresses, file objects and credentials even if a URL was used as a label", () => {
+    const signed = track.url + "?access_token=private";
+    for (const source of [
+      { url: signed, label: signed }, { indexUrl: signed }, { url: "https://localhost/a" },
+      { fileObj: new File([], "private.bw") }, { files: [new File([], "private.gz")] },
+    ]) {
+      const ref = trackSource({ ...track, ...source, apiConfig: { authorization: "private" } });
+      expect(ref.url).toBeUndefined();
+      expect(ref.indexUrl).toBeUndefined();
+      expect(JSON.stringify(ref)).not.toContain("private");
+      expect(matchingTrack(ref, [track])).toBe("");
+    }
+  });
+});

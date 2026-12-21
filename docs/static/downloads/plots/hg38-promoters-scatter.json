@@ -1,0 +1,180 @@
+{
+  "format": "eg3-plot",
+  "version": 1,
+  "browserVersion": "64.4.0",
+  "genome": "hg38",
+  "setName": "Example promoters",
+  "flanking": {
+    "type": 1,
+    "upstream": 2000,
+    "downstream": 2000
+  },
+  "regions": [
+    {
+      "name": "ALB",
+      "chr": "chr4",
+      "start": 73395113,
+      "end": 73399113,
+      "strand": "+",
+      "chromosomeLength": 190214555
+    },
+    {
+      "name": "AFP",
+      "chr": "chr4",
+      "start": 73429137,
+      "end": 73433137,
+      "strand": "+",
+      "chromosomeLength": 190214555
+    },
+    {
+      "name": "APOA1",
+      "chr": "chr11",
+      "start": 116840065,
+      "end": 116844065,
+      "strand": "-",
+      "chromosomeLength": 135086622
+    },
+    {
+      "name": "TTR",
+      "chr": "chr18",
+      "start": 31555007,
+      "end": 31559007,
+      "strand": "+",
+      "chromosomeLength": 80373285
+    },
+    {
+      "name": "GAPDH",
+      "chr": "chr12",
+      "start": 6532011,
+      "end": 6536011,
+      "strand": "+",
+      "chromosomeLength": 133275309
+    },
+    {
+      "name": "ACTB",
+      "chr": "chr7",
+      "start": 5561902,
+      "end": 5565902,
+      "strand": "-",
+      "chromosomeLength": 159345973
+    },
+    {
+      "name": "TP53",
+      "chr": "chr17",
+      "start": 7685546,
+      "end": 7689546,
+      "strand": "-",
+      "chromosomeLength": 83257441
+    },
+    {
+      "name": "MYC",
+      "chr": "chr8",
+      "start": 127733433,
+      "end": 127737433,
+      "strand": "+",
+      "chromosomeLength": 145138636
+    },
+    {
+      "name": "SOX2",
+      "chr": "chr3",
+      "start": 181709924,
+      "end": 181713924,
+      "strand": "+",
+      "chromosomeLength": 198295559
+    },
+    {
+      "name": "PAX6",
+      "chr": "chr11",
+      "start": 31815967,
+      "end": 31819967,
+      "strand": "-",
+      "chromosomeLength": 135086622
+    },
+    {
+      "name": "GATA1",
+      "chr": "chrX",
+      "start": 48781121,
+      "end": 48785121,
+      "strand": "+",
+      "chromosomeLength": 156040895
+    },
+    {
+      "name": "MYOD1",
+      "chr": "chr11",
+      "start": 17717564,
+      "end": 17721564,
+      "strand": "+",
+      "chromosomeLength": 135086622
+    }
+  ],
+  "tracks": [
+    {
+      "type": "bigwig",
+      "label": "H3K4me3",
+      "color": "#d55e00",
+      "url": "https://www.encodeproject.org/files/ENCFF151YYY/@@download/ENCFF151YYY.bigWig"
+    },
+    {
+      "type": "bigwig",
+      "label": "H3K27ac",
+      "color": "#128666",
+      "url": "https://www.encodeproject.org/files/ENCFF905FLR/@@download/ENCFF905FLR.bigWig"
+    }
+  ],
+  "color": "blue",
+  "selected": [],
+  "hidden": [],
+  "page": 0,
+  "kind": "scatter",
+  "size": 10,
+  "means": [
+    {
+      "x": 3.8764942993284395,
+      "y": 9.256313577497284
+    },
+    {
+      "x": 1.6837778849093936,
+      "y": 3.238834569801637
+    },
+    {
+      "x": 1.1364379162156342,
+      "y": 14.515257446033942
+    },
+    {
+      "x": 1.1044142488299347,
+      "y": 4.261778796254431
+    },
+    {
+      "x": 17.116333600811743,
+      "y": 36.683931059449336
+    },
+    {
+      "x": 2.8748785878221192,
+      "y": 1.5385437799063888
+    },
+    {
+      "x": 10.87276835128393,
+      "y": 14.044977013066735
+    },
+    {
+      "x": 13.437103815579441,
+      "y": 8.751798685657056
+    },
+    {
+      "x": 2.008685089737536,
+      "y": 0.48959099799394606
+    },
+    {
+      "x": 1.746144169059239,
+      "y": 0.40551366806030276
+    },
+    {
+      "x": 0.4048868094352966,
+      "y": 0.37494667371114093
+    },
+    {
+      "x": 2.770470229938203,
+      "y": 0.44029158040096883
+    }
+  ]
+}

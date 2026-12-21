@@ -52,3 +52,27 @@ it("reads bedGraph chromosome and signed signal from the record", async () => {
   ]);
   expect(rows).toMatchObject([[{ name: "", value: -1.25, locus: { chr: "1", start: 10, end: 30 } }]]);
 });
+
+it("reads a local file once and keeps an empty interval in the correct slot", async () => {
+  const local = { ...track, type: "bedgraph", fileObj: new File([], "example.bedGraph"), isText: true };
+  let calls = 0;
+  const results = await readPlotTrack(features, local, async ({ nav }) => {
+    calls++;
+    expect(nav.map(interval => interval.start)).toEqual([5, 900]);
+    return [{ chr: "chr1", data: [] }, { chr: "chr1", data: [{ start: 902, end: 904, 3: "7.25" }] }];
+  });
+  expect(calls).toBe(1);
+  expect(results).toMatchObject([[], [{ value: 7.25 }]]);
+  await expect(readPlotTrack(features, local, async () => [])).rejects.toThrow(/interval/);
+});
+
+it("excludes neighboring text records and keeps the full overlap at either boundary", async () => {
+  const local = { ...track, type: "bedgraph", fileObj: new File([], "example.bedGraph"), isText: true };
+  const data = [[0, 5], [3, 8], [100, 110], [105, 111]].map(([start, end]) => ({ start, end, 3: "1" }));
+  const rows = await readPlotTrack(features, local, async () => [
+    { chr: "chr1", data }, { chr: "chr1", data },
+  ]);
+  expect(rows).toMatchObject([[
+    { locus: { start: 3, end: 8 } }, { locus: { start: 100, end: 110 } },
+  ], []]);
+});

@@ -14,11 +14,11 @@ function coordinates(event: Event, x: Scale, y: Scale): Pair {
   return [Math.max(left, Math.min(px, right)), Math.max(top, Math.min(py, bottom))];
 }
 
-export function usePlotGestures(data: PlotProps, bounds: View, x: Scale, y: Scale, setView: (v?: View) => void) {
+export function usePlotGestures(data: PlotProps, bounds: View, x: Scale, y: Scale, setView: (v?: View) => void, initialSelection: number[]) {
   const [mode, setMode] = useState<Mode>("zoom");
   const [drag, setDrag] = useState<Drag>();
   const [hover, setHover] = useState<Pair>();
-  const [selected, setSelected] = useState(new Set<number>());
+  const [selected, setSelected] = useState(() => new Set(initialSelection));
   const reset = useCallback(() => {
     setView(undefined);
     setSelected(new Set());
