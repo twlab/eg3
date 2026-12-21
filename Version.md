@@ -1,5 +1,19 @@
 # Version history
 
+## 64.4.0
+
+### Explore tracks and analyze signals
+
+- Open a local [VCF](docs/docs/tracks/file-tracks.md#vcf) with its Tabix index to inspect variants and sample genotypes. Local files load directly from your computer again.
+- Click a RepeatMasker, BED or bigBed feature to see its coordinates and available details in a consistent layout.
+- [Gene Plot](docs/docs/use-the-browser/apps.md#gene-plot) and [Scatter Plot](docs/docs/use-the-browser/apps.md#scatter-plot) now use D3 instead of Plotly. Export Gene Plot as SVG or use box or lasso selection in Scatter Plot and download a PNG.
+
+### Start with less JavaScript
+
+- Full and Basic load navigation panels and the Hi-C and VCF readers when needed. Opening the genome picker or a standard hg38 view downloads less code.
+- Both editions include only the Lodash functions they use. [Screenshot](docs/docs/use-the-browser/apps.md#screenshot) retains vector PDF output and embedded images while omitting unused HTML conversion tools.
+- The [release guide](docs/browser-release.md) covers verification, backups and recovery for the official sites. Mirrors can keep their existing settings and use the [updated checklist](docs/release-64.md).
+
 ## 64.3.0
 
 ### Manage large track collections
