@@ -61,6 +61,7 @@ import "./ToolComponents/ViewTools.css";
 import EscapeHandlerContext from "../../lib/EscapeHandlerContext";
 import { PagePortalContext } from "../../lib/PortalContext";
 import { fetchGenomicData } from "../../getRemoteData/fetchFunctions";
+import { needsMainThread } from "../../getRemoteData/mainThreadReaders";
 import type { FetchWorkerRequest } from "../../getRemoteData/createFetchWorker";
 import LinearDrawingModel from "../../models/LinearDrawingModel";
 
@@ -551,17 +552,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
           if (!acceptsTrackResult(trackManagerState.current.caches[track.id], newMessage.generation)) {
             continue;
           }
-          // hic tracks are fetched on the main thread (no worker) and the
-          // results are handed directly to createInfiniteOnMessage. dynamichic
-          // is just several hic files in `tracks`, so it takes the same path —
-          // hic data comes back as GenomeInteraction instances, and postMessage
-          // would strip them down to plain objects.
-
-          if (
-            track.type === "hic" ||
-            track.type === "dynamichic" ||
-            track.type === "vcf"
-          ) {
+          if (needsMainThread(track)) {
             fetchGenomicData([{ ...newMessage, trackModelArr: [track] }])
               .then((results) => {
                 if (results) {

@@ -30,6 +30,19 @@ const standalone = !process.env.VITEST;
 
 export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss(), versionFile(mode === "basic"), genomeValidator(), standalone && genomeAssets()],
+  // Inspect the actual worker bundle, including transitive dependencies.
+  worker: {
+    plugins: () => [{
+      name: "check-worker-readers",
+      renderChunk(_, chunk) {
+        for (const [id, module] of Object.entries(chunk.modules)) {
+          if (module.renderedLength && /\/(?:hic-straw|@gmod\/vcf)\//.test(id.replaceAll("\\", "/"))) {
+            this.error("Main-thread reader bundled in a worker: " + id);
+          }
+        }
+      },
+    }],
+  },
   define: {
     __EG3_BASIC__: JSON.stringify(mode === "basic"),
     global: "globalThis",

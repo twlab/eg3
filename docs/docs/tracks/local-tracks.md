@@ -37,6 +37,8 @@ Local tracks use the same [file formats](./file-tracks.md) as remote tracks. For
 
 If you see **Please select both track and index files**, check that the index name includes the full data file name and select both files in one step.
 
+For **VCF**, select the compressed file and its index together, for example `sample.vcf.gz` and `sample.vcf.gz.tbi`. Zoom in and click a variant to see the sample genotypes if the file contains them.
+
 For **bigGenePred**, select a single `.bb` file to display transcripts. Gene search requires a [remote bigGenePred track with Trix files](./file-tracks.md#biggenepred).
 
 For **refBed**, select only `genes.refbed.gz` and `genes.refbed.gz.tbi`. This displays the transcripts locally. To search by symbol or ID, [host the three files](./searchable-refbed.md#hosting) and add a remote track. If only the hub JSON is on your computer, use [Upload Hub File](./searchable-refbed.md#hub) with full HTTPS addresses for the remote files.

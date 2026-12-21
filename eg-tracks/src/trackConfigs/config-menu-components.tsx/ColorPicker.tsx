@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { Manager, Reference, Popper } from "react-popper";
-import { SketchPicker } from "react-color";
 import parseColor from "parse-color";
 import { getContrastingColor } from "../../models/util";
 
@@ -11,6 +10,30 @@ interface ColorPickerProps {
   label?: string;
   onChange: (color: { hex: string }) => void;
   disableAlpha?: boolean;
+}
+
+const loadPicker = () => import("react-color").then(module => module.SketchPicker);
+
+// Mount only while the popover is open. A failed download can be retried
+// without closing the track menu or remounting the browser.
+function PickerContents({ color, onChange, disableAlpha }: ColorPickerProps) {
+  const [Picker, setPicker] = useState<Awaited<ReturnType<typeof loadPicker>> | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (failed) return;
+    let active = true;
+    loadPicker().then(
+      SketchPicker => { if (active) setPicker(() => SketchPicker); },
+      () => { if (active) setFailed(true); },
+    );
+    return () => { active = false; };
+  }, [failed]);
+
+  if (failed) {
+    return <button type="button" onClick={() => setFailed(false)}>Retry color picker</button>;
+  }
+  if (!Picker) return <span role="status">Loading colors…</span>;
+  return <Picker color={color} onChangeComplete={onChange} disableAlpha={disableAlpha} />;
 }
 
 export default function ColorPicker({
@@ -76,9 +99,9 @@ export default function ColorPicker({
           >
             {({ ref, style }) => (
               <div ref={ref} style={style} className="TrackContextMenu-picker">
-                <SketchPicker
+                <PickerContents
                   color={automatic ? undefined : color}
-                  onChangeComplete={onChange}
+                  onChange={onChange}
                   disableAlpha={disableAlpha}
                 />
               </div>

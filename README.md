@@ -51,6 +51,8 @@ Read the [v64.3.0 release notes](Version.md#6430) and use the [release checklist
 
 Choose **Full** for a general-purpose mirror. It loads 3D and dynamic renderers on demand. **Basic** omits 3D, animation and movie export for a smaller distribution. Both keep standard tracks visible in mixed hubs.
 
+In both mirror builds, the browser downloads the Tracks, Apps and Share panels on first use. The Hi-C and VCF readers load when a track needs them. Keep the complete `assets/` directory when deploying, including the files for features you rarely open. Existing tabs may still request assets from the previous release.
+
 Run one command from the repository root in a clean Git checkout with dependencies installed.
 
 | Output | Command |
@@ -97,6 +99,11 @@ node scripts/check-tools.mjs
 node scripts/check-many-tracks.mjs
 node scripts/check-rgbpeak.mjs
 node scripts/check-indexed-annotations.mjs
+node scripts/check-hic.mjs
+node scripts/check-hic.mjs --basic
+node scripts/check-vcf.mjs
+node scripts/check-vcf.mjs --basic
+node scripts/check-app-plots.mjs
 node scripts/check-dynamic.mjs
 node scripts/check-interactions.mjs
 node scripts/check-interactions.mjs --basic
@@ -109,6 +116,8 @@ yarn workspace eg3-docs build
 yarn test:embed
 yarn workspace eg3-docs build:site
 ```
+
+The panel check reports the JavaScript requested on startup for the genome picker and hg38. It sums the gzip size of each distinct script in the production build, excluding assembly data, styles and images. The Hi-C and VCF checks use synthetic files and exercise both local and remote tracks.
 
 The many-track check opens 48 local bedGraph files in Chrome and checks that a pan followed by a resize keeps labels aligned and that undoing and redoing a reorder reuses the loaded tracks. It exports a selected row below the viewport to SVG. It also checks that finished rows have no loading animations and that panning leaves individual border styles alone.
 

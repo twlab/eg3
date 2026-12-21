@@ -6,7 +6,7 @@ import { displayModeComponentMap } from "./displayModeComponentMap";
 vi.mock("../TrackManager", () => ({}));
 vi.mock("../../../getRemoteData/hicSource", () => ({ HicSource: class {} }));
 vi.mock("../../../getRemoteData/BigSourceWorker", () => ({ default: class {} }));
-vi.mock("../../../getLocalData/localFetchTypeMap", () => ({}));
+vi.mock("../../../getLocalData/localFetchTypeMap", () => ({ localFetchTypeMap: {} }));
 const read = vi.hoisted(() => vi.fn());
 vi.mock("../../../getRemoteData/BigSourceWorkerGmod", () => ({
   default: class { getData = read; },

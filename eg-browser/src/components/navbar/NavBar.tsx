@@ -48,10 +48,7 @@ import {
   setDarkTheme,
 } from "@/lib/redux/slices/settingsSlice";
 import { version } from "../../../package.json";
-import TracksTab from "../root-layout/tabs/tracks/TracksTab";
-import AppsTab from "../root-layout/tabs/apps/AppsTab";
 import HelpTab from "../root-layout/tabs/HelpTab";
-import ShareTab from "../root-layout/tabs/ShareTab";
 import SettingsTab from "../root-layout/tabs/SettingsTab";
 import type { NavigationPath } from "../core-navigation/NavigationStack";
 import {
@@ -63,6 +60,11 @@ import {
 } from "wuepgg3-track";
 import RegionsPanel from "./RegionsPanel";
 import type { GenomeCoordinate } from "wuepgg3-track";
+import { deferredTab } from "./deferredTab";
+
+const TracksTab = deferredTab(() => import("../root-layout/tabs/tracks/TracksTab"));
+const AppsTab = deferredTab(() => import("../root-layout/tabs/apps/AppsTab"));
+const ShareTab = deferredTab(() => import("../root-layout/tabs/ShareTab"));
 
 const menuItems = [
   { tab: "tracks", label: "Tracks", icon: QueueListIcon, color: "#1666b2" },
@@ -132,12 +134,12 @@ export default function NavBar(props: NavBarProps) {
     if (currentTab && keyboardOpen.current) {
       keyboardOpen.current = false;
       if (!panel?.contains(document.activeElement)) {
-        panel?.querySelector<HTMLElement>(".eg-menu-row, input:not([disabled]), summary, .eg-panel-content button")
+        panel?.querySelector<HTMLElement>("[data-panel-loading], .eg-menu-row, input:not([disabled]), summary, .eg-panel-content button")
           ?.focus();
       }
     } else if (!currentTab && panel?.contains(document.activeElement)) {
       const trigger = triggerRef.current;
-      if (trigger?.isConnected) trigger.focus();
+      if (trigger?.isConnected && !trigger.closest(".eg-mobile-menu")) trigger.focus();
       else navRef.current?.querySelector<HTMLElement>('[title="Menu"]')?.focus();
     }
   }, [currentTab]);

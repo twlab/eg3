@@ -74,7 +74,24 @@ try {
   assert.equal(current.edition, "full");
   const update = page.getByRole("alert").filter({ hasText: "A new version of the browser is available." });
 
-  await tracks.press("Enter");
+  // Keep the first import pending so focus checks exercise a cold open.
+  async function openSlowTab(name, moveFocus = false) {
+    const chunk = site + "assets/" + name + "Tab-*.js";
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    await page.route(chunk, async route => {
+      await pending;
+      return route.fallback();
+    }, { times: 1 });
+    try {
+      await button(name).press("Enter");
+      await panel.getByRole("status").filter({ hasText: "Loading panel" }).waitFor();
+      if (moveFocus) await page.keyboard.press("Shift+Tab");
+    } finally {
+      release();
+    }
+  }
+  await openSlowTab("Tracks");
   await remote.waitFor();
   assert.equal(await focused(button("Annotation Tracks")), true);
   await remote.press("Enter");
@@ -86,6 +103,29 @@ try {
   await page.keyboard.press("Escape");
   await panel.waitFor({ state: "hidden" });
   assert.equal(await focused(tracks), true);
+
+  await openSlowTab("Apps", true);
+  await button("Region Set View").waitFor();
+  assert.equal(await focused(button("Close")), true);
+  await page.keyboard.press("Escape");
+  await panel.waitFor({ state: "hidden" });
+
+  // A failed mobile menu import stays local to the panel. Retry without
+  // reloading, then return focus to the collapsed menu trigger on Escape.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const menu = page.getByTitle("Menu", { exact: true });
+  await page.route(site + "assets/ShareTab-*.js", route => route.abort(), { times: 1 });
+  await menu.press("Enter");
+  await button("Share").press("Enter");
+  await panel.getByRole("alert").waitFor();
+  assert.equal(await focused(panel.getByRole("button", { name: "Retry", exact: true })), true);
+  await page.keyboard.press("Enter");
+  await panel.getByLabel("Full link").waitFor();
+  assert.equal(await focused(button("URL")), true);
+  await page.keyboard.press("Escape");
+  await panel.waitFor({ state: "hidden" });
+  assert.equal(await focused(menu), true);
+  await page.setViewportSize({ width: 1380, height: 824 });
 
   await tracks.click();
   assert.equal(await button("Dock right").count(), 0);

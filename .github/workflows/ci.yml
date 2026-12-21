@@ -84,6 +84,14 @@ jobs:
       - name: Test indexed segment and 4DN tracks in both builds
         run: PYTHON="$RUNNER_TEMP/refbed/bin/python" node scripts/check-indexed-annotations.mjs
 
+      - name: Test on-demand Hi-C and VCF readers in both builds
+        run: |
+          export PYTHON="$RUNNER_TEMP/refbed/bin/python"
+          node scripts/check-hic.mjs
+          node scripts/check-hic.mjs --basic
+          node scripts/check-vcf.mjs
+          node scripts/check-vcf.mjs --basic
+
       - name: Test Gene Plot and Scatter Plot in Chrome
         run: PYTHON="$RUNNER_TEMP/refbed/bin/python" node scripts/check-app-plots.mjs
 

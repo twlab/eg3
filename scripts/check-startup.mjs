@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
+import { gzipSync } from "node:zlib";
 
 // Run against the standalone build. Unit tests use the synchronous library,
 // so only the compiled browser exercises the generated manifest and assets.
@@ -54,12 +55,16 @@ export async function checkStartup(browser, dist, site) {
         assert.equal(position.includes("chr1:11234-21234"), scenario === "site", position);
       }
       assert.ok(!scripts.some(file => /3Dmol-min|G3dViewer|ThreedmolContainer|DynamicRenderers|DynamicRecord|InteractionPanel|gifenc|mediabunny/.test(file)));
+      const early = scripts.map(file => path.basename(file)).filter(name =>
+        /^(TracksTab|AppsTab|ShareTab|hicSource|VcfSource)-/.test(name));
+      assert.deepEqual(early, [], "Defer panel and data readers until requested");
       assert.deepEqual(files, ["mirror", "incompatible"].includes(scenario) ? [hg38] : []);
       assert.deepEqual(requests, scenario === "mirror" ? [] :
         scenario === "picker" ? ["index.json"] : ["index.json", "hg38.json"]);
       assert.deepEqual(errors, []);
+      const gzipBytes = [...new Set(scripts)].reduce((total, file) => total + gzipSync(readFileSync(file)).length, 0);
       const bytes = scripts.reduce((total, file) => total + statSync(file).size, 0);
-      console.log(`Startup (${scenario}): ${bytes} JS bytes, ${files.length} fallback assemblies`);
+      console.log(`Startup (${scenario}): ${bytes} JS bytes (${gzipBytes} gzip), ${files.length} fallback assemblies`);
 
       if (scenario === "mirror") {
         // Navigating to a new link in the same tab must not re-fetch hg38.
