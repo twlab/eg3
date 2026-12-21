@@ -33,9 +33,9 @@ To add several tracks while watching the results, open a page such as **Annotati
 
 **Annotation Tracks** lists the annotation tracks that come with the current genome. The **Primary** genome opens automatically. Click a genome name to expand or collapse its list. Tracks are grouped by kind, for example Ruler, Genes, Transcription Factor, Variation, RepeatMasker, Conservation, Genome Annotation (CpG islands, GC percent, blacklist), Genome Comparison and Mappability. Use **Search annotations** to filter the list. Your filter stays in place when you collapse a genome.
 
-Click **+ Add** next to a track. A green check mark and **Added** mark tracks already in the view. On hg38, the **Genes** group includes [GENCODE v50](../tracks/searchable-refbed.md) alongside the existing RefSeq, MANE and older GENCODE tracks.
+Click **+ Add** next to a track. A green check mark and **Added** identify visible tracks. On hg38, the initial view includes file-backed RefSeq, GENCODE v47 and MANE v1.4 tracks. You can still choose the older gene tracks. [GENCODE v50](../tracks/searchable-refbed.md) is available in **Find a region** even before you add it to the view.
 
-![Annotation tracks of hg38](./img/tracks-menu-annotation.png)
+![The hg38 Genes group with GENCODE v50 available to add and three file-backed tracks already visible](./img/tracks-menu-annotation.png)
 
 If the view also shows a genome comparison track, the annotation tracks of the other (query) genome are listed under their own genome name, so you can add them as well.
 
@@ -203,7 +203,7 @@ WashU tracks that have `"showOnHubLoad": true` are displayed at once. All the tr
 
 ![A data hub loaded from a URL](./img/tracks-menu-remote-hub.png)
 
-Instead of a URL you can load a hub file from your computer: drag a `.json` hub file onto the **Upload Hub File** box, or click the box to choose the file. In such a file the track `url`s must still point to files on a web server; to view files that are on your computer, use [Local Tracks](../tracks/local-tracks.md).
+If the data files themselves are on your computer, use [Local Tracks](../tracks/local-tracks.md).
 
 ### Local Tracks
 
@@ -245,15 +245,15 @@ Right-click any selected track to edit the settings the tracks have in common. *
 
 ### The track menu
 
-The menu lists the settings for the selected track. In the example below, the same bigWig signal appears twice. The lower copy is flipped vertically.
+To try the example, add the [phyloP 100-way signal](#add-a-single-track) twice using **Add Same**. Go to `chr7:27080000-27165000` on **hg38** and right-click the lower copy.
 
-![Right-click menu of a bigWig track](./img/tracks-menu-context-menu.png)
+![Two copies of the phyloP signal with Flip vertically checked for the lower track](./img/tracks-menu-context-menu.png)
 
 Check **Flip vertically** to turn the plot upside down. The axis follows the signal and the genomic coordinates still run in the same direction. Clear the checkbox to restore the original orientation. The setting carries over to shared views and to [**Apps → Screenshot**](apps.md#screenshot) exports in SVG, PDF and PNG. To start with a flipped track in a data hub, set [`flip`](../datahub/track_properties.md#flip) to `true`.
 
 If a track is slow or failed to load, right-click just that track and choose **Reload track** near the bottom of the menu. The Browser retries the data request at the current region and keeps the track settings. This action is unavailable for the ruler or a selection of several tracks.
 
-If you update files at the same URLs, finish publishing the matching set before choosing **Reload track**. The Browser bypasses its local cache for the data and coordinate index, for example `sample.bed.gz` and `sample.bed.gz.tbi`. For a searchable refBed it also clears the name index (`.names.tsv.gz`) and refreshes any open results. For a hidden annotation, use [Reload index in Regions](../tracks/searchable-refbed.md#refresh). If a server or content delivery network still serves an old copy, refresh that copy there and try again.
+If you update files at the same URLs, finish publishing the matching set before choosing **Reload track**. The Browser bypasses its local cache for the data and coordinate index, for example `sample.bed.gz` and `sample.bed.gz.tbi`. For a searchable refBed it also clears the name index (`.names.tsv.gz`) and refreshes any open results. For a hidden annotation, use [Reload index in Find a region](../tracks/searchable-refbed.md#refresh). If a server or content delivery network still serves an old copy, refresh that copy there and try again.
 
 Most track types share these settings.
 
@@ -276,9 +276,9 @@ To compare tracks side by side, select them all, then set the same **Height** an
 
 ### More information
 
-Expand **More information** near the bottom of the menu to see the track’s **Details**, **URL** and **Metadata**, when available. Click **Copy** to copy the URL.
+Expand **More information** near the bottom of the menu to see the track’s **Details**, **URL** and **Metadata**, when available. Click **Copy** to copy the URL. The example includes source and alignment metadata supplied in a data hub. A bigWig added by URL alone has fewer details.
 
-![More information about a track](./img/tracks-menu-more-info.png)
+![The phyloP file URL, copy button and metadata for the 100-vertebrate alignment](./img/tracks-menu-more-info.png)
 
 ### Changing several tracks at once
 
@@ -288,9 +288,9 @@ A dash in **Flip vertically** means only some of the selected tracks are upside 
 
 ![Two selected bigWig tracks with opposite orientations](./img/tracks-menu-multi-select.png)
 
-When all selected tracks are bigWig or bedGraph tracks, the menu also has an **Apply matplot** button. It adds a new track, named "matplot wrap", that draws the selected tracks as lines in one plot. The original tracks stay in the view. See [matplot](../tracks/file-tracks.md) for the matplot track type.
+When all selected tracks are bigWig or bedGraph tracks, the menu also has an **Apply matplot** button. It adds a new track, named "matplot wrap", that draws the selected tracks as lines in one plot. The original tracks stay in the view. Try the [two CTCF replicates](../tracks/file-tracks.md#matplot) below.
 
-![A matplot track made from three bigWig tracks](./img/tracks-menu-matplot.png)
+![Two CTCF replicates overlaid in a matplot below their original tracks](./img/tracks-menu-matplot.png)
 
 ### Reordering tracks
 

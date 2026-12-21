@@ -4,16 +4,16 @@ sidebar_position: 2
 
 # Browsing the genome
 
-This page describes the main window of the Browser once a genome is open, and how to move around the genome.
+To follow the first example, open **Human hg38** at `chr7:27100000-27250000`. This region contains the HOXA gene cluster.
 
 ## Layout
 
-![The main window of the Browser](./img/browsing-ui-overview.png)
+![The hg38 HOXA cluster with the navigator, toolbar, RefSeq, GENCODE, MANE and RepeatMasker tracks](./img/browsing-ui-overview.png)
 
 1. **Top bar.** On small screens, open **Menu** to find the controls after the region button.
    - The back arrow and Browser logo return you to the start page.
-   - The genome button (here **Human/hg38**) opens the [genome picker](pick-genome.md#switch-to-another-genome).
-   - The region button (here `chr7:27099999-27250000`) opens **Find a region** to [jump to a gene, SNP or region](#jump-to-a-gene-snp-or-region).
+   - The genome button (here **Human hg38**) opens the [genome picker](pick-genome.md#switch-to-another-genome).
+   - The region button (here `chr7:27100000-27250000`) opens **Find a region** to [jump to a gene, SNP or region](#jump-to-a-gene-snp-or-region).
    - [Tracks](tracks-menu.md) and [Apps](apps.md) open their respective menus.
    - [Settings, Share and Help](share-settings-help.md) sit beside the theme switch.
    - **Sessions** opens the [session panel](manage-sessions.md). The folder icon changes to a cloud for linked online sessions. If you sign in, use **My sessions** to manage your views.
@@ -22,7 +22,7 @@ This page describes the main window of the Browser once a genome is open, and ho
 4. **Track legends.** Hover over a shortened name to read it in full. The smaller count below the name shows how many items are hidden at this zoom level. On short tracks the count appears as `+N` beside the name. Click it for details, or zoom in to see more items. Adjust the label width in [Settings](share-settings-help.md#settings).
 5. **Track area.** The data. Right-click a track to open its menu, where you change its color, height, display mode and other options (see [Tracks menu](tracks-menu.md)).
 
-The text in the tool bar, for example `150.0 Kb in 1124px, 1px equals 133 bp`, gives the size of the region shown, the width of the track area in pixels, and how many base pairs one pixel covers.
+Read the scale beside **Metadata** from left to right. In this example, `150.0 Kb · 1119 px · 134 bp/px` means that 150 kilobases span 1,119 pixels, or about 134 bases per pixel. Zooming in shows fewer bases per pixel.
 
 ## Work with panels
 
@@ -38,9 +38,9 @@ Docking is available in the standalone Browser at widths of 960 pixels or more. 
 
 ## Jump to a gene, SNP or region
 
-Click the region button in the top bar to open the **Find a region** panel. It has three ways to go to a place in the genome.
+Click the coordinates in the top bar to open **Find a region**. On hg38 you can search by gene, SNP or coordinates. Drag the lower-right corner to see more annotation tabs at once.
 
-![Find a region with Keep open and Dock right in the title bar](./img/browsing-ui-regions-panel.png)
+![Find a region on hg38 with GENCODE v50 selected and five other annotation tabs](./img/browsing-ui-regions-panel.png)
 
 If **Highlight search** is checked, the region you jump to is also highlighted (see [Highlight regions](#highlight-regions)).
 
@@ -48,7 +48,7 @@ If **Highlight search** is checked, the region you jump to is also highlighted (
 
 Type a gene symbol such as `TP53`. Suggestions appear after three characters. Press **Enter** for shorter symbols.
 
-On hg38, **GENCODE v50** opens first. You can search it while it is hidden. To display it, open **Tracks → Annotation Tracks**, find **hg38** and add **GENCODE v50** under **Genes**. The **Reference genes** tab searches the [original hg38 gene sets](../tracks/api-tracks.md#gene-annotation-tracks) together.
+On hg38, **GENCODE v50** opens first. You can search its index even when the track is absent from the view. To display it, open **Tracks → Annotation Tracks**, find **hg38** and add **GENCODE v50** under **Genes**. Use the RefSeq, GENCODE or MANE tabs to search individual files. The **Reference genes** tab searches the [original hg38 gene sets](../tracks/api-tracks.md#gene-annotation-tracks) together.
 
 For other genomes, the first searchable [refBed](../tracks/searchable-refbed.md) or [bigGenePred](../tracks/file-tracks.md#biggenepred) track in the annotation catalog opens by default. If there is no preferred index, a built-in genome with a configured `geneAnnotation` track opens **Reference genes**. A genome with only indexed files shows just those files.
 
@@ -64,11 +64,11 @@ You can search refBed tracks by symbol, transcript ID or an available gene ID, w
 
 The small diagrams share a scale within each chromosome. Hover over a transcript or move to it with the keyboard to see its structure in detail. Thick blue blocks show coding sequence, thin teal blocks show untranslated or noncoding sequence, and arrows indicate the strand.
 
-![The GENCODE v50 transcript list and detailed TP53 preview](./img/browsing-ui-gene-isoforms.png)
+![GENCODE v50 lists 40 TP53 isoforms and previews transcript ENST00000269305.9](./img/browsing-ui-gene-isoforms.png)
 
-Click a transcript to go to its exact coordinates. Here **Highlight search** is checked and the view shows `ENST00000269305.9` on chromosome 17. To see additional transcript rows, right-click the track and increase **Max rows**.
+Click a transcript row to go to its exact coordinates. With **Highlight search** checked, choosing `ENST00000269305.9` highlights `chr17:7668421-7687490`. Only the ruler and GENCODE v50 track are shown below. To see additional transcript rows, right-click the track and increase **Max rows**.
 
-![The view after a gene search with highlighting](./img/browsing-ui-gene-result.png)
+![The TP53 transcript interval highlighted across the hg38 ruler and GENCODE v50](./img/browsing-ui-gene-result.png)
 
 ### SNP search
 
@@ -82,11 +82,11 @@ The default genomes with SNP search are **hg38** and **hg19**. The field is hidd
 
 ### Region search
 
-Click the blue coordinates at the top of **Find a region** to copy the current position. To go to another region, enter coordinates in **Region search** and press **Enter** or click **Go**. Both `chr6:52258852-52260880` and `chr6 52258852 52260880` work.
+Click the blue coordinates at the top of **Find a region** to copy the current position. To go to another region, enter coordinates in **Region search** and press **Enter** or click **Go**. The Browser uses one-based positions and includes both endpoints. These three entries open the same region.
 
-:::note
-Type the coordinates without commas: `chr6:52,258,852-52,260,880` is not understood. Always give a start and an end.
-:::
+- `chr6:52258852-52260880`
+- `chr6:52,258,852-52,260,880`
+- `chr6 52258852 52260880`
 
 You can also open the Browser directly at a region with a link such as `?genome=hg38&position=chr7:27100000-27250000`. See [URL parameters](../url-params.md).
 
@@ -103,7 +103,7 @@ To leave more room for tracks, hide the navigator with **Genome navigator** in [
 
 ## Tool bar
 
-![The tool bar](./img/browsing-ui-toolbar.png)
+![The toolbar with Drag active, followed by Reorder, Zoom, Highlight and Reorder many](./img/browsing-ui-toolbar.png)
 
 The blue button shows what dragging in the tracks will do. Click the same button again or press Esc to clear it. To move along the genome again, choose **Drag** or press **Alt+H**.
 
@@ -134,24 +134,17 @@ To move many tracks at once, click **Reorder many**. The panel lists all tracks 
 
 To move a group by label, assay or tissue, open [**Tracks → Track List**](tracks-menu.md#track-list), search, then choose **Select matches**. Use the arrows to move the group in one step.
 
-![The Reorder Tracks panel](./img/browsing-ui-reorder-many.png)
+![Reorder Tracks with drag handles for the five default hg38 tracks and an Apply button](./img/browsing-ui-reorder-many.png)
 
 ## Highlight regions
 
 To highlight a region, select **Highlight** and drag across the region in the track area. The region gets a light blue background in all tracks. A search with **Highlight search** checked also adds a highlight (see [Jump to a gene, SNP or region](#jump-to-a-gene-snp-or-region)).
 
-![A highlighted region](./img/browsing-ui-highlight.png)
+![A blue band marks part of the HOXA cluster across all five tracks](./img/browsing-ui-highlight.png)
 
-Click **Highlight list** to see all highlights. For each highlight you can:
+Click **Highlight list** (the lightning bolt) to manage highlights. Click a color box to change a highlight’s color. Choose **Jump** to return to the interval, or **Hide** and **Show** to toggle its visibility. **Delete** removes one highlight. **Remove all** removes every highlight.
 
-- click the color box to choose another color;
-- **Delete** it;
-- **Hide** it (and **Show** it again) without deleting it;
-- **Jump** to its region.
-
-**Remove all** deletes all highlights.
-
-![The Highlights panel](./img/browsing-ui-highlight-list.png)
+![Highlights lists the selected chromosome 7 interval with its color and Delete, Hide and Jump controls](./img/browsing-ui-highlight-list.png)
 
 ## Undo, redo and history
 
@@ -159,7 +152,7 @@ Use **Undo** and **Redo** to step through changes such as moving to a new region
 
 Click **Select** beside a step to return to it. **Clear History** empties the list. The browser keeps the last 20 steps and starts a new history when you open another session or genome.
 
-![The Operation History panel](./img/browsing-ui-history.png)
+![Operation History with earlier steps, the current view and an undone zoom available under Go forward](./img/browsing-ui-history.png)
 
 ## Keyboard shortcuts
 
@@ -191,20 +184,22 @@ To play the selected rows in order, right-click one and [create a dynamic track]
 
 ## Metadata
 
-Tracks can carry metadata, such as the sample or the assay, usually given in a [data hub](../datahub/datahub.md). The Browser can show it as columns of colored boxes at the right of the tracks, so that tracks with the same value have the same color.
+Use metadata to find tracks from the same sample or assay and select them together. To follow this example, open the [mouse example data hub](../datahub/example_datahub.md) on **mm10** at `chr6:52140000-52280000`. Its two bigWig tracks share the sample `bone` and have different assays, `MeDIP` and `MRE`.
 
-Click **Metadata** in the tool bar to choose the columns. **CURRENT TERMS** lists the columns shown; click **×** to remove one. **SUGGESTED TERMS** lists the metadata found in your tracks, plus **Track type**; click **+** to add one. Under **CUSTOM TERM** you can make up your own term: type a **Term name** and an optional **Value**, click **+**, check the tracks it applies to, and click **Confirm**.
+Click **Metadata** in the tool bar. Under **Suggested terms**, click **+** beside **Track type**, **sample** and **assay**. Each term adds a column at the right of the tracks. To remove a column, click **×** beside it under **Current terms**.
 
-![The Metadata menu](./img/browsing-ui-metadata-menu.png)
+![The Metadata menu offers Track type, sample and assay, with a form for a custom term](./img/browsing-ui-metadata-menu.png)
 
-In this example (mouse `mm10`, with two bigWig tracks from a data hub), the terms **Track type**, **sample** and **assay** were added. Point at a box to see its term and value:
+Point at a colored box to see its term and value. Both bigWig rows have the same color in the **sample** column. The **assay** column shows different colors.
 
-![Metadata color boxes](./img/browsing-ui-metadata-boxes.png)
+![Hovering over the first bigWig track’s assay box shows MeDIP](./img/browsing-ui-metadata-boxes.png)
 
-Click a box to select all tracks with the same value, and click it again to deselect them. Here, clicking the **assay** box of the MeDIP track selected that track:
+Click either **sample** box to select both bigWig tracks. Their labels turn yellow. Click the same box again to clear the selection.
 
-![Tracks selected with a metadata color box](./img/browsing-ui-metadata-selected.png)
+![The MeDIP and MRE tracks selected together by their shared sample](./img/browsing-ui-metadata-selected.png)
 
-You can also click a term name at the top of a column. A list of its values opens; click a value to select the tracks that have it.
+To select just one assay, click the **assay** column heading and choose **MeDIP** or **MRE**.
 
-![The values of a metadata term](./img/browsing-ui-metadata-values.png)
+![The assay column menu lists MeDIP and MRE](./img/browsing-ui-metadata-values.png)
+
+To add your own term, open **Metadata** and enter a **Term name** and an optional **Value** under **Custom term**. Click **+**, check the tracks the term applies to and click **Confirm**.

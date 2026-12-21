@@ -2,6 +2,8 @@
 sidebar_position: 5
 ---
 
+import useBaseUrl from '@docusaurus/useBaseUrl';
+
 # Local text tracks
 
 Tracks are usually prepared in an indexed or binary format, such as bigWig, bigBed, HiC or bgzip-compressed and tabix-indexed files, so the browser can read just the region on screen. Sometimes it is more convenient to look at a plain-text file directly, without converting it first. **Local Text Tracks** reads a whole text file from your computer and shows it as a track. The file is not uploaded anywhere. Once it is loaded the track is fast, because no further network requests are needed.
@@ -12,14 +14,17 @@ After a page refresh, the browser loses access to local text files just as it do
 
 ## Add a text track
 
-1. Click **Tracks** in the navigation bar, then **Local Text Tracks**.
-2. Choose the **Track Type**. Read the description below the list and open **Example** to see sample rows.
-3. Drag your file onto the **Track File** box, or click the box and select it. You can select several files at once if they are all of the same type; each file becomes one track.
-4. Optionally type **Options** in JSON format, for example `{ "color": "blue", "height": 40 }`; see [track properties](../datahub/track_properties.md).
-5. If the file is very large, tick **Use a Worker thread for large files** so the file is read in the background.
-6. Click **Add Track**. The message "Track added successfully." appears and the track is added at the bottom of the view, labeled with the file name.
+Try the example on [hg38 at chr9:3035450-3036850](https://epigenomegateway.wustl.edu/browser/?genome=hg38&position=chr9:3035450-3036850). Download <a href={useBaseUrl('/downloads/bed/BED3.bed')} download="BED3.bed">BED3.bed</a>, <a href={useBaseUrl('/downloads/bed/BED4.bed')} download="BED4.bed">BED4.bed</a> and <a href={useBaseUrl('/downloads/bed/BED6.bed')} download="BED6.bed">BED6.bed</a>. They contain the same intervals with different numbers of columns.
 
-![The Local Text Tracks page](./img/text-tracks-form.png)
+1. Open **Tracks → Local Text Tracks**.
+2. Under **Track type**, choose **bed** for these files. Expand **Example** to check the expected format.
+3. Drag all three files onto **Track file** or click to choose them together. Files added together must have the same type.
+4. Optionally enter [track options](../datahub/track_properties.md) as JSON, for example `{ "color": "blue", "height": 40 }`. For large files, select **Use a Worker thread for large files** to read them in the background.
+5. Click **Add Track**. Each file appears as a separate track labeled with its file name.
+
+![Local Text Tracks with bed selected and three files ready to add](./img/text-tracks-form.png)
+
+[Compare the three rows](./file-tracks.md#bed) and click **Blacklist_155** in BED6 to check its strand and copy its location.
 
 ## Supported text formats
 

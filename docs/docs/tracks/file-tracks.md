@@ -176,7 +176,7 @@ samtools index test.sorted.bam
 
 ## Display options
 
-Right-click a track to open its menu. All tracks have **Track label**, **Remove** and **More information** (the track's details); most also have **Legend font color**. The other items depend on the track type and are listed in each section below. When you change an option it applies to all selected tracks (hold **Shift** and click tracks to select several).
+Right-click a track to open [its menu](../use-the-browser/tracks-menu.md#the-track-menu). Use **Track label** to rename it, **More information** to inspect its source or **Remove track** to take it out of the view. The other settings depend on the track type. To change several tracks together, hold **Shift** and click each track before opening the menu.
 
 ![The right-click menu of a bigWig track](./img/file-tracks-bigwig-menu.png)
 
@@ -190,25 +190,25 @@ Annotation tracks show genomic features or intervals, such as peaks, genes, CpG 
 
 `bed` files annotate elements across the genome or represent sequencing reads. For the format, see the [UCSC bed](https://genome.ucsc.edu/FAQ/FAQformat.html#format1) page.
 
-Example lines:
+Compare the same three intervals in [three sample BED files](./text-tracks.md#add-a-text-track). Open [hg38 at chr9:3035450-3036850](https://epigenomegateway.wustl.edu/browser/?genome=hg38&position=chr9:3035450-3036850) and load the files together in **Tracks → Local Text Tracks**. Choose **bed** for all three.
 
-```sh
-chr9    3035610 3036180 Blacklist_155   .   +
-chr9    3036200 3036480 Blacklist_156   .   +
-chr9    3036420 3036660 Blacklist_157   .   +
+```text
+chr9	3035610	3036180	Blacklist_155	.	+
+chr9	3036200	3036480	Blacklist_156	.	+
+chr9	3036420	3036660	Blacklist_157	.	-
 ```
 
-Every line has at least 3 fields separated by a `Tab`: `chromosome`, `start position` (0-based) and `end position` (not included). The 4th (optional) column is the name of the interval and the 6th (optional) column is the strand. Other columns are ignored, but may be present.
+Each row uses tabs between fields. The three tracks show what each extra column adds.
 
-Click a BED or bigBed interval to see its name, position, length and strand when available. The copy buttons keep the original name and the browser location separate. The browser shows one-based, inclusive coordinates, so the first example above appears as `chr9:3035611-3036180` (570 bp). The file uses the original BED coordinates. Press **Esc**, click **×** or click outside the card to close it.
+- **BED3** draws a box from the chromosome, zero-based start and exclusive end.
+- **BED4** adds the interval name. Zoom in if the label does not fit.
+- **BED6** includes a score (`.` here) and the strand. Arrows show direction. The last interval is on the reverse strand and uses the secondary color.
 
-The display depends on how many columns the file has. With 3 columns each interval is a plain box. With 4 columns the name is written on the box. With 6 columns the box shows `>` or `<` for the strand, and reverse-strand items are drawn in the secondary color:
+![The same intervals as plain boxes, named features and strand-colored features](./img/file-tracks-bed-columns.png)
 
-![The same three intervals from bed files with 3, 4 and 6 columns](./img/file-tracks-bed-columns.png)
+Click **Blacklist_155** in BED6. The browser displays one-based, inclusive coordinates, so the first row appears as `chr9:3035611-3036180` (570 bp). On BED and bigBed tracks, use the copy button beside the name or the location to copy just that value. Press **Esc**, click **×** or click outside the card to close it.
 
-A larger example, with the gene track for reference:
-
-![A bed track](./img/file-tracks-bed.png)
+![BED6 details for Blacklist_155 with separate copy buttons for its name and location](./img/file-tracks-bed.png)
 
 To adjust the track height, right-click the track and check **Display mode**.
 
@@ -217,7 +217,7 @@ To adjust the track height, right-click the track and check **Display mode**.
 
 Other options include **Primary color**, **Secondary color** (reverse strand), **Background color**, **Hide item less than (pixels)** and **Always draw label**.
 
-The file must be compressed by bgzip and indexed by tabix; see [Prepare track files](#prepare-track-files).
+For indexed BED tracks, [compress with bgzip and index with tabix](#prepare-track-files). Local Text Tracks reads the plain BED files directly.
 
 ### bigbed
 
@@ -498,9 +498,13 @@ The file must be compressed by bgzip and indexed by tabix; see [Prepare track fi
 
 The `repeatmasker` track shows RepeatMasker annotation from a bigBed file, colored by repeat class. An hg38 file that works is `https://vizhub.wustl.edu/public/hg38/rmsk16.bb`. The file can be used directly, without bgzip/tabix.
 
-Click a repeat in either RepeatMasker format to see its class, divergence, position, length and strand. For example, 11% divergence corresponds to a track value of 0.89. Use the copy buttons for the repeat name or the one-based browser location.
+Open [hg38 at chr7:27082100-27084000](https://epigenomegateway.wustl.edu/browser/?genome=hg38&position=chr7:27082100-27084000) and click **MER30** in the RepeatMasker track.
 
-![A RepeatMasker track](./img/file-tracks-repeatmasker.png)
+![RepeatMasker intervals including MER30 on chromosome 7](./img/file-tracks-repeatmasker.png)
+
+The card identifies a 225 bp DNA transposon on the reverse strand. A divergence of 10.7% gives a track value of `1 − 0.107 = 0.893`, displayed as **0.89**. In either RepeatMasker format, use the copy buttons for the repeat name or the one-based browser location.
+
+![MER30 details showing its class, divergence and location at chr7:27083091-27083315](./img/file-tracks-repeatmasker-details.png)
 
 Menu items: **Display mode** (FULL, DENSITY), **Height (pixels)**, **Background color**, **Hide item less than (pixels)**.
 
@@ -634,7 +638,7 @@ Menu items: **Height (pixels)**, **Y-axis scale**, **Logarithm** (**NONE** or **
 
 ### boxplot
 
-A `boxplot` track reads a [bigWig](#bigwig) or [bedGraph](#bedgraph) file and shows its values as box plots over windows of the genome. See [Statistical tracks](stats-tracks.md).
+A `boxplot` track reads a [bigWig](#bigwig) file and shows its values as box plots over windows of the genome. See [Statistical tracks](stats-tracks.md).
 
 ### dynseq
 
@@ -650,13 +654,19 @@ The menu is the same as for a [bigWig](#bigwig) track.
 
 A matplot (line plot) draws several numerical tracks on the same axes as lines, to compare them easily.
 
-To make one, hold **Shift** and click two or more [bigWig](#bigwig) or [bedGraph](#bedgraph) tracks to select them, right-click one of them, and click **Apply matplot**. A new track named **matplot wrap**, with all the selected tracks, appears at the bottom; rename it with **Track label**.
+To reproduce this example, open **hg38** at `chr17:7590000-7780000`. Load each of the two CTCF bigWig URLs in the JSON below as a separate [remote track](../use-the-browser/tracks-menu.md#add-a-single-track). Give the replicates different labels and primary colors.
 
-![Selecting two bigWig tracks and applying matplot](./img/file-tracks-matplot-apply.png)
+![Two CTCF replicate signals on chromosome 17](./img/file-tracks-matplot.png)
 
-![The new matplot track](./img/file-tracks-matplot.png)
+Hold **Shift** and click two or more [bigWig](#bigwig) or [bedGraph](#bedgraph) tracks. Right-click one of them and choose **Apply matplot**.
 
-A matplot track can also be defined in a datahub, with its tracks listed in `tracks`:
+![The Apply matplot action for two selected CTCF signals](./img/file-tracks-matplot-apply.png)
+
+The new **matplot wrap** track appears below the originals. Right-click it and change **Track label** to rename it.
+
+![The two CTCF signals and their overlay on a shared axis](../use-the-browser/img/tracks-menu-matplot.png)
+
+To load the overlay directly from a data hub, list the signals in `tracks`.
 
 ```json
 {
@@ -746,9 +756,11 @@ hictk convert multiresolution.mcool multiresolution.hic
 
 Open the result as **HiC** in [Local Tracks](./local-tracks.md), or place it on a web server or S3 with [CORS and byte-range support](#configure-your-web-server-to-enable-cors). This workflow needs the original file. A HiGlass tileset ID by itself cannot be converted. You do not need to run a HiGlass server.
 
-![A Hi-C track in heatmap mode](./img/file-tracks-hic.png)
+To compare display modes, load the [4DN example](../datahub/example_datahub.md#example-hic-track) on **hg38** at `chr7:25900000-29000000`. The example specifies **ARC**. Right-click the track and change **Display mode** to **HEATMAP** for the view below.
 
-Hi-C tracks have extra menu items: **Bin size** (**AUTO** picks one for the zoom level; or choose 10M down to 1K), **Normalization** (**NONE**, **VC**, **VC_SQRT**, **KR**), **Max Score percentile**, **Max value filter**, **Min value filter**, **Data in current view (no expansion)**, **Both anchors in view window**, and **Scale with height**. In **ARC** and **FLATARC** modes there is also a line width.
+![A 4DN Hi-C contact map on chromosome 7 in heatmap mode](./img/file-tracks-hic.png)
+
+Leave **Bin size** on **AUTO** to follow the zoom level. Available resolutions and normalization methods depend on the file. Use **Max Score percentile** to change the color scale or the minimum and maximum value filters to exclude contacts. For a circular view, choose [Circlet or Chord](./interaction-views.md).
 
 ![The right-click menu of a Hi-C track](./img/file-tracks-hic-menu.png)
 
