@@ -21,7 +21,7 @@ export async function preloadSource(source: Source | string, signal: AbortSignal
   if (typeof source !== "string" && source.kind === "biggenepred") {
     await preloadTrix(source, signal);
   } else {
-    await preloadNames(typeof source === "string" ? source : source.namesUrl, signal);
+    await preloadNames(typeof source === "string" ? source : source.local?.names ?? source.namesUrl, signal);
   }
 }
 
@@ -42,7 +42,7 @@ export async function searchTrack(
   source: Source, chromosomes: object, query: string, signal: AbortSignal, exactOnly = false,
 ): Promise<Choice[]> {
   if (source.kind === "biggenepred") return searchTrix(source, query, signal, exactOnly);
-  const hits = await searchNames(source.namesUrl, query, signal);
+  const hits = await searchNames(source.local?.names ?? source.namesUrl, query, signal);
   const choices: Choice[] = [];
   for (const hit of hits) {
     if (exactOnly && hit.rank > 1) continue;

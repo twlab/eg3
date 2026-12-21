@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { checkGeneBuilder } from "./check-gene-builder.mjs";
 
 // Exercise the installed mirror with empty storage and local files only.
 export async function checkGenomeBuilder(browser, dist, site) {
@@ -118,8 +119,9 @@ export async function checkGenomeBuilder(browser, dist, site) {
       buffer: Buffer.from(signal + "chr1\t140000\t150000\t50\n"),
     });
     await button("Add Track").click();
-    await page.keyboard.press("Escape");
+    await button("Back").click();
     await page.locator(".TrackLegend-wrap + svg title").filter({ hasText: /^10 to 0$/ }).waitFor({ state: "attached" });
+    await checkGeneBuilder(page);
     assert.deepEqual(errors, []);
     console.log("Passed custom genome sizes, FASTA index, JSON round trip, ID conflict and reload.");
   } finally {

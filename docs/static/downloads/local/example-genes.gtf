@@ -1,0 +1,12 @@
+chr1	Example	transcript	10001	85000	.	+	.	gene_id "DEMO_G1"; transcript_id "DEMO_T1"; gene_name "DEMO1"; gene_type "protein_coding"; transcript_type "protein_coding";
+chr1	Example	exon	10001	20000	.	+	.	gene_id "DEMO_G1"; transcript_id "DEMO_T1"; gene_name "DEMO1"; gene_type "protein_coding"; transcript_type "protein_coding";
+chr1	Example	CDS	15001	20000	.	+	0	gene_id "DEMO_G1"; transcript_id "DEMO_T1"; gene_name "DEMO1"; gene_type "protein_coding"; transcript_type "protein_coding";
+chr1	Example	exon	35001	47000	.	+	.	gene_id "DEMO_G1"; transcript_id "DEMO_T1"; gene_name "DEMO1"; gene_type "protein_coding"; transcript_type "protein_coding";
+chr1	Example	CDS	35001	47000	.	+	1	gene_id "DEMO_G1"; transcript_id "DEMO_T1"; gene_name "DEMO1"; gene_type "protein_coding"; transcript_type "protein_coding";
+chr1	Example	exon	70001	85000	.	+	.	gene_id "DEMO_G1"; transcript_id "DEMO_T1"; gene_name "DEMO1"; gene_type "protein_coding"; transcript_type "protein_coding";
+chr1	Example	CDS	70001	77000	.	+	1	gene_id "DEMO_G1"; transcript_id "DEMO_T1"; gene_name "DEMO1"; gene_type "protein_coding"; transcript_type "protein_coding";
+chr1	Example	transcript	10001	85000	.	+	.	gene_id "DEMO_G1"; transcript_id "DEMO_T2"; gene_name "DEMO1"; gene_type "protein_coding"; transcript_type "protein_coding";
+chr1	Example	exon	10001	20000	.	+	.	gene_id "DEMO_G1"; transcript_id "DEMO_T2"; gene_name "DEMO1"; gene_type "protein_coding"; transcript_type "protein_coding";
+chr1	Example	CDS	15001	20000	.	+	0	gene_id "DEMO_G1"; transcript_id "DEMO_T2"; gene_name "DEMO1"; gene_type "protein_coding"; transcript_type "protein_coding";
+chr1	Example	exon	70001	85000	.	+	.	gene_id "DEMO_G1"; transcript_id "DEMO_T2"; gene_name "DEMO1"; gene_type "protein_coding"; transcript_type "protein_coding";
+chr1	Example	CDS	70001	77000	.	+	1	gene_id "DEMO_G1"; transcript_id "DEMO_T2"; gene_name "DEMO1"; gene_type "protein_coding"; transcript_type "protein_coding";

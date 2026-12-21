@@ -18,6 +18,33 @@ export interface Source {
   url: string;
   indexUrl: string;
   namesUrl: string;
+  local?: { data: File; index: File; names: File };
+}
+
+// File names can repeat across folders or builds. These opaque keys are only
+// for tab identity and the worker cache. They never go on the track or network.
+let nextLocalId = 0;
+const localKeys = new WeakMap<File, string>();
+export function localFileKey(file: File) {
+  let key = localKeys.get(file);
+  if (!key) {
+    key = "local:" + ++nextLocalId;
+    localKeys.set(file, key);
+  }
+  return key;
+}
+
+function localRefBed({ fileObj, files }: Partial<ITrackModel>) {
+  // A restored session has plain placeholders instead of live files.
+  if (typeof File === "undefined" || !(fileObj instanceof File) ||
+      !Array.isArray(files) || files.length !== 3) return;
+  const [data, index, names] = files;
+  if (fileObj !== data || !(index instanceof File) || !(names instanceof File) ||
+      index.name !== data.name + ".tbi" || names.name !== data.name + ".names.tsv.gz") return;
+  return {
+    url: localFileKey(data), indexUrl: localFileKey(index), namesUrl: localFileKey(names),
+    local: { data, index, names },
+  };
 }
 
 function webUrl(value: unknown, base?: string) {
@@ -55,7 +82,8 @@ export function resolveRefBedUrls(track: ITrackModel, hub: string): ITrackModel 
 
 // Use the same canonical cache keys for tab discovery and track reloads.
 export function refBedUrls(track: Partial<ITrackModel>) {
-  if (!isRefBed(track) || track.isText || track.fileObj) return;
+  if (!isRefBed(track) || track.isText) return;
+  if (track.fileObj) return localRefBed(track);
   const url = webUrl(track.url);
   const namesUrl = webUrl(track.options?.searchIndex);
   if (!url || !namesUrl) return;

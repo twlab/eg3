@@ -26,6 +26,7 @@ To add several tracks while watching the results, open a page such as **Annotati
 | **Track Facet Table** | Browse and add the tracks of the hubs you have loaded. |
 | **Remote Tracks** | Add a track or a data hub from a URL. |
 | **Local Tracks** | View track files from your computer. |
+| **[Build Gene Track](../tracks/searchable-refbed.md#builder)** | Convert GTF or GFF3 into a searchable refBed track. |
 | **Local Text Tracks** | View plain-text track files from your computer. |
 | **[Track List](#track-list)** | Search, select, reorder, remove or restore tracks in this view. |
 
@@ -208,6 +209,10 @@ If the data files themselves are on your computer, use [Local Tracks](../tracks/
 ### Local Tracks
 
 **Local Tracks** shows track files that are on your computer, without uploading them anywhere. On the **Add Local Track** tab you choose a track type and select the files; on the **Add Local Hub** tab you select a folder (or a set of files) that contains a `hub.config.json` file describing the tracks. See [Local tracks](../tracks/local-tracks.md) for details.
+
+### Build Gene Track
+
+Select GTF or GFF3, or choose **Try an example**. Preview a transcript, download all three files in one ZIP and add the track to your view. See [Build a searchable track in the Browser](../tracks/searchable-refbed.md#builder).
 
 ### Local Text Tracks
 

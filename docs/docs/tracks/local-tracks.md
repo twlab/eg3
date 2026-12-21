@@ -41,7 +41,7 @@ For **VCF**, select the compressed file and its index together, for example `sam
 
 For **bigGenePred**, select a single `.bb` file to display transcripts. Gene search requires a [remote bigGenePred track with Trix files](./file-tracks.md#biggenepred).
 
-For **refBed**, select only `genes.refbed.gz` and `genes.refbed.gz.tbi`. This displays the transcripts locally. To search by symbol or ID, [host the three files](./searchable-refbed.md#hosting) and add a remote track. If only the hub JSON is on your computer, use [Upload Hub File](./searchable-refbed.md#hub) with full HTTPS addresses for the remote files.
+For **refBed**, select `genes.refbed.gz` and `genes.refbed.gz.tbi` to display transcripts. Include `genes.refbed.gz.names.tsv.gz` in the same selection to search by symbol or ID. If you have GTF or GFF3, [build all three files in the Browser](./searchable-refbed.md#builder). If only the hub JSON is on your computer, use [Upload Hub File](./searchable-refbed.md#hub) with full HTTPS addresses for the remote files.
 
 ## View files or a folder as a data hub
 

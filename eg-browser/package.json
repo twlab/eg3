@@ -17,6 +17,7 @@
     "@reduxjs/toolkit": "^2.3.0",
     "clsx": "^2.1.1",
     "d3": "^7.9.0",
+    "fflate": "^0.8.1",
     "firebase": "^11.5.0",
     "framer-motion": "^12.12.1",
     "fuse.js": "^7.0.0",

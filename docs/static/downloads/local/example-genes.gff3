@@ -1,0 +1,10 @@
+##gff-version 3
+chr1	Example	gene	10001	85000	.	+	.	ID=DEMO_G1;Name=DEMO1;biotype=protein_coding
+chr1	Example	mRNA	10001	85000	.	+	.	ID=DEMO_T1;Parent=DEMO_G1;biotype=protein_coding
+chr1	Example	mRNA	10001	85000	.	+	.	ID=DEMO_T2;Parent=DEMO_G1;biotype=protein_coding
+chr1	Example	exon	10001	20000	.	+	.	Parent=DEMO_T1,DEMO_T2
+chr1	Example	exon	35001	47000	.	+	.	Parent=DEMO_T1
+chr1	Example	exon	70001	85000	.	+	.	Parent=DEMO_T1,DEMO_T2
+chr1	Example	CDS	15001	20000	.	+	0	Parent=DEMO_T1,DEMO_T2
+chr1	Example	CDS	35001	47000	.	+	1	Parent=DEMO_T1
+chr1	Example	CDS	70001	77000	.	+	1	Parent=DEMO_T1,DEMO_T2

@@ -1,0 +1,28 @@
+.eg-gene-builder h3 {
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 3px;
+}
+
+.eg-gene-links, .eg-gene-file, .eg-gene-counts {
+  display: flex;
+  align-items: center;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+}
+
+.eg-gene-links, .eg-gene-file { justify-content: space-between; }
+.eg-gene-file, .eg-gene-preview {
+  border: 1px solid var(--panel-line);
+  background: var(--panel-header);
+  border-radius: 5px;
+}
+.eg-gene-file, .eg-gene-model, .eg-gene-counts { padding: 8px 10px; }
+.eg-gene-file button { white-space: nowrap; }
+.eg-gene-model { background: var(--panel-bg); border-top: 1px solid var(--panel-line); }
+.eg-gene-model strong { margin-right: 5px; }
+.eg-gene-model .gene-structure { width: 100%; height: 24px; margin: 3px 0; }
+.eg-gene-counts svg, .eg-gene-added { color: var(--panel-accent); }
+.eg-gene-counts span { border-left: 1px solid var(--panel-border); padding-left: 12px; }
+.eg-gene-builder .eg-import-actions { margin-bottom: -4px; }
+.eg-gene-builder .eg-action { white-space: nowrap; }

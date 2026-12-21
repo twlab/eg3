@@ -103,6 +103,8 @@ contig-43  25000
 
 **Add a track.** The ruler defines where data belong. DNA sequence and gene annotations need separate data sources. Use the exact sequence names from your assembly in your tracks. For **Try an example**, leave the opening region at `chr1:1-100000` and download <a href={useBaseUrl('/downloads/local/assembly-example.bedgraph')} download="assembly-example.bedgraph">this synthetic signal</a>. Open **Tracks → [Local Text Tracks](../tracks/text-tracks.md#add-a-text-track)**, choose **bedGraph**, select the file and click **Add Track**. The tallest bar sits between 40 kb and 50 kb. After a refresh, the assembly stays available, but you’ll need to select local track files again.
 
+**Try gene search.** Open **Tracks → [Build Gene Track](../tracks/searchable-refbed.md#builder)** and choose **Try an example → Build track → Add to browser**. Click the coordinates, search for `DEMO1` and compare the two isoforms. You can also supply your own GTF or GFF3.
+
 ### Import JSON
 
 Choose **Import JSON** and drop a genome definition onto the box, or click to select a file. You can use a definition from **Download JSON** on another device. **Importing a matching local ID replaces its definition.** To keep both versions, give the incoming genome a different ID first.
