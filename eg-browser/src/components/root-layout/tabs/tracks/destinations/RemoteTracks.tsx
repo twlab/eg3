@@ -639,7 +639,12 @@ function AddDataHubs({ expanded }: { expanded?: string }) {
           </p>
         </div>
         <div className="eg-import-field">
-          <h3>Upload Hub File</h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3>Upload Hub File</h3>
+            <button type="button" className="eg-import-link" onClick={() => push({ path: "build-data-hub" })}>
+              Build a data hub
+            </button>
+          </div>
           <TrackFileInput
             label="Choose a JSON file or drop it here"
             hint="Use full track URLs in the WashU hub file."
@@ -691,7 +696,7 @@ export const TRACK_TYPES = supportedOnly({
 
 export const NUMERRICAL_TRACK_TYPES = ["bigwig", "bedgraph"]; // the front UI we allow any case of types, in TrackModel only lower case
 
-const TYPES_NEED_INDEX = [
+export const TYPES_NEED_INDEX = [
   "bedgraph",
   "methylc",
   "categorical",

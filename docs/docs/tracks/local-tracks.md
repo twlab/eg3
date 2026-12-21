@@ -59,6 +59,8 @@ The hub gives each row its own label and color. The orange and green tracks both
 
 ### Make your own local hub
 
+To create `hub.config.json` in the Browser, choose **Tracks → Local Tracks → Add Local Hub → Build a local hub**. Select the data files and indexes together, check the track labels and click **Download JSON**. See [Build a data hub](../datahub/datahub.md#builder) for the editing options.
+
 Keep the data files, indexes and a file named `hub.config.json` together in one folder. The example folder contains these five files.
 
 ```text

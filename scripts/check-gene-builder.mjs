@@ -69,4 +69,5 @@ export async function checkGeneBuilder(page) {
   await lookup("DEMO_T2");
   await page.getByText(/Example_genes\.refbed\.gz · chr1:10001-85000/).first().waitFor();
   console.log("Passed local gene build, mismatch guard, ZIP, isoform jump and offline re-import.");
+  return files;
 }
