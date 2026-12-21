@@ -1,41 +1,19 @@
-import React from "react";
-import Snp from "../../../../models/Snp";
-import {
-  getFeatureHasStrand,
-  getFeatureLength,
-  getFeatureLocusString,
-  getFeatureStrand,
-} from "../../../../models/Feature";
-import "../commonComponents/HoverToolTips/Tooltip.css";
+import { getFeatureLocus, getFeatureStrand } from "../../../../models/Feature";
+import type Snp from "../../../../models/Snp";
+import { FeatureLocation } from "../commonComponents/annotation/FeatureCard";
 
-interface SnpDetailProps {
-  snp: Snp;
-}
-
-const SnpDetail: React.FC<SnpDetailProps> = ({ snp }) => {
-  const ncbiURL = `https://www.ncbi.nlm.nih.gov/snp/?term=${snp.id}`;
-  const ncbiLink = (
-    <a href={ncbiURL} target="_blank" rel="noopener noreferrer">
-      dbSNP
-      <span role="img" aria-label="dbsnp">
-        🔗
-      </span>
-    </a>
-  );
-
+export default function SnpDetail({ snp }: { snp: Snp }) {
+  const { chr, start, end } = getFeatureLocus(snp);
   return (
-    <div>
-      <div>
-        {snp.id} {ncbiLink}
+    <>
+      <FeatureLocation chr={chr} start={start} end={end} strand={getFeatureStrand(snp, "snp")} />
+      <div className="eg-gene-row">
+        <span>Variant ID</span><code>{snp.id}</code>
+        <a href={"https://www.ncbi.nlm.nih.gov/snp/?term=" + encodeURIComponent(snp.id)}
+          target="_blank" rel="noopener noreferrer">dbSNP ↗</a>
       </div>
-      <div>
-        {getFeatureLocusString(snp)} ({getFeatureLength(snp)}bp)
-      </div>
-      {getFeatureHasStrand(snp, "snp") ? (
-        <div>Strand: {getFeatureStrand(snp, "snp")}</div>
-      ) : null}
-    </div>
+      {!!snp.alleles?.length && <div className="eg-gene-row"><span>Alleles</span><code>{snp.alleles.join(" / ")}</code></div>}
+      {snp.consequence_type && <div className="eg-gene-row"><span>Consequence</span>{snp.consequence_type}</div>}
+    </>
   );
-};
-
-export default SnpDetail;
+}

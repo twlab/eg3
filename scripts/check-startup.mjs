@@ -80,6 +80,20 @@ export async function checkStartup(browser, dist, site) {
         await active.waitFor();
         await page.getByRole("button", { name: "Sessions", exact: true }).click();
         await page.getByText("Switch Session", { exact: true }).click();
+        // Inline rename must neither open the row nor dismiss the session panel.
+        const sessions = page.getByRole("region", { name: "Sessions", exact: true });
+        const row = sessions.locator(".eg-session-row").filter({ hasText: "hg38" }).first();
+        const rename = row.getByRole("button", { name: /^Rename / });
+        const title = row.getByLabel("Session name", { exact: true });
+        await rename.click();
+        await title.fill("Discard");
+        await title.press("Escape");
+        await title.waitFor({ state: "hidden" });
+        assert.equal(await row.getByText("Discard").count(), 0);
+        await rename.click();
+        await title.fill("Human reference");
+        await title.press("Enter");
+        await row.getByText("Human reference", { exact: true }).waitFor();
         const human = page.getByText("hg38", { exact: true }).first();
         await human.waitFor();
         assert.deepEqual(files, [hg38, mouse, mouse]);

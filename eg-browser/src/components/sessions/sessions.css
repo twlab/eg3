@@ -1,0 +1,95 @@
+.eg-session-account, .eg-session-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--panel-accent);
+}
+.eg-session-account { flex-shrink: 0; }
+.eg-session-picker { background: var(--panel-bg); border: 1px solid var(--panel-border); }
+.eg-session-account:hover, .eg-session-picker:hover { background: var(--panel-header); }
+
+/* Both the floating folder panel and the account dialog use these controls. */
+.eg-session-current {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--panel-line);
+}
+.eg-session-locations {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 6px 14px;
+  border-block: 1px solid var(--panel-line);
+}
+.eg-session-locations .eg-tab-strip { padding: 0; }
+.eg-session-locations details { padding: 2px 0; }
+.eg-session-badge, .eg-session-edit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  gap: 4px;
+  border-radius: 4px;
+  font-weight: 600;
+  color: var(--panel-accent);
+}
+.eg-session-badge {
+  font-size: 12px;
+  padding: 1px 6px;
+  background: var(--panel-header);
+}
+.eg-session-edit { padding: 4px 7px; font-size: 13px; }
+.eg-session-edit:hover { background: var(--panel-bg); text-decoration: underline; }
+.eg-session-edit[aria-pressed=true] { color: white; background: #145b99; }
+.eg-session-filter {
+  border-radius: 5px;
+  border: 1px solid var(--panel-border);
+  background: var(--panel-bg);
+  box-shadow: 0 4px 16px #13283d26;
+}
+.eg-session-option {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 3px;
+  text-align: left;
+}
+.eg-session-option[aria-checked=true] { font-weight: 600; color: var(--panel-accent); }
+.eg-session-option:hover { background: var(--panel-hover); }
+.eg-session-row {
+  padding: 9px 11px;
+  border: 1px solid var(--panel-line);
+  border-radius: 5px;
+}
+.eg-session-row[data-clickable=true] { cursor: pointer; }
+.eg-session-row[data-clickable=true]:hover,
+.eg-session-row[data-selected=true] {
+  border-color: var(--panel-border);
+  background: var(--panel-hover);
+}
+.eg-session-row[data-current=true] {
+  border-color: var(--panel-border);
+  box-shadow: inset 3px 0 var(--panel-accent);
+}
+.eg-session-row :is(input,button):focus-visible, .eg-session-edit:focus-visible {
+  outline: 2px solid var(--panel-accent);
+  outline-offset: -1px;
+}
+.eg-session-rename, .eg-session-details {
+  display: flex;
+  gap: 8px;
+  border-top: 1px solid var(--panel-line);
+  padding-top: 9px;
+}
+.eg-session-rename { flex-wrap: wrap; margin-top: 9px; }
+.eg-session-rename input { flex: 1 1 120px; }
+.eg-session-details { flex-direction: column; }
+.eg-panel-content .eg-action.eg-outline.eg-session-danger:enabled { color: #b3261e; }
+[data-theme=dark] .eg-panel-content .eg-action.eg-outline.eg-session-danger:enabled { color: #ffb5b0; }
+.eg-panel-content .eg-action.eg-session-danger.is-confirming:enabled { background: #b3261e; }

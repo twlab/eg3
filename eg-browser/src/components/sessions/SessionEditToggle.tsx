@@ -11,8 +11,8 @@ import {
 } from "@/lib/redux/slices/navigationSlice";
 
 /**
- * The Edit button that turns the session list's multi-select on and off: the
- * word while it is off, a round tick to confirm while it is on.
+ * The Edit button that turns the session list's multi-select on and off: Edit
+ * enters selection mode and Done leaves it.
  *
  * Self-contained on purpose: it reads everything it needs from the store, so it
  * can be handed to the panel chrome as an action without the panel knowing
@@ -43,17 +43,10 @@ export default function SessionEditToggle() {
       title={label}
       aria-label={label}
       aria-pressed={editMode}
-      className={[
-        // A circle in both states: the word sits inside it rather than
-        // stretching it into a pill.
-        "shrink-0 inline-flex size-8 items-center justify-center rounded-full shadow outline-none",
-        "text-[14px] font-medium cursor-pointer transition-colors duration-200 hover:shadow-md",
-        editMode
-          ? "bg-blue-600 text-white hover:bg-blue-700"
-          : "bg-white dark:bg-dark-secondary text-blue-600 dark:text-blue-400 hover:bg-gray-100 dark:hover:bg-gray-700",
-      ].join(" ")}
+      className="eg-session-edit"
     >
-      {editMode ? <CheckIcon className="size-4" /> : "Edit"}
+      {editMode && <CheckIcon width={14} aria-hidden="true" />}
+      {editMode ? "Done" : "Edit"}
     </button>
   );
 }

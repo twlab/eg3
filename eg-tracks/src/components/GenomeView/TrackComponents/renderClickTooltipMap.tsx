@@ -3,7 +3,10 @@ import ReactDOM from "react-dom";
 import { Manager, Reference, Popper } from "react-popper";
 import FeatureDetail from "./commonComponents/annotation/FeatureDetail";
 import HammockDetail from "./commonComponents/annotation/HammockDetail";
-import JasparDetail from "./commonComponents/annotation/JasparDetail";
+import JasparDetail, { type Motif } from "./commonComponents/annotation/JasparDetail";
+import type { BamRecord } from "../../../models/BamRecord";
+import type { Fiber } from "../../../models/Feature";
+import type Snp from "../../../models/Snp";
 import type Gene from "../../../models/Gene";
 import type { ReactNode } from "react";
 import type { FourDnFeature } from "../../../models/FourDnFeature";
@@ -14,13 +17,9 @@ import type { rgbPeak } from "../../../models/RgbPeak";
 import { FeatureCard, FeatureLocation } from "./commonComponents/annotation/FeatureCard";
 import GeneDetail from "./geneAnnotationTrackComponents/GeneDetail";
 import SnpDetail from "./SnpComponents/SnpDetail";
-import Vcf from "./VcfComponents/Vcf";
-import VcfDetail from "./VcfComponents/VcfDetail";
+import VcfDetail, { type VcfFeature } from "./VcfComponents/VcfDetail";
 import IntervalDetail, { type IntervalFeature } from "./commonComponents/annotation/IntervalDetail";
 
-const BACKGROUND_COLOR = "rgba(173, 216, 230, 0.9)"; // lightblue with opacity adjustment
-
-const ARROW_SIZE = 16;
 interface DetailProps {
   pageX: number;
   pageY: number;
@@ -31,8 +30,9 @@ interface DetailProps {
 
 function detailPopover(
   container: HTMLElement | undefined,
-  { pageX, pageY, onClose }: DetailProps,
+  { pageX, pageY, onClose, dark }: DetailProps,
   render: (update?: () => void) => ReactNode,
+  mode: "click" | "hover" = "click",
 ) {
   // Anchor and card share a coordinate system in standalone and embedded views.
   return ReactDOM.createPortal(
@@ -45,7 +45,13 @@ function detailPopover(
         { name: "flip", options: { padding: 8 } },
         { name: "preventOverflow", options: { altAxis: true, padding: 8, tether: false } },
       ]}>
-        {({ ref, style, update }) => (
+        {({ ref, style, update }) => mode === "hover" ? (
+          <div ref={ref} style={{ ...style, zIndex: 1001, pointerEvents: "none" }}>
+            <div className="eg-track-hover" data-dark={dark || undefined} role="tooltip" style={{ position: "static" }}>
+              {render()}
+            </div>
+          </div>
+        ) : (
           <div ref={ref} style={{ ...style, zIndex: 1001, pointerEvents: "auto" }}
             onPointerDown={event => event.stopPropagation()}
             onMouseDown={event => event.stopPropagation()}
@@ -59,6 +65,26 @@ function detailPopover(
     </Manager>,
     container ?? document.body,
   );
+}
+
+function cardProps({ trackModel, onClose, dark }: DetailProps) {
+  return { track: trackModel?.label || trackModel?.name, onClose, dark };
+}
+
+interface ReadProps extends DetailProps {
+  feature: Fiber;
+  bs?: number;
+}
+
+// Modbed markers are hovered, so they must never take focus from the track.
+function readHover(container: HTMLElement | undefined, props: ReadProps, value?: string) {
+  return detailPopover(container, props, () => (
+    <div className="eg-signal">
+      <div className="eg-signal-title">{cardProps(props).track || "Read"}</div>
+      <div className="eg-signal-row">{props.feature.getName()}</div>
+      {value && <div className="eg-signal-locus">{value}</div>}
+    </div>
+  ), "hover");
 }
 
 // Keep both the anchor and the popover inside an embedded viewer's root.
@@ -124,697 +150,67 @@ const tooltipRenderers = (container?: HTMLElement) => ({
     ));
   },
 
-  hammock: function hammockClickTooltip({
-    feature,
-    pageX,
-    pageY,
-    onClose,
-    configOptions,
-  }: {
-    feature: any;
-    pageX: number;
-    pageY: number;
-    name: string;
-    onClose: () => void;
-    configOptions?: any;
+  hammock(props: DetailProps & {
+    feature: IntervalFeature;
+    configOptions?: { scoreNames?: string[]; scoreIndex?: number };
   }) {
-    const contentStyle = Object.assign({
-      marginTop: ARROW_SIZE,
-      pointerEvents: "auto",
-    });
-
-    return ReactDOM.createPortal(
-      <Manager>
-        <Reference>
-          {({ ref }) => (
-            <div
-              ref={ref}
-              style={{
-                position: "absolute",
-                left: pageX - 8 * 2,
-                top: pageY,
-              }}
-            />
-          )}
-        </Reference>
-        <Popper
-          placement="bottom-start"
-          modifiers={[{ name: "flip", enabled: false }]}
-        >
-          {({ ref, style, arrowProps }) => (
-            <div>
-              {ReactDOM.createPortal(
-                <>
-                  <div
-                    ref={ref}
-                    style={{
-                      ...style,
-                      ...contentStyle,
-                      zIndex: 1001,
-                    }}
-                    className="Tooltip"
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onMouseDown={(e) => e.stopPropagation()}
-                  >
-                    <OutsideClickDetector onOutsideClick={onClose}>
-                      <HammockDetail
-                        feature={feature}
-                        scoreNames={configOptions?.scoreNames}
-                        scoreIndex={configOptions?.scoreIndex}
-                      />
-                    </OutsideClickDetector>
-                  </div>
-                  <div
-                    ref={arrowProps.ref}
-                    style={{
-                      ...arrowProps.style,
-                      width: 0,
-                      height: 0,
-                      position: "absolute",
-                      left: pageX - 8,
-                      top: pageY,
-                      borderLeft: `${ARROW_SIZE / 2}px solid transparent`,
-                      borderRight: `${ARROW_SIZE / 2}px solid transparent`,
-                      borderBottom: `${ARROW_SIZE}px solid ${BACKGROUND_COLOR}`,
-                    }}
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onMouseDown={(e) => e.stopPropagation()}
-                  />
-                </>,
-                container ?? document.body,
-              )}
-            </div>
-          )}
-        </Popper>
-      </Manager>,
-      container ?? document.body,
-    );
+    const { feature, configOptions } = props;
+    return detailPopover(container, props, () => (
+      <FeatureDetail type="hammock" feature={feature} {...cardProps(props)}>
+        <HammockDetail feature={feature} scoreNames={configOptions?.scoreNames} scoreIndex={configOptions?.scoreIndex} />
+      </FeatureDetail>
+    ));
   },
 
-  omeroidr: function omeroidrClickToolTip({
-    snp,
-    pageX,
-    pageY,
-    onClose,
-  }: {
-    snp: any;
-    pageX: number;
-    pageY: number;
-    onClose: () => void;
-  }) {
-    const contentStyle = Object.assign({
-      marginTop: ARROW_SIZE,
-      pointerEvents: "auto",
-    });
-
-    return ReactDOM.createPortal(
-      <Manager>
-        <Reference>
-          {({ ref }) => (
-            <div
-              ref={ref}
-              style={{
-                position: "absolute",
-                left: pageX - 8 * 2,
-                top: pageY,
-              }}
-            />
-          )}
-        </Reference>
-        <Popper
-          placement="bottom-start"
-          modifiers={[{ name: "flip", enabled: false }]}
-        >
-          {({ ref, style, arrowProps }) => (
-            <div>
-              {ReactDOM.createPortal(
-                <>
-                  <div
-                    ref={ref}
-                    style={{
-                      ...style,
-                      ...contentStyle,
-                      zIndex: 1001,
-                    }}
-                    className="Tooltip"
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onMouseDown={(e) => e.stopPropagation()}
-                  >
-                    <OutsideClickDetector onOutsideClick={onClose}>
-                      <SnpDetail snp={snp} />
-                    </OutsideClickDetector>
-                  </div>
-                  <div
-                    ref={arrowProps.ref}
-                    style={{
-                      ...arrowProps.style,
-                      width: 0,
-                      height: 0,
-                      position: "absolute",
-                      left: pageX - 8,
-                      top: pageY,
-                      borderLeft: `${ARROW_SIZE / 2}px solid transparent`,
-                      borderRight: `${ARROW_SIZE / 2}px solid transparent`,
-                      borderBottom: `${ARROW_SIZE}px solid ${BACKGROUND_COLOR}`,
-                    }}
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onMouseDown={(e) => e.stopPropagation()}
-                  />
-                </>,
-                container ?? document.body,
-              )}
-            </div>
-          )}
-        </Popper>
-      </Manager>,
-      container ?? document.body,
-    );
+  bam(props: DetailProps & { feature: BamRecord }) {
+    const { reference, lines, read } = props.feature.getAlignment();
+    return detailPopover(container, props, () => (
+      <FeatureDetail type="bam" feature={props.feature} {...cardProps(props)}>
+        <pre className="eg-detail-scroll eg-read-alignment" role="region" aria-label="Read alignment" tabIndex={0}>
+          {"Ref  " + reference + "\n     " + lines + "\nRead " + read}
+        </pre>
+      </FeatureDetail>
+    ));
   },
 
-  bam: function bamClickTooltip({
-    feature,
-    pageX,
-    pageY,
-    onClose,
-  }: {
-    feature: any;
-    pageX: number;
-    pageY: number;
-    name: string;
-    onClose: () => void;
-  }) {
-    const contentStyle = Object.assign({
-      marginTop: ARROW_SIZE,
-      pointerEvents: "auto",
-    });
-    const alignment = feature.getAlignment();
-    return ReactDOM.createPortal(
-      <Manager>
-        <Reference>
-          {({ ref }) => (
-            <div
-              ref={ref}
-              style={{
-                position: "absolute",
-                left: pageX - 8 * 2,
-                top: pageY,
-              }}
-            />
-          )}
-        </Reference>
-        <Popper
-          placement="bottom-start"
-          modifiers={[{ name: "flip", enabled: false }]}
-        >
-          {({ ref, style, arrowProps }) => (
-            <div>
-              {ReactDOM.createPortal(
-                <>
-                  <div
-                    ref={ref}
-                    style={{
-                      ...style,
-                      ...contentStyle,
-                      zIndex: 1001,
-                    }}
-                    className="Tooltip"
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onMouseDown={(e) => e.stopPropagation()}
-                  >
-                    <OutsideClickDetector onOutsideClick={onClose}>
-                      <FeatureDetail
-                        feature={feature}
-                        category={undefined}
-                        queryEndpoint={undefined}
-                      />
-                      <div
-                        style={{ fontFamily: "monospace", whiteSpace: "pre" }}
-                      >
-                        <div>Ref {alignment.reference}</div>
-                        <div> {alignment.lines}</div>
-                        <div>Read {alignment.read}</div>
-                      </div>
-                    </OutsideClickDetector>
-                  </div>
-                  <div
-                    ref={arrowProps.ref}
-                    style={{
-                      ...arrowProps.style,
-                      width: 0,
-                      height: 0,
-                      position: "absolute",
-                      left: pageX - 8,
-                      top: pageY,
-                      borderLeft: `${ARROW_SIZE / 2}px solid transparent`,
-                      borderRight: `${ARROW_SIZE / 2}px solid transparent`,
-                      borderBottom: `${ARROW_SIZE}px solid ${BACKGROUND_COLOR}`,
-                    }}
-                  />
-                </>,
-                container ?? document.body,
-              )}
-            </div>
-          )}
-        </Popper>
-      </Manager>,
-      container ?? document.body,
-    );
+  snp(props: DetailProps & { snp: Snp }) {
+    const { snp } = props;
+    return detailPopover(container, props, () => (
+      <FeatureCard kind="variant" title={snp.id || "SNP"} copyName={snp.id} {...cardProps(props)}>
+        <SnpDetail snp={snp} />
+      </FeatureCard>
+    ));
   },
 
-  snp: function SnpClickToolTip({
-    snp,
-    pageX,
-    pageY,
-    onClose,
-  }: {
-    snp: any;
-    pageX: number;
-    pageY: number;
-    name?: string;
-    onClose: () => void;
+  categorical(props: DetailProps & {
+    feature: IntervalFeature;
+    configOptions?: { category?: Record<string, { name?: string }> };
   }) {
-    const contentStyle = Object.assign({
-      marginTop: ARROW_SIZE,
-      pointerEvents: "auto",
-    });
-
-    return ReactDOM.createPortal(
-      <Manager>
-        <Reference>
-          {({ ref }) => (
-            <div
-              ref={ref}
-              style={{
-                position: "absolute",
-                left: pageX - 8 * 2,
-                top: pageY,
-              }}
-            />
-          )}
-        </Reference>
-        <Popper
-          placement="bottom-start"
-          modifiers={[{ name: "flip", enabled: false }]}
-        >
-          {({ ref, style, arrowProps }) => (
-            <div>
-              {ReactDOM.createPortal(
-                <>
-                  <div
-                    ref={ref}
-                    style={{
-                      ...style,
-                      ...contentStyle,
-                      zIndex: 1001,
-                    }}
-                    className="Tooltip"
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onMouseDown={(e) => e.stopPropagation()}
-                  >
-                    <OutsideClickDetector onOutsideClick={onClose}>
-                      <SnpDetail snp={snp} />
-                    </OutsideClickDetector>
-                  </div>
-                  <div
-                    ref={arrowProps.ref}
-                    style={{
-                      ...arrowProps.style,
-                      width: 0,
-                      height: 0,
-                      position: "absolute",
-                      left: pageX - 8,
-                      top: pageY,
-                      borderLeft: `${ARROW_SIZE / 2}px solid transparent`,
-                      borderRight: `${ARROW_SIZE / 2}px solid transparent`,
-                      borderBottom: `${ARROW_SIZE}px solid ${BACKGROUND_COLOR}`,
-                    }}
-                  />
-                </>,
-                container ?? document.body,
-              )}
-            </div>
-          )}
-        </Popper>
-      </Manager>,
-      container ?? document.body,
-    );
+    return detailPopover(container, props, () => (
+      <FeatureDetail type="categorical" feature={props.feature}
+        category={props.configOptions?.category} {...cardProps(props)} />
+    ));
   },
 
-  categorical: function featureClickTooltip({
-    feature,
-    pageX,
-    pageY,
-    onClose,
-    configOptions,
-  }: {
-    feature: any;
-    pageX: number;
-    pageY: number;
-    name: string;
-    onClose: () => void;
-    configOptions: any;
-  }) {
-    const contentStyle = Object.assign({
-      marginTop: ARROW_SIZE,
-      pointerEvents: "auto",
-    });
-
-    return ReactDOM.createPortal(
-      <Manager>
-        <Reference>
-          {({ ref }) => (
-            <div
-              ref={ref}
-              style={{
-                position: "absolute",
-                left: pageX - 8 * 2,
-                top: pageY,
-              }}
-            />
-          )}
-        </Reference>
-        <Popper
-          placement="bottom-start"
-          modifiers={[{ name: "flip", enabled: false }]}
-        >
-          {({ ref, style, arrowProps }) => (
-            <div>
-              {ReactDOM.createPortal(
-                <>
-                  <div
-                    ref={ref}
-                    style={{
-                      ...style,
-                      ...contentStyle,
-                      zIndex: 1001,
-                    }}
-                    className="Tooltip"
-                  >
-                    <OutsideClickDetector onOutsideClick={onClose}>
-                      <FeatureDetail
-                        feature={feature}
-                        category={configOptions.category}
-                        queryEndpoint={undefined}
-                      />
-                    </OutsideClickDetector>
-                  </div>
-                  <div
-                    ref={arrowProps.ref}
-                    style={{
-                      ...arrowProps.style,
-                      width: 0,
-                      height: 0,
-                      position: "absolute",
-                      left: pageX - 8,
-                      top: pageY,
-                      borderLeft: `${ARROW_SIZE / 2}px solid transparent`,
-                      borderRight: `${ARROW_SIZE / 2}px solid transparent`,
-                      borderBottom: `${ARROW_SIZE}px solid ${BACKGROUND_COLOR}`,
-                    }}
-                  />
-                </>,
-                container ?? document.body,
-              )}
-            </div>
-          )}
-        </Popper>
-      </Manager>,
-      container ?? document.body,
-    );
+  vcf(props: DetailProps & { vcf: VcfFeature }) {
+    return detailPopover(container, props, () => <VcfDetail vcf={props.vcf} {...cardProps(props)} />);
   },
 
-  vcf: function VcfClickToolTip({
-    vcf,
-    pageX,
-    pageY,
-    onClose,
-  }: {
-    vcf: any;
-    pageX: number;
-    pageY: number;
-    name: string;
-    onClose: () => void;
-  }) {
-    return ReactDOM.createPortal(
-      <Manager>
-        <Reference>
-          {({ ref }) => (
-            <div
-              ref={ref}
-              style={{
-                position: "absolute",
-                left: pageX - 8 * 2,
-                top: pageY,
-              }}
-            />
-          )}
-        </Reference>
-        <Popper
-          placement="bottom-start"
-          modifiers={[{ name: "flip", enabled: false }]}
-        >
-          {({ ref, style, arrowProps }) => (
-            <div>
-              {ReactDOM.createPortal(
-                <>
-                  <div
-                    ref={ref}
-                    style={{
-                      ...style,
-                      zIndex: 1001,
-                    }}
-                    className="Tooltip"
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onMouseDown={(e) => e.stopPropagation()}
-                  >
-                    <OutsideClickDetector onOutsideClick={onClose}>
-                      <VcfDetail vcf={vcf as Vcf} />
-                    </OutsideClickDetector>
-                  </div>
-                  <div
-                    ref={arrowProps.ref}
-                    style={{
-                      ...arrowProps.style,
-                      width: 0,
-                      height: 0,
-                      position: "absolute",
-                      left: pageX - 8,
-                      top: pageY,
-                      borderLeft: `${ARROW_SIZE / 2}px solid transparent`,
-                      borderRight: `${ARROW_SIZE / 2}px solid transparent`,
-                      borderBottom: `${ARROW_SIZE}px solid ${BACKGROUND_COLOR}`,
-                    }}
-                  />
-                </>,
-                container ?? document.body,
-              )}
-            </div>
-          )}
-        </Popper>
-      </Manager>,
-      container ?? document.body,
-    );
+  jaspar(props: DetailProps & { feature: Motif }) {
+    return detailPopover(container, props, () => (
+      <FeatureDetail type="jaspar" feature={props.feature} {...cardProps(props)}>
+        <JasparDetail feature={props.feature} />
+      </FeatureDetail>
+    ));
   },
 
-  jaspar: function JasparClickTooltip({
-    feature,
-    pageX,
-    pageY,
-    onClose,
-  }: {
-    feature: any;
-    pageX: number;
-    pageY: number;
-    name: string;
-    onClose: () => void;
-  }) {
-    const contentStyle = Object.assign({
-      marginTop: ARROW_SIZE,
-      pointerEvents: "auto",
-    });
-
-    return ReactDOM.createPortal(
-      <Manager>
-        <Reference>
-          {({ ref }) => (
-            <div
-              ref={ref}
-              style={{
-                position: "absolute",
-                left: pageX - 8 * 2,
-                top: pageY,
-              }}
-            />
-          )}
-        </Reference>
-        <Popper
-          placement="bottom-start"
-          modifiers={[{ name: "flip", enabled: false }]}
-        >
-          {({ ref, style, arrowProps }) => (
-            <div>
-              {ReactDOM.createPortal(
-                <>
-                  <div
-                    ref={ref}
-                    style={{
-                      ...style,
-                      ...contentStyle,
-                      zIndex: 1001,
-                    }}
-                    className="Tooltip"
-                  >
-                    <OutsideClickDetector onOutsideClick={onClose}>
-                      <JasparDetail feature={feature} />
-                    </OutsideClickDetector>
-                  </div>
-                  <div
-                    ref={arrowProps.ref}
-                    style={{
-                      ...arrowProps.style,
-                      width: 0,
-                      height: 0,
-                      position: "absolute",
-                      left: pageX - 8,
-                      top: pageY,
-                      borderLeft: `${ARROW_SIZE / 2}px solid transparent`,
-                      borderRight: `${ARROW_SIZE / 2}px solid transparent`,
-                      borderBottom: `${ARROW_SIZE}px solid ${BACKGROUND_COLOR}`,
-                    }}
-                  />
-                </>,
-                container ?? document.body,
-              )}
-            </div>
-          )}
-        </Popper>
-      </Manager>,
-      container ?? document.body,
-    );
+  normModbed(props: ReadProps) {
+    return readHover(container, props, props.bs == null ? undefined : "Position " + props.bs + " in read");
   },
 
-  normModbed: function normToolTip({
-    bs,
-    pageX,
-    pageY,
-    feature,
-    onClose,
-  }: {
-    bs: any;
-    pageX: number;
-    pageY: number;
-    feature: any;
-    onClose: () => void;
-  }) {
-    const contentStyle = Object.assign({
-      marginTop: ARROW_SIZE,
-      pointerEvents: "auto",
-    });
-
-    return ReactDOM.createPortal(
-      <Manager>
-        <Reference>
-          {({ ref }) => (
-            <div
-              ref={ref}
-              style={{
-                position: "absolute",
-                left: pageX - 8 * 2,
-                top: pageY,
-              }}
-            />
-          )}
-        </Reference>
-        <Popper
-          placement="bottom-start"
-          modifiers={[{ name: "flip", enabled: false }]}
-        >
-          {({ ref, style }) => (
-            <div
-              ref={ref}
-              style={{
-                ...style,
-                ...contentStyle,
-                zIndex: 1001,
-              }}
-              className="Tooltip"
-            >
-              <OutsideClickDetector onOutsideClick={onClose}>
-                <div>
-                  {bs && `position ${bs} in`} {feature.getName()} read
-                </div>
-              </OutsideClickDetector>
-              <div>{feature.getName()}</div>
-            </div>
-          )}
-        </Popper>
-      </Manager>,
-      container ?? document.body,
-    );
-  },
-
-  barModbed: function barTooltip({
-    feature,
-    pageX,
-    pageY,
-    onCount,
-    onPct,
-    total,
-    onClose,
-  }: {
-    feature: any;
-    pageX: number;
-    pageY: number;
-    onCount: number;
-    onPct: number;
-    total: number;
-    onClose: () => void;
-  }) {
-    const contentStyle = Object.assign({
-      marginTop: ARROW_SIZE,
-      pointerEvents: "auto",
-    });
-
-    return ReactDOM.createPortal(
-      <Manager>
-        <Reference>
-          {({ ref }) => (
-            <div
-              ref={ref}
-              style={{
-                position: "absolute",
-                left: pageX - 8 * 2,
-                top: pageY,
-              }}
-            />
-          )}
-        </Reference>
-        <Popper
-          placement="bottom-start"
-          modifiers={[{ name: "flip", enabled: false }]}
-        >
-          {({ ref, style }) => (
-            <div
-              ref={ref}
-              style={{
-                ...style,
-                ...contentStyle,
-                zIndex: 1001,
-              }}
-              className="Tooltip"
-            >
-              <OutsideClickDetector onOutsideClick={onClose}>
-                <div>
-                  {onCount}/{total} ({`${(onPct * 100).toFixed(2)}%`})
-                </div>
-              </OutsideClickDetector>
-              <div>{feature.getName()}</div>
-            </div>
-          )}
-        </Popper>
-      </Manager>,
-      container ?? document.body,
-    );
+  barModbed(props: ReadProps & { onCount: number; total: number; onPct: number }) {
+    const { onCount, total, onPct } = props;
+    return readHover(container, props, onCount + "/" + total + " (" + (onPct * 100).toFixed(2) + "%)");
   },
 });
 
@@ -823,6 +219,8 @@ export function createClickTooltipMap(container?: HTMLElement): Record<string, a
   return {
     ...map, refbed: map.geneannotation, biggenepred: map.geneannotation,
     snv: map.pairwise, snv2: map.pairwise,
+    // Legacy callers passed an SNP here. Current IDR thumbnails open the image viewer directly.
+    omeroidr: map.snp,
     bedcolor: map.bed, bigbed: map.bed, bigbedcolor: map.bed,
     repeatmasker: map.bed, rmskv2: map.bed,
   };

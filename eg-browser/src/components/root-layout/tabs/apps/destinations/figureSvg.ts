@@ -1,10 +1,18 @@
-import { verticalFlipTransform, type ITrackModel } from "wuepgg3-track";
+import { verticalFlipTransform, type DisplayedRegionModel, type ITrackModel, type OpenInterval } from "wuepgg3-track";
 import { layoutLabels } from "@/lib/figureLabels";
 import { needsUnicodeFont, type Figure } from "@/lib/figureDownload";
 
 export interface Snapshot {
   tracks: ITrackModel[];
-  trackData: Record<string, any>;
+  trackData: Record<string, {
+    trackState: { groupScale?: unknown };
+    visData?: {
+      visRegion: DisplayedRegionModel;
+      viewWindowRegion: DisplayedRegionModel;
+      viewWindow: OpenInterval;
+    };
+    metadataCells?: MetadataCell[];
+  }>;
   skipped: string[];
   genome: string;
   region: string;
@@ -24,6 +32,8 @@ export interface Styling {
   coordinates: boolean;
   dividers: boolean;
   highlights: boolean;
+  metadata: boolean;
+  colorKey: boolean;
 }
 
 interface Layer {
@@ -47,7 +57,13 @@ function layer(source: SVGSVGElement, flipped: boolean): Layer {
   return { svg, width: source.clientWidth, height: source.clientHeight };
 }
 
-export function readRow(root: HTMLElement, track: ITrackModel, dividers: number[]) {
+interface MetadataCell {
+  term: string;
+  value: string;
+  color: string;
+}
+
+export function readRow(root: HTMLElement, track: ITrackModel, dividers: number[], metadata: MetadataCell[] = []) {
   const legends = Array.from(root.querySelectorAll(".TrackLegend-wrap"), node => node.parentElement);
   const axes: Layer[] = [];
   const plots: Layer[] = [];
@@ -70,7 +86,7 @@ export function readRow(root: HTMLElement, track: ITrackModel, dividers: number[
     color: track.options?.legendFontColor,
     background: track.options?.backgroundColor,
     chromosome: root.querySelector(".TrackLegend-chrLabel")?.textContent || "",
-    subLabels, axes, plots, dividers,
+    subLabels, axes, plots, dividers, metadata,
     height: Math.max(root.clientHeight, plots.reduce((h, plot) => h + plot.height, 0)),
   };
 }
@@ -95,6 +111,53 @@ export function locationText(snapshot: Snapshot) {
   return [snapshot.genome, snapshot.region].filter(Boolean).join("  ·  ");
 }
 
+// Only include values belonging to rows in this figure. The same value
+// can have a different color in a second data hub, so preserve both pairs.
+function appendColorKey(
+  root: SVGSVGElement, rows: Row[], columns: MetadataCell[], width: number, y: number,
+  size: number, fg: string, rule: string, measure: (text: string, size: number) => number,
+) {
+  const key = element("g", { id: "metadata-key" });
+  root.append(key);
+  const lineHeight = Math.ceil(size * 1.3);
+  const labelWidth = Math.min(width / 3, Math.max(...columns.map(c => measure(c.term, size))) + 12);
+  columns.forEach(({ term }, i) => {
+    const values = rows.map(row => row.metadata[i]).filter(cell => cell?.value);
+    if (!values.length) return;
+    if (!key.hasChildNodes()) y += 6;
+    const seen = new Set<string>();
+    let x = 5;
+    const write = (text: string, color?: string) => {
+      const pad = color ? size + 5 : 0;
+      if (x > 5 && x + pad + measure(text, size) > width - 5) {
+        x = 5;
+        y += lineHeight;
+      }
+      if (color) key.append(element("rect", { x, y: y + 1, width: size, height: size,
+        fill: color, stroke: rule, "stroke-width": 0.5 }));
+      const entry = layoutLabels({ label: text, subLabels: [], width: width - x - pad - 5,
+        height: 0, fontSize: size, color: fg }, measure);
+      for (const line of entry.lines) {
+        const node = label(line.text, x + pad, y + line.y, size, fg);
+        if (!color) node.setAttribute("font-weight", "bold");
+        key.append(node);
+      }
+      x += pad + measure(text, size) + 16;
+      y += Math.max(0, entry.height - lineHeight);
+    };
+    write(term);
+    x = Math.max(x, 5 + labelWidth + 10);
+    for (const { color, value } of values) {
+      const pair = JSON.stringify([color, value]);
+      if (seen.has(pair)) continue;
+      seen.add(pair);
+      write(value, color);
+    }
+    y += lineHeight + 4;
+  });
+  return y;
+}
+
 // Build one self-contained source for the fit preview, SVG, PDF and PNG.
 // All x positions remain in browser pixels, independent of preview zoom.
 export function composeFigure(snapshot: Snapshot, rows: Row[], style: Styling): Figure {
@@ -109,7 +172,10 @@ export function composeFigure(snapshot: Snapshot, rows: Row[], style: Styling): 
     return context.measureText(text).width;
   };
   const left = Math.max(80, Math.round(style.labelWidth || snapshot.legendWidth)) + 1;
-  const width = left + snapshot.windowWidth;
+  const plotRight = left + snapshot.windowWidth;
+  const columns = style.metadata ? rows[0]?.metadata ?? [] : [];
+  const cellWidth = Math.max(15, Math.ceil(style.fontSize * 1.25));
+  const width = plotRight + columns.length * cellWidth;
   const root = element("svg", { width, "font-family": font });
   const defs = element("defs");
   const clip = element("clipPath", { id: "eg-plot" });
@@ -122,12 +188,21 @@ export function composeFigure(snapshot: Snapshot, rows: Row[], style: Styling): 
     [style.coordinates ? locationText(snapshot) : "", style.fontSize + 1],
   ] as const) {
     if (!text) continue;
-    const header = layoutLabels({ label: text, subLabels: [], width: width - 12,
+    const header = layoutLabels({ label: text, subLabels: [], width: plotRight - 12,
       height: 0, fontSize: size, color: fg }, measure);
     for (const line of header.lines) root.append(label(line.text, 5, y + line.y, line.size, line.color));
     y += header.height + 5;
   }
+  // Use the space beside the title and coordinates. Keep the plot at its
+  // original scale, even if a tall heading needs more room above the rows.
+  for (const { term } of columns) y = Math.max(y, Math.ceil(measure(term, style.fontSize)) + 10);
   const top = y;
+  columns.forEach(({ term }, i) => {
+    const x = plotRight + (i + 0.5) * cellWidth + style.fontSize * 0.35;
+    const heading = label(term, 0, 0, style.fontSize, fg);
+    heading.setAttribute("transform", `translate(${x} ${top - 5}) rotate(-90)`);
+    root.append(heading);
+  });
   rows.forEach((row, index) => {
     const axisWidth = Math.max(0, ...row.axes.map(axis => axis.width));
     const legend = layoutLabels({
@@ -167,6 +242,20 @@ export function composeFigure(snapshot: Snapshot, rows: Row[], style: Styling): 
     }
     clipped.append(plot);
     group.append(clipped);
+    columns.forEach(({ term }, i) => {
+      const cellData = row.metadata[i];
+      if (!cellData || cellData.term !== term) return;
+      const { color, value } = cellData;
+      const cell = element("rect", {
+        x: plotRight + i * cellWidth + 0.5, y: y + 0.5,
+        width: cellWidth - 1, height: legend.height - 1,
+        fill: color, stroke: rule, "stroke-width": 0.5,
+      });
+      const info = element("title");
+      info.textContent = term + ": " + (value || "(no value)");
+      cell.append(info);
+      group.append(cell);
+    });
     root.append(group);
     y += legend.height;
     if (style.dividers && index < rows.length - 1) {
@@ -174,18 +263,22 @@ export function composeFigure(snapshot: Snapshot, rows: Row[], style: Styling): 
     }
     if (index < rows.length - 1) y += 5;
   });
+  const plotBottom = y;
+  if (columns.length && style.colorKey) {
+    y = appendColorKey(root, rows, columns, width, y, style.fontSize, fg, rule, measure);
+  }
   const height = y + 5;
   root.setAttribute("height", String(height));
   root.setAttribute("viewBox", [0, 0, width, height].join(" "));
-  clip.append(element("rect", { x: left, y: top, width: snapshot.windowWidth, height: y - top }));
+  clip.append(element("rect", { x: left, y: top, width: snapshot.windowWidth, height: plotBottom - top }));
   if (style.background !== "Transparent") root.prepend(element("rect", { width, height, fill: bg }));
   if (style.highlights) {
     for (const item of snapshot.highlights) {
       if (item.display === false) continue;
       const start = left + item.xPos - snapshot.xOffset;
       const x = Math.max(left, start);
-      const end = Math.min(width, start + item.width);
-      if (end > x) root.append(element("rect", { x, y: top, width: end - x, height: y - top, fill: item.color }));
+      const end = Math.min(plotRight, start + item.width);
+      if (end > x) root.append(element("rect", { x, y: top, width: end - x, height: plotBottom - top, fill: item.color }));
     }
   }
   // Vector editors and svg2pdf cannot rely on the browser's stylesheet.

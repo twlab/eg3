@@ -1,37 +1,124 @@
 .MetadataSelectionMenu {
+  --meta-line: var(--panel-line, #dce2e8);
+  --meta-border: var(--panel-border, #aebac7);
+  --meta-accent: var(--panel-accent, #145b99);
+  --meta-muted: var(--panel-muted, #546779);
+  --meta-hover: var(--panel-hover, #eaf4ff);
   position: absolute;
-  background: var(--bg-color);
-  padding: 8px 10px;
-  min-width: 240px;
   z-index: 9;
+  box-sizing: border-box;
+  border: 1px solid var(--meta-border);
   border-radius: 6px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
-  border: 1px solid var(--border-color, #e5e7eb);
+  background: var(--panel-bg, var(--bg-color, white));
+  color: var(--panel-text, var(--font-color, #202832));
+  box-shadow: 0 4px 16px #13283d26;
+  font-size: 13px;
+  line-height: 1.45;
+  white-space: normal;
 }
-
-.MetadataSelectionMenu button {
+.eg-tools-summary .MetadataSelectionMenu[popover] {
+  position: fixed;
+  right: auto;
+  width: min(290px, 100vw - 16px);
+  margin: 0;
+  padding: 0;
+}
+[data-theme="dark"] .MetadataSelectionMenu {
+  --meta-line: var(--panel-line, #414650);
+  --meta-border: var(--panel-border, #697483);
+  --meta-accent: var(--panel-accent, #a7d3ff);
+  --meta-muted: var(--panel-muted, #b2c5d8);
+  --meta-hover: var(--panel-hover, #303f51);
+  color-scheme: dark;
+}
+.MetadataSelectionMenu h3 {
+  padding: 5px 11px;
+  margin: 0;
+  font: inherit;
+  font-weight: 600;
+  border-block: 1px solid var(--meta-line);
+  background: var(--panel-header, var(--bg-container-color, #edf3f9));
+}
+.MetadataSelectionMenu h3:first-child { border-top: 0; }
+.MetadataSelectionMenu p { margin: 0; }
+.MetadataSelectionMenu .metadata-empty { color: var(--meta-muted); padding: 6px 11px; }
+.MetadataSelectionMenu button, .MetadataSelectionMenu input { font: inherit; color: inherit; }
+.MetadataSelectionMenu button, .MetadataSelectionMenu label { cursor: pointer; }
+.MetadataSelectionMenu .metadata-term, .MetadataSelectionMenu label {
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  min-height: 33px;
+  padding: 5px 11px;
+  text-align: left;
+  border: none;
+  background: transparent;
+}
+.MetadataSelectionMenu .metadata-term:hover,
+.MetadataSelectionMenu label:hover,
+.MetadataSelectionMenu label:focus-within {
+  background: var(--meta-hover);
+}
+.MetadataSelectionMenu .metadata-action {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
   gap: 3px;
+  margin-left: auto;
+  color: var(--meta-accent);
+  flex: none;
+  font-weight: 500;
 }
-
-.MetadataSelectionMenu input[type="text"] {
-  border: 1px solid var(--border-color, #d1d5db);
-  padding: 3px 6px;
+.MetadataSelectionMenu .metadata-custom, .MetadataSelectionMenu form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.MetadataSelectionMenu .metadata-custom { padding: 10px 11px; }
+.MetadataSelectionMenu .metadata-tracks {
+  max-height: 160px;
+  overflow: auto;
+  border: 1px solid var(--meta-line);
   border-radius: 4px;
-  background: var(--bg-color);
-  color: var(--font-color);
-  outline: none;
-  width: 100%;
-  box-sizing: border-box;
 }
-
-.MetadataSelectionMenu input[type="text"]:focus {
-  border-color: #6366f1;
-  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.15);
-}
-
+.MetadataSelectionMenu .metadata-type { color: var(--meta-muted); margin-right: 4px; }
 .MetadataSelectionMenu input[type="checkbox"] {
-  flex-shrink: 0;
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--meta-accent);
+  cursor: pointer;
 }
+.MetadataSelectionMenu .metadata-actions { display: flex; gap: 6px; }
+.MetadataSelectionMenu input[type="text"], .MetadataSelectionMenu .metadata-actions button {
+  box-sizing: border-box;
+  min-height: 33px;
+  border: 1px solid var(--meta-border);
+  border-radius: 4px;
+  padding: 5px 8px;
+  background: transparent;
+}
+.MetadataSelectionMenu input[type="text"] { width: 100%; min-width: 0; }
+.MetadataSelectionMenu input::placeholder { color: var(--meta-muted); }
+.MetadataSelectionMenu .metadata-actions button {
+  color: var(--meta-accent);
+  font-weight: 600;
+  padding-inline: 12px;
+  flex: none;
+  white-space: nowrap;
+}
+.MetadataSelectionMenu .metadata-actions button:hover { background: var(--meta-hover); }
+.MetadataSelectionMenu .metadata-actions .metadata-primary {
+  color: white;
+  background: var(--panel-primary, #145b99);
+  border-color: transparent;
+}
+.MetadataSelectionMenu .metadata-actions .metadata-primary:hover { background: #0b477b; }
+.MetadataSelectionMenu .metadata-actions button:disabled { opacity: .55; cursor: default; }
+.MetadataSelectionMenu :is(button, input):focus-visible {
+  outline: 2px solid var(--meta-accent);
+  outline-offset: -2px;
+}
+.MetadataSelectionMenu .metadata-actions .metadata-primary:focus-visible { outline-color: white; }

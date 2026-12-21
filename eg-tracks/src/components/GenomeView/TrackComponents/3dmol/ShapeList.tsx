@@ -132,15 +132,19 @@ const ShapeMenu = (props) => {
         />
       </label>
       <button
+        type="button"
         title="Update"
-        className="btn btn-primary btn-sm btn-dense"
+        aria-label={"Update shape " + id}
+        className="enhanced-btn primary small"
         onClick={updateShape}
       >
         <CheckCircleIcon size={16} />
       </button>
       <button
+        type="button"
         title="Delete"
-        className="btn btn-warning btn-sm btn-dense"
+        aria-label={"Delete shape " + id}
+        className="enhanced-btn danger small"
         onClick={() => onDeleteShapeByKey(id)}
       >
         <XCircleIcon size={16} />

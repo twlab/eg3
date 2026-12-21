@@ -95,6 +95,13 @@ export async function checkGenomeBuilder(browser, dist, site) {
     await addGenome();
     assert.equal(await page.getByTitle("View genomes in this collection").innerText(), "2");
     await button("Import JSON").click();
+    const help = button("View Schema");
+    await help.click();
+    const schema = page.getByRole("dialog", { name: "Custom genome JSON schema" });
+    await schema.waitFor();
+    await page.keyboard.press("Escape");
+    await schema.waitFor({ state: "hidden" });
+    assert.ok(await help.evaluate(el => el === document.activeElement));
     await page.locator('input[type="file"][accept=".json"]').setInputFiles({
       name: "copy.json", mimeType: "application/json",
       buffer: Buffer.from(JSON.stringify({ ...genome, id: "copy", name: "copy" })),

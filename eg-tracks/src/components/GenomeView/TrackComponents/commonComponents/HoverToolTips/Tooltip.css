@@ -107,7 +107,7 @@
   box-shadow: 0 4px 14px #14253626;
   padding: 6px 10px;
 }
-[data-theme="dark"] .eg-track-hover {
+[data-theme="dark"] .eg-track-hover, .eg-track-hover[data-dark] {
   --hover-surface: #25272c;
   --hover-ink: #f1f4f8;
   --hover-muted: #bfd0e1;

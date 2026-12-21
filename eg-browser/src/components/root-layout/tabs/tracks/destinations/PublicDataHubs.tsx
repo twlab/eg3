@@ -14,6 +14,7 @@ import {
 import { UcscResults } from "./UcscDirectory";
 import { useUcscDirectory } from "./useUcscDirectory";
 import FacetTable from "./FacetTable";
+import PanelDialog from "@/components/ui/panel/PanelDialog";
 import { useFacetTracks } from "./useFacetTracks";
 import { indexLoadedTracks, searchHubs, trackAccession, trackGenome, trackKey } from "./publicHubSearch";
 import { PlusIcon, CheckIcon, XMarkIcon } from "@heroicons/react/24/solid";
@@ -165,6 +166,8 @@ export default function PublicDataHubs() {
             </>}
             <button
               className="inline-flex align-middle ml-1 rounded hover:bg-gray-100 dark:hover:bg-gray-800"
+              type="button"
+              aria-haspopup="dialog"
               onClick={() => setInfoHub(hub)}
               aria-label={`More info about ${hub.name}`}
             >
@@ -312,7 +315,7 @@ export default function PublicDataHubs() {
         if (link) return (
           <span>
             {val.slice(0, link.index)}
-            <a href={link[0]} target="_blank" rel="noopener noreferrer" className="underline">Project website</a>
+            <a href={link[0]} target="_blank" rel="noopener noreferrer" className="eg-panel-link underline">Project website</a>
           </span>
         );
       }
@@ -326,7 +329,7 @@ export default function PublicDataHubs() {
       }
       if (Array.isArray(val)) {
         return (
-          <ul className="list-disc ml-5 text-sm">
+          <ul className="list-disc ml-5">
             {val.map((v, i) => (
               <li key={i}>
                 {typeof v === "object" ? JSON.stringify(v) : String(v)}
@@ -337,9 +340,9 @@ export default function PublicDataHubs() {
       }
       if (typeof val === "object") {
         return (
-          <div className="text-sm">
+          <div>
             {Object.entries(val).map(([k, v]) => (
-              <div key={k} className="flex">
+              <div key={k}>
                 <strong className="mr-1">{k}:</strong>
                 <span>
                   {typeof v === "object" ? JSON.stringify(v) : String(v)}
@@ -353,32 +356,18 @@ export default function PublicDataHubs() {
     };
 
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center">
-        <div
-          className="absolute inset-0 bg-black/40"
-          onClick={() => setInfoHub(null)}
-        />
-        <div className="relative bg-white dark:bg-dark-background rounded-md p-4 max-w-lg max-h-full overflow-auto break-words mx-4 z-10 shadow-lg">
-          <div className="flex justify-between items-start">
-            <h3 className="text-lg font-semibold text-primary dark:text-white">
-              {infoHub.name}
-            </h3>
-            <button aria-label="Close hub details" onClick={() => setInfoHub(null)} className="ml-2">
-              <XMarkIcon className="size-5 text-gray-600 dark:text-gray-200" />
-            </button>
-          </div>
-          {infoHub.description ? (
-            <div className="mt-2 text-sm">
-              {renderField(infoHub.description)}
-            </div>
-          ) : null}
-          {infoHub.collection ? (
-            <div className="mt-2 text-sm text-gray-500 dark:text-gray-300">
-              Collection: {renderField(infoHub.collection)}
-            </div>
-          ) : null}
+      <PanelDialog
+        title={infoHub.name}
+        closeLabel="Close hub details"
+        onClose={() => setInfoHub(null)}
+      >
+        <div className="eg-panel-section">
+          {renderField(infoHub.description)}
+          {infoHub.collection && (
+            <div className="eg-panel-note">Collection: {renderField(infoHub.collection)}</div>
+          )}
         </div>
-      </div>
+      </PanelDialog>
     );
   };
 

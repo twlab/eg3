@@ -1,9 +1,22 @@
+.FetchSequence-seq, .FetchSequence-skipped {
+  border: 1px solid var(--panel-line);
+  border-radius: 4px;
+  padding: 8px;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+}
 .FetchSequence-seq {
   background: var(--panel-header);
   color: var(--panel-text);
-  padding: 8px;
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
   max-height: 35vh;
-  overflow-y: auto;
+}
+.FetchSequence-skipped {
+  margin-top: 4px;
+  max-height: 8em;
+}
+.FetchSequence-skipped li + li { margin-top: 4px; }
+.FetchSequence-seq:focus-visible, .FetchSequence-skipped:focus-visible {
+  outline: 2px solid var(--panel-accent);
+  outline-offset: -2px;
 }

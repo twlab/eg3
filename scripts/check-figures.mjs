@@ -60,8 +60,9 @@ export async function checkFigures(page, site) {
   await page.route(hub + "data.json", route => route.fulfill({
     headers: { "access-control-allow-origin": "*" },
     json: [
-      { type: "ruler", name: "First", showOnHubLoad: true },
-      { type: "ruler", name: "Second", showOnHubLoad: true },
+      { type: "ruler", name: "First", metadata: { sample: "lung" }, showOnHubLoad: true },
+      { type: "ruler", name: "Second", showOnHubLoad: true,
+        metadata: { sample: { name: "bone", color: "#368991" }, assay: ["signal", "MeDIP"], hidden: "private" } },
       { type: "bigwig", name: "Pending", url: "slow.bw", showOnHubLoad: true },
     ],
   }));
@@ -74,13 +75,28 @@ export async function checkFigures(page, site) {
     await page.goto(site + "?genome=hg38&position=chr17:7660000-7690000&noDefaultTracks=1&hub=" +
       encodeURIComponent(hub + "data.json"));
     await slow;
+    await button("Metadata").click();
+    await button('Add "sample"').click();
+    await button('Add "assay"').click();
+    await button("Metadata").click();
+    const visible = await page.locator('[data-metadata-term="assay"]').nth(1)
+      .evaluate(cell => getComputedStyle(cell).backgroundColor);
     // An outstanding request must not leave a stale selection in a ready row.
     const selected = page.locator(".Track-selected-border");
     await page.locator(".TrackLegend-label").filter({ hasText: "First" }).click({ modifiers: ["Shift"] });
     await selected.waitFor();
     await page.keyboard.press("Escape");
     await selected.waitFor({ state: "detached" });
-    await page.locator(".TrackLegend-label").filter({ hasText: "Second" }).click({ modifiers: ["Shift"] });
+    const bone = page.locator('[data-metadata-value="bone"]');
+    await bone.hover();
+    await page.getByRole("tooltip").getByText("bone", { exact: true }).waitFor();
+    await bone.click();
+    await selected.waitFor();
+    await bone.click();
+    await selected.waitFor({ state: "detached" });
+    await page.locator(".eg-metadata-heading").filter({ hasText: "sample" }).click();
+    await page.locator(".eg-metadata-values").getByRole("button", { name: "bone" }).click();
+    await selected.waitFor();
     await button("Apps").click();
     await button("Screenshot").click();
     await preview.waitFor();
@@ -99,7 +115,31 @@ export async function checkFigures(page, site) {
     await preview.waitFor({ state: "hidden" });
     await button("Use browser selection").click();
     await preview.waitFor();
+    const metadata = panel.getByRole("checkbox", { name: "Metadata" });
+    const key = panel.getByRole("checkbox", { name: "Color key" });
+    assert.ok(await metadata.isChecked());
+    assert.ok(!await key.isChecked());
+    const boxes = (await capture("SVG")).toString();
+    assert.match(boxes, /<title>sample: bone<\/title>/);
+    assert.doesNotMatch(boxes, /metadata-key|private|lung/);
+    await key.check();
+    await metadata.uncheck();
+    const plain = (await capture("SVG")).toString();
+    assert.doesNotMatch(plain, /metadata-key|sample:|bone|MeDIP/);
+    await metadata.check();
     const svg = (await capture("SVG")).toString();
+    assert.match(svg, /id="metadata-key".*>bone<\/text>.*>MeDIP<\/text>/s);
+    assert.doesNotMatch(svg, /private|lung|no value/);
+    const sample = await page.evaluate(({ svg, plain, visible }) => {
+      const parse = data => new DOMParser().parseFromString(data, "image/svg+xml");
+      const doc = parse(svg);
+      const cells = [...doc.querySelectorAll("#track-1 > rect")];
+      const edge = data => Number(data.querySelector("svg").getAttribute("width"));
+      if (cells.length !== 2 || Number(cells[0].getAttribute("x")) < edge(parse(plain)) ||
+          cells[1].getAttribute("fill") !== visible || edge(doc) !== edge(parse(plain)) + 30)
+        throw Error("Metadata changed plot geometry, order or colors");
+      return ["x", "y"].map(attr => Number(cells[0].getAttribute(attr)) + 5);
+    }, { svg, plain, visible });
     const size = await preview.evaluate(async (img, svg) => {
       await img.decode();
       const actual = await (await fetch(img.src)).text();
@@ -114,25 +154,62 @@ export async function checkFigures(page, site) {
     assert.doesNotMatch(svg, /First|Pending|NaN|var\(--/);
     const png = await capture("PNG");
     assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], size.map(n => n * 3));
+    const pixel = await page.evaluate(async ({ data, sample }) => {
+      const image = new Image();
+      image.src = data;
+      await image.decode();
+      const ctx = document.createElement("canvas").getContext("2d");
+      ctx.drawImage(image, sample[0] * 3, sample[1] * 3, 1, 1, 0, 0, 1, 1);
+      return Array.from(ctx.getImageData(0, 0, 1, 1).data);
+    }, { data: "data:image/png;base64," + png.toString("base64"), sample });
+    assert.deepEqual(pixel, [0x36, 0x89, 0x91, 255]);
     assert.equal(pdfRequests.length, 0);
     const pdf = (await capture("PDF")).toString("latin1");
     assert.ok(pdf.startsWith("%PDF-"));
     assert.match(pdf, /\/Count 1\b/);
     assert.doesNotMatch(pdf, /\/Subtype \/Image/);
     assert.ok(pdfRequests.length > 0);
+    const streams = Array.from(pdf.matchAll(/\nstream\r?\n([\s\S]*?)\r?\nendstream/g),
+      ([, data]) => inflateSync(Buffer.from(data, "latin1")).toString("latin1"));
+    assert.ok(streams.some(text => text.includes("(bone) Tj") && text.includes("(assay) Tj")),
+      "PDF should preserve metadata labels and key as selectable text");
     await addInlineTile(page);
     await button("Retake Screenshot").click();
     await preview.waitFor();
     assert.equal(await title.inputValue(), "Sample 1");
     assert.equal(await panel.getByLabel("PNG scale").inputValue(), "3");
     checkMixedPdf(await capture("PDF"));
+    // Editing the live columns must not change the saved snapshot until Retake.
+    await button("Keep open").click();
+    const bar = await panel.locator(".eg-panel-bar").boundingBox();
+    await page.mouse.move(bar.x + bar.width / 2, bar.y + bar.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(bar.width / 2 + 20, bar.y + bar.height / 2, { steps: 6 });
+    await page.mouse.up();
+    await button("Metadata").click();
+    await button('Remove "sample"').click();
+    await button("Metadata").click();
+    assert.match((await capture("SVG")).toString(), /sample: bone/);
+    await button("Retake Screenshot").click();
+    await preview.waitFor();
+    const retaken = (await capture("SVG")).toString();
+    assert.match(retaken, /assay: MeDIP/);
+    assert.doesNotMatch(retaken, /sample: bone|>sample<|>bone</);
+    await button("Metadata").click();
+    await button('Remove "assay"').click();
+    await button("Metadata").click();
+    await button("Retake Screenshot").click();
+    await preview.waitFor();
+    assert.equal(await metadata.count(), 0);
+    assert.equal(await key.count(), 0);
+    await button("Keep open").click();
     await button("100%").click();
     await page.setViewportSize({ width: 360, height: 780 });
     await page.waitForFunction(() => {
       const form = document.querySelector(".eg-figure");
       return form && form.scrollWidth <= form.clientWidth + 1 && form.clientWidth < 360;
     });
-    console.log("Passed screenshot selection, retake, SVG, PNG, vector and mixed PDF, font and narrow layout checks.");
+    console.log("Passed screenshot selection, metadata and color key, retake, SVG, PNG, vector and mixed PDF, font and narrow layout checks.");
   } finally {
     release();
     await page.setViewportSize({ width: 1380, height: 824 });

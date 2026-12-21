@@ -277,6 +277,14 @@ try {
   assert.equal(liveReads, 0);
   assert.equal(await button("Load Heart atlas for hg38").count(), 0);
   assert.deepEqual(hubReads, []);
+  const hubInfo = button("More info about Eye atlas");
+  await hubInfo.click();
+  const details = page.getByRole("dialog", { name: "Eye atlas" });
+  await details.getByText("Retina", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await details.waitFor({ state: "hidden" });
+  assert.ok(await focused(hubInfo));
+  assert.equal(await directoryQuery.inputValue(), "hg38 retina group");
   await button("Load Eye atlas for hg38").click();
   await button("Loaded Eye atlas for hg38").waitFor();
   await button("Loaded tracks").click();

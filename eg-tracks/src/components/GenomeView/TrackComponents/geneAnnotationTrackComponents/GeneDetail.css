@@ -140,3 +140,32 @@
   font-size: 13px;
 }
 .eg-gene-detail dl > div + div { border-top: 1px solid var(--gd-bar); }
+
+.eg-gene-metrics + .eg-gene-row, .eg-gene-detail .eg-detail-fields, .eg-variant-samples { margin-top: 8px; }
+.eg-gene-detail .eg-detail-fields { border-top: 1px solid var(--gd-border); }
+.eg-gene-detail .eg-detail-fields > div { grid-template-columns: minmax(70px, 28%) minmax(0, 1fr); }
+.eg-detail-fields dd, .eg-variant-samples { font-variant-numeric: tabular-nums; }
+.eg-gene-row.eg-variant-links a { margin-left: 0; margin-right: 6px; }
+.eg-detail-motif { width: 100%; height: 175px; object-fit: contain; background: white; margin-top: 8px; }
+.eg-variant-samples { font-size: 13px; }
+.eg-variant-samples span { color: var(--gd-muted); }
+.eg-variant-samples table { width: 100%; border-collapse: collapse; text-align: left; }
+.eg-variant-samples :is(th, td) { padding: 4px 7px; color: inherit; font-size: 13px; white-space: nowrap; }
+.eg-variant-samples thead { background: var(--gd-bar); color: var(--gd-muted); }
+.eg-variant-samples tbody th { font-weight: 500; }
+.eg-variant-samples tbody tr + tr { border-top: 1px solid var(--gd-bar); }
+.eg-gene-detail .eg-detail-scroll {
+  overflow: auto;
+  overscroll-behavior-x: contain;
+  border: 1px solid var(--gd-border);
+  border-radius: 4px;
+  margin: 6px 0 0;
+}
+.eg-detail-scroll:focus-visible { outline: 2px solid var(--gd-accent); }
+.eg-gene-detail .eg-read-alignment {
+  background: var(--gd-plot);
+  color: inherit;
+  font: 13px/1.3 ui-monospace, monospace;
+  white-space: pre;
+  padding: 7px;
+}

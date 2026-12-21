@@ -74,7 +74,7 @@ const ArrowMenu = (props) => {
 
   return (
     <div className="arrow-list">
-      <div style={{ display: "flex", alignItems: "baseline" }}>
+      <div style={{ display: "flex", alignItems: "baseline", flexWrap: "wrap" }}>
         <ColorPicker
           label={id}
           initColor={color}
@@ -90,7 +90,7 @@ const ArrowMenu = (props) => {
           />
         </label>
       </div>
-      <div style={{ display: "flex", alignItems: "baseline" }}>
+      <div style={{ display: "flex", alignItems: "baseline", flexWrap: "wrap" }}>
         <label>
           From x:
           <input
@@ -117,15 +117,19 @@ const ArrowMenu = (props) => {
         </label>
 
         <button
+          type="button"
           title="Update"
-          className="btn btn-primary btn-sm btn-dense"
+          aria-label={"Update arrow " + id}
+          className="enhanced-btn primary small"
           onClick={updateArrow}
         >
           <CheckCircleIcon size={16} />
         </button>
         <button
+          type="button"
           title="Delete"
-          className="btn btn-warning btn-sm btn-dense"
+          aria-label={"Delete arrow " + id}
+          className="enhanced-btn danger small"
           onClick={() => onDeleteArrowByKey(id)}
         >
           <XCircleIcon size={16} />

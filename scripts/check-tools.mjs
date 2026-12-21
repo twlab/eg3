@@ -21,6 +21,11 @@ try {
     if (url.href === site + "config.json") return route.fulfill({ json: {} });
     const file = path.resolve(dist, url.pathname.slice("/browser/".length) || "index.html");
     if (!file.startsWith(dist + path.sep)) return route.abort();
+    if (/\/assets\/genomes\/mm10-[\w-]+\.json$/.test(url.pathname)) {
+      const genome = JSON.parse(readFileSync(file, "utf8"));
+      genome.defaultTracks = [{ type: "ruler", name: "Ruler" }];
+      return route.fulfill({ json: genome });
+    }
     if (/\/assets\/genomes\/hg38-[\w-]+\.json$/.test(url.pathname)) {
       const genome = JSON.parse(readFileSync(file, "utf8"));
       genome.defaultTracks = ["First", "Second"].map(name => ({ type: "ruler", name, metadata: { sample: name, tissue: name === "First" ? "heart" : "lung" } }));
@@ -100,7 +105,8 @@ try {
   // TrackManager throttles navigation on the leading edge for 150 ms.
   const move = async action => {
     const before = await region.innerText();
-    await page.clock.fastForward(200);
+    // Run all intervening redraws and timers before the next click.
+    await page.clock.runFor(200);
     await redraw(action);
     await page.waitForFunction(text => document.querySelector(".region-button")?.innerText !== text, before);
   };
@@ -152,6 +158,18 @@ try {
   const box = await menu.boundingBox();
   assert.ok(box.x >= 0 && box.x + box.width <= page.viewportSize().width && box.y >= 0 && box.y + box.height <= 844,
     "Metadata menu leaves mobile viewport: " + JSON.stringify(box));
+  const term = menu.getByLabel("Term name");
+  await term.fill("Condition");
+  await menu.getByLabel("Value (optional)").fill("Control");
+  await button("Add custom term").click();
+  await menu.getByRole("checkbox").first().check();
+  const confirm = button("Confirm");
+  assert.ok(await confirm.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+  }), "Metadata confirmation should clear the track viewport and footer");
+  await confirm.click();
+  await button('Remove "Condition"').click();
   await button("Metadata").click();
   await menu.waitFor({ state: "hidden" });
 
@@ -248,6 +266,35 @@ try {
   await openList();
   await command("Add First").click();
   await order("Second", "First");
+  // The qB3 label is centered directly over the 52210K tick. Both must
+  // remain readable in the original 40 px row, including in the export.
+  await page.goto(site + "?genome=mm10&position=chr6:52140000-52280000");
+  await ruler.getByText("qB3", { exact: true }).waitFor();
+  const checkBand = async svg => {
+    const bounds = await svg.evaluate(el => {
+      const text = name => [...el.querySelectorAll("text")].find(t => t.textContent === name).getBoundingClientRect();
+      const band = text("qB3");
+      const tick = [...el.querySelectorAll("line.svg-line-bg")].map(l => l.getBoundingClientRect())
+        .find(line => line.height > 0 && line.left > band.left && line.left < band.right);
+      const number = text("52210K");
+      // A nested SVG's bounding box describes its ink, not its viewport.
+      const height = el.height.baseVal.value;
+      const bottom = new DOMPoint(0, height).matrixTransform(el.getScreenCTM()).y;
+      return { height, gap: tick.top - band.bottom, margin: bottom - number.bottom,
+        centered: tick.left >= number.left && tick.left <= number.right };
+    });
+    assert.equal(bounds.height, 40);
+    assert.ok(bounds.gap >= 1 && bounds.margin >= 0 && bounds.centered, JSON.stringify(bounds));
+  };
+  await checkBand(ruler);
+  await command("Apps").click();
+  await command("Screenshot").click();
+  await page.getByAltText("Figure preview").waitFor();
+  const [file] = await Promise.all([page.waitForEvent("download"), command("Download SVG").click()]);
+  const svg = readFileSync(await file.path(), "utf8");
+  await page.goto("about:blank");
+  await page.setContent(svg);
+  await checkBand(page.locator("#track-1 svg").last());
   assert.deepEqual(errors, []);
   console.log("Passed offline toolbar, shortcuts, navigation, history, track selection, Track List, mobile layout and ruler checks.");
 } finally {

@@ -215,6 +215,16 @@ SVG and PDF use clipping to show the current region. A vector editor can reveal 
 
 The panel lists rows it could not capture. If a track is still loading or has a fetch error, wait or reload that track, then retake the screenshot. Tracks without a vector view, animated tracks and separate 3D panels are excluded. For an animation, see [Export Movie](#export-movie).
 
+### Include metadata in a figure
+
+Add columns such as **sample** and **assay** from [Metadata](browsing-ui.md#metadata) before opening Screenshot. The preview and all three downloads include those headings and colored boxes beside the tracks. Turn on **Color key** to print the values for the included tracks below the figure. In an SVG, pointing to a box also reveals the value even when **Color key** is off. Clear **Metadata** to omit the columns, values and key from the figure while keeping them in the browser.
+
+To edit columns while the panel is open, choose **Keep open** and drag the panel aside by its title bar. Click **Retake Screenshot** to capture the changes.
+
+For this example, load the <a href={useBaseUrl('/downloads/dynamic-mm10-signals.json')} download="dynamic-mm10-signals.json">CH12 example hub</a> on mm10. In **Metadata**, add **sample**, **assay** and **mark** in that order. The four tracks share a sample and assay. Each mark uses its signal track’s color. The ruler has no metadata values for these terms, so its boxes are empty.
+
+![Screenshot preview with metadata columns and a color key for four CH12 histone marks](./img/apps-screenshot-metadata.png)
+
 ## Export Movie
 
 To share an animation of one track, open the full Browser and [add a dynamic track](../tracks/dynamic-tracks.md#create-a-dynamic-track-from-selected-rows). You can also use a dynamic bedgraph file. The movie includes the visible genomic interval. Other rows and Browser controls stay out of the movie.
@@ -230,11 +240,11 @@ The Browser creates the file locally. If MP4 encoding is unavailable in your bro
 
 ## Fetch Sequence
 
-Use **Apps → Fetch Sequence** to get reference DNA in FASTA format for the current region or a list of regions. The assembly needs a reference sequence file. The examples below use **hg38** and 1-based coordinates with both endpoints included.
+Use **Apps → Fetch Sequence** to get reference DNA in FASTA format for the current region or a list of regions. If the assembly has no reference sequence file, the panel explains why both fetch buttons are unavailable. The examples below use **hg38** and 1-based coordinates with both endpoints included.
 
 ### Sequence of the current view
 
-1. Navigate to a region of 10 kb or less. Try `chr4:73404001-73404600` on hg38.
+1. Zoom to a single interval on one chromosome. For best performance, keep the view to 10 kb or less. Try `chr4:73404001-73404600` on hg38.
 2. Open **Apps → Fetch Sequence** and check the coordinates under **Current region**.
 3. Click **Fetch**. The example returns 600 bases. Click **Copy** to copy the FASTA header and sequence, or **Clear** to remove the result.
 
@@ -250,10 +260,10 @@ Use **Apps → Fetch Sequence** to get reference DNA in FASTA format for the cur
    ```
 
 2. Click **Batch fetch**. The records appear in input order. The first contains 221 bases and the second contains 81.
-3. Click **Copy** beside **Batch fetch** to copy all the records. **Reset** clears the input box and leaves the previous results visible until you fetch again.
+3. Click **Copy** to copy the complete FASTA records. **Reset** clears the input box and leaves the previous results visible until you fetch again.
 
 ![Two FASTA records for the chromosome 12 and chromosome 17 regions](./img/apps-fetch-sequence-batch.png)
 
 :::note
-**Batch fetch** skips regions longer than 10 kb, leaving a header with an empty sequence. For **Current region**, 10 kb is a recommendation. Longer sequences can slow the panel down.
+**Batch fetch** skips invalid regions, regions longer than 10 kb and any region whose full sequence it cannot retrieve. The panel lists each skipped line and the reason. Skipped lines have no entry in the FASTA output. Correct those lines or split long regions into shorter intervals, then fetch again.
 :::

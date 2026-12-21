@@ -67,7 +67,9 @@ for name, positions in [("initial", [7660025]), ("replacement", [7660025, 766007
     await page.locator(".eg-menu-anchor .eg-panel").waitFor({ state: "hidden" });
     await row(label).locator("svg rect[fill]").nth(index).click();
     await page.locator('a[href="https://www.ncbi.nlm.nih.gov/snp/rs' + pos + '"]').waitFor();
-    await page.getByRole("row", { name: "Sample1 0/1", exact: true }).waitFor();
+    const details = page.locator(".eg-gene-detail");
+    await details.getByText("chr17:" + pos + "-" + pos, { exact: true }).waitFor();
+    await details.getByRole("row", { name: "Sample1 0/1", exact: true }).waitFor();
     await page.keyboard.press("Escape");
   }
 

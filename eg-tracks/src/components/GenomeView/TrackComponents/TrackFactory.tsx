@@ -85,6 +85,7 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
   }
 
   const svgHeight = useRef(40);
+  const metadataRef = useRef<HTMLDivElement>(null);
   const updateSide = useRef("right");
   const updatedLegend = useRef<any>(undefined);
   const fetchError = useRef<string | null>(null);
@@ -266,25 +267,19 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
   ) {
     let currtooltip;
     try {
-      if (type === "norm") {
-        currtooltip = geneClickToolTipMap["normModbed"]({
-          bs,
-          pageX: event.pageX,
-          pageY: event.pageY,
-          feature,
-          onClose,
-        });
-      } else {
-        currtooltip = geneClickToolTipMap["barModbed"]({
-          feature,
-          pageX: event.pageX,
-          pageY: event.pageY,
-          onCount,
-          onPct,
-          total,
-          onClose,
-        });
-      }
+      const key = type === "bar" ? "barModbed" : "normModbed";
+      currtooltip = geneClickToolTipMap[key]({
+        feature,
+        bs: type === "norm" ? bs : undefined,
+        onCount,
+        onPct,
+        total,
+        trackModel,
+        dark: event.currentTarget?.closest?.("[data-theme]")?.getAttribute("data-theme") === "dark",
+        pageX: event.pageX,
+        pageY: event.pageY,
+        onClose,
+      });
     } catch (err) {
       currtooltip = ReactDOM.createPortal(
         <div
@@ -519,6 +514,16 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
     sentScreenshotData({
       trackId: id,
       trackModel: new TrackModel(trackModel),
+      // Capture only the visible cells, in display order. Resolve custom colors
+      // here while the boxes still have their live theme and CSS variables.
+      metadataCells: Array.from(
+        metadataRef.current?.querySelectorAll<HTMLElement>("[data-metadata-term]") ?? [],
+        cell => ({
+          term: cell.dataset.metadataTerm,
+          value: cell.dataset.metadataValue || "",
+          color: getComputedStyle(cell).backgroundColor,
+        }),
+      ),
       configOptions: { ...getConfigOptions(), forceSvg: true },
       trackState: { ...trackState },
       genesArr: rows,
@@ -657,6 +662,7 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
         )}
 
         <div
+          ref={metadataRef}
           style={{
             position: "absolute",
             top: 0,

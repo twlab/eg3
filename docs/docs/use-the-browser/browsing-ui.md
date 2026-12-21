@@ -186,7 +186,7 @@ To play the selected rows in order, right-click one and [create a dynamic track]
 
 Use metadata to find tracks from the same sample or assay and select them together. To follow this example, open the [mouse example data hub](../datahub/example_datahub.md) on **mm10** at `chr6:52140000-52280000`. Its two bigWig tracks share the sample `bone` and have different assays, `MeDIP` and `MRE`.
 
-Click **Metadata** in the tool bar. Under **Suggested terms**, click **+** beside **Track type**, **sample** and **assay**. Each term adds a column at the right of the tracks. To remove a column, click **×** beside it under **Current terms**.
+Click **Metadata** in the tool bar. Under **Suggested terms**, click **Add** beside **Track type**, **sample** and **assay**. Each term adds a column at the right of the tracks. To hide a column, click **Remove** beside it under **Current terms**.
 
 ![The Metadata menu offers Track type, sample and assay, with a form for a custom term](./img/browsing-ui-metadata-menu.png)
 
@@ -202,4 +202,4 @@ To select just one assay, click the **assay** column heading and choose **MeDIP*
 
 ![The assay column menu lists MeDIP and MRE](./img/browsing-ui-metadata-values.png)
 
-To add your own term, open **Metadata** and enter a **Term name** and an optional **Value** under **Custom term**. Click **+**, check the tracks the term applies to and click **Confirm**.
+To add your own term, open **Metadata** and enter a **Term name** and an optional **Value** under **Custom term**. Click **Add**, check the tracks the term applies to and click **Confirm**. To discard the new term while choosing tracks, click **Cancel** or press **Esc**.

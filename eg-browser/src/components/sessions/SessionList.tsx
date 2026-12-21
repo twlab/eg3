@@ -34,6 +34,7 @@ import {
   setSessionListTab,
 } from "@/lib/redux/slices/navigationSlice";
 import { requestStorageRecheck } from "@/lib/redux/slices/utilitySlice";
+import "./sessions.css";
 import EmptyView from "../ui/empty/EmptyView";
 import useGenome from "@/lib/hooks/useGenome";
 import Button from "../ui/button/Button";
@@ -183,7 +184,7 @@ export default function SessionList({
       <div
         className={
           isTabbed
-            ? "flex-1 min-h-0 px-3 pt-2"
+            ? "flex-1 min-h-0"
             : deviceOnly
               ? "min-w-0"
               : "flex-1 min-h-0 overflow-y-auto px-3"
@@ -231,7 +232,7 @@ export default function SessionList({
               selectedIds={selectedIds}
               onToggleSelected={toggleSelected}
               savedTabHeader={
-                <div className="pt-3 pb-2">
+                <div className="eg-session-current">
                   <SessionListTitle
                     currentSession={currentSession}
                     sessionCount={sessions.length}
@@ -303,11 +304,10 @@ function SessionListTitle({
 }) {
   if (currentSession) {
     return (
-      <div className="min-w-0 text-left text-primary dark:text-dark-primary">
-        <h2 className="text-sm truncate">
-          {currentSession.title
-            ? `Current Session: "${currentSession.title}"`
-            : `Current Session: "Untitled Session"`}
+      <div className="min-w-0">
+        <h2 className="flex items-baseline gap-2">
+          <span className="eg-panel-note shrink-0">Current session</span>
+          <strong className="truncate" title={currentSession.title}>{currentSession.title || "Untitled Session"}</strong>
         </h2>
         {siteConfig.sessionProvider === "firebase" && (
           <p className="text-sm truncate">
@@ -325,8 +325,8 @@ function SessionListTitle({
 
   return (
     <div className="flex items-center gap-2 min-w-0 text-primary dark:text-dark-primary">
-      <h2 className="text-sm truncate">Previous sessions</h2>
-      <span className="shrink-0 inline-flex items-center justify-center min-w-5 h-5 px-1 text-xs rounded-full bg-blue-600 text-white">
+      <h2 className="eg-panel-heading truncate">Previous sessions</h2>
+      <span className="eg-session-badge">
         {sessionCount}
       </span>
     </div>
@@ -336,7 +336,7 @@ function SessionListTitle({
 /** A small caps heading separating the groups inside the filter menu. */
 function FilterMenuLabel({ children }: { children: React.ReactNode }) {
   return (
-    <div className="px-2 pt-1 pb-0.5 text-[10px] uppercase tracking-wide opacity-60">
+    <div className="px-2 pt-1 pb-0.5 text-xs eg-panel-note">
       {children}
     </div>
   );
@@ -361,10 +361,10 @@ function FilterMenuOption({
       role="menuitemradio"
       aria-checked={selected}
       onClick={onClick}
-      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-primary dark:text-dark-primary cursor-pointer transition-colors duration-150 hover:bg-black/5 dark:hover:bg-white/10"
+      className="eg-session-option"
     >
       <CheckIcon
-        className={`size-3.5 shrink-0 text-blue-600 dark:text-blue-400 ${
+        className={`size-3.5 shrink-0 eg-panel-link ${
           selected ? "opacity-100" : "opacity-0"
         }`}
       />
@@ -398,32 +398,33 @@ function SessionFilterMenu({
     const handlePointerDown = (event: PointerEvent) => {
       if (!menuRef.current?.contains(event.target as Node)) setOpen(false);
     };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
     document.addEventListener("pointerdown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
     };
   }, [open]);
 
   return (
-    <div ref={menuRef} className="relative shrink-0">
+    <div ref={menuRef} className="relative shrink-0"
+      onKeyDown={event => {
+        if (open && event.key === "Escape") {
+          event.stopPropagation();
+          event.preventDefault();
+          setOpen(false);
+          menuRef.current?.querySelector("button")?.focus();
+        }
+      }}
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+    >
       <button
         type="button"
         onClick={() => setOpen((shown) => !shown)}
         aria-haspopup="menu"
         aria-expanded={open}
         title="Sort the session list"
-        className={[
-          "inline-flex h-7 items-center gap-1 rounded-full border px-3",
-          "text-xs leading-none cursor-pointer transition-colors duration-150",
-          open
-            ? "border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300"
-            : "border-gray-300 dark:border-gray-600 text-primary dark:text-dark-primary hover:bg-black/5 dark:hover:bg-white/10",
-        ].join(" ")}
+        className="eg-action eg-outline"
       >
         Filter
         <ChevronDownIcon
@@ -436,7 +437,7 @@ function SessionFilterMenu({
       {open && (
         <div
           role="menu"
-          className="absolute right-0 top-full z-20 mt-1 w-44 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-dark-secondary p-1 shadow-lg"
+          className="eg-session-filter absolute right-0 top-full z-20 mt-1 w-44 p-1"
         >
           <FilterMenuLabel>Sort by</FilterMenuLabel>
           <FilterMenuOption
@@ -493,11 +494,11 @@ function SelectionActionBar({
   const isDisabled = selectedCount === 0;
 
   return (
-    <div className="flex items-center justify-between gap-2 py-2 border-b border-gray-300 dark:border-gray-600">
+    <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
       <button
         type="button"
         onClick={onToggleSelectAll}
-        className="shrink-0 text-sm text-blue-600 dark:text-blue-400 cursor-pointer hover:underline"
+        className="eg-panel-link"
       >
         {allSelected ? "Deselect All" : "Select All"}
       </button>
@@ -506,15 +507,7 @@ function SelectionActionBar({
         type="button"
         onClick={onDelete}
         disabled={isDisabled}
-        className={[
-          "shrink-0 inline-flex items-center gap-1 rounded-full py-1 px-3 shadow outline-none",
-          "text-sm font-medium text-white transition-colors duration-150",
-          isDisabled
-            ? "bg-gray-400 opacity-50 cursor-not-allowed"
-            : isConfirming
-              ? "bg-red-700 hover:bg-red-800 cursor-pointer"
-              : "bg-red-600 hover:bg-red-700 cursor-pointer",
-        ].join(" ")}
+        className={"eg-action eg-session-danger" + (isConfirming ? " is-confirming" : " eg-outline")}
       >
         {isConfirming ? (
           <ExclamationTriangleIcon className="w-4 h-4" />
@@ -529,14 +522,6 @@ function SelectionActionBar({
   );
 }
 
-// The shared Button has no padding of its own, so every caller sizes it. These
-// are the compact card's proportions rather than the old full-size ones.
-const COMPACT_ACTION_STYLE = {
-  fontSize: "12px",
-  padding: "4px 10px",
-  width: "fit-content",
-} as const;
-
 /** A micro-label over its value, sized to sit under the compact card row. */
 function DetailField({
   label,
@@ -549,7 +534,7 @@ function DetailField({
 }) {
   return (
     <div className="flex flex-col min-w-0">
-      <span className="text-[10px] uppercase tracking-wide opacity-60">
+      <span className="text-xs eg-panel-note">
         {label}
       </span>
       <span
@@ -629,13 +614,23 @@ function SessionListItem({
   const [isHovered, setIsHovered] = useState(false);
   const [hasFocus, setHasFocus] = useState(false);
   const [copiedId, setCopiedId] = useState<boolean>(false);
-  const [codeHover, setCodeHover] = useState<boolean>(false);
+  const [draft, setDraft] = useState<string | null>(null);
+  const renameButton = useRef<HTMLButtonElement>(null);
+  // Explicit disclosure keeps the actions accessible on touch screens.
+  const [showDetails, setShowDetails] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (selectionMode) {
+      setDraft(null);
+      setShowDetails(null);
+    }
+  }, [selectionMode]);
   const dispatch = useAppDispatch();
   const { genome: _genomeConfig, error } = useGenome(session.genomeId, session.customGenome ?? false);
 
   // While selecting, a click picks the row rather than opening it, so the
   // detail panel would only be in the way.
-  const isExpanded = (isHovered || hasFocus) && !selectionMode;
+  const isExpanded = (showDetails ?? (isHovered || hasFocus)) && !selectionMode && draft === null;
+  const title = session.title || "Untitled Session";
 
   const handleCopyBundleId = async () => {
     const id = session && session.bundleId ? session.bundleId : "";
@@ -644,7 +639,6 @@ function SessionListItem({
       await navigator.clipboard.writeText(id);
       setCopiedId(true);
       setTimeout(() => setCopiedId(false), 1500);
-      // console.log("Bundle ID copied to clipboard", "success", 1500);
     } catch (e) {
       console.error("Failed to copy bundle ID", e);
     }
@@ -701,19 +695,9 @@ function SessionListItem({
     dispatch(upsertSession(newSession));
   };
 
-  const handleRename = (event: React.MouseEvent) => {
-    event.stopPropagation();
-    const newTitle = window.prompt("Enter new session name:", session.title);
-    if (newTitle !== null) {
-      dispatch(
-        updateSession({
-          id: session.id,
-          changes: {
-            title: newTitle,
-          },
-        }),
-      );
-    }
+  const finishRename = () => {
+    setDraft(null);
+    renameButton.current?.focus();
   };
 
   if (error) {
@@ -734,6 +718,7 @@ function SessionListItem({
   const trackCount = session.tracks ? session.tracks.length : 0;
 
   const handleRowClick = () => {
+    if (draft !== null) return;
     if (selectionMode) {
       if (selectable) onToggleSelected?.();
       return;
@@ -745,42 +730,30 @@ function SessionListItem({
   return (
     <div
       onClick={handleRowClick}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
-      onFocus={() => setHasFocus(true)}
+      onPointerEnter={event => setIsHovered(event.pointerType === "mouse")}
+      onPointerLeave={() => {
+        setIsHovered(false);
+        if (showDetails === false) setShowDetails(null);
+      }}
+      onFocus={event => setHasFocus(event.target.matches(":focus-visible"))}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setHasFocus(false);
       }}
-      className={[
-        "flex flex-col px-3 py-2 rounded-lg overflow-hidden border transition-colors duration-150",
-        isCurrent
-          ? "bg-green-50 dark:bg-green-900/20 border-green-500"
-          : selected
-            ? "bg-blue-50 dark:bg-blue-900/20 border-blue-500"
-            : "bg-secondary dark:bg-dark-secondary border-transparent",
-        // Highlight whatever the pointer is over, so it is obvious which row a
-        // click will land on — most of all while picking several to delete.
-        isClickable && !selected && !isCurrent
-          ? "hover:bg-blue-50/70 hover:border-blue-300 dark:hover:bg-blue-900/10 dark:hover:border-blue-700"
-          : "",
-        isClickable ? "cursor-pointer" : "cursor-default",
-      ].join(" ")}
+      className="eg-session-row"
+      data-current={isCurrent}
+      data-selected={selected}
+      data-clickable={isClickable && draft === null}
     >
-      <div className="text-primary dark:text-dark-primary flex flex-row items-center gap-3">
+      <div className="flex items-center gap-2">
         {selectionMode &&
           (selectable ? (
-            <div
-              className={[
-                "shrink-0 size-5 rounded-full border flex items-center justify-center transition-colors duration-150",
-                selected
-                  ? "bg-blue-600 border-blue-600"
-                  : "border-gray-400 dark:border-gray-500",
-              ].join(" ")}
-              role="checkbox"
-              aria-checked={selected}
-            >
-              {selected && <CheckIcon className="size-3.5 text-white" />}
-            </div>
+            <input
+              type="checkbox"
+              aria-label={"Select " + title}
+              checked={selected}
+              onClick={event => event.stopPropagation()}
+              onChange={onToggleSelected}
+            />
           ) : (
             // Keeps the current session's text aligned with the rest, and says
             // why it has no checkbox.
@@ -794,19 +767,18 @@ function SessionListItem({
             width that was going spare rather than four lines of height. */}
         <div className="@container flex flex-col min-w-0 flex-1">
           <div className="flex items-center gap-2 min-w-0">
-            <h3 className="text-sm font-medium truncate">
-              {session.title && session.title.length > 0
-                ? session.title
-                : "Untitled Session"}
-            </h3>
-            {isCurrent && (
-              <span className="shrink-0 rounded-full bg-green-600 px-1.5 py-0.5 text-[10px] leading-none text-white">
-                Current
-              </span>
+            {isClickable && draft === null && !selectionMode ? (
+              <button type="button" className="truncate text-left font-semibold eg-panel-link"
+                aria-label={"Open " + title} title={title}>
+                {title}
+              </button>
+            ) : (
+              <h3 className="font-semibold truncate" title={title}>{title}</h3>
             )}
+            {isCurrent && <span className="eg-session-badge">Current</span>}
           </div>
 
-          <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 @sm:flex @sm:items-center @sm:gap-1.5 min-w-0 text-xs text-primary/70 dark:text-dark-primary/70">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 @sm:flex @sm:items-center @sm:gap-1.5 min-w-0 text-xs eg-panel-note">
             {/* Exact timestamp stays a hover away, so the line can stay short. */}
             <span
               className="min-w-0 truncate @sm:shrink-0 @sm:whitespace-nowrap"
@@ -833,19 +805,17 @@ function SessionListItem({
                   ·
                 </span>
                 {session.bundleId ? (
-                  <span
-                    className="min-w-0 truncate text-blue-600 dark:text-blue-400 cursor-pointer"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleCopyBundleId();
+                  <button
+                    type="button"
+                    className="min-w-0 truncate eg-panel-link"
+                    onClick={event => {
+                      event.stopPropagation();
+                      void handleCopyBundleId();
                     }}
-                    onMouseEnter={() => setCodeHover(true)}
-                    onMouseLeave={() => setCodeHover(false)}
                     title="Click to copy bundle ID"
-                    style={{ textDecoration: codeHover ? "underline" : "none" }}
                   >
                     {copiedId ? "Copied" : session.bundleId}
-                  </span>
+                  </button>
                 ) : (
                   <span className="min-w-0 truncate text-red-600 @sm:shrink-0">
                     Not saved remotely
@@ -856,27 +826,53 @@ function SessionListItem({
           </div>
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
-          {selectionMode ? null : (
-            <>
-              <button
-                type="button"
-                className="rounded px-1.5 py-1 text-xs font-medium text-blue-700 dark:text-blue-300 cursor-pointer hover:underline focus-visible:outline"
-                aria-label={`Rename ${session.title || "Untitled Session"}`}
-                onClick={handleRename}
-              >
-                Rename
-              </button>
-              <motion.div
-                animate={{ rotate: isExpanded ? 90 : 0 }}
-                transition={{ duration: 0.2 }}
-              >
-                <ChevronRightIcon className="w-4 h-4" />
-              </motion.div>
-            </>
-          )}
-        </div>
+        {!selectionMode && (
+          <div className="flex items-center shrink-0">
+            <button
+              ref={renameButton}
+              type="button"
+              className="eg-panel-link px-1 py-1"
+              aria-label={"Rename " + title}
+              aria-expanded={draft !== null}
+              onClick={event => {
+                event.stopPropagation();
+                setDraft(draft === null ? session.title || "" : null);
+              }}
+            >
+              Rename
+            </button>
+            <button type="button" className="eg-panel-icon" aria-label={"Details for " + title}
+              aria-expanded={isExpanded} disabled={draft !== null}
+              onClick={event => {
+                event.stopPropagation();
+                setShowDetails(!isExpanded);
+              }}>
+              <ChevronRightIcon width={16} aria-hidden="true" className={isExpanded ? "rotate-90" : ""} />
+            </button>
+          </div>
+        )}
       </div>
+
+      {draft !== null && !selectionMode && (
+        <form className="eg-session-rename" onClick={event => event.stopPropagation()}
+          onKeyDown={event => {
+            if (event.key === "Escape") {
+              event.stopPropagation();
+              event.preventDefault();
+              finishRename();
+            }
+          }}
+          onSubmit={event => {
+            event.preventDefault();
+            dispatch(updateSession({ id: session.id, changes: { title: draft.trim() } }));
+            finishRename();
+          }}>
+          <input autoFocus aria-label="Session name" value={draft} placeholder="Untitled Session"
+            onFocus={event => event.target.select()} onChange={event => setDraft(event.target.value)} />
+          <button type="submit" className="eg-action">Save</button>
+          <button type="button" className="eg-action eg-outline" onClick={finishRename}>Cancel</button>
+        </form>
+      )}
 
       <motion.div
         initial={{ opacity: 0, height: 0 }}
@@ -886,9 +882,10 @@ function SessionListItem({
           marginTop: isExpanded ? "0.75rem" : 0,
         }}
         transition={{ duration: 0.2 }}
-        className="text-sm text-primary dark:text-dark-primary overflow-hidden"
+        inert={!isExpanded}
+        className="overflow-hidden"
       >
-        <div className="text-primary dark:text-dark-primary flex flex-col gap-2.5 pt-2 border-t border-gray-300 dark:border-gray-600">
+        <div className="eg-session-details">
           <div className="grid grid-cols-2 gap-x-3 gap-y-2">
             <DetailField
               label="View region"
@@ -900,33 +897,16 @@ function SessionListItem({
               value={session.highlights ? session.highlights.length : 0}
             />
           </div>
-          {/* {session.metadataTerms.length > 0 && (
-            <div>
-              <p>Metadata terms:</p>
-              <div className="flex flex-wrap gap-1 mt-1">
-                {session.metadataTerms.map((term, i) => (
-                  <span
-                    key={i}
-                    className="bg-primary/10 px-2 py-1 rounded-md text-xs"
-                  >
-                    {term}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )} */}
           <div className="flex flex-row flex-wrap items-center gap-1.5">
             <Button
               backgroundColor="tint"
               onClick={handleExport}
-              style={COMPACT_ACTION_STYLE}
             >
               Download
             </Button>
             <Button
               outlined
               onClick={handleDuplicate}
-              style={COMPACT_ACTION_STYLE}
             >
               Duplicate
             </Button>
@@ -987,7 +967,7 @@ function SessionTabs({
             label: "Switch Session",
             value: "switch" as const,
             component: (
-              <div className="h-full overflow-y-auto">
+              <div className="h-full overflow-y-auto px-3 pb-3">
                 {switchTabHeader}
                 <AnimatePresence initial={false}>
                   {sortedSessions.map((session) => (
