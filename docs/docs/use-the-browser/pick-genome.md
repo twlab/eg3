@@ -88,7 +88,7 @@ Open **Add custom genome** on the start page. The Browser saves your assembly on
 
 ### Build from chromosome sizes or a FASTA index
 
-1. Under **Build from sizes**, click **Try an example** to start with three chromosomes. For your own assembly, choose or drop a plain-text chromosome sizes file or a five-column FASTA index (`.fai`) up to 32 MiB. Use the index alone for coordinates or [include the FASTA](#local-fasta) to display DNA. Only sequence names and lengths are saved from the index.
+1. Under **Build from sizes**, click **Try an example** to start with three chromosomes. For your own assembly, [drop a plain FASTA](#auto-fasta) to see DNA, or choose a chromosome sizes file or a five-column FASTA index (`.fai`) for coordinates alone. The Browser saves the sequence names and lengths.
 2. Check the sequence count and **Assembly ID**. Choose a new ID for each local assembly. The builder prevents overwriting an existing ID.
 3. Choose the chromosome or contig and the **Start** and **End** of the opening region. Positions start at 1 and include both ends. The initial view covers the first 100,000 bases or the entire sequence if shorter.
 4. If you want a portable copy, click **Download JSON** before opening. Click **Save and open** to see the ruler.
@@ -108,30 +108,39 @@ contig-43  25000
 
 ### View a FASTA reference {#local-fasta}
 
-You can keep a human-sized reference in one file. The Browser reads small sections as you move around the genome. It parses indexes and decompresses sequence blocks in a background worker. The **32 MiB limit applies to each index or chromosome sizes file**. It does not limit the size of your FASTA.
+For a local reference, choose the files below. Even a human-sized FASTA can stay in one file. The **32 MiB limit applies to each index or chromosome sizes file**. Once the index is ready, the Browser reads small sections of DNA as you move around the genome.
 
-| Reference | Files to select together |
+| Local reference | Files to select together |
 | --- | --- |
-| Plain FASTA | `reference.fa` and `reference.fa.fai` |
+| Plain FASTA without an index | `reference.fa` alone |
+| Plain FASTA with an index | `reference.fa` and `reference.fa.fai` |
 | BGZF-compressed FASTA | `reference.fa.gz`, `reference.fa.gz.fai` and `reference.fa.gz.gzi` |
 
-Local files stay on your device. For a hosted reference, [enter a URL](#remote-fasta).
+[Hosted references](#remote-fasta) need an existing index. The Browser never scans an entire remote FASTA to build one.
 
-**Try the example**
+#### Build an index on your device {#auto-fasta}
 
-1. Download <a href={useBaseUrl('/downloads/local/example.fa')} download="example.fa">example.fa</a> and <a href={useBaseUrl('/downloads/local/example.fa.fai')} download="example.fa.fai">example.fa.fai</a>. Keep the original line endings.
-2. In **Add custom genome → Build from sizes**, select or drop both files together. If you already chose the index, click **Choose FASTA** to add the sequence.
-3. Choose an unused assembly ID, keep **ctgA** and set **End** to **40**. Click **Save and open**.
+1. Download <a href={useBaseUrl('/downloads/local/example.fa')} download="example.fa">example.fa</a> or use your own uncompressed DNA FASTA.
+2. Open **Add custom genome → Build from sizes** and drop the FASTA alone. A background worker reads the file in 4 MiB chunks on your device. No upload or account is required. For large files, you can watch the progress or click **Cancel** to stop.
 
-![The example index and FASTA ready to open at ctgA bases 1 to 40](./img/local-fasta-builder.png)
+![Progress and Cancel while the Browser indexes a 2.92 GiB synthetic FASTA](./img/local-fasta-progress.png)
+
+3. Click **Download .fai** to keep the index beside your FASTA. This step is optional. For the example you can also download the <a href={useBaseUrl('/downloads/local/example.fa.fai')} download="example.fa.fai">matching example.fa.fai</a>.
+4. Choose an unused **Assembly ID**. For the example, keep **ctgA**, set **End** to **40** and click **Save and open**.
+
+![The Browser has indexed example.fa and offers the matching .fai for download](./img/local-fasta-builder.png)
 
 Zoom in until the individual letters appear. The example begins with `ACGTGCTAACgtca`. Lowercase bases stay lowercase.
 
 ![The navigator and ruler showing the first 40 bases of ctgA](./img/local-fasta-ruler.png)
 
+**Skip the next scan.** Select the unchanged FASTA and its `.fai` together. If you opened the index first in the builder, click **Choose FASTA** to add the sequence. The Browser leaves local reference files and their indexes out of genome JSON and project ZIPs. After refreshing or reopening the assembly, reconnect the files in **Apps → [Fetch Sequence](apps.md#local-reference-for-a-custom-genome)**.
+
 #### Prepare your own files
 
-For a plain FASTA, run [samtools faidx](https://www.htslib.org/doc/samtools-faidx.html) to create the five-column index.
+Give each sequence a unique name after `>`. The name ends at the first space or tab. Use nucleotide letters without spaces or numbers. Within each sequence keep the same number of bases per line and the same line endings (LF or CRLF). The last line may be shorter. See the [FASTA index format](https://www.htslib.org/doc/faidx.html).
+
+You can also prepare the index for a plain FASTA with [samtools faidx](https://www.htslib.org/doc/samtools-faidx.html).
 
 ```sh
 samtools faidx reference.fa
@@ -172,7 +181,7 @@ Use HTTPS links with a public host name or public S3 paths. The Browser excludes
 
 #### Reconnect or replace a reference
 
-For a local file or a temporary URL, reconnect after a refresh in **Apps → [Fetch Sequence](apps.md#fetch-sequence)**. Select **Choose FASTA and index** for local files or **Use URL** for a hosted reference. All sequence names and lengths must match the assembly. Use **Replace files** or reconnect a URL to pick up changed data at the same location.
+For a local file or a temporary URL, reconnect after a refresh in **Apps → [Fetch Sequence](apps.md#fetch-sequence)**. Select **Choose FASTA** for local files or **Use URL** for a hosted reference. All sequence names and lengths must match the assembly. Use **Replace files** or reconnect a URL to pick up changed data at the same location.
 
 **Detach** disconnects the current reference until you reconnect or refresh. **Forget saved link** removes the link from the assembly on this device. Copies you already downloaded keep their links. Temporary connections and local file contents stay out of assembly JSON and project ZIPs. Exported figures can show the bases visible on screen.
 

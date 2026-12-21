@@ -1,4 +1,4 @@
-import type { ByteSource, Chromosomes, Locus } from "./fastaBytes";
+import { FASTA_BASES, MAX_HEADER, type ByteSource, type Chromosomes, type Locus } from "./fastaBytes";
 import { parseAssemblyText, type FaiEntry } from "../components/genome-hub/assemblyBuilder";
 
 async function readText(file: ByteSource, start: number, end: number) {
@@ -6,8 +6,7 @@ async function readText(file: ByteSource, start: number, end: number) {
 }
 
 type Entry = FaiEntry & { headerStart: number; checked?: Promise<void> };
-const NUCLEOTIDES = /^[ACGTURYSWKMBDHVNX.-]+$/i;
-const MAX_HEADER = 64 * 1024;
+const NUCLEOTIDES = new RegExp("^[" + FASTA_BASES + "]+$", "i");
 
 function mismatch(row: FaiEntry): never {
   throw new Error("The FASTA and index disagree at " + row.name + ". Check the file pair or regenerate the .fai index.");
