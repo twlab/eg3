@@ -54,6 +54,7 @@ import GenomeNavigator from "./genomeNavigator/GenomeNavigator";
 import { SortableList } from "./TrackComponents/commonComponents/chr-order/SortableTrack";
 import { interactionTracks } from "./TrackComponents/displayModeComponentMap";
 import MetadataHeader from "./ToolComponents/MetadataHeader";
+import { metadataValue } from "./ToolComponents/metadataValue";
 // import { fetchGenomicData } from "../../getRemoteData/fetchData";
 // import { fetchGenomeAlignData } from "../../getRemoteData/fetchGenomeAlign";
 import { arraysHaveSameTrackModels } from "../../util";
@@ -313,7 +314,6 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   const rafId = useRef<number | null>(null);
   const lastHistory = useRef({ currentState, viewRegion, userViewRegion });
   const padding = Math.max(8, Math.min(12, windowWidthRef.current * 0.008));
-  const fontSize = Math.max(12, Math.min(12, windowWidthRef.current * 0.009));
 
   const trackManagerState = useRef<any>({
     bundleId: "",
@@ -423,7 +423,6 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   const [metaSets, setMetaSets] = useState<{ [key: string]: any }>({
     suggestedMetaSets: new Set(),
     terms: new Array(),
-    termValues: {} as { [term: string]: string[] },
   });
 
   const [viewWindowConfigChange, setViewWindowConfigChange] = useState<null | {
@@ -3582,9 +3581,8 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       };
     });
   }
-  async function onColorBoxClick(metaDataKey, value) {
-    await onConfigMenuClose();
-    const stringValue = value;
+  function onColorBoxClick(metaDataKey: string, stringValue: string) {
+    onConfigMenuClose();
 
     const isSameSelection =
       activeColorSelection.current !== null &&
@@ -3598,15 +3596,8 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
         if (isSameSelection || !track.metadata) {
           return new TrackModel({ ...track, isSelected: false });
         }
-        const metaStringValue = Array.isArray(track.metadata[`${metaDataKey}`])
-          ? track.metadata[`${metaDataKey}`][
-              track.metadata[`${metaDataKey}`].length - 1
-            ]
-          : track.metadata[`${metaDataKey}`];
-        if (
-          track.metadata[`${metaDataKey}`] &&
-          metaStringValue === stringValue
-        ) {
+        const { name } = metadataValue(track.metadata[metaDataKey]);
+        if (name && name === stringValue) {
           newSelectedTracks[`${track.id}`] = "";
           return new TrackModel({ ...track, isSelected: true });
         }
@@ -3615,6 +3606,9 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     );
 
     trackManagerState.current.tracks = newTrackModelArr;
+    // Pending requests can defer the normal track sync. Selection should
+    // appear immediately, just like Shift-clicking a track label.
+    if (initialLoad.current) syncTrackComponents(newTrackModelArr);
     selectedTracks.current = newSelectedTracks;
     activeColorSelection.current = isSameSelection
       ? null
@@ -3627,25 +3621,6 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   //_________________________________________________________________________________________________________________________________
   //_________________________________________________________________________________________________________________________________
   //_________________________________________________________________________________________________________________________________
-
-  useEffect(() => {
-    if (metaSets.terms.length === 0) return;
-    const currentTracks = trackManagerState.current.tracks;
-    if (!currentTracks || currentTracks.length === 0) return;
-    const newTermValues: { [term: string]: string[] } = {};
-    for (const term of metaSets.terms) {
-      const values = new Set<string>();
-      currentTracks.forEach((track: any) => {
-        const v = track.metadata?.[term];
-        if (v !== undefined && v !== null && v !== "") {
-          if (Array.isArray(v)) v.forEach((vi: any) => values.add(String(vi)));
-          else values.add(String(v));
-        }
-      });
-      newTermValues[term] = Array.from(values);
-    }
-    setMetaSets((prev) => ({ ...prev, termValues: newTermValues }));
-  }, [metaSets.terms]);
 
   useEffect(() => {
     // terminate the worker and listener when TrackManager  is unmounted
@@ -4697,14 +4672,9 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
             {metaSets.terms.length > 0 && (
               <MetadataHeader
                 terms={metaSets.terms}
-                onNewTerms={onNewTerms}
-                suggestedMetaSets={metaSets.suggestedMetaSets}
-                onRemoveTerm={onRemoveTerm}
                 windowWidth={windowWidthRef.current}
-                fontSize={Math.max(14, fontSize)}
                 padding={padding}
-                tracks={trackManagerState.current.tracks}
-                termValues={metaSets.termValues}
+                tracks={tracks}
                 onTermValueClick={onColorBoxClick}
               />
             )}

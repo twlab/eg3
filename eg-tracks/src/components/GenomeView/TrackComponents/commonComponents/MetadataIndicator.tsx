@@ -4,7 +4,7 @@ import TrackModel from "../../../../models/TrackModel";
 
 import "./HoverToolTips/Tooltip.css";
 
-import { variableIsObject } from "../../../../models/util";
+import { metadataValue } from "../../ToolComponents/metadataValue";
 
 export const COLORS = [
   // From https://stackoverflow.com/questions/1168260/algorithm-for-generating-unique-colors
@@ -116,32 +116,16 @@ const MetadataIndicator: FC<MetadataIndicatorProps> = ({
   };
 
   const renderBoxForTerm = (term: string) => {
-    let termValue: any;
-    termValue = track.getMetadataAsis(term);
-    if (variableIsObject(termValue) && termValue.name && termValue.color) {
-      return (
-        <ColoredBox
-          key={term}
-          color={termValue.color}
-          term={term}
-          termValue={termValue.name}
-          onClick={(event) => onClick(term, termValue.name)}
-        />
-      );
-    } else {
-      termValue = track.getMetadata(term);
-      const color = getColorForTermValue(termValue);
-
-      return (
-        <ColoredBox
-          key={term}
-          color={color}
-          term={term}
-          termValue={termValue}
-          onClick={(event) => onClick(term, termValue)}
-        />
-      );
-    }
+    const { name, color } = metadataValue(track.getMetadataAsis(term));
+    return (
+      <ColoredBox
+        key={term}
+        color={color || getColorForTermValue(name)}
+        term={term}
+        termValue={name}
+        onClick={() => onClick(term, name)}
+      />
+    );
   };
 
   return (
@@ -164,6 +148,7 @@ const ColoredBox: FC<ColoredBoxProps> = ({
   termValue,
   onClick,
 }) => {
+  const [dark, setDark] = useState(false);
   const [isShowingTooltip, setIsShowingTooltip] = useState(false);
   const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 });
   const [position, setPosition] = useState({ left: 0, top: 0 });
@@ -171,7 +156,8 @@ const ColoredBox: FC<ColoredBoxProps> = ({
 
   // Show instantly on hover and follow the pointer.
   const showTooltip = (event: React.MouseEvent) => {
-    setMousePosition({ x: event.pageX, y: event.pageY });
+    setDark(event.currentTarget.closest("[data-theme]")?.getAttribute("data-theme") === "dark");
+    setMousePosition({ x: event.clientX, y: event.clientY });
     setIsShowingTooltip(true);
   };
 
@@ -192,19 +178,19 @@ const ColoredBox: FC<ColoredBoxProps> = ({
     let top = y + ARROW_SIZE;
 
     const maxLeft =
-      window.scrollX + window.innerWidth - VIEWPORT_MARGIN - width;
+      window.innerWidth - VIEWPORT_MARGIN - width;
     if (left > maxLeft) {
       left = maxLeft;
     }
-    if (left < window.scrollX + VIEWPORT_MARGIN) {
-      left = window.scrollX + VIEWPORT_MARGIN;
+    if (left < VIEWPORT_MARGIN) {
+      left = VIEWPORT_MARGIN;
     }
 
-    if (top + height > window.scrollY + window.innerHeight - VIEWPORT_MARGIN) {
+    if (top + height > window.innerHeight - VIEWPORT_MARGIN) {
       top = y - height - ARROW_SIZE; // flip above the cursor
     }
-    if (top < window.scrollY + VIEWPORT_MARGIN) {
-      top = window.scrollY + VIEWPORT_MARGIN;
+    if (top < VIEWPORT_MARGIN) {
+      top = VIEWPORT_MARGIN;
     }
 
     setPosition((prev) =>
@@ -222,32 +208,21 @@ const ColoredBox: FC<ColoredBoxProps> = ({
   const renderTooltip = () => {
     if (!isShowingTooltip) return null;
 
-    // Styled to match the expanded ("showFull") label in TrackLegend: plain,
-    // full text, no truncation.
     return ReactDOM.createPortal(
       <div
         ref={tooltipRef}
-        style={{
-          position: "absolute",
-          left: position.left,
-          top: position.top,
-          zIndex: 1001,
-          padding: "2px 6px",
-          backgroundColor: "black",
-          border: `2px solid ${color}`,
-          borderRadius: 2,
-          fontSize: "12px",
-          color: "white",
-          overflow: "visible",
-          textOverflow: "clip",
-          whiteSpace: "normal",
-          minWidth: 0,
-          maxWidth: "50vw",
-          pointerEvents: "none",
-        }}
+        className="eg-track-hover"
+        role="tooltip"
+        data-dark={dark || undefined}
+        style={position}
       >
-        <div style={{ fontWeight: "bold" }}>{term}:</div>
-        <div>{termValue || "(no value)"}</div>
+        <div className="eg-signal">
+          <div className="eg-signal-title">
+            <span className="eg-signal-swatch" style={{ backgroundColor: color }} />
+            {term}
+          </div>
+          <div className="eg-signal-row">{termValue || "(no value)"}</div>
+        </div>
       </div>,
       document.body,
     );
@@ -257,6 +232,7 @@ const ColoredBox: FC<ColoredBoxProps> = ({
     <div
       data-metadata-term={term}
       data-metadata-value={termValue}
+      onPointerDown={event => event.stopPropagation()}
       style={boxStyle}
       onClick={onClick}
       onMouseEnter={showTooltip}

@@ -87,7 +87,16 @@ export async function checkFigures(page, site) {
     await selected.waitFor();
     await page.keyboard.press("Escape");
     await selected.waitFor({ state: "detached" });
-    await page.locator(".TrackLegend-label").filter({ hasText: "Second" }).click({ modifiers: ["Shift"] });
+    const bone = page.locator('[data-metadata-value="bone"]');
+    await bone.hover();
+    await page.getByRole("tooltip").getByText("bone", { exact: true }).waitFor();
+    await bone.click();
+    await selected.waitFor();
+    await bone.click();
+    await selected.waitFor({ state: "detached" });
+    await page.locator(".eg-metadata-heading").filter({ hasText: "sample" }).click();
+    await page.locator(".eg-metadata-values").getByRole("button", { name: "bone" }).click();
+    await selected.waitFor();
     await button("Apps").click();
     await button("Screenshot").click();
     await preview.waitFor();
