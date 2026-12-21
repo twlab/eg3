@@ -55,6 +55,7 @@ describe("sequence imports", () => {
 describe("assembly IDs", () => {
   it.each([
     ["Sample 1.chrom.sizes", "Sample-1"], ["v2.chrom.sizes.txt", "v2"], ["foo.sizes", "foo"],
+    ["X.fa.bgz.fai", "X"], ["Y.fa.bgzf.fai", "Y"],
     ["Dog.FASTA.FAI", "Dog"], ["GCA_123.4.fa.gz.fai", "GCA_123.4"], ["Plant.fna.fai", "Plant"],
     ["chrom.sizes", "assembly"], ["index.fai", "assembly"], ["__proto__.fai", "proto__"],
   ])("suggests an editable ID for %s", (name, expected) => {

@@ -26,7 +26,7 @@ export function parseAssemblyText(text: string, onFaiEntry?: (row: FaiEntry) => 
     if (!line || (line.startsWith("#") && !/^#\S*\s+\d/.test(line))) continue;
     const where = "Line " + (i + 1) + ": ";
     if (line.startsWith(">")) {
-      throw new Error(where + "Choose the .fai index beside the FASTA file instead of the sequence file.");
+      throw new Error(where + "Select the FASTA and its .fai index together, or use the index alone for chromosome sizes.");
     }
 
     // When tabs are present, preserve empty fields to catch incomplete indexes.
@@ -44,7 +44,7 @@ export function parseAssemblyText(text: string, onFaiEntry?: (row: FaiEntry) => 
     if (!unsigned(size) || Number(size) < 1) {
       throw new Error(where + "Use a whole number from 1 to 9,007,199,254,740,991 for the sequence length.");
     }
-    // Keep byte offsets out of the saved assembly. Only the local reader requests them.
+    // Keep byte offsets out of the saved assembly. Only the sequence reader requests them.
     if (kind === "fai" && (!unsigned(offset) || !unsigned(bases) || !unsigned(width) ||
         Number(bases) < 1 || Number(width) < Number(bases))) {
       throw new Error(where + "Check the FASTA index offset, bases per line and bytes per line.");
@@ -67,7 +67,7 @@ export function parseAssemblyText(text: string, onFaiEntry?: (row: FaiEntry) => 
 export function suggestAssemblyId(filename: string): string {
   const stem = filename.trim()
     .replace(/\.(?:txt|tsv)$/i, "")
-    .replace(/(?:^|\.)(?:(?:chrom\.)?sizes|(?:(?:fa|fasta|fna)(?:\.gz)?\.)?fai)$/i, "")
+    .replace(/(?:^|\.)(?:(?:chrom\.)?sizes|(?:(?:fa|fasta|fna)(?:\.(?:gz|bgz|bgzf))?\.)?fai)$/i, "")
     .replace(/[^A-Za-z0-9_.-]+/g, "-")
     .replace(/^[^A-Za-z0-9]+/, "")
     .slice(0, 128);

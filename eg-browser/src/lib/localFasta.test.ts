@@ -1,13 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
 import GenomeSerializer from "wuepgg3-track/src/genome-hub/GenomeSerializer";
 import DisplayedRegionModel from "wuepgg3-track/src/models/DisplayedRegionModel";
-import { createLocalFasta } from "./localFasta";
+import { createIndexedFasta } from "./localFasta";
+import { fileBytes, type Chromosomes } from "./fastaBytes";
+
+function createLocalFasta(fasta: File, index: string, chromosomes: Chromosomes) {
+  return createIndexedFasta(fileBytes(fasta), index, chromosomes);
+}
 
 const file = (text: string) => new File([text], "assembly.fa");
 const chr = (name: string, length: number) => ({ name, length });
 function region(chromosomes: ReturnType<typeof chr>[], start = 0, end?: number) {
   const { navContext } = GenomeSerializer.deserialize({ id: "example", name: "example", chromosomes });
-  return new DisplayedRegionModel(navContext, start, end);
+  return new DisplayedRegionModel(navContext, start, end).getGenomeIntervals();
 }
 
 describe("local indexed FASTA", () => {
@@ -18,12 +23,10 @@ describe("local indexed FASTA", () => {
     const chromosomes = [chr("#scaffold", sequence.length)];
     const index = ["#scaffold", sequence.length, new Blob([header]).size, 4, 4 + eol.length].join("\t");
     const source = await createLocalFasta(file(header + lines.join(eol) + eol), index, chromosomes);
-    expect(source.filename).toBe("assembly.fa");
     for (let start = 0; start < sequence.length; start++) {
       for (let end = start + 1; end <= sequence.length; end++) {
         const [record] = await source.getData(region(chromosomes, start, end));
-        expect(record.getLocus()).toMatchObject({ chr: "#scaffold", start, end });
-        expect(record.sequence).toBe(sequence.slice(start, end));
+        expect(record).toBe(sequence.slice(start, end));
       }
     }
   });
@@ -33,7 +36,7 @@ describe("local indexed FASTA", () => {
     const fasta = file(">a\nACG\nTGC\n>b\nNat");
     const source = await createLocalFasta(fasta, "b 3 14 3 3\na 6 3 3 4", chromosomes);
     const records = await source.getData(region(chromosomes, 1, 7));
-    expect(records.map(record => record.sequence)).toEqual(["at", "ACGT"]);
+    expect(records).toEqual(["at", "ACGT"]);
   });
 
   it("handles a large unwrapped record without reading it into memory or truncating the offset", async () => {
@@ -49,7 +52,7 @@ describe("local indexed FASTA", () => {
     const source = await createLocalFasta(fasta, "a " + length + " 3 " + length + " " + length, chromosomes);
     slice.mockClear();
     const [record] = await source.getData(region(chromosomes, length - 5, length));
-    expect(record.sequence).toBe("aaaaa");
+    expect(record).toBe("aaaaa");
     expect(slice.mock.calls).toEqual([[length - 2, length + 3]]);
     await expect(source.getData(region(chromosomes))).rejects.toThrow(/zoom in/i);
     expect(slice).toHaveBeenCalledTimes(1);
@@ -64,6 +67,16 @@ describe("local indexed FASTA", () => {
     const source = await createLocalFasta(fasta, index, chromosomes);
     expect(slice.mock.calls.length).toBeLessThan(30);
     await expect(source.getData(region(chromosomes, 321, 322))).rejects.toThrow(/s321/);
+
+    // First access to an unsampled chromosome failed. A transient read
+    // error must not poison all later requests for that chromosome.
+    const flaky = fileBytes(fasta);
+    const request = vi.spyOn(flaky, "read");
+    const retry = await createIndexedFasta(flaky, index, chromosomes);
+    request.mockRejectedValueOnce(new Error("timeout"));
+    const target = region(chromosomes, 322, 323);
+    await expect(retry.getData(target)).rejects.toThrow(/timeout/);
+    await expect(retry.getData(target)).resolves.toEqual(["A"]);
   });
 });
 

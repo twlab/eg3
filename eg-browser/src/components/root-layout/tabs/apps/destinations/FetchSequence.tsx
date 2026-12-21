@@ -1,9 +1,11 @@
 import { sessionPosition } from "@/lib/sessionPosition";
-import { createLocalFasta } from "@/lib/localFasta";
-import { fastaPair, MAX_INDEX_BYTES, useLocalReference } from "@/lib/localReferences";
+import { useFastaJob } from "@/lib/fastaReader";
+import type { ReferenceInput } from "@/lib/fastaBytes";
+import { RemoteFastaForm } from "@/components/genome-hub/RemoteFastaForm";
+import { fastaFiles, useLocalReference } from "@/lib/localReferences";
 import type { BrowserSession } from "@/lib/redux/slices/browserSlice";
 import type { IGenome, SequenceSource } from "wuepgg3-track";
-import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useId, useMemo, useRef, useState } from "react";
 import { CopyToClip, DisplayedRegionModel, TwoBitSource, GenomeSerializer, RegionSet } from "wuepgg3-track";
 import "./FetchSequence.css";
 import "./AppForms.css";
@@ -42,27 +44,19 @@ function LocalReference({ session, genome }: { session: BrowserSession; genome: 
   const { reference, setReference } = useLocalReference(session);
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const request = useRef(0);
-  useEffect(() => () => { request.current++; }, []);
+  const [urlForm, setUrlForm] = useState(false);
+  const job = useFastaJob();
 
-  async function attach(files: FileList) {
-    const pair = fastaPair(files);
-    if (!pair) {
-      setError("Choose the uncompressed FASTA and its .fai index together.");
-      return;
-    }
-    const token = ++request.current;
+  async function attach(files: ReferenceInput) {
     setError("");
-    setBusy(true);
     try {
-      if (pair.index.size > MAX_INDEX_BYTES) throw new Error("Choose a FASTA index up to 32 MB.");
-      const source = await createLocalFasta(pair.fasta, await pair.index.text(), genome.chromosomes);
-      if (request.current === token) setReference(session, source);
+      const source = await job.open(files, genome.chromosomes);
+      if (source) {
+        setReference(session, source);
+        setUrlForm(false);
+      }
     } catch (err) {
-      if (request.current === token) setError(err instanceof Error ? err.message : "Could not open the files.");
-    } finally {
-      if (request.current === token) setBusy(false);
+      setError(err instanceof Error ? err.message : "Could not open the reference.");
     }
   }
 
@@ -71,19 +65,31 @@ function LocalReference({ session, genome }: { session: BrowserSession; genome: 
     <div className="eg-app-row">
       <input hidden type="file" multiple ref={input} aria-label="Local FASTA and index"
         onChange={event => {
-          if (event.target.files?.length) void attach(event.target.files);
+          const files = event.target.files;
+          if (!files?.length) return;
+          const local = fastaFiles(files);
+          if (local?.index) void attach({ ...local, index: local.index });
+          else setError("Select the FASTA and its .fai together. Include .gzi for BGZF.");
           event.target.value = "";
         }} />
       <strong role="status">{reference?.source.filename ?? (genome.twoBitURL ? "Remote reference" : "No reference attached")}</strong>
-      <button type="button" className="eg-action eg-outline" disabled={busy} onClick={() => input.current?.click()}>
-        {busy ? "Checking…" : reference ? "Replace files" : "Choose FASTA and index"}
-      </button>
-      {reference && <button type="button" className="eg-action eg-outline" disabled={busy}
-        onClick={() => { setError(""); setReference(session); }}>Detach</button>}
+      {!urlForm && (job.busy ? <>
+        <span role="status">Checking reference…</span>
+        <button type="button" className="eg-action eg-outline" onClick={job.cancel}>Cancel</button>
+      </> : <>
+        <button type="button" className="eg-action eg-outline" onClick={() => input.current?.click()}>
+          {reference && !reference.source.remote ? "Replace files" : "Choose FASTA and index"}
+        </button>
+        <button type="button" className="eg-action eg-outline" onClick={() => { setError(""); setUrlForm(true); }}>Use URL</button>
+        {reference && <button type="button" className="eg-action eg-outline"
+          onClick={() => { setError(""); setReference(session); }}>Detach</button>}
+      </>)}
     </div>
-    <p className="eg-panel-note">{reference
-      ? "Local to this session. Reconnect after refreshing." + (genome.twoBitURL ? " Detach to use the remote reference." : "")
-      : "Select the uncompressed FASTA and its .fai index together. Both stay on this device."}</p>
+    {urlForm ? <RemoteFastaForm action="Connect reference" busy={job.busy}
+      onCancel={() => { job.cancel(); setError(""); setUrlForm(false); }} onSubmit={attach} />
+    : <p className="eg-panel-note">{reference
+      ? "Connected for this session. Reconnect after refreshing." + (genome.twoBitURL ? " Detach to use the remote reference." : "")
+      : "Choose the FASTA and .fai together. Include .gzi for BGZF. Each index can be up to 32 MiB."}</p>}
     {error && <p role="alert">{error}</p>}
   </section>;
 }
@@ -140,7 +146,7 @@ function BatchSequence({ source, region, initialQuery }: SequenceProps & { initi
     const context = region.getNavigationContext();
     const results = await Promise.all(rows.map(async ({ label }): Promise<Result> => {
       try {
-        const interval = context.parse(label);
+        const interval = context.parse(label, { exactInterval: true });
         if (interval && interval.getLength() > SEQ_LIMIT) return { error: "Longer than 10 kb." };
         if (interval && interval.getLength() > 0) {
           return readRegion(source, new DisplayedRegionModel(context, ...interval), label);

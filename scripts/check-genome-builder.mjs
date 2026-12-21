@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { checkHubBuilder } from "./check-hub-builder.mjs";
 import { checkGeneBuilder } from "./check-gene-builder.mjs";
+import { checkIndexedFasta } from "./check-indexed-fasta.mjs";
 import { checkLocalFasta } from "./check-local-fasta.mjs";
 import { checkGenomeProject } from "./check-genome-project.mjs";
 
@@ -147,5 +148,6 @@ export async function checkGenomeBuilder(browser, dist, site) {
     await context.close();
   }
   await checkLocalFasta(await offlineContext(browser, dist, site), site);
+  await checkIndexedFasta(await offlineContext(browser, dist, site), site);
   await checkGenomeProject(() => offlineContext(browser, dist, site), site);
 }

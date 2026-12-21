@@ -49,6 +49,15 @@ describe("navigation on custom contigs (#55)", () => {
     expect(context.parse("chr7:0-300.8")).toMatchObject({ start: 0, end: 301 });
   });
 
+  it("rejects clipped sequence exports without changing normal navigation", () => {
+    const exact = { exactInterval: true };
+    expect(context.parse("chr7:49,999-50,000", exact)).toMatchObject({ start: 49998, end: 50000 });
+    expect(context.parse("chr7:49999-50001")).toMatchObject({ start: 49998, end: 50000 });
+    for (const region of ["chr7:49999-50001", "chr7:0-20", "chr7:1.5-20", "chr7:100-1", "chr7", "chr7:1-alt-2.1:2"]) {
+      expect(context.parse(region, exact)).toBeUndefined();
+    }
+  });
+
   it("rejects an unknown name without navigating to a matching suffix", () => {
     expect(() => context.parse("unknown-chr7:5-10")).toThrow(RangeError);
   });

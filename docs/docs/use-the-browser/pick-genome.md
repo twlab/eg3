@@ -88,7 +88,7 @@ Open **Add custom genome** on the start page. The Browser saves your assembly on
 
 ### Build from chromosome sizes or a FASTA index
 
-1. Under **Build from sizes**, click **Try an example** to start with three chromosomes. For your own assembly, choose or drop a plain-text chromosome sizes file or a five-column FASTA index (`.fai`) up to 32 MB. Use the index alone for coordinates or [include the FASTA](#local-fasta) to display DNA. Only sequence names and lengths are saved from the index.
+1. Under **Build from sizes**, click **Try an example** to start with three chromosomes. For your own assembly, choose or drop a plain-text chromosome sizes file or a five-column FASTA index (`.fai`) up to 32 MiB. Use the index alone for coordinates or [include the FASTA](#local-fasta) to display DNA. Only sequence names and lengths are saved from the index.
 2. Check the sequence count and **Assembly ID**. Choose a new ID for each local assembly. The builder prevents overwriting an existing ID.
 3. Choose the chromosome or contig and the **Start** and **End** of the opening region. Positions start at 1 and include both ends. The initial view covers the first 100,000 bases or the entire sequence if shorter.
 4. If you want a portable copy, click **Download JSON** before opening. Click **Save and open** to see the ruler.
@@ -106,9 +106,16 @@ contig-43  25000
 
 **Try gene search.** Open **Tracks → [Build Gene Track](../tracks/searchable-refbed.md#builder)** and choose **Try an example → Build track → Add to browser**. Click the coordinates, search for `DEMO1` and compare the two isoforms. You can also supply your own GTF or GFF3.
 
-### View a local FASTA reference {#local-fasta}
+### View a FASTA reference {#local-fasta}
 
-An uncompressed FASTA and its matching five-column index let you see bases on the ruler and retrieve DNA without uploading your reference. The Browser uses the index to read small sections of the file.
+You can keep a human-sized reference in one file. The Browser reads small sections as you move around the genome. It parses indexes and decompresses sequence blocks in a background worker. The **32 MiB limit applies to each index or chromosome sizes file**. It does not limit the size of your FASTA.
+
+| Reference | Files to select together |
+| --- | --- |
+| Plain FASTA | `reference.fa` and `reference.fa.fai` |
+| BGZF-compressed FASTA | `reference.fa.gz`, `reference.fa.gz.fai` and `reference.fa.gz.gzi` |
+
+Local files stay on your device. For a hosted reference, [enter a URL](#remote-fasta).
 
 **Try the example**
 
@@ -122,11 +129,40 @@ Zoom in until the individual letters appear. The example begins with `ACGTGCTAAC
 
 ![The navigator and ruler showing the first 40 bases of ctgA](./img/local-fasta-ruler.png)
 
-**Reconnect after refresh** or after opening a project ZIP. Open **Apps → [Fetch Sequence](apps.md#fetch-sequence) → Choose FASTA and index** and select both files together. You can also attach a reference to an assembly built from chromosome sizes. All sequence names and lengths must match. **Replace files** refreshes the reference even if the filenames are unchanged. **Detach** removes the reference from this session.
+#### Prepare your own files
 
-**Use your own files.** If you need an index, run [samtools faidx](https://www.htslib.org/doc/samtools-faidx.html) on the uncompressed FASTA. For example, `samtools faidx reference.fa` creates `reference.fa.fai`. Regenerate it after editing or rewrapping the FASTA. A matching index describes the file layout and cannot verify every base. The Browser checks the index and samples the file when you open it, then checks other sequence headers as you browse. Compressed FASTA files are not supported for local display.
+For a plain FASTA, run [samtools faidx](https://www.htslib.org/doc/samtools-faidx.html) to create the five-column index.
 
-The Browser keeps access to the selected file for this session until you detach it, delete the session or reload the page. The assembly JSON, saved sessions and project ZIP omit the FASTA and its index. Exported figures can show the bases visible on screen.
+```sh
+samtools faidx reference.fa
+```
+
+For a compressed reference, use [bgzip](https://www.htslib.org/doc/bgzip.html) so the Browser can decompress individual blocks. An ordinary gzip file cannot be used for this. Start from an uncompressed FASTA and run these commands in a new directory.
+
+```sh
+bgzip -c reference.fa > reference.fa.gz
+samtools faidx reference.fa.gz
+```
+
+Keep the resulting `.fa.gz`, `.fa.gz.fai` and `.fa.gz.gzi` together. The `.fai` maps positions to the original sequence and the `.gzi` locates compressed blocks. Regenerate the indexes after editing, rewrapping or recompressing. The Browser checks the index and samples the reference as it opens, then checks additional sequence headers as you browse. A matching index cannot verify every base.
+
+**Try a compressed example.** Download <a href={useBaseUrl('/downloads/local/example-bgzf.fa.gz')} download="example-bgzf.fa.gz">example-bgzf.fa.gz</a>, <a href={useBaseUrl('/downloads/local/example-bgzf.fa.gz.fai')} download="example-bgzf.fa.gz.fai">its .fai</a> and <a href={useBaseUrl('/downloads/local/example-bgzf.fa.gz.gzi')} download="example-bgzf.fa.gz.gzi">its .gzi</a>. Keep the FASTA compressed. Choose all three in **Build from sizes** and open `ctgA:64168-64207`. These 40 bases span two blocks and should read `GTAGCCTTAGCTCATTACGTGCTAACGTCAGTTACAGGCT`.
+
+#### Connect a FASTA by URL {#remote-fasta}
+
+1. Open **Add custom genome → Build from sizes → From URL**. Enter an HTTPS address or a public S3 path such as `s3://your-bucket/genomes/reference.fa.gz`.
+2. The Browser appends `.fai` to the file path. For `.gz`, `.bgz` and `.bgzf` it also appends `.gzi`. Open **Custom index URLs** for other locations or to supply a block index for a file without a compressed extension. A signed query applies only to its own file. Supply a separate signed URL for each private index.
+3. Click **Read index**, choose an assembly ID and region, then click **Save and open**. The Browser checks the reference before saving. To use an existing assembly, go to **Apps → [Fetch Sequence](apps.md#fetch-sequence) → Use URL** and click **Connect reference** instead.
+
+![Entering a FASTA URL with optional index locations](./img/local-fasta-url.png)
+
+**Server setup.** Allow [cross-origin requests](../tracks/file-tracks.md#configure-your-web-server-to-enable-cors) for the FASTA and its indexes. The FASTA must support byte ranges, return HTTP 206 and expose `Content-Range` to the Browser. Include `Content-Range` in the S3 CORS rule's `ExposeHeaders` or set `Access-Control-Expose-Headers: Content-Range, ETag` on your web server. Serve the stored bytes directly, without HTTP compression, even for BGZF. If the server returns the entire file instead of a range, the Browser stops the request.
+
+#### Reconnect or replace a reference
+
+After refreshing or opening a project ZIP, go to **Apps → [Fetch Sequence](apps.md#fetch-sequence)**. Select **Choose FASTA and index** for local files or **Use URL** for a hosted reference. All sequence names and lengths must match the assembly. Use **Replace files** or reconnect the URL after changing a file, even when the name is unchanged. **Detach** releases the reference.
+
+The connection lasts only for the current session in this tab. Assembly JSON, saved sessions and project ZIP files omit the attached reference, its indexes and their URLs. Exported figures can show the bases visible on screen.
 
 ### Save and open a genome project {#genome-project}
 

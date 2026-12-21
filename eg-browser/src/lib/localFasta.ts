@@ -1,9 +1,8 @@
-import type { IGenome, SequenceSource } from "wuepgg3-track/src/types";
-import { SequenceData } from "wuepgg3-track/src/models/SequenceData";
+import type { ByteSource, Chromosomes, Locus } from "./fastaBytes";
 import { parseAssemblyText, type FaiEntry } from "../components/genome-hub/assemblyBuilder";
 
-export interface LocalFasta extends SequenceSource {
-  readonly filename: string;
+async function readText(file: ByteSource, start: number, end: number) {
+  return new TextDecoder().decode(await file.read(start, Math.min(end, file.size)));
 }
 
 type Entry = FaiEntry & { headerStart: number; checked?: Promise<void> };
@@ -20,9 +19,9 @@ function byteAt(row: FaiEntry, base: number) {
   return row.offset + base + Math.floor(base / row.bases) * (row.width - row.bases);
 }
 
-async function bases(file: File, row: FaiEntry, start: number, end: number) {
+async function bases(file: ByteSource, row: FaiEntry, start: number, end: number) {
   const first = byteAt(row, start);
-  const text = await file.slice(first, byteAt(row, end - 1) + 1).text();
+  const text = await readText(file, first, byteAt(row, end - 1) + 1);
   const sequence = text.replace(/\r?\n/g, (eol, i) => {
     if (eol.length !== row.width - row.bases || (first - row.offset + i) % row.width !== row.bases) mismatch(row);
     return "";
@@ -31,19 +30,19 @@ async function bases(file: File, row: FaiEntry, start: number, end: number) {
   return sequence;
 }
 
-async function checkEntry(file: File, row: Entry) {
+async function checkEntry(file: ByteSource, row: Entry) {
   // A FASTA ID is the first word after '>'. The header can include a description.
-  const header = await file.slice(row.headerStart, row.offset).text();
+  const header = await readText(file, row.headerStart, row.offset);
   if (row.headerStart && !/^\r?\n/.test(header)) mismatch(row);
   if (header.match(/^(?:\r?\n)*>[ \t]*(\S+)[^\r\n]*\r?\n$/)?.[1] !== row.name) mismatch(row);
   const end = byteAt(row, row.length - 1) + 1;
-  const tail = await file.slice(end - 1, end + 2).text();
+  const tail = await readText(file, end - 1, end + 2);
   const eol = row.width - row.bases === 2 ? "\r\n" : "\n";
   if (!NUCLEOTIDES.test(tail.charAt(0)) || (end < file.size && !tail.startsWith(eol, 1))) mismatch(row);
   if (row.bases < row.length) await bases(file, row, row.bases - 1, row.bases + 1);
 }
 
-function readIndex(indexText: string, chromosomes: IGenome["chromosomes"], size: number) {
+function readIndex(indexText: string, chromosomes: Chromosomes, size: number) {
   const rows: Entry[] = [];
   const { format } = parseAssemblyText(indexText, row => rows.push({ headerStart: 0, ...row }));
   if (format !== "fai") throw new Error("Choose the five-column .fai index for this FASTA.");
@@ -68,28 +67,28 @@ function readIndex(indexText: string, chromosomes: IGenome["chromosomes"], size:
   return { index, rows };
 }
 
-/** Read uncompressed local FASTA without retaining bases or an object URL. */
-export async function createLocalFasta(
-  fasta: File, indexText: string, chromosomes: IGenome["chromosomes"],
-): Promise<LocalFasta> {
-  const magic = new Uint8Array(await fasta.slice(0, 2).arrayBuffer());
+/** Index offsets refer to uncompressed bytes, regardless of storage. */
+export async function createIndexedFasta(fasta: ByteSource, indexText: string, chromosomes: Chromosomes) {
+  const magic = await fasta.read(0, Math.min(2, fasta.size));
   if (magic[0] === 0x1f && magic[1] === 0x8b) {
-    throw new Error("Choose an uncompressed FASTA file and its matching .fai index.");
+    throw new Error("Use an uncompressed FASTA or include the .gzi index for BGZF. Ordinary gzip is unsupported.");
   }
   const { index, rows } = readIndex(indexText, chromosomes, fasta.size);
   // For assemblies with many scaffolds, keep startup I/O independent of
   // scaffold count. Check any remaining headers on first access.
   function validate(row: Entry) {
-    return row.checked ??= checkEntry(fasta, row);
+    // Coalesce concurrent reads without caching transient network failures.
+    return row.checked ??= checkEntry(fasta, row).catch(error => {
+      row.checked = undefined;
+      throw error;
+    });
   }
   const samples = rows.length <= 8 ? rows : [rows[0], rows[Math.floor(rows.length / 2)], rows[rows.length - 1]];
   await Promise.all(samples.map(validate));
 
   return {
-    filename: fasta.name,
-    async getData(region) {
-      const loci = region.getGenomeIntervals();
-      if (loci.reduce((n, locus) => n + locus.getLength(), 0) > 1_000_000) {
+    async getData(loci: Locus[]) {
+      if (loci.reduce((n, locus) => n + locus.end - locus.start, 0) > 1_000_000) {
         throw new Error("Zoom in to read a smaller sequence interval.");
       }
       return Promise.all(loci.map(async locus => {
@@ -100,7 +99,7 @@ export async function createLocalFasta(
           throw new Error("The requested interval is outside this assembly.");
         }
         await validate(row);
-        return new SequenceData(locus, await bases(fasta, row, start, end));
+        return bases(fasta, row, start, end);
       }));
     },
   };
