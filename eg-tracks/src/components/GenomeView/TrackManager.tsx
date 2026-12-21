@@ -15,6 +15,7 @@ const requestAnimationFrame = window.requestAnimationFrame;
 const cancelAnimationFrame = window.cancelAnimationFrame;
 import DisplayedRegionModel from "../../models/DisplayedRegionModel";
 import OpenInterval from "../../models/OpenInterval";
+import { trackWindow } from "./trackWindow";
 import { FeatureSegment } from "../../models/FeatureSegment";
 import ChromosomeInterval from "../../models/ChromosomeInterval";
 import Feature from "../../models/Feature";
@@ -1636,25 +1637,6 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       });
     }
 
-    const bpCoordStart = trackManagerState.current.viewRegion._startBase
-      ? trackManagerState.current.viewRegion._startBase
-      : leftStartCoord.current;
-    const bpCoordEnd = trackManagerState.current.viewRegion._endBase
-      ? trackManagerState.current.viewRegion._endBase
-      : rightStartCoord.current + bpRegionSize.current;
-    const tempViewWindowConfig =
-      viewWindowConfigData.current !== null
-        ? cloneDeep(viewWindowConfigData.current)
-        : {
-            viewWindow: new OpenInterval(
-              windowWidthRef.current,
-              windowWidthRef.current * 2,
-            ),
-            groupScale: null,
-            dataIdx: dataIdx.current,
-            contextNavCoord: { start: bpCoordStart, end: bpCoordEnd },
-          };
-
     const hasChangedGenomeAlignMode =
       key === "displayMode" &&
       trackManagerState.current.tracks.some(
@@ -1686,27 +1668,21 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       deleteCache();
       queueRegionToFetch(dataIdx.current);
     } else if (key !== "legendFontColor" && key !== "label") {
-      tempViewWindowConfig["tracksToDrawId"] = newSelected;
+      const { viewWindow } = currentTrackWindow(dataIdx.current);
 
       if (reCalcAgg.has(key) || groupChange) {
-        aggViewWindowData(
-          tempViewWindowConfig.viewWindow,
-          dataIdx.current,
-          tempViewWindowConfig["tracksToDrawId"],
-          false,
-        );
+        aggViewWindowData(viewWindow, dataIdx.current, newSelected, false);
       }
-      const curTrackToDrawId = tempViewWindowConfig["tracksToDrawId"] || {};
 
-      if (Object.keys(curTrackToDrawId).length > 0) {
+      if (Object.keys(newSelected).length > 0) {
         setViewWindowConfigChange({
           dataIdx: dataIdx.current,
-          viewWindow: tempViewWindowConfig.viewWindow,
+          viewWindow,
           groupScale:
             globalTrackState.current.trackStates[dataIdx.current].trackState[
               "groupScale"
             ],
-          trackToDrawId: curTrackToDrawId,
+          trackToDrawId: newSelected,
         });
       }
     }
@@ -2844,7 +2820,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       }
     }
     if (newDrawData && Object.keys(newDrawData.trackToDrawId).length > 0) {
-      let curViewWindow;
+      const { viewWindow: curViewWindow } = currentTrackWindow(newDrawData.curDataIdx);
       const genomeName = curGenomeConfig.current?.genome.getName();
       const primaryVisData = globalTrackState.current.trackStates?.[
         newDrawData.curDataIdx
@@ -2853,24 +2829,12 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
         ? objToInstanceAlign(primaryVisData?.viewWindowRegion)
         : undefined;
       if (viewWindowRegion && primaryVisData?.viewWindow) {
-        const startViewWindow = primaryVisData.viewWindow;
-        const tmpStart = globalTrackState.current.viewWindow?.start ?? 0;
         const curBpInterval = getRegionOffsetByX(
           viewWindowRegion,
           (getDragX() % windowWidthRef.current) -
             (side.current === "left" ? windowWidthRef.current : 0),
         );
         if (!newDrawData.reload) onNewRegion(curBpInterval.start, curBpInterval.end);
-        const start = tmpStart - windowWidthRef.current + startViewWindow.start;
-        const end = start + windowWidthRef.current;
-        curViewWindow = new OpenInterval(start, end);
-      } else if (
-        selectedRegionSet &&
-        bpRegionSize.current === curGenomeConfig.current.navContext._totalBases
-      ) {
-        curViewWindow = new OpenInterval(0, windowWidthRef.current);
-      } else {
-        curViewWindow = globalTrackState.current.viewWindow;
       }
 
       let hasDraw = false;
@@ -2964,9 +2928,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       // after all of its scales and draw flags have been calculated.
       if (hasDraw) {
         setDraw({
-          viewWindow: bpRegionSize.current === curGenomeConfig.current.navContext._totalBases
-            ? { start: 0, end: windowWidthRef.current }
-            : curViewWindow,
+          viewWindow: curViewWindow,
           completedFetchedRegion,
         });
       }
@@ -3560,15 +3522,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     }
 
     const width = windowWidthRef.current;
-    const totalBases = curGenomeConfig.current?.navContext?._totalBases;
-    const wholeView = totalBases !== undefined && bpRegionSize.current >= totalBases;
-    const state = globalTrackState.current;
-    const trackState = state.trackStates[dataIdx.current]?.trackState;
-    const primaryStart = trackState?.genomicFetchCoord?.[trackState.primaryGenName]
-      ?.primaryVisData?.viewWindow?.start;
-    const xOffset = wholeView || !Number.isFinite(state.viewWindow?.start)
-      ? 0 : state.viewWindow.start - width;
-    const start = wholeView ? 0 : (Number.isFinite(primaryStart) ? primaryStart : width) + xOffset;
+    const { viewWindow, xOffset } = currentTrackWindow(dataIdx.current);
 
     setScreenshotData({
       tracks: captured,
@@ -3578,7 +3532,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       genome: genomeConfig.genome.getName(),
       region: (userViewRegion ?? viewRegion)?.currentRegionAsInput() ?? "",
       highlights: getHighlightedXs(),
-      viewWindow: { start, end: start + width },
+      viewWindow: { start: viewWindow.start, end: viewWindow.end },
       windowWidth: width,
       legendWidth,
       xOffset,
@@ -4115,6 +4069,19 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     }
   }
   // MARK: viewWindowConfig
+  function currentTrackWindow(index: number) {
+    const state = globalTrackState.current;
+    const trackState = state.trackStates[index]?.trackState;
+    const primary = trackState?.genomicFetchCoord?.[trackState.primaryGenName]?.primaryVisData;
+    const totalBases = curGenomeConfig.current?.navContext?._totalBases;
+    return trackWindow(
+      windowWidthRef.current,
+      primary?.viewWindow?.start,
+      state.viewWindow?.start,
+      totalBases !== undefined && bpRegionSize.current >= totalBases,
+    );
+  }
+
   function aggViewWindowData(
     viewWindow,
     fetchDataIdx,
@@ -4624,9 +4591,10 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
             }
           }
         }
+        const { viewWindow } = currentTrackWindow(dataIdx.current);
         if (Object.keys(aggGroup).length > 0) {
           aggViewWindowData(
-            viewWindowConfigData.current.viewWindow,
+            viewWindow,
             viewWindowConfigData.current.dataIdx,
             aggGroup,
             true,
@@ -4635,7 +4603,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
         if (Object.keys(curTracksToDrawId).length > 0) {
           setViewWindowConfigChange({
             dataIdx: dataIdx.current,
-            viewWindow: viewWindowConfigData.current.viewWindow,
+            viewWindow,
             groupScale:
               globalTrackState.current.trackStates[dataIdx.current].trackState[
                 "groupScale"

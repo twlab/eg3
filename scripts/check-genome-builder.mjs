@@ -100,6 +100,26 @@ export async function checkGenomeBuilder(browser, dist, site) {
     await button("View").click();
     await button("copy").click();
     await checkView("copy", region);
+    // At the left boundary the visible window starts at pixel zero of
+    // the cache. The larger peak on the next screen must not set the axis.
+    await page.getByTitle("Back to genome selection").click();
+    await addGenome();
+    await button("Try an example").click();
+    await save.click();
+    await checkView("example", "chr1:1-100000");
+    await button("Tracks").click();
+    await button("Local Text Tracks").click();
+    await page.getByLabel("Track type", { exact: true }).selectOption("bedGraph");
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: /Choose text files/ }).click();
+    const signal = readFileSync("docs/static/downloads/local/assembly-example.bedgraph", "utf8");
+    await (await chooser).setFiles({
+      name: "Signal.bedgraph", mimeType: "text/plain",
+      buffer: Buffer.from(signal + "chr1\t140000\t150000\t50\n"),
+    });
+    await button("Add Track").click();
+    await page.keyboard.press("Escape");
+    await page.locator(".TrackLegend-wrap + svg title").filter({ hasText: /^10 to 0$/ }).waitFor({ state: "attached" });
     assert.deepEqual(errors, []);
     console.log("Passed custom genome sizes, FASTA index, JSON round trip, ID conflict and reload.");
   } finally {
