@@ -13,7 +13,13 @@ The **WashU Epigenome Browser** is a web-based genome browser for exploring geno
 
 This documentation describes the current generation of the Browser, available since 2025 at [https://epigenomegateway.wustl.edu/browser/](https://epigenomegateway.wustl.edu/browser/).
 
-## What's new in v64.2
+## What's new in v64.3
+
+- **Organize a large view.** In [Track List](use-the-browser/tracks-menu.md#track-list), filter by several terms, select matching rows and move them together. Restore removed tracks with their settings before you leave the session. Panning and reordering loaded tracks now take less work.
+- **Make a figure.** In [Apps → Screenshot](use-the-browser/apps.md#screenshot), reuse your selected tracks, set a title and label width, then save an SVG, PDF or high-resolution PNG.
+- **Reopen older tracks.** Try the [scored peak](tracks/file-tracks.md#rgbpeak) and [alignment segment](tracks/file-tracks.md#segments) examples on hg38. To explore [4DN microscopy](tracks/image-tracks.md#4dn), search Public Data Hubs for `4dn image data` on hg38 or mm10.
+
+### Highlights from v64.2
 
 - [Compare a gene in three views](tracks/3d.md#compare-a-locus-with-microscopy). Try **HOXA1** on hg19, choose **Show in 3D** in its gene popup and open its microscopy thumbnail. **Figure 1 layout** puts both views beside the genome.
 - Search [WashU and UCSC hubs](use-the-browser/tracks-menu.md#public-data-hubs) by name or description, then search the tracks in the hubs you open. For [ENCODE and 4DN](use-the-browser/tracks-menu.md#encode-and-4dn), use their own entries under **Tracks**.

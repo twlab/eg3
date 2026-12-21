@@ -19,8 +19,10 @@ const digest = bytes => createHash("sha256").update(bytes).digest("hex");
 const { version } = JSON.parse(readFileSync(path.join(root, "package.json")));
 const { output } = await build(basic ? { root, mode: "basic", build: { outDir } } : { root });
 assert.deepEqual(JSON.parse(read("config.json")), {}, "Build with the default empty site settings");
-const { version: buildId } = JSON.parse(read("version.json"));
+const { version: buildId, release, edition } = JSON.parse(read("version.json"));
 assert.match(buildId, /^\d+$/);
+assert.equal(release, version, "Unexpected release in version.json");
+assert.equal(edition, basic ? "basic" : "full", "Unexpected edition in version.json");
 
 // Take the complete Vite output, including code-split views, styles and workers.
 // Check the exact bytes on disk before putting them in the upgrade package.

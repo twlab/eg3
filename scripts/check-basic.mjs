@@ -44,6 +44,8 @@ try {
   });
 
   await page.goto(site + "?genome=hg38&position=chr17:7660000-7690000&hub=" + encodeURIComponent(hub));
+  const { version } = JSON.parse(readFileSync("eg-browser/package.json", "utf8"));
+  await page.locator(".browser-header").getByText("v" + version, { exact: true }).waitFor();
   const button = name => page.getByRole("button", { name, exact: true });
   await page.getByText(/full browser/i).first().waitFor();
   const ruler = page.locator("[data-eg-scroll-root] svg:has(line.svg-line-bg)");

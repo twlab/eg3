@@ -45,7 +45,7 @@
 
 ### Releasing v64
 
-Read the [v64.2.0 release notes](Version.md#6420) and use the [release checklist](docs/release-64.md) to test the candidate, preserve each site's settings and verify the rollout. The [editable WashU GenomeHub catalog](https://github.com/twlab/eg3-genomes) has a separate publication workflow.
+Read the [v64.3.0 release notes](Version.md#6430) and use the [release checklist](docs/release-64.md) to test the candidate, preserve each site's settings and verify the rollout. The [editable WashU GenomeHub catalog](https://github.com/twlab/eg3-genomes) has a separate publication workflow.
 
 ### Running a mirror
 
@@ -79,10 +79,13 @@ Click the displayed coordinates to search by gene, SNP or region. **Help → Key
 
 ### Continuous integration
 
-GitHub Actions checks pull requests targeting `main` and pushes to `main`. After the frozen install, run the same tests and production builds locally from the repository root.
+GitHub Actions checks pull requests targeting `main` and pushes to `main`. After the frozen install, run the tests and production builds below from the repository root. Use Chrome or set `CHROME_PATH` to a Chromium executable. The refBed and indexed track tests use Python 3 with `pysam` installed. Export `PYTHON` with the path to that interpreter if it differs from `python3`.
 
 ```bash
 node --test backend/test/*.test.mjs
+"${PYTHON:-python3}" -B -m unittest discover -s scripts
+"${PYTHON:-python3}" -B scripts/package_refbed.py --check
+node --test scripts/genomehub.test.mjs scripts/genark.test.mjs
 yarn workspace wuepgg3-track typecheck
 yarn workspace wuepgg3-track test
 yarn workspace eg-next test
@@ -91,6 +94,8 @@ yarn package:basic
 node scripts/check-basic.mjs
 node scripts/check-tools.mjs
 node scripts/check-many-tracks.mjs
+node scripts/check-rgbpeak.mjs
+node scripts/check-indexed-annotations.mjs
 node scripts/check-dynamic.mjs
 node scripts/check-interactions.mjs
 node scripts/check-interactions.mjs --basic

@@ -69,7 +69,9 @@ try {
     return (await response).json();
   };
   const current = await checkForUpdate();
-  assert.ok(current.version);
+  assert.match(current.version, /^\d+$/);
+  assert.equal(current.release, version);
+  assert.equal(current.edition, "full");
   const update = page.getByRole("alert").filter({ hasText: "A new version of the browser is available." });
 
   await tracks.press("Enter");
