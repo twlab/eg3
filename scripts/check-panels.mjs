@@ -645,8 +645,10 @@ try {
     const headers = { "access-control-allow-origin": "*" };
     const files = {
       "UCSC_GI.assemblyHubList.txt": id + "\tASM200744v3\tAiluropoda melanoleuca\tgiant panda\t9646\tmammals",
-      "hub.txt": `hub panda\nuseOneFile on\n\ngenome ${id}\nchromSizes ${id}.chrom.sizes.txt\ntwoBitPath ${id}.2bit\ndefaultPos NC_1.1:101-1000`,
-      [id + ".chrom.sizes.txt"]: "NC_1.1\t5000",
+      // Start below one pixel per base. A shorter region can trigger a
+      // legitimate DNA read while the assembly button is still rendering.
+      "hub.txt": `hub panda\nuseOneFile on\n\ngenome ${id}\nchromSizes ${id}.chrom.sizes.txt\ntwoBitPath ${id}.2bit\ndefaultPos NC_1.1:101-4100`,
+      [id + ".chrom.sizes.txt"]: "NC_1.1\t50000",
     };
     return files[file] ? route.fulfill({ headers, body: files[file] }) : route.abort();
   });
@@ -696,7 +698,12 @@ try {
   assert.deepEqual(seen, ["UCSC_GI.assemblyHubList.txt"]);
   await page.getByText(id, { exact: true }).click();
   await page.locator(".assembly-button").filter({ hasText: id }).waitFor();
+  await page.locator(".region-button").filter({ hasText: "NC_1.1:101-4100" }).waitFor();
+  await page.locator("[data-eg-scroll-root] svg:has(line.svg-line-bg)").first().waitFor();
   assert.deepEqual(seen, ["UCSC_GI.assemblyHubList.txt", "hub.txt", id + ".chrom.sizes.txt"]);
+  const sequence = page.waitForRequest(listing + "**/" + id + ".2bit");
+  await button("Zoom in 5").click();
+  assert.match((await sequence).headers().range, /^bytes=/);
   assert.equal(analytics, 0);
   assert.deepEqual(errors, []);
   console.log("Passed version and update checks, panel navigation, docking, search, public and custom UCSC hubs, ENCODE, 4DN, GenArk, HPRC, consent and mobile checks.");

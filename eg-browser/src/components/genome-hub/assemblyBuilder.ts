@@ -26,7 +26,7 @@ export function parseAssemblyText(text: string, onFaiEntry?: (row: FaiEntry) => 
     if (!line || (line.startsWith("#") && !/^#\S*\s+\d/.test(line))) continue;
     const where = "Line " + (i + 1) + ": ";
     if (line.startsWith(">")) {
-      throw new Error(where + "Select the FASTA and its .fai index together, or use the index alone for chromosome sizes.");
+      throw new Error(where + "Choose the plain FASTA file to build its index, or paste the .fai for chromosome sizes.");
     }
 
     // When tabs are present, preserve empty fields to catch incomplete indexes.

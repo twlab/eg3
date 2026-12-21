@@ -246,7 +246,8 @@ Use **Apps → Fetch Sequence** to get reference DNA in FASTA format for the cur
 
 Under **Reference DNA**, connect a reference to the current custom assembly. Sequence names and lengths must match. If you already connected a reference in **Build from sizes**, you can fetch immediately.
 
-- **Choose FASTA and index** opens a plain FASTA with its `.fai`. For BGZF, select the compressed FASTA, `.fai` and `.gzi` together.
+- **Choose FASTA** opens a plain FASTA and [builds its index on this device](pick-genome.md#auto-fasta). You can cancel the scan or click **Download .fai** when it finishes. Select the unchanged FASTA and its index together next time to skip the scan.
+- For BGZF, select the compressed FASTA, `.fai` and `.gzi` together.
 - **Use URL** opens a hosted FASTA. Enter the HTTPS or S3 address and click **Connect reference**. See [index URLs and server setup](pick-genome.md#remote-fasta).
 
 Multi-gigabyte FASTA files are read in small sections. Each index can be up to 32 MiB. [Download the example files and open the assembly](pick-genome.md#local-fasta).

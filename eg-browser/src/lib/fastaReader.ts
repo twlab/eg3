@@ -5,9 +5,12 @@ import type { Chromosomes, ReferenceInput } from "./fastaBytes";
 import type { AssemblyInput, ParsedAssembly, Request } from "./fasta.worker";
 import FastaWorker from "./fasta.worker?worker";
 
+export type IndexProgress = { bytes: number; total: number };
+
 export interface FastaReader extends SequenceSource {
   readonly filename: string;
   readonly remote: boolean;
+  generatedIndex?: File;
   dispose(): void;
 }
 
@@ -19,12 +22,14 @@ class ReferenceJob {
   private pending = new Map<number, { resolve: (result: unknown) => void; reject: (error: Error) => void }>();
   private stopped = false;
 
-  constructor() {
+  constructor(progress?: (value: IndexProgress) => void) {
     this.worker.onmessage = ({ data }) => {
       const callback = this.pending.get(data.id);
+      if (!callback) return;
+      if (data.progress) return progress?.(data.progress);
       this.pending.delete(data.id);
-      if (data.error) callback?.reject(new Error(data.error));
-      else callback?.resolve(data.result);
+      if (data.error) callback.reject(new Error(data.error));
+      else callback.resolve(data.result);
     };
     this.worker.onerror = () => this.stop("Could not run the FASTA reader. Try reconnecting the files.");
   }
@@ -48,7 +53,7 @@ class ReferenceJob {
 
 function reader(job: ReferenceJob, input: ReferenceInput): FastaReader {
   return {
-    // The active reader never exposes a private URL or file handle.
+    // Keep private URLs and the original FASTA inside the worker.
     filename: "url" in input ? "Remote FASTA" : input.fasta.name,
     remote: "url" in input,
     dispose: () => job.stop(),
@@ -74,23 +79,25 @@ export function connectSavedFasta(input: ReferenceInput, chromosomes: Chromosome
 export function useFastaJob() {
   const active = useRef<ReferenceJob | null>(null);
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<IndexProgress>();
   useEffect(() => () => { active.current?.stop(); active.current = null; }, []);
 
   function cancel() {
     active.current?.stop();
     active.current = null;
+    setProgress(undefined);
     setBusy(false);
   }
 
-  async function run<T>(job: Request, retain?: (worker: ReferenceJob) => T) {
+  async function run<T>(operation: (worker: ReferenceJob) => Promise<T>, retain = false) {
     active.current?.stop();
-    const worker = active.current = new ReferenceJob();
+    setProgress(undefined);
+    const worker = active.current = new ReferenceJob(setProgress);
     setBusy(true);
     try {
-      const result = await worker.run<T>(job);
+      const result = await operation(worker);
       if (active.current !== worker) return;
-      if (retain) return retain(worker);
-      worker.stop();
+      if (!retain) worker.stop();
       return result;
     } catch (error) {
       worker.stop();
@@ -98,15 +105,22 @@ export function useFastaJob() {
     } finally {
       if (active.current === worker) {
         active.current = null;
+        setProgress(undefined);
         setBusy(false);
       }
     }
   }
 
   return {
-    busy, cancel,
-    parse: (input: AssemblyInput) => run<ParsedAssembly>({ type: "parse", input }),
+    busy, cancel, progress,
+    parse: (input: AssemblyInput, detectFasta = false) =>
+      run(worker => worker.run<ParsedAssembly>({ type: "parse", input, detectFasta })),
     open: (input: ReferenceInput, chromosomes: Chromosomes, indexText?: string) =>
-      run({ type: "open", input, chromosomes, indexText }, worker => reader(worker, input)),
+      run(async worker => {
+        const generated = await worker.run<File | undefined>({ type: "open", input, chromosomes, indexText });
+        const source = reader(worker, input);
+        if (generated) source.generatedIndex = generated;
+        return source;
+      }, true),
   };
 }

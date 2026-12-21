@@ -10,7 +10,8 @@ import { addCustomCollection, addGenomeToCollection } from "@/lib/redux/slices/s
 import { createLocalGenome } from "@/lib/redux/thunk/genome-hub";
 import { useFastaJob, type FastaReader } from "@/lib/fastaReader";
 import type { AssemblyInput, ParsedAssembly } from "@/lib/fasta.worker";
-import { MAX_INDEX_BYTES, type ReferenceInput } from "@/lib/fastaBytes";
+import { FastaScan, FastaIndexDownload } from "./FastaIndexControls";
+import type { ReferenceInput } from "@/lib/fastaBytes";
 import { savedPublicFasta } from "@/lib/savedPublicFasta";
 import { PublicFastaChoice } from "./PublicFastaChoice";
 import { RemoteFastaForm } from "./RemoteFastaForm";
@@ -76,20 +77,16 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
   async function load(data: AssemblyInput, label: string, input?: ReferenceInput) {
     setError("");
     try {
-      if (data instanceof File) {
-        if (!input && /(?:\.(?:fa|fna|fasta)(?:\.(?:gz|bgz|bgzf))?|\.gzi)$/i.test(data.name)) {
-          throw new Error("Select the FASTA and its matching .fai index together. Include .gzi for BGZF.");
-        }
-        if (data.size > MAX_INDEX_BYTES) throw new Error("The 32 MiB limit applies only to the sizes file or .fai index. Select both files to include a FASTA.");
-      }
-      const parsed = await job.parse(data);
+      const parsed = await job.parse(data, !input);
       if (!parsed || !mounted.current) return;
       if (input && parsed.format !== "fai") throw new Error("Choose a five-column FASTA index with the sequence file.");
       setSource({ ...parsed, filename: label });
-      setInputReference(input);
+      setInputReference(parsed.generatedIndex && data instanceof File
+        ? { fasta: data, index: parsed.generatedIndex }
+        : input);
       setRemember(false);
       setId(typeof data === "string" ? (data === sample ? "example" : "") :
-        data instanceof File ? suggestAssemblyId(label) : "assembly");
+        data instanceof File ? suggestAssemblyId(parsed.generatedIndex?.name ?? label) : "assembly");
       const first = parsed.chromosomes[0];
       selectSequence(first.name, first.length);
     } catch (e) {
@@ -121,6 +118,7 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
       if (reference) {
         reader = await job.open(reference, assembly.chromosomes, source?.indexText);
         if (!reader) return;
+        if (source?.generatedIndex) reader.generatedIndex = source.generatedIndex;
       }
       if (!mounted.current || !active()) return;
       await dispatch(createLocalGenome(assembly)).unwrap();
@@ -159,11 +157,12 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
   return (
     <section className="eg-assembly-builder" aria-label="Build from sizes">
       {!source ? <>
-        <h2>Choose your chromosome sizes</h2>
-        <p>Start with chromosome sizes or a .fai index. To see DNA, select the FASTA and its indexes together. Multi-gigabyte FASTA files are read in small sections.</p>
+        <h2>Choose a FASTA or chromosome sizes</h2>
+        {!urlForm && !paste && <p>The browser scans a plain FASTA once on this device. Select its .fai with it to skip the scan.</p>}
         {urlForm ? <RemoteFastaForm action="Read index" busy={job.busy}
           onCancel={() => { job.cancel(); setError(""); setUrlForm(false); }}
           onSubmit={urls => load(urls, "Remote FASTA index", urls)} />
+        : job.progress ? <FastaScan progress={job.progress} cancel={job.cancel} />
         : job.busy ? <div className="ab-actions" role="status">Reading sizes…
           <button type="button" onClick={job.cancel}>Cancel</button>
         </div>
@@ -191,7 +190,7 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
             }}>
             <ArrowUpTrayIcon />
             <strong>Choose files or drop them here</strong>
-            <span>FASTA + .fai · Include .gzi for BGZF · Sizes and indexes up to 32 MiB each</span>
+            <span>FASTA, .fai or chromosome sizes · For BGZF, include .fai and .gzi</span>
           </button>
           <div className="ab-actions">
             <button type="button" onClick={() => { setError(""); setUrlForm(true); }}>From URL</button>
@@ -204,7 +203,7 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
           <CheckCircleIcon />
           <div>
             <strong>{source.filename}</strong>
-            <p>{source.format === "fai" ? "FASTA index" : "Chromosome sizes"} · {list.length.toLocaleString()} {list.length === 1 ? "sequence" : "sequences"} · {bp(source.total)}</p>
+            <p>{source.generatedIndex ? "FASTA indexed" : source.format === "fai" ? "FASTA index" : "Chromosome sizes"} · {list.length.toLocaleString()} {list.length === 1 ? "sequence" : "sequences"} · {bp(source.total)}</p>
           </div>
           <button type="button" title="Change input" aria-label="Change input" disabled={saving}
             onClick={() => { setSource(undefined); setInputReference(undefined); setError(""); }}><XMarkIcon /></button>
@@ -215,6 +214,7 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
                 label="Remember this public FASTA"
                 hint="Reconnect when this genome opens and include the links in its JSON. Only choose this for files anyone can read." />
             : <p>This link is for this session only. Only public HTTPS or S3 links without credentials or query strings can be saved.</p>)
+          : source.generatedIndex ? <FastaIndexDownload index={source.generatedIndex} />
           : source.indexText && <div className="ab-reference">
             <div>
               <strong>{reference ? [reference.fasta.name, reference.gzi?.name].filter(Boolean).join(" · ") : "Reference DNA (optional)"}</strong>

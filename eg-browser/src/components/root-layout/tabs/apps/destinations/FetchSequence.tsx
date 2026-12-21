@@ -2,6 +2,7 @@ import { matchesCustomGenome } from "@/lib/sessionOpen";
 import { sessionPosition } from "@/lib/sessionPosition";
 import { useFastaJob } from "@/lib/fastaReader";
 import type { ReferenceInput } from "@/lib/fastaBytes";
+import { FastaScan, FastaIndexDownload } from "@/components/genome-hub/FastaIndexControls";
 import { RemoteFastaForm } from "@/components/genome-hub/RemoteFastaForm";
 import { fastaFiles, useLocalReference } from "@/lib/localReferences";
 import type { BrowserSession } from "@/lib/redux/slices/browserSlice";
@@ -117,26 +118,29 @@ function LocalReference({ session, genome }: { session: BrowserSession; genome: 
           const files = event.target.files;
           if (!files?.length) return;
           const local = fastaFiles(files);
-          if (local?.index) void attach({ ...local, index: local.index });
-          else setError("Select the FASTA and its .fai together. Include .gzi for BGZF.");
+          if (local && (local.index || !local.gzi)) void attach(local);
+          else setError("Choose one plain FASTA with an optional .fai. For BGZF, include both .fai and .gzi.");
           event.target.value = "";
         }} />
       <strong role="status">{reference?.source.filename ?? (genome.twoBitURL ? "Remote reference" : "No reference attached")}</strong>
       {!urlForm && (connecting ? <>
         <span role="status">Connecting saved FASTA…</span>
         <button type="button" className="eg-action eg-outline" onClick={() => setReference(session)}>Cancel</button>
-      </> : job.busy ? <>
+      </> : job.progress ? null : job.busy ? <>
         <span role="status">Checking reference…</span>
         <button type="button" className="eg-action eg-outline" onClick={job.cancel}>Cancel</button>
       </> : <>
         <button type="button" className="eg-action eg-outline" onClick={() => input.current?.click()}>
-          {reference && !reference.source.remote ? "Replace files" : "Choose FASTA and index"}
+          {reference && !reference.source.remote ? "Replace files" : "Choose FASTA"}
         </button>
         <button type="button" className="eg-action eg-outline" onClick={() => { setError(""); setUrlForm(true); }}>Use URL</button>
         {reference && <button type="button" className="eg-action eg-outline"
           onClick={() => { setError(""); setReference(session); }}>Detach</button>}
       </>)}
     </div>
+    {job.progress && <FastaScan progress={job.progress} cancel={job.cancel} />}
+    {!urlForm && !job.busy && reference?.source.generatedIndex &&
+      <FastaIndexDownload index={reference.source.generatedIndex} />}
     {urlForm ? <RemoteFastaForm action="Connect reference" allowSave={!!installed} saving={saving} busy={job.busy || saving}
       onCancel={() => { job.cancel(); setError(""); setUrlForm(false); }} onSubmit={attach} />
     : saved ? <>
@@ -153,7 +157,7 @@ function LocalReference({ session, genome }: { session: BrowserSession; genome: 
       </div>}
     </> : <p className="eg-panel-note">{reference
       ? "Connected for this session. Reconnect after refreshing." + (genome.twoBitURL ? " Detach to use the remote reference." : "")
-      : "Choose the FASTA and .fai together. Include .gzi for BGZF. Each index can be up to 32 MiB."}</p>}
+      : "Choose a plain FASTA to index it here, or include its .fai to skip the scan. For BGZF, select the FASTA, .fai and .gzi."}</p>}
     {error && <p role="alert">{error}</p>}
   </section>;
 }
