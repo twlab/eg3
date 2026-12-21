@@ -5,6 +5,7 @@ import useExpandedNavigationTab from "@/lib/hooks/useExpandedNavigationTab";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
 import { addTracks, selectCurrentSession, type BrowserSession } from "@/lib/redux/slices/browserSlice";
 import { siteConfig } from "@/lib/siteConfig";
+import CollectionsWorker from "@/lib/collections.worker?worker&inline";
 import type { CollectionRow } from "@/lib/collectionRows";
 import {
   categories, categoriesFor, collectionSource, pageSize, projectsFor,
@@ -33,7 +34,7 @@ function useCatalog(genome: string, category: Category, filters: Filters) {
   const [attempt, retry] = useState(0);
   const worker = useRef<Worker | null>(null);
   useEffect(() => {
-    const task = new Worker(new URL("../../../../../lib/collections.worker.ts", import.meta.url), { type: "module" });
+    const task = new CollectionsWorker();
     worker.current = task;
     task.onmessage = ({ data }: MessageEvent<Result>) => {
       if ("error" in data) setError(data.error);

@@ -5,6 +5,7 @@ import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { build } from "esbuild";
+import { build as buildVite } from "vite";
 import { unzipSync } from "fflate";
 import { chromium } from "playwright-core";
 
@@ -112,6 +113,14 @@ if (typeof createBrowser !== "function" || typeof createBasic !== "function") th
 `);
 execFileSync("node", [path.join(site, "ssr.mjs")], { stdio: "inherit" });
 
+// A Vite consumer also resolves Worker URLs in dependencies. A package can
+// pass the esbuild check and still refer to a worker in the host's public/.
+await buildVite({
+  root: site, configFile: false, envFile: false, base: "./", logLevel: "error",
+  esbuild: { jsx: "automatic" },
+  build: { write: false, minify: false, rollupOptions: { input: path.join(site, "host.tsx") } },
+});
+
 const result = await build({
   absWorkingDir: site, entryPoints: ["host.tsx"], bundle: true, write: false,
   format: "esm", jsx: "automatic", outfile: "host.js", define: { "process.env.NODE_ENV": '"development"' },
@@ -141,6 +150,15 @@ try {
         cdsStart: 450, cdsEnd: 620, exonStarts: "400", exonEnds: "650",
       }] });
     }
+    if (hostname === "washu-track-host.s3.amazonaws.com" &&
+        pathname === "/public/eg3/genomes/hg38/collections/encode-chip.json") {
+      return route.fulfill({ headers: { "access-control-allow-origin": "*" }, json: {
+        genome: "hg38", category: "chip", rows: [
+          ["ENCFF000AAA", "K562", "ChIP-seq", "H3K27ac", "1", "1_1", "signal", "bigWig",
+            "Lab", "ENCSR214UZE", "2020/07/23/d37ff369-d331-400c-9e2a-200841f1bb2c"],
+        ],
+      } });
+    }
     if (hostname === "tracks.invalid") return route.abort();
     errors.push("Unexpected request to " + hostname);
     return route.abort();
@@ -167,6 +185,12 @@ try {
   assert.equal(await small.getByRole("button", { name: "Dock right" }).count(), 0);
   await small.getByRole("button", { name: "Close", exact: true }).click();
   await small.locator(".eg-panel").waitFor({ state: "hidden" });
+  // Verify that the embedded browser starts its own collection reader.
+  await small.getByTitle("Menu", { exact: true }).click();
+  await small.getByRole("button", { name: "Tracks", exact: true }).click();
+  await small.getByRole("button", { name: "ENCODE", exact: true }).click();
+  await small.getByRole("checkbox", { name: "ENCFF000AAA" }).waitFor();
+  await small.getByRole("button", { name: "Close", exact: true }).click();
   const panel = page.locator("aside");
   await panel.getByText("Marker", { exact: true }).first().waitFor();
   const bounds = await panel.locator("svg").evaluateAll(nodes => nodes
