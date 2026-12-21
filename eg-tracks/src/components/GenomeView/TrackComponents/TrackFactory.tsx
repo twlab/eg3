@@ -216,9 +216,7 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
   function renderTooltip(event, gene) {
     let currtooltip;
     try {
-      const trackType =
-        trackModel.type === "rmskv2" ? "repeatmasker" : trackModel.type;
-      currtooltip = geneClickToolTipMap[`${trackType}`]({
+      currtooltip = geneClickToolTipMap[trackModel.type]({
         gene,
         dark: event.currentTarget?.closest?.("[data-theme]")?.getAttribute("data-theme") === "dark",
         feature: gene,
