@@ -1,3 +1,4 @@
+import { trackAssemblies } from "@/lib/trackAssemblies";
 import { needsFullBrowser } from "wuepgg3-track/src/lib/browserFeatures";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigation, type NavigationComponentProps } from "@/components/core-navigation/NavigationStack";
@@ -36,7 +37,6 @@ import {
   HELP_LINKS,
   readFileAsText,
 } from "wuepgg3-track";
-import useCurrentGenome from "@/lib/hooks/useCurrentGenome";
 import useMidSizeNavigationTab from "@/lib/hooks/useMidSizeNavigationTab";
 export default function RemoteTracks({ params }: NavigationComponentProps) {
   useMidSizeNavigationTab();
@@ -82,7 +82,6 @@ function AddTracks() {
   const customTracksPool = useAppSelector(selectCustomTracksPool);
   const [submitted, setSubmitted] = React.useState(false);
   const [submitAttempted, setSubmitAttempted] = React.useState(false);
-  const _genomeConfig = useCurrentGenome();
   const dispatch = useAppDispatch();
 
   const typeSectionRef = React.useRef<HTMLLabelElement>(null);
@@ -97,25 +96,7 @@ function AddTracks() {
     queryGenome: "",
   });
 
-  const genomesInSession = useMemo(() => {
-    const querySet = new Set<string>();
-    if (
-      currentSession &&
-      _genomeConfig &&
-      (currentSession.genomeId === _genomeConfig.name ||
-        currentSession.genomeId === _genomeConfig.id)
-    ) {
-      querySet.add(currentSession.genomeId);
-      for (const track of currentSession.tracks) {
-        if (track?.type === "genomealign" && track?.querygenome) {
-          querySet.add(track.querygenome);
-        } else if (track?.type === "genomealign" && track?.metadata?.genome) {
-          querySet.add(track.metadata.genome);
-        }
-      }
-    }
-    return Array.from(querySet);
-  }, [_genomeConfig, currentSession]);
+  const genomesInSession = useMemo(() => trackAssemblies(currentSession), [currentSession]);
 
   const needsIndex = TYPES_NEED_INDEX.includes(trackState.type.toLowerCase());
   const typeComplete = !!trackState.type;
