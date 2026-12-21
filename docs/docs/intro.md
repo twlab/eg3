@@ -13,7 +13,13 @@ The **WashU Epigenome Browser** is a web-based genome browser for exploring geno
 
 This documentation describes the current generation of the Browser, available since 2025 at [https://epigenomegateway.wustl.edu/browser/](https://epigenomegateway.wustl.edu/browser/).
 
-## What's new in v64.3
+## What's new in v64.4
+
+- **Open a local variant file.** Load a compressed [VCF](tracks/file-tracks.md#vcf) and its Tabix index from your computer. Click a variant to inspect its genotypes.
+- **Compare signals.** In [Gene Plot](use-the-browser/apps.md#gene-plot), export a plot as SVG. In [Scatter Plot](use-the-browser/apps.md#scatter-plot), draw a box or lasso around points of interest and save the view as PNG. Both apps now use D3.
+- **Start browsing with less to download.** The Browser waits until you need a panel or a Hi-C or VCF reader before loading its code.
+
+### Highlights from v64.3
 
 - **Organize a large view.** In [Track List](use-the-browser/tracks-menu.md#track-list), filter by several terms, select matching rows and move them together. Restore removed tracks with their settings before you leave the session. Panning and reordering loaded tracks now take less work.
 - **Make a figure.** In [Apps → Screenshot](use-the-browser/apps.md#screenshot), reuse your selected tracks, set a title and label width, then save an SVG, PDF or high-resolution PNG.
