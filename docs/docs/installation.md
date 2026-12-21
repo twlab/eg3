@@ -51,6 +51,8 @@ From a Git checkout with dependencies installed, run one of these commands at th
 2. Serve the extracted directory at `/browser/` on your web server. The base path is set in `eg-browser/vite.config.ts`. Copy the entire directory, including `assets/genomes/` and all JavaScript and CSS files. Full also ships `3Dmol-min.js` and `movie-notices.txt`.
 3. Keep the site's [`/browser/config.json`](#optional-settings) when upgrading or switching editions. Both ZIPs omit this file. Publish assets before replacing `index.html` and keep old assets available for open tabs. The Browser checks `version.json` periodically and offers to reload when a new build appears.
 
+To check a deployed mirror, open `/browser/version.json`. Starting with v64.3.0, `release` is the number shown in the browser header and `edition` is `full` or `basic`. The `version` field is the build ID in the ZIP filename. Rebuilding the same release generates a new ID, which triggers a refresh notice in open tabs.
+
 To build Full without packaging, run `yarn build` in `eg-browser/`. The output in `eg-browser/dist/` includes a default `config.json`. Preserve the server’s own copy when deploying from that directory.
 
 ## Basic builds

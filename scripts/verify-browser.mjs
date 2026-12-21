@@ -13,8 +13,10 @@ const basic = args.length === 1;
 const root = fileURLToPath(new URL("../", import.meta.url));
 const site = path.join(root, "eg-browser", basic ? "dist-basic" : "dist");
 const { version } = JSON.parse(readFileSync(path.join(root, "eg-browser/package.json")));
-const { version: buildId } = JSON.parse(readFileSync(path.join(site, "version.json")));
+const { version: buildId, release, edition } = JSON.parse(readFileSync(path.join(site, "version.json")));
 assert.match(buildId, /^\d+$/);
+assert.equal(release, version, "Unexpected release in version.json");
+assert.equal(edition, basic ? "basic" : "full", "Unexpected edition in version.json");
 
 const name = "eg3-browser-" + (basic ? "basic-" : "") + version + "-" + buildId;
 const file = path.join(root, "dist", name);

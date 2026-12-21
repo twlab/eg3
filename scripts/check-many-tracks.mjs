@@ -90,7 +90,7 @@ try {
   }
 
   // Compare both ends of the stack, including a row below the viewport.
-  const aligned = async () => assert.ok(await root.evaluate(el => {
+  const aligned = async () => assert.ok(await root.evaluate((el, measure) => {
     const bounds = el.getBoundingClientRect();
     const rows = el.querySelectorAll("[data-eg-track-row]");
     const edges = el.querySelectorAll(".Track-border-container");
@@ -98,11 +98,15 @@ try {
     return [0, rows.length - 1].every(i => {
       const edge = edges[i].getBoundingClientRect();
       const row = rows[i].getBoundingClientRect();
-      const label = rows[i].querySelector(".TrackLegend-label").getBoundingClientRect();
+      const label = rows[i].querySelector(".TrackLegend-label");
+      const text = document.createRange();
+      text.selectNodeContents(label);
+      const inset = text.getBoundingClientRect().left - bounds.left;
       return Math.abs(edge.left - bounds.left) < 1 && Math.abs(edge.right - bounds.right) < 1
-        && Math.abs(edge.height - row.height) < 1 && Math.abs(label.left - bounds.left) < 1;
+        && Math.abs(edge.height - row.height) < 1 && Math.abs(label.getBoundingClientRect().left - bounds.left) < 1
+        && (measure || Math.abs(inset - 2) < 0.5);
     });
-  }), "Row borders and labels should remain aligned with the viewport");
+  }, measure), "Row borders should align with the viewport and label text should be inset 2px");
   await aligned();
   if (!measure) {
     // Earlier builds can lose the legend offset on a forced reset.

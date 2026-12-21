@@ -1,6 +1,7 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
+import { version as release } from "./package.json";
 import { genomeValidator } from "./scripts/genomeValidator.mjs";
 import { genomeAssets } from "./scripts/genomeAssets";
 
@@ -8,9 +9,9 @@ import tailwindcss from "@tailwindcss/vite";
 
 const buildVersion = Date.now().toString();
 
-// Emits version.json into the build output so deployed clients can poll it
-// and detect when a newer build has been published.
-function versionFile(): Plugin {
+// Existing tabs compare the build ID in version. Mirrors can also check the
+// release and edition without downloading the viewer or selecting a genome.
+function versionFile(basic: boolean): Plugin {
   return {
     name: "emit-version-file",
     apply: "build",
@@ -18,7 +19,7 @@ function versionFile(): Plugin {
       this.emitFile({
         type: "asset",
         fileName: "version.json",
-        source: JSON.stringify({ version: buildVersion }),
+        source: JSON.stringify({ version: buildVersion, release, edition: basic ? "basic" : "full" }),
       });
     },
   };
@@ -28,7 +29,7 @@ function versionFile(): Plugin {
 const standalone = !process.env.VITEST;
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), tailwindcss(), versionFile(), genomeValidator(), standalone && genomeAssets()],
+  plugins: [react(), tailwindcss(), versionFile(mode === "basic"), genomeValidator(), standalone && genomeAssets()],
   define: {
     __EG3_BASIC__: JSON.stringify(mode === "basic"),
     global: "globalThis",

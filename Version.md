@@ -1,5 +1,30 @@
 # Version history
 
+## 64.3.0
+
+### Manage large track collections
+
+- Open **Tracks → [Track List](docs/docs/use-the-browser/tracks-menu.md#track-list)** and search by label, type, hub, genome, accession or metadata. Try `heart ATAC` to match both words across fields. **Select matches** lets you move or remove a group without acting on checked rows outside the filter.
+- Recover removed tracks with their settings at the bottom of the list, or use **Undo** immediately to restore their original positions. The removed list clears when you reload or switch sessions.
+- Panning a loaded view with many tracks requires less work. Labels and selection borders move together using native scrolling, loading animations stop once data arrive, and reordering unchanged tracks reuses loaded data. See the [reproducible panning test](scripts/check-many-tracks.mjs).
+
+### Prepare figures
+
+- In **Apps → [Screenshot](docs/docs/use-the-browser/apps.md#screenshot)**, choose static tracks directly or use the browser selection, including rows below the viewport. Add a title, adjust label size and width, and choose a background. **Retake Screenshot** refreshes the snapshot while keeping the styling.
+- Download editable SVG, a single-page vector PDF or PNG at 1× to 4×. SVG and PDF can retain clipped content beyond the displayed interval. Choose PNG if the file should contain only the visible pixels.
+
+### Reopen tracks from the 2022 Browser
+
+- [`rgbpeak`](docs/docs/tracks/file-tracks.md#rgbpeak) shows scored bigBed peaks with height from the BED score and color from `itemRgb`.
+- [Alignment segments](https://epgg.github.io/tracks/file-tracks#segments) support `pairwise` and its alias `snv`, plus `snv2` for files with separate detail columns. The service-backed `snp` track is unchanged.
+- On hg38 or mm10, search **Tracks → Public Data Hubs** for `4dn image data`. Click an [`omero4dn` interval](https://epgg.github.io/tracks/image-tracks#4dn) to browse linked microscopy files and open a record or image. **Tracks → 4DN** remains the separate genomic track collection.
+- Full and Basic support these tracks. For Cooler data, [convert the original `.cool` or `.mcool` file to `.hic`](https://epgg.github.io/tracks/file-tracks#hic). A HiGlass tileset ID alone is insufficient.
+
+### Run a mirror or embed a viewer
+
+- Mirror operators can check the installed release and edition in [`version.json`](docs/docs/installation.md#build-and-deploy). The `version` field remains the build ID used by open tabs.
+- The separately released [`@twlab/eg` 64.1.0](https://www.npmjs.com/package/@twlab/eg/v/64.1.0) adds [Basic JavaScript and React imports](docs/docs/embedding.md#basic-javascript-viewer). The full React Browser bundles its collection reader so a Vite host can open ENCODE and 4DN without copying a worker into its public directory.
+
 ## 64.2.0
 
 ### Connect genome, 3D and microscopy views
