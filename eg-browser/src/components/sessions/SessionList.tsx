@@ -1,9 +1,8 @@
-import { sessionPosition } from "@/lib/sessionPosition";
+import { sessionPosition, sessionRegionLabel } from "@/lib/sessionPosition";
 import { siteConfig } from "@/lib/siteConfig";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
 import {
   BrowserSession,
-  deleteSession,
   deleteSessions,
   selectCurrentSessionId,
   selectSessions,
@@ -13,7 +12,6 @@ import {
 } from "@/lib/redux/slices/browserSlice";
 import { ExclamationTriangleIcon } from "@heroicons/react/16/solid";
 import {
-  XMarkIcon,
   ChevronRightIcon,
   ChevronDownIcon,
   CheckIcon,
@@ -274,9 +272,6 @@ export default function SessionList({
                   session={session}
                   onClick={() => onSessionClick(session)}
                   sortPreference={sortPreference}
-                  allowDelete={
-                    currentSessionId === null || session.id !== currentSessionId
-                  }
                   selectionMode={editMode}
                   selectable={session.id !== currentSessionId}
                   selected={selectedIds.includes(session.id)}
@@ -615,7 +610,6 @@ function SessionListItem({
   session,
   onClick,
   sortPreference,
-  allowDelete = false,
   selectionMode = false,
   selectable = false,
   selected = false,
@@ -625,7 +619,6 @@ function SessionListItem({
   session: BrowserSession;
   onClick: () => void;
   sortPreference: "createdAt" | "updatedAt";
-  allowDelete?: boolean;
   selectionMode?: boolean;
   selectable?: boolean;
   selected?: boolean;
@@ -635,7 +628,6 @@ function SessionListItem({
 }) {
   const [isHovered, setIsHovered] = useState(false);
   const [hasFocus, setHasFocus] = useState(false);
-  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [copiedId, setCopiedId] = useState<boolean>(false);
   const [codeHover, setCodeHover] = useState<boolean>(false);
   const dispatch = useAppDispatch();
@@ -644,18 +636,6 @@ function SessionListItem({
   // While selecting, a click picks the row rather than opening it, so the
   // detail panel would only be in the way.
   const isExpanded = (isHovered || hasFocus) && !selectionMode;
-
-  useEffect(() => {
-    let timeoutId: NodeJS.Timeout;
-    if (isConfirmingDelete) {
-      timeoutId = setTimeout(() => {
-        setIsConfirmingDelete(false);
-      }, 2000);
-    }
-    return () => {
-      if (timeoutId) clearTimeout(timeoutId);
-    };
-  }, [isConfirmingDelete]);
 
   const handleCopyBundleId = async () => {
     const id = session && session.bundleId ? session.bundleId : "";
@@ -719,16 +699,6 @@ function SessionListItem({
     };
 
     dispatch(upsertSession(newSession));
-  };
-
-  const handleDelete = (event: React.MouseEvent) => {
-    event.stopPropagation();
-    if (!isConfirmingDelete) {
-      setIsConfirmingDelete(true);
-      return;
-    }
-    dispatch(deleteSession(session.id));
-    dispatch(requestStorageRecheck());
   };
 
   const handleRename = (event: React.MouseEvent) => {
@@ -922,13 +892,7 @@ function SessionListItem({
           <div className="grid grid-cols-2 gap-x-3 gap-y-2">
             <DetailField
               label="View region"
-              value={
-                session.viewRegion && typeof session.viewRegion === "object"
-                  ? session.viewRegion.coordinate
-                  : session.viewRegion
-                    ? session.viewRegion
-                    : "—"
-              }
+              value={sessionRegionLabel(session.viewRegion)}
               wrap
             />
             <DetailField
@@ -1040,7 +1004,6 @@ function SessionTabs({
                         session={session}
                         onClick={() => onSessionClick(session)}
                         sortPreference={sortPreference}
-                        allowDelete={false}
                         selectionMode={selectionMode}
                         selectable={session.id !== currentSessionId}
                         selected={selectedIds.includes(session.id)}

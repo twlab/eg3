@@ -190,7 +190,7 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
   };
 
   const downloadWholeBundle = async () => {
-    const { sessionsInBundle, bundleId } = bundle;
+    const { sessionsInBundle } = bundle;
     if (_.isEmpty(sessionsInBundle)) {
       console.log("Session bundle is empty, skipping...", "error", 2000);
       return;

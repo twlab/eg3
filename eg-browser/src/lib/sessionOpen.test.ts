@@ -1,6 +1,6 @@
 import { getGenomeConfig } from "wuepgg3-track";
 import { readSessionGenome } from "./hooks/useGenome";
-import { sessionPosition } from "./sessionPosition";
+import { sessionPosition, sessionRegionLabel } from "./sessionPosition";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { loadGenomeCatalog, siteCatalog } from "./genomeCatalog";
 import { localCopy } from "./openOnlineSession";
@@ -198,4 +198,11 @@ it("interprets saved offsets in the selected set, including a single named featu
     expect(session.viewRegion).toBe("promoter:1011-1100");
     expect(session.selectedRegionSet).toEqual(set);
   }
+});
+
+it("shows coordinates from current and legacy local session rows", () => {
+  expect(sessionRegionLabel("chr7:100-200")).toBe("chr7:100-200");
+  expect(sessionRegionLabel({ coordinate: "unit.1:20-50" })).toBe("unit.1:20-50");
+  expect(sessionRegionLabel(null)).toBe("—");
+  expect(sessionRegionLabel({})).toBe("—");
 });

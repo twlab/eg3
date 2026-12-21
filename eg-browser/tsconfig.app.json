@@ -12,6 +12,8 @@
     "skipLibCheck": true,
     /* Bundler mode */
     "moduleResolution": "Bundler",
+    /* Infer types for the JS genome definitions and legacy BigWig reader in eg-tracks. */
+    "allowJs": true,
     "allowImportingTsExtensions": true,
     "isolatedModules": true,
     "moduleDetection": "force",

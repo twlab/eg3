@@ -31,7 +31,6 @@ import {
   TrackModel,
 } from "wuepgg3-track";
 
-import NavigationContext from "wuepgg3-track/src/models/NavigationContext";
 import { GenomeConfig } from "wuepgg3-track/src/models/genomes/GenomeConfig";
 import TabSessionUI from "./TabSessionUI";
 import { GenomeHubManager } from "wuepgg3-track";
@@ -99,24 +98,10 @@ const Session: React.FC<{ tab?: boolean; downloadsOnly?: boolean }> = ({
       : sessionPosition(currentSession);
 
     const genomeConfig = GenomeSerializer.deserialize(_genomeConfig);
-    const navContext = genomeConfig.navContext as NavigationContext;
-    let setNavContext;
-    if (selectedRegionSet) {
-      if (typeof selectedRegionSet === "object") {
-        const newRegionSet = RegionSet.deserialize(selectedRegionSet);
-        setNavContext = newRegionSet.makeNavContext();
-      } else {
-        setNavContext = selectedRegionSet.makeNavContext();
-      }
-    }
-
-    const curViewInterval: any = setNavContext
-      ? userViewRegion
-        ? setNavContext.parse(userViewRegion)
-        : setNavContext.parse(genomeConfig.defaultRegion)
-      : userViewRegion
-        ? navContext.parse(userViewRegion)
-        : navContext.parse(genomeConfig.defaultRegion);
+    const navContext = selectedRegionSet
+      ? RegionSet.deserialize(selectedRegionSet).makeNavContext()
+      : genomeConfig.navContext;
+    const curViewInterval = navContext.parse(userViewRegion || genomeConfig.defaultRegion);
 
     curUserState = {
       bundleId: bundle.bundleId,
@@ -138,7 +123,7 @@ const Session: React.FC<{ tab?: boolean; downloadsOnly?: boolean }> = ({
       trackLegendWidth: legendWidth,
       tracks,
       viewRegion: userViewRegion ? userViewRegion : currentSession.viewRegion,
-      viewInterval: curViewInterval,
+      viewInterval: curViewInterval ?? null,
       title: currentSession?.title ? currentSession.title : "",
     };
   }

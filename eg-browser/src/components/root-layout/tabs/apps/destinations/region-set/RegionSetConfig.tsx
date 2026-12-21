@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import _ from "lodash";
 
 // React-Table Imports
-import { useTable, useFilters, useSortBy, Column } from "react-table";
+import { useTable, useFilters, useSortBy, type CellProps, type Column } from "react-table";
 
 // wuepgg3-track Imports
 import {
@@ -273,15 +273,15 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
       },
       {
         Header: "Coordinates to view",
-        Cell: ({ row }) =>
-          flankedFeatures[row.index]
-            ? displayPosition(flankedFeatures[row.index]!.getLocus())
-            : "(invalid)",
+        Cell: ({ row }: CellProps<Feature>) => {
+          const feature = flankedFeatures[row.index];
+          return feature ? displayPosition(feature.getLocus()) : "(invalid)";
+        },
         id: "adjustedLocus",
       },
       {
         Header: "Delete",
-        Cell: ({ row }) => (
+        Cell: ({ row }: CellProps<Feature>) => (
           <button
             className="eg-app-delete cursor-pointer"
             onClick={() => deleteRegion(row.index)}
@@ -295,7 +295,7 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
     [flankedFeatures],
   );
 
-  const tableInstance = useTable({ columns, data }, useFilters, useSortBy);
+  const tableInstance = useTable<Feature>({ columns, data }, useFilters, useSortBy);
 
   const { getTableProps, getTableBodyProps, headerGroups, rows, prepareRow } =
     tableInstance;
@@ -378,10 +378,7 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
             <table {...getTableProps()}>
               <thead>
                 {headerGroups.map((headerGroup) => (
-                  <tr
-                    key={headerGroup.getHeaderGroupProps().key}
-                    {...headerGroup.getHeaderGroupProps()}
-                  >
+                  <tr {...headerGroup.getHeaderGroupProps()}>
                     {headerGroup.headers.map((column) => (
                       <th
                         {...column.getHeaderProps(

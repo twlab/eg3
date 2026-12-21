@@ -18,8 +18,27 @@ type FacetTableProps = {
   addTermToMetaSets: (keys: string[]) => void;
   addedTrackSets: Set<string>;
   publicTrackSets?: Set<string>;
-  contentColorSetup: any;
-  setIsModalOpen?: any
+  contentColorSetup: { color: string; background: string };
+  setIsModalOpen?: (id: string | null) => void;
+};
+
+type FacetHeader = {
+  name: string;
+  expanded?: boolean;
+  children?: Set<string>;
+};
+
+type FacetState = {
+  tracks: TrackModel[];
+  rowList: FacetHeader[];
+  columnList: FacetHeader[];
+  parent2children: Record<string, Set<string>>;
+  child2ancestor: Record<string, string>;
+  rowHeader: string;
+  columnHeader: string;
+  showModalId: string | null;
+  modalFound: TrackModel[] | null;
+  metaKeys: string[];
 };
 
 const FacetTable: React.FC<FacetTableProps> = ({
@@ -29,26 +48,22 @@ const FacetTable: React.FC<FacetTableProps> = ({
   addedTrackSets,
   setIsModalOpen
 }) => {
-  const [state, setState] = useState<any>({
-    tracks: [] as TrackModel[],
-    rowList: [] as { name: string; expanded: boolean; children: Set<string> }[],
-    columnList: [] as {
-      name: string;
-      expanded: boolean;
-      children: Set<string>;
-    }[],
-    parent2children: {} as Record<string, Set<string>>,
-    child2ancestor: {} as Record<string, string>,
+  const [state, setState] = useState<FacetState>({
+    tracks: [],
+    rowList: [],
+    columnList: [],
+    parent2children: {},
+    child2ancestor: {},
     rowHeader: "",
     columnHeader: "",
-    showModalId: null as string | null,
-    modalFound: null as any[] | null,
-    metaKeys: [] as string[],
+    showModalId: null,
+    modalFound: null,
+    metaKeys: [],
   });
 
   const initializeTracks = useCallback(
-    (allTracks: TrackModel[]) => {
-      const allKeys = allTracks.map((track) => Object.keys(track.metadata));
+    (allTracks: ITrackModel[]) => {
+      const allKeys = allTracks.map((track) => Object.keys(track.metadata ?? {}));
       const metaKeys = _.union(...allKeys);
       addTermToMetaSets(metaKeys);
       let parent2children: Record<string, Set<string>> = {};
@@ -57,11 +72,11 @@ const FacetTable: React.FC<FacetTableProps> = ({
         parent2children[meta] = new Set();
         child2ancestor[meta] = meta;
       }
-      let tracks = [] as TrackModel[];
-      let rawtracks = [] as any[];
+      const tracks: TrackModel[] = [];
+      const rawtracks: (ITrackModel & { metadata: TrackModel["metadata"] })[] = [];
       for (let track of allTracks) {
-        let metadata = {} as Record<string, any>;
-        for (let [metaKey, metaValue] of Object.entries(track.metadata)) {
+        const metadata: TrackModel["metadata"] = {};
+        for (let [metaKey, metaValue] of Object.entries(track.metadata ?? {})) {
           if (Array.isArray(metaValue)) {
             metaValue = _.uniq(metaValue);
             if (metaValue.length > 1) {
@@ -92,7 +107,7 @@ const FacetTable: React.FC<FacetTableProps> = ({
         rawtracks.push(newTrack);
       }
       for (let track of rawtracks) {
-        let metadata = {} as Record<string, any>;
+        const metadata: TrackModel["metadata"] = {};
         for (let [metaKey, metaValue] of Object.entries(track.metadata)) {
           let lastValue, newValue;
           if (Array.isArray(metaValue)) {
@@ -132,7 +147,7 @@ const FacetTable: React.FC<FacetTableProps> = ({
           children: parent2children[rowHeader],
         },
       ];
-      let columnList;
+      let columnList: FacetHeader[];
       if (columnHeader) {
         columnList = [
           {
@@ -168,7 +183,7 @@ const FacetTable: React.FC<FacetTableProps> = ({
     setIsModalOpen?.(null);
   }, [tracks]);
 
-  const handleOpenModal = (id: string, found: any[]) => {
+  const handleOpenModal = (id: string, found: TrackModel[]) => {
     if (setIsModalOpen)
       setIsModalOpen(id)
     setState((prevState) => ({
@@ -227,7 +242,7 @@ const FacetTable: React.FC<FacetTableProps> = ({
     }
   };
 
-  const removeChild = (list: any[], parentName: string) => {
+  const removeChild = (list: FacetHeader[], parentName: string) => {
     if (state.parent2children[parentName]) {
       for (let item of state.parent2children[parentName]) {
         _.remove(list, (n) => n.name === item);
@@ -257,11 +272,11 @@ const FacetTable: React.FC<FacetTableProps> = ({
 
   // Rendered as plain functions (not separate component types) so that
   // toggling expand/collapse does not remount the subtree and reset scroll.
-  const renderColumnHeaders = (list: any[]) => {
+  const renderColumnHeaders = (list: FacetHeader[]) => {
     const colClass = "facet-column-header";
     return (
       <>
-        {list.map((element: any, idx: number) => {
+        {list.map((element, idx) => {
           const hasChildren = element.children && element.children.size;
           const prefix = hasChildren ? (element.expanded ? "⊟" : "⊞") : "";
           const expandClass = hasChildren && element.expanded ? "expanded" : "";
@@ -306,11 +321,11 @@ const FacetTable: React.FC<FacetTableProps> = ({
     );
   };
 
-  const renderRowHeaders = (list: any[]) => {
+  const renderRowHeaders = (list: FacetHeader[]) => {
     const rowClass = "facet-row-header";
     return (
       <>
-        {list.map((element: any, idx: number) => {
+        {list.map((element, idx) => {
           const hasChildren = element.children && element.children.size;
           const prefix = hasChildren ? (element.expanded ? "⊟" : "⊞") : "";
           const expandClass = hasChildren && element.expanded ? "expanded" : "";
@@ -372,11 +387,11 @@ const FacetTable: React.FC<FacetTableProps> = ({
   };
 
   const renderMatrixGrid = (
-    rowList: any[],
-    columnList: any[],
+    rowList: FacetHeader[],
+    columnList: FacetHeader[],
     columnHeader: string,
   ) => {
-      const divs: Array<any> = [];
+      const divs: React.ReactElement[] = [];
       if (columnHeader !== UNUSED_META_KEY) {
         for (let row of rowList) {
           for (let col of columnList) {
@@ -398,7 +413,7 @@ const FacetTable: React.FC<FacetTableProps> = ({
           } else {
             divs.push(
               <div key={`${row.name}-col`}>
-                {countTracks(row, UNUSED_META_KEY)}
+                {countTracks(row)}
               </div>,
             );
           }
@@ -419,10 +434,10 @@ const FacetTable: React.FC<FacetTableProps> = ({
     }
   };
 
-  const countTracks = (row: any, col: any) => {
+  const countTracks = (row: FacetHeader, col?: FacetHeader) => {
     const { tracks, rowHeader, columnHeader } = state;
 
-    let found: Array<any> = [];
+    const found: TrackModel[] = [];
     for (let track of tracks) {
       if (!track.metadata[rowHeader]) continue;
       const tkRowInfo = variableIsObject(track.metadata[rowHeader])
@@ -435,7 +450,7 @@ const FacetTable: React.FC<FacetTableProps> = ({
         row.name === rowHeader ||
         trackMetadataBelongsTo(tkRowInfo, row.name)
       ) {
-        if (col === UNUSED_META_KEY) {
+        if (!col) {
           found.push(track);
         } else {
           if (!tkColumnInfo) {
@@ -452,7 +467,7 @@ const FacetTable: React.FC<FacetTableProps> = ({
       }
     }
     if (!found.length) return null;
-    const id = `modal-${row.name}-${col.name}`;
+    const id = `modal-${row.name}-${col?.name}`;
     const addUrls = found.filter(
       (tk) => addedTrackSets?.has(tk.url) || addedTrackSets?.has(tk.name),
     );

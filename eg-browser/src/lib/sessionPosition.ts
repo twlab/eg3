@@ -9,6 +9,11 @@ export function sessionPosition(session: Pick<BrowserSession,
   return session.userViewRegion || session.overrideViewRegion || session.viewRegion;
 }
 
+// Some older local sessions stored a coordinate object instead of a string.
+export function sessionRegionLabel(region: string | { coordinate?: string } | null) {
+  return (typeof region === "string" ? region : region?.coordinate) || "—";
+}
+
 // The public hook also runs in server-side module graphs. Keep the selector
 // independent of browser-only track imports and the Redux slice initializer.
 export function selectCurrentSession(state: RootState) {

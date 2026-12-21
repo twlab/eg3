@@ -14,7 +14,6 @@ import useExpandedNavigationTab from "@/lib/hooks/useExpandedNavigationTab";
 import { useAppSelector } from "@/lib/redux/hooks";
 import { selectCurrentSession } from "@/lib/redux/slices/browserSlice";
 import useCurrentGenome from "@/lib/hooks/useCurrentGenome";
-import NavigationContext from "wuepgg3-track/src/models/NavigationContext";
 
 const SEQ_LIMIT = 10000; // 10kb
 

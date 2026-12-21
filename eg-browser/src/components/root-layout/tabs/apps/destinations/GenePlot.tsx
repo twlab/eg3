@@ -1,13 +1,14 @@
 import React, { useState, useEffect, useMemo } from "react";
 import _ from "lodash";
+import type { PlotData } from "plotly.js";
+import { isPlotTrack, plotRegions, readPlotTrack } from "@/lib/regionPlot";
 import { lazy, Suspense } from "react";
 
 import {
   ColorPicker,
   COLORS,
   HELP_LINKS,
-  ChromosomeInterval,
-  NumericalFeature,
+  type NumericalFeature,
   RegionSet,
   GenomeSerializer,
 } from "wuepgg3-track";
@@ -23,22 +24,23 @@ import useExpandedNavigationTab from "../../../../../lib/hooks/useExpandedNaviga
 
 const Plot = lazy(() => import("./Plot"));
 
-export const NUMERICAL_TRACK_TYPES = ["bigwig", "bedgraph"]; // the front UI we allow any case of types, in TrackModel only lower case
-
 const PLOT_TYPE_DESC = {
   box: "Each box shows the distribution of track values across regions at one position.",
   line: "Each line shows the track values across one region.",
   heatmap: "Each row shows the track values across one region.",
 };
 
+type PlotType = keyof typeof PLOT_TYPE_DESC;
+type Traces = Partial<PlotData>[];
+
 const Geneplot: React.FC = () => {
   useExpandedNavigationTab();
   const [setName, setSetName] = useState("");
   const [trackId, setTrackId] = useState("");
-  const [plotType, setPlotType] = useState("box");
+  const [plotType, setPlotType] = useState<PlotType>("box");
   const [plotMsg, setPlotMsg] = useState("");
   const [dataPoints, setDataPoints] = useState(50);
-  const [data, setData] = useState<{ [key: string]: any }>({});
+  const [data, setData] = useState<Record<PlotType, Traces> | null>(null);
   const [showlegend, setShowLegend] = useState(false);
   const [boxColor, setBoxColor] = useState("rgb(214,12,140)");
 
@@ -62,7 +64,7 @@ const Geneplot: React.FC = () => {
     }
   }, [currentSession]);
 
-  const sets = useMemo(() => {
+  const sets = useMemo<RegionSet[]>(() => {
     if (currentSession) {
       return (currentSession.regionSets ?? []).map((item) => {
         if (typeof item === "object") {
@@ -97,9 +99,7 @@ const Geneplot: React.FC = () => {
 
   const renderTrackList = () => {
     const trackList = tracks
-      .filter((item) =>
-        NUMERICAL_TRACK_TYPES.includes(item.type ? item.type : ""),
-      )
+      .filter(isPlotTrack)
       .map((item, index) => (
         <option key={item.id ?? index} value={item.id}>
           {item.label
@@ -174,11 +174,10 @@ const Geneplot: React.FC = () => {
     setPlotMsg("Loading...");
 
     const trackModel = getTrackById(trackId);
-    if (!trackModel) {
+    if (!isPlotTrack(trackModel)) {
       setPlotMsg("Track not found.");
       return;
     }
-    // const trackConfig = getTrackConfig(trackModel);
 
     const fetchTypeMap = await import("wuepgg3-track/src/getRemoteData/fetchTypeMap")
       .then(module => module.fetchTypeMap, () => null);
@@ -186,50 +185,14 @@ const Geneplot: React.FC = () => {
       setPlotMsg("Couldn’t load the track readers. Reload the page and try again.");
       return;
     }
-    const set = getSetByName(setName);
+    const set = sets.find(item => item.name === setName);
+    const flankedFeatures = plotRegions(set, genome);
+    if (!flankedFeatures) {
+      setPlotMsg("Select a region set with valid intervals for the current genome.");
+      return;
+    }
 
-    const flankedFeatures = set.features.map((feature) =>
-      set.flankingStrategy.makeFlankedFeature(feature, set.genome),
-    );
-
-    const rawData = await Promise.all(
-      flankedFeatures.map((item, index) =>
-        fetchTypeMap[trackModel.type]({
-          nav: [
-            {
-              chr: item.locus.chr,
-              start: item.locus.start,
-              end: item.locus.end,
-            },
-          ],
-          trackModel,
-        }),
-      ),
-    );
-
-    // Each fetch result is grouped per locus as { chr, data: [record, ...] },
-    // so flatten the groups and read the locus off the group (bigwig) or the
-    // record itself (tabix/bedgraph). Coerce the value to a number because
-    // bedgraph records keep it as a string in column [3].
-    let data = rawData.map((groups) => {
-      return groups.flatMap((group: any) =>
-        (group.data ?? []).map((record: any) => {
-          const chr = record.chr ?? group.chr;
-          const newChrInt = new ChromosomeInterval(
-            chr,
-            record.start,
-            record.end,
-          );
-          const rawValue =
-            record.score !== undefined ? record.score : record["3"];
-          return new NumericalFeature("", newChrInt).withValue(
-            Number(rawValue),
-          );
-        }),
-      );
-    });
-
-    // const data = rawData.map((raw) => trackConfig.formatData(raw));
+    const data = await readPlotTrack(flankedFeatures, trackModel, fetchTypeMap[trackModel.type]);
     const binned = flankedFeatures.map((feature, idx) => {
       const step = Math.round(
         (feature.locus.end - feature.locus.start) / dataPoints,
@@ -255,9 +218,9 @@ const Geneplot: React.FC = () => {
         : _.reverse(d.slice()),
     );
     const featureNames = flankedFeatures.map((feature) => feature.getName());
-    const plotData = _.zip(...adjusted);
+    const plotData = _.unzip(adjusted);
 
-    const boxData = plotData.map((d, i) => ({
+    const boxData: Traces = plotData.map((d, i) => ({
       y: d,
       type: "box",
       name: `${i + 1}`,
@@ -265,7 +228,7 @@ const Geneplot: React.FC = () => {
         color: boxColor,
       },
     }));
-    const lineData = adjusted.map((d, i) => ({
+    const lineData: Traces = adjusted.map((d, i) => ({
       type: "scatter",
       x: _.range(1, d.length + 1),
       y: d,
@@ -277,7 +240,7 @@ const Geneplot: React.FC = () => {
         color: COLORS[i],
       },
     }));
-    const heatmapData = [
+    const heatmapData: Traces = [
       {
         z: adjusted,
         x: _.range(1, adjusted[0].length + 1),
@@ -294,26 +257,20 @@ const Geneplot: React.FC = () => {
     setPlotMsg("");
   };
 
-  const groupDataToBins = (data, bins, rights) => {
+  const groupDataToBins = (data: NumericalFeature[], bins: number[][], rights: number[]) => {
     const indexes = data.map((d) =>
       Math.min(_.sortedIndex(rights, d.locus.end), bins.length - 1),
     );
-    let results = Array.from({ length: bins.length }, () => 0);
+    const results = Array.from({ length: bins.length }, () => 0);
 
     data.forEach(
-      (d, i) => (results[indexes[i]] += d.locus.getLength() * d.value),
+      (d, i) => (results[indexes[i]] += d.locus.getLength() * Number(d.value)),
     );
     return results.map((d, i) => d / (bins[i][1] - bins[i][0]));
   };
 
   const getTrackById = (id: string) => {
     return tracks.find((track) => track.id === id);
-  };
-
-  const getSetByName = (name) => {
-    const curSet = sets.find((set) => set.name === name);
-    curSet.genome = genome;
-    return curSet;
   };
 
   const handleSetChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
@@ -327,8 +284,10 @@ const Geneplot: React.FC = () => {
   const handlePlotTypeChange = (
     event: React.ChangeEvent<HTMLSelectElement>,
   ) => {
-    setPlotType(event.target.value);
-    setShowLegend(event.target.value === "line");
+    const type = event.target.value;
+    if (type !== "box" && type !== "line" && type !== "heatmap") return;
+    setPlotType(type);
+    setShowLegend(type === "line");
   };
 
   const handleDataPointsChange = (
@@ -337,7 +296,8 @@ const Geneplot: React.FC = () => {
     setDataPoints(Number.parseInt(event.target.value));
   };
 
-  const changeBoxColor = (color) => {
+  const changeBoxColor = (color: { hex: string }) => {
+    if (!data) return;
     const boxData = data.box.map((d) => ({
       ...d,
       marker: { color: color.hex },
@@ -403,7 +363,7 @@ const Geneplot: React.FC = () => {
         <div className="eg-app-row eg-app-plot-options">
           {renderPlotTypes()}
           {renderDataPoints()}
-          {plotType === "box" && data.box && renderBoxColorPicker()}
+          {plotType === "box" && data && renderBoxColorPicker()}
         </div>
         <p>
           {PLOT_TYPE_DESC[plotType]} Regions use the same number of bins, oriented
@@ -416,7 +376,7 @@ const Geneplot: React.FC = () => {
           )}
         </div>
       </div>
-      {data[plotType] && (
+      {data && (
         <div className="eg-app-preview">
           <Suspense fallback={<div role="status">Loading tool…</div>}>
             <Plot data={data[plotType]} layout={layout} config={config} />
