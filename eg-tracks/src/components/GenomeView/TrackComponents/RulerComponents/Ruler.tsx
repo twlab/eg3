@@ -1,11 +1,12 @@
 import React from "react";
 
 import { TranslatableG } from "../geneAnnotationTrackComponents/TranslatableG";
-import RulerDesigner from "../commonComponents/art/RulerDesigner";
+import RulerDesigner, { RulerElementFactory } from "../commonComponents/art/RulerDesigner";
 import type { IOpenInterval } from "../../../../models/OpenInterval";
 import DisplayedRegionModel from "../../../../models/DisplayedRegionModel";
 
-const RULER_DESIGNER = new RulerDesigner();
+// Six-pixel major ticks leave the band and base letters unobstructed.
+const RULER_DESIGNER = new RulerDesigner(undefined, new RulerElementFactory(undefined, 6));
 
 /**
  * Draws a ruler that displays feature coordinates.

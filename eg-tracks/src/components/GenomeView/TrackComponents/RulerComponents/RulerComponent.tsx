@@ -12,8 +12,10 @@ import TrackModel from "../../../../models/TrackModel";
 import TrackLegend from "../commonComponents/TrackLegend";
 import HoverToolTip from "../commonComponents/HoverToolTips/HoverToolTip";
 
-const CHROMOSOMES_Y = 60;
-const RULER_Y = 20;
+// The track has 40 px, less than the genome navigator. Move the 15 px
+// chromosome strip from y=5…20 to y=1…16, above the ticks at y=17…23.
+const BAND_OFFSET = -4;
+const RULER_Y = 23;
 const HEIGHT = 40;
 
 /**
@@ -53,7 +55,7 @@ class RulerVisualizer extends React.PureComponent<RulerVisualizerProps> {
           genomeConfig={genomeConfig}
           viewRegion={viewRegion}
           width={width}
-          labelOffset={CHROMOSOMES_Y}
+          y={BAND_OFFSET}
           hideChromName={true}
         />
         <Ruler
@@ -137,7 +139,7 @@ class RulerComponent extends React.Component<RulerComponentProps> {
               data={new Array()}
               windowWidth={this.props.width}
               trackType={"ruler"}
-              height={40}
+              height={HEIGHT}
               viewRegion={this.props.viewRegion}
             />
           </div>
