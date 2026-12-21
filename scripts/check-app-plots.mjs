@@ -89,6 +89,13 @@ for name, means in tracks.items():
   await boxes.first().hover();
   await tooltip.filter({ hasText: /Bin 1 · n = 3/ }).waitFor();
   assert.match(await tooltip.innerText(), /Median\s+1\.5/);
+  // The color picker is requested only on first use. Retry a transient
+  // download failure without losing the plot or dismissing its panel.
+  await page.route(site + "assets/*.js", route => route.abort(), { times: 1 });
+  await tool("Box color").click();
+  await tool("Retry color picker").click();
+  await page.locator(".TrackContextMenu-picker .sketch-picker").first().waitFor();
+  await tool("Box color").click();
   const position = await boxes.first().getAttribute("transform");
   await tool("Zoom in").click();
   assert.notEqual(await boxes.first().getAttribute("transform"), position);

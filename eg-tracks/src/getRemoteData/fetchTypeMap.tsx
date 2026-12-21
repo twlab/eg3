@@ -2,51 +2,14 @@ import { referenceGenome } from "../geneSearch/referenceGenome";
 import TabixSource from "./tabixSource";
 import { fetchFourDnBoundaries, isFourDnBoundaryUrl } from "./fourDnBoundaries";
 import BigSourceWorkerGmod from "./BigSourceWorkerGmod";
-import VcfSource from "./VcfSource";
-import { HicSource } from "./hicSource";
 import BamSource from "./BamSource";
-import Feature from "../models/Feature";
-import ChromosomeInterval from "../models/ChromosomeInterval";
-import NavigationContext from "../models/NavigationContext";
-import DisplayedRegionModel from "../models/DisplayedRegionModel";
 import BigSourceWorker from "./BigSourceWorker";
 import BigBedFeatureSource from "./BigBedFeatureSource";
 import { ZOOM_REQUIRED } from "./trackFetchError";
-function objToInstanceAlign(alignment: { [key: string]: any }) {
-  let visRegionFeatures: Feature[] = [];
+import { mainThreadReaders } from "./mainThreadReaders";
+import { resolveTrackUrl, withTimeout } from "./readerRequest";
 
-  for (let feature of alignment._navContext._features) {
-    let newChr = new ChromosomeInterval(
-      feature.locus.chr,
-      feature.locus.start,
-      feature.locus.end,
-    );
-    visRegionFeatures.push(new Feature(feature.name, newChr));
-  }
-
-  let visRegionNavContext = new NavigationContext(
-    alignment._navContext._name,
-    visRegionFeatures,
-  );
-
-  let visRegion = new DisplayedRegionModel(
-    visRegionNavContext,
-    alignment._startBase,
-    alignment._endBase,
-  );
-  return visRegion;
-}
 const apiConfigMap = { WashU: "https://lambda.epigenomegateway.org/v3" };
-
-// How long any single fetch is allowed to run before we give up. Hic-based
-// tracks are heavier, so they get a longer budget than everything else.
-const DEFAULT_TIMEOUT_MS = 90000;
-const HIC_TIMEOUT_MS = 90000;
-const LONG_TIMEOUT_TYPES = new Set(["hic", "dynamichic"]);
-
-function timeoutForType(type: string) {
-  return LONG_TIMEOUT_TYPES.has(type) ? HIC_TIMEOUT_MS : DEFAULT_TIMEOUT_MS;
-}
 
 // Track types grouped by the data source they fetch through. A type only needs
 // to appear in one set; getRemoteData uses these to pick the fetch strategy.
@@ -76,23 +39,17 @@ const BIGBED = new Set(["bigbed", "bigbedcolor", "biggenepred", "rgbpeak"]);
 const JASPAR = new Set(["jaspar"]);
 const REPEATMASKER = new Set(["repeatmasker"]);
 const RMSKV2 = new Set(["rmskv2"]);
-const VCF = new Set(["vcf"]);
-const HIC = new Set(["hic"]);
 const BAM = new Set(["bam"]);
 const GENE_ANNOTATION = new Set(["geneannotation"]);
 const SNP = new Set(["snp"]);
 
-// Every supported track type routes through getRemoteData; the strategy is
-// derived from regionData.trackModel.type, so no second argument is needed.
-const ALL_TYPES = [
+const WORKER_TYPES = [
   ...BED_OR_TABIX,
   ...BIG,
   ...BIGBED,
   ...JASPAR,
   ...REPEATMASKER,
   ...RMSKV2,
-  ...VCF,
-  ...HIC,
   ...BAM,
   ...GENE_ANNOTATION,
   ...SNP,
@@ -103,7 +60,7 @@ const cachedFetchInstance: { [key: string]: any } = {};
 // readers per worker so panning across a large assembly stays responsive.
 const recentBigBedFeatures = new Set<string>();
 
-export const fetchTypeMap: { [key: string]: any } = ALL_TYPES.reduce(
+export const workerFetchTypeMap: { [key: string]: any } = WORKER_TYPES.reduce(
   (map, type) => {
     map[type] = (regionData: any) => getRemoteData(regionData);
     return map;
@@ -111,17 +68,11 @@ export const fetchTypeMap: { [key: string]: any } = ALL_TYPES.reduce(
   {} as { [key: string]: any },
 );
 
-// Reject if the wrapped promise doesn't settle within `ms` milliseconds.
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  let timer: any;
-  const timeout = new Promise<T>((_, reject) => {
-    timer = setTimeout(
-      () => reject(new Error(`Request timed out after ${ms / 1000} seconds. `)),
-      ms,
-    );
-  });
-  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
-}
+// The public API also works outside TrackManager, including the embedded viewer.
+export const fetchTypeMap: typeof workerFetchTypeMap = {
+  ...workerFetchTypeMap,
+  ...mainThreadReaders,
+};
 
 async function refGeneFetch(regionData: any) {
   let genomeName;
@@ -254,25 +205,14 @@ async function snpFetch(regionData: any) {
 function createFetchInstance(type: string, url: string, indexUrl: any, reload: boolean) {
   const cache = reload ? "reload" : "default";
   if (BED_OR_TABIX.has(type)) return new TabixSource(url, indexUrl, undefined, cache, type);
-  if (VCF.has(type)) return new VcfSource(url, indexUrl, cache);
   if (type === "biggenepred" || type === "rgbpeak") return new BigBedFeatureSource(url, type, cache);
   if (BIGBED.has(type)) return new BigSourceWorker(url, cache);
   if (BIG.has(type)) return new BigSourceWorkerGmod(url, cache);
   if (REPEATMASKER.has(type)) return new BigSourceWorker(url, cache);
   if (RMSKV2.has(type)) return new BigSourceWorkerGmod(url, cache);
   if (JASPAR.has(type)) return new BigSourceWorkerGmod(url, cache);
-  if (HIC.has(type)) return new HicSource(url);
   if (BAM.has(type)) return new BamSource(url, cache, indexUrl);
   throw new Error(`Unsupported track type: ${type}. `);
-}
-
-// Inline workers run from a blob URL. They inherit the site's origin, but
-// fetch cannot resolve a path like /browser/hg19/track.gz against blob:.
-function resolveTrackUrl(url: string) {
-  const origin = globalThis.location?.origin;
-  return typeof url === "string" && url.startsWith("/") && origin && origin !== "null"
-    ? new URL(url, origin).href
-    : url;
 }
 
 async function fetchFromSource(regionData: any) {
@@ -311,21 +251,13 @@ async function fetchFromSource(regionData: any) {
     ) {
       throw new Error(ZOOM_REQUIRED);
     }
-    if (HIC.has(type)) {
-      const data = await fetchInstance.getData(
-        objToInstanceAlign(regionData.visRegion),
-        regionData.basesPerPixel,
-        options,
-      );
-      return { data, fileInfos: fetchInstance.getFileInfo() };
-    }
     return await fetchInstance.getData(regionData.nav, regionData.basesPerPixel, options);
   } catch (error) {
     if (cachedFetchInstance[key] === fetchInstance) delete cachedFetchInstance[key];
     throw error;
   } finally {
     // A late completion must never evict a replacement opened by Reload track.
-    if (!HIC.has(type) && cachedFetchInstance[key] === fetchInstance) {
+    if (cachedFetchInstance[key] === fetchInstance) {
       if (fetchInstance instanceof BigBedFeatureSource && !regionData.reload) {
         recentBigBedFeatures.add(key);
         if (recentBigBedFeatures.size > 4) {
@@ -352,7 +284,7 @@ function getRemoteData(regionData: any) {
     dataPromise = fetchFromSource(regionData);
   }
 
-  return withTimeout(dataPromise, timeoutForType(type));
+  return withTimeout(dataPromise, 90_000);
 }
 
 export default fetchTypeMap;

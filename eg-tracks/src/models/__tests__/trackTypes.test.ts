@@ -78,8 +78,9 @@ describe("supported track types", () => {
     const source = read("getRemoteData/fetchTypeMap.tsx");
     const fetched = [
       "BED_OR_TABIX", "BIG", "BIGBED", "JASPAR", "REPEATMASKER", "RMSKV2",
-      "VCF", "HIC", "BAM", "GENE_ANNOTATION", "SNP",
+      "BAM", "GENE_ANNOTATION", "SNP",
     ].flatMap((name) => stringList(source, name));
+    fetched.push(...objectKeys(read("getRemoteData/mainThreadReaders.ts"), "export const mainThreadReaders = {"));
     // drawn without data, or made of member tracks that are fetched one by one
     const noOwnFile = ["ruler", "dynamic", "dynamicbed", "dynamichic", "dynamiclongrange"];
     expect(

@@ -21,7 +21,7 @@ vi.mock("./tabixSource", () => ({
 }));
 vi.mock("./hicSource", () => ({ HicSource: class {} }));
 vi.mock("./BigSourceWorker", () => ({ default: class {} }));
-vi.mock("../getLocalData/localFetchTypeMap", () => ({}));
+vi.mock("../getLocalData/localFetchTypeMap", () => ({ localFetchTypeMap: {} }));
 
 it("starts a fresh reader while the original one is stalled and tags both results", async () => {
   const request = {

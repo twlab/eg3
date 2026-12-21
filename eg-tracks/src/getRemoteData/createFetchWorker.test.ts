@@ -2,9 +2,9 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import type { FetchWorkerRequest } from "./createFetchWorker";
 
 // Exercise the worker entry and both fetch paths with no network access.
-vi.mock("../getLocalData/localFetchTypeMap", () => ({}));
+vi.mock("../getLocalData/localFetchTypeMap", () => ({ workerLocalFetchTypeMap: {} }));
 vi.mock("./fetchTypeMap", () => ({
-  default: {
+  workerFetchTypeMap: {
     bed: async () => [{ chr: "chr1", start: 20, end: 40 }],
     genomealign: async () => [{
       chr: "chr1", start: 0, end: 100, strand: "+",

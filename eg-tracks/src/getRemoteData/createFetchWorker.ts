@@ -1,4 +1,6 @@
-import { fetchGenomeAlignData, fetchGenomicData } from "./fetchFunctions";
+import { workerLocalFetchTypeMap } from "../getLocalData/localFetchTypeMap";
+import { workerFetchTypeMap } from "./fetchTypeMap";
+import { fetchGenomeAlignData, fetchTrackBatch } from "./fetchFunctions";
 
 export type FetchWorkerRequest =
   | { kind: "tracks"; payload: Record<string, unknown>[] }
@@ -14,7 +16,7 @@ if (
     try {
       const result = data.kind === "alignment"
         ? await fetchGenomeAlignData(data.payload)
-        : await fetchGenomicData(data.payload);
+        : await fetchTrackBatch(data.payload, workerFetchTypeMap, workerLocalFetchTypeMap);
       postMessage(result);
     } catch (error) {
       postMessage({
