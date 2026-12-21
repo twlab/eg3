@@ -13,7 +13,7 @@ import { zipSync } from "fflate";
 import { genomeValidator } from "./genomeValidator.mjs";
 import { createNotices } from "./embed-notices.mjs";
 
-const basic = process.argv.includes("--basic");
+const basicOnly = process.argv.includes("--basic");
 const root = fileURLToPath(new URL("../", import.meta.url));
 const source = path.resolve(root, "../eg-tracks/src/embed");
 const downloads = path.resolve(root, "../docs/static/downloads/embed");
@@ -30,11 +30,11 @@ const defines = {
   "process.env.NODE_ENV": JSON.stringify("production"),
   "process.env": "{}",
   __BUILD_VERSION__: JSON.stringify(manifest.version),
-  __EG3_BASIC__: JSON.stringify(basic),
+  __EG3_BASIC__: "false",
 };
 
 // Check the actual Rollup graph, including inline workers, before minification.
-function viewerPlugins() {
+function viewerPlugins(basic) {
   return [notices.plugin, genomeValidator(notices), basic && {
     name: "check-basic-viewer",
     renderChunk(_, chunk) {
@@ -47,14 +47,14 @@ function viewerPlugins() {
   }];
 }
 
-async function viewer(standalone) {
+async function viewer({ standalone, basic = false }) {
   // GenomeViewer receives its assembly explicitly. Shared session utilities also
   // reference the synchronous picker, which would pull every genome into the entry.
   const result = await build({
     root, configFile: false, publicDir: false, envFile: false, logLevel: "error",
-    define: defines,
-    worker: { plugins: viewerPlugins },
-    plugins: [...viewerPlugins(), react(), {
+    define: { ...defines, __EG3_BASIC__: JSON.stringify(basic) },
+    worker: { plugins: () => viewerPlugins(basic) },
+    plugins: [...viewerPlugins(basic), react(), {
       name: "external-assembly", enforce: "pre",
       resolveId(id) { if (id.endsWith("/genomes/allGenomes")) return "\0embed-catalog"; },
       load(id) {
@@ -95,7 +95,10 @@ async function viewer(standalone) {
     define: { __WUEPGG_CSS__: JSON.stringify(String(css.source).replaceAll(":root", ":host")) },
   });
   const bytes = gzipSync(js.code).byteLength;
-  const name = basic ? "Basic" : standalone ? "Standalone" : "React";
+  const name = (basic ? "Basic " : "") + (standalone ? "Standalone" : "React");
+  if (basic && /pixi\.js|pixijs|3dmol/i.test(js.code)) {
+    throw new Error(name + " viewer still references PixiJS or 3Dmol");
+  }
   console.log(`${name} viewer: ${bytes} bytes gzip`);
   const budget = basic ? 512 * 1024 : 1_000_000;
   if (bytes > budget) throw new Error(name + " viewer exceeds its gzip budget of " + budget + " bytes");
@@ -138,9 +141,6 @@ async function fullBrowser(stage) {
 }
 
 async function packageBasic(standalone) {
-  if (/pixi\.js|pixijs|3dmol/i.test(standalone)) {
-    throw new Error("The basic viewer still references PixiJS or 3Dmol");
-  }
   const archive = zipSync({
     "embed.js": Buffer.from(standalone),
     "embed.d.ts": await readFile(path.join(example, "embed.d.ts")),
@@ -155,12 +155,17 @@ async function packageBasic(standalone) {
   console.log(`Verified basic viewer without PixiJS or 3Dmol. Wrote dist/eg3-embed-basic.zip (${archive.byteLength} bytes).`);
 }
 
-async function packageDownloads(standalone) {
+async function packageDownloads() {
   await mkdir(downloads, { recursive: true });
   // A clean staging directory prevents old hashed chunks from entering a new tarball.
   const stage = await mkdtemp(path.join(output, "twlab-eg-"));
-  await writeFile(path.join(stage, "embed.js"), standalone);
-  await writeFile(path.join(stage, "viewer-runtime.js"), await viewer(false));
+  // Standalone modules include React. The React entries use the host peers
+  // and lazy-load only the requested runtime after hydration.
+  for (const basic of [false, true]) {
+    const suffix = basic ? "-basic" : "";
+    await writeFile(path.join(stage, `embed${suffix}.js`), await viewer({ standalone: true, basic }));
+    await writeFile(path.join(stage, `viewer${suffix}-runtime.js`), await viewer({ standalone: false, basic }));
+  }
   await fullBrowser(stage);
   // Keep the checkout private. Only the clean directory containing the built
   // runtime, typings and license files can become a public npm package.
@@ -171,7 +176,7 @@ async function packageDownloads(standalone) {
   await writeFile(path.join(stage, "package.json"), JSON.stringify(manifest, null, 2) + "\n");
   await writeFile(path.join(stage, "THIRD_PARTY_NOTICES.txt"), await notices.text());
   for (const file of [
-    "index.js", "client.js", "viewer.js", "embed.d.ts", "viewer.d.ts", "index.d.ts",
+    "index.js", "client.js", "viewer.js", "viewer-basic.js", "embed.d.ts", "viewer.d.ts", "index.d.ts",
     "browser.d.ts", "style.d.ts", "README.md", "index.html", "iframe.html",
   ]) await cp(path.join(example, file), path.join(stage, file));
   await cp(path.resolve(root, "../LICENSE.txt"), path.join(stage, "LICENSE.txt"));
@@ -195,6 +200,5 @@ async function packageDownloads(standalone) {
   console.log("Ready in", downloads, archive.filename);
 }
 
-const standalone = await viewer(true);
-if (basic) await packageBasic(standalone);
-else await packageDownloads(standalone);
+if (basicOnly) await packageBasic(await viewer({ standalone: true, basic: true }));
+else await packageDownloads();

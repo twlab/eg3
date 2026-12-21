@@ -1,6 +1,6 @@
 {
   "name": "@twlab/eg",
-  "version": "64.0.0",
+  "version": "64.1.0",
   "private": true,
   "description": "WashU Epigenome Browser for JavaScript and React",
   "type": "module",
@@ -20,6 +20,8 @@
     ".": { "types": "./index.d.ts", "import": "./index.js" },
     "./embed": { "types": "./embed.d.ts", "import": "./embed.js" },
     "./viewer": { "types": "./viewer.d.ts", "import": "./viewer.js" },
+    "./embed/basic": { "types": "./embed.d.ts", "import": "./embed-basic.js" },
+    "./viewer/basic": { "types": "./viewer.d.ts", "import": "./viewer-basic.js" },
     "./browser": { "types": "./browser.d.ts", "import": "./browser.js" },
     "./style.css": { "types": "./style.d.ts", "default": "./style.css" }
   },

@@ -110,7 +110,7 @@ jobs:
         run: yarn test:embed
 
       - name: Verify the published documentation downloads
-        run: node docs/scripts/site-embed.mjs
+        run: yarn workspace eg3-docs build:site
 
       # Compare with the actual base of the PR or push, including its own lockfile.
       - name: Check out the previous revision

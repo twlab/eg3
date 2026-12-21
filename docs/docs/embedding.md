@@ -5,6 +5,7 @@ description: Add an interactive gene panel to a website with HTML, JavaScript or
 ---
 
 import useBaseUrl from '@docusaurus/useBaseUrl';
+import EmbedDownload from '@site/src/components/EmbedDownload';
 
 # Embed the Browser
 
@@ -14,7 +15,7 @@ import useBaseUrl from '@docusaurus/useBaseUrl';
 | --- | --- |
 | A public locus with the full hosted Browser | [HTML iframe](#html-iframe) |
 | A gene page with its own controls and tracks | [JavaScript](#javascript) |
-| A smaller single-file gene panel without animation | [Build the Basic JavaScript viewer](#basic-javascript-viewer) |
+| A smaller gene panel without animation | [Basic JavaScript and React viewers](#basic-javascript-viewer) |
 | A React panel or the complete Browser with menus | [React](#react) |
 
 ## Install the package
@@ -25,9 +26,9 @@ For a JavaScript project with a bundler or a React app, run this in the project 
 npm install @twlab/eg
 ```
 
-<a className="button button--secondary margin-bottom--md" href={useBaseUrl('/downloads/embed/twlab-eg-64.0.0.tgz')} download>Download @twlab/eg 64.0.0 (TGZ)</a>
+<EmbedDownload />
 
-To install the download directly, save it in your project directory and run `npm install ./twlab-eg-64.0.0.tgz`. Both installation methods use the same imports. The package includes ES modules and TypeScript declarations. For a plain HTML page, skip npm and use the [JavaScript ZIP](#without-a-bundler) or [iframe](#html-iframe).
+The package includes ES modules and TypeScript declarations. For a plain HTML page, skip npm and use the [JavaScript ZIP](#without-a-bundler) or [iframe](#html-iframe).
 
 When redistributing the viewer, include `LICENSE.txt` and `THIRD_PARTY_NOTICES.txt` from the package or standalone ZIP.
 
@@ -101,13 +102,22 @@ The JavaScript viewer includes its own runtime and styles. It needs no separate 
 
 Use **Basic** for a gene database that needs search, navigation and standard tracks such as refBed and bigWig. The standard JavaScript viewer bundles the animation renderer into its single file. Basic omits that code. Both use the same `createBrowser` API and keep drawing supported rows when a hub also contains a track they cannot display.
 
-Basic is a separate build from [the EG3 source](installation.md#run-the-browser-locally). The npm entry points and the standard ZIP above stay unchanged. From the repository root after installing dependencies, run the following command.
+**JavaScript and React projects** can use the following imports with `@twlab/eg` 64.1.0 or later. These entry points are absent from 64.0.0. Check the installed version with `npm ls @twlab/eg`. If you have 64.0.0, follow the standalone instructions below.
+
+| Your application | Replace the standard import with |
+| --- | --- |
+| JavaScript | `import { createBrowser } from "@twlab/eg/embed/basic"` |
+| React | `import { GenomeViewer } from "@twlab/eg/viewer/basic"` |
+
+Keep the same options, callbacks and React props. Choose one viewer per panel. The package includes both variants, and a direct Basic import leaves the standard renderer out of your page bundle.
+
+**Without a bundler**, build a standalone ZIP from [the EG3 source](installation.md#run-the-browser-locally). Run this command from the repository root after installing dependencies.
 
 ```sh
 yarn package:embed --basic
 ```
 
-The build reports the gzip size of `embed.js` separately from the ZIP, which also includes the example, types and licenses. In this build the Basic module is about 497 kB gzipped. For a smaller download, serve the JavaScript with gzip or Brotli compression. The module includes a validator for custom assemblies. Your page needs no separate schema library.
+The build reports the gzip size of `embed.js` separately from the ZIP, which also includes the example, types and licenses. The Basic module is about 500 kB gzipped. For a smaller download, serve the JavaScript with gzip or Brotli compression. The module includes a validator for custom assemblies. Your page needs no separate schema library.
 
 1. Extract `dist/eg3-embed-basic.zip`. Run `python3 -m http.server 8000 --bind 127.0.0.1` in the extracted folder. Visit [localhost:8000](http://localhost:8000/) and select **EGFR** to test navigation. The example reads public annotations over the network.
 2. Copy `embed.js`, `LICENSE.txt` and `THIRD_PARTY_NOTICES.txt` to your site. TypeScript users can put `embed.d.ts` and `api.d.ts` next to the module. Copy `gencode-v50-hg38.json` if using the example hub.

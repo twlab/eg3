@@ -12,7 +12,14 @@ npm install @twlab/eg
 | React gene panel | `GenomeViewer` from `@twlab/eg/viewer` | React and React DOM 18 or 19 |
 | Full React Browser | `GenomeHub` from `@twlab/eg/browser` | React and React DOM 18 or 19, plus `@twlab/eg/style.css` |
 
-For a smaller JavaScript panel without animation, [build the Basic viewer from source](https://github.com/twlab/eg3/blob/main/docs/docs/embedding.md#basic-javascript-viewer). It uses the same `createBrowser` API. Import it from the extracted `./embed.js` in place of `@twlab/eg/embed`. Use the [full Browser](https://github.com/twlab/eg3/blob/main/docs/docs/embedding.md#full-browser) for linked 3D views and genome alignments.
+For a page that needs ordinary tracks and gene search, use the **Basic** variant of either viewer. Append `/basic` to the import path and keep the same options and event handlers. Basic omits the animation renderer and marks unavailable tracks in mixed hubs. Each import loads only its own viewer. The npm archive contains both variants.
+
+| Basic viewer | Import |
+| --- | --- |
+| JavaScript | `import { createBrowser } from "@twlab/eg/embed/basic"` |
+| React | `import { GenomeViewer } from "@twlab/eg/viewer/basic"` |
+
+Use the standard viewers above for dynamic tracks. For linked 3D views or genome alignments, use the [full Browser](https://github.com/twlab/eg3/blob/main/docs/docs/embedding.md#full-browser).
 
 ## JavaScript
 
@@ -77,7 +84,7 @@ The package root also exports both React components. Use a client component for 
 
 Run `python3 -m http.server 8000` in the extracted example ZIP or in `node_modules/@twlab/eg`. Visit [localhost:8000](http://localhost:8000/), select a gene, then try **Find gene** to explore GENCODE v50 transcripts. Open [the iframe example](http://localhost:8000/iframe.html) to try the hosted Browser without a JavaScript integration.
 
-To use the JavaScript viewer without a bundler, copy `embed.js` next to your HTML page and use `import { createBrowser } from "./embed.js"` in a module script. To reproduce the example tracks, serve the included `gencode-v50-hg38.json` on your site and pass its URL as `dataHub`.
+To use the JavaScript viewer without a bundler, copy `embed.js` next to your HTML page and use `import { createBrowser } from "./embed.js"` in a module script. For Basic, copy `embed-basic.js` from the installed package and import from `"./embed-basic.js"`. To reproduce the example tracks, serve the included `gencode-v50-hg38.json` on your site and pass its URL as `dataHub`.
 
 The examples read public data over the network. The lightweight viewers load the selected assembly from the WashU catalog by default. Supply `catalogUrl` for a different catalog or use `customGenome` and your own tracks for local data.
 

@@ -101,7 +101,7 @@ node scripts/verify-browser.mjs
 node scripts/verify-browser.mjs --basic
 yarn workspace eg3-docs build
 yarn test:embed
-node docs/scripts/site-embed.mjs
+yarn workspace eg3-docs build:site
 ```
 
 The many-track check opens 48 local bedGraph files in Chrome and checks that a pan followed by a resize keeps labels aligned and that undoing and redoing a reorder reuses the loaded tracks. It exports a selected row below the viewport to SVG. It also checks that finished rows have no loading animations and that panning leaves individual border styles alone.
@@ -148,7 +148,7 @@ start().catch(console.error);
 
 For React, import `GenomeViewer` from `@twlab/eg/viewer` for the gene panel or `GenomeHub` from `@twlab/eg/browser` with `@twlab/eg/style.css` for the full Browser. See the [embedding guide](docs/docs/embedding.md) for the downloadable package, standalone JavaScript, GENCODE v50 gene search and [runnable examples](https://github.com/twlab/embed-eg3).
 
-For a smaller standalone module, run `yarn package:embed --basic` in the EG3 repository root. Extract `dist/eg3-embed-basic.zip` and import `createBrowser` from `./embed.js`. The [Basic viewer](docs/docs/embedding.md#basic-javascript-viewer) uses the same API and ships separately from the npm package.
+The 64.1.0 source package adds lighter viewers for pages without animation. Import `createBrowser` from `@twlab/eg/embed/basic` or `GenomeViewer` from `@twlab/eg/viewer/basic`. These paths require 64.1.0 or later. With `@twlab/eg` 64.0.0, use the [standalone Basic build](docs/docs/embedding.md#basic-javascript-viewer). Run `yarn package:embed --basic` from this repository, extract `dist/eg3-embed-basic.zip` and import `createBrowser` from `./embed.js`.
 
 When redistributing the viewer, include `LICENSE.txt` and `THIRD_PARTY_NOTICES.txt` from the package or standalone ZIP.
 

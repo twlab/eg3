@@ -28,7 +28,9 @@ yarn workspace eg3-docs serve
 
 ### Embedding downloads
 
-The public site checks the SHA-512 integrity in [embed-release.json](embed-release.json) before packaging the standalone demo from the [published npm archive](https://www.npmjs.com/package/@twlab/eg). For an offline build with dependencies installed, set `EG3_EMBED_ARCHIVE` to an absolute path to that archive. The same integrity check applies. Update the version, digest and [guide](docs/embedding.md) together after a [package release](../eg-browser/embed/RELEASING.md).
+Local `start` and `build` use [the preview configuration](docusaurus.preview.config.js) to link the package built from this checkout. Use `build:site` to test the published download separately, including when the source version is ahead of npm.
+
+The public site checks the SHA-512 integrity in [embed-release.json](embed-release.json) before packaging the standalone demo from the [published npm archive](https://www.npmjs.com/package/@twlab/eg). For an offline build with dependencies installed, set `EG3_EMBED_ARCHIVE` to an absolute path to that archive. The same integrity check applies. Update the version and digest after a [package release](../eg-browser/embed/RELEASING.md). The [guide](docs/embedding.md) reads the download version automatically.
 
 ### GenomeHub tools
 
