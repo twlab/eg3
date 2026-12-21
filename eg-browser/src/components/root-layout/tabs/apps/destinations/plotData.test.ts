@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import ChromosomeInterval from "wuepgg3-track/src/models/ChromosomeInterval";
 import Feature, { NumericalFeature } from "wuepgg3-track/src/models/Feature";
-import { genePlotRows, scatterPlotPoints } from "./plotData";
+import { genePlotBins, genePlotRows, scatterFromMeans, scatterMeans, scatterPlotPoints } from "./plotData";
 
 const interval = (start: number, end: number) => new ChromosomeInterval("chr1", start, end);
 const signal = (value: number, start = 10, end = 11) =>
@@ -54,4 +54,33 @@ it("returns undefined Pearson correlation for absent, single or constant pairs",
   const constant = [[signal(3)], [signal(3)]];
   expect(scatterPlotPoints([forward, reverse], values, constant).correlation).toBeNaN();
   expect(scatterPlotPoints([forward, reverse], constant, values).correlation).toBeNaN();
+});
+
+it("maps a merged partial bin to the same genomic bounds on both strands", () => {
+  // The final two bases at the half-step threshold join the preceding bin.
+  const { lefts, rights, genomicIndex } = genePlotBins(10, 24, 4, false);
+  expect(lefts).toEqual([10, 14, 18]);
+  expect(rights).toEqual([14, 18, 24]);
+  expect([0, 1, 2].map(genomicIndex)).toEqual([2, 1, 0]);
+  const features = ["+", "-"].map(strand => new Feature(strand, interval(10, 24), strand));
+  const rows = genePlotRows(features, features.map(() => [signal(-3, 21, 24)]), 4);
+  expect(rows.map(row => row.values)).toEqual([[0, 0, -1.5], [-1.5, 0, 0]]);
+});
+
+it("keeps one-sided means and reproduces the same complete pairs from a JSON round trip", () => {
+  const features = [forward, reverse, forward, reverse, forward];
+  const xs = [[signal(-1), signal(3)], [], [signal(0)], [signal(11)], [signal(Infinity)]];
+  const ys = [[signal(4)], [signal(-3)], [signal(0)], [signal(NaN)], []];
+  const means = scatterMeans(features, xs, ys);
+  expect(means).toEqual([
+    { x: 1, y: 4 },
+    { x: null, y: -3 },
+    { x: 0, y: 0 },
+    { x: 11, y: null },
+    { x: null, y: null },
+  ]);
+  const restored = scatterFromMeans(features, JSON.parse(JSON.stringify(means)));
+  expect(restored.points).toEqual([{ name: "forward", x: 1, y: 4 }, { name: "forward", x: 0, y: 0 }]);
+  expect(restored.correlation).toBeCloseTo(1);
+  expect(restored).toEqual(scatterPlotPoints(features, xs, ys));
 });

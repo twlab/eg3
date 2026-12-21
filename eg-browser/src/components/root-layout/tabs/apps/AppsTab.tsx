@@ -10,17 +10,26 @@ import {
   SignalIcon,
 } from "@heroicons/react/24/outline";
 import NavigationStack, {
-  NavigationDestination,
+  type NavigationDestination,
+  type NavigationPath,
 } from "../../../core-navigation/NavigationStack";
 import DescriptiveNavigationLink from "../../../ui/navigation/DescriptiveNavigationLink";
-import GenePlot from "./destinations/GenePlot";
 import { GoLivePanel, useLiveControls } from "./destinations/GoLive";
-import ScatterPlot from "./destinations/ScatterPlot";
 import Session from "./destinations/Session";
 import Screenshot from "./destinations/Screenshot";
 import { BASIC } from "wuepgg3-track/src/lib/browserFeatures";
 import FetchSequence from "./destinations/FetchSequence";
 import RegionSetSelector from "./destinations/region-set/RegionSetSelector";
+
+const PlotApp = lazy(() => import("./destinations/PlotApp"));
+
+function GenePlot() {
+  return <Suspense fallback={<p role="status">Loading Gene Plot…</p>}><PlotApp scatter={false} /></Suspense>;
+}
+
+function ScatterPlot() {
+  return <Suspense fallback={<p role="status">Loading Scatter Plot…</p>}><PlotApp scatter /></Suspense>;
+}
 
 const MoviePanel = BASIC ? null : lazy(() => import("./destinations/DynamicRecord"));
 
@@ -35,7 +44,7 @@ export default function AppsTab({
 }: {
   signedIn: boolean;
   panelCounter?: number;
-  onNavigationPathChange?: (path: any) => void;
+  onNavigationPathChange?: (path: NavigationPath) => void;
 }) {
   const live = useLiveControls();
   const destinations: NavigationDestination[] = useMemo(

@@ -2,6 +2,8 @@
 sidebar_position: 4
 ---
 
+import useBaseUrl from '@docusaurus/useBaseUrl';
+
 # Apps
 
 Open **Apps** in the top bar and choose a tool. Use the back arrow to return to the list of apps. Select [**Keep open**](browsing-ui.md#work-with-panels) to work with the tracks while the panel is open. Press **Esc** or click **×** to close it.
@@ -13,6 +15,7 @@ Scroll or drag the lower-right corner of the panel to see more tools. **Export M
 - [Region Set View](#region-set-view) displays genes or regions side by side.
 - [Gene Plot](#gene-plot) summarizes a numerical track over a gene or region set.
 - [Scatter Plot](#scatter-plot) compares two numerical tracks over a gene or region set.
+- [Save and reopen an analysis](#save-and-reopen-an-analysis) covers figures, tables and plot settings.
 - [Session](#session) lets guests save, share and load sessions.
 - [Go Live](./share-settings-help.md#go-live) lets a presenter share a view with read-only followers. Signed-in hosts can also [collaborate on tracks](./share-settings-help.md#collaborate-on-tracks) with approved editors.
 - [Screenshot](#screenshot) exports selected tracks as SVG, PDF or high-resolution PNG.
@@ -124,9 +127,7 @@ Changing the plot type redraws the same data. Click **Plot** again after changin
 
 Drag a rectangle to zoom in, or use **+** and **−**. Choose **Pan** to move around the enlarged plot. Double-click the plot or choose **Reset axes** to return to the full view.
 
-Choose **Download SVG** to save the current view. The axes, labels, lines and boxes are editable in a vector graphics editor. Heatmap cells are embedded as a single image in the SVG.
-
-![The plot toolbar with the download button](./img/apps-gene-plot-download.png)
+Choose [**Export**](#save-and-reopen-an-analysis) to save the figure, values or complete analysis.
 
 ## Scatter Plot
 
@@ -142,7 +143,42 @@ Each point represents one region. Its horizontal and vertical positions show the
 
 Hover over a point to see its two values and the region name. In this example the point at the upper right is GAPDH. The correlation for the 12 promoters is `R = 0.7825`. The plot omits regions missing either measurement. A single pair or a constant axis gives **R unavailable**.
 
-Use **Box select** or **Lasso select** to highlight a group of points. The selection count appears above the plot. The correlation still describes all plotted pairs. **Reset axes** clears the selection and restores the full view. Choose **Download PNG** to save the current view.
+Use **Box select** or **Lasso select** to highlight a group of points. The selection count appears above the plot. The correlation still describes all plotted pairs. **Reset axes** clears the selection and restores the full view. Choose **Export → PNG** to save the current view.
+
+## Save and reopen an analysis
+
+Try the 12-promoter example without loading any tracks. Download the <a href={useBaseUrl('/downloads/plots/hg38-promoters-gene.json')} download="hg38-promoters-gene.json">Gene Plot analysis</a> or <a href={useBaseUrl('/downloads/plots/hg38-promoters-scatter.json')} download="hg38-promoters-scatter.json">Scatter Plot analysis</a>. Open **hg38**, choose the matching tool under **Apps**, click **Open analysis** and select the downloaded JSON. You should see 50 boxes or 12 points with `R = 0.7825`.
+
+### Choose an export
+
+Click **Export** above either chart. Zooming, hiding a line or selecting points changes the figure. The table always includes the full set.
+
+![Export options for figures, values and a complete analysis](./img/apps-gene-plot-download.png)
+
+| Format | What you get |
+| --- | --- |
+| SVG | Editable axes, labels and marks. The heatmap cells form one embedded image. |
+| PNG | The current view at 1× to 4×. The default 3× gives 2700 × 1800 pixels. |
+| TSV or CSV | All bin values or regional means with names, intervals, strand and track labels. |
+| JSON | The plotted values, assembly, intervals, tracks, settings, zoom and selections for **Open analysis**. |
+| ZIP | `figure.svg`, `figure.png`, `values.tsv`, `analysis.json` and a `README.txt` describing the calculation. Box plots also include `summary.tsv` with quartiles, whiskers and outlier counts. |
+
+### Reopen or recompute
+
+If you saved a ZIP, extract it first. In the original assembly, choose **Apps → Gene Plot** or **Apps → Scatter Plot**, then **Open analysis** and select the JSON. Opening reads the saved values locally. It leaves the current session alone and makes no requests to the track URLs in the file.
+
+To repeat the calculation, keep the **Saved** region set selected. Check the numerical tracks and click **Plot**. The browser preselects a remote track only when its address, type, index and chromosome naming match a single track in the current view. Add missing tracks or reopen local files first. The saved intervals already include the flanks. Updated source files can produce different values.
+
+Review the region names, coordinates, values, track labels and URLs before sharing. The JSON can include public file addresses. It omits local file contents and URLs with query strings. Saving and reopening an analysis supports up to 10,000 regions and a 32 MiB JSON file.
+
+### Read the values
+
+Each region has a one-based `region_id` in input order. Coordinates include the flanks and use zero-based starts and exclusive ends. Text that a spreadsheet might treat as a formula starts with an extra apostrophe.
+
+- **Gene Plot** numbers bins from 1 in strand order. Use `bin_start` and `bin_end` for the genomic bounds. In genomic order, each overlapping record contributes its value times its full length to the first bin ending at or beyond the record end, or to the last bin if it extends farther. The total is divided by bin width. Empty bins are zero. The `hidden` column marks lines hidden in the legend. Box plots use type 5 sample quantiles and whiskers extending to the outermost values within 1.5 interquartile ranges.
+- **Scatter Plot** takes the unweighted mean of each track’s records in each region. Missing values are blank and measured zeros remain zero. Only rows with `paired=true` contribute to the plot and Pearson correlation. The `selected` column marks highlighted points.
+
+For dense indexed bedGraph tracks, the reader can sample intervals containing more than 100,000 records. Use smaller intervals if every record must contribute.
 
 ## Session
 
