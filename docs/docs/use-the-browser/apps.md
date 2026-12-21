@@ -6,9 +6,9 @@ sidebar_position: 4
 
 Open **Apps** in the top bar and choose a tool. Use the back arrow to return to the list of apps. Select [**Keep open**](browsing-ui.md#work-with-panels) to work with the tracks while the panel is open. Press **Esc** or click **×** to close it.
 
-![The Apps panel](./img/apps-menu.png)
+![The Apps panel with all eight tools available to guests in the full browser](./img/apps-menu.png)
 
-Some examples below show an earlier panel layout. The instructions use the current control names.
+Scroll or drag the lower-right corner of the panel to see more tools. **Export Movie** is available in the full browser. **Go Live** appears on sites that support presentations.
 
 - [Region Set View](#region-set-view) displays genes or regions side by side.
 - [Gene Plot](#gene-plot) summarizes a numerical track over a gene or region set.
@@ -21,7 +21,7 @@ Some examples below show an earlier panel layout. The instructions use the curre
 
 ## Region Set View
 
-A region set is a list of genes and/or genomic regions. The Browser can show all the regions of a set next to each other in one view, so you can compare the same tracks across many loci at once. Region sets are also the input of [Gene Plot](#gene-plot) and [Scatter Plot](#scatter-plot). They are kept in the current session.
+A region set lets you compare the same tracks across genes and genomic regions, even on different chromosomes. Save a set in the current session to view its regions side by side or use it in [Gene Plot](#gene-plot) and [Scatter Plot](#scatter-plot).
 
 ### Create a set
 
@@ -37,7 +37,7 @@ A region set is a list of genes and/or genomic regions. The Browser can show all
 
    ![The Gene source menu and input list for a new hg38 region set](./img/apps-region-set-input.png)
 
-4. Click **Add** and check the locations and strands. The gene symbol gives the whole annotated gene span. The transcript ID gives that transcript’s range. The table shows 1-based positions, just like the search bar. **Clear** empties the text box.
+4. Click **Add** and check the locations and strands. The table shows 1-based positions. The gene symbol gives the whole annotated gene span. Use a transcript ID when you want the start and end of a particular isoform. **Clear** empties the text box.
 
 Only the selected source is queried. [Searchable refBed](../tracks/searchable-refbed.md) supports gene and transcript IDs present in the index. Indexed bigGenePred tracks support exact symbols and transcript accessions. **Reference genes** sends names to the gene service. Coordinates work on their own, even on genomes without gene search.
 
@@ -47,13 +47,30 @@ If a name matches multiple locations, enter the coordinates of the one you want.
 
 ### Edit the set
 
-1. Give the set a **Set name** you can recognize in Gene Plot and Scatter Plot.
-2. Under **Add or remove regions**, enter a **Name** and **Locus** and click **Add**. To paste more genes or coordinates, click **Add Multiple** and check the **Gene source** for the new rows. Existing rows keep their saved coordinates. Click a column heading to sort the table or **Delete** to remove a row.
-3. Under **Flanking region**, choose **Whole region**, **Region start** or **Region end** from the **Surrounding** menu. Set **Upstream bases** and **Downstream bases** to add sequence on either side. These directions follow each feature’s strand. Check the result in **Coordinates to view**.
+To follow the promoter comparison below, start a new set on **hg38** with **GENCODE v50**. Paste these 12 symbols and click **Add**.
 
-The Browser flips features on the negative strand to read from 5′ to 3′. Check **No flip for regions on the negative strand** to keep them in genome orientation.
+```text
+ALB
+AFP
+APOA1
+TTR
+GAPDH
+ACTB
+TP53
+MYC
+SOX2
+PAX6
+GATA1
+MYOD1
+```
 
-To compare the promoters of these 12 genes, select **Region start** and set both flanks to 2,000 bases.
+1. Enter `Example promoters` under **Set name** so you can find the set in both plot tools.
+2. Under **Flanking region**, choose **Region start** from the **Surrounding** menu. Set **Upstream bases** and **Downstream bases** to `2000` each. You can also center the flanks on **Region end** or extend the **Whole region**.
+3. Check **Coordinates to view**. Each window now spans 4 kb around the gene start. The start of a negative-strand gene such as TP53 is at its higher genomic coordinate. By default, the browser flips negative-strand regions to read 5′ to 3′.
+
+:::caution
+Leave **No flip for regions on the negative strand** unchecked for this comparison. Selecting it changes the strand and can move a window to the opposite end of a gene. Clearing the checkbox does not restore the original strand. If you selected it, click **Cancel** and reopen the saved set or paste the list again.
+:::
 
 ![The region set editor with a flanking region of 2 kb around each gene start](./img/apps-region-set-edit.png)
 
@@ -61,7 +78,7 @@ Click **Save changes** to add the set to the list or **Cancel** to discard it.
 
 ![A saved region set](./img/apps-region-set-list.png)
 
-Click the pencil icon (**Edit set**) to change a set or the trash icon (**Delete set**) to remove it.
+Use the pencil icon (**Edit set**) to change a set or the trash icon (**Delete set**) to remove it. In the editor, click a column heading to sort the table or **Delete** to remove a row. Under **Add or remove regions**, enter a **Name** and **Locus** and click **Add**. To paste more genes or coordinates, click **Add Multiple** and check the **Gene source** for the new rows. Existing rows keep their saved coordinates.
 
 ### Enter and exit the region set view
 
@@ -69,32 +86,39 @@ Click **Enter View** next to a set. Its row now shows **Active view**, and **Exi
 
 ![A region set in use as the current view](./img/apps-region-set-active.png)
 
-Close the panel to see the regions side by side in set order, with their names above the tracks. The box in the top bar shows the span from the first to the last region.
+Close the panel to see the regions side by side in set order. The navigator labels each region above the tracks.
 
-![Twelve promoters viewed side by side](./img/apps-region-set-view.png)
+To reproduce the view and plots below, add **GENCODE v50** from [**Annotation Tracks**](tracks-menu.md#annotation-tracks). In [**Tracks → ENCODE → ChIP signals**](tracks-menu.md#find-an-encode-signal), search for each file accession and add both liver bigWig tracks. The examples use shortened labels.
 
-To go back to the normal genome view, open **Apps** > **Region Set View** and click **Exit region set view**.
+| File accession | Track label | Signal |
+| --- | --- | --- |
+| `ENCFF151YYY` | H3K4me3 | Fold change over control |
+| `ENCFF905FLR` | H3K27ac | Fold change over control |
+
+![GENCODE v50, H3K4me3 and H3K27ac across twelve promoter windows from ALB to MYOD1](./img/apps-region-set-view.png)
+
+To return to the normal genome view, open **Apps → Region Set View** and click **Exit region set view**. You can still plot the saved set after you exit.
 
 ## Gene Plot
 
-Gene Plot shows the overall signal of a numerical track over a gene or region set. Each region (after flanking, see [Edit the set](#edit-the-set)) is split into the same number of bins, read 5' to 3' relative to its strand, and the track's average value in each bin is computed. Only tracks of type `bigwig` and `bedgraph` that are in the current view can be chosen.
+Gene Plot divides each region, including its [flanking sequence](#edit-the-set), into the same number of bins. It reads each region 5′ to 3′ relative to its strand and averages the signal in each bin. Choose a bigWig or bedGraph track from the current view.
 
 1. Open **Apps** > **Gene Plot**. If you have no region sets, [create one](#create-a-set) in the same panel.
-2. Choose your **Region set** and **Numerical track**.
-3. Choose a **Plot type** (**Box**, **Line** or **Heatmap**) and set **Data points** to the number of bins per region (50 to 100).
+2. Choose your **Region set** and **Numerical track**. For this example, choose **Example promoters** and the H3K4me3 signal.
+3. Choose a **Plot type** (**Box**, **Line** or **Heatmap**) and set **Data points** to the number of bins per region (50 to 100). With 50 bins across each 4 kb window, each bin covers 80 bases.
 4. Click **Plot**. The plot appears below the controls when the data finish loading.
 
-The **Box** plot shows the distribution of track values across regions in each bin. Use **Box color** to change the color after plotting. Here the H3K4me3 signal peaks at the gene starts, in the middle of the 4 kb windows.
+The **Box** plot shows the distribution of track values across regions in each bin. Use **Box color** to change the color after plotting.
 
-![A gene plot of H3K4me3 over 12 promoters, as box plot](./img/apps-gene-plot-box.png)
+![H3K4me3 signal across 12 promoters, summarized in 50 box plots](./img/apps-gene-plot-box.png)
 
-The **Line** plot draws one line per region and lists the region names in the legend.
+The **Line** plot draws one line per region. Use the legend to identify the highest peak near bin 39.
 
-![Gene plot, line plot](./img/apps-gene-plot-line.png)
+![The cyan GAPDH line peaks near bin 39](./img/apps-gene-plot-line.png)
 
-The **Heatmap** shows one row per region.
+The **Heatmap** shows one row per region. Look for the same peak in the GAPDH row.
 
-![Gene plot, heatmap](./img/apps-gene-plot-heatmap.png)
+![H3K4me3 heatmap with a strong signal in the GAPDH row](./img/apps-gene-plot-heatmap.png)
 
 Changing the plot type redraws the same data. Click **Plot** again after changing the set, track or number of data points. If the plot is wider than the panel, scroll horizontally within the plot to see the labels and controls.
 
@@ -107,22 +131,26 @@ Hover over the plot to show its toolbar at the top right. Click the camera icon 
 Each point represents one region. Its horizontal and vertical positions show the mean values of the two selected tracks in that region. The plot displays their Pearson correlation as `R`.
 
 1. Open **Apps** > **Scatter Plot**. If needed, [create a region set](#create-a-set) in the same panel.
-2. Choose your **Region set**.
-3. Choose a bigWig or bedGraph track from the current view for **Numerical track (X-axis)** and another for **Numerical track (Y-axis)**.
-4. Set the **Marker size** and **Marker color**.
+2. Choose your **Region set**, for example **Example promoters**.
+3. Choose a bigWig or bedGraph track from the current view for **Numerical track (X-axis)** and another for **Numerical track (Y-axis)**. The example uses H3K4me3 on the X-axis and H3K27ac on the Y-axis.
+4. Set the **Marker size** and **Marker color**. The example uses size 10.
 5. Click **Plot**.
 
-![H3K4me3 against H3K27ac over 12 promoters](./img/apps-scatter-plot.png)
+![H3K4me3 and H3K27ac across 12 promoters with the GAPDH point highlighted](./img/apps-scatter-plot.png)
 
-Hover over a point to see its two values and the region name. Click the camera icon on the plot toolbar to download an image.
+Hover over a point to see its two values and the region name. In this example the point at the upper right is GAPDH. Click the camera icon on the plot toolbar to download a PNG.
 
 ## Session
 
-Guests can open **Apps** > **Session**. If you are signed in, open [**My sessions**](manage-sessions.md#my-sessions). You can upload a session file or download the current session or its tracks as JSON. Depending on the site, you may also see [Save online](manage-sessions.md#save-online) or [legacy bundle controls](manage-sessions.md#save-a-session-remotely-and-share-it).
+Guests can open **Apps → Session**. If you are signed in, use [**My sessions**](manage-sessions.md#my-sessions) on the top bar.
 
-![The Session app](./img/apps-session.png)
+- **Download current session** saves the view as a JSON file. To reopen it as a new session, drop the file under **Load a session**.
+- **Download as datahub** saves the track list as JSON so you can reuse it in another view.
+- If your site offers [**Save online**](manage-sessions.md#save-online), anyone with the guest link can view and edit the session. The link expires after 90 days and you cannot revoke it early. Check your track URLs for private data or access tokens before saving.
 
-All of this is described in [Manage sessions](manage-sessions.md).
+![Guest Session panel with online sharing, JSON downloads and a drop area for a session file](./img/apps-session.png)
+
+For older links, see [Open an old bundle on an upgraded site](manage-sessions.md#open-an-old-bundle-on-an-upgraded-site) or [legacy Firebase bundles](manage-sessions.md#save-a-session-remotely-and-share-it). See [Manage sessions](manage-sessions.md) for more options.
 
 ## Screenshot
 
@@ -162,23 +190,30 @@ The Browser creates the file locally. If MP4 encoding is unavailable in your bro
 
 ## Fetch Sequence
 
-Fetch Sequence gets the genomic DNA sequence, in FASTA format, of the current view or of a list of regions. It works for genomes that have a sequence file; otherwise it says "Genomic sequence is not added to this genome yet."
+Use **Apps → Fetch Sequence** to get reference DNA in FASTA format for the current region or a list of regions. The assembly needs a reference sequence file. The examples below use **hg38** and 1-based coordinates with both endpoints included.
 
 ### Sequence of the current view
 
-1. Navigate to the region you want. Keep it at 10 kb or less.
-2. Click **Apps**, then **Fetch Sequence**. The panel names the current region.
-3. Click **Fetch**. The sequence appears below; **Copy** copies it to the clipboard and **Clear** removes it.
+1. Navigate to a region of 10 kb or less. Try `chr4:73404001-73404600` on hg38.
+2. Open **Apps → Fetch Sequence** and check the coordinates under **Current region**.
+3. Click **Fetch**. The example returns 600 bases. Click **Copy** to copy the FASTA header and sequence, or **Clear** to remove the result.
 
-![The sequence of a 600 bp region](./img/apps-fetch-sequence.png)
+![A 600 bp FASTA record for the current region on chromosome 4](./img/apps-fetch-sequence.png)
 
 ### Sequences of a list of regions
 
-1. In the box below, enter up to 100 coordinates, one per line, for example `chr12:6534300-6534520`. Regions longer than 10 kb are skipped (they come back with an empty sequence).
-2. Click **Batch fetch**. Each region is returned as a FASTA record. **Copy** copies them all, and **Reset** empties the box.
+1. Under **List of regions**, replace the sample text with up to 100 regions, one per line. Try these two regions on hg38.
 
-![Batch fetch of two regions](./img/apps-fetch-sequence-batch.png)
+   ```text
+   chr12:6534300-6534520
+   chr17:7687480-7687560
+   ```
+
+2. Click **Batch fetch**. The records appear in input order. The first contains 221 bases and the second contains 81.
+3. Click **Copy** beside **Batch fetch** to copy all the records. **Reset** clears the input box and leaves the previous results visible until you fetch again.
+
+![Two FASTA records for the chromosome 12 and chromosome 17 regions](./img/apps-fetch-sequence-batch.png)
 
 :::note
-The 10 kb limit is only enforced for the list. **Fetch** for the current view also returns longer regions, but a long sequence makes the panel slow to use.
+**Batch fetch** skips regions longer than 10 kb, leaving a header with an empty sequence. For **Current region**, 10 kb is a recommendation. Longer sequences can slow the panel down.
 :::

@@ -14,7 +14,7 @@ With a searchable **refBed** track, you can find a gene by symbol or ID, compare
 
 To put this same track and search on your website, [download the gene explorer example](../embedding.md#javascript).
 
-1. Open [Human hg38](https://epigenomegateway.wustl.edu/browser/?genome=hg38) and click the coordinates in the top bar to open **Regions**. The **GENCODE v50** tab works even when the track is hidden.
+1. Open [Human hg38](https://epigenomegateway.wustl.edu/browser/?genome=hg38) and click the coordinates in the top bar to open **Find a region**. The **GENCODE v50** tab works even when the track is hidden.
 2. Type `TP53` and select **TP53**. The v50 example has **40 isoforms**. Hover over a transcript to see its exons, strand and description. Click a transcript to jump to its coordinates.
 3. To see the gene models on the genome, open **Tracks → Annotation Tracks**, expand **hg38** and click **+** beside **GENCODE v50** under **Genes**.
 
@@ -56,7 +56,7 @@ To verify a download, save <a href={useBaseUrl('/downloads/refbed/SHA256SUMS')} 
 
 ## Add a remote refBed {#remote}
 
-Use this form for your own hosted files or to practice with v50. If v50 is already on screen, you can skip this step.
+Hosting the name index alone does not enable search. To use it in the current view, add the track with its name index URL. To make the tab available whenever someone opens the genome, [add the indexed track to the genome catalog](#catalog). The hg38 catalog already includes v50.
 
 1. In **Tracks → Remote Tracks → Add Tracks**, choose **refBed**. Paste the HTTPS address of the compressed data into **File URL**. For the hg38 example, copy the line below.
 
@@ -66,7 +66,7 @@ Use this form for your own hosted files or to practice with v50. If v50 is alrea
 
 2. Leave **Index URL** blank if the Tabix file has the same URL followed by `.tbi`. For a [CSI index](#long-contigs) or a custom location, enter the full index URL.
 3. Beside **Gene search index URL**, select **Use default** to append `.names.tsv.gz` to the data path, or paste the name index URL. Leave it blank for display only.
-4. Check **Assembly**, enter a **Track Label** and click **Add Track**. Open **Regions** and select the track's tab.
+4. Check **Assembly**, enter a **Track label** and click **Add Track**. Click the coordinates in the top bar to open **Find a region** and select the track's tab.
 
 ![Remote Tracks filled in for hg38, with the Tabix URL left blank and Use default filling the name index URL](./img/file-tracks-refbed-search.png)
 
@@ -241,7 +241,7 @@ Finish uploading the new files before reloading. If the compressed data changed,
 | What changed? | What to do |
 | --- | --- |
 | The visible track or its indexes | Right-click that track alone and choose **Reload track**. The Browser redraws the current region with fresh data and Tabix information. It also clears the configured name index. An open search refreshes immediately. Otherwise the next lookup fetches it. |
-| Only search needs refreshing, or the track is hidden | Open **Regions**, choose the refBed tab and click **Reload index**. This downloads the name index again, even with an empty search box. Selecting a result reads the updated Tabix index and transcript data. The track drawing stays as it was. |
+| Only search needs refreshing, or the track is hidden | Open **Find a region**, choose the refBed tab and click **Reload index**. This downloads the name index again, even with an empty search box. Selecting a result reads the updated Tabix index and transcript data. The track drawing stays as it was. |
 
 Both actions bypass the local browser cache for the refreshed files. The search keeps your query, closes any stale transcript preview and checks the new results. Other annotation tabs keep their indexes. If the download fails, choose **Retry**. **Reference genes** uses a web service and has no file index to reload.
 

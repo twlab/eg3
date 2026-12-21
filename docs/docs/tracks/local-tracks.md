@@ -2,101 +2,110 @@
 sidebar_position: 4
 ---
 
+import useBaseUrl from '@docusaurus/useBaseUrl';
+
 # Local tracks
 
-Not every research group can set up a web server with CORS enabled. With local tracks you can **view** track files that are on your own computer. The files are read by your web browser only; they are not uploaded to any server. The files must be in the same formats as tracks hosted on a web server; see [file-based tracks](./file-tracks.md) for the formats and how to prepare them.
+Use **Tracks → Local Tracks** to view files on your computer. Your web browser reads the files locally without uploading them to a server. Use [Add Local Track](#view-local-files-as-tracks) to open one file type at a time, or [Add Local Hub](#view-files-or-a-folder-as-a-data-hub) to open several types together with saved labels and colors.
 
-You can add local files one type at a time, or describe many files of different types in a `hub.config.json` file and load them together as a local data hub.
-
-:::warning
-After a page refresh, the browser remembers the track names and settings but loses access to your local files. If a row says **Re-add your file in Tracks → Local Tracks**, remove that row and choose the file again. For indexed tracks, select the matching index too. A [local data hub](#view-files-or-a-folder-as-a-data-hub) lets you reopen several files at once. To save tracks in a session or share them, host the files on a web server and add them as [remote tracks](../use-the-browser/tracks-menu.md).
-:::
-
-![Local tracks after a page refresh](./img/local-tracks-after-reload.png)
+<a href={useBaseUrl('/downloads/local/eg3-local-tracks.zip')} download="eg3-local-tracks.zip">Download the local tracks example (ZIP)</a> and extract it into a folder. Leave the `.gz` file compressed. Open **hg38** and go to `chr17:7660000-7690000`. The example contains two simulated signals for practice. Signal B is included in two formats so you can compare the results.
 
 ## View local files as tracks
 
-1. Click **Tracks** in the navigation bar, then **Local Tracks**. The **Add Local Track** tab opens.
-2. Choose the **Track Type**.
-3. Drag your files onto the **Track File** box, or click the box and select them.
-4. Check the **Assembly** (the current genome; if the view contains a genome comparison track, the other genome is also offered).
-5. Optionally type **Options** in JSON format, for example `{ "color": "red", "height": 60 }`. They are applied to every track you add with this form; see [track properties](../datahub/track_properties.md).
-6. Click **Add Track**. The message "Track added successfully" appears, and the tracks are added at the bottom of the view, labeled with their file names.
+1. Open **Tracks → Local Tracks → Add Local Track**.
+2. In **Track type**, choose **bigWig**. Under **Track file**, click **Choose files or drop them here** and select `Signal-A.bigWig` and `Signal-B.bigWig` together. You can also drag both files onto the box.
+3. Check that **Assembly** is **hg38**. When comparing genomes, choose the assembly that matches the files.
+4. Optionally enter `{"color": "#1565a8", "height": 64}` in **Options** to draw both tracks in blue. The [JSON options](../datahub/track_properties.md) apply to every file in the selection.
+5. Click **Add Track**. When **Track added successfully** appears, the two tracks are at the bottom of the view, labeled with their file names.
+6. Change **Track type** to **bedGraph**. Select `Signal-B.bedGraph.gz` and its index `Signal-B.bedGraph.gz.tbi` together. Replace **Options** with `{"color": "#187665", "height": 64}` for green, then click **Add Track** again.
 
-![The Add Local Track tab](./img/local-tracks-form.png)
+![Add Local Track with the bedGraph and its matching Tabix index selected for hg38](./img/local-tracks-form.png)
 
-The **Track Type** list has two groups:
+Close the panel. The bottom two rows show the same peaks because both files contain Signal B.
 
-| Group | Track types | What to select |
+![Two blue bigWig rows and a green bedGraph row showing the same peaks as the second bigWig](./img/local-tracks-added.png)
+
+### Which files should I select?
+
+Local tracks use the same [file formats](./file-tracks.md) as remote tracks. For plain text files without an index, use [Local Text Tracks](./text-tracks.md).
+
+| Select | Track types | Files to open together |
 | --- | --- | --- |
-| Select only the track file (can select many) | bigWig, bigBed, [rgbpeak](./file-tracks.md#rgbpeak), bigGenePred, HiC, bigInteract, dynseq, G3D | One or more files of the chosen type. Each file becomes one track. |
-| Select track + index file (1 pair at a time) | bedGraph, methylC, modbed, categorical, bed, [pairwise, snv, snv2](./file-tracks.md#segments), [omero4dn](./image-tracks.md#4dn), vcf, refBed, longrange, [longrangecolor](./file-tracks.md#longrangecolor), qBED, BAM | The bgzip-compressed data file **and** its index file, selected together. The index must have the name of the data file plus `.tbi` (`.bai` for BAM), for example `sample.bedGraph.gz` and `sample.bedGraph.gz.tbi`. |
+| Track files only | bigWig, bigBed, [rgbpeak](./file-tracks.md#rgbpeak), bigGenePred, HiC, bigInteract, dynseq, G3D (Full browser) | One or more files of the chosen type. Each file becomes one track. |
+| Track and Tabix index | bedGraph, methylC, modbed, categorical, bed, [pairwise, snv, snv2](./file-tracks.md#segments), [omero4dn](./image-tracks.md#4dn), vcf, refBed, longrange, [longrangecolor](./file-tracks.md#longrangecolor), qBED | A bgzip-compressed file and its matching `.tbi` index, such as `sample.bedGraph.gz` and `sample.bedGraph.gz.tbi`. |
+| BAM and its index | BAM | A BAM file and its matching `.bai` file, such as `sample.bam` and `sample.bam.bai`. |
+
+If you see **Please select both track and index files**, check that the index name includes the full data file name and select both files in one step.
 
 For **bigGenePred**, select a single `.bb` file to display transcripts. Gene search requires a [remote bigGenePred track with Trix files](./file-tracks.md#biggenepred).
 
 For **refBed**, select only `genes.refbed.gz` and `genes.refbed.gz.tbi`. This displays the transcripts locally. To search by symbol or ID, [host the three files](./searchable-refbed.md#hosting) and add a remote track. If only the hub JSON is on your computer, use [Upload Hub File](./searchable-refbed.md#hub) with full HTTPS addresses for the remote files.
 
-If you choose a type of the second group but select only the data file, the message "Please select both track and index files" appears.
-
-In the example below, two bigWig files were added at once, then a bedGraph file with its index (`smooth_muscle_H3K27ac.bedGraph.gz` and `smooth_muscle_H3K27ac.bedGraph.gz.tbi`):
-
-![Two local bigWig tracks and one local bedGraph track](./img/local-tracks-added.png)
-
 ## View files or a folder as a data hub
 
-To view many files of different types at once, put them in one folder together with a file named `hub.config.json` that lists them. Each entry of `hub.config.json` describes one file:
+The example ZIP includes a local hub that opens all three tracks at once. If you already added the tracks individually, remove those rows first to avoid duplicates.
+
+1. In **Tracks → Local Tracks**, switch to **Add Local Hub**.
+2. Click **Choose folder** and select the extracted folder. Alternatively, click **Choose multiple files** or drop all five files together on that box. Include `hub.config.json` and the `.tbi` index.
+3. The tracks open immediately. Close the panel when it shows **3 tracks added**.
+
+![Add Local Hub showing the two ways to select files and confirmation that three tracks were added](./img/local-tracks-hub-form.png)
+
+The hub gives each row its own label and color. The orange and green tracks both show Signal B.
+
+![Local data hub showing Signal A in blue, Signal B in orange and Signal B bedGraph in green](./img/local-tracks-hub-added.png)
+
+### Make your own local hub
+
+Keep the data files, indexes and a file named `hub.config.json` together in one folder. The example folder contains these five files.
+
+```text
+hub.config.json
+Signal-A.bigWig
+Signal-B.bigWig
+Signal-B.bedGraph.gz
+Signal-B.bedGraph.gz.tbi
+```
+
+List the tracks in display order in `hub.config.json`. The example uses these settings.
 
 ```json
 [
   {
-    "filename": "smooth_muscle_H3K4me3.bigWig",
+    "filename": "Signal-A.bigWig",
     "type": "bigwig",
-    "name": "H3K4me3",
-    "options": { "color": "red", "height": 60 }
+    "name": "Signal A",
+    "options": { "color": "#1565a8", "height": 64 }
   },
   {
-    "filename": "smooth_muscle_H3K27ac.bigWig",
+    "filename": "Signal-B.bigWig",
     "type": "bigwig",
-    "name": "H3K27ac",
-    "options": { "color": "orange", "height": 60 }
+    "name": "Signal B",
+    "options": { "color": "#b94d25", "height": 64 }
   },
   {
-    "filename": "smooth_muscle_H3K27ac.bedGraph.gz",
+    "filename": "Signal-B.bedGraph.gz",
     "type": "bedgraph",
-    "name": "H3K27ac bedGraph",
-    "options": { "color": "green" }
+    "name": "Signal B bedGraph",
+    "options": { "color": "#187665", "height": 64 }
   }
 ]
 ```
 
-- `filename` is the name of the file in the folder, and `type` its track type.
-- `name`, `label`, `options` and `metadata` work as in a remote data hub; see [datahub syntax](../datahub/datahub.md) and [track properties](../datahub/track_properties.md).
-- For types that need an index (bedGraph, bed, methylC, BAM, etc.), put the index file in the same folder, named after the data file plus `.tbi` (`.bai` for BAM). Do not list the index file in `hub.config.json`.
-- Files that are not listed in `hub.config.json` are skipped. Tracks are added in the order of `hub.config.json`.
+- Set `filename` to the exact file name and `type` to the track type. Files missing from the folder or the list are skipped.
+- Use `name`, `label`, `options` and `metadata` as in a [remote data hub](../datahub/datahub.md). See [track properties](../datahub/track_properties.md).
+- Keep each index beside its data file using the naming rules [above](#which-files-should-i-select). Omit index files from the JSON list.
 
-The folder for the example above contains:
+If the panel asks for `hub.config.json`, check the file name and include it in your selection. If **No tracks matched** appears, compare the `filename` entries with the file names in the selected folder.
 
-```text
-hub.config.json
-smooth_muscle_H3K27ac.bedGraph.gz
-smooth_muscle_H3K27ac.bedGraph.gz.tbi
-smooth_muscle_H3K27ac.bigWig
-smooth_muscle_H3K4me3.bigWig
-```
+## Reopen files after a refresh
 
-To load it:
+After a page refresh, the Browser remembers your track names and settings but loses access to the local files. If a row says **Re-add your file in Tracks → Local Tracks**, remove the row and select the file again. Include its index if needed. A [local hub](#view-files-or-a-folder-as-a-data-hub) lets you reopen several files in one step.
 
-1. Click **Tracks**, then **Local Tracks**, and switch to the **Add Local Hub** tab.
-2. Click **Choose folder** to select the hub directory. Alternatively, click **Choose multiple files** or drop all the files there together, including `hub.config.json` and any indexes.
+![After a refresh, the three local rows retain their names and prompt you to re-add the files](./img/local-tracks-after-reload.png)
 
-![The Add Local Hub tab](./img/local-tracks-hub-form.png)
-
-The tracks are added right away, with the names and options given in `hub.config.json`:
-
-![Tracks of the local data hub](./img/local-tracks-hub-added.png)
-
-If no file is named `hub.config.json`, or none of the listed files is found, nothing is added.
+To include the tracks in an online session or share them with others, host the files on a web server and add them as [Remote Tracks](../use-the-browser/tracks-menu.md#remote-tracks).
 
 ## See also
 
-- [Local text tracks](./text-tracks.md), to view plain-text bed, bedGraph or interaction files without compressing or indexing them.
+- [Local text tracks](./text-tracks.md) for plain-text bed, bedGraph and interaction files without compression or indexing.

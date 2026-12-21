@@ -6,24 +6,28 @@ sidebar_position: 9
 
 ## boxplot
 
-A `boxplot` track shows numerical data as box plots. It reads the same files as the numerical tracks, [bigWig](file-tracks.md#bigwig) or [bedGraph](file-tracks.md#bedgraph). The view is divided into windows a few pixels wide (5 pixels by default). For each window, the track draws a box from the first to the third quartile of the values in it, a line at the median, and a vertical line showing the spread of the values. This gives a quick sense of how variable a signal is along the region, which a bar chart of averages hides.
+A `boxplot` track shows how values in a [bigWig](file-tracks.md#bigwig) file vary across a region. Each box summarizes one window, five pixels wide by default. The box spans the first to third quartile, and the horizontal line marks the median. Hover over a box to see the number of values, quartiles and median.
 
 ### Add a boxplot track
 
-Adding a boxplot track is the same as adding a numerical track, except that you choose `boxplot` as the track type:
+To try the example, open **hg38** at `chr7:27080000-27230000`. Copy the URL of the phyloP 100-way conservation scores below.
 
-1. Open **Tracks** > **Remote Tracks**.
-2. In **Track Type**, choose **boxplot — show numerical data as boxplots** (in the **Stats** group).
-3. Paste the URL of the bigWig file, or of the bgzip-compressed and tabix-indexed bedGraph file, in **File URL**.
-4. Check the **Assembly**, type a **Track Label** if you like, and click **Add Track**.
+```text
+https://vizhub.wustl.edu/public/hg38/conservation/hg38.phyloP100way.bw
+```
 
-![The Remote Tracks form filled in for a boxplot track](./img/stats-tracks-add.png)
+1. Open **Tracks → Remote Tracks → Add Tracks**.
+2. In **Track type**, choose **boxplot** under **Stats**.
+3. Paste the bigWig address into **File URL**. If your data are in [bedGraph](file-tracks.md#bedgraph) format, convert them to bigWig first.
+4. Check that **Assembly** is **hg38**. Optionally enter **phyloP 100-way** in **Track label**, then click **Add Track**.
 
-The example uses the hg38 phyloP 100-way conservation scores, `https://vizhub.wustl.edu/public/hg38/conservation/hg38.phyloP100way.bw`. The new track appears at the bottom of the track list:
+![Remote Tracks with boxplot selected and the hg38 phyloP bigWig URL filled in](./img/stats-tracks-add.png)
 
-![A boxplot track of phyloP conservation scores over the HOXA genes](./img/stats-tracks-boxplot.png)
+The new track appears below the existing tracks. In this view, the MANE gene models help you compare the conservation scores across the HOXA genes.
 
-In a datahub, give the track `"type": "boxplot"`:
+![Blue boxes and red median lines for phyloP scores beneath the MANE v1.4 gene models on chromosome 7](./img/stats-tracks-boxplot.png)
+
+To use the same track in a [data hub](../datahub/datahub.md), add this entry to the hub's track list.
 
 ```json
 {
@@ -35,6 +39,8 @@ In a datahub, give the track `"type": "boxplot"`:
 
 ### Options
 
-Right-click the track to open its menu. You can change the **Track label**, the **Window size (pixels)** of each box, the **Height (pixels)** of the track, the **Box color**, the **Line color** (median and whiskers) and the **Background color**.
+Right-click the track to change its appearance. To make each box wider, increase **Window size (pixels)** and click **Set**. You can also edit **Track label** or **Height (pixels)**, or select **Flip vertically** to reverse the vertical axis.
+
+Use **Box color** for the boxes and **Line color** for the median and whiskers. **Background color** changes the area behind the plot.
 
 ![The right-click menu of a boxplot track](./img/stats-tracks-menu.png)
