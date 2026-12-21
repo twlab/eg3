@@ -220,7 +220,7 @@ function Builder({ genome, tracks, startLocal }: { genome: string; tracks: ITrac
       <div className="eg-hub-line">
         {count > 0 && !confirmReset && <button type="button" className="eg-import-link"
           onClick={() => setConfirmReset(true)}>Start over</button>}
-        <a className="eg-import-link" href="https://epgg.github.io/datahub/datahub#builder" target="_blank" rel="noopener noreferrer">Hub guide ↗</a>
+        <a className="eg-import-link" href="https://epgg.github.io/datahub#builder" target="_blank" rel="noopener noreferrer">Hub guide ↗</a>
       </div>
     </header>
     {confirmReset && <div className="eg-hub-line">

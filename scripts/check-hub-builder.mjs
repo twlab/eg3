@@ -24,6 +24,8 @@ export async function checkHubBuilder(page, site, files) {
   await page.goto(site + "?genome=hg38");
   await button("Tracks").click();
   await button("Build Data Hub").click();
+  assert.equal(await builder.getByRole("link", { name: /Hub guide/ }).getAttribute("href"),
+    "https://epgg.github.io/datahub#builder");
   await button("Spreadsheet").click();
   await builder.locator("textarea").fill('source\tname\tnotes\tshowOnHubLoad\nhttps://data.example.test/a.bw\tSignal, A\tprivate\tno');
   await button("Preview columns").click();
