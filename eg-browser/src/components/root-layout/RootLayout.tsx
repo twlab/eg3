@@ -4,6 +4,7 @@ import {
   useUndoRedo,
 } from "../../lib/redux/hooks";
 
+import { LocalReferenceProvider } from "@/lib/localReferences";
 import { MovieProvider } from "@/lib/movieSources";
 import GenomePicker from "../genome-picker/GenomePicker";
 
@@ -237,6 +238,7 @@ export default function RootLayout(props: AppProps & { standalone?: boolean }) {
 
   return (
     <EscapeHandlerContext.Provider value={escapeHandlerRef}>
+      <LocalReferenceProvider>
       <MovieProvider>
       <PortalContext.Provider value={portalContainer}>
         <div
@@ -445,6 +447,7 @@ export default function RootLayout(props: AppProps & { standalone?: boolean }) {
         </div>
       </PortalContext.Provider>
       </MovieProvider>
+      </LocalReferenceProvider>
     </EscapeHandlerContext.Provider>
   );
 }

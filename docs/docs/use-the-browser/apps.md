@@ -240,7 +240,17 @@ The Browser creates the file locally. If MP4 encoding is unavailable in your bro
 
 ## Fetch Sequence
 
-Use **Apps → Fetch Sequence** to get reference DNA in FASTA format for the current region or a list of regions. If the assembly has no reference sequence file, the panel explains why both fetch buttons are unavailable. The examples below use **hg38** and 1-based coordinates with both endpoints included.
+Use **Apps → Fetch Sequence** to get reference DNA in FASTA format for the current region or a list of regions. Coordinates start at 1 and include both endpoints.
+
+### Local reference for a custom genome
+
+Under **Reference DNA**, click **Choose FASTA and index** and select the uncompressed FASTA and matching `.fai` together. If you attached them while building the assembly, the panel already shows the FASTA filename. You can [download the two example files and open the assembly](pick-genome.md#local-fasta).
+
+Try **Fetch** at `ctgA:1-40`. For **Batch fetch**, enter `ctgB:1-20` and `ctgA:20-21` on separate lines. The second record should contain `AG`, spanning two lines of the original file.
+
+![Fetch Sequence showing the local reference and both example results](./img/local-fasta-fetch.png)
+
+Use **Replace files** to update the source. A failed replacement leaves the current reference in place. **Detach** clears the local results and restores the assembly's remote reference if one was configured. Reconnect local files after refreshing the page.
 
 ### Sequence of the current view
 

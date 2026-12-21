@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { checkHubBuilder } from "./check-hub-builder.mjs";
 import { checkGeneBuilder } from "./check-gene-builder.mjs";
+import { checkLocalFasta } from "./check-local-fasta.mjs";
 import { checkGenomeProject } from "./check-genome-project.mjs";
 
 // Exercise the installed mirror with empty storage and local files only.
@@ -145,5 +146,6 @@ export async function checkGenomeBuilder(browser, dist, site) {
   } finally {
     await context.close();
   }
+  await checkLocalFasta(await offlineContext(browser, dist, site), site);
   await checkGenomeProject(() => offlineContext(browser, dist, site), site);
 }

@@ -3,6 +3,7 @@ import {
   ITrackContainerRepresentableProps,
   ITrackModel,
 } from "../types";
+import { SequenceSourceContext } from "../lib/SequenceSourceContext";
 import GenomeRoot from "../components/GenomeView/GenomeRoot";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { TrackModel } from "../models/TrackModel";
@@ -22,6 +23,7 @@ export function TrackContainerRepresentable({
   tracks,
   highlights,
   genomeConfig: _genomeConfig,
+  sequenceSource,
   genomeName: genomeId,
   customGenome,
   legendWidth,
@@ -327,7 +329,7 @@ export function TrackContainerRepresentable({
     sourceTracks: tracks,
   }), [currentState, tracks]);
 
-  return (
+  const viewer = (
     <GenomeRoot
       tracks={convertedTracks}
       getGeneTabs={getGeneTabs}
@@ -355,5 +357,10 @@ export function TrackContainerRepresentable({
       width={width}
       height={height}
     />
+  );
+  return (
+    <SequenceSourceContext.Provider value={sequenceSource}>
+      {viewer}
+    </SequenceSourceContext.Provider>
   );
 }

@@ -1,4 +1,5 @@
 import DisplayedRegionModel from "../models/DisplayedRegionModel";
+import type { SequenceData } from "../models/SequenceData";
 import TrackModel from "../models/TrackModel";
 import { IGenome } from "./genome-hub";
 import type { SearchTab } from "../geneSearch/sources";
@@ -34,7 +35,12 @@ export interface ITrackContainerState {
   height?: number | null;
 }
 
+export interface SequenceSource {
+  getData(region: DisplayedRegionModel): Promise<SequenceData[]>;
+}
+
 export interface ITrackContainerRepresentableProps {
+  sequenceSource?: SequenceSource;
   tracks: ITrackModel[];
   genomeName: string;
   customGenome?: boolean;
