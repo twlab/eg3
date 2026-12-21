@@ -22,7 +22,7 @@ Use one operator at a time. Allow room for a complete backup on the workstation 
 
 - GitHub CLI can read `twlab/eg3` and its Actions runs. Publishing requires a clean checkout of the prepared commit, still at the tip of `main` with successful push CI.
 - AWS CLI v2 has access to the production profile, S3 list/read/write under `epigenomegateway.org/browser/` and CloudFront configuration reads and invalidations. Use a version supporting conditional `put-object` and `sync --checksum-mode`. No delete permission is needed.
-- The WashU VPN is connected and the SSH host key is already trusted. The publishing account needs access to the browser web directory and Python 3 on the server. Run interactively. OpenSSH handles any password prompt directly and reuses a private connection during the transfer. No release credentials are stored in GitHub.
+- The WashU VPN is connected and the SSH host key is already trusted. Check the account with `ssh -G epigenomegateway.wustl.edu | grep "^user "`. If needed, set `export EG3_WASHU_USER=your_login` with your SSH username only. Use the same account for recovery. The publishing account needs access to the browser web directory and Python 3 on the server. Run interactively. OpenSSH handles any password prompt directly and reuses a private connection during the transfer. Password entry shows no characters. Press Return once. No release credentials are stored in GitHub.
 
 Replace `BUILD_ID` with the number from preparation. **The first command changes both live sites** and can trigger refresh notices. The second repeats the public checks without writing to either site.
 

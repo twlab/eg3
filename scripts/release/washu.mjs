@@ -2,12 +2,16 @@ import { execFileSync } from "node:child_process";
 import { lstatSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 
-const host = "dli@epigenomegateway.wustl.edu";
+const host = "epigenomegateway.wustl.edu";
 const helper = readFileSync(new URL("./washu.py", import.meta.url), "utf8");
 
-export function washu(run = execFileSync) {
+export function washu(run = execFileSync, user = process.env.EG3_WASHU_USER) {
+  // Without an override OpenSSH selects the account from local ssh_config.
+  if (user && !/^[a-zA-Z_][\w.-]*$/.test(user)) throw new Error("Invalid EG3_WASHU_USER");
+  const login = user ? ["-o", "User=" + user] : [];
   let socketDir;
   const options = () => [
+    ...login,
     "-o", "ControlPath=" + join(socketDir, "ssh"),
     // A lost master must stop the transfer, not open a second login.
     "-o", "BatchMode=yes", "-o", "ProxyCommand=false",
@@ -19,13 +23,13 @@ export function washu(run = execFileSync) {
     socketDir = mkdtempSync("/tmp/eg3-");
     try {
       run("ssh", [
-        "-MNf", "-o", "ControlPath=" + join(socketDir, "ssh"), "-o", "ControlPersist=5m",
+        "-MNf", ...login, "-o", "ConnectTimeout=20", "-o", "ControlPath=" + join(socketDir, "ssh"), "-o", "ControlPersist=5m",
         "-o", "StrictHostKeyChecking=yes", "-o", "ClearAllForwardings=yes",
         "-o", "ForwardAgent=no", "-o", "ServerAliveInterval=20", host,
       ], { stdio: "inherit" });
     } catch {
       close();
-      throw new Error("WashU SSH login failed");
+      throw new Error("WashU SSH login failed. Check the VPN, trusted host key and SSH user, then retry.");
     }
   }
 

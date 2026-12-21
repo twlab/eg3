@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { washu } from "./washu.mjs";
 
-const host = "dli@epigenomegateway.wustl.edu";
+const host = "epigenomegateway.wustl.edu";
 const hashes = files => Object.fromEntries(Object.entries(files).map(([name, text]) =>
   [name, createHash("sha256").update(text).digest("hex")]));
 
@@ -41,6 +41,7 @@ function fixture(t) {
   // Only python3 runs locally. Redirect the fixed public path to a fixture and
   // observe atomic renames, optionally interrupting a publish before version.json.
   function run(program, args, options) {
+    assert.ok(args.includes("User=maintainer"));
     if (program === "scp") {
       assert.equal(args.at(-1), host + ":eg3-release-" + id + "/candidate");
       return cpSync(args.at(-2), join(stage, "candidate"), { recursive: true });
@@ -70,7 +71,7 @@ os.replace = record
     });
   }
   function open() {
-    const adapter = washu(run);
+    const adapter = washu(run, "maintainer");
     t.after(adapter.close);
     return adapter;
   }
@@ -144,6 +145,7 @@ test("WashU refuses a stale baseline, changed candidate or corrupted backup", t 
 
 test("WashU rejects unsafe transfers and detects unexpected staged bytes", t => {
   const f = fixture(t);
+  assert.throws(() => washu(assert.fail, "user@other-host"), /Invalid EG3_WASHU_USER/);
   assert.throws(() => f.prepare({ ...f.ctx, id: "../outside" }), /transaction ID/);
   writeFileSync(join(f.ctx.site, "config.json"), "unintended config");
   assert.throws(() => f.prepare(f.ctx), /Unexpected WashU/);
