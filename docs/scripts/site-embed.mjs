@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, readdir, unlink, writeFile } from "node:fs/promises";
-import { zipSync } from "fflate";
+import { fileURLToPath } from "node:url";
+import { writeEmbedDownloads } from "../../scripts/embed-downloads.mjs";
 
 const { version, integrity } = JSON.parse(await readFile(new URL("../embed-release.json", import.meta.url)));
 assert.match(version, /^\d+\.\d+\.\d+$/);
@@ -31,15 +32,6 @@ function readMember(name) {
 const pkg = JSON.parse(readMember("package.json"));
 assert.equal(pkg.name, "@twlab/eg");
 assert.equal(pkg.version, version);
-const demo = {};
-for (const file of [
-  "embed.js", "index.html", "iframe.html", "gencode-v50-hg38.json",
-  "README.md", "LICENSE.txt", "THIRD_PARTY_NOTICES.txt",
-]) {
-  demo[file] = readMember(file);
-  assert.ok(demo[file].length, `Missing ${file} in ${filename}`);
-}
-
 const dest = new URL("downloads/embed/", build);
 await mkdir(dest, { recursive: true });
 // A local preview may have left other generated versions under static/.
@@ -48,7 +40,9 @@ for (const file of await readdir(dest)) {
     await unlink(new URL(file, dest));
   }
 }
-for (const [file, data] of Object.entries(demo)) await writeFile(new URL(file, dest), data);
+for (const name of ["eg3-embed.zip", "eg3-embed-basic.zip"]) {
+  assert.ok(guide.includes("/downloads/embed/" + name), "Missing guide link to " + name);
+}
+await writeEmbedDownloads(fileURLToPath(dest), readMember);
 await writeFile(new URL(filename, dest), bytes);
-await writeFile(new URL("eg3-embed.zip", dest), zipSync(demo, { mtime: new Date(2000, 0, 1) }));
-console.log("Verified", pkg.name, pkg.version, "archive, viewer and standalone examples");
+console.log("Verified", pkg.name, pkg.version, "archive and both standalone viewers");

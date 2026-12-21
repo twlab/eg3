@@ -11,6 +11,7 @@ import { transform } from "esbuild";
 import postcss from "postcss";
 import { zipSync } from "fflate";
 import { genomeValidator } from "./genomeValidator.mjs";
+import { writeEmbedDownloads } from "../../scripts/embed-downloads.mjs";
 import { createNotices } from "./embed-notices.mjs";
 
 const basicOnly = process.argv.includes("--basic");
@@ -183,12 +184,7 @@ async function packageDownloads() {
   await cp(path.join(source, "api.ts"), path.join(stage, "api.d.ts"));
   await cp(hub, path.join(stage, "gencode-v50-hg38.json"));
 
-  const files = {};
-  for (const name of ["index.html", "iframe.html", "embed.js", "gencode-v50-hg38.json", "README.md", "LICENSE.txt", "THIRD_PARTY_NOTICES.txt"]) {
-    files[name] = await readFile(path.join(stage, name));
-    await writeFile(path.join(downloads, name), files[name]);
-  }
-  await writeFile(path.join(downloads, "eg3-embed.zip"), zipSync(files));
+  await writeEmbedDownloads(downloads, name => readFile(path.join(stage, name)));
   const packed = JSON.parse(execFileSync("npm", ["pack", "--cache", path.join(output, ".npm-cache"), "--ignore-scripts", "--json", "--pack-destination", downloads], {
     cwd: stage, encoding: "utf8",
   }));

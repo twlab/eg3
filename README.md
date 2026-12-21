@@ -148,7 +148,7 @@ start().catch(console.error);
 
 For React, import `GenomeViewer` from `@twlab/eg/viewer` for the gene panel or `GenomeHub` from `@twlab/eg/browser` with `@twlab/eg/style.css` for the full Browser. See the [embedding guide](docs/docs/embedding.md) for the downloadable package, standalone JavaScript, GENCODE v50 gene search and [runnable examples](https://github.com/twlab/embed-eg3).
 
-The 64.1.0 source package adds lighter viewers for pages without animation. Import `createBrowser` from `@twlab/eg/embed/basic` or `GenomeViewer` from `@twlab/eg/viewer/basic`. These paths require 64.1.0 or later. With `@twlab/eg` 64.0.0, use the [standalone Basic build](docs/docs/embedding.md#basic-javascript-viewer). Run `yarn package:embed --basic` from this repository, extract `dist/eg3-embed-basic.zip` and import `createBrowser` from `./embed.js`.
+The [64.1.0 npm release](https://www.npmjs.com/package/@twlab/eg/v/64.1.0) adds lighter viewers for pages without animation. Import `createBrowser` from `@twlab/eg/embed/basic` or `GenomeViewer` from `@twlab/eg/viewer/basic`. These paths require 64.1.0 or later. For plain HTML, [download the Basic example](https://epgg.github.io/embedding#basic-javascript-viewer) or [build it from source](docs/docs/embedding.md#basic-javascript-viewer).
 
 When redistributing the viewer, include `LICENSE.txt` and `THIRD_PARTY_NOTICES.txt` from the package or standalone ZIP.
 

@@ -60,6 +60,14 @@ for (const name of ["embed.js", "LICENSE.txt", "THIRD_PARTY_NOTICES.txt"]) {
   assert.deepEqual(Buffer.from(zip[name]), await readFile(path.join(pkg, name)));
 }
 
+const basicZip = unzipSync(await readFile(downloads + "eg3-embed-basic.zip"));
+for (const name of ["embed.js", "embed.d.ts", "api.d.ts", "index.html", "gencode-v50-hg38.json",
+  "LICENSE.txt", "THIRD_PARTY_NOTICES.txt"]) {
+  const member = name === "embed.js" ? "embed-basic.js" : name;
+  assert.deepEqual(Buffer.from(basicZip[name]), await readFile(path.join(pkg, member)));
+}
+assert.match(Buffer.from(basicZip["README.md"]).toString(), /Basic viewer/);
+
 await writeFile(path.join(site, "host.tsx"), `
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

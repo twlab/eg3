@@ -28,7 +28,7 @@ npm install @twlab/eg
 
 <EmbedDownload />
 
-The package includes ES modules and TypeScript declarations. For a plain HTML page, skip npm and use the [JavaScript ZIP](#without-a-bundler) or [iframe](#html-iframe).
+The package includes ES modules and TypeScript declarations. For a plain HTML page, skip npm and use the [Basic ZIP](#basic-javascript-viewer), [standard ZIP](#without-a-bundler) or [iframe](#html-iframe).
 
 When redistributing the viewer, include `LICENSE.txt` and `THIRD_PARTY_NOTICES.txt` from the package or standalone ZIP.
 
@@ -73,7 +73,7 @@ To show the searchable GENCODE v50 example, copy `node_modules/@twlab/eg/gencode
 
 ### Without a bundler
 
-<a className="button button--primary margin-bottom--md" href={useBaseUrl('/downloads/embed/eg3-embed.zip')} download>Download the viewer and examples (ZIP)</a>
+<a className="button button--primary margin-bottom--md" href={useBaseUrl('/downloads/embed/eg3-embed.zip')} download>Download the standard viewer and examples (ZIP)</a>
 
 1. Unzip the folder and upload `embed.js` and `gencode-v50-hg38.json` next to your web page. Keep `LICENSE.txt` and `THIRD_PARTY_NOTICES.txt` with your copy.
 2. Paste the following into the page where the tracks should appear.
@@ -102,7 +102,7 @@ The JavaScript viewer includes its own runtime and styles. It needs no separate 
 
 Use **Basic** for a gene database that needs search, navigation and standard tracks such as refBed and bigWig. The standard JavaScript viewer bundles the animation renderer into its single file. Basic omits that code. Both use the same `createBrowser` API and keep drawing supported rows when a hub also contains a track they cannot display.
 
-**JavaScript and React projects** can use the following imports with `@twlab/eg` 64.1.0 or later. These entry points are absent from 64.0.0. Check the installed version with `npm ls @twlab/eg`. If you have 64.0.0, follow the standalone instructions below.
+**JavaScript and React projects** can use the following imports with `@twlab/eg` 64.1.0 or later. Check your installed version with `npm ls @twlab/eg`. To upgrade from 64.0.0, run `npm install @twlab/eg@^64.1.0`.
 
 | Your application | Replace the standard import with |
 | --- | --- |
@@ -111,17 +111,15 @@ Use **Basic** for a gene database that needs search, navigation and standard tra
 
 Keep the same options, callbacks and React props. Choose one viewer per panel. The package includes both variants, and a direct Basic import leaves the standard renderer out of your page bundle.
 
-**Without a bundler**, build a standalone ZIP from [the EG3 source](installation.md#run-the-browser-locally). Run this command from the repository root after installing dependencies.
+<a className="button button--primary margin-bottom--md" href={useBaseUrl('/downloads/embed/eg3-embed-basic.zip')} download>Download the Basic viewer and example (ZIP)</a>
 
-```sh
-yarn package:embed --basic
-```
+**Without a bundler**, the ZIP includes a working hg38 gene page, the viewer, TypeScript declarations and licenses. The Basic JavaScript module is about 500 kB when served with gzip compression.
 
-The build reports the gzip size of `embed.js` separately from the ZIP, which also includes the example, types and licenses. The Basic module is about 500 kB gzipped. For a smaller download, serve the JavaScript with gzip or Brotli compression. The module includes a validator for custom assemblies. Your page needs no separate schema library.
-
-1. Extract `dist/eg3-embed-basic.zip`. Run `python3 -m http.server 8000 --bind 127.0.0.1` in the extracted folder. Visit [localhost:8000](http://localhost:8000/) and select **EGFR** to test navigation. The example reads public annotations over the network.
+1. Extract `eg3-embed-basic.zip`. Run `python3 -m http.server 8000 --bind 127.0.0.1` in the extracted folder. Visit [localhost:8000](http://localhost:8000/) and select **EGFR** to test navigation. The example reads public annotations over the network.
 2. Copy `embed.js`, `LICENSE.txt` and `THIRD_PARTY_NOTICES.txt` to your site. TypeScript users can put `embed.d.ts` and `api.d.ts` next to the module. Copy `gencode-v50-hg38.json` if using the example hub.
 3. Use the [HTML example above](#without-a-bundler). For a project that already imports `@twlab/eg/embed`, change the import to `import { createBrowser } from "./embed.js"` with the path to your local copy. Keep your existing options and event handlers.
+
+To build your own ZIP from the [EG3 source](installation.md#run-the-browser-locally), run `yarn package:embed --basic` from the repository root after installing dependencies. The result is `dist/eg3-embed-basic.zip`.
 
 To enable dynamic tracks later, switch to the standard JavaScript module and its matching notices. For linked 3D views and genome alignments, use the [full React Browser](#full-browser) or a [Full mirror](installation.md#build-and-deploy). To build a mirror and Basic viewer together, see [Basic builds](installation.md#basic-builds).
 
