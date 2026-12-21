@@ -12,7 +12,9 @@ With a searchable **refBed** track, you can find a gene by symbol or ID, compare
 
 ## Build a searchable track in the Browser {#builder}
 
-Open the assembly used for your annotation. You can also [create an example genome](../use-the-browser/pick-genome.md#build-from-chromosome-sizes-or-a-fasta-index) and try this with no files of your own. Conversion and searches on the local track run in your browser. You don’t need an account or a server.
+**Starting with a new assembly?** [Open the FASTA and one GTF or GFF3 together](../use-the-browser/pick-genome.md#fasta-genes) to see the DNA and search for genes immediately. Choose **Example FASTA + genes** to try two isoforms of `DEMO1`.
+
+**Adding another track?** Open the assembly used for your annotation. You can also [create an example genome](../use-the-browser/pick-genome.md#build-from-chromosome-sizes-or-a-fasta-index) and try this with no files of your own. Conversion and searches on the local track run in your browser. You don’t need an account or a server.
 
 1. Open **Tracks → Build Gene Track**. Drop a GTF or GFF3 file onto the panel, or click **Try an example**. Both plain text and gzip files work.
 2. Click **Build track**. Check the counts and the first transcript preview. You can change **Track label** before adding it.

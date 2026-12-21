@@ -6,7 +6,7 @@ const button = (root, name) => root.getByRole("button", { name, exact: true });
 
 async function createProject(page) {
   await button(page, "Add custom genome").click();
-  await button(page, "Try an example").click();
+  await button(page, "Example sizes").click();
   await button(page, "Save and open").click();
   await page.locator(".assembly-button").filter({ hasText: "example" }).waitFor();
   await button(page, "Tracks").click();

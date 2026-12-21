@@ -10,7 +10,7 @@ import exampleProject from './img/example.eg3.zip';
 When you open the Browser without a link to a particular view, the start page offers three tabs.
 
 - **Choose a genome** lists the available genomes.
-- **Add custom genome** lets you add your own assembly, [open a genome project](#genome-project) and group genomes into collections.
+- **Add custom genome** lets you [open your FASTA and gene annotations together](#fasta-genes), [open a genome project](#genome-project) and group genomes into collections.
 - **Load a session** opens a [saved session file](manage-sessions.md).
 
 In the top bar, **Open 2022 browser** opens the previous version in a new tab. Use the theme switch for dark mode and **Previous sessions** to find local sessions. If you sign in, use **My sessions**.
@@ -86,9 +86,29 @@ Hap 1 and Hap 2 follow the release labels. Avoid inferring parental origin from 
 
 Open **Add custom genome** on the start page. The Browser saves your assembly on this device. You can use **My genomes** for your first collection, choose an existing collection or click **New collection** to name one.
 
+### Open a FASTA with searchable genes {#fasta-genes}
+
+1. Choose **Add custom genome → FASTA or sizes**. Drop your local FASTA and one GTF or GFF3 together, in either order. Or click **Example FASTA + genes** to try a small synthetic assembly without downloading anything.
+2. Check the **Assembly ID**, transcript count and **Track label**. Use an unused ID and give the track a descriptive label, such as `Example genes`.
+3. Choose **Start at DEMO1** to open at the first matching transcript in the example, or enter your own opening region. Click **Save and open**.
+
+![A FASTA paired with a GFF3 containing two transcripts, with the option to start at DEMO1](./img/fasta-genes-builder.png)
+
+4. Click the coordinates in the top bar. Search for a gene symbol (`DEMO1`), gene ID (`DEMO_G1`) or transcript ID (`DEMO_T2`). Choose the gene to compare its two isoforms, then select a transcript to jump to it.
+
+![The example gene ID returns two DEMO1 isoforms alongside the reference DNA](./img/fasta-genes-search.png)
+
+**Try your own files.** Include the [FASTA indexes](#local-fasta) if you already have them. A plain local FASTA can be indexed on this device. For a hosted reference, chromosome sizes or a FASTA index alone, click **Choose GTF or GFF3** after loading the assembly information. Both plain and gzip-compressed annotations work. For additional gene tracks, use **Tracks → [Build Gene Track](../tracks/searchable-refbed.md#builder)** after opening.
+
+The Browser builds the track and its search index locally. Check warnings about unmatched contigs. If the annotation fails validation, **Change annotation** or remove it with **×**. The Browser keeps your FASTA index and opening region. Matching names and coordinates alone cannot confirm the assembly version.
+
+**Keep your results.** **Track ZIP** downloads the refBed and its two indexes. **Download JSON** saves the assembly definition. To keep the assembly and searchable genes together, use **Tracks → [Save Genome Project](#genome-project)** after opening. Reconnect the local FASTA separately after a refresh.
+
+**Example files** · <a href={useBaseUrl('/downloads/local/example.fa')} download="example.fa">FASTA</a> · Choose either <a href={useBaseUrl('/downloads/local/example.gff3')} download="example.gff3">GFF3</a> or <a href={useBaseUrl('/downloads/local/example.gtf')} download="example.gtf">GTF</a>. Both annotations describe the same two transcripts on `ctgA`.
+
 ### Build from chromosome sizes or a FASTA index
 
-1. Under **Build from sizes**, click **Try an example** to start with three chromosomes. For your own assembly, [drop a plain FASTA](#auto-fasta) to see DNA, or choose a chromosome sizes file or a five-column FASTA index (`.fai`) for coordinates alone. The Browser saves the sequence names and lengths.
+1. Under **FASTA or sizes**, click **Example sizes** to start with three chromosomes. For your own assembly, [drop a plain FASTA](#auto-fasta) to see DNA, or choose a chromosome sizes file or a five-column FASTA index (`.fai`) for coordinates alone. The Browser saves the sequence names and lengths.
 2. Check the sequence count and **Assembly ID**. Choose a new ID for each local assembly. The builder prevents overwriting an existing ID.
 3. Choose the chromosome or contig and the **Start** and **End** of the opening region. Positions start at 1 and include both ends. The initial view covers the first 100,000 bases or the entire sequence if shorter.
 4. If you want a portable copy, click **Download JSON** before opening. Click **Save and open** to see the ruler.
@@ -102,7 +122,7 @@ contig-42  10000
 contig-43  25000
 ```
 
-**Add a track.** The ruler defines where data belong. DNA sequence and gene annotations need separate data sources. Use the exact sequence names from your assembly in your tracks. For **Try an example**, leave the opening region at `chr1:1-100000` and download <a href={useBaseUrl('/downloads/local/assembly-example.bedgraph')} download="assembly-example.bedgraph">this synthetic signal</a>. Open **Tracks → [Local Text Tracks](../tracks/text-tracks.md#add-a-text-track)**, choose **bedGraph**, select the file and click **Add Track**. The tallest bar sits between 40 kb and 50 kb. After a refresh, the assembly stays available, but you’ll need to select local track files again.
+**Add a track.** The ruler defines where data belong. DNA sequence and gene annotations need separate data sources. Use the exact sequence names from your assembly in your tracks. For **Example sizes**, leave the opening region at `chr1:1-100000` and download <a href={useBaseUrl('/downloads/local/assembly-example.bedgraph')} download="assembly-example.bedgraph">this synthetic signal</a>. Open **Tracks → [Local Text Tracks](../tracks/text-tracks.md#add-a-text-track)**, choose **bedGraph**, select the file and click **Add Track**. The tallest bar sits between 40 kb and 50 kb. After a refresh, the assembly stays available, but you’ll need to select local track files again.
 
 **Try gene search.** Open **Tracks → [Build Gene Track](../tracks/searchable-refbed.md#builder)** and choose **Try an example → Build track → Add to browser**. Click the coordinates, search for `DEMO1` and compare the two isoforms. You can also supply your own GTF or GFF3.
 
@@ -121,7 +141,7 @@ For a local reference, choose the files below. Even a human-sized FASTA can stay
 #### Build an index on your device {#auto-fasta}
 
 1. Download <a href={useBaseUrl('/downloads/local/example.fa')} download="example.fa">example.fa</a> or use your own uncompressed DNA FASTA.
-2. Open **Add custom genome → Build from sizes** and drop the FASTA alone. A background worker reads the file in 4 MiB chunks on your device. No upload or account is required. For large files, you can watch the progress or click **Cancel** to stop.
+2. Open **Add custom genome → FASTA or sizes** and drop the FASTA alone. A background worker reads the file in 4 MiB chunks on your device. No upload or account is required. For large files, you can watch the progress or click **Cancel** to stop.
 
 ![Progress and Cancel while the Browser indexes a 2.92 GiB synthetic FASTA](./img/local-fasta-progress.png)
 
@@ -155,11 +175,11 @@ samtools faidx reference.fa.gz
 
 Keep the resulting `.fa.gz`, `.fa.gz.fai` and `.fa.gz.gzi` together. The `.fai` maps positions to the original sequence and the `.gzi` locates compressed blocks. Regenerate the indexes after editing, rewrapping or recompressing. The Browser checks the index and samples the reference as it opens, then checks additional sequence headers as you browse. A matching index cannot verify every base.
 
-**Try a compressed example.** Download <a href={useBaseUrl('/downloads/local/example-bgzf.fa.gz')} download="example-bgzf.fa.gz">example-bgzf.fa.gz</a>, <a href={useBaseUrl('/downloads/local/example-bgzf.fa.gz.fai')} download="example-bgzf.fa.gz.fai">its .fai</a> and <a href={useBaseUrl('/downloads/local/example-bgzf.fa.gz.gzi')} download="example-bgzf.fa.gz.gzi">its .gzi</a>. Keep the FASTA compressed. Choose all three in **Build from sizes** and open `ctgA:64168-64207`. These 40 bases span two blocks and should read `GTAGCCTTAGCTCATTACGTGCTAACGTCAGTTACAGGCT`.
+**Try a compressed example.** Download <a href={useBaseUrl('/downloads/local/example-bgzf.fa.gz')} download="example-bgzf.fa.gz">example-bgzf.fa.gz</a>, <a href={useBaseUrl('/downloads/local/example-bgzf.fa.gz.fai')} download="example-bgzf.fa.gz.fai">its .fai</a> and <a href={useBaseUrl('/downloads/local/example-bgzf.fa.gz.gzi')} download="example-bgzf.fa.gz.gzi">its .gzi</a>. Keep the FASTA compressed. Choose all three in **FASTA or sizes** and open `ctgA:64168-64207`. These 40 bases span two blocks and should read `GTAGCCTTAGCTCATTACGTGCTAACGTCAGTTACAGGCT`.
 
 #### Connect a FASTA by URL {#remote-fasta}
 
-1. Open **Add custom genome → Build from sizes → From URL**. Enter an HTTPS address or a public S3 path such as `s3://your-bucket/genomes/reference.fa.gz`.
+1. Open **Add custom genome → FASTA or sizes → From URL**. Enter an HTTPS address or a public S3 path such as `s3://your-bucket/genomes/reference.fa.gz`.
 2. The Browser appends `.fai` to the file path. For `.gz`, `.bgz` and `.bgzf` it also appends `.gzi`. Open **Custom index URLs** for other locations or to supply a block index for a file without a compressed extension. A signed query applies only to its own file. Supply a separate signed URL for each private index.
 3. Click **Read index**, choose an assembly ID and region, then click **Save and open**. The Browser checks the reference before saving. To use an existing assembly, go to **Apps → [Fetch Sequence](apps.md#fetch-sequence) → Use URL** and click **Connect reference** instead.
 
@@ -203,7 +223,7 @@ A genome project keeps a custom assembly and its searchable gene tracks together
 
 **Save your own project**
 
-1. Open a custom genome and [build a gene track](../tracks/searchable-refbed.md#builder) from GTF or GFF3. Click **Add to browser**. You can also add an existing refBed through [Local Tracks](../tracks/local-tracks.md) by selecting the data file, its `.tbi` index and its `.names.tsv.gz` search index together.
+1. [Open a FASTA with searchable genes](#fasta-genes), or [build a gene track](../tracks/searchable-refbed.md#builder) on an existing custom genome and click **Add to browser**. You can also add an existing refBed through [Local Tracks](../tracks/local-tracks.md) by selecting the data file, its `.tbi` index and its `.names.tsv.gz` search index together.
 2. Navigate to the region you want to share. Open **Tracks → Save Genome Project**, available only on custom genomes.
 3. Select 1–100 local searchable refBed tracks. If the assembly has a saved public reference, **Include public FASTA links in the ZIP** is checked. Clear it to omit those links. A temporary replacement never changes the exported reference.
 4. Click **Download project ZIP**. The project files can total up to 256 MiB.

@@ -1,0 +1,12 @@
+ctgA	Example	transcript	11	85	.	+	.	gene_id "DEMO_G1"; transcript_id "DEMO_T1"; gene_name "DEMO1"; gene_type "protein_coding"; transcript_type "protein_coding";
+ctgA	Example	exon	11	20	.	+	.	gene_id "DEMO_G1"; transcript_id "DEMO_T1"; gene_name "DEMO1"; gene_type "protein_coding"; transcript_type "protein_coding";
+ctgA	Example	CDS	16	20	.	+	0	gene_id "DEMO_G1"; transcript_id "DEMO_T1"; gene_name "DEMO1"; gene_type "protein_coding"; transcript_type "protein_coding";
+ctgA	Example	exon	36	47	.	+	.	gene_id "DEMO_G1"; transcript_id "DEMO_T1"; gene_name "DEMO1"; gene_type "protein_coding"; transcript_type "protein_coding";
+ctgA	Example	CDS	36	47	.	+	1	gene_id "DEMO_G1"; transcript_id "DEMO_T1"; gene_name "DEMO1"; gene_type "protein_coding"; transcript_type "protein_coding";
+ctgA	Example	exon	71	85	.	+	.	gene_id "DEMO_G1"; transcript_id "DEMO_T1"; gene_name "DEMO1"; gene_type "protein_coding"; transcript_type "protein_coding";
+ctgA	Example	CDS	71	77	.	+	1	gene_id "DEMO_G1"; transcript_id "DEMO_T1"; gene_name "DEMO1"; gene_type "protein_coding"; transcript_type "protein_coding";
+ctgA	Example	transcript	11	85	.	+	.	gene_id "DEMO_G1"; transcript_id "DEMO_T2"; gene_name "DEMO1"; gene_type "protein_coding"; transcript_type "protein_coding";
+ctgA	Example	exon	11	20	.	+	.	gene_id "DEMO_G1"; transcript_id "DEMO_T2"; gene_name "DEMO1"; gene_type "protein_coding"; transcript_type "protein_coding";
+ctgA	Example	CDS	16	20	.	+	0	gene_id "DEMO_G1"; transcript_id "DEMO_T2"; gene_name "DEMO1"; gene_type "protein_coding"; transcript_type "protein_coding";
+ctgA	Example	exon	71	85	.	+	.	gene_id "DEMO_G1"; transcript_id "DEMO_T2"; gene_name "DEMO1"; gene_type "protein_coding"; transcript_type "protein_coding";
+ctgA	Example	CDS	71	77	.	+	1	gene_id "DEMO_G1"; transcript_id "DEMO_T2"; gene_name "DEMO1"; gene_type "protein_coding"; transcript_type "protein_coding";

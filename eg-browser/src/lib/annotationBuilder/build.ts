@@ -65,6 +65,7 @@ function checkAssembly(rows: AnnotationRow[], chromosomes: BuildInput["chromosom
   const missing = new Set<string>();
   let issue = "";
   let first: AnnotationRow | undefined;
+  let previewChrom = "";
   for (const row of rows) {
     const chr = displayChrom(row.chrom, lengths);
     if (!chr) {
@@ -78,17 +79,17 @@ function checkAssembly(rows: AnnotationRow[], chromosomes: BuildInput["chromosom
     if (row.end > lengths[chr]) {
       issue ||= row.transcript + " extends past the end of " + chr + ". Check the assembly version.";
     }
-    first ??= row;
+    if (!first) { first = row; previewChrom = chr; }
   }
   const warnings: string[] = [];
-  if (!first) issue = "No sequence names match this assembly. Open the matching genome before adding the track.";
+  if (!first) issue = "No sequence names match this assembly. Check the genome and annotation files.";
   else if (missing.size) {
     const names = [...missing].slice(0, 3).join(", ") + (missing.size > 3 ? "…" : "");
     const count = missing.size === 1 ? "1 unmatched sequence" : missing.size.toLocaleString() + " unmatched sequences";
-    warnings.push("The ZIP includes " + count + " (" + names + ") outside this assembly.");
+    warnings.push("The annotation includes " + count + " (" + names + ") outside this assembly.");
   }
   const preview = first ?? rows[0];
-  return { issue, warnings, preview, sequences: mapped.size + missing.size };
+  return { issue, warnings, preview, previewChrom, sequences: mapped.size + missing.size };
 }
 
 export async function buildAnnotation({ file, chromosomes }: BuildInput, progress: (message: string) => void) {

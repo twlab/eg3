@@ -121,7 +121,7 @@ export async function checkGenomeBuilder(browser, dist, site) {
     // the cache. The larger peak on the next screen must not set the axis.
     await page.getByTitle("Back to genome selection").click();
     await addGenome();
-    await button("Try an example").click();
+    await button("Example sizes").click();
     await save.click();
     await checkView("example", "chr1:1-100000");
     await button("Tracks").click();

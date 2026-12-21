@@ -1,7 +1,53 @@
 import { describe, expect, it } from "vitest";
 import GenomeSerializer from "wuepgg3-track/src/genome-hub/GenomeSerializer";
 import { isSiteAssemblyId, parseSiteGenome } from "wuepgg3-track/src/genome-hub/SiteGenome";
-import { buildAssembly, parseAssemblyText, suggestAssemblyId } from "./assemblyBuilder";
+import { assemblyFiles, buildAssembly, parseAssemblyText, suggestAssemblyId } from "./assemblyBuilder";
+
+describe("assembly and annotation selection", () => {
+  const fasta = new File([], "assembly.fa");
+  const index = new File([], "assembly.fa.fai");
+  const annotation = new File([], "genes.gtf");
+  const sizes = new File([], "chrom.sizes");
+
+  it("keeps the single-file path for plain FASTA, index-only and sizes", () => {
+    for (const data of [fasta, index, sizes]) {
+      for (const picked of [[data, annotation], [annotation, data]]) {
+        const result = assemblyFiles(picked);
+        expect(result.data).toBe(data);
+        expect(result.annotation).toBe(annotation);
+        expect(result.reference).toBeUndefined();
+      }
+    }
+  });
+
+  it.each([".gtf", ".GFF3", ".gff", ".GTF.GZ", ".gff3.gz", ".gff.gz"])("keeps a supplied index with %s", suffix => {
+    const genes = new File([], "annotation" + suffix);
+    const result = assemblyFiles([index, genes, fasta]);
+    expect(result.data).toBe(index);
+    expect(result.annotation).toBe(genes);
+    expect(result.reference?.fasta).toBe(fasta);
+    expect(result.reference?.index).toBe(index);
+  });
+
+  it("separates a gzipped annotation from BGZF data and both indexes", () => {
+    const bgzf = new File([], "ref.fa.gz");
+    const fai = new File([], "ref.fa.gz.fai");
+    const gzi = new File([], "ref.fa.gz.gzi");
+    const genes = new File([], "example.gff3.gz");
+    const result = assemblyFiles([gzi, genes, bgzf, fai]);
+    expect(result.annotation).toBe(genes);
+    expect(result.reference?.gzi).toBe(gzi);
+    expect(result.reference?.fasta).toBe(bgzf);
+    expect(result.data).toBe(fai);
+  });
+
+  it("rejects missing or ambiguous inputs before indexing", () => {
+    expect(() => assemblyFiles([annotation])).toThrow(/Include a FASTA/);
+    expect(() => assemblyFiles([annotation, fasta, new File([], "second.gff")])).toThrow(/one GTF/);
+    expect(() => assemblyFiles([fasta, sizes, annotation])).toThrow(/one FASTA/);
+    expect(() => assemblyFiles([index, index, fasta])).toThrow(/one FASTA/);
+  });
+});
 
 describe("sequence imports", () => {
   it("preserves order and exact IDs, including punctuation and case", () => {

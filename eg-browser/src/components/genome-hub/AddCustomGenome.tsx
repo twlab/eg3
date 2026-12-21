@@ -43,7 +43,7 @@ import { selectCustomGenomes } from "@/lib/redux/slices/genomeHubSlice";
 import GenomePicker from "../genome-picker/GenomePicker";
 import { type SpeciesInfo } from "wuepgg3-track";
 
-const panels = { build: "Build from sizes", project: "Open project", upload: "Import JSON", existing: "Add existing genome" } as const;
+const panels = { build: "FASTA or sizes", project: "Open project", upload: "Import JSON", existing: "Add existing genome" } as const;
 const OpenGenomeProject = lazy(() => import("./OpenGenomeProject"));
 const AssemblyBuilderForm = lazy(() => import("./AssemblyBuilderForm"));
 

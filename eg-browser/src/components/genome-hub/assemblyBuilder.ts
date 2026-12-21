@@ -1,5 +1,22 @@
+import { fastaFiles } from "@/lib/fastaBytes";
 import type { IGenome } from "wuepgg3-track";
 import { isSiteAssemblyId, validChromosomeName } from "wuepgg3-track/src/genome-hub/chromosomeValidation";
+
+const annotationName = /\.(?:gtf|gff3?)(?:\.gz)?$/i;
+
+// Identify the annotation before deciding whether a single FASTA needs
+// indexing. File pickers and drag-and-drop do not guarantee selection order.
+export function assemblyFiles(files: File[]) {
+  const annotations = files.filter(file => annotationName.test(file.name));
+  if (annotations.length > 1) throw new Error("Choose one GTF or GFF3. Add more later in Tracks → Build Gene Track.");
+  const annotation = annotations[0];
+  const inputs = files.filter(file => file !== annotation);
+  if (!inputs.length) throw new Error("Include a FASTA, .fai or chromosome sizes file with the annotation.");
+  if (inputs.length === 1) return { data: inputs[0], annotation, reference: undefined };
+  const local = fastaFiles(inputs);
+  if (!local?.index) throw new Error("Choose one FASTA and its .fai. For BGZF, include the .gzi too.");
+  return { data: local.index, annotation, reference: local };
+}
 
 type Chromosomes = IGenome["chromosomes"];
 type Format = "sizes" | "fai";

@@ -11,16 +11,20 @@ import { createLocalGenome } from "@/lib/redux/thunk/genome-hub";
 import { useFastaJob, type FastaReader } from "@/lib/fastaReader";
 import type { AssemblyInput, ParsedAssembly } from "@/lib/fasta.worker";
 import { FastaScan, FastaIndexDownload } from "./FastaIndexControls";
-import type { ReferenceInput } from "@/lib/fastaBytes";
+import { fastaFiles, type ReferenceInput } from "@/lib/fastaBytes";
 import { savedPublicFasta } from "@/lib/savedPublicFasta";
 import { PublicFastaChoice } from "./PublicFastaChoice";
 import { RemoteFastaForm } from "./RemoteFastaForm";
-import { fastaFiles, useLocalReference } from "@/lib/localReferences";
+import { useLocalReference } from "@/lib/localReferences";
 import { selectCurrentSession } from "@/lib/sessionPosition";
 import { beginSessionOpen } from "@/lib/sessionOpen";
 import { prepareTracks } from "../genome-view/TrackRenderer";
 import { downloadGenome } from "./downloadGenome";
-import { buildAssembly, suggestAssemblyId } from "./assemblyBuilder";
+import AssemblyAnnotation from "./AssemblyAnnotation";
+import { annotationTrack, useAnnotationBuilder } from "@/lib/annotationBuilder/useAnnotationBuilder";
+import { assemblyFiles, buildAssembly, suggestAssemblyId } from "./assemblyBuilder";
+import demoFasta from "../../../../docs/static/downloads/local/example.fa?raw";
+import demoGenes from "../../../../docs/static/downloads/local/example.gff3?raw";
 import "./assemblyBuilder.css";
 
 type Source = ParsedAssembly & { filename: string };
@@ -34,6 +38,8 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
   const input = useRef<HTMLInputElement>(null);
   const { setReference } = useLocalReference();
   const job = useFastaJob();
+  const genes = useAnnotationBuilder();
+  const genesReady = !genes.file || (!!genes.result && !genes.result.issue && !!genes.label.trim());
   const [urlForm, setUrlForm] = useState(false);
   const [remember, setRemember] = useState(false);
   const [reference, setInputReference] = useState<ReferenceInput>();
@@ -62,25 +68,24 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
     setError("");
   }
 
-  function chooseFiles(files: FileList) {
+  function chooseFiles(files: FileList | File[]) {
     if (!files.length) return;
-    if (files.length === 1) return load(files[0], files[0].name);
-    const local = fastaFiles(files);
-    if (!local?.index) {
-      job.cancel();
-      setError("Choose the FASTA with one .fai index. For BGZF, include its .gzi index too.");
-      return;
+    try {
+      const { data, reference, annotation } = assemblyFiles(Array.from(files));
+      return load(data, data.name, reference, annotation);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Check the selected files.");
     }
-    return load(local.index, local.index.name, { ...local, index: local.index });
   }
 
-  async function load(data: AssemblyInput, label: string, input?: ReferenceInput) {
+  async function load(data: AssemblyInput, label: string, input?: ReferenceInput, annotation?: File) {
     setError("");
     try {
       const parsed = await job.parse(data, !input);
       if (!parsed || !mounted.current) return;
       if (input && parsed.format !== "fai") throw new Error("Choose a five-column FASTA index with the sequence file.");
       setSource({ ...parsed, filename: label });
+      if (annotation) genes.choose(annotation, parsed.chromosomes);
       setInputReference(parsed.generatedIndex && data instanceof File
         ? { fasta: data, index: parsed.generatedIndex }
         : input);
@@ -110,6 +115,7 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
   if (duplicate) validation = "This assembly ID is already saved on this device. Choose a different ID.";
 
   async function save(assembly: IGenome) {
+    if (!genesReady || saving) return;
     setSaving(true);
     setError("");
     const active = beginSessionOpen(store.getState);
@@ -130,7 +136,12 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
       }));
       if (mounted.current && active()) {
         prepareTracks();
-        dispatch(createSession({ genome: { ...assembly, customGenome: true } }));
+        // Local files belong only to the new session, never the saved assembly.
+        const additionalTracks = genes.result && [
+          ...(assembly.defaultTracks ?? []),
+          annotationTrack(genes.result, genes.label, assembly.name),
+        ];
+        dispatch(createSession({ genome: { ...assembly, customGenome: true }, additionalTracks }));
         const session = selectCurrentSession(store.getState());
         if (reader && session) {
           setReference(session, reader, assembly.publicFasta);
@@ -155,10 +166,12 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
     }
   }
   return (
-    <section className="eg-assembly-builder" aria-label="Build from sizes">
+    <section className="eg-assembly-builder" aria-label="FASTA or sizes">
       {!source ? <>
         <h2>Choose a FASTA or chromosome sizes</h2>
-        {!urlForm && !paste && <p>The browser scans a plain FASTA once on this device. Select its .fai with it to skip the scan.</p>}
+        {!urlForm && !paste && <p>{job.progress
+          ? "The browser scans a plain FASTA once on this device. Select its .fai with it to skip the scan."
+          : "Add a GTF or GFF3 to open with searchable genes. Your files stay on this device."}</p>}
         {urlForm ? <RemoteFastaForm action="Read index" busy={job.busy}
           onCancel={() => { job.cancel(); setError(""); setUrlForm(false); }}
           onSubmit={urls => load(urls, "Remote FASTA index", urls)} />
@@ -190,12 +203,16 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
             }}>
             <ArrowUpTrayIcon />
             <strong>Choose files or drop them here</strong>
-            <span>FASTA, .fai or chromosome sizes · For BGZF, include .fai and .gzi</span>
+            <span>Plain FASTA · Include its .fai to skip indexing · For BGZF, include .fai and .gzi</span>
+            <span>Or start from chromosome sizes or a .fai alone</span>
           </button>
           <div className="ab-actions">
             <button type="button" onClick={() => { setError(""); setUrlForm(true); }}>From URL</button>
             <button type="button" onClick={() => { setError(""); setPaste(true); }}>Paste sizes</button>
-            <button type="button" onClick={() => load(sample, "Three-chromosome example")}>Try an example</button>
+            <button type="button" onClick={() => load(sample, "Three-chromosome example")}>Example sizes</button>
+            <button type="button" onClick={() => chooseFiles([
+              new File([demoFasta], "example.fa"), new File([demoGenes], "example.gff3"),
+            ])}>Example FASTA + genes</button>
           </div>
         </>}
       </> : <>
@@ -206,7 +223,7 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
             <p>{source.generatedIndex ? "FASTA indexed" : source.format === "fai" ? "FASTA index" : "Chromosome sizes"} · {list.length.toLocaleString()} {list.length === 1 ? "sequence" : "sequences"} · {bp(source.total)}</p>
           </div>
           <button type="button" title="Change input" aria-label="Change input" disabled={saving}
-            onClick={() => { setSource(undefined); setInputReference(undefined); setError(""); }}><XMarkIcon /></button>
+            onClick={() => { genes.choose(); setSource(undefined); setInputReference(undefined); setError(""); }}><XMarkIcon /></button>
         </div>
         <fieldset disabled={saving} onChangeCapture={() => setError("")}>
           {reference && "url" in reference ? (publicLink
@@ -238,6 +255,12 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
           </div>}
           <label>Assembly ID<input autoComplete="off" spellCheck={false} value={id}
             required onChange={event => setId(event.target.value)} placeholder="e.g. sample_v1" /></label>
+          <AssemblyAnnotation job={genes} chromosomes={list} onRegion={(chr, first, last) => {
+            setChrom(chr);
+            setStart(String(first));
+            setEnd(String(last));
+            setError("");
+          }} />
           <h2>Opening region</h2>
           <div className="ab-region">
             <label>Chromosome
@@ -267,11 +290,12 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
           Download the JSON to keep a copy in case your view cannot be restored after a refresh.
         </p>}
         <div className="ab-bottom">
-          <p>Save to <strong>{collection}</strong> on this device. Add data from Tracks after the ruler opens.</p>
+          <p>{genes.file ? <>JSON saves the assembly only. To keep the genes too, use <strong>Tracks → Save Genome Project</strong> after opening.</>
+            : <>Save to <strong>{collection}</strong> on this device. Add data from Tracks after the ruler opens.</>}</p>
           <div className="ab-actions">
             {job.busy && <button type="button" onClick={job.cancel}>Cancel</button>}
             <button type="button" disabled={!genome || saving} onClick={() => genome && downloadGenome(genome)}><ArrowDownTrayIcon />Download JSON</button>
-            <button type="button" className="ab-primary" disabled={!genome || duplicate || saving}
+            <button type="button" className="ab-primary" disabled={!genome || duplicate || saving || !genesReady}
               onClick={() => genome && save(genome)}>{job.busy ? "Checking reference…" : saving ? "Saving…" : "Save and open"}</button>
           </div>
         </div>

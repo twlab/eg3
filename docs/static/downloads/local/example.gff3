@@ -1,0 +1,10 @@
+##gff-version 3
+ctgA	Example	gene	11	85	.	+	.	ID=DEMO_G1;Name=DEMO1;biotype=protein_coding
+ctgA	Example	mRNA	11	85	.	+	.	ID=DEMO_T1;Parent=DEMO_G1;biotype=protein_coding
+ctgA	Example	mRNA	11	85	.	+	.	ID=DEMO_T2;Parent=DEMO_G1;biotype=protein_coding
+ctgA	Example	exon	11	20	.	+	.	Parent=DEMO_T1,DEMO_T2
+ctgA	Example	exon	36	47	.	+	.	Parent=DEMO_T1
+ctgA	Example	exon	71	85	.	+	.	Parent=DEMO_T1,DEMO_T2
+ctgA	Example	CDS	16	20	.	+	0	Parent=DEMO_T1,DEMO_T2
+ctgA	Example	CDS	36	47	.	+	1	Parent=DEMO_T1
+ctgA	Example	CDS	71	77	.	+	1	Parent=DEMO_T1,DEMO_T2
