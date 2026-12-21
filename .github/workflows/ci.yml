@@ -54,6 +54,9 @@ jobs:
       - name: Test the GenomeHub publishing tools
         run: node --test scripts/genomehub.test.mjs scripts/genark.test.mjs
 
+      - name: Test browser release and recovery offline
+        run: node --test scripts/release/*.test.mjs
+
       - name: Type-check the track package
         run: yarn workspace wuepgg3-track typecheck
 

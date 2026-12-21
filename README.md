@@ -45,7 +45,7 @@
 
 ### Releasing v64
 
-Read the [v64.3.0 release notes](Version.md#6430) and use the [release checklist](docs/release-64.md) to test the candidate, preserve each site's settings and verify the rollout. The [editable WashU GenomeHub catalog](https://github.com/twlab/eg3-genomes) has a separate publication workflow.
+Read the [v64.3.0 release notes](Version.md#6430) and use the [release checklist](docs/release-64.md) to test the candidate, preserve each site's settings and verify the rollout. The [official browser release guide](docs/browser-release.md) covers local preparation, publishing to both hosts and recovery. The [editable WashU GenomeHub catalog](https://github.com/twlab/eg3-genomes) has a separate publication workflow.
 
 ### Running a mirror
 
@@ -86,6 +86,7 @@ node --test backend/test/*.test.mjs
 "${PYTHON:-python3}" -B -m unittest discover -s scripts
 "${PYTHON:-python3}" -B scripts/package_refbed.py --check
 node --test scripts/genomehub.test.mjs scripts/genark.test.mjs
+node --test scripts/release/*.test.mjs
 yarn workspace wuepgg3-track typecheck
 yarn workspace wuepgg3-track test
 yarn workspace eg-next test
