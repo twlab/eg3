@@ -84,6 +84,9 @@ jobs:
       - name: Test indexed segment and 4DN tracks in both builds
         run: PYTHON="$RUNNER_TEMP/refbed/bin/python" node scripts/check-indexed-annotations.mjs
 
+      - name: Test Gene Plot and Scatter Plot in Chrome
+        run: PYTHON="$RUNNER_TEMP/refbed/bin/python" node scripts/check-app-plots.mjs
+
       - name: Test dynamic track creation and playback in Chrome
         run: node scripts/check-dynamic.mjs
 

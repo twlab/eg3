@@ -1,0 +1,68 @@
+.eg-region-plot {
+  border-top: 1px solid var(--panel-line);
+  color: var(--panel-text);
+  font-size: 13px;
+}
+.eg-plot-tools {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 10px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--panel-line);
+}
+.eg-plot-tools strong {
+  margin-right: auto;
+  font-weight: 600;
+  padding-right: 8px;
+}
+.eg-plot-tools button {
+  display: inline-flex;
+  padding: 5px;
+  height: 29px;
+  align-items: center;
+  gap: 5px;
+  color: var(--panel-text);
+  border-radius: 5px;
+  cursor: pointer;
+}
+.eg-plot-tools button:hover { background: var(--panel-hover); }
+.eg-plot-tools button[aria-pressed=true] { color: white; background: #1767a2; }
+.eg-plot-tools button:disabled { opacity: 0.5; cursor: default; }
+.eg-plot-tools svg { width: 18px; height: 18px; }
+.eg-plot-tools .eg-plot-save {
+  color: var(--panel-accent);
+  padding-inline: 8px;
+  font-weight: 600;
+  border: 1px solid var(--panel-line);
+}
+.eg-plot-frame { position: relative; background: white; }
+.eg-plot-svg { display: block; width: 100%; height: auto; user-select: none; }
+.eg-plot-area { cursor: crosshair; touch-action: none; }
+.eg-plot-area[data-mode=pan] { cursor: grab; }
+.eg-plot-area[data-mode=pan]:active { cursor: grabbing; }
+.eg-plot-legend [role=button] { cursor: pointer; }
+.eg-plot-legend [role=button]:hover text { text-decoration: underline; }
+.eg-plot-tooltip {
+  pointer-events: none;
+  position: absolute;
+  width: max-content;
+  white-space: pre-line;
+  max-width: min(46%, 320px);
+  overflow-wrap: anywhere;
+  padding: 6px 9px;
+  font-size: 12px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--panel-line);
+  border-radius: 6px;
+  background: var(--panel-bg);
+  color: var(--panel-text);
+  box-shadow: 0 2px 8px #102a411c;
+}
+.eg-plot-tooltip::first-line { font-weight: 600; }
+@container (max-width: 580px) {
+  .eg-plot-tools strong { flex-basis: 100%; }
+  .eg-plot-tools { padding: 5px 6px; }
+  .eg-plot-tools .eg-plot-save { margin-left: auto; }
+}

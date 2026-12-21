@@ -1,14 +1,10 @@
-import React, { useState, useEffect, useMemo } from "react";
-import _ from "lodash";
-import type { PlotData } from "plotly.js";
+import React, { lazy, Suspense, useMemo, useState } from "react";
+import { genePlotRows, type GenePlotData } from "./plotData";
 import { isPlotTrack, plotRegions, readPlotTrack } from "@/lib/regionPlot";
-import { lazy, Suspense } from "react";
 
 import {
   ColorPicker,
-  COLORS,
   HELP_LINKS,
-  type NumericalFeature,
   RegionSet,
   GenomeSerializer,
 } from "wuepgg3-track";
@@ -31,7 +27,6 @@ const PLOT_TYPE_DESC = {
 };
 
 type PlotType = keyof typeof PLOT_TYPE_DESC;
-type Traces = Partial<PlotData>[];
 
 const Geneplot: React.FC = () => {
   useExpandedNavigationTab();
@@ -40,16 +35,9 @@ const Geneplot: React.FC = () => {
   const [plotType, setPlotType] = useState<PlotType>("box");
   const [plotMsg, setPlotMsg] = useState("");
   const [dataPoints, setDataPoints] = useState(50);
-  const [data, setData] = useState<Record<PlotType, Traces> | null>(null);
-  const [showlegend, setShowLegend] = useState(false);
+  const [data, setData] = useState<GenePlotData | null>(null);
   const [boxColor, setBoxColor] = useState("rgb(214,12,140)");
 
-  useEffect(() => {
-    const debouncedChangeBoxColor = _.debounce(changeBoxColor, 250);
-    return () => {
-      debouncedChangeBoxColor.cancel();
-    };
-  }, [boxColor]);
   const currentSession = useAppSelector(selectCurrentSession);
   const _genomeConfig = useCurrentGenome();
   const genomeConfig = _genomeConfig
@@ -171,6 +159,7 @@ const Geneplot: React.FC = () => {
       setPlotMsg("Please select a track before plotting.");
       return;
     }
+    setData(null);
     setPlotMsg("Loading...");
 
     const trackModel = getTrackById(trackId);
@@ -192,81 +181,18 @@ const Geneplot: React.FC = () => {
       return;
     }
 
-    const data = await readPlotTrack(flankedFeatures, trackModel, fetchTypeMap[trackModel.type]);
-    const binned = flankedFeatures.map((feature, idx) => {
-      const step = Math.round(
-        (feature.locus.end - feature.locus.start) / dataPoints,
-      );
-      const lefts = _.range(
-        feature.locus.start,
-        feature.locus.end - step / 2,
-        step,
-      );
-      const rights = [
-        ...lefts.slice(0, -1).map((x) => x + step),
-        feature.locus.end,
-      ];
-
-      const bins = _.unzip([lefts, rights]);
-
-      return groupDataToBins(data[idx], bins, rights);
-    });
-
-    const adjusted = binned.map((d, i) =>
-      flankedFeatures[i].getIsForwardStrand()
-        ? d.slice()
-        : _.reverse(d.slice()),
-    );
-    const featureNames = flankedFeatures.map((feature) => feature.getName());
-    const plotData = _.unzip(adjusted);
-
-    const boxData: Traces = plotData.map((d, i) => ({
-      y: d,
-      type: "box",
-      name: `${i + 1}`,
-      marker: {
-        color: boxColor,
-      },
-    }));
-    const lineData: Traces = adjusted.map((d, i) => ({
-      type: "scatter",
-      x: _.range(1, d.length + 1),
-      y: d,
-      mode: "lines",
-      name: featureNames[i],
-      line: {
-        dash: "solid",
-        width: 2,
-        color: COLORS[i],
-      },
-    }));
-    const heatmapData: Traces = [
-      {
-        z: adjusted,
-        x: _.range(1, adjusted[0].length + 1),
-        y: featureNames,
-        type: "heatmap",
-      },
-    ];
-
-    setData({
-      box: boxData,
-      line: lineData,
-      heatmap: heatmapData,
-    });
-    setPlotMsg("");
-  };
-
-  const groupDataToBins = (data: NumericalFeature[], bins: number[][], rights: number[]) => {
-    const indexes = data.map((d) =>
-      Math.min(_.sortedIndex(rights, d.locus.end), bins.length - 1),
-    );
-    const results = Array.from({ length: bins.length }, () => 0);
-
-    data.forEach(
-      (d, i) => (results[indexes[i]] += d.locus.getLength() * Number(d.value)),
-    );
-    return results.map((d, i) => d / (bins[i][1] - bins[i][0]));
+    try {
+      const signals = await readPlotTrack(flankedFeatures, trackModel, fetchTypeMap[trackModel.type]);
+      const rows = genePlotRows(flankedFeatures, signals, dataPoints);
+      if (!rows.length) {
+        setPlotMsg("No signal values found in these regions. Try another track or region set.");
+        return;
+      }
+      setData({ rows });
+      setPlotMsg("");
+    } catch {
+      setPlotMsg("Couldn’t read the selected track. Check that it loads and try again.");
+    }
   };
 
   const getTrackById = (id: string) => {
@@ -287,7 +213,6 @@ const Geneplot: React.FC = () => {
     const type = event.target.value;
     if (type !== "box" && type !== "line" && type !== "heatmap") return;
     setPlotType(type);
-    setShowLegend(type === "line");
   };
 
   const handleDataPointsChange = (
@@ -296,46 +221,6 @@ const Geneplot: React.FC = () => {
     setDataPoints(Number.parseInt(event.target.value));
   };
 
-  const changeBoxColor = (color: { hex: string }) => {
-    if (!data) return;
-    const boxData = data.box.map((d) => ({
-      ...d,
-      marker: { color: color.hex },
-    }));
-    setData({ ...data, box: boxData });
-    setBoxColor(color.hex);
-  };
-
-  const renderBoxColorPicker = () => {
-    return (
-      <ColorPicker
-        color={boxColor}
-        label="Box color"
-        onChange={changeBoxColor}
-      />
-    );
-  };
-
-  const layout = {
-    width: 900,
-    height: 600,
-    showlegend,
-    margin: {
-      l: 180,
-    },
-  };
-  const config: React.ComponentProps<typeof Plot>["config"] = {
-    toImageButtonOptions: {
-      format: "svg",
-      filename: "gene_plot",
-      height: 600,
-      width: 900,
-      scale: 1,
-    },
-    displaylogo: false,
-    responsive: true,
-    modeBarButtonsToRemove: ["select2d", "lasso2d", "toggleSpikelines"],
-  };
   if (!currentSession) return null;
   if (!sets.length) return <RegionSetSelector />;
 
@@ -363,14 +248,16 @@ const Geneplot: React.FC = () => {
         <div className="eg-app-row eg-app-plot-options">
           {renderPlotTypes()}
           {renderDataPoints()}
-          {plotType === "box" && data && renderBoxColorPicker()}
+          {plotType === "box" && data && (
+            <ColorPicker color={boxColor} label="Box color" onChange={({ hex }) => setBoxColor(hex)} />
+          )}
         </div>
         <p>
-          {PLOT_TYPE_DESC[plotType]} Regions use the same number of bins, oriented
-          from 5′ to 3′ for each strand.
+          {PLOT_TYPE_DESC[plotType]} Bins run from 5′ to 3′ on each strand.
+          The bin count can vary with region length.
         </p>
         <div className="eg-app-row">
-          <Button onClick={getPlotData}>Plot</Button>
+          <Button disabled={plotMsg === "Loading..."} onClick={getPlotData}>Plot</Button>
           {plotMsg && (
             <span role={plotMsg === "Loading..." ? "status" : "alert"}>{plotMsg}</span>
           )}
@@ -379,7 +266,7 @@ const Geneplot: React.FC = () => {
       {data && (
         <div className="eg-app-preview">
           <Suspense fallback={<div role="status">Loading tool…</div>}>
-            <Plot data={data[plotType]} layout={layout} config={config} />
+            <Plot {...data} kind={plotType} color={boxColor} />
           </Suspense>
         </div>
       )}

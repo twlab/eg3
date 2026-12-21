@@ -108,21 +108,23 @@ Gene Plot divides each region, including its [flanking sequence](#edit-the-set),
 3. Choose a **Plot type** (**Box**, **Line** or **Heatmap**) and set **Data points** to the number of bins per region (50 to 100). With 50 bins across each 4 kb window, each bin covers 80 bases.
 4. Click **Plot**. The plot appears below the controls when the data finish loading.
 
-The **Box** plot shows the distribution of track values across regions in each bin. Use **Box color** to change the color after plotting.
+The **Box** plot shows the distribution of track values across regions in each bin. Hover over a bin to read the median, quartiles and whiskers. Points beyond the whiskers are outliers. Use **Box color** to change the color after plotting.
 
 ![H3K4me3 signal across 12 promoters, summarized in 50 box plots](./img/apps-gene-plot-box.png)
 
-The **Line** plot draws one line per region. Use the legend to identify the highest peak near bin 39.
+The **Line** plot draws one line per region. Hover over the highest peak. In this example, GAPDH reaches about 40.4 at bin 39. Click a name in the legend to hide or restore its line.
 
 ![The cyan GAPDH line peaks near bin 39](./img/apps-gene-plot-line.png)
 
-The **Heatmap** shows one row per region. Look for the same peak in the GAPDH row.
+The **Heatmap** shows one row per region. Hover over the same bin in the GAPDH row to check its value.
 
 ![H3K4me3 heatmap with a strong signal in the GAPDH row](./img/apps-gene-plot-heatmap.png)
 
-Changing the plot type redraws the same data. Click **Plot** again after changing the set, track or number of data points. If the plot is wider than the panel, scroll horizontally within the plot to see the labels and controls.
+Changing the plot type redraws the same data. Click **Plot** again after changing the set, track or number of data points. The chart fits the panel as you resize it.
 
-Hover over the plot to show its toolbar at the top right. Click the camera icon (**Download plot**) to save the full plot as SVG. The other icons zoom, pan and reset the axes.
+Drag a rectangle to zoom in, or use **+** and **−**. Choose **Pan** to move around the enlarged plot. Double-click the plot or choose **Reset axes** to return to the full view.
+
+Choose **Download SVG** to save the current view. The axes, labels, lines and boxes are editable in a vector graphics editor. Heatmap cells are embedded as a single image in the SVG.
 
 ![The plot toolbar with the download button](./img/apps-gene-plot-download.png)
 
@@ -138,7 +140,9 @@ Each point represents one region. Its horizontal and vertical positions show the
 
 ![H3K4me3 and H3K27ac across 12 promoters with the GAPDH point highlighted](./img/apps-scatter-plot.png)
 
-Hover over a point to see its two values and the region name. In this example the point at the upper right is GAPDH. Click the camera icon on the plot toolbar to download a PNG.
+Hover over a point to see its two values and the region name. In this example the point at the upper right is GAPDH. The correlation for the 12 promoters is `R = 0.7825`. The plot omits regions missing either measurement. A single pair or a constant axis gives **R unavailable**.
+
+Use **Box select** or **Lasso select** to highlight a group of points. The selection count appears above the plot. The correlation still describes all plotted pairs. **Reset axes** clears the selection and restores the full view. Choose **Download PNG** to save the current view.
 
 ## Session
 

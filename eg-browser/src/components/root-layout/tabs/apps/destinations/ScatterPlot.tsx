@@ -1,16 +1,12 @@
-import React, { useState, useEffect, ChangeEvent, useMemo } from "react";
-import _ from "lodash";
-import type { Layout, PlotData } from "plotly.js";
+import React, { lazy, Suspense, useMemo, useState, type ChangeEvent } from "react";
+import { scatterPlotPoints, type ScatterPlotData } from "./plotData";
 import { isPlotTrack, plotRegions, readPlotTrack } from "@/lib/regionPlot";
 import {
   HELP_LINKS,
-  pcorr,
   ColorPicker,
   RegionSet,
   GenomeSerializer,
 } from "wuepgg3-track";
-
-import { lazy, Suspense } from "react";
 
 import Button from "@/components/ui/button/Button";
 import "./AppForms.css";
@@ -34,8 +30,7 @@ const ScatterPlot: React.FC = () => {
   const [trackIdX, setTrackIdX] = useState("");
   const [trackIdY, setTrackIdY] = useState("");
   const [plotMsg, setPlotMsg] = useState("");
-  const [data, setData] = useState<Partial<PlotData>>({});
-  const [layout, setLayout] = useState<Partial<Layout>>({});
+  const [data, setData] = useState<ScatterPlotData | null>(null);
   const [markerColor, setMarkerColor] = useState("blue");
   const [markerSize, setMarkerSize] = useState(12);
 
@@ -68,15 +63,6 @@ const ScatterPlot: React.FC = () => {
       return [];
     }
   }, [currentSession]);
-  useEffect(() => {
-    const debounceChangeMarkerColor = _.debounce(changeMarkerColor, 250);
-    const debounceChangeMarkerSize = _.debounce(changeMarkerSize, 250);
-
-    return () => {
-      debounceChangeMarkerColor.cancel();
-      debounceChangeMarkerSize.cancel();
-    };
-  }, []);
 
   const renderRegionList = () => {
     const setList = sets.map((item, index) => (
@@ -158,6 +144,7 @@ const ScatterPlot: React.FC = () => {
       setPlotMsg("Please select both X and Y tracks before plotting.");
       return;
     }
+    setData(null);
     setPlotMsg("Loading...");
 
     const trackX = getTrackById(trackIdX);
@@ -180,71 +167,26 @@ const ScatterPlot: React.FC = () => {
       return;
     }
 
-    const xValues = await readPlotTrack(flankedFeatures, trackX, fetchTypeMap[trackX.type]);
-    const dataX = xValues.map(values => _.meanBy(values, item => Number(item.value)));
-    const yValues = await readPlotTrack(flankedFeatures, trackY, fetchTypeMap[trackY.type]);
-    const dataY = yValues.map(values => _.meanBy(values, item => Number(item.value)));
-    const featureNames = flankedFeatures.map((feature) => feature.getName());
-    const pcor = pcorr(dataX, dataY);
-
-    const labelX =
-      trackX.label || trackX.options?.label || trackX.name || trackIdX;
-    const labelY =
-      trackY.label || trackY.options?.label || trackY.name || trackIdY;
-
-    const newLayout: Partial<Layout> = {
-      width: 900,
-      height: 600,
-      xaxis: {
-        title: {
-          text: labelX,
-          font: {
-            family: "Helvetica, Courier New, monospace",
-            size: 12,
-            color: trackX.options ? trackX.options.color : "blue",
-          },
-        },
-      },
-      yaxis: {
-        title: {
-          text: labelY,
-          font: {
-            family: "Helvetica, Courier New, monospace",
-            size: 12,
-            color: trackY.options ? trackY.options.color : "blue",
-          },
-        },
-      },
-      annotations: [
-        {
-          xref: "paper",
-          yref: "paper",
-          x: 0.7,
-          xanchor: "right",
-          y: 1,
-          yanchor: "bottom",
-          text: `R = ${pcor.toFixed(4)}`,
-          showarrow: false,
-          font: {
-            family: "Helvetica, Courier New, monospace",
-            size: 16,
-            color: markerColor,
-          },
-        },
-      ],
-    };
-
-    setData({
-      x: dataX,
-      y: dataY,
-      mode: "markers",
-      type: "scatter",
-      name: setName,
-      text: featureNames,
-      marker: { size: markerSize, color: markerColor },
-    });
-    setPlotMsg("");
-    setLayout(newLayout);
+    try {
+      const xValues = await readPlotTrack(flankedFeatures, trackX, fetchTypeMap[trackX.type]);
+      const yValues = await readPlotTrack(flankedFeatures, trackY, fetchTypeMap[trackY.type]);
+      const { points, correlation } = scatterPlotPoints(flankedFeatures, xValues, yValues);
+      if (!points.length) {
+        setPlotMsg("No regions have signal values in both tracks. Try other tracks or a different region set.");
+        return;
+      }
+      setData({
+        points,
+        correlation,
+        xLabel: trackX.label || trackX.options?.label || trackX.name || trackIdX,
+        yLabel: trackY.label || trackY.options?.label || trackY.name || trackIdY,
+        xColor: trackX.options?.color || "blue",
+        yColor: trackY.options?.color || "blue",
+      });
+      setPlotMsg("");
+    } catch {
+      setPlotMsg("Couldn’t read the selected tracks. Check that they load and try again.");
+    }
   };
 
   const getTrackById = (id: string) => {
@@ -263,33 +205,9 @@ const ScatterPlot: React.FC = () => {
     setTrackIdY(event.target.value);
   };
 
-  const changeMarkerColor = (color: { hex: string }) => {
-    const updatedData = {
-      ...data,
-      marker: { ...data.marker, color: color.hex },
-    };
-    setMarkerColor(color.hex);
-    setData(updatedData);
-  };
-
-  const renderMarkerColorPicker = () => {
-    return (
-      <ColorPicker
-        color={markerColor}
-        label="Marker color"
-        onChange={changeMarkerColor}
-      />
-    );
-  };
-
-  const changeMarkerSize = (size: number) => {
-    const updatedData = { ...data, marker: { ...data.marker, size } };
-    setMarkerSize(size);
-    setData(updatedData);
-  };
-
   const handleMarkerChangeRequest = (e: ChangeEvent<HTMLInputElement>) => {
-    changeMarkerSize(Number.parseInt(e.target.value) || 1);
+    const size = Number.parseInt(e.target.value) || 1;
+    setMarkerSize(Math.min(100, Math.max(1, size)));
   };
 
   const renderMarkerSizeInput = () => {
@@ -338,20 +256,20 @@ const ScatterPlot: React.FC = () => {
       <div className="eg-panel-section">
         <div className="eg-app-row eg-app-plot-options">
           {renderMarkerSizeInput()}
-          {renderMarkerColorPicker()}
+          <ColorPicker color={markerColor} label="Marker color" onChange={({ hex }) => setMarkerColor(hex)} />
         </div>
         <p>Each point compares the mean values of the two tracks in one region.</p>
         <div className="eg-app-row">
-          <Button onClick={getScatterPlotData}>Plot</Button>
+          <Button disabled={plotMsg === "Loading..."} onClick={getScatterPlotData}>Plot</Button>
           {plotMsg && (
             <span role={plotMsg === "Loading..." ? "status" : "alert"}>{plotMsg}</span>
           )}
         </div>
       </div>
-      {data.x && (
+      {data && (
         <div className="eg-app-preview">
           <Suspense fallback={<div role="status">Loading tool…</div>}>
-            <Plot data={[data]} layout={layout} />
+            <Plot {...data} kind="scatter" color={markerColor} size={markerSize} />
           </Suspense>
         </div>
       )}
