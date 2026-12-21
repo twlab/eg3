@@ -2,11 +2,11 @@ import { execFileSync } from "node:child_process";
 import { accessSync, readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-const bucket = "epigenomegateway.org";
-const target = `s3://${bucket}/browser/`;
-const distribution = "E3E258KR33918Y";
+export const bucket = "epigenomegateway.org";
+export const target = `s3://${bucket}/browser/`;
+export const distribution = "E3E258KR33918Y";
 
-export function deploy(aws) {
+export function checkDestination(aws) {
   const config = JSON.parse(aws("cloudfront", "get-distribution-config", "--id", distribution,
     "--query", "DistributionConfig", "--output", "json"));
   const origin = config.Origins.Items.find(item =>
@@ -19,13 +19,20 @@ export function deploy(aws) {
   }
   // Site configuration is managed independently. Never publish Vite's empty copy.
   aws("s3api", "head-object", "--bucket", bucket, "--key", "browser/config.json");
+}
 
+export function deploy(aws) {
+  checkDestination(aws);
   // Keep previous chunks for open tabs. Publish the reload signal last.
   aws("s3", "sync", "dist/", target, "--no-follow-symlinks", "--no-progress",
     "--exclude", "config.json", "--exclude", "index.html", "--exclude", "version.json");
   for (const file of ["index.html", "version.json"]) {
     aws("s3", "cp", "dist/" + file, target + file, "--cache-control", "no-cache");
   }
+  return invalidate(aws);
+}
+
+export function invalidate(aws) {
   return aws("cloudfront", "create-invalidation", "--distribution-id", distribution,
     "--paths", "/browser", "/browser/*");
 }

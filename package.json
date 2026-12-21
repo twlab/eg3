@@ -11,6 +11,7 @@
   "scripts": {
     "test:embed": "node scripts/check-embed.mjs",
     "package:basic": "node eg-browser/scripts/package-browser.mjs --basic && node eg-browser/scripts/package-embed.mjs --basic",
+    "release:browser": "node scripts/release/cli.mjs",
     "package:browser": "node eg-browser/scripts/package-browser.mjs",
     "package:embed": "node eg-browser/scripts/package-embed.mjs",
     "package:mirror": "node backend/mirror/package.mjs"

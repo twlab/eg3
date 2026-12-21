@@ -2,6 +2,8 @@
 
 The [v64.3.0 browser update](../Version.md#6430) restores support for scored peaks, indexed segments and 4DN microscopy links. It improves Track List, figure export and panning in large views. The [catalog](https://github.com/twlab/eg3-genomes), guide and [`@twlab/eg` 64.1.0](https://www.npmjs.com/package/@twlab/eg/v/64.1.0) have separate release schedules. This browser release requires no service migration or npm publication.
 
+For the two official sites, follow the [browser release guide](browser-release.md). Its preparation command builds and checks the Full archive. Reuse that build for the [preview](#check-the-preview) and skip the duplicate Full build below. Keep the separate Basic and service checks.
+
 ## Prepare the candidate
 
 - [ ] Record the reviewed commit and check [CI](https://github.com/twlab/eg3/actions/workflows/ci.yml). Use a clean Git checkout, Node.js 22 and Yarn Classic with the frozen lockfile. Build each edition once. Use the same Full build on both official hosts.
@@ -82,9 +84,9 @@ Use separate browser profiles and disposable test data. Keep private links, code
 
 ## Publish and recover
 
-Publish the browser separately from the documentation. A successful build alone does not update either browser host.
+Use the [official release commands](browser-release.md#publish-after-approval) for routine updates. The following checklist also covers manual recovery. Publishing the documentation leaves both browser hosts unchanged.
 
 1. Back up each site's existing assets, page, version file and configuration outside the public web root. Preserve each host's `/browser/config.json`, including its sign-in settings, catalog URL and original [legacy read deadline](docs/installation.md#read-old-links-after-switching-to-aws). Never replace it with the empty build default or a preview configuration.
 2. Follow the existing [AWS mirror procedure](release-63.md#publish-the-aws-mirror) with the tested `eg-browser/dist/` and [WashU transfer order](release-63.md#official-sites) with the extracted ZIP. Skip rebuilding and leave each configuration in place. Copy the entire asset tree recursively, including `assets/genomes/`, and keep `3Dmol-min.js` at the browser root. Preserve the original paths. Publish `index.html` after the assets and `version.json` last. Keep older scripts, styles and genome files available for tabs opened before the update.
 3. Verify one host before updating the next. Compare the 67 public JSON files at their candidate paths against the build checksums. Older hashed copies can coexist on the server. Check [WashU](https://epigenomegateway.wustl.edu/browser/) and the [AWS mirror](https://epigenomegateway.org/browser/) in fresh tabs. Verify that `/browser/version.json` reports `release` equal to `64.3.0`, `edition` equal to `full` and `version` equal to the tested Full build ID. Open hg38, try a public collection and a linked 3D view and verify sign-in and session restoration. In a previously open tab, verify the refresh notice.
-4. If the upgrade fails, stop the rollout. Restore the affected host's previous assets, configuration, page and version file. Invalidate the browser paths on CloudFront for the AWS mirror. Verify the previous build and session links. Keep the catalog, account pool and session storage in place.
+4. If the upgrade fails, stop the rollout. Restore the affected host's previous assets, page and version file. Verify the site configuration independently and preserve any later settings changes. Invalidate the browser paths on CloudFront for the AWS mirror. Verify the previous build and session links. Keep the catalog, account pool and session storage in place.
