@@ -48,8 +48,9 @@ export default function useBrowserInitialization(embedded: boolean, sessionId: s
   const [openingGenome, setOpeningGenome] = useState(() => {
     if (embedded || !sessionId || readLinkedSessionId()) return false;
     const target = new URLSearchParams(window.location.search).get("genome");
-    const previous = selectSessionById(store.getState(), sessionId);
-    return !!target && !!previous && previous.genomeId !== target && hasSiteGenome(target);
+    // Even on the same assembly, a new link can have a different hub.
+    // Only an exact link reload (above) should mount the saved tracks first.
+    return !!target && hasSiteGenome(target);
   });
 
   // RootLayout resets the track table on every session switch. Install the

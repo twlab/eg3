@@ -5,6 +5,7 @@
 ### Explore tracks and analyze signals
 
 - Open a local [VCF](docs/docs/tracks/file-tracks.md#vcf) with its Tabix index to inspect variants and sample genotypes. Local files load directly from your computer again.
+- Opening a new hub link on the same genome skips loading tracks from the previous view. Reloading the same link still preserves your edits.
 - Click a RepeatMasker, BED or bigBed feature to see its coordinates and available details in a consistent layout.
 - [Gene Plot](docs/docs/use-the-browser/apps.md#gene-plot) and [Scatter Plot](docs/docs/use-the-browser/apps.md#scatter-plot) now use D3 instead of Plotly. Export Gene Plot as SVG or use box or lasso selection in Scatter Plot and download a PNG.
 

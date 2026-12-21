@@ -501,9 +501,22 @@ try {
   assert.ok(!requests.includes("/hg38/Two.bw"));
   assert.equal(signals, 0);
 
-  // A direct link connects the hub but leaves loading files to the user.
+  // Hold the same-assembly link open long enough to catch a transient
+  // remount of the last session and its previously selected Signal One.
+  let releaseLink;
+  const linkedHub = new Promise(resolve => { releaseLink = resolve; });
+  await page.route(custom, async route => {
+    await linkedHub;
+    await route.fallback();
+  }, { times: 1 });
   requests.length = 0;
-  await page.goto(site + "?genome=hg38&hub=" + encodeURIComponent(custom));
+  try {
+    await page.goto(site + "?genome=hg38&hub=" + encodeURIComponent(custom));
+    await button("Keep previous session").waitFor();
+    assert.equal(await page.locator(".TrackLegend-label").count(), 0);
+  } finally {
+    releaseLink();
+  }
   await tracks.click();
   await reopenLab.click();
   await one.waitFor();
