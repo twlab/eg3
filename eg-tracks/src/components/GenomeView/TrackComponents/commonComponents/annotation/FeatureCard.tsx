@@ -33,7 +33,7 @@ export function Copy({ value, field }: { value: string; field: string }) {
 
 interface CardProps {
   title: string;
-  kind: "gene" | "peak" | "segment" | "image" | "feature" | "repeat";
+  kind: "gene" | "peak" | "segment" | "image" | "feature" | "repeat" | "variant";
   copyName?: string;
   track?: string;
   dark?: boolean;
@@ -43,7 +43,7 @@ interface CardProps {
 
 export function FeatureCard({ title, kind, copyName, track, dark, onClose, children }: CardProps) {
   const close = useRef<HTMLButtonElement>(null);
-  const interval = kind === "feature" || kind === "repeat";
+  const interval = kind === "feature" || kind === "repeat" || kind === "variant";
   useEffect(() => { close.current?.focus({ preventScroll: true }); }, [title, track]);
 
   return (
@@ -69,6 +69,22 @@ export function FeatureCard({ title, kind, copyName, track, dark, onClose, child
         {children}
       </div>
     </section>
+  );
+}
+
+export function FeatureIdentifier({ id }: { id: string }) {
+  const ensembl = id.startsWith("ENS");
+  const url = ensembl
+    ? "https://www.ensembl.org/Multi/Search/Results?q=" + encodeURIComponent(id)
+    : "https://www.ncbi.nlm.nih.gov/gene/?term=" + encodeURIComponent(id.split(".")[0]);
+
+  return (
+    <div className="eg-gene-row">
+      <span>ID</span>
+      <code>{id}</code>
+      <Copy value={id} field="feature ID" />
+      <a href={url} target="_blank" rel="noopener noreferrer">{ensembl ? "Ensembl" : "NCBI"} ↗</a>
+    </div>
   );
 }
 

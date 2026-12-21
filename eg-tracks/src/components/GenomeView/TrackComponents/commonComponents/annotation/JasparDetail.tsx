@@ -1,73 +1,29 @@
-import React from "react";
-import "../HoverToolTips/Tooltip.css";
-import {
-  getFeatureHasStrand,
-  getFeatureLength,
-  getFeatureLocusString,
-  getFeatureName,
-  getFeatureScore,
-  getFeatureStrand,
-  JasparFeature,
-} from "../../../../../models/Feature";
+import { getFeatureScore, getFeatureStrand } from "../../../../../models/Feature";
+import type { IntervalFeature } from "./IntervalDetail";
 
-interface JasparDetailProps {
-  feature: JasparFeature;
-}
+export type Motif = IntervalFeature & { matrixId?: string };
 
-/**
- * Box that contains jaspar TF details when an annotation is clicked.
- */
-class JasparDetail extends React.PureComponent<JasparDetailProps> {
-  render() {
-    const { feature } = this.props;
-    const tfName = getFeatureName(feature, "jaspar");
-    // JasparFeature keeps matrixId on the model; a raw jaspar record keeps it in
-    // rest[0] (see formatJasper: withJaspar(parseInt(rest[1]), rest[0])).
-    const rest =
-      typeof (feature as any).rest === "string"
-        ? (feature as any).rest.split("\t")
-        : [];
-    const matrixId = feature.matrixId ?? rest[0];
-    const strand = getFeatureStrand(feature, "jaspar");
-    const suffix = strand === "-" ? "?revcomp=1" : "";
-    const rc = strand === "-" ? ".rc" : "";
-    const queryURL = `https://jaspar.genereg.net/matrix/${matrixId}/${suffix}`;
-    const logoURL = `https://jaspar.genereg.net/static/logos/all/svg/${matrixId}${rc}.svg`;
-    const linkOut = (
-      <a href={queryURL} target="_blank" rel="noopener noreferrer">
-        view in Jaspar database
-        <span role="img" aria-label="jaspar">
-          🔗
-        </span>
-      </a>
-    );
+export default function JasparDetail({ feature }: { feature: Motif }) {
+  // A formatted feature has a matrixId. Raw bigBed keeps it in the first extra field.
+  const matrixId = feature.matrixId ?? feature.rest?.split("\t", 1)[0];
+  const id = encodeURIComponent(matrixId || "");
+  const reverse = getFeatureStrand(feature, "jaspar") === "-";
+  const url = "https://jaspar.genereg.net/matrix/" + id + "/" + (reverse ? "?revcomp=1" : "");
+  const logo = "https://jaspar.genereg.net/static/logos/all/svg/" + id + (reverse ? ".rc" : "") + ".svg";
+  const score = getFeatureScore(feature, "jaspar");
 
-    return (
-      <div>
-        {tfName ? <div className="Tooltip-major-text">{tfName}</div> : null}
-        {matrixId ? (
-          <div>
-            {matrixId} {linkOut}
-          </div>
-        ) : null}
-        <div>Score: {getFeatureScore(feature, "jaspar")}</div>
-        <div style={{ textAlign: "center" }}>
-          <img
-            alt={matrixId}
-            className="img-fluid"
-            style={{ maxWidth: "100%", height: 225 }}
-            src={logoURL}
-          />
-        </div>
-        <div>
-          {getFeatureLocusString(feature)} ({getFeatureLength(feature)}bp)
-        </div>
-        {getFeatureHasStrand(feature, "jaspar") ? (
-          <div>Strand: {strand}</div>
-        ) : null}
+  return (
+    <>
+      <div className="eg-gene-row">
+        <span>Score</span><strong>{Number.isFinite(score) ? score : "—"}</strong>
       </div>
-    );
-  }
+      {matrixId && <>
+        <div className="eg-gene-row">
+          <span>Matrix</span><code>{matrixId}</code>
+          <a href={url} target="_blank" rel="noopener noreferrer">JASPAR ↗</a>
+        </div>
+        <img alt={matrixId + " motif"} className="eg-detail-motif" src={logo} />
+      </>}
+    </>
+  );
 }
-
-export default JasparDetail;

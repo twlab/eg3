@@ -9,27 +9,12 @@ export const ResolutionList = (props) => {
   }, [resolution]);
   if (!resolutions.length) return null;
   return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "flex-end",
-
-        width: "100%",
-      }}
-    >
+    <div style={{ display: "flex", alignItems: "center" }}>
       <select
+        className="enhanced-select"
+        aria-label="Resolution"
         value={reso.toString()}
         onChange={(e) => setReso(e.target.value)}
-        style={{
-          padding: "2px 0px",
-          borderRadius: "2px",
-          border: "1px solid #ccc",
-          fontSize: "16px",
-          lineHeight: "1.4",
-          margin: "0",
-          verticalAlign: "middle",
-        }}
       >
         {resolutions.map((r) => (
           <option key={r} value={r}>
@@ -39,14 +24,9 @@ export const ResolutionList = (props) => {
       </select>
 
       <button
-        className="btn btn-primary btn-sm"
+        type="button"
+        className="enhanced-btn primary small"
         onClick={() => onUpdateResolution(Number.parseInt(reso, 10))}
-        style={{
-          fontSize: "16px",
-          lineHeight: "1.4",
-          margin: "0",
-          verticalAlign: "middle",
-        }}
       >
         Go
       </button>

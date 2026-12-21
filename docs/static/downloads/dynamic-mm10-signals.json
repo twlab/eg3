@@ -7,6 +7,14 @@
     "options": {
       "color": "#106f99",
       "height": 59
+    },
+    "metadata": {
+      "sample": "CH12",
+      "assay": "ChIP-seq",
+      "mark": {
+        "name": "H3K4me1",
+        "color": "#106f99"
+      }
     }
   },
   {
@@ -17,6 +25,14 @@
     "options": {
       "color": "#b94a43",
       "height": 59
+    },
+    "metadata": {
+      "sample": "CH12",
+      "assay": "ChIP-seq",
+      "mark": {
+        "name": "H3K27ac",
+        "color": "#b94a43"
+      }
     }
   },
   {
@@ -27,6 +43,14 @@
     "options": {
       "color": "#298565",
       "height": 59
+    },
+    "metadata": {
+      "sample": "CH12",
+      "assay": "ChIP-seq",
+      "mark": {
+        "name": "H3K4me3",
+        "color": "#298565"
+      }
     }
   },
   {
@@ -37,6 +61,14 @@
     "options": {
       "color": "#754d9f",
       "height": 59
+    },
+    "metadata": {
+      "sample": "CH12",
+      "assay": "ChIP-seq",
+      "mark": {
+        "name": "H3K36me3",
+        "color": "#754d9f"
+      }
     }
   }
 ]

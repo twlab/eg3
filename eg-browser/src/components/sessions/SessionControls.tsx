@@ -1,5 +1,5 @@
-import { CloudIcon, FolderIcon, UserCircleIcon } from "@heroicons/react/24/outline";
-import SessionToggleButton from "./SessionToggleButton";
+import { ChevronRightIcon, CloudIcon, FolderIcon, UserCircleIcon } from "@heroicons/react/24/outline";
+import "./sessions.css";
 
 export default function SessionControls({
   account,
@@ -23,7 +23,7 @@ export default function SessionControls({
   const accountButton = account !== "disabled" && (
     <button
       type="button"
-      className="inline-flex shrink-0 items-center gap-1 rounded px-2 py-1 text-sm font-medium text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-gray-700"
+      className="eg-session-account"
       onClick={onOpenAccount}
       aria-haspopup="dialog"
     >
@@ -38,12 +38,11 @@ export default function SessionControls({
     return (
       <>
         {accountButton}
-        <SessionToggleButton
-          open={false}
-          onClick={onOpenLocal}
-          count={sessionCount}
-          textContent="Previous sessions"
-        />
+        <button type="button" className="eg-session-picker" onClick={onOpenLocal}>
+          Previous sessions
+          <span className="eg-session-badge">{sessionCount}</span>
+          <ChevronRightIcon width={14} aria-hidden="true" />
+        </button>
       </>
     );
   }

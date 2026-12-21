@@ -255,6 +255,8 @@ const ColoredBox: FC<ColoredBoxProps> = ({
 
   return (
     <div
+      data-metadata-term={term}
+      data-metadata-value={termValue}
       style={boxStyle}
       onClick={onClick}
       onMouseEnter={showTooltip}

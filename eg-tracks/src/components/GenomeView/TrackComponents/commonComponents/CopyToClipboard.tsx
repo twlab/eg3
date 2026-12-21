@@ -1,33 +1,27 @@
-import React, { useState } from "react";
+import { useEffect, useState } from "react";
 
-interface CopyToClipProps {
-  value: any;
-}
+export function CopyToClip({ value }: { value: string }) {
+  const [feedback, setFeedback] = useState<"copied" | "failed">();
+  useEffect(() => {
+    if (feedback !== "copied") return;
+    const timer = window.setTimeout(() => setFeedback(undefined), 2000);
+    return () => window.clearTimeout(timer);
+  }, [feedback]);
 
-export const CopyToClip: React.FC<CopyToClipProps> = ({ value }) => {
-  const [copied, setCopied] = useState(false);
-
-  const handleCopy = async () => {
+  async function copy() {
     try {
       await navigator.clipboard.writeText(value);
-      setCopied(true);
-      // Reset the "Copied" message after 2 seconds
-      setTimeout(() => setCopied(false), 2000);
-    } catch (err) {
-      console.error("Failed to copy text:", err);
+      setFeedback("copied");
+    } catch {
+      setFeedback("failed");
     }
-  };
+  }
 
   return (
-    <span>
-      <button
-        className="btn btn-sm btn-info"
-        title="Copy to clipboard"
-        onClick={handleCopy}
-      >
-        Copy
-      </button>{" "}
-      {copied ? <span style={{ color: "red" }}>Copied</span> : null}
-    </span>
+    <>
+      <button type="button" className="eg-action eg-outline" title="Copy to clipboard" onClick={copy}>Copy</button>
+      {feedback === "copied" && <span role="status">Copied</span>}
+      {feedback === "failed" && <span role="alert">Could not copy. Select the text and copy it manually.</span>}
+    </>
   );
-};
+}

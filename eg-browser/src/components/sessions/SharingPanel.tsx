@@ -9,17 +9,12 @@ import {
 import { sessionMessage } from "@/lib/onlineSessions";
 
 export const button =
-  "rounded border border-gray-300 px-3 py-1.5 text-sm font-medium hover:bg-gray-100 disabled:opacity-50 dark:border-gray-600 dark:hover:bg-gray-700";
+  "eg-action eg-outline rounded border border-gray-300 px-3 py-1.5 text-sm font-medium hover:bg-gray-100 disabled:opacity-50 dark:border-gray-600 dark:hover:bg-gray-700";
 export const primary =
-  "rounded bg-blue-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-50";
+  "eg-action rounded bg-blue-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-800 disabled:opacity-50";
 export const field =
   "min-w-0 rounded border border-gray-300 bg-transparent px-2 py-1.5 dark:border-gray-600";
-export const danger = "text-sm font-medium text-red-700 dark:text-red-300";
-export const accessLabel = {
-  private: "Private",
-  view: "View link",
-  edit: "Edit link",
-};
+export const danger = "eg-session-danger text-sm font-medium text-red-700 dark:text-red-300";
 
 export function SharingPanel({
   session,

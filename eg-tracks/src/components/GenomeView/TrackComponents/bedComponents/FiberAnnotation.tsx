@@ -71,7 +71,7 @@ class FiberAnnotation extends React.Component<FiberAnnotationProps> {
       return (
         <TranslatableG
           y={y}
-          onMouseEnter={(event) => renderTooltip(event, feature, 0)}
+          onMouseEnter={(event) => renderTooltip(event, feature)}
           onMouseOut={() => onHideTooltip()}
         >
           <rect

@@ -1,315 +1,192 @@
-import React, { useState, CSSProperties } from "react";
-import { PlusIcon, XMarkIcon, CheckIcon } from "@heroicons/react/24/solid";
+import { useLayoutEffect, useRef, useState } from "react";
+import { PlusIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import type { TrackModel } from "../../../models/TrackModel";
 import "./MetadataSelectionMenu.css";
+
+type MetadataTrack = Pick<TrackModel, "id" | "type" | "name" | "metadata">;
 
 interface MetadataSelectionMenuProps {
   terms?: string[];
-  style?: CSSProperties;
+  open: boolean;
   onNewTerms?: (newTerms: string[]) => void;
   suggestedMetaSets?: Set<string>;
   onRemoveTerm?: (termToRemove: string[]) => void;
-  tracks?: Array<any>;
-  onTracksChange?: (tracks: Array<any>) => void;
+  tracks?: MetadataTrack[];
+  onTracksChange?: (tracks: MetadataTrack[]) => void;
 }
 
-const MetadataSelectionMenu: React.FC<MetadataSelectionMenuProps> = ({
+export default function MetadataSelectionMenu({
   terms = [],
-  style = {},
-  onNewTerms = () => undefined,
+  open,
+  onNewTerms,
   suggestedMetaSets = new Set<string>(),
-  onRemoveTerm = () => undefined,
+  onRemoveTerm,
   tracks = [],
   onTracksChange,
-}) => {
+}: MetadataSelectionMenuProps) {
   const [customTerm, setCustomTerm] = useState("");
   const [customValue, setCustomValue] = useState("");
-  const [pendingTerm, setPendingTerm] = useState<string | null>(null);
-  const [pendingValue, setPendingValue] = useState<string>("");
-  const [selectedTrackIds, setSelectedTrackIds] = useState<Set<string>>(
-    new Set(),
-  );
+  const [pending, setPending] = useState(false);
+  const [selectedTrackIds, setSelectedTrackIds] = useState(new Set<TrackModel["id"]>());
+  const custom = useRef<HTMLDivElement>(null);
+  const focusCustom = useRef(false);
+  const name = customTerm.trim();
+  const value = customValue.trim();
+  const current = new Set(terms);
+  const duplicate = current.has(name);
+  const suggestions = [...suggestedMetaSets].filter(term => !current.has(term));
 
-  const addTerm = (term: string) => onNewTerms([term]);
-  const removeTerm = (termToRemove: string) => onRemoveTerm([termToRemove]);
+  // Short track lists can end just below the toolbar. Use the native top
+  // layer to escape that scroll container while retaining the local theme
+  // and the existing outside-click handling in TrackManager.
+  const menu = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const panel = menu.current;
+    const trigger = panel?.previousElementSibling;
+    if (!open || !panel?.showPopover || !trigger) return;
+    panel.popover = "manual";
+    const place = () => {
+      const anchor = trigger.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - anchor.bottom - 12;
+      const above = spaceBelow < 300 && anchor.top > spaceBelow;
+      const width = Math.min(290, window.innerWidth - 16);
+      const left = Math.max(8, Math.min(window.innerWidth - width - 8, anchor.right - width));
+      Object.assign(panel.style, {
+        left: left + "px",
+        top: above ? "auto" : anchor.bottom + 4 + "px",
+        bottom: above ? window.innerHeight - anchor.top + 4 + "px" : "auto",
+        maxHeight: Math.min(420, above ? anchor.top - 12 : spaceBelow) + "px",
+      });
+    };
+    place();
+    panel.showPopover();
+    const observer = new ResizeObserver(place);
+    observer.observe(trigger.closest(".eg-view-tools") || trigger);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+      panel.hidePopover();
+    };
+  }, [open]);
 
-  const handleAddCustomTerm = () => {
-    const trimmed = customTerm.trim();
-    if (trimmed.length > 0 && !terms.includes(trimmed)) {
-      setPendingTerm(trimmed);
-      setPendingValue(customValue.trim());
-      setSelectedTrackIds(new Set());
-      setCustomTerm("");
-      setCustomValue("");
+  // Move focus between the name field and the list only when the user changes
+  // steps. The menu stays mounted while hidden in the toolbar.
+  useLayoutEffect(() => {
+    if (focusCustom.current) {
+      custom.current?.querySelector<HTMLElement>("input, button")?.focus();
+      focusCustom.current = false;
     }
-  };
+  }, [pending]);
 
-  const toggleTrack = (id: string) => {
-    setSelectedTrackIds((prev) => {
-      const next = new Set(prev);
+  function toggleTrack(id: TrackModel["id"]) {
+    setSelectedTrackIds(previous => {
+      const next = new Set(previous);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
-  };
+  }
 
-  const confirmCustomTerm = () => {
-    if (!pendingTerm) return;
-    onNewTerms([pendingTerm]);
-    if (selectedTrackIds.size > 0 && onTracksChange) {
-      const updatedTracks = tracks.map((track) => {
-        if (selectedTrackIds.has(track.id)) {
-          return {
-            ...track,
-            metadata: {
-              ...(track.metadata || {}),
-              [pendingTerm]: pendingValue,
-            },
-          };
-        }
-        return track;
-      });
-      onTracksChange(updatedTracks);
+  function reset() {
+    focusCustom.current = true;
+    setPending(false);
+    setCustomTerm("");
+    setCustomValue("");
+    setSelectedTrackIds(new Set());
+  }
+
+  function confirm() {
+    onNewTerms?.([name]);
+    if (selectedTrackIds.size && onTracksChange) {
+      onTracksChange(tracks.map(track => selectedTrackIds.has(track.id)
+        ? { ...track, metadata: { ...track.metadata, [name]: value } }
+        : track));
     }
-    setPendingTerm(null);
-    setPendingValue("");
-    setSelectedTrackIds(new Set());
-  };
+    reset();
+  }
 
-  const cancelCustomTerm = () => {
-    setPendingTerm(null);
-    setPendingValue("");
-    setSelectedTrackIds(new Set());
-  };
-
-  const currentTermSet = new Set(terms);
-  const suggestedUnused = Array.from(suggestedMetaSets).filter(
-    (t) => !currentTermSet.has(t),
-  );
-
-  const sectionHeader: CSSProperties = {
-    fontSize: "0.7rem",
-    fontWeight: 600,
-    color: "var(--font-color)",
-    opacity: 0.55,
-    margin: "8px 0 3px",
-    textTransform: "uppercase",
-    letterSpacing: "0.06em",
-  };
-
-  const row: CSSProperties = {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    padding: "2px 0",
-    color: "var(--font-color)",
-  };
-
-  const iconBtn = (
-    variant: "remove" | "add" | "neutral",
-    extraStyle?: CSSProperties,
-  ): CSSProperties => ({
-    width: 20,
-    height: 20,
-    borderRadius: 4,
-    border: "none",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    cursor: "pointer",
-    flexShrink: 0,
-    backgroundColor:
-      variant === "remove"
-        ? "#fecaca"
-        : variant === "add"
-          ? "#bbf7d0"
-          : "#e0e7ff",
-    color:
-      variant === "remove"
-        ? "#b91c1c"
-        : variant === "add"
-          ? "#15803d"
-          : "#4338ca",
-    ...extraStyle,
-  });
-
-  const emptyNote: CSSProperties = {
-    fontSize: "0.75rem",
-    color: "var(--font-color)",
-    opacity: 0.45,
-    margin: "2px 0",
-  };
+  function termList(items: string[], remove: boolean) {
+    if (!items.length) return <p className="metadata-empty">None</p>;
+    const action = remove ? "Remove" : "Add";
+    const Icon = remove ? XMarkIcon : PlusIcon;
+    return items.map(term => (
+      <button key={term} type="button" className="metadata-term"
+        aria-label={`${action} "${term}"`} title={`${action} "${term}"`}
+        onClick={event => {
+          // The chosen button moves to the other group. Retain keyboard focus.
+          if (event.detail === 0) {
+            const row = event.currentTarget;
+            const next = row.nextElementSibling ?? row.previousElementSibling;
+            if (next instanceof HTMLButtonElement) next.focus();
+            else custom.current?.querySelector<HTMLElement>("input, button")?.focus();
+          }
+          if (remove) onRemoveTerm?.([term]);
+          else onNewTerms?.([term]);
+        }}>
+        <span>{term}</span>
+        <span className="metadata-action"><Icon width={15} aria-hidden="true" />{action}</span>
+      </button>
+    ));
+  }
 
   return (
-    <div className="MetadataSelectionMenu" style={style}>
-      {/* ── Current terms ── */}
-      <div style={sectionHeader}>Current terms</div>
-      {terms.length === 0 ? (
-        <p style={emptyNote}>None</p>
-      ) : (
-        terms.map((term) => (
-          <div key={term} style={row}>
-            <span style={{ fontSize: "0.875rem" }}>{term}</span>
-            <button
-              style={iconBtn("remove")}
-              onClick={() => removeTerm(term)}
-              title={`Remove "${term}"`}
-            >
-              <XMarkIcon style={{ width: 12, height: 12 }} />
-            </button>
-          </div>
-        ))
-      )}
-
-      {/* ── Suggested terms ── */}
-      <div style={sectionHeader}>Suggested terms</div>
-      {suggestedUnused.length === 0 ? (
-        <p style={emptyNote}>None</p>
-      ) : (
-        suggestedUnused.map((term) => (
-          <div key={term} style={row}>
-            <span style={{ fontSize: "0.875rem" }}>{term}</span>
-            <button
-              style={iconBtn("add")}
-              onClick={() => addTerm(term)}
-              title={`Add "${term}"`}
-            >
-              <PlusIcon style={{ width: 12, height: 12 }} />
-            </button>
-          </div>
-        ))
-      )}
-
-      {/* ── Custom term ── */}
-      <div style={sectionHeader}>Custom term</div>
-      {pendingTerm ? (
-        <div>
-          <div
-            style={{
-              fontSize: "0.8rem",
-              marginBottom: 6,
-              color: "var(--font-color)",
-            }}
-          >
-            Apply <strong>"{pendingTerm}"</strong>
-            {pendingValue ? (
-              <>
-                {" = "}
-                <strong>"{pendingValue}"</strong>
-              </>
-            ) : null}{" "}
-            to tracks:
-          </div>
-          <div
-            style={{
-              maxHeight: 160,
-              overflowY: "auto",
-              marginBottom: 6,
-              borderLeft: "2px solid var(--border-color, #d1d5db)",
-              paddingLeft: 6,
-            }}
-          >
-            {tracks.length === 0 ? (
-              <p style={emptyNote}>No tracks loaded</p>
-            ) : (
-              tracks.map((track) => (
-                <label
-                  key={track.id}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 6,
-                    padding: "2px 0",
-                    cursor: "pointer",
-                    fontSize: "0.8rem",
-                    color: "var(--font-color)",
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={selectedTrackIds.has(track.id)}
-                    onChange={() => toggleTrack(track.id)}
-                    style={{ cursor: "pointer", accentColor: "#4338ca" }}
-                  />
-                  <span
-                    style={{
-                      fontSize: "0.75rem",
-                      opacity: 0.55,
-                      flexShrink: 0,
-                    }}
-                  >
-                    {track.type}
-                  </span>
-                  {track.name || track.id}
+    <div className="MetadataSelectionMenu" ref={menu} hidden={!open} role="region" aria-label="Metadata"
+      onKeyDown={event => {
+        if (event.key !== "Escape") return;
+        if (pending) {
+          event.stopPropagation();
+          reset();
+        } else {
+          // Let the browser's Escape handler close the menu.
+          event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(".eg-metadata-trigger")?.focus();
+        }
+      }}>
+      <h3>Current terms</h3>
+      {termList(terms, true)}
+      <h3>Suggested terms</h3>
+      {termList(suggestions, false)}
+      <h3>Custom term</h3>
+      <div className="metadata-custom" ref={custom}>
+        {pending ? (
+          <>
+            <p>Apply <strong>"{name}"</strong>{value && <> = <strong>"{value}"</strong></>} to tracks:</p>
+            <div className="metadata-tracks">
+              {!tracks.length && <p className="metadata-empty">No tracks loaded</p>}
+              {tracks.map(track => (
+                <label key={track.id}>
+                  <input type="checkbox" checked={selectedTrackIds.has(track.id)}
+                    onChange={() => toggleTrack(track.id)} />
+                  <span><span className="metadata-type">{track.type}</span> {track.name || track.id}</span>
                 </label>
-              ))
-            )}
-          </div>
-          <div style={{ display: "flex", gap: 4 }}>
-            <button
-              style={{
-                ...iconBtn("add"),
-                width: "auto",
-                padding: "2px 10px",
-                fontSize: "0.75rem",
-                gap: 4,
-              }}
-              onClick={confirmCustomTerm}
-            >
-              <CheckIcon style={{ width: 11, height: 11 }} />
-              Confirm
-            </button>
-            <button
-              style={{
-                ...iconBtn("remove"),
-                width: "auto",
-                padding: "2px 10px",
-                fontSize: "0.75rem",
-                gap: 4,
-              }}
-              onClick={cancelCustomTerm}
-            >
-              <XMarkIcon style={{ width: 11, height: 11 }} />
-              Cancel
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
-            <input
-              type="text"
-              value={customTerm}
-              placeholder="Term name..."
-              onChange={(e) => setCustomTerm(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") handleAddCustomTerm();
-              }}
-              style={{ flex: 1, fontSize: "0.8rem" }}
-            />
-          </div>
-          <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
-            <input
-              type="text"
-              value={customValue}
-              placeholder="Value (optional)..."
-              onChange={(e) => setCustomValue(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") handleAddCustomTerm();
-              }}
-              style={{ flex: 1, fontSize: "0.8rem" }}
-            />
-            <button
-              style={iconBtn("neutral")}
-              onClick={handleAddCustomTerm}
-              title="Add custom term"
-            >
-              <PlusIcon style={{ width: 12, height: 12 }} />
-            </button>
-          </div>
-        </div>
-      )}
+              ))}
+            </div>
+            <div className="metadata-actions">
+              <button type="button" className="metadata-primary" onClick={confirm}>Confirm</button>
+              <button type="button" onClick={reset}>Cancel</button>
+            </div>
+          </>
+        ) : (
+          <form onSubmit={event => {
+            event.preventDefault();
+            if (!name || duplicate) return;
+            focusCustom.current = true;
+            setPending(true);
+          }}>
+            <input type="text" aria-label="Term name" value={customTerm} placeholder="Term name..."
+              aria-invalid={duplicate} onChange={event => setCustomTerm(event.target.value)} />
+            {duplicate && <p role="status">This term is already displayed.</p>}
+            <div className="metadata-actions">
+              <input type="text" aria-label="Value (optional)" value={customValue} placeholder="Value (optional)..."
+                onChange={event => setCustomValue(event.target.value)} />
+              <button type="submit" className="metadata-primary" disabled={!name || duplicate}
+                title="Add custom term" aria-label="Add custom term">Add</button>
+            </div>
+          </form>
+        )}
+      </div>
     </div>
   );
-};
-
-export default MetadataSelectionMenu;
+}

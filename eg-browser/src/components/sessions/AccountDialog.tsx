@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useStore } from "react-redux";
-import { XMarkIcon } from "@heroicons/react/24/outline";
+import PanelDialog from "../ui/panel/PanelDialog";
+import "./sessions.css";
 import { siteConfig } from "@/lib/siteConfig";
 import {
   type EmailChallenge,
@@ -33,9 +34,9 @@ import {
   primary,
   field,
   danger,
-  accessLabel,
   SharingPanel,
 } from "./SharingPanel";
+import { accessLabel } from "./sessionLabels";
 
 type Close = { close: () => void };
 type Account = NonNullable<ReturnType<typeof getAccount>>;
@@ -44,15 +45,6 @@ export default function AccountDialog({
   account,
   close,
 }: Close & { account: Account | null }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const label = account ? "My sessions" : "Sign in";
-
-  useEffect(() => {
-    const modal = dialog.current!;
-    modal.showModal();
-    return () => modal.close();
-  }, []);
-
   function dismiss() {
     // Cancel an in-flight email challenge when the user dismisses sign-in.
     if (!getAccount()) signOut();
@@ -60,52 +52,31 @@ export default function AccountDialog({
   }
 
   return (
-    <dialog
-      ref={dialog}
-      aria-label={label}
-      onCancel={dismiss}
-      onKeyDown={(e) => e.stopPropagation()}
-      className={
-        "m-auto max-h-[85dvh] max-w-[95vw] overflow-y-auto rounded-lg border border-gray-200 bg-white p-3 text-left text-sm text-gray-900 shadow-xl backdrop:bg-black/35 sm:p-5 dark:border-gray-600 dark:bg-dark-surface dark:text-white " +
-        (account ? "w-[46rem]" : "w-[25rem]")
-      }
-    >
-      <div className="mb-3 flex items-center gap-2">
-        <div className="mr-auto min-w-0">
-          <h2 className="text-lg font-semibold">{label}</h2>
-          {account && (
-            <p className="break-all text-xs text-gray-600 dark:text-gray-300">
-              {account.email}
-            </p>
-          )}
-        </div>
-        {account && (
-          <button
-            type="button"
-            className={button + " shrink-0"}
-            onClick={() => {
-              close();
-              signOut();
-            }}
-          >
-            Sign out
-          </button>
-        )}
+    <PanelDialog
+      title={account ? "My sessions" : "Sign in"}
+      subtitle={account?.email}
+      width={account ? "46rem" : "25rem"}
+      onClose={dismiss}
+      closeOnBackdrop={false}
+      headerActions={account && (
         <button
           type="button"
-          aria-label="Close"
-          className="rounded p-1 hover:bg-gray-100 dark:hover:bg-gray-700"
-          onClick={dismiss}
+          className="eg-panel-link shrink-0 text-[13px] px-2 py-1"
+          onClick={() => {
+            close();
+            signOut();
+          }}
         >
-          <XMarkIcon className="size-5" />
+          Sign out
         </button>
-      </div>
+      )}
+    >
       {account ? (
         <MySessions key={account.sub} account={account} close={close} />
       ) : (
-        <SignIn close={close} />
+        <div className="eg-panel-section"><SignIn close={close} /></div>
       )}
-    </dialog>
+    </PanelDialog>
   );
 }
 
@@ -177,7 +148,7 @@ export function SignIn({ close, collaboration = false }: Close & { collaboration
               Enter the code sent to{" "}
               <strong className="break-all">{email}</strong>.
             </p>
-            <label className="block">
+            <label className="block font-medium">
               Email code
               <input
                 autoFocus
@@ -192,7 +163,7 @@ export function SignIn({ close, collaboration = false }: Close & { collaboration
             </label>
           </>
         ) : (
-          <label className="block">
+          <label className="block font-medium">
             Email address
             <input
               type="email"
@@ -216,7 +187,7 @@ export function SignIn({ close, collaboration = false }: Close & { collaboration
           <button
             type="button"
             disabled={busy}
-            className="underline"
+            className="eg-panel-link underline"
             onClick={() => {
               setChallenge(undefined);
               setCode("");
@@ -232,7 +203,7 @@ export function SignIn({ close, collaboration = false }: Close & { collaboration
           {error}
         </p>
       )}
-      <p className="text-xs text-gray-600 dark:text-gray-300">
+      <p className="text-xs eg-panel-note">
         {siteConfig.accounts?.google &&
           "Use the same sign-in method each time. Google and email can create separate accounts. "}
         {persistentSignInEnabled()
@@ -253,18 +224,17 @@ function MySessions({ account, close }: Close & { account: Account }) {
   const [refresh, setRefresh] = useState(0);
 
   return (
-    <div className="space-y-3">
+    <div className="eg-account-sessions">
       {currentId && (
         <OnlineSessionPanel>
           <Session downloadsOnly />
         </OnlineSessionPanel>
       )}
-      <div className="flex flex-wrap items-center gap-2 border-b border-gray-200 pb-2 dark:border-gray-600">
-        <div role="group" aria-label="Session location" className="mr-auto flex gap-1">
+      <div className="eg-session-locations">
+        <div role="group" aria-label="Session location" className="eg-tab-strip mr-auto flex">
           <button
             type="button"
             aria-pressed={!onDevice}
-            className={onDevice ? button : primary}
             onClick={() => setOnDevice(false)}
           >
             Online
@@ -272,7 +242,6 @@ function MySessions({ account, close }: Close & { account: Account }) {
           <button
             type="button"
             aria-pressed={onDevice}
-            className={onDevice ? primary : button}
             onClick={() => setOnDevice(true)}
           >
             On this device
@@ -281,7 +250,7 @@ function MySessions({ account, close }: Close & { account: Account }) {
         {!onDevice && (
           <button
             type="button"
-            className="px-2 py-1.5 text-blue-700 hover:underline dark:text-blue-300"
+            className="eg-panel-link"
             onClick={() => setRefresh((value) => value + 1)}
           >
             Refresh list
@@ -289,21 +258,23 @@ function MySessions({ account, close }: Close & { account: Account }) {
         )}
         <ImportSession compact />
       </div>
-      {onDevice ? (
-        <SessionList
-          deviceOnly
-          onSessionClick={(session) => {
-            dispatch(setCurrentSession(session.id));
-            close();
-          }}
-        />
-      ) : (
-        <OnlineList account={account} close={close} refresh={refresh} />
-      )}
-      <p className="text-xs text-gray-600 dark:text-gray-300">
-        Signing out leaves local copies and history here. On a shared computer,
-        use a private window and close it when finished.
-      </p>
+      <div className="eg-panel-section">
+        {onDevice ? (
+          <SessionList
+            deviceOnly
+            onSessionClick={(session) => {
+              dispatch(setCurrentSession(session.id));
+              close();
+            }}
+          />
+        ) : (
+          <OnlineList account={account} close={close} refresh={refresh} />
+        )}
+        <p className="text-xs eg-panel-note">
+          Signing out leaves local copies and history here. On a shared computer,
+          use a private window and close it when finished.
+        </p>
+      </div>
     </div>
   );
 }
@@ -371,7 +342,7 @@ function OnlineList({
       {items.map((item) => (
         <section
           key={item.id}
-          className="space-y-3 rounded border border-gray-200 p-3 dark:border-gray-600"
+          className="eg-session-row space-y-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">

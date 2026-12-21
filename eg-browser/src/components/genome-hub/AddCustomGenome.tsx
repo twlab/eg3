@@ -19,6 +19,7 @@ import {
 import FileInput from "../ui/input/FileInput";
 import { GenomeSerializer, type IGenome } from "wuepgg3-track";
 import GenomeSchemaView from "./GenomeSchemaView";
+import PanelDialog from "@/components/ui/panel/PanelDialog";
 import { selectCustomGenomesLoadStatus } from "@/lib/redux/slices/genomeHubSlice";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -459,26 +460,12 @@ export default function AddCustomGenome() {
           </motion.div>
         )}
       </AnimatePresence>
-      {/* Schema Modal */}
       {showSchema && (
-        <div
-          className="fixed inset-0 z-50 flex items-start justify-center pt-20"
-          onClick={() => setShowSchema(false)}
-        >
-          <div
-            className="relative bg-white dark:bg-dark-background rounded-lg shadow-lg max-w-6xl w-full mx-4 max-h-[90vh] overflow-y-auto p-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              className="absolute top-2 right-2 text-gray-400 hover:text-gray-700 dark:hover:text-white"
-              onClick={() => setShowSchema(false)}
-              aria-label="Close"
-            >
-              <XMarkIcon className="w-6 h-6" />
-            </button>
+        <PanelDialog title="Custom genome JSON schema" width="72rem" onClose={() => setShowSchema(false)}>
+          <div className="eg-panel-section">
             <GenomeSchemaView />
           </div>
-        </div>
+        </PanelDialog>
       )}
 
       <div className="w-full flex justify-center">
@@ -784,8 +771,10 @@ export default function AddCustomGenome() {
                               </p>
                               <div className="flex flex-wrap gap-2">
                                 <button
+                                  type="button"
+                                  aria-haspopup="dialog"
                                   onClick={() => setShowSchema(true)}
-                                  className="inline-flex items-center px-2 py-0.5 rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-dark-surface text-sm font-medium text-blue-500 underline hover:text-blue-400 focus:outline-none cursor-pointer"
+                                  className="rounded border border-[var(--panel-border)] px-2 py-1 font-medium text-[var(--panel-accent)] hover:bg-[var(--panel-hover)]"
                                 >
                                   View Schema
                                 </button>

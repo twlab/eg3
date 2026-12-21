@@ -213,9 +213,24 @@
 }
 
 .TrackContextMenu-info h6 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
   font-weight: 600;
   margin: 4px 0;
 }
+
+.TrackContextMenu-info .eg-action.eg-outline {
+  background: var(--menu-bg);
+  color: var(--menu-accent);
+  border: 1px solid var(--menu-border);
+  border-radius: 4px;
+  padding: 3px 8px;
+}
+
+.TrackContextMenu-info .eg-action.eg-outline:hover { background: var(--menu-hover); }
+.TrackContextMenu-info [role="alert"] { color: var(--menu-danger); }
 
 .TrackContextMenu-info td {
   padding: 3px 5px;

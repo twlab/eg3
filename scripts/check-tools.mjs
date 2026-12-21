@@ -100,7 +100,8 @@ try {
   // TrackManager throttles navigation on the leading edge for 150 ms.
   const move = async action => {
     const before = await region.innerText();
-    await page.clock.fastForward(200);
+    // Run all intervening redraws and timers before the next click.
+    await page.clock.runFor(200);
     await redraw(action);
     await page.waitForFunction(text => document.querySelector(".region-button")?.innerText !== text, before);
   };
@@ -152,6 +153,18 @@ try {
   const box = await menu.boundingBox();
   assert.ok(box.x >= 0 && box.x + box.width <= page.viewportSize().width && box.y >= 0 && box.y + box.height <= 844,
     "Metadata menu leaves mobile viewport: " + JSON.stringify(box));
+  const term = menu.getByLabel("Term name");
+  await term.fill("Condition");
+  await menu.getByLabel("Value (optional)").fill("Control");
+  await button("Add custom term").click();
+  await menu.getByRole("checkbox").first().check();
+  const confirm = button("Confirm");
+  assert.ok(await confirm.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+  }), "Metadata confirmation should clear the track viewport and footer");
+  await confirm.click();
+  await button('Remove "Condition"').click();
   await button("Metadata").click();
   await menu.waitFor({ state: "hidden" });
 

@@ -35,17 +35,19 @@ Click it to open the session panel. The panel has two tabs, **Save/Load Session*
 
 ## Switch, rename and duplicate sessions
 
-Open the session panel and click **Switch Session**. **Previous sessions** lists all the sessions stored in this web browser, with their count. Each row shows the session name ("Untitled Session" until you name it), when it was created, the number of tracks, and the genome. Sites using Firebase also show a bundle ID or "Not saved remotely". The session you are in is marked **Current**.
+Open the session panel and click **Switch Session**. If you’re signed in, open **My sessions → On this device**. Each local session shows its name ("Untitled Session" until you name it), when it was last updated or created, the number of tracks and the genome. Sites using Firebase also show a bundle ID or "Not saved remotely". The session you are in is marked **Current**.
 
-Choose **Rename** beside a session, type a name and confirm. You can rename a local session without opening it. If you use **My sessions**, look under **On this device**.
+Choose **Rename** beside a session and type a new name in the row. Click **Save** or press **Enter** to rename the local copy without opening it. Click **Cancel** or press **Esc** to keep the old name.
 
-Hover over a session or move keyboard focus to **Rename** to see the region, the number of highlights and two more actions. **Download** saves a JSON file named after the session. **Duplicate** makes a local copy.
+![Editing a session name in the list with Save and Cancel controls](./img/manage-sessions-rename.png)
+
+To preview the region and number of highlights, hover over a session, press **Tab** to move to it or tap the arrow beside **Rename**. In the expanded row, **Download** saves a JSON file and **Duplicate** makes a local copy.
 
 ![The session list with Rename visible on every row and the second row expanded](./img/manage-sessions-list.png)
 
-Click any other session to switch to it; the panel closes and the Browser shows that session.
+Click another session’s name to switch to it.
 
-After you rename the current session, its name appears on the session button:
+After you rename the current session, its name appears on the session button.
 
 ![A named session in the top bar](./img/manage-sessions-title.png)
 
@@ -53,10 +55,10 @@ After you rename the current session, its name appears on the session button:
 
 These steps remove local copies. A [guest session link](#save-online) still works until it expires.
 
-1. Open the session panel and click **Edit** at its top left. (The button only appears when there is a session other than the current one.)
-2. Click the sessions to delete, or **Select All**. The current session cannot be selected.
+1. Open the session panel or **My sessions → On this device** and click **Edit**. The button appears when there is at least one session you can delete.
+2. Check the sessions to delete or click **Select All**. The current session cannot be selected.
 3. Click **Delete (n)**, then click **Confirm delete (n)** within 3 seconds.
-4. Click the round check mark at the top left to leave the selection mode.
+4. Click **Done** to leave selection mode.
 
 ![Selecting a session to delete](./img/manage-sessions-delete.png)
 

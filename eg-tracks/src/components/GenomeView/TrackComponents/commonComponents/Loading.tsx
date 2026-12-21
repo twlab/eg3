@@ -17,7 +17,6 @@ const Loading: React.FC<PopoverProps> = ({
   className,
   height,
   xOffset = 0,
-  color,
   legendWidth,
 }) => {
   const [open, setOpen] = useState(false);
@@ -44,48 +43,32 @@ const Loading: React.FC<PopoverProps> = ({
   return (
     <div
       ref={popoverRef}
+      onKeyDown={event => {
+        if (open && event.key === "Escape") {
+          event.stopPropagation();
+          setOpen(false);
+        }
+      }}
       className={`popover-root ${className || ""}`}
-      //need to margin left the
       style={{
         position: "absolute",
-        top: height - 16, // 16 is the height of the button, shift it up to align
+        top: Math.max(0, height - 16),
         left: xOffset,
         pointerEvents: "auto",
       }}
     >
       <button
         type="button"
-        className={`popover-btn${open ? " open" : ""}`}
-        onClick={() => setOpen((prev) => !prev)}
-        style={{ zIndex: 10, width: legendWidth }}
+        className="popover-btn"
+        onClick={() => setOpen(prev => !prev)}
+        aria-expanded={open}
+        style={{ width: legendWidth }}
       >
-        <div style={{ fontStyle: "italic" }}>{buttonLabel} </div>
-        <div className="loader"></div>
-        <span className={`popover-arrow${open ? " open" : ""}`} />
+        <span className="loader" aria-hidden="true" />
+        <span className="eg-loading-label">{buttonLabel}</span>
+        <span className="popover-arrow" aria-hidden="true" />
       </button>
-      <div
-        className={`popover-panel${open ? " open" : ""}`}
-        style={
-          open
-            ? {
-                position: "absolute",
-                top: "100%", // Position below the button
-                left: 0,
-                zIndex: 10,
-                maxWidth: "300px", // Limit width
-                maxHeight: "200px", // Limit height
-                overflow: "auto", // Add scrolling if content is too large
-                backgroundColor: "white",
-                border: "1px solid #ccc",
-                borderRadius: "4px",
-                padding: "8px",
-                boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
-              }
-            : { display: "none" }
-        }
-      >
-        {children}
-      </div>
+      {open && <div className="popover-panel">{children}</div>}
     </div>
   );
 };

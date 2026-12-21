@@ -6,7 +6,7 @@ import { readRow, type Row, type Snapshot } from "./figureSvg";
 
 // Like VerticalDivider, use the full rendered region. The export moves
 // these lines with the track when clipping to the visible interval.
-function dividerPositions(visData: any) {
+function dividerPositions(visData: Snapshot["trackData"][string]["visData"]) {
   if (!visData?.visRegion?.getFeatureSegments) return [];
   const { visRegion, viewWindowRegion, viewWindow } = visData;
   const model = new LinearDrawingModel(viewWindowRegion, viewWindow.getLength());
@@ -65,7 +65,8 @@ export default function FigureRows({ snapshot, onReady }: {
         try {
           const dividers = snapshot.selectedRegionSet
             ? dividerPositions(snapshot.trackData[track.id]?.visData) : [];
-          const row = readRow(ref.current!.children[i] as HTMLElement, track, dividers);
+          const row = readRow(ref.current!.children[i] as HTMLElement, track, dividers,
+            snapshot.trackData[track.id]?.metadataCells);
           if (row) { rows.push(row); return; }
         } catch (err) {
           console.warn("Could not capture track", track.name, err);

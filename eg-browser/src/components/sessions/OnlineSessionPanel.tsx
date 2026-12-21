@@ -34,8 +34,8 @@ import {
   button,
   primary,
   field,
-  accessLabel,
 } from "./SharingPanel";
+import { accessLabel } from "./sessionLabels";
 
 export default function OnlineSessionPanel({ children }: { children?: ReactNode }) {
   const session = useAppSelector(selectCurrentSession);
@@ -138,16 +138,16 @@ function OnlineView({
   }
 
   return (
-    <section className="space-y-3 rounded-lg border border-gray-200 p-3 text-primary dark:border-gray-700 dark:text-dark-primary">
+    <section className="eg-panel-section">
       <LegacyBundleSelect localId={session.id} />
-      {signedIn && (
-        <h3 className="break-words font-semibold">
-          Current view · {session.genomeId}
-          {saved && session.title && ` · ${session.title}`}
-        </h3>
-      )}
-      <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
-        <h2 className="font-semibold uppercase tracking-wider">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {signedIn && (
+          <h2 className="eg-panel-heading break-words">
+            Current view · {session.genomeId}
+            {saved && session.title && ` · ${session.title}`}
+          </h2>
+        )}
+        <span className={signedIn ? "eg-session-badge" : "eg-panel-heading"}>
           {linked
             ? owner
               ? "My session · " + accessLabel[linked.access]
@@ -157,9 +157,9 @@ function OnlineView({
             : useAccount
               ? "Private session"
               : "Guest session"}
-        </h2>
+        </span>
         {saved && (
-          <span>
+          <span className="eg-panel-note text-xs">
             Version {saved.version} ·{" "}
             {expired
               ? "Link unavailable"
@@ -168,7 +168,7 @@ function OnlineView({
         )}
       </div>
       {!saved && (
-        <label className="flex flex-wrap items-center gap-2 text-sm">
+        <label className="flex flex-wrap items-center gap-2">
           Session name
           <input
             className={field + " flex-1"}
@@ -180,7 +180,7 @@ function OnlineView({
         </label>
       )}
       {useAccount && !expired && (
-        <p className="text-sm">
+        <p className="eg-panel-note">
           {!linked
             ? "Only you can open this session until you share it. Each save renews it for 365 days."
             : owner
@@ -191,7 +191,7 @@ function OnlineView({
         </p>
       )}
       {!useAccount && !expired && (
-        <p className="text-sm">
+        <p>
           <strong>Anyone with the link can view and edit this session.</strong>{" "}
           {saved
             ? "Changes stay local until you update online. Updates keep the original expiry."
@@ -223,7 +223,7 @@ function OnlineView({
           </p>
         </div>
       )}
-      <p className="text-xs text-gray-600 dark:text-gray-300">
+      <p className="text-xs eg-panel-note">
         Check track URLs for private data or access tokens before saving.
         {omitted && " Tracks that use local files are omitted."}
         {session.customGenome &&

@@ -4674,9 +4674,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                     </button>
                     <MetadataSelectionMenu
                       terms={metaSets.terms}
-                      style={
-                        isShowingEditMenu ? undefined : { display: "none" }
-                      }
+                      open={isShowingEditMenu}
                       onNewTerms={onNewTerms}
                       suggestedMetaSets={metaSets.suggestedMetaSets}
                       onRemoveTerm={onRemoveTerm}

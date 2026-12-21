@@ -5,7 +5,7 @@ import {
   getFeatureStrand,
 } from "../../../../../models/Feature";
 import { getRepeatClassDetails, getRepeatValue } from "../../../../../models/RepeatMaskerFeature";
-import { Copy, FeatureCard, FeatureLocation } from "./FeatureCard";
+import { FeatureCard, FeatureIdentifier, FeatureLocation } from "./FeatureCard";
 
 // The renderer may pass a model or a plain tabix/BBI record.
 export type IntervalFeature = (IChromosomeInterval | { locus: IChromosomeInterval }) & {
@@ -56,21 +56,12 @@ export default function IntervalDetail({ feature, type, track, dark, onClose }: 
   const rawName = getFeatureName(feature, type);
   const name = rawName === "." ? "" : rawName;
   const id = !repeat && feature.id ? String(feature.id) : "";
-  const ensembl = id.startsWith("ENS");
-  const url = ensembl
-    ? "https://www.ensembl.org/Multi/Search/Results?q=" + encodeURIComponent(id)
-    : "https://www.ncbi.nlm.nih.gov/gene/?term=" + encodeURIComponent(id.split(".")[0]);
 
   return (
     <FeatureCard kind={repeat ? "repeat" : "feature"} title={name || (repeat ? "Repeat" : "BED feature")}
       copyName={name} track={track} dark={dark} onClose={onClose}>
       {repeat && <RepeatFields feature={feature} type={type} />}
-      {id && <div className="eg-gene-row">
-        <span>ID</span>
-        <code>{id}</code>
-        <Copy value={id} field="feature ID" />
-        <a href={url} target="_blank" rel="noopener noreferrer">{ensembl ? "Ensembl" : "NCBI"} ↗</a>
-      </div>}
+      {id && <FeatureIdentifier id={id} />}
       <FeatureLocation chr={chr} start={start} end={end}
         strand={type === "bedcolor" ? undefined : getFeatureStrand(feature, type)} />
     </FeatureCard>

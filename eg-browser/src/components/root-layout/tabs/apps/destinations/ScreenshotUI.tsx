@@ -77,7 +77,7 @@ export default function ScreenshotUI({ snapshot, otherRows, empty, darkTheme, re
   const [capture, setCapture] = useState<Capture>();
   const [style, setStyle] = useState<Styling>({
     title: "", background: darkTheme ? "Dark" : "White", fontSize: 12, labelWidth: 0,
-    coordinates: true, dividers: true, highlights: true,
+    coordinates: true, dividers: true, highlights: true, metadata: true, colorKey: false,
   });
   const [excluded, setExcluded] = useState(new Set<string>());
   const [scale, setScale] = useState(2);
@@ -92,6 +92,8 @@ export default function ScreenshotUI({ snapshot, otherRows, empty, darkTheme, re
   const pdfWarning = figure ? pdfIssue(figure) : "";
   const pngWarning = figure ? pngIssue(figure, scale) : "";
   const skipped = ready ? capture.skipped : [];
+  const hasKey = style.metadata && capture?.rows.some(row =>
+    !excluded.has(row.id) && row.metadata.some(cell => cell.value));
 
   async function save(format: "svg" | "pdf" | "png") {
     if (!snapshot || !figure || busy) return;
@@ -166,6 +168,18 @@ export default function ScreenshotUI({ snapshot, otherRows, empty, darkTheme, re
                       onChange={event => setStyle({ ...style, [key]: event.target.checked })} />{name}
                   </label>
                 ))}
+              {capture.rows[0].metadata.length > 0 && (
+                <>
+                  <label>
+                    <input type="checkbox" checked={style.metadata}
+                      onChange={event => setStyle({ ...style, metadata: event.target.checked })} />Metadata
+                  </label>
+                  <label>
+                    <input type="checkbox" checked={!!hasKey && style.colorKey} disabled={!hasKey}
+                      onChange={event => setStyle({ ...style, colorKey: event.target.checked })} />Color key
+                  </label>
+                </>
+              )}
             </div>
           </div>
           {figure ? (

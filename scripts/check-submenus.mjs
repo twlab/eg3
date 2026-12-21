@@ -133,7 +133,42 @@ export async function checkSubmenus(page, site) {
   await page.unroute(service);
   await button("Save changes").click();
   await button("Enter View").waitFor();
+  await back();
+
+  // A small local 2bit reference. chr17 is 4096 bases of repeating TCAG.
+  const ref = Buffer.alloc(42 + 1024);
+  ref.writeUInt32BE(0x1a412743, 0);
+  ref.writeUInt32BE(1, 8);
+  ref[16] = 5;
+  ref.write("chr17", 17);
+  ref.writeUInt32BE(26, 22);
+  ref.writeUInt32BE(4096, 26);
+  ref.fill(0x1b, 42);
+  const twoBit = "**/hg38.2bit";
+  await page.route(twoBit, route => {
+    const range = route.request().headers().range.match(/bytes=(\d+)-(\d+)/);
+    const start = +range[1], end = Math.min(+range[2], ref.length - 1);
+    return route.fulfill({ status: 206, body: ref.subarray(start, end + 1), headers: {
+      "access-control-allow-origin": "*", "access-control-expose-headers": "Content-Range",
+      "content-range": "bytes " + start + "-" + end + "/" + ref.length,
+    } });
+  });
+  await button("Fetch Sequence").click();
+  const batch = panel.getByLabel("List of regions");
+  const fetchBatch = button("Batch fetch");
+  await batch.fill("");
+  await fetchBatch.click();
+  await panel.getByText("Enter at least one region.").waitFor();
+  await batch.fill("chr17:1-12\n\nunknown:1-2\nchr17:1-20000\nchr17:2-5");
+  await fetchBatch.click();
+  await panel.getByText("Skipped 2 regions").waitFor();
+  const fasta = panel.locator("pre.FetchSequence-seq");
+  assert.equal(await fasta.innerText(), ">chr17:1-12\nTCAGTCAGTCAG\n>chr17:2-5\nCAGT");
+  await button("Reset").click();
+  assert.equal(await batch.inputValue(), "");
+  assert.ok(await fasta.isVisible());
   await button("Close").click();
+  await page.unroute(twoBit);
 
   await button("Share").click();
   await button("Embed").click();
