@@ -1,8 +1,7 @@
 import React, { useMemo, useState, useCallback } from "react";
-import { useTable, usePagination, useFilters, type Column, type Cell, type Row, type HeaderGroup } from "react-table";
+import { useTable, usePagination, type Column, type CellProps } from "react-table";
 import { indexFacetTracks } from "./facetTrackSearch";
 import { trackAccession } from "./publicHubSearch";
-import TrackSearchBox from "./TrackSearchBox";
 import { TrackModel } from "wuepgg3-track";
 import "./HubTrackTable.css";
 
@@ -57,7 +56,7 @@ const HubTrackTable: React.FC<Props> = ({
       {
         Header: "Name",
         accessor: "name",
-        Cell: ({ row: { original } }: { row: Row<TrackModel> }) => {
+        Cell: ({ row: { original } }: CellProps<TrackModel>) => {
           const accession = trackAccession(original);
           const name = original.name || original.label;
           return <>
@@ -70,9 +69,8 @@ const HubTrackTable: React.FC<Props> = ({
       { Header: "Format", accessor: "type", width: 100 },
       {
         Header: "Add",
-        Cell: ({ row }: any) => getAddTrackCell(row),
+        Cell: ({ row }: CellProps<TrackModel>) => getAddTrackCell(row),
         width: 50,
-        disableFilters: true,
       },
     ];
 
@@ -81,14 +79,6 @@ const HubTrackTable: React.FC<Props> = ({
         Header: rowHeader,
         accessor: (data: TrackModel) =>
           data.getMetadataAsArray(rowHeader)?.join(" > ") ?? "",
-        Filter: ({ column: { setFilter } }) => (
-          <TrackSearchBox
-            tracks={filteredTracks}
-            metadataPropToSearch={rowHeader}
-            onChange={setFilter}
-          />
-        ),
-        headerStyle: { flex: "100 0 auto", overflow: "visible" },
       });
     }
 
@@ -97,14 +87,6 @@ const HubTrackTable: React.FC<Props> = ({
         Header: columnHeader,
         accessor: (data: TrackModel) =>
           data.getMetadataAsArray(columnHeader)?.join(" > ") ?? "",
-        Filter: ({ column: { setFilter } }) => (
-          <TrackSearchBox
-            tracks={filteredTracks}
-            metadataPropToSearch={columnHeader}
-            onChange={setFilter}
-          />
-        ),
-        headerStyle: { flex: "100 0 auto", overflow: "visible" },
       });
     }
 
@@ -113,7 +95,7 @@ const HubTrackTable: React.FC<Props> = ({
     const hasHub = tracks.some(track => "datahub" in track && track.datahub);
     return baseColumns.filter(column =>
       (column.Header !== "Genome" || hasGenome) && (column.Header !== "Data hub" || hasHub));
-  }, [tracks, filteredTracks, getAddTrackCell, rowHeader, columnHeader]);
+  }, [tracks, getAddTrackCell, rowHeader, columnHeader]);
 
   const {
     getTableProps,
@@ -129,18 +111,17 @@ const HubTrackTable: React.FC<Props> = ({
     previousPage,
     setPageSize,
     state: { pageIndex, pageSize },
-  } = useTable(
+  } = useTable<TrackModel>(
     {
       columns,
       data: filteredTracks,
       initialState: { pageSize: 10 },
     },
-    useFilters,
     usePagination,
   );
 
   // Preserve the existing limit, but explain it instead of ignoring the click.
-  const available = page.map((row: Row<TrackModel>) => row.original).filter((track: TrackModel) =>
+  const available = page.map(row => row.original).filter(track =>
     !addedTrackSets.has(track.url) && !addedTrackSets.has(track.name)
   );
   const pagination = (
@@ -191,20 +172,20 @@ const HubTrackTable: React.FC<Props> = ({
       <div className="hub-table-scroll">
         <table {...getTableProps()}>
           <thead>
-            {headerGroups.map((headerGroup: HeaderGroup<TrackModel>) => (
+            {headerGroups.map(headerGroup => (
               <tr {...headerGroup.getHeaderGroupProps()} key={headerGroup.getHeaderGroupProps().key}>
-                {headerGroup.headers.map((column: HeaderGroup<TrackModel>) => (
+                {headerGroup.headers.map(column => (
                   <th {...column.getHeaderProps()} key={column.id}>{column.render("Header")}</th>
                 ))}
               </tr>
             ))}
           </thead>
           <tbody {...getTableBodyProps()}>
-            {page.map((row: Row<TrackModel>) => {
+            {page.map(row => {
               prepareRow(row);
               return (
                 <tr {...row.getRowProps()} key={row.id}>
-                  {row.cells.map((cell: Cell<TrackModel>) => (
+                  {row.cells.map(cell => (
                     <td {...cell.getCellProps()} key={cell.column.id} data-label={cell.column.Header}>
                       {cell.render("Cell")}
                     </td>

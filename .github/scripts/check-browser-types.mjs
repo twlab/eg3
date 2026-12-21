@@ -30,6 +30,7 @@ function browserErrors(root) {
     const { line, character } = file.getLineAndCharacterOfPosition(start);
     const message = `TS${code}: ${format(error)}`;
     return {
+      workspace: name.split(path.sep)[0],
       // Moving code within a file may change the location of an existing error.
       key: `${name} ${message}`,
       description: `${name}(${line + 1},${character + 1}): error ${message}`,
@@ -58,5 +59,9 @@ const added = after.filter(({ key }) => {
 console.log(
   `Browser TypeScript errors: ${before.length} before, ${after.length} now, ${added.length} new.`,
 );
+for (const workspace of ["eg-browser", "eg-tracks"]) {
+  const count = (errors) => errors.filter((error) => error.workspace === workspace).length;
+  console.log(`  ${workspace}: ${count(before)} before, ${count(after)} now`);
+}
 for (const error of added) console.error(error.description);
 if (added.length) process.exitCode = 1;

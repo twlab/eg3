@@ -388,7 +388,9 @@ export function createAppStore(config: StoreConfig = {}) {
 export type AppStore = ReturnType<typeof createAppStore>["store"];
 export type AppPersistor = ReturnType<typeof createAppStore>["persistor"];
 export type RootState = ReturnType<AppStore["getState"]>;
-export type AppDispatch = AppStore["dispatch"];
+// Both stores use the default thunk middleware. Infer its overloads once for
+// their shared state since a union of the two dispatch types loses them.
+export type AppDispatch = ReturnType<typeof configureStore<RootState>>["dispatch"];
 
 /**
  * Global cache to reuse store instances across component remounts.

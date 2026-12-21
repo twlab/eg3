@@ -1,7 +1,6 @@
 import React, { useMemo } from "react";
 import { scaleLinear } from "d3-scale";
 import _ from "lodash";
-// import axios from "axios";
 import percentile from "percentile";
 import G3dFile from "../../../../getRemoteData/g3dFileV2";
 

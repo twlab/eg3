@@ -1,11 +1,11 @@
 import React, { useState, useEffect, ChangeEvent, useMemo } from "react";
 import _ from "lodash";
+import type { Layout, PlotData } from "plotly.js";
+import { isPlotTrack, plotRegions, readPlotTrack } from "@/lib/regionPlot";
 import {
   HELP_LINKS,
   pcorr,
   ColorPicker,
-  ChromosomeInterval,
-  NumericalFeature,
   RegionSet,
   GenomeSerializer,
 } from "wuepgg3-track";
@@ -17,7 +17,6 @@ import "./AppForms.css";
 
 // Local Imports
 import RegionSetSelector from "./region-set/RegionSetSelector";
-import { NUMERICAL_TRACK_TYPES } from "./GenePlot";
 
 // Custom Hooks
 import useCurrentGenome from "@/lib/hooks/useCurrentGenome";
@@ -35,8 +34,8 @@ const ScatterPlot: React.FC = () => {
   const [trackIdX, setTrackIdX] = useState("");
   const [trackIdY, setTrackIdY] = useState("");
   const [plotMsg, setPlotMsg] = useState("");
-  const [data, setData] = useState<any>({});
-  const [layout, setLayout] = useState<any>({});
+  const [data, setData] = useState<Partial<PlotData>>({});
+  const [layout, setLayout] = useState<Partial<Layout>>({});
   const [markerColor, setMarkerColor] = useState("blue");
   const [markerSize, setMarkerSize] = useState(12);
 
@@ -54,7 +53,7 @@ const ScatterPlot: React.FC = () => {
     }
   }, [currentSession]);
 
-  const sets = useMemo(() => {
+  const sets = useMemo<RegionSet[]>(() => {
     if (currentSession) {
       return (currentSession.regionSets ?? []).map((item) => {
         if (typeof item === "object") {
@@ -98,9 +97,7 @@ const ScatterPlot: React.FC = () => {
 
   const renderTrackXList = () => {
     const trackList = tracks
-      .filter((item) =>
-        NUMERICAL_TRACK_TYPES.includes(item.type ? item.type : ""),
-      )
+      .filter(isPlotTrack)
       .map((item, index) => (
         <option key={item.id ?? index} value={item.id}>
           {item.label
@@ -125,9 +122,7 @@ const ScatterPlot: React.FC = () => {
 
   const renderTrackYList = () => {
     const trackList = tracks
-      .filter((item) =>
-        NUMERICAL_TRACK_TYPES.includes(item.type ? item.type : ""),
-      )
+      .filter(isPlotTrack)
       .map((item, index) => (
         <option key={item.id ?? index} value={item.id}>
           {item.label
@@ -167,7 +162,7 @@ const ScatterPlot: React.FC = () => {
 
     const trackX = getTrackById(trackIdX);
     const trackY = getTrackById(trackIdY);
-    if (!trackX || !trackY) {
+    if (!isPlotTrack(trackX) || !isPlotTrack(trackY)) {
       setPlotMsg("Track not found. Please re-select your tracks.");
       return;
     }
@@ -178,83 +173,17 @@ const ScatterPlot: React.FC = () => {
       setPlotMsg("Couldn’t load the track readers. Reload the page and try again.");
       return;
     }
-    const set = getSetByName(setName);
-    const flankedFeatures = set!.features.map((feature) =>
-      set!.flankingStrategy.makeFlankedFeature(feature, set!.genome),
-    );
+    const set = sets.find(item => item.name === setName);
+    const flankedFeatures = plotRegions(set, genome);
+    if (!flankedFeatures) {
+      setPlotMsg("Select a region set with valid intervals for the current genome.");
+      return;
+    }
 
-    const rawDataX = await Promise.all(
-      flankedFeatures.map((item, index) =>
-        fetchTypeMap[trackX.type]({
-          nav: [
-            {
-              chr: item.locus.chr,
-              start: item.locus.start,
-              end: item.locus.end,
-            },
-          ],
-          trackModel: trackX,
-        }),
-      ),
-    );
-    let dataXall = rawDataX.map((groups) => {
-      return groups.flatMap((group: any) =>
-        (group.data ?? []).map((record: any) => {
-          const chr = record.chr ?? group.chr;
-          const newChrInt = new ChromosomeInterval(
-            chr,
-            record.start,
-            record.end,
-          );
-          const rawValue =
-            record.score !== undefined ? record.score : record["3"];
-          return new NumericalFeature("", newChrInt).withValue(
-            Number(rawValue),
-          );
-        }),
-      );
-    });
-
-    const dataX = dataXall.map((all: any) =>
-      _.meanBy(all, (item) => Number(item.value)),
-    );
-
-    const rawDataY = await Promise.all(
-      flankedFeatures.map((item, index) =>
-        fetchTypeMap[trackY.type]({
-          nav: [
-            {
-              chr: item.locus.chr,
-              start: item.locus.start,
-              end: item.locus.end,
-            },
-          ],
-          trackModel: trackY,
-        }),
-      ),
-    );
-
-    let dataYall = rawDataY.map((groups) => {
-      return groups.flatMap((group: any) =>
-        (group.data ?? []).map((record: any) => {
-          const chr = record.chr ?? group.chr;
-          const newChrInt = new ChromosomeInterval(
-            chr,
-            record.start,
-            record.end,
-          );
-          const rawValue =
-            record.score !== undefined ? record.score : record["3"];
-          return new NumericalFeature("", newChrInt).withValue(
-            Number(rawValue),
-          );
-        }),
-      );
-    });
-
-    const dataY = dataYall.map((all: any) =>
-      _.meanBy(all, (item) => Number(item.value)),
-    );
+    const xValues = await readPlotTrack(flankedFeatures, trackX, fetchTypeMap[trackX.type]);
+    const dataX = xValues.map(values => _.meanBy(values, item => Number(item.value)));
+    const yValues = await readPlotTrack(flankedFeatures, trackY, fetchTypeMap[trackY.type]);
+    const dataY = yValues.map(values => _.meanBy(values, item => Number(item.value)));
     const featureNames = flankedFeatures.map((feature) => feature.getName());
     const pcor = pcorr(dataX, dataY);
 
@@ -263,7 +192,7 @@ const ScatterPlot: React.FC = () => {
     const labelY =
       trackY.label || trackY.options?.label || trackY.name || trackIdY;
 
-    const newLayout = {
+    const newLayout: Partial<Layout> = {
       width: 900,
       height: 600,
       xaxis: {
@@ -320,12 +249,6 @@ const ScatterPlot: React.FC = () => {
 
   const getTrackById = (id: string) => {
     return tracks.find((track) => track.id === id);
-  };
-
-  const getSetByName = (name: string) => {
-    const curSet = sets.find((set) => set.name === name);
-    curSet.genome = genome;
-    return sets.find((set) => set.name === name);
   };
 
   const handleSetChange = (event: ChangeEvent<HTMLSelectElement>) => {

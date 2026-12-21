@@ -113,7 +113,7 @@ The many-track check opens 48 local bedGraph files in Chrome and checks that a p
 
 To compare larger sessions locally, run `node scripts/check-many-tracks.mjs --measure eg-browser/dist 240`. Substitute another build directory to test a previous release with the same synthetic signals. The script reports Chrome main-thread work during 48 animation frames, idle loaders and border style changes. Compare several runs on the same machine. These timings exclude file loading and network latency. CI checks behavior without a timing threshold.
 
-The track type check must pass. The stricter browser configuration still reports existing errors. CI compares the browser against the PR base or the revision before the push, using each revision's own locked dependencies. It fails on new errors, including extra occurrences of an existing error in the same file. Moving a line within a file is fine. Renaming a file or changing an error message can count as a new error.
+The track type check must pass. The browser's stricter check includes imported source from `eg-tracks`. CI reports the counts for each workspace separately so that remaining diagnostics in the track renderer are easy to distinguish from errors in the browser UI. CI compares the browser against the PR base or the revision before the push, using each revision's own locked dependencies. It fails on new errors, including extra occurrences of an existing error in the same file. Moving a line within a file is fine. Renaming a file or changing an error message can count as a new error.
 
 To reproduce the comparison, install dependencies in a separate checkout of the base revision and run `node .github/scripts/check-browser-types.mjs /path/to/base-checkout` from the current checkout. To see all browser diagnostics, run `yarn workspace eg-next tsc --noEmit -p tsconfig.app.json`.
 
@@ -121,9 +121,13 @@ CI tests the checkout. The [documentation workflow](docs/README.md#publishing) c
 
 ### Updating dependencies
 
-Keep the workspace manifests and `yarn.lock` in sync by running Yarn Classic from the repository root.
+Edit the relevant workspace manifest, run `yarn install` at the repository root and review `yarn.lock`. With Yarn Classic, `yarn workspace … add` can drop root overrides from the lockfile. Run the root install again before committing if you used that command.
 
 The root `resolutions` keep Vitest on the same Vite version as both workspaces and select patched versions of indirect dependencies. Revisit each override when upgrading its parent. Test the docs build and development server after changes to Tinypool, SockJS or the webpack plugins. The Firestore override affects its Node gRPC dependency.
+
+Use a current Node.js 22 release for the guide. Yarn warns about two intentional overrides outside the ranges requested by the documentation tools. SockJS uses the CommonJS `uuid.v4` API from `uuid` 11. The selector and SVG tools load `css-what` 8 from CommonJS. After changing either override, run `yarn workspace eg3-docs build` and start the [local guide](docs/README.md#preview-a-change) to check both paths.
+
+The track readers use the `buffer` package in the browser. Keep it as a direct dependency of `eg-tracks` when changing build plugins. Test both the standalone and embedded builds with the commands above.
 
 See [Run your own copy](https://epgg.github.io/installation) in the documentation for building, deploying and settings.
 

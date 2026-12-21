@@ -1,15 +1,9 @@
 import react from "@vitejs/plugin-react";
 import path from "path";
 import { defineConfig } from "vite";
-import { nodePolyfills } from "vite-plugin-node-polyfills";
 
 export default defineConfig({
-  plugins: [
-    react(),
-    nodePolyfills({
-      protocolImports: true,
-    }),
-  ],
+  plugins: [react()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
@@ -23,7 +17,7 @@ export default defineConfig({
           d3: ['d3'],
           gmod: ['@gmod/bam', '@gmod/bbi', '@gmod/tabix', '@gmod/twobit', '@gmod/vcf'],
           pixi: ['pixi.js'],
-          utils: ['lodash', 'axios'],
+          utils: ['lodash'],
         },
       },
     },

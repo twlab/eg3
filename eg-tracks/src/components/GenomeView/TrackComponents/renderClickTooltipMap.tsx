@@ -75,7 +75,6 @@ const tooltipRenderers = (container?: HTMLElement) => ({
     feature,
     pageX,
     pageY,
-    name,
     onClose,
     trackModel,
   }: {
@@ -109,7 +108,7 @@ const tooltipRenderers = (container?: HTMLElement) => ({
           placement="bottom-start"
           modifiers={[{ name: "flip", enabled: false }]}
         >
-          {({ ref, style, placement, arrowProps }) => (
+          {({ ref, style, arrowProps }) => (
             <div>
               {ReactDOM.createPortal(
                 <>
@@ -163,7 +162,6 @@ const tooltipRenderers = (container?: HTMLElement) => ({
     feature,
     pageX,
     pageY,
-    name,
     onClose,
     trackModel,
   }: {
@@ -197,7 +195,7 @@ const tooltipRenderers = (container?: HTMLElement) => ({
           placement="bottom-start"
           modifiers={[{ name: "flip", enabled: false }]}
         >
-          {({ ref, style, placement, arrowProps }) => (
+          {({ ref, style, arrowProps }) => (
             <div>
               {ReactDOM.createPortal(
                 <>
@@ -305,7 +303,6 @@ const tooltipRenderers = (container?: HTMLElement) => ({
     feature,
     pageX,
     pageY,
-    name,
     onClose,
   }: {
     feature: any;
@@ -337,7 +334,7 @@ const tooltipRenderers = (container?: HTMLElement) => ({
           placement="bottom-start"
           modifiers={[{ name: "flip", enabled: false }]}
         >
-          {({ ref, style, placement, arrowProps }) => (
+          {({ ref, style, arrowProps }) => (
             <div>
               {ReactDOM.createPortal(
                 <>
@@ -391,7 +388,6 @@ const tooltipRenderers = (container?: HTMLElement) => ({
     feature,
     pageX,
     pageY,
-    name,
     onClose,
     trackModel,
   }: {
@@ -425,7 +421,7 @@ const tooltipRenderers = (container?: HTMLElement) => ({
           placement="bottom-start"
           modifiers={[{ name: "flip", enabled: false }]}
         >
-          {({ ref, style, placement, arrowProps }) => (
+          {({ ref, style, arrowProps }) => (
             <div>
               {ReactDOM.createPortal(
                 <>
@@ -480,7 +476,6 @@ const tooltipRenderers = (container?: HTMLElement) => ({
     feature,
     pageX,
     pageY,
-    name,
     onClose,
     configOptions,
   }: {
@@ -514,7 +509,7 @@ const tooltipRenderers = (container?: HTMLElement) => ({
           placement="bottom-start"
           modifiers={[{ name: "flip", enabled: false }]}
         >
-          {({ ref, style, placement, arrowProps }) => (
+          {({ ref, style, arrowProps }) => (
             <div>
               {ReactDOM.createPortal(
                 <>
@@ -568,7 +563,6 @@ const tooltipRenderers = (container?: HTMLElement) => ({
     feature,
     pageX,
     pageY,
-    name,
     onClose,
     trackModel,
   }: {
@@ -602,7 +596,7 @@ const tooltipRenderers = (container?: HTMLElement) => ({
           placement="bottom-start"
           modifiers={[{ name: "flip", enabled: false }]}
         >
-          {({ ref, style, placement, arrowProps }) => (
+          {({ ref, style, arrowProps }) => (
             <div>
               {ReactDOM.createPortal(
                 <>
@@ -708,7 +702,7 @@ const tooltipRenderers = (container?: HTMLElement) => ({
           placement="bottom-start"
           modifiers={[{ name: "flip", enabled: false }]}
         >
-          {({ ref, style, placement, arrowProps }) => (
+          {({ ref, style, arrowProps }) => (
             <div>
               {ReactDOM.createPortal(
                 <>
@@ -758,7 +752,6 @@ const tooltipRenderers = (container?: HTMLElement) => ({
     feature,
     pageX,
     pageY,
-    name,
     onClose,
   }: {
     feature: any;
@@ -790,7 +783,7 @@ const tooltipRenderers = (container?: HTMLElement) => ({
           placement="bottom-start"
           modifiers={[{ name: "flip", enabled: false }]}
         >
-          {({ ref, style, placement, arrowProps }) => (
+          {({ ref, style, arrowProps }) => (
             <div>
               {ReactDOM.createPortal(
                 <>
@@ -849,7 +842,6 @@ const tooltipRenderers = (container?: HTMLElement) => ({
     snp,
     pageX,
     pageY,
-    name = "",
     onClose,
   }: {
     snp: any;
@@ -881,7 +873,7 @@ const tooltipRenderers = (container?: HTMLElement) => ({
           placement="bottom-start"
           modifiers={[{ name: "flip", enabled: false }]}
         >
-          {({ ref, style, placement, arrowProps }) => (
+          {({ ref, style, arrowProps }) => (
             <div>
               {ReactDOM.createPortal(
                 <>
@@ -929,7 +921,6 @@ const tooltipRenderers = (container?: HTMLElement) => ({
     feature,
     pageX,
     pageY,
-    name,
     onClose,
     configOptions,
   }: {
@@ -963,7 +954,7 @@ const tooltipRenderers = (container?: HTMLElement) => ({
           placement="bottom-start"
           modifiers={[{ name: "flip", enabled: false }]}
         >
-          {({ ref, style, placement, arrowProps }) => (
+          {({ ref, style, arrowProps }) => (
             <div>
               {ReactDOM.createPortal(
                 <>
@@ -1013,7 +1004,6 @@ const tooltipRenderers = (container?: HTMLElement) => ({
     vcf,
     pageX,
     pageY,
-    name,
     onClose,
   }: {
     vcf: any;
@@ -1040,7 +1030,7 @@ const tooltipRenderers = (container?: HTMLElement) => ({
           placement="bottom-start"
           modifiers={[{ name: "flip", enabled: false }]}
         >
-          {({ ref, style, placement, arrowProps }) => (
+          {({ ref, style, arrowProps }) => (
             <div>
               {ReactDOM.createPortal(
                 <>
@@ -1087,7 +1077,6 @@ const tooltipRenderers = (container?: HTMLElement) => ({
     feature,
     pageX,
     pageY,
-    name,
     onClose,
   }: {
     feature: any;
@@ -1119,7 +1108,7 @@ const tooltipRenderers = (container?: HTMLElement) => ({
           placement="bottom-start"
           modifiers={[{ name: "flip", enabled: false }]}
         >
-          {({ ref, style, placement, arrowProps }) => (
+          {({ ref, style, arrowProps }) => (
             <div>
               {ReactDOM.createPortal(
                 <>
@@ -1197,7 +1186,7 @@ const tooltipRenderers = (container?: HTMLElement) => ({
           placement="bottom-start"
           modifiers={[{ name: "flip", enabled: false }]}
         >
-          {({ ref, style, placement, arrowProps }) => (
+          {({ ref, style }) => (
             <div
               ref={ref}
               style={{
@@ -1261,7 +1250,7 @@ const tooltipRenderers = (container?: HTMLElement) => ({
           placement="bottom-start"
           modifiers={[{ name: "flip", enabled: false }]}
         >
-          {({ ref, style, placement, arrowProps }) => (
+          {({ ref, style }) => (
             <div
               ref={ref}
               style={{

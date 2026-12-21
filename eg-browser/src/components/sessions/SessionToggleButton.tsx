@@ -5,14 +5,12 @@ import { XMarkIcon } from "@heroicons/react/24/outline";
 export default function SessionToggleButton({
   open,
   onClick,
-  className,
   style,
   count,
   textContent,
 }: {
   open: boolean;
   onClick?: () => void;
-  className?: string;
   style?: React.CSSProperties;
   count?: number | null;
   textContent?: React.ReactNode;
