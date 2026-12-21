@@ -287,12 +287,12 @@ class NavigationContext {
    * @return {OpenInterval} the context coordinates represented by the string
    * @throws {RangeError} when parsing an interval outside of the context or something otherwise nonsensical
    */
-  parse(str: string): OpenInterval | undefined {
+  parse(str: string, options?: { exactInterval?: boolean }): OpenInterval | undefined {
     const input = str.trim();
     const feature = this._features.find(
       (feature) => feature.getName() === input,
     );
-    if (feature) {
+    if (feature && !options?.exactInterval) {
       const contextCoords = this.convertFeatureSegmentToContextCoordinates(
         new FeatureSegment(feature),
       );
@@ -309,6 +309,11 @@ class NavigationContext {
     if (!Number.isFinite(start) || !Number.isFinite(end)) {
       throw new RangeError("Coordinates must be finite");
     }
+
+    // Navigation can clip or round to the displayed feature. Sequence
+    // exports must represent the entire one-based interval in their header.
+    if (options?.exactInterval && (endChr || !Number.isSafeInteger(start) ||
+        !Number.isSafeInteger(end) || start < 1 || end < start)) return undefined;
 
     if (endChr) {
       // find features by chromosome name first, then by feature name
@@ -362,6 +367,7 @@ class NavigationContext {
     // Region sets can contain two named features at the same locus, even on
     // opposite strands. Resolve the named one, not the first genomic overlap.
     const overlap = new FeatureSegment(current).getGenomeOverlap(locus);
+    if (options?.exactInterval && overlap?.getLocus().getLength() !== end - start + 1) return undefined;
     return overlap ? this.convertFeatureSegmentToContextCoordinates(overlap) : undefined;
   }
   // below is the version from Vincent

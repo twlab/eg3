@@ -242,15 +242,20 @@ The Browser creates the file locally. If MP4 encoding is unavailable in your bro
 
 Use **Apps → Fetch Sequence** to get reference DNA in FASTA format for the current region or a list of regions. Coordinates start at 1 and include both endpoints.
 
-### Local reference for a custom genome
+### Reference DNA for a custom genome {#local-reference-for-a-custom-genome}
 
-Under **Reference DNA**, click **Choose FASTA and index** and select the uncompressed FASTA and matching `.fai` together. If you attached them while building the assembly, the panel already shows the FASTA filename. You can [download the two example files and open the assembly](pick-genome.md#local-fasta).
+Under **Reference DNA**, connect a reference to the current custom assembly. Sequence names and lengths must match. If you already connected a reference in **Build from sizes**, you can fetch immediately.
+
+- **Choose FASTA and index** opens a plain FASTA with its `.fai`. For BGZF, select the compressed FASTA, `.fai` and `.gzi` together.
+- **Use URL** opens a hosted FASTA. Enter the HTTPS or S3 address and click **Connect reference**. See [index URLs and server setup](pick-genome.md#remote-fasta).
+
+Multi-gigabyte FASTA files are read in small sections. Each index can be up to 32 MiB. [Download the example files and open the assembly](pick-genome.md#local-fasta).
 
 Try **Fetch** at `ctgA:1-40`. For **Batch fetch**, enter `ctgB:1-20` and `ctgA:20-21` on separate lines. The second record should contain `AG`, spanning two lines of the original file.
 
 ![Fetch Sequence showing the local reference and both example results](./img/local-fasta-fetch.png)
 
-Use **Replace files** to update the source. A failed replacement leaves the current reference in place. **Detach** clears the local results and restores the assembly's remote reference if one was configured. Reconnect local files after refreshing the page.
+Use **Replace files** or **Use URL** to update the source. A failed replacement leaves the current reference in place. **Detach** clears the local results and restores the assembly's remote reference if one was configured. Reconnect the files or URL after refreshing the page.
 
 ### Sequence of the current view
 
@@ -275,5 +280,5 @@ Use **Replace files** to update the source. A failed replacement leaves the curr
 ![Two FASTA records for the chromosome 12 and chromosome 17 regions](./img/apps-fetch-sequence-batch.png)
 
 :::note
-**Batch fetch** skips invalid regions, regions longer than 10 kb and any region whose full sequence it cannot retrieve. The panel lists each skipped line and the reason. Skipped lines have no entry in the FASTA output. Correct those lines or split long regions into shorter intervals, then fetch again.
+**Batch fetch** skips invalid regions, intervals extending past a chromosome boundary, regions longer than 10 kb and any region whose full sequence it cannot retrieve. The panel lists each skipped line and the reason. Skipped lines have no entry in the FASTA output. Correct those lines or split long regions into shorter intervals, then fetch again.
 :::

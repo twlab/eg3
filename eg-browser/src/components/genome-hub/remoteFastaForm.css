@@ -1,0 +1,16 @@
+.eg-reference-url {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin-block: 10px 4px;
+  padding: 12px;
+  background: var(--panel-header);
+  border: 1px solid var(--panel-line);
+  border-radius: 6px;
+}
+.eg-reference-url label { display: grid; gap: 4px; font-weight: 550; min-width: 0; }
+.eg-reference-url input { min-width: 0; width: 100%; font-weight: 400; }
+.eg-reference-url summary { cursor: pointer; color: var(--panel-accent); }
+.eg-reference-url details label { margin-top: 8px; }
+.eg-reference-url p { font-size: 13px; color: var(--panel-muted); }
+.eg-reference-url > div { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
