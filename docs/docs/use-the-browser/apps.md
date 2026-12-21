@@ -101,7 +101,7 @@ To return to the normal genome view, open **Apps → Region Set View** and click
 
 ## Gene Plot
 
-Gene Plot divides each region, including its [flanking sequence](#edit-the-set), into the same number of bins. It reads each region 5′ to 3′ relative to its strand and averages the signal in each bin. Choose a bigWig or bedGraph track from the current view.
+Gene Plot divides each region, including its [flanking sequence](#edit-the-set), into bins. It reads each region 5′ to 3′ relative to its strand and averages the signal in each bin. Bin widths round to whole bases, so the number of bins can vary slightly when region lengths differ. Choose a bigWig or bedGraph track from the current view.
 
 1. Open **Apps** > **Gene Plot**. If you have no region sets, [create one](#create-a-set) in the same panel.
 2. Choose your **Region set** and **Numerical track**. For this example, choose **Example promoters** and the H3K4me3 signal.
