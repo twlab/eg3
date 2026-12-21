@@ -244,7 +244,7 @@ Use **Apps → Fetch Sequence** to get reference DNA in FASTA format for the cur
 
 ### Reference DNA for a custom genome {#local-reference-for-a-custom-genome}
 
-Under **Reference DNA**, connect a reference to the current custom assembly. Sequence names and lengths must match. If you already connected a reference in **Build from sizes**, you can fetch immediately.
+Under **Reference DNA**, connect a reference to the current custom assembly. Sequence names and lengths must match. If you already connected a reference in **FASTA or sizes**, you can fetch immediately.
 
 - **Choose FASTA** opens a plain FASTA and [builds its index on this device](pick-genome.md#auto-fasta). You can cancel the scan or click **Download .fai** when it finishes. Select the unchanged FASTA and its index together next time to skip the scan.
 - For BGZF, select the compressed FASTA, `.fai` and `.gzi` together.

@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { ArrowDownTrayIcon, CheckCircleIcon, PlusIcon } from "@heroicons/react/24/outline";
-import { generateUUID, TrackModel } from "wuepgg3-track";
 import GeneStructure from "wuepgg3-track/src/components/GenomeView/genomeNavigator/GeneStructure";
 import { refBedGene } from "wuepgg3-track/src/geneSearch/refBed";
 import { TrackFileInput } from "@/components/ui/input/FileInput";
@@ -13,18 +12,10 @@ import { selectCurrentSession, updateCurrentSession } from "@/lib/redux/slices/b
 import { selectDarkTheme } from "@/lib/redux/slices/settingsSlice";
 import { fileSize } from "@/lib/fileSize";
 import { exampleAnnotation } from "@/lib/annotationBuilder/example";
-import type { AnnotationResult, BuildMessage } from "@/lib/annotationBuilder/build";
-import Builder from "@/lib/annotationBuilder/build.worker?worker";
+import type { AnnotationResult } from "@/lib/annotationBuilder/build";
+import { annotationTrack, downloadAnnotation, useAnnotationBuilder } from "@/lib/annotationBuilder/useAnnotationBuilder";
 import "./TrackImport.css";
 import "./GeneTrackBuilder.css";
-
-function download(file: File) {
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(file);
-  link.download = file.name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
-}
 
 function Preview({ result }: { result: AnnotationResult }) {
   const dark = useAppSelector(selectDarkTheme);
@@ -59,68 +50,20 @@ function BuilderForm() {
   const dispatch = useAppDispatch();
   const genome = useCurrentGenome();
   const example = useMemo(() => genome && exampleAnnotation(genome.chromosomes), [genome]);
-  const active = useRef<Worker | undefined>(undefined);
-  const [file, setFile] = useState<File>();
-  const [label, setLabel] = useState("");
-  const [progress, setProgress] = useState("");
-  const [result, setResult] = useState<AnnotationResult>();
-  const [error, setError] = useState("");
-  const [trackId, setTrackId] = useState("");
+  const { file, label, setLabel, progress, result, error, choose, build } = useAnnotationBuilder();
+  const [trackId, setTrackId] = useState<string | number>("");
   const added = session.tracks.some(t => t.id === trackId);
-  useEffect(() => () => active.current?.terminate(), []);
 
   function reset(input?: File) {
-    active.current?.terminate();
-    active.current = undefined;
-    setFile(input);
-    setLabel(input?.name.replace(/\.gz$/i, "").replace(/\.(gtf|gff3?)$/i, "") || "Genes");
-    setResult(undefined);
+    choose(input);
     setTrackId("");
-    setProgress("");
-    setError("");
-  }
-
-  function build() {
-    if (!file || !genome || active.current) return;
-    setProgress("Reading annotation…");
-    setError("");
-    function finish(message = "") {
-      active.current?.terminate();
-      active.current = undefined;
-      setProgress("");
-      setError(message);
-    }
-    try {
-      const worker = new Builder();
-      active.current = worker;
-      worker.onmessage = ({ data }: MessageEvent<BuildMessage>) => {
-        if (active.current !== worker) return;
-        if ("status" in data) setProgress(data.status);
-        else if ("error" in data) finish(data.error);
-        else {
-          finish();
-          setResult(data.result);
-        }
-      };
-      worker.onerror = worker.onmessageerror = () => {
-        if (active.current === worker) finish("Could not complete the conversion. Try a smaller file or split it by chromosome.");
-      };
-      worker.postMessage({ file, chromosomes: genome.chromosomes });
-    } catch {
-      finish("Could not start the converter in this browser.");
-    }
   }
 
   function add() {
     if (!result || result.issue || !genome || added || !label.trim()) return;
-    const id = generateUUID();
-    const track = new TrackModel({
-      id, type: "refbed", url: "", name: result.files[0].name,
-      label: label.trim(), fileObj: result.files[0], files: result.files,
-      metadata: { genome: session.customGenome && genome.name || session.genomeId },
-    });
+    const track = annotationTrack(result, label, session.customGenome && genome.name || session.genomeId);
     dispatch(updateCurrentSession({ tracks: [...session.tracks, track] }));
-    setTrackId(id);
+    setTrackId(track.id);
   }
 
   return (
@@ -158,14 +101,14 @@ function BuilderForm() {
       </>}
       <div className="eg-import-actions">
         {result ? <>
-          <Button outlined onClick={() => download(result.archive)} leftIcon={<ArrowDownTrayIcon width={16} aria-hidden />}>Download ZIP</Button>
+          <Button outlined onClick={() => downloadAnnotation(result.archive)} leftIcon={<ArrowDownTrayIcon width={16} aria-hidden />}>Download ZIP</Button>
           <Button backgroundColor="tint" onClick={add} disabled={!!result.issue || !genome || !label.trim() || added}
             leftIcon={added ? <CheckCircleIcon width={16} aria-hidden /> : <PlusIcon width={16} aria-hidden />}>
             {added ? "Added" : "Add to browser"}
           </Button>
         </> : <>
           {progress && <p role="status">{progress}</p>}
-          <Button backgroundColor="tint" onClick={build} disabled={!file || !genome || !!progress}>
+          <Button backgroundColor="tint" onClick={() => file && genome && build(file, genome.chromosomes)} disabled={!file || !genome || !!progress}>
             {progress ? "Building…" : "Build track"}
           </Button>
         </>}

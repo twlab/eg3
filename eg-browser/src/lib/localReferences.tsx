@@ -7,15 +7,6 @@ import { matchesCustomGenome } from "./sessionOpen";
 import { selectCustomGenomeById } from "./redux/slices/genomeHubSlice";
 import { selectCurrentSession, type BrowserSession } from "./redux/slices/browserSlice";
 
-export function fastaFiles(files: FileList) {
-  const entries = Array.from(files);
-  const indexes = entries.filter(file => /\.fai$/i.test(file.name));
-  const blocks = entries.filter(file => /\.gzi$/i.test(file.name));
-  const data = entries.filter(file => !/\.(fai|gzi)$/i.test(file.name));
-  if (indexes.length > 1 || blocks.length > 1 || data.length !== 1) return;
-  return { fasta: data[0], index: indexes[0] as File | undefined, gzi: blocks[0] as File | undefined };
-}
-
 type Identity = Pick<BrowserSession, "id" | "genomeId" | "createdAt">;
 type Binding = {
   genomeId: string;

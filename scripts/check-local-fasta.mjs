@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 
 // Exercise the exact files offered in the guide, with all external requests blocked.
 export async function checkLocalFasta(context, site) {
@@ -33,7 +34,7 @@ export async function checkLocalFasta(context, site) {
     await button("Download JSON").click();
     const definition = readFileSync(await (await pending).path(), "utf8");
     assert.doesNotMatch(definition, privateData);
-    assert.doesNotMatch(definition, /twoBitURL/);
+    assert.doesNotMatch(definition, /twoBitURL|refbed|example\.g(tf|ff3)|Assembly genes|DEMO1|DEMO_T/i);
     assert.deepEqual(JSON.parse(definition).chromosomes, [{ name: "ctgA", length: 120 }, { name: "ctgB", length: 80 }]);
   };
   const showPanel = async () => {
@@ -49,6 +50,88 @@ export async function checkLocalFasta(context, site) {
     const sequence = Array.from(document.querySelectorAll(letters), el => el.textContent).join("");
     return bases ? sequence.includes(bases) : sequence === "";
   }, { letters, bases });
+
+  async function checkAnnotatedAssembly() {
+    await returnToBuilder(page);
+    const input = field("Choose chromosome sizes or FASTA index");
+    const save = button("Save and open");
+    const builder = page.locator(".eg-assembly-builder");
+
+    // The offline example uses the same two files as the guide.
+    await button("Example FASTA + genes").click();
+    await builder.getByText(/2 transcripts/).waitFor();
+    await button("Start at DEMO1").waitFor();
+    await downloadIndex();
+    await button("Change input").click();
+
+    // An unrelated annotation must not silently open an empty track. Keep
+    // the generated index and opening region when only the genes change.
+    await input.setInputFiles([fasta, file("example-genes.gtf")]);
+    await builder.getByText(/No sequence names match/).waitFor();
+    assert.ok(await save.isDisabled());
+    await downloadIndex();
+    await field("End").fill("40");
+    const gff = file("example.gff3");
+    const chooser = page.waitForEvent("filechooser");
+    await button("Change annotation").click();
+    await (await chooser).setFiles({ ...gff, name: gff.name + ".gz", buffer: gzipSync(gff.buffer) });
+    await builder.getByText(/2 transcripts/).waitFor();
+    assert.equal(await field("Track label").inputValue(), "example");
+    assert.ok(await save.isEnabled());
+    assert.equal(await field("End").inputValue(), "40");
+    await button("Start at DEMO1").click();
+    assert.equal(await field("Start").inputValue(), "11");
+    assert.equal(await field("End").inputValue(), "85");
+    await button("Remove annotation").click();
+    assert.equal(await field("Track label").count(), 0);
+    assert.ok(await save.isEnabled());
+    await downloadIndex();
+    await button("Change input").click();
+
+    // Select the annotation first so the assembly must come from the FASTA.
+    await input.setInputFiles([file("example.gtf"), fasta]);
+    await builder.getByText(/2 transcripts/).waitFor();
+    assert.equal(await field("Track label").inputValue(), "example");
+    await field("Track label").fill(" ");
+    assert.ok(await save.isDisabled());
+    await field("Track label").fill("Assembly genes");
+    await field("Assembly ID").fill("annotated");
+    await field("End").fill("40");
+    await checkDefinition();
+    await save.click();
+    await waitForBases(expected);
+
+    async function search(term, ids) {
+      const labels = page.locator(".TrackLegend-label");
+      await labels.filter({ hasText: "Assembly genes" }).waitFor();
+      assert.deepEqual(await labels.allTextContents(), ["Ruler", "Assembly genes"]);
+      await page.locator("[data-eg-scroll-root] svg text").filter({ hasText: /^DEMO1$/ }).first().waitFor();
+      await page.locator(".region-button").click();
+      await page.getByRole("combobox", { name: "Gene symbol or ID" }).fill(term);
+      await page.getByRole("option", { name: /DEMO1/ }).click();
+      await page.getByText("2 isoforms", { exact: true }).waitFor();
+      assert.deepEqual(await page.locator(".eg-iso-list button strong").allTextContents(), ids);
+      await page.keyboard.press("Escape");
+    }
+
+    await search("DEMO1", ["DEMO_T1", "DEMO_T2"]);
+    await button("Tracks").click();
+    await button("Save Genome Project").click();
+    const pending = page.waitForEvent("download");
+    await button("Download project ZIP").click();
+    const download = await pending;
+    await returnToBuilder(page);
+    await button("Open project").click();
+    const project = page.getByRole("region", { name: "Open genome project" });
+    await field("Choose project ZIP").setInputFiles({
+      name: download.suggestedFilename(), mimeType: "application/zip", buffer: readFileSync(await download.path()),
+    });
+    await project.getByRole("button", { name: "Open project", exact: true }).click();
+    await search("DEMO_T2", ["DEMO_T2", "DEMO_T1"]);
+    await showPanel();
+    await page.getByText("No reference attached").waitFor();
+    console.log("Passed paired FASTA and annotation import, mismatch recovery, gene search and project round trip.");
+  }
 
   try {
     await page.goto(site);
@@ -117,6 +200,7 @@ export async function checkLocalFasta(context, site) {
     await fetchCurrent();
     console.log("Passed automatic local FASTA indexing, .fai downloads, assembly checks and private JSON export.");
     await checkLargeReference(page);
+    await checkAnnotatedAssembly();
     assert.deepEqual(errors, []);
     console.log("Passed local FASTA display, fetching, same-name replacement, detach and refresh.");
   } finally {

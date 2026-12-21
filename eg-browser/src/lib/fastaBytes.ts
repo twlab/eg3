@@ -8,6 +8,15 @@ export type Locus = { chr: string; start: number; end: number };
 export type RemoteReference = { url: string; fai?: string; gzi?: string };
 export type ReferenceInput = RemoteReference | { fasta: File; index?: File | string; gzi?: File };
 
+export function fastaFiles(files: FileList | File[]) {
+  const entries = Array.from(files);
+  const indexes = entries.filter(file => /\.fai$/i.test(file.name));
+  const blocks = entries.filter(file => /\.gzi$/i.test(file.name));
+  const data = entries.filter(file => !/\.(fai|gzi)$/i.test(file.name));
+  if (indexes.length > 1 || blocks.length > 1 || data.length !== 1) return;
+  return { fasta: data[0], index: indexes[0] as File | undefined, gzi: blocks[0] as File | undefined };
+}
+
 export interface ByteSource {
   readonly size: number;
   read(start: number, end: number): Promise<Uint8Array>;

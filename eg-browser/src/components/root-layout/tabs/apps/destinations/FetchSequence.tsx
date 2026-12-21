@@ -1,10 +1,10 @@
 import { matchesCustomGenome } from "@/lib/sessionOpen";
 import { sessionPosition } from "@/lib/sessionPosition";
 import { useFastaJob } from "@/lib/fastaReader";
-import type { ReferenceInput } from "@/lib/fastaBytes";
+import { fastaFiles, type ReferenceInput } from "@/lib/fastaBytes";
 import { FastaScan, FastaIndexDownload } from "@/components/genome-hub/FastaIndexControls";
 import { RemoteFastaForm } from "@/components/genome-hub/RemoteFastaForm";
-import { fastaFiles, useLocalReference } from "@/lib/localReferences";
+import { useLocalReference } from "@/lib/localReferences";
 import type { BrowserSession } from "@/lib/redux/slices/browserSlice";
 import type { IGenome, SequenceSource } from "wuepgg3-track";
 import { Fragment, useId, useMemo, useRef, useState } from "react";
