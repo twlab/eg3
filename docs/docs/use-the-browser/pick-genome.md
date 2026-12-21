@@ -2,6 +2,8 @@
 sidebar_position: 1
 ---
 
+import useBaseUrl from '@docusaurus/useBaseUrl';
+
 # Pick a genome
 
 When you open the Browser without a link to a particular view, the start page offers three tabs.
@@ -81,15 +83,33 @@ Hap 1 and Hap 2 follow the release labels. Avoid inferring parental origin from 
 
 ## Add a custom genome
 
-If your genome is not in the list, you can add it yourself, as long as you have a JSON file that describes it. Custom genomes are stored in your web browser only: they are not uploaded to a server, and other people do not see them.
+Open **Add custom genome** on the start page. The Browser saves your assembly on this device. You can use **My genomes** for your first collection, choose an existing collection or click **New collection** to name one.
 
-1. Open the **Add custom genome** tab.
-2. A custom genome is always added to a collection. If you have none yet, click **New collection**, type a name (here `My genomes`) and press Enter.
-3. Under **Upload Custom Genome to Collection**, drag your `.json` file onto the box, or click the box to choose the file.
+### Build from chromosome sizes or a FASTA index
 
-![Adding a custom genome to a collection](./img/pick-genome-custom-upload.png)
+1. Under **Build from sizes**, click **Try an example** to start with three chromosomes. For your own assembly, choose or drop a plain-text chromosome sizes file or a five-column FASTA index (`.fai`) up to 32 MB. Use the index beside your FASTA file. Only sequence names and lengths are saved.
+2. Check the sequence count and **Assembly ID**. Choose a new ID for each local assembly. The builder prevents overwriting an existing ID.
+3. Choose the chromosome or contig and the **Start** and **End** of the opening region. Positions start at 1 and include both ends. The initial view covers the first 100,000 bases or the entire sequence if shorter.
+4. If you want a portable copy, click **Download JSON** before opening. Click **Save and open** to see the ruler.
 
-The genome then appears under **CURRENT COLLECTION**, in the list **Uploaded Custom Genomes**, and in the automatic collection **CUSTOM GENOMES**, which holds every custom genome you uploaded. If the file has fields the Browser does not use, a yellow **Unused Fields (ignored on load)** box lists them; the genome still loads. If the file is not valid, a red **Validation Errors** box explains what is wrong.
+![Three example chromosomes ready to open at chr1 bases 1 to 100,000](./img/pick-genome-builder.png)
+
+To enter sizes by hand, click **Paste sizes**, enter one unique sequence name and length per line, then click **Read sizes**. For example, try these two contigs.
+
+```text
+contig-42  10000
+contig-43  25000
+```
+
+**Add a track.** The ruler defines where data belong. DNA sequence and gene annotations need separate data sources. Use the exact sequence names from your assembly in your tracks. For **Try an example**, leave the opening region at `chr1:1-100000` and download <a href={useBaseUrl('/downloads/local/assembly-example.bedgraph')} download="assembly-example.bedgraph">this synthetic signal</a>. Open **Tracks → [Local Text Tracks](../tracks/text-tracks.md#add-a-text-track)**, choose **bedGraph**, select the file and click **Add Track**. The tallest bar sits between 40 kb and 50 kb. After a refresh, the assembly stays available, but you’ll need to select local track files again.
+
+### Import JSON
+
+Choose **Import JSON** and drop a genome definition onto the box, or click to select a file. You can use a definition from **Download JSON** on another device. **Importing a matching local ID replaces its definition.** To keep both versions, give the incoming genome a different ID first.
+
+![Import a genome definition into My genomes](./img/pick-genome-custom-upload.png)
+
+Expand **Uploaded Custom Genomes** to see your saved assemblies. The importer flags unused fields and explains validation errors.
 
 ### The genome file
 
@@ -124,11 +144,11 @@ Click **View Schema** in the tab to see every field, or **download an example JS
 
 ### Add existing genomes to a collection
 
-A collection can mix your custom genomes with genomes the Browser already has. Click **Add Existing Genome to Collection**, then click assembly names (here `hg38` and `mm39`). A message confirms each one: **Added to "My genomes"**.
+A collection can mix your custom genomes with genomes the Browser already has. Choose **Add existing genome**, search for a species such as Human, then click the assemblies you want to add, for example `hg38` and `hg19`.
 
 ![Adding existing genomes to a collection](./img/pick-genome-custom-existing.png)
 
-The button with the collection name (under **CURRENT COLLECTION**) switches to another of your collections; in its menu, the **×** that appears when you point at a collection deletes that collection. The button next to it shows how many genomes the collection has; click it to show or hide the list of genomes. In that list, click the **×** in a tag to take a genome out of the collection, or **Clear all** to empty the collection.
+Click the collection name to switch collections. In that menu, point at a collection and click **×** to delete it. Click the number next to the collection name to show or hide its list of genomes. In that list, click the **×** in a tag to take a genome out of the collection, or **Clear all** to empty the collection.
 
 ### Open a genome from your collection
 

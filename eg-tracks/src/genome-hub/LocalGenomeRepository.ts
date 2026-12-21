@@ -9,7 +9,7 @@ export default class LocalGenomeRepository implements IGenomeHubSource {
 
     private getDB(): Promise<IDBDatabase> {
         if (!this.dbPromise) {
-            this.dbPromise = new Promise((resolve, reject) => {
+            this.dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
                 const request = indexedDB.open(LocalGenomeRepository.DB_NAME, LocalGenomeRepository.DB_VERSION);
 
                 request.onupgradeneeded = (event) => {
@@ -33,6 +33,10 @@ export default class LocalGenomeRepository implements IGenomeHubSource {
                 };
 
                 request.onerror = () => reject(request.error);
+            }).catch((error) => {
+                // Allow a retry after storage permissions or available space change.
+                this.dbPromise = null;
+                throw error;
             });
         }
 
@@ -85,43 +89,42 @@ export default class LocalGenomeRepository implements IGenomeHubSource {
         });
     }
 
-    async putGenome(genome: IGenome): Promise<uuid> {
+    private async write<T>(operation: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
         const db = await this.getDB();
-
-        return new Promise<uuid>((resolve, reject) => {
+        return new Promise<T>((resolve, reject) => {
             const transaction = db.transaction(LocalGenomeRepository.STORE_NAME, "readwrite");
-            const store = transaction.objectStore(LocalGenomeRepository.STORE_NAME);
-            const request = store.put(genome);
-
-            request.onsuccess = () => resolve(genome.id);
-            request.onerror = () => reject(request.error);
+            // A request can succeed before the transaction aborts (e.g. quota).
+            transaction.onabort = () => reject(transaction.error ?? new Error("Genome storage write aborted"));
+            try {
+                const request = operation(transaction.objectStore(LocalGenomeRepository.STORE_NAME));
+                transaction.oncomplete = () => resolve(request.result);
+            } catch (error) {
+                transaction.abort();
+                reject(error);
+            }
         });
+    }
+
+    async createGenome(genome: IGenome): Promise<IGenome[]> {
+        return this.write((store) => {
+            // add rejects a duplicate even if another tab saved it first.
+            // Read the updated list in the same transaction as the insert.
+            store.add(genome);
+            return store.getAll();
+        });
+    }
+
+    async putGenome(genome: IGenome): Promise<uuid> {
+        await this.write((store) => store.put(genome));
+        return genome.id;
     }
 
     async deleteAllGenomes(): Promise<void> {
-        const db = await this.getDB();
-
-        return new Promise<void>((resolve, reject) => {
-            const transaction = db.transaction(LocalGenomeRepository.STORE_NAME, "readwrite");
-            const store = transaction.objectStore(LocalGenomeRepository.STORE_NAME);
-            const request = store.clear();
-
-            request.onsuccess = () => resolve();
-            request.onerror = () => reject(request.error);
-        });
+        await this.write((store) => store.clear());
     }
 
     async deleteGenome(id: uuid): Promise<void> {
-        const db = await this.getDB();
-
-        return new Promise<void>((resolve, reject) => {
-            const transaction = db.transaction(LocalGenomeRepository.STORE_NAME, "readwrite");
-            const store = transaction.objectStore(LocalGenomeRepository.STORE_NAME);
-            const request = store.delete(id);
-
-            request.onsuccess = () => resolve();
-            request.onerror = () => reject(request.error);
-        });
+        await this.write((store) => store.delete(id));
     }
 }
 

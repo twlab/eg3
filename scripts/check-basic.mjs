@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
 import { unzipSync } from "fflate";
+import { checkGenomeBuilder } from "./check-genome-builder.mjs";
 import { checkFigures } from "./check-figures.mjs";
 
 const dist = path.resolve("eg-browser/dist-basic");
@@ -15,6 +16,7 @@ const chrome = process.env.CHROME_PATH;
 const browser = await chromium.launch(chrome ? { executablePath: chrome } : { channel: "chrome" });
 
 try {
+  await checkGenomeBuilder(browser, dist, "https://epigenomegateway.wustl.edu/browser/");
   const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: "block" });
   const page = await context.newPage();
   page.setDefaultTimeout(12000);

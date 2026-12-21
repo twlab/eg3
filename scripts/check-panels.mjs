@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 import { checkFigures } from "./check-figures.mjs";
 import { checkSubmenus } from "./check-submenus.mjs";
+import { checkGenomeBuilder } from "./check-genome-builder.mjs";
 import { checkStartup } from "./check-startup.mjs";
 
 const dist = path.resolve("eg-browser/dist");
@@ -14,6 +15,7 @@ const browser = await chromium.launch(chrome ? { executablePath: chrome } : { ch
 
 try {
   await checkStartup(browser, dist, site);
+  await checkGenomeBuilder(browser, dist, site);
   const page = await browser.newPage({ viewport: { width: 1380, height: 824 }, serviceWorkers: "block" });
   page.setDefaultTimeout(10000);
   const errors = [];

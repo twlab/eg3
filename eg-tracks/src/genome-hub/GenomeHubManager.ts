@@ -1,8 +1,8 @@
-import { IGenome, IGenomeHubSource } from "../types/genome-hub";
+import type { IGenome } from "../types/genome-hub";
 import LocalGenomeRepository from "./LocalGenomeRepository";
 
 export default class GenomeHubManager {
-  private localGenomeRepository: IGenomeHubSource;
+  private readonly localGenomeRepository: LocalGenomeRepository;
 
   private genomeCache: Map<string, IGenome> = new Map();
 
@@ -48,8 +48,14 @@ export default class GenomeHubManager {
     return this.genomeCache.get(id);
   }
 
+  async createGenome(genome: IGenome): Promise<IGenome[]> {
+    const genomes = await this.localGenomeRepository.createGenome(genome);
+    this.genomeCache.set(genome.id, genome);
+    return genomes;
+  }
+
   async putGenome(genome: IGenome): Promise<void> {
-    this.localGenomeRepository.putGenome(genome);
+    await this.localGenomeRepository.putGenome(genome);
     this.genomeCache.set(genome.id, genome);
   }
 

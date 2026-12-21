@@ -1,6 +1,5 @@
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
-import { useEffect, useRef, useState } from "react";
-import Button from "../ui/button/Button";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
 import {
   addCustomGenome,
@@ -8,7 +7,7 @@ import {
   clearAllGenomes,
   refreshLocalGenomes,
 } from "@/lib/redux/thunk/genome-hub";
-import { ArrowUpTrayIcon, PlusIcon } from "@heroicons/react/24/outline";
+import { PlusIcon } from "@heroicons/react/24/outline";
 import {
   ChevronRightIcon,
   XMarkIcon,
@@ -42,6 +41,9 @@ import { selectCustomGenomes } from "@/lib/redux/slices/genomeHubSlice";
 import GenomePicker from "../genome-picker/GenomePicker";
 import { type SpeciesInfo } from "wuepgg3-track";
 
+const panels = { build: "Build from sizes", upload: "Import JSON", existing: "Add existing genome" } as const;
+const AssemblyBuilderForm = lazy(() => import("./AssemblyBuilderForm"));
+
 // Shared control styling so every header button is the same height/shape.
 const CTRL_BASE =
   "h-9 inline-flex items-center gap-2 px-3 rounded-lg text-sm font-medium whitespace-nowrap transition-colors focus:outline-none focus:ring-2 focus:ring-tint cursor-pointer";
@@ -68,22 +70,21 @@ export default function AddCustomGenome() {
   const [unusedFieldWarnings, setUnusedFieldWarnings] = useState<
     { label: string; keys: string[] }[]
   >([]);
+  const [saveError, setSaveError] = useState("");
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [showSchema, setShowSchema] = useState(false);
 
   // Collection management
   const [showCreateInput, setShowCreateInput] = useState(false);
   const [newCollectionName, setNewCollectionName] = useState("");
-  const [selectedCollection, setSelectedCollection] = useState<string | null>(
-    collectionKeys[0] ?? null,
-  );
+  const [selected, setSelectedCollection] = useState("");
+  // Do not persist the default collection until someone actually adds a genome.
+  const selectedCollection = collectionKeys.includes(selected) ? selected : collectionKeys[0] ?? "My genomes";
   const [collectionDropdownOpen, setCollectionDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Add genome panel mode
-  const [activePanel, setActivePanel] = useState<"upload" | "existing">(
-    "upload",
-  );
+  const [activePanel, setActivePanel] = useState<keyof typeof panels>("build");
   const [genomesExpanded, setGenomesExpanded] = useState(false);
   const [hubPanelOpen, setHubPanelOpen] = useState(false);
 
@@ -112,7 +113,7 @@ export default function AddCustomGenome() {
   // Add an uploaded custom genome to the current collection, or tell the user
   // (via toast) if it's already there.
   const addCustomGenomeToCollection = (genome: IGenome) => {
-    if (!selectedCollection) return;
+    if (!hasCollections) dispatch(addCustomCollection(selectedCollection));
     const already = (customCollections[selectedCollection] ?? []).some(
       (entry) => entry.assemblies.includes(genome.id),
     );
@@ -135,18 +136,6 @@ export default function AddCustomGenome() {
     );
     showToast(selectedCollection, false);
   };
-
-  // Sync selectedCollection when collections change
-  useEffect(() => {
-    if (
-      collectionKeys.length > 0 &&
-      (selectedCollection === null || !customCollections[selectedCollection])
-    ) {
-      setSelectedCollection(collectionKeys[0]);
-    } else if (collectionKeys.length === 0) {
-      setSelectedCollection(null);
-    }
-  }, [customCollections]);
 
   // Refresh custom genomes from IndexedDB when panel opens
   useEffect(() => {
@@ -185,6 +174,7 @@ export default function AddCustomGenome() {
   useEffect(() => {
     if (file) {
       (async () => {
+        setSaveError("");
         setIsLoading(true);
         setFieldWarnings([]);
         setUnusedFieldWarnings([]);
@@ -284,8 +274,8 @@ export default function AddCustomGenome() {
     // the wrong genome to the collection.
     if (validationErrors?.valid && validationErrors.normalizedData) {
       const genomes = validationErrors.normalizedData as IGenome[];
-      dispatch(addCustomGenome(genomes));
-      if (selectedCollection) {
+      void dispatch(addCustomGenome(genomes)).unwrap().then(() => {
+        if (!hasCollections) dispatch(addCustomCollection(selectedCollection));
         for (const genome of genomes) {
           const entry: CustomGenomeEntry = {
             name: genome.name || genome.id,
@@ -302,13 +292,13 @@ export default function AddCustomGenome() {
           );
         }
         showToast(selectedCollection, false);
-      }
+      }).catch(() => setSaveError("Could not save the genome. Check browser storage and try again."));
     }
   }, [validationErrors]);
 
   const handleCreateCollection = () => {
     const name = newCollectionName.trim();
-    if (!name) return;
+    if (!name || name in Object.prototype || name === "prototype") return;
     dispatch(addCustomCollection(name));
     setSelectedCollection(name);
     setNewCollectionName("");
@@ -316,7 +306,7 @@ export default function AddCustomGenome() {
   };
 
   const handleAddGenome = (genome: SpeciesInfo, assemblyName: string) => {
-    if (!selectedCollection) return;
+    if (!hasCollections) dispatch(addCustomCollection(selectedCollection));
     const already = (customCollections[selectedCollection] ?? []).some(
       (entry) => entry.assemblies.includes(assemblyName),
     );
@@ -492,126 +482,13 @@ export default function AddCustomGenome() {
       )}
 
       <div className="w-full flex justify-center">
-        <div className="w-full max-w-2xl bg-white dark:bg-dark-surface mt-3">
-          <AnimatePresence mode="wait">
-            {!hasCollections ? (
-              /* ── Empty state: no collections yet ── */
-              <motion.div
-                key="empty-state"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.22 }}
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems: "center",
-                }}
-              >
-                <AnimatePresence mode="wait" initial={false}>
-                  {!showCreateInput ? (
-                    <motion.div
-                      key="create-button"
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -8 }}
-                      transition={{ duration: 0.18 }}
-                      className="flex flex-col items-center gap-3 py-12"
-                    >
-                      <Button
-                        leftIcon={<PlusIcon className="w-4 h-4" />}
-                        onClick={() => setShowCreateInput(true)}
-                        style={{
-                          backgroundColor: "#5E7AC4",
-                          color: "white",
-                          fontSize: "16px",
-                          width: "fit-content",
-                          padding: "6px 16px",
-                          borderRadius: "6px",
-                        }}
-                      >
-                        New collection
-                      </Button>
-                      <p className="text-gray-500 dark:text-gray-400 text-sm mb-2">
-                        No genome collections yet.
-                      </p>
-                    </motion.div>
-                  ) : (
-                    <motion.div
-                      key="create-input"
-                      initial={{ opacity: 0, x: 8 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, x: -8 }}
-                      transition={{ duration: 0.18 }}
-                      className="flex items-center gap-2 w-full max-w-sm py-12"
-                    >
-                      <input
-                        type="text"
-                        autoFocus
-                        value={newCollectionName}
-                        onChange={(e) => setNewCollectionName(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") handleCreateCollection();
-                          if (e.key === "Escape") {
-                            setShowCreateInput(false);
-                            setNewCollectionName("");
-                          }
-                        }}
-                        placeholder="Collection name"
-                        className="flex-1 h-8 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md bg-secondary dark:bg-dark-secondary text-primary dark:text-dark-primary text-sm"
-                      />
-                      <Button
-                        onClick={handleCreateCollection}
-                        style={{
-                          padding: "4px 12px",
-                          width: "fit-content",
-                          backgroundColor: "#5E7AC4",
-                          color: "white",
-                          borderRadius: "6px",
-                        }}
-                      >
-                        Create
-                      </Button>
-                      <motion.div
-                        initial={false}
-                        style={{ display: "inline-block", borderRadius: 8 }}
-                      >
-                        <Button
-                          outlined
-                          onClick={() => {
-                            setShowCreateInput(false);
-                            setNewCollectionName("");
-                          }}
-                          style={{
-                            padding: "4px 10px",
-                            width: "fit-content",
-                            borderRadius: "6px",
-                          }}
-                        >
-                          Cancel
-                        </Button>
-                      </motion.div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </motion.div>
-            ) : (
-              /* ── Full UI: collections exist ── */
-              <motion.div
-                key="full-ui"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.22 }}
-                className="flex flex-col gap-3"
-              >
+        <div className="w-full max-w-3xl px-3 mt-4 flex flex-col gap-3">
                 {/* Header toolbar: selector + actions */}
                 <div className="flex flex-col gap-2">
-                  <span className="text-xs font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500">
-                    Current collection
-                  </span>
                   <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-sm text-gray-600 dark:text-gray-300">Collection</span>
                     {/* Collection selector: name (switch) + count (expand list) */}
+                    {!hasCollections ? <strong className="text-sm">{selectedCollection}</strong> :
                     <div className="relative" ref={dropdownRef}>
                       <div className="inline-flex items-stretch h-9 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-dark-surface overflow-hidden">
                         <button
@@ -619,7 +496,7 @@ export default function AddCustomGenome() {
                           className="inline-flex items-center gap-2 px-3 text-sm font-semibold text-tint hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-none cursor-pointer"
                         >
                           <span>
-                            {selectedCollection ?? "Select collection"}
+                            {selectedCollection}
                           </span>
                           <motion.div
                             animate={{
@@ -630,7 +507,7 @@ export default function AddCustomGenome() {
                             <ChevronRightIcon className="w-3.5 h-3.5 text-tint" />
                           </motion.div>
                         </button>
-                        {selectedCollection && (
+                        {hasCollections && (
                           <button
                             onClick={() => setGenomesExpanded((e) => !e)}
                             className="inline-flex items-center gap-1.5 px-2.5 border-l border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-dark-background text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 focus:outline-none cursor-pointer"
@@ -699,12 +576,12 @@ export default function AddCustomGenome() {
                           </motion.div>
                         )}
                       </AnimatePresence>
-                    </div>
+                    </div>}
 
                     {/* Actions grouped to the right */}
                     <div className="flex items-center gap-2 sm:ml-auto">
                       {/* Open the current collection in the Genome Picker */}
-                      {selectedCollection && (
+                      {hasCollections && (
                         <button
                           onClick={() => {
                             dispatch(setFocusCollection(selectedCollection));
@@ -744,7 +621,7 @@ export default function AddCustomGenome() {
                         transition={{ duration: 0.18, ease: "easeInOut" }}
                         style={{ overflow: "hidden" }}
                       >
-                        <div className="flex items-center gap-2 px-0.5 py-1.5">
+                        <div className="flex items-center flex-wrap gap-2 px-0.5 py-1.5">
                           <input
                             type="text"
                             autoFocus
@@ -783,7 +660,7 @@ export default function AddCustomGenome() {
                   </AnimatePresence>
                 </div>
                 {/* Genomes in collection — animated list */}
-                {selectedCollection && (
+                {hasCollections && (
                   <AnimatePresence initial={false}>
                     {genomesExpanded && (
                       <motion.div
@@ -864,66 +741,23 @@ export default function AddCustomGenome() {
                     )}
                   </AnimatePresence>
                 )}
-                <div
-                  className="w-full dark:bg-white bg-black"
-                  style={{ height: "1px" }}
-                />
-                {selectedCollection && (
-                  <div className="flex flex-col gap-3">
-                    {/* Panel switcher */}
-                    <div className="flex justify-center py-1">
-                      <div
-                        className="flex items-center p-1 rounded-full bg-gray-200 dark:bg-dark-background cursor-pointer"
-                        onClick={() =>
-                          setActivePanel(
-                            activePanel === "upload" ? "existing" : "upload",
-                          )
-                        }
-                      >
-                        {(["upload", "existing"] as const).map((panel) => (
-                          <button
-                            key={panel}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setActivePanel(panel);
-                            }}
-                            className="relative flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm font-medium"
-                          >
-                            {activePanel === panel && (
-                              <motion.div
-                                layoutId="panel-thumb"
-                                className="absolute inset-0 rounded-full bg-white dark:bg-dark-surface shadow"
-                                transition={{
-                                  type: "spring",
-                                  stiffness: 400,
-                                  damping: 35,
-                                }}
-                              />
-                            )}
-                            <span
-                              className={`relative z-10 flex items-center gap-1.5 transition-colors duration-200 ${
-                                activePanel === panel
-                                  ? "text-gray-900 dark:text-white"
-                                  : "text-gray-400 dark:text-gray-500"
-                              }`}
-                            >
-                              {panel === "upload" ? (
-                                <ArrowUpTrayIcon className="w-4 h-4" />
-                              ) : (
-                                <PlusIcon className="w-4 h-4" />
-                              )}
-                              {panel === "upload"
-                                ? "Upload Custom Genome to Collection"
-                                : "Add Existing Genome to Collection"}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Active panel content */}
-                    <AnimatePresence mode="wait" initial={false}>
-                      {activePanel === "upload" ? (
+                <div className="flex flex-col gap-3">
+                  <div role="group" aria-label="Add to collection" className="grid grid-cols-3 sm:flex sm:gap-1 border-b border-gray-200 dark:border-gray-600">
+                    {(["build", "upload", "existing"] as const).map((panel) => (
+                      <button key={panel} type="button" aria-pressed={activePanel === panel}
+                        onClick={() => setActivePanel(panel)}
+                        className={`cursor-pointer text-sm px-1 sm:px-3 py-2 border-b-2 ${panel === activePanel
+                          ? "text-[var(--panel-accent)] font-semibold border-[var(--panel-accent)]" : "text-[var(--panel-muted)] border-transparent hover:text-[var(--panel-accent)]"}`}>
+                        {panels[panel]}
+                      </button>
+                    ))}
+                  </div>
+                  <AnimatePresence mode="wait" initial={false}>
+                    {activePanel === "build" ? (
+                      <Suspense key="builder" fallback={<p role="status">Loading genome builder…</p>}>
+                        <AssemblyBuilderForm collection={selectedCollection} />
+                      </Suspense>
+                    ) : activePanel === "upload" ? (
                         <motion.div
                           key="upload-panel"
                           initial={{ opacity: 0, y: 6 }}
@@ -932,7 +766,7 @@ export default function AddCustomGenome() {
                           transition={{ duration: 0.18, ease: "easeInOut" }}
                           className="flex flex-col gap-4"
                         >
-                          <div className="flex gap-4 items-stretch">
+                          <div className="flex flex-col sm:flex-row gap-4 items-stretch">
                             {/* Left: drag-and-drop */}
                             <div className="flex-1 flex flex-col">
                               <FileInput
@@ -946,47 +780,23 @@ export default function AddCustomGenome() {
                             {/* Right: description */}
                             <div className="flex-1 flex flex-col justify-center gap-3 text-sm text-gray-600 dark:text-gray-400 leading-relaxed">
                               <p>
-                                Add your own custom genome by providing a JSON
-                                file. For each genome in the array, make sure to
-                                have a unique
-                                <span className="font-mono text-xs bg-gray-100 dark:bg-dark-background px-1 rounded">
-                                  id
-                                </span>
-                                , a{" "}
-                                <span className="font-mono text-xs bg-gray-100 dark:bg-dark-background px-1 rounded">
-                                  defaultRegion
-                                </span>{" "}
-                                to position tracks on first view , and a{" "}
-                                <span className="font-mono text-xs bg-gray-100 dark:bg-dark-background px-1 rounded">
-                                  chromosomes
-                                </span>{" "}
-                                array.
+                                Choose a JSON definition for one or more genomes. Each needs an ID, chromosome sizes and an opening region. Importing an existing local ID replaces its definition.
                               </p>
-                              <p>
-                                See how to build the JSON at{" "}
+                              <div className="flex flex-wrap gap-2">
                                 <button
                                   onClick={() => setShowSchema(true)}
                                   className="inline-flex items-center px-2 py-0.5 rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-dark-surface text-sm font-medium text-blue-500 underline hover:text-blue-400 focus:outline-none cursor-pointer"
                                 >
                                   View Schema
                                 </button>
-                                You can also{" "}
-                                <button
-                                  onClick={() => {
-                                    const link = document.createElement("a");
-                                    link.href =
-                                      import.meta.env.BASE_URL +
-                                      "/example_hg19.json";
-                                    link.download = "example_hg19.json";
-                                    link.click();
-                                  }}
-                                  className="inline-flex items-center px-2 py-0.5 rounded-md text-sm font-medium bg-tint dark:bg-dark-tint text-white focus:outline-none cursor-pointer transition-opacity hover:opacity-90"
-                                >
-                                  download an example JSON file
-                                </button>
-                              </p>
+                                <a href={import.meta.env.BASE_URL + "example_hg19.json"}
+                                  className="inline-flex items-center text-[var(--panel-accent)] underline" download>
+                                  Download example JSON
+                                </a>
+                              </div>
                             </div>
                           </div>
+                          {saveError && <p role="alert" className="text-red-600">{saveError}</p>}
                           {isLoading ? (
                             <p className="text-sm text-gray-500 text-center">
                               Validating...
@@ -1301,13 +1111,7 @@ export default function AddCustomGenome() {
                         </motion.div>
                       )}
                     </AnimatePresence>
-
-                    {/* (genome list moved above divider) */}
-                  </div>
-                )}
-              </motion.div>
-            )}
-          </AnimatePresence>
+                </div>
         </div>
       </div>
     </div>
