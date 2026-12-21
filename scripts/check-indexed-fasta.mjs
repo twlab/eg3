@@ -77,6 +77,7 @@ export async function checkIndexedFasta(context, site) {
     assert.equal(await results.count(), 0);
     await click("Use URL");
     await field("FASTA URL").fill(signed);
+    assert.equal(await field("Remember this public FASTA").count(), 0);
     await click("Connect reference");
     await waitRuler(bases);
     await fetchCurrent(interval, bases);
@@ -108,9 +109,16 @@ export async function checkIndexedFasta(context, site) {
     await click("Read index");
     await field("Assembly ID").fill("remote-test");
     await field("End").fill("40");
+    const remember = field("Remember this public FASTA");
+    assert.equal(await remember.isChecked(), false);
     const download = page.waitForEvent("download");
     await click("Download JSON");
     assert.doesNotMatch(readFileSync(await (await download).path(), "utf8"), /eg3-reference-test|example\.fa/);
+    await remember.check();
+    const publicDownload = page.waitForEvent("download");
+    await click("Download JSON");
+    const definition = JSON.parse(readFileSync(await (await publicDownload).path(), "utf8"));
+    assert.deepEqual(definition.publicFasta, { url: plain });
     await click("Save and open");
     const sequence = "ACGTGCTAACgtcaGTTACAGGCTGATTCGACTGATCGTA";
     await waitRuler(sequence);
@@ -124,8 +132,71 @@ export async function checkIndexedFasta(context, site) {
     await waitRuler(changed);
     assert.equal(await results.count(), 0);
     await fetchCurrent("ctgA:1-40", changed);
+
+    // Reconnect on refresh, but only for the active assembly. A failed
+    // connection leaves the browser usable and can be retried in place.
+    ignoreRange = true;
+    await page.reload();
+    const warning = page.getByRole("alert").filter({ hasText: /reconnect the saved FASTA/ });
+    await warning.waitFor();
+    ignoreRange = false;
+    await warning.getByText("Retry").click();
+    await waitRuler(changed);
+    await openPanel();
+    await click("Detach");
+    await click("Reconnect");
+    await waitRuler(changed);
+    const savedJson = page.waitForEvent("download");
+    await click("Download genome JSON");
+    const downloaded = JSON.parse(readFileSync(await (await savedJson).path(), "utf8"));
+    assert.deepEqual(downloaded, definition);
+    await click("Forget saved link");
+    await page.getByText("No reference attached").waitFor();
+    const before = requests.length;
+    await page.reload();
+    await openPanel();
+    await page.getByText("No reference attached").waitFor();
+    assert.equal(requests.length, before);
+    await click("Use URL");
+    await field("FASTA URL").fill(plain);
+    await remember.check();
+    await field("FASTA URL").fill(plain + "?private=1");
+    assert.equal(await remember.count(), 0);
+    await field("FASTA URL").fill(plain);
+    assert.equal(await remember.isChecked(), false);
+    await remember.check();
+    await click("Connect reference");
+    await waitRuler(changed);
+    await page.reload();
+    await waitRuler(changed);
+
+    // A JSON recipient chooses the reference separately for each assembly.
+    await page.getByTitle("Back to genome selection").click();
+    if (await tab.getAttribute("aria-pressed") !== "true") await tab.click();
+    await click("Import JSON");
+    const initial = requests.length;
+    await page.locator('input[type="file"][accept=".json"]').setInputFiles({
+      name: "assembly.json", mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(["include", "offline"].map(id => ({ ...definition, id, name: id })))),
+    });
+    const choice = field("Remember public FASTA for include");
+    assert.equal(await choice.isChecked(), false);
+    await choice.check();
+    assert.equal(await field("Remember public FASTA for offline").isChecked(), false);
+    await click("Import genomes");
+    await click("View");
+    assert.equal(requests.length, initial);
+    await click("offline");
+    await openPanel();
+    await page.getByText("No reference attached").waitFor();
+    assert.equal(requests.length, initial);
+    await click("Close");
+    await page.getByTitle("Back to genome selection").click();
+    await click("include");
+    await waitRuler(changed);
     assert.deepEqual(errors, []);
-    console.log("Passed local and remote BGZF, byte-range refusal, URL privacy, S3 FASTA and same-URL replacement.");
+    console.log("Passed local and remote BGZF, byte-range refusal, S3 FASTA and same-URL replacement.");
+    console.log("Passed saved public FASTA, consent, JSON round trip, reconnect, retry and forgetting.");
   } finally {
     await context.close();
   }

@@ -1,0 +1,42 @@
+.eg-public-fasta-choice {
+  color: var(--panel-text);
+  background: var(--panel-header);
+  border: 1px solid var(--panel-line);
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin-block: 10px;
+  font-size: 14px;
+  line-height: 1.45;
+  min-width: 0;
+}
+div.eg-public-fasta-choice > label {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: row;
+  gap: 8px;
+  font-weight: 550;
+  cursor: pointer;
+}
+div.eg-public-fasta-choice > label input[type=checkbox] {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  margin: 3px 0 0;
+  padding: 0;
+  accent-color: var(--panel-accent);
+}
+.eg-public-fasta-choice > p, .eg-public-fasta-details {
+  color: var(--panel-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  margin-block: 3px 0;
+}
+.eg-public-fasta-choice > :is(p, details) { margin-inline-start: 23px; }
+.eg-public-fasta-details summary { cursor: pointer; color: var(--panel-accent); }
+.eg-public-fasta-details dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 10px;
+  padding-top: 6px;
+}
+.eg-public-fasta-details dt { font-weight: 550; }

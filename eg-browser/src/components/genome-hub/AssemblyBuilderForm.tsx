@@ -11,26 +11,20 @@ import { createLocalGenome } from "@/lib/redux/thunk/genome-hub";
 import { useFastaJob, type FastaReader } from "@/lib/fastaReader";
 import type { AssemblyInput, ParsedAssembly } from "@/lib/fasta.worker";
 import { MAX_INDEX_BYTES, type ReferenceInput } from "@/lib/fastaBytes";
+import { savedPublicFasta } from "@/lib/savedPublicFasta";
+import { PublicFastaChoice } from "./PublicFastaChoice";
 import { RemoteFastaForm } from "./RemoteFastaForm";
 import { fastaFiles, useLocalReference } from "@/lib/localReferences";
 import { selectCurrentSession } from "@/lib/sessionPosition";
 import { beginSessionOpen } from "@/lib/sessionOpen";
 import { prepareTracks } from "../genome-view/TrackRenderer";
+import { downloadGenome } from "./downloadGenome";
 import { buildAssembly, suggestAssemblyId } from "./assemblyBuilder";
 import "./assemblyBuilder.css";
 
 type Source = ParsedAssembly & { filename: string };
 const sample = "chr1\t248956422\nchr2\t242193529\nchr3\t198295559";
 const bp = (length: number) => length.toLocaleString("en-US") + " bp";
-
-function download(genome: IGenome) {
-  const file = new Blob([JSON.stringify(genome, null, 2) + "\n"], { type: "application/json" });
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(file);
-  link.download = genome.id + ".json";
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-}
 
 export default function AssemblyBuilderForm({ collection }: { collection: string }) {
   const dispatch = useAppDispatch();
@@ -40,6 +34,7 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
   const { setReference } = useLocalReference();
   const job = useFastaJob();
   const [urlForm, setUrlForm] = useState(false);
+  const [remember, setRemember] = useState(false);
   const [reference, setInputReference] = useState<ReferenceInput>();
   const sequenceInput = useRef<HTMLInputElement>(null);
   const mounted = useRef(false);
@@ -92,6 +87,7 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
       if (input && parsed.format !== "fai") throw new Error("Choose a five-column FASTA index with the sequence file.");
       setSource({ ...parsed, filename: label });
       setInputReference(input);
+      setRemember(false);
       setId(typeof data === "string" ? (data === sample ? "example" : "") :
         data instanceof File ? suggestAssemblyId(label) : "assembly");
       const first = parsed.chromosomes[0];
@@ -101,12 +97,14 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
     }
   }
 
+  const publicLink = reference && "url" in reference ? savedPublicFasta(reference) : undefined;
   const selected = source?.chromosomes.find(c => c.name === chrom);
   let genome: IGenome | undefined;
   let validation = "";
   if (source) {
     try {
       genome = buildAssembly(id, source.chromosomes, chrom, start, end);
+      if (remember && publicLink) genome.publicFasta = publicLink;
     } catch (e) {
       validation = e instanceof Error ? e.message : "Check the assembly and opening region.";
     }
@@ -137,7 +135,7 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
         dispatch(createSession({ genome: { ...assembly, customGenome: true } }));
         const session = selectCurrentSession(store.getState());
         if (reader && session) {
-          setReference(session, reader);
+          setReference(session, reader, assembly.publicFasta);
           reader = undefined;
         }
       }
@@ -212,7 +210,11 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
             onClick={() => { setSource(undefined); setInputReference(undefined); setError(""); }}><XMarkIcon /></button>
         </div>
         <fieldset disabled={saving} onChangeCapture={() => setError("")}>
-          {reference && "url" in reference ? <p>The reference URL will only be used for this session. Reconnect after refreshing.</p>
+          {reference && "url" in reference ? (publicLink
+            ? <PublicFastaChoice reference={publicLink} checked={remember} onChange={setRemember}
+                label="Remember this public FASTA"
+                hint="Reconnect when this genome opens and include the links in its JSON. Only choose this for files anyone can read." />
+            : <p>This link is for this session only. Only public HTTPS or S3 links without credentials or query strings can be saved.</p>)
           : source.indexText && <div className="ab-reference">
             <div>
               <strong>{reference ? [reference.fasta.name, reference.gzi?.name].filter(Boolean).join(" · ") : "Reference DNA (optional)"}</strong>
@@ -268,7 +270,7 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
           <p>Save to <strong>{collection}</strong> on this device. Add data from Tracks after the ruler opens.</p>
           <div className="ab-actions">
             {job.busy && <button type="button" onClick={job.cancel}>Cancel</button>}
-            <button type="button" disabled={!genome || saving} onClick={() => genome && download(genome)}><ArrowDownTrayIcon />Download JSON</button>
+            <button type="button" disabled={!genome || saving} onClick={() => genome && downloadGenome(genome)}><ArrowDownTrayIcon />Download JSON</button>
             <button type="button" className="ab-primary" disabled={!genome || duplicate || saving}
               onClick={() => genome && save(genome)}>{job.busy ? "Checking reference…" : saving ? "Saving…" : "Save and open"}</button>
           </div>

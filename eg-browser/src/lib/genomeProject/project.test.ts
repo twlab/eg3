@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { searchSources } from "wuepgg3-track/src/geneSearch/sources";
 import { localHubTracks } from "../localHub";
 import { interval, openingRegion, portableGenome, projectTrack } from "./model";
+import { samePublicFasta } from "../savedPublicFasta";
 import { readArchive, writeArchive } from "./archive";
 import { openProject, packProject } from "./project";
 
@@ -14,6 +15,7 @@ const example = new File([
 it("the guide example works as a project and as an extracted local hub", async () => {
   const { genome, region, tracks } = await openProject(example, progress);
   expect(genome.id).toBe("example");
+  expect(genome).not.toHaveProperty("publicFasta");
   expect(region).toBe("chr1:1-100000");
   expect(tracks.map(t => t.label)).toEqual(["Curated genes", "Second release"]);
   const files = await readArchive(example);
@@ -44,6 +46,50 @@ it("keeps local data, display properties, bands, and the current interval separa
   expect(new Set(copy.tracks.flatMap(t => t.files.map(f => f.name))).size).toBe(6);
   for (const [i, track] of copy.tracks.entries()) {
     expect(await track.files[0].arrayBuffer()).toEqual(await tracks[i].files[0].arrayBuffer());
+  }
+});
+
+const publicFasta = {
+  url: "s3://genomes-public/reference.fa.gz",
+  fai: "https://indexes.example.org/genome.fai",
+  gzi: "https://indexes.example.org/genome.gzi",
+};
+
+it("round-trips only public FASTA links in genome.json and previews the ZIP without network access", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Unexpected network request"));
+  try {
+    const project = await openProject(example, progress);
+    project.genome.publicFasta = publicFasta;
+    const zip = new File([await packProject(project, progress)], "reference.zip");
+    const files = await readArchive(zip);
+    expect(JSON.parse(await files.get("genome.json")!.text()).publicFasta).toEqual(publicFasta);
+    expect(JSON.parse(await files.get("project.json")!.text()).version).toBe(1);
+    for (const key of ["project.json", "hub.config.json"]) {
+      expect(await files.get(key)!.text()).not.toContain("publicFasta");
+    }
+    expect((await openProject(zip, progress)).genome.publicFasta).toEqual(publicFasta);
+    expect(fetch).not.toHaveBeenCalled();
+  } finally {
+    fetch.mockRestore();
+  }
+});
+
+it("rejects a signed index in either an outgoing or an incoming ZIP", async () => {
+  const project = await openProject(example, progress);
+  project.genome.publicFasta = { ...publicFasta, gzi: publicFasta.gzi + "?token=secret" };
+  await expect(packProject(project, progress)).rejects.toThrow(/public/i);
+  const files = await readArchive(example);
+  files.set("genome.json", new File([JSON.stringify(project.genome)], "genome.json"));
+  const zip = new File([await writeArchive(files)], "edited.zip");
+  await expect(openProject(zip, progress)).rejects.toThrow(/public/i);
+});
+
+it("detects a changed FASTA or index between preview and opening an existing assembly", () => {
+  expect(samePublicFasta(undefined, undefined)).toBe(true);
+  expect(samePublicFasta(publicFasta, { ...publicFasta })).toBe(true);
+  expect(samePublicFasta(publicFasta, undefined)).toBe(false);
+  for (const key of ["url", "fai", "gzi"]) {
+    expect(samePublicFasta(publicFasta, { ...publicFasta, [key]: "https://example.org/new" })).toBe(false);
   }
 });
 

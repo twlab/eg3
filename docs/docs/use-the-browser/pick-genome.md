@@ -158,11 +158,23 @@ Keep the resulting `.fa.gz`, `.fa.gz.fai` and `.fa.gz.gzi` together. The `.fai` 
 
 **Server setup.** Allow [cross-origin requests](../tracks/file-tracks.md#configure-your-web-server-to-enable-cors) for the FASTA and its indexes. The FASTA must support byte ranges, return HTTP 206 and expose `Content-Range` to the Browser. Include `Content-Range` in the S3 CORS rule's `ExposeHeaders` or set `Access-Control-Expose-Headers: Content-Range, ETag` on your web server. Serve the stored bytes directly, without HTTP compression, even for BGZF. If the server returns the entire file instead of a range, the Browser stops the request.
 
+#### Remember a public FASTA {#remember-fasta}
+
+**Remember this public FASTA** is off by default. After **Read index**, expand the host name to review the FASTA and index links. Check the box only if anyone with the links may read those files.
+
+- **Save and open** remembers the reference on this device. Refreshing or opening the assembly again reconnects to the host. If the host is unavailable, you can still browse tracks and retry later.
+- **Download JSON** includes the links in the assembly definition when the box is checked. Anyone receiving the file can read those addresses. The sequence and index files stay on their host.
+- For an existing custom assembly, go to **Apps → [Fetch Sequence](apps.md#fetch-sequence) → Use URL**, enter the address, check **Remember this public FASTA** and click **Connect reference**.
+
+![Reviewing the public FASTA and index addresses before saving an assembly or downloading JSON](./img/remember-fasta.png)
+
+Use HTTPS links with a public host name or public S3 paths. The Browser excludes links with credentials, query strings, fragments or local host names from this option. It cannot tell whether a path itself contains a secret. Keep private paths and signed links temporary.
+
 #### Reconnect or replace a reference
 
-After refreshing or opening a project ZIP, go to **Apps → [Fetch Sequence](apps.md#fetch-sequence)**. Select **Choose FASTA and index** for local files or **Use URL** for a hosted reference. All sequence names and lengths must match the assembly. Use **Replace files** or reconnect the URL after changing a file, even when the name is unchanged. **Detach** releases the reference.
+For a local file or a temporary URL, reconnect after a refresh in **Apps → [Fetch Sequence](apps.md#fetch-sequence)**. Select **Choose FASTA and index** for local files or **Use URL** for a hosted reference. All sequence names and lengths must match the assembly. Use **Replace files** or reconnect a URL to pick up changed data at the same location.
 
-The connection lasts only for the current session in this tab. Assembly JSON, saved sessions and project ZIP files omit the attached reference, its indexes and their URLs. Exported figures can show the bases visible on screen.
+**Detach** disconnects the current reference until you reconnect or refresh. **Forget saved link** removes the link from the assembly on this device. Copies you already downloaded keep their links. Temporary connections and local file contents stay out of assembly JSON and project ZIPs. Exported figures can show the bases visible on screen.
 
 ### Save and open a genome project {#genome-project}
 
@@ -173,17 +185,19 @@ A genome project keeps a custom assembly and its searchable gene tracks together
 1. <a href={exampleProject} download="example.eg3.zip">Download the example project</a> or use your own `.eg3.zip` file. Keep the original ZIP intact.
 2. In the genome picker, choose **Add custom genome → Open project → Choose project ZIP** and select the file.
 3. Review the opening region and track labels. If the **Assembly ID** already exists on this device, you can reuse it when chromosome names, lengths and order match. The saved assembly stays unchanged. Enter a new ID if they differ or you want a separate copy.
-4. Click **Open project**. For the example, click the coordinates in the top bar, search for `DEMO1` and choose one of the two isoforms to jump to it.
+4. If the ZIP offers a public FASTA for a new assembly, review the links. Check **Save and connect the public FASTA** to keep them. Leave it unchecked to use the project offline. Reusing an existing assembly keeps the reference already saved on this device. Choose a new ID to use a different reference.
+5. Click **Open project**. For the example, click the coordinates in the top bar, search for `DEMO1` and choose one of the two isoforms to jump to it.
 
 ![Open project preview showing the assembly ID, opening region and gene tracks](./img/open-genome-project.png)
 
-**Keep the ZIP.** After a refresh, the assembly stays on this device. Open the ZIP again to restore the local tracks and gene search. To see DNA, [reconnect the FASTA and index](#local-fasta) separately.
+**Keep the ZIP.** After a refresh, the assembly stays on this device. Open the ZIP again to restore the local tracks and gene search. A saved public FASTA reconnects automatically. For a local FASTA, [select the files again](#local-fasta).
 
 **Save your own project**
 
 1. Open a custom genome and [build a gene track](../tracks/searchable-refbed.md#builder) from GTF or GFF3. Click **Add to browser**. You can also add an existing refBed through [Local Tracks](../tracks/local-tracks.md) by selecting the data file, its `.tbi` index and its `.names.tsv.gz` search index together.
 2. Navigate to the region you want to share. Open **Tracks → Save Genome Project**, available only on custom genomes.
-3. Select 1–100 local searchable refBed tracks and click **Download project ZIP**. The project files can total up to 256 MiB.
+3. Select 1–100 local searchable refBed tracks. If the assembly has a saved public reference, **Include public FASTA links in the ZIP** is checked. Clear it to omit those links. A temporary replacement never changes the exported reference.
+4. Click **Download project ZIP**. The project files can total up to 256 MiB.
 
 ![Save Genome Project with both example tracks selected for download](./img/save-genome-project.png)
 
@@ -194,6 +208,8 @@ The ZIP includes chromosome names, lengths and bands, the selected tracks with b
 Choose **Import JSON** and drop a genome definition onto the box, or click to select a file. You can use a definition from **Download JSON** on another device. **Importing a matching local ID replaces its definition.** To keep both versions, give the incoming genome a different ID first.
 
 ![Import a genome definition into My genomes](./img/pick-genome-custom-upload.png)
+
+If the file contains public FASTA links, select which references to remember and click **Import genome** or **Import genomes**. Each checkbox starts unchecked. Importing the definition makes no FASTA requests. A selected reference connects when you open its assembly.
 
 Expand **Uploaded Custom Genomes** to see your saved assemblies. The importer flags unused fields and explains validation errors.
 
@@ -208,6 +224,18 @@ The file contains one genome object, or an array of them. Each genome needs:
 Sequence names can be accessions such as `NC_045512.2` or contigs such as `HG002#1#contig-42`. Use the exact name in `defaultRegion`, without adding a `chr` prefix. Each name must be unique and free of spaces and colons.
 
 Optional fields include `name`, `cytobands`, `defaultTracks`, `annotationTracks`, `publicHubList` and `twoBitURL`. If you supply `cytobands`, use a declared sequence name as the key and as each band's `chrom`. Each interval must satisfy `0 ≤ chromStart < chromEnd ≤ length`.
+
+To add a public reference to a custom genome, include a `publicFasta` object alongside `defaultRegion`. For example, replace the sample paths below with your own. Supply `fai` and `gzi` only for [custom index locations](#remote-fasta). Omit `gzi` for an uncompressed FASTA.
+
+```json
+{
+  "publicFasta": {
+    "url": "https://example.org/genomes/reference.fa.gz",
+    "fai": "https://example.org/indexes/reference.fa.gz.fai",
+    "gzi": "https://example.org/indexes/reference.fa.gz.gzi"
+  }
+}
+```
 
 This small example opens a single contig with one band.
 

@@ -18,6 +18,7 @@ import {
 } from "@heroicons/react/24/outline";
 import FileInput from "../ui/input/FileInput";
 import { GenomeSerializer, type IGenome } from "wuepgg3-track";
+import { PublicFastaChoice } from "./PublicFastaChoice";
 import GenomeSchemaView from "./GenomeSchemaView";
 import PanelDialog from "@/components/ui/panel/PanelDialog";
 import { selectCustomGenomesLoadStatus } from "@/lib/redux/slices/genomeHubSlice";
@@ -61,7 +62,9 @@ export default function AddCustomGenome() {
   const customGenomes = useAppSelector(selectCustomGenomes) ?? [];
   const customGenomesLoadStatus = useAppSelector(selectCustomGenomesLoadStatus);
 
-  const [file, setFile] = useState<File | null>(null);
+  const [review, setReview] = useState<IGenome[]>();
+  const [allowed, setAllowed] = useState(new Set<number>());
+  const importId = useRef(0);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [validationErrors, setValidationErrors] = useState<ReturnType<
     typeof GenomeSerializer.validateGenomeObject
@@ -144,7 +147,7 @@ export default function AddCustomGenome() {
     if (hubPanelOpen && customGenomesLoadStatus === "idle") {
       dispatch(refreshLocalGenomes());
     }
-  }, [hubPanelOpen, customGenomesLoadStatus]);
+  }, [hubPanelOpen, customGenomesLoadStatus, dispatch]);
 
   // Reset confirm-delete when panel closes
   useEffect(() => {
@@ -157,7 +160,7 @@ export default function AddCustomGenome() {
       setShowCreateInput(true);
       dispatch(setOpenNewCollectionForm(false));
     }
-  }, [openNewCollectionForm]);
+  }, [openNewCollectionForm, dispatch]);
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -173,130 +176,126 @@ export default function AddCustomGenome() {
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
-  useEffect(() => {
-    if (file) {
-      (async () => {
-        setSaveError("");
-        setIsLoading(true);
-        setFieldWarnings([]);
-        setUnusedFieldWarnings([]);
-        // Clear the previous file's result so the add-to-collection effect
-        // never fires on a stale (already-valid) validation while this new
-        // file is still being validated.
-        setValidationErrors(null);
-        try {
-          const json = await file.text();
-          const parsedJson = JSON.parse(json);
+  useEffect(() => () => { importId.current++; }, []);
 
-          // Normalize to array and auto-fill name from id if missing
-          const items: any[] = Array.isArray(parsedJson)
-            ? parsedJson
-            : [parsedJson];
-          items.forEach((item) => {
-            if (item && !item.name && item.id) {
-              item.name = item.id;
-            }
-          });
+  async function readDefinition(file: File | null) {
+    const id = ++importId.current;
+    setReview(undefined);
+    setAllowed(new Set());
+    setSaveError("");
+    setFieldWarnings([]);
+    setUnusedFieldWarnings([]);
+    setValidationErrors(null);
+    setIsLoading(!!file);
+    if (!file) return;
+    try {
+      const json = await file.text();
+      if (id !== importId.current) return;
+      const parsedJson = JSON.parse(json);
 
-          // Check required fields per genome and collect warnings
-          const REQUIRED = ["id", "chromosomes", "defaultRegion"] as const;
-          const warnings: { label: string; missing: string[] }[] = [];
-          items.forEach((item, i) => {
-            const missing = REQUIRED.filter((f) => !item[f]);
-            if (missing.length > 0) {
-              const label = item.name || item.id || `Genome #${i + 1}`;
-              warnings.push({ label, missing });
-            }
-          });
-          setFieldWarnings(warnings);
-
-          const result = GenomeSerializer.validateGenomeObject(items);
-
-          // Extra keys not in the schema shouldn't block the upload — as long
-          // as the required/type checks pass, let the genome through and just
-          // warn the user that those keys are ignored on load.
-          const allErrors = (result.errors ?? []) as any[];
-          const blockingErrors = allErrors.filter(
-            (e) => e.keyword !== "additionalProperties",
-          );
-          const extraKeyErrors = allErrors.filter(
-            (e) => e.keyword === "additionalProperties",
-          );
-
-          const unusedByGenome = new Map<string, Set<string>>();
-          extraKeyErrors.forEach((e) => {
-            const idxMatch = String(e.instancePath).match(/^\[(\d+)\]/);
-            const idx = idxMatch ? Number(idxMatch[1]) : 0;
-            const item = items[idx];
-            const label = item?.name || item?.id || `Genome #${idx + 1}`;
-            const key = e.params?.additionalProperty;
-            if (!key) return;
-            if (!unusedByGenome.has(label))
-              unusedByGenome.set(label, new Set());
-            unusedByGenome.get(label)!.add(key);
-          });
-          setUnusedFieldWarnings(
-            Array.from(unusedByGenome.entries()).map(([label, keys]) => ({
-              label,
-              keys: Array.from(keys),
-            })),
-          );
-
-          setValidationErrors({
-            ...result,
-            valid: blockingErrors.length === 0,
-            errors: blockingErrors,
-          });
-        } catch (error) {
-          console.error(error);
-          setValidationErrors({
-            valid: false,
-            errors: [
-              {
-                keyword: "parse",
-                instancePath: "",
-                schemaPath: "#",
-                params: {},
-                message: "Invalid JSON format",
-              },
-            ] as any,
-            normalizedData: [],
-          });
-        } finally {
-          setIsLoading(false);
+      // Normalize to array and auto-fill name from id if missing
+      const items: IGenome[] = Array.isArray(parsedJson)
+        ? parsedJson
+        : [parsedJson];
+      items.forEach((item) => {
+        if (item && !item.name && item.id) {
+          item.name = item.id;
         }
-      })();
-    }
-  }, [file]);
+      });
 
-  useEffect(() => {
-    // Only depend on validationErrors (not `file`): validationErrors is set
-    // asynchronously after the file is validated, so keying on `file` would
-    // fire this effect with the *previous* file's still-valid result and add
-    // the wrong genome to the collection.
-    if (validationErrors?.valid && validationErrors.normalizedData) {
-      const genomes = validationErrors.normalizedData as IGenome[];
-      void dispatch(addCustomGenome(genomes)).unwrap().then(() => {
-        if (!hasCollections) dispatch(addCustomCollection(selectedCollection));
-        for (const genome of genomes) {
-          const entry: CustomGenomeEntry = {
-            name: genome.name || genome.id,
-            logoUrl: "",
-            assemblies: [],
-            color: "white",
-          };
-          dispatch(
-            addGenomeToCollection({
-              collectionName: selectedCollection,
-              genome: entry,
-              assemblyName: genome.id,
-            }),
-          );
+      // Check required fields per genome and collect warnings
+      const REQUIRED = ["id", "chromosomes", "defaultRegion"] as const;
+      const warnings: { label: string; missing: string[] }[] = [];
+      items.forEach((item, i) => {
+        const missing = REQUIRED.filter((f) => !item[f]);
+        if (missing.length > 0) {
+          const label = item.name || item.id || `Genome #${i + 1}`;
+          warnings.push({ label, missing });
         }
-        showToast(selectedCollection, false);
-      }).catch(() => setSaveError("Could not save the genome. Check browser storage and try again."));
+      });
+      setFieldWarnings(warnings);
+
+      const result = GenomeSerializer.validateGenomeObject(items);
+
+      // Extra keys not in the schema shouldn't block the upload — as long
+      // as the required/type checks pass, let the genome through and just
+      // warn the user that those keys are ignored on load.
+      const allErrors = result.errors ?? [];
+      const blockingErrors = allErrors.filter(
+        (e) => e.keyword !== "additionalProperties",
+      );
+      const extraKeyErrors = allErrors.filter(
+        (e) => e.keyword === "additionalProperties",
+      );
+
+      const unusedByGenome = new Map<string, Set<string>>();
+      extraKeyErrors.forEach((e) => {
+        const idxMatch = String(e.instancePath).match(/^\[(\d+)\]/);
+        const idx = idxMatch ? Number(idxMatch[1]) : 0;
+        const item = items[idx];
+        const label = item?.name || item?.id || `Genome #${idx + 1}`;
+        const key = e.params?.additionalProperty;
+        if (!key) return;
+        if (!unusedByGenome.has(label))
+          unusedByGenome.set(label, new Set());
+        unusedByGenome.get(label)!.add(key);
+      });
+      setUnusedFieldWarnings(
+        Array.from(unusedByGenome.entries()).map(([label, keys]) => ({
+          label,
+          keys: Array.from(keys),
+        })),
+      );
+
+      setValidationErrors({
+        ...result,
+        valid: blockingErrors.length === 0,
+        errors: blockingErrors,
+      });
+      if (blockingErrors.length) return;
+      // Picking a JSON file never grants permission to contact a FASTA host.
+      if (items.some(genome => genome.publicFasta)) setReview(items);
+      else await importGenomes(items);
+    } catch {
+      if (id === importId.current) setValidationErrors({
+        valid: false, normalizedData: [],
+        errors: [{ keyword: "parse", instancePath: "", schemaPath: "#", params: {}, message: "Invalid JSON format" }],
+      });
+    } finally {
+      if (id === importId.current) setIsLoading(false);
     }
-  }, [validationErrors]);
+  }
+
+  async function importGenomes(genomes: IGenome[]) {
+    setSaveError("");
+    setIsLoading(true);
+    try {
+      await dispatch(addCustomGenome(genomes)).unwrap();
+      if (!hasCollections) dispatch(addCustomCollection(selectedCollection));
+      for (const genome of genomes) {
+        const entry: CustomGenomeEntry = {
+          name: genome.name || genome.id, logoUrl: "", assemblies: [], color: "white",
+        };
+        dispatch(addGenomeToCollection({ collectionName: selectedCollection, genome: entry, assemblyName: genome.id }));
+      }
+      setReview(undefined);
+      showToast(selectedCollection, false);
+    } catch {
+      setSaveError("Could not save the genome. Check browser storage and try again.");
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  function importReviewed() {
+    if (!review) return;
+    void importGenomes(review.map((genome, index) => {
+      if (allowed.has(index)) return genome;
+      const local = { ...genome };
+      delete local.publicFasta;
+      return local;
+    }));
+  }
 
   const handleCreateCollection = () => {
     const name = newCollectionName.trim();
@@ -397,7 +396,7 @@ export default function AddCustomGenome() {
       <div className="bg-red-50 border border-red-200 rounded-md p-4 mt-4">
         <h3 className="text-red-800 font-medium mb-2">Validation Errors:</h3>
         <ul className="list-disc pl-5 text-red-700 text-sm">
-          {validationErrors.errors.map((error: any, index: number) => (
+          {validationErrors.errors.map((error, index: number) => (
             <li key={index} className="mb-1">
               {error.instancePath && (
                 <span className="font-mono text-xs">{error.instancePath}</span>
@@ -763,7 +762,7 @@ export default function AddCustomGenome() {
                             <div className="flex-1 flex flex-col">
                               <FileInput
                                 accept=".json"
-                                onFileChange={setFile}
+                                onFileChange={readDefinition}
                                 dragMessage="Drag and drop a .json genome file here"
                                 containerClassName="w-full h-full"
                                 className="!h-full"
@@ -790,6 +789,26 @@ export default function AddCustomGenome() {
                               </div>
                             </div>
                           </div>
+                          {review && <div className="min-w-0">
+                            <p className="text-sm">Choose which public references to keep. Unchecked links are omitted from the imported genomes.</p>
+                            {review.map((genome, index) => genome.publicFasta && <PublicFastaChoice
+                              key={index} reference={genome.publicFasta} checked={allowed.has(index)}
+                              label={"Remember public FASTA for " + genome.id} disabled={isLoading}
+                              hint="Connect to these files when the assembly opens."
+                              onChange={checked => setAllowed(previous => {
+                                const next = new Set(previous);
+                                if (checked) next.add(index);
+                                else next.delete(index);
+                                return next;
+                              })} />)}
+                            <div className="flex flex-wrap gap-2">
+                              <button type="button" className={CTRL_PRIMARY} disabled={isLoading} onClick={importReviewed}>
+                                {review.length === 1 ? "Import genome" : "Import genomes"}
+                              </button>
+                              <button type="button" className={CTRL_SECONDARY} disabled={isLoading}
+                                onClick={() => { setReview(undefined); setSaveError(""); }}>Cancel</button>
+                            </div>
+                          </div>}
                           {saveError && <p role="alert" className="text-red-600">{saveError}</p>}
                           {isLoading ? (
                             <p className="text-sm text-gray-500 text-center">
