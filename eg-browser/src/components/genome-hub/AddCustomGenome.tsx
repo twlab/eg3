@@ -115,7 +115,7 @@ export default function AddCustomGenome() {
   const addCustomGenomeToCollection = (genome: IGenome) => {
     if (!hasCollections) dispatch(addCustomCollection(selectedCollection));
     const already = (customCollections[selectedCollection] ?? []).some(
-      (entry) => entry.assemblies.includes(genome.id),
+      (entry) => entry.name === (genome.name || genome.id) && entry.assemblies.includes(genome.id),
     );
     if (already) {
       showToast(selectedCollection, true);
@@ -308,7 +308,7 @@ export default function AddCustomGenome() {
   const handleAddGenome = (genome: SpeciesInfo, assemblyName: string) => {
     if (!hasCollections) dispatch(addCustomCollection(selectedCollection));
     const already = (customCollections[selectedCollection] ?? []).some(
-      (entry) => entry.assemblies.includes(assemblyName),
+      (entry) => entry.name === genome.name && entry.assemblies.includes(assemblyName),
     );
     if (already) {
       showToast(selectedCollection, true);
@@ -851,7 +851,7 @@ export default function AddCustomGenome() {
                                           onClick={() => {
                                             dispatch(
                                               removeAssembliesFromAllCollections(
-                                                customGenomes.map((g) => g.id),
+                                                customGenomes.map(({ id, name }) => ({ id, name })),
                                               ),
                                             );
                                             dispatch(clearAllGenomes());
@@ -884,6 +884,7 @@ export default function AddCustomGenome() {
                                                   selectedCollection
                                                 ] ?? []
                                               ).some((entry) =>
+                                                entry.name === (genome.name || genome.id) &&
                                                 entry.assemblies.includes(
                                                   genome.id,
                                                 ),
@@ -894,6 +895,7 @@ export default function AddCustomGenome() {
                                           Object.entries(customCollections)
                                             .filter(([, entries]) =>
                                               (entries ?? []).some((entry) =>
+                                                entry.name === (genome.name || genome.id) &&
                                                 entry.assemblies.includes(
                                                   genome.id,
                                                 ),
@@ -1056,7 +1058,7 @@ export default function AddCustomGenome() {
                                                   ).unwrap();
                                                   dispatch(
                                                     removeAssembliesFromAllCollections(
-                                                      [genome.id],
+                                                      [{ id: genome.id, name: genome.name }],
                                                     ),
                                                   );
                                                 }}
