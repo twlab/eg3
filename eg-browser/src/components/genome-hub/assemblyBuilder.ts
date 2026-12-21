@@ -1,6 +1,5 @@
 import type { IGenome } from "wuepgg3-track";
-import { validChromosomeName } from "wuepgg3-track/src/genome-hub/chromosomeValidation";
-import { isSiteAssemblyId } from "wuepgg3-track/src/genome-hub/SiteGenome";
+import { isSiteAssemblyId, validChromosomeName } from "wuepgg3-track/src/genome-hub/chromosomeValidation";
 
 type Chromosomes = IGenome["chromosomes"];
 type Format = "sizes" | "fai";

@@ -3,13 +3,14 @@ sidebar_position: 1
 ---
 
 import useBaseUrl from '@docusaurus/useBaseUrl';
+import exampleProject from './img/example.eg3.zip';
 
 # Pick a genome
 
 When you open the Browser without a link to a particular view, the start page offers three tabs.
 
 - **Choose a genome** lists the available genomes.
-- **Add custom genome** lets you add your own assembly and group genomes into collections.
+- **Add custom genome** lets you add your own assembly, [open a genome project](#genome-project) and group genomes into collections.
 - **Load a session** opens a [saved session file](manage-sessions.md).
 
 In the top bar, **Open 2022 browser** opens the previous version in a new tab. Use the theme switch for dark mode and **Previous sessions** to find local sessions. If you sign in, use **My sessions**.
@@ -104,6 +105,29 @@ contig-43  25000
 **Add a track.** The ruler defines where data belong. DNA sequence and gene annotations need separate data sources. Use the exact sequence names from your assembly in your tracks. For **Try an example**, leave the opening region at `chr1:1-100000` and download <a href={useBaseUrl('/downloads/local/assembly-example.bedgraph')} download="assembly-example.bedgraph">this synthetic signal</a>. Open **Tracks → [Local Text Tracks](../tracks/text-tracks.md#add-a-text-track)**, choose **bedGraph**, select the file and click **Add Track**. The tallest bar sits between 40 kb and 50 kb. After a refresh, the assembly stays available, but you’ll need to select local track files again.
 
 **Try gene search.** Open **Tracks → [Build Gene Track](../tracks/searchable-refbed.md#builder)** and choose **Try an example → Build track → Add to browser**. Click the coordinates, search for `DEMO1` and compare the two isoforms. You can also supply your own GTF or GFF3.
+
+### Save and open a genome project {#genome-project}
+
+A genome project keeps a custom assembly and its searchable gene tracks together in one ZIP. You can reopen it on another computer or send a copy to a colleague. The Browser reads and writes the project locally.
+
+**Open a project**
+
+1. <a href={exampleProject} download="example.eg3.zip">Download the example project</a> or use your own `.eg3.zip` file. Keep the original ZIP intact.
+2. In the genome picker, choose **Add custom genome → Open project → Choose project ZIP** and select the file.
+3. Review the opening region and track labels. If the **Assembly ID** already exists on this device, you can reuse it when chromosome names, lengths and order match. The saved assembly stays unchanged. Enter a new ID if they differ or you want a separate copy.
+4. Click **Open project**. For the example, click the coordinates in the top bar, search for `DEMO1` and choose one of the two isoforms to jump to it.
+
+![Open project preview showing the assembly ID, opening region and gene tracks](./img/open-genome-project.png)
+
+**Keep the ZIP.** After a refresh, the assembly stays on this device. Open the ZIP again to restore the local tracks and gene search.
+
+**Save your own project**
+
+1. Open a custom genome and [build a gene track](../tracks/searchable-refbed.md#builder) from GTF or GFF3. Click **Add to browser**. You can also add an existing refBed through [Local Tracks](../tracks/local-tracks.md) by selecting the data file, its `.tbi` index and its `.names.tsv.gz` search index together.
+2. Navigate to the region you want to share. Open **Tracks → Save Genome Project**, available only on custom genomes.
+3. Select 1–100 local searchable refBed tracks and click **Download project ZIP**. The project files can total up to 256 MiB.
+
+The ZIP includes chromosome names, lengths and bands, the selected tracks with both indexes, and their labels, flip settings and common color and height options. It opens at your current region if the view covers one interval. Otherwise it uses the assembly’s default region. DNA sequence, remote tracks, other track types, session data and user settings stay out of the ZIP.
 
 ### Import JSON
 

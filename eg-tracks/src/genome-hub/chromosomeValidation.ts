@@ -13,3 +13,9 @@ export function validBandRange(start: unknown, end: unknown, length?: number) {
     Number.isSafeInteger(start) && Number.isSafeInteger(end) &&
     start >= 0 && end > start && (length === undefined || end <= length);
 }
+
+// An assembly ID doubles as a JSON filename and an object key in sessions.
+export function isSiteAssemblyId(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(value) &&
+    value !== "index" && !reserved(value);
+}

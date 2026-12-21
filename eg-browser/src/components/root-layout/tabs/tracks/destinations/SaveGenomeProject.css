@@ -1,0 +1,28 @@
+.eg-project h3 { font-size: 16px; font-weight: 600; }
+.eg-project fieldset { min-width: 0; }
+.eg-project-heading, .eg-project-list label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+}
+.eg-project-heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  border-radius: 6px 6px 0 0;
+  background: var(--panel-header);
+  border: 1px solid var(--panel-line);
+}
+.eg-project h4 { font-weight: 600; }
+.eg-project-list {
+  max-height: 38vh;
+  overflow-y: auto;
+  border: 1px solid var(--panel-line);
+  border-top: 0;
+  border-radius: 0 0 6px 6px;
+}
+.eg-project-list label { cursor: pointer; }
+.eg-project-list label + label { border-top: 1px solid var(--panel-line); }
+.eg-project-list label:hover { background: var(--panel-hover); }
+.eg-project-list input { accent-color: var(--panel-accent); }
+.eg-project-list .eg-import-hint { margin-left: auto; white-space: nowrap; }
