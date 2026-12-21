@@ -71,8 +71,8 @@ function RegionListForm({
       ) : (
         <p className="eg-panel-note">
           Gene search is unavailable for this genome. You can enter coordinates or{" "}
-          <a href="https://epgg.github.io/tracks/searchable-refbed#remote"
-            target="_blank" rel="noopener noreferrer">add a searchable refBed track</a>.
+          <a href="https://epgg.github.io/tracks/searchable-refbed#builder"
+            target="_blank" rel="noopener noreferrer">build a searchable refBed track</a>.
         </p>
       )}
       <label className="eg-app-field">

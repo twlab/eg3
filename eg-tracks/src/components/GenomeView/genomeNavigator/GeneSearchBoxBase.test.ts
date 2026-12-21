@@ -28,6 +28,7 @@ it("replaces an unavailable search with a status and setup link", () => {
     expect(html).toContain('role="status"');
     expect(html).toContain("Gene search is unavailable");
     expect(html).toContain("Region search");
+    expect(html).toContain('href="https://epgg.github.io/tracks/local-tracks"');
     expect(html).toContain('href="https://epgg.github.io/tracks/searchable-refbed#remote"');
     expect(html).toContain('rel="noopener noreferrer"');
     expect(html).not.toContain("<input");

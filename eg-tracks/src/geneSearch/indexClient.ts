@@ -1,6 +1,7 @@
 import IndexWorker from "./names.worker?worker&inline";
 import type { Request, Reply } from "./names.worker";
 import type { NameHit } from "./names";
+import { localFileKey } from "./sources";
 export type { NameHit } from "./names";
 
 let worker: Worker | undefined;
@@ -43,20 +44,28 @@ export function notifyIndexReload(url: string) {
   for (const notify of listeners) notify(url);
 }
 
-export function searchNames(url: string, query: string, signal: AbortSignal): Promise<NameHit[]> {
-  return requestNames(url, signal, query);
+export function searchNames(input: string | File, query: string, signal: AbortSignal): Promise<NameHit[]> {
+  return requestNames(input, signal, query);
 }
 
 // Warm the same index a later search will use, without running a query.
-export async function preloadNames(url: string, signal: AbortSignal): Promise<void> {
-  await requestNames(url, signal);
+export async function preloadNames(input: string | File, signal: AbortSignal): Promise<void> {
+  await requestNames(input, signal);
 }
 
-async function requestNames(url: string, signal: AbortSignal, query?: string): Promise<NameHit[]> {
+async function requestNames(input: string | File, signal: AbortSignal, query?: string): Promise<NameHit[]> {
   signal.throwIfAborted();
   if (query !== undefined && !query.trim()) return [];
-  const source = new URL(url);
-  if (!["https:", "http:"].includes(source.protocol)) throw new Error("Invalid refBed search URL.");
+  let file: File | undefined;
+  let url: string;
+  if (typeof input === "string") {
+    if (!["https:", "http:"].includes(new URL(input).protocol)) throw new Error("Invalid refBed search URL.");
+    url = input;
+  } else {
+    if (typeof File === "undefined" || !(input instanceof File)) throw new Error("Invalid local refBed search index.");
+    file = input;
+    url = localFileKey(input);
+  }
   return new Promise((resolve, reject) => {
     const id = ++nextId;
     const cancel = () => {
@@ -64,7 +73,7 @@ async function requestNames(url: string, signal: AbortSignal, query?: string): P
       reject(signal.reason);
       post({ type: "cancel", id, url });
     };
-    post(query === undefined ? { type: "preload", id, url } : { type: "search", id, url, query });
+    post(query === undefined ? { type: "preload", id, url, file } : { type: "search", id, url, file, query });
     signal.addEventListener("abort", cancel, { once: true });
     pending.set(id, reply => {
       pending.delete(id);

@@ -1,14 +1,22 @@
 import { gzipSync } from "node:zlib";
+import cloneDeep from "lodash/cloneDeep";
+import Chromosome from "../models/Chromosome";
+import Genome from "../models/Genome";
+import TrackModel from "../models/TrackModel";
+import { searchTrack, preloadSource } from "./query";
+import { resolveRegionList } from "./regionLookup";
 import { RemoteFile } from "generic-filehandle";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NameIndex } from "./names";
-import { reloadGeneSearch, reloadRefBed } from "./isoforms";
-import { searchSources } from "./sources";
+import { loadIsoforms, reloadGeneSearch, reloadRefBed } from "./isoforms";
+import { geneSearchTabs, searchSources } from "./sources";
 import { invalidateNames, onIndexReload, preloadNames, searchNames } from "./indexClient";
 import type { Request, Reply } from "./names.worker";
 
-// The Tabix reader only opens file handles here. No genomic data are requested.
-vi.mock("generic-filehandle", () => ({ RemoteFile: vi.fn(class {}) }));
+// Local tests read actual files. No remote genomic data are requested.
+vi.mock("generic-filehandle", async importOriginal => ({
+  ...await importOriginal<typeof import("generic-filehandle")>(), RemoteFile: vi.fn(class {}),
+}));
 
 // Run both sides of the worker protocol on the same event loop.
 const scope = vi.hoisted(() => ({
@@ -189,5 +197,77 @@ describe("refBed search client", () => {
     }
     fetchIndex.mockResolvedValueOnce(new Response(row));
     expect((await searchNames(other, "tp5", fresh()))[0].symbol).toBe("TP53");
+  });
+});
+
+// Single-chunk Tabix fixture with two overlapping transcripts.
+function localGenes(symbol = "GeneA") {
+  const text = [10, 20].map((start, i) =>
+    ["chr1", start, 60, start, 60, "-", symbol, "TX" + i + ".3", "coding", start, 60, "Gene ID:G1.2"].join("\t") + "\n"
+  ).join("");
+  const ints = (...n: number[]) => Buffer.from(new Int32Array(n).buffer);
+  const index = Buffer.concat([
+    Buffer.from("TBI\x01"), ints(1, 0x10000, 1, 2, 3, 35, 0, 5),
+    Buffer.from("chr1\0"), ints(1, 4681, 1, 0, 0, text.length, 0, 1, 0, 0),
+  ]);
+  const names = symbol + "\tchr1\t10\t60\t-\tG1.2\tTX0.3,TX1.3\n";
+  const data = new File([new Uint8Array(gzipSync(text))], "genes.gz");
+  const files = [data,
+    new File([new Uint8Array(gzipSync(index))], "genes.gz.tbi"),
+    new File([new Uint8Array(gzipSync(names))], "genes.gz.names.tsv.gz")];
+  return { name: "My genes", type: "refBed", fileObj: data, files, url: "", metadata: {}, isSelected: false, id: symbol };
+}
+
+describe("local searchable annotations", () => {
+  it("recognizes only the matching triple of live files and survives track edits", () => {
+    const track = localGenes();
+    const [data, index] = track.files;
+    const edited = cloneDeep(new TrackModel(track));
+    expect(edited.fileObj).toBe(edited.files[0]);
+    expect(edited.fileObj).toBe(data);
+    const tabs = geneSearchTabs({}, [track, { ...track, files: edited.files, fileObj: edited.fileObj },
+      { ...track, files: [data, index] }, { ...track, files: [data, index, new File([], "other.names.tsv.gz")] },
+      { ...track, files: [data, new File([], "other.tbi"), track.files[2]] },
+      JSON.parse(JSON.stringify(track))], "demo", "demo", true);
+    expect(tabs.map(t => t.label)).toEqual(["My genes"]);
+    expect(tabs[0].source?.local?.data).toBe(data);
+  });
+
+  it("rejects unavailable or damaged local indexes without a remote fallback", async () => {
+    const badIndex = new File(["not an index"], "genes.gz.names.tsv.gz");
+    await expect(preloadNames(JSON.parse(JSON.stringify(badIndex)), fresh())).rejects.toThrow("Invalid local");
+    await expect(preloadNames(badIndex, fresh())).rejects.toThrow(/refBed/);
+    expect(fetchIndex).not.toHaveBeenCalled();
+  });
+
+  it("searches IDs, loads the matching isoform first and resolves regions entirely offline", async () => {
+    vi.stubGlobal("FileReader", class {
+      result?: ArrayBuffer;
+      onload?: () => void;
+      async readAsArrayBuffer(blob: Blob) {
+        this.result = await blob.arrayBuffer();
+        this.onload?.();
+      }
+    });
+    const genome = new Genome("demo", [new Chromosome("chr1", 1000)]);
+    const tabs = geneSearchTabs({}, [localGenes(), localGenes("GeneB")], "demo", "demo", true);
+    expect(tabs.map(t => t.label)).toEqual(["My genes", "My genes (2)"]);
+    const [first, second] = tabs.map(t => t.source!);
+    await preloadSource(first, fresh());
+    await expect(searchNames(first.namesUrl, "GeneA", fresh())).rejects.toThrow("Invalid refBed search URL");
+    const [choice] = await searchTrack(first, { chr1: [] }, "TX1", fresh());
+    expect(choice.symbol).toBe("GeneA");
+    const [alias] = await searchTrack(first, { 1: [] }, "G1", fresh());
+    expect((await loadIsoforms(alias.match!, fresh()))[0].locus.chr).toBe("1");
+    expect((await loadIsoforms(choice.match!, fresh())).map(g => g.id)).toEqual(["TX1.3", "TX0.3"]);
+    const rows = await resolveRegionList(["G1", "TX1"], genome, tabs[1], fresh());
+    expect(rows).toMatchObject([
+      { name: "GeneB", locus: { start: 10, end: 60 } },
+      { name: "TX1.3", locus: { start: 20, end: 60 } },
+    ]);
+    reloadGeneSearch(first);
+    expect((await searchTrack(first, { chr1: [] }, "GeneA", fresh()))[0].symbol).toBe("GeneA");
+    expect(await searchTrack(second, { chr1: [] }, "GeneA", fresh())).toEqual([]);
+    expect(fetchIndex).not.toHaveBeenCalled();
   });
 });

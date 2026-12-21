@@ -32,13 +32,13 @@ afterEach(() => vi.unstubAllGlobals());
 
 const locus = { chr: "chr1", start: 0, end: 100 };
 
-async function readTrack(track: any) {
+async function readTrack(track: any, region = locus) {
   const [data] = await fetchGenomicData([{
     primaryGenName: "hg19",
-    genomicLoci: [locus],
+    genomicLoci: [region],
     visData: {
       visRegion: {
-        _navContext: { _name: "hg19", _features: [{ name: "chr1", locus }] },
+        _navContext: { _name: "hg19", _features: [{ name: region.chr, locus: region }] },
         _startBase: 0,
         _endBase: 100,
       },
@@ -112,17 +112,48 @@ it("keeps the missing URL error for a track with no local file", async () => {
   expect(fetch).not.toHaveBeenCalled();
 });
 
-function tabixPair(record: string) {
-  const text = "chr1\t10\t20\t" + record + "\n";
+function tabixPair(record: string, chromosomes = ["chr1"]) {
+  const text = chromosomes.map((chr, i) =>
+    chr + "\t" + (10 + i) + "\t20\t" + record + "\n").join("");
+  const names = Buffer.from(chromosomes.join("\0") + "\0");
   const index = Buffer.concat([
-    Buffer.from("TBI\x01"), ints(1, 0x10000, 1, 2, 3, 35, 0, 5),
-    Buffer.from("chr1\0"), ints(1, 4681, 1, 0, 0, text.length, 0, 1, 0, 0),
+    Buffer.from("TBI\x01"), ints(chromosomes.length, 0x10000, 1, 2, 3, 35, 0, names.length),
+    names, ...chromosomes.map(() => ints(1, 4681, 1, 0, 0, text.length, 0, 1, 0, 0)),
   ]);
   return [
     new File([gzipSync(text)], "test.gz"),
     new File([gzipSync(index)], "test.gz.tbi"),
   ];
 }
+
+it.each([
+  ["chrM", ["MT"], 10],
+  ["chrM", ["M"], 10],
+  ["M", ["MT", "M"], 11],
+  ["MT", ["chrM"], 10],
+  ["chrUn", ["chr1", "Un"], 11],
+  ["1", ["chr1"], 10],
+  ["chr1", ["1", "chr1"], 11],
+] as const)("renders a searchable refBed for %s using names from %j", async (chr, chromosomes, start) => {
+  const [data, index] = tabixPair("11\t20\t+\tGeneA\tTX1\tcoding\t11\t20", [...chromosomes]);
+  const names = new File([], data.name + ".names.tsv.gz");
+  const track = await readTrack({
+    type: "refBed", fileObj: data, files: [data, index, names], options: { ensemblStyle: false },
+  }, { ...locus, chr });
+  expect(track.errorType).toBeNull();
+  expect(track.result).toMatchObject([{ chr, data: [{ chr, start, 6: "GeneA", 7: "TX1" }] }]);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("keeps explicit naming settings on display-only refBed tracks", async () => {
+  const [data, index] = tabixPair("11\t20\t+\tGeneA\tTX1\tcoding\t11\t20", ["1"]);
+  const track = await readTrack({
+    type: "refbed", fileObj: data, files: [data, index], options: { ensemblStyle: false },
+  });
+  expect(track.errorType).toBeNull();
+  expect(track.result).toEqual([{ chr: "chr1", data: [] }]);
+  expect(fetch).not.toHaveBeenCalled();
+});
 
 it("reads tab and space separated longrangecolor text with commas inside the color", async () => {
   const text = "chr1\t10\t20\tchr1:40-50,-7.25\tFeature A\trgb(10, 20, 30)\n" +

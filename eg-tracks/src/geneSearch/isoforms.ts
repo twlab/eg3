@@ -1,4 +1,5 @@
-import type { TabixIndexedFile } from "@gmod/tabix";
+import { TabixIndexedFile } from "@gmod/tabix";
+import { BlobFile } from "generic-filehandle";
 import { openRemoteTabix } from "../getRemoteData/remoteTabix";
 import type { ITrackModel } from "../types/track-container";
 import type Gene from "../models/Gene";
@@ -11,7 +12,19 @@ import { geneSearchUrls, type Match, type Source } from "./sources";
 // Separate from the renderer's downsampled view. Only open the chosen
 // track, and retire old readers so many files don't retain chunk caches.
 const readers = new Map<string, TabixIndexedFile>();
-function reader(url: string, indexUrl: string, reload = false) {
+const localReaders = new WeakMap<File, { index: File; tabix: TabixIndexedFile }>();
+function reader({ url, indexUrl, local }: Omit<Source, "label">, reload = false) {
+  // No global list retains local files when a track goes away.
+  if (local) {
+    const { data, index } = local;
+    const cached = localReaders.get(data);
+    if (!reload && cached?.index === index) return cached.tabix;
+    const tabix = new TabixIndexedFile({
+      filehandle: new BlobFile(data), tbiFilehandle: new BlobFile(index),
+    });
+    localReaders.set(data, { index, tabix });
+    return tabix;
+  }
   const key = JSON.stringify([url, indexUrl]);
   const tabix = (!reload && readers.get(key)) ||
     openRemoteTabix(url, indexUrl, reload ? "reload" : "default", "refbed");
@@ -27,14 +40,14 @@ export function reloadRefBed(track: ITrackModel) {
 }
 
 export function reloadGeneSearch(source: Omit<Source, "label">) {
-  const { url, indexUrl, namesUrl } = source;
+  const { url, namesUrl } = source;
   if (source.kind === "biggenepred") {
     geneReader(url, true);
     invalidateTrix(source);
     notifyIndexReload(namesUrl);
     return;
   }
-  reader(url, indexUrl, true);
+  reader(source, true);
   invalidateNames(namesUrl);
 }
 
@@ -42,7 +55,7 @@ export async function loadIsoforms(match: Match, signal: AbortSignal) {
   const { source, hit } = match;
   const genes: Gene[] = [];
   signal.throwIfAborted();
-  const tabix = reader(source.url, source.indexUrl);
+  const tabix = reader(source);
   // Tabix shares the first index parse across lookups. A canceled selection
   // must not abort that parse for a second panel or a Strict Mode remount.
   await tabix.getMetadata();

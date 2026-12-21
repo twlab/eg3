@@ -323,7 +323,7 @@ For another assembly, use its chromosome sizes. To share the `.bb` file, host it
 
 ### refbed
 
-The `refbed` format lets you add a custom gene annotation track. To convert a GENCODE GTF, download [the refBed tools and hg38 example](./searchable-refbed.md#downloads). To add search to a prepared file, go to [Search a refBed track](#search-refbed).
+The `refbed` format lets you add a custom gene annotation track. From a GTF or GFF3, [build a searchable track locally](./searchable-refbed.md#builder) under **Tracks → Build Gene Track**. To convert a GENCODE GTF, download [the refBed tools and hg38 example](./searchable-refbed.md#downloads). To add search to a prepared file, go to [Search a refBed track](#search-refbed).
 
 Use one row per transcript with **zero-based, half-open** coordinates. Keep transcript IDs distinct even for isoforms with identical start and end coordinates. For a noncoding transcript, set both translation coordinates to the transcript start. Separate the following columns with tabs.
 

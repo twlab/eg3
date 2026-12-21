@@ -46,8 +46,11 @@ export default function GeneSearchBoxBase(props: Props) {
       <div className="eg-no-gene-search" role="status" style={{ color: props.color }}>
         Gene search is unavailable for <strong>{genome}</strong>.{" "}
         {!simpleMode && "You can still enter coordinates in Region search. "}
+        Add a searchable refBed track from{" "}
+        <a href="https://epgg.github.io/tracks/local-tracks"
+          target="_blank" rel="noopener noreferrer">your computer</a> or{" "}
         <a href="https://epgg.github.io/tracks/searchable-refbed#remote"
-          target="_blank" rel="noopener noreferrer">How to add a searchable refBed track</a>
+          target="_blank" rel="noopener noreferrer">a URL</a>.
       </div>
       {props.renderFooter?.()}
     </>);
@@ -126,6 +129,9 @@ function SearchPanel({
   }, [selected]);
 
   const namesUrl = source?.namesUrl;
+  const indexAdvice = source?.local
+    ? "Check the .names.tsv.gz file and re-add all three files if needed. "
+    : "Check the search index URL, format and CORS. ";
   useEffect(() => {
     setRefresh(undefined);
     if (!namesUrl || !source) return;
@@ -248,7 +254,7 @@ function SearchPanel({
         reloading={refresh === "pending"} />}
       {source && refresh && <div role="status" className="eg-genes-status">
         {refresh === "pending" ? "Reloading search index…" : refresh === "done" ? "Search index reloaded." : <>
-          Could not reload the search index. Check the URL and CORS.{" "}
+          Could not reload the search index. {indexAdvice}
           <button type="button" onClick={() => reloadGeneSearch(source)}>Retry</button>
         </>}
       </div>}
@@ -258,7 +264,7 @@ function SearchPanel({
           <div className="eg-genes-status" role="status">
             {state.pending ? "Searching " + label + "…" : state.failed ? (
               <span>Could not load {label}.{" "}
-                {source && "Check the search index URL, format and CORS. "}
+                {source && indexAdvice}
                 <button type="button" onClick={() => setRetry(n => n + 1)}>Retry</button>
               </span>
             ) : similar ? "Similar symbols" : !results.length ? "No matching genes in " + label + "." : ""}

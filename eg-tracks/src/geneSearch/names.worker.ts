@@ -1,8 +1,8 @@
 import { NameIndex, type NameHit } from "./names";
 
 export type Request =
-  | { type: "search"; url: string; id: number; query: string }
-  | { type: "preload"; url: string; id: number }
+  | { type: "search"; url: string; id: number; file?: File; query: string }
+  | { type: "preload"; url: string; id: number; file?: File }
   | { type: "cancel"; url: string; id: number }
   | { type: "invalidate"; url: string };
 export type Reply = { id: number; hits: NameHit[] } | { id: number; error: string };
@@ -23,18 +23,23 @@ function limited(limit: number) {
   });
 }
 
-async function load(url: string, signal: AbortSignal) {
+async function fetchIndex(url: string, signal: AbortSignal) {
   const response = await fetch(url, {
     signal, credentials: "omit", referrerPolicy: "no-referrer", cache: reload.has(url) ? "reload" : "default",
   });
   if (!response.ok || !response.body) throw new Error("Cannot fetch refBed search index.");
   // Bound both transfer and inflated data, including servers that apply HTTP
   // gzip decoding and return TSV directly to fetch.
-  const blob = await new Response(response.body.pipeThrough(limited(32 * MiB))).blob();
+  return new Response(response.body.pipeThrough(limited(32 * MiB))).blob();
+}
+
+async function load(url: string, signal: AbortSignal, file?: File) {
+  const blob = file ?? await fetchIndex(url, signal);
+  if (blob.size > 32 * MiB) throw new Error("The refBed search index is too large.");
   const [a, b] = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
   const stream = a === 31 && b === 139
     ? blob.stream().pipeThrough(new DecompressionStream("gzip")) : blob.stream();
-  const text = await new Response(stream.pipeThrough(limited(32 * MiB))).text();
+  const text = await new Response(stream.pipeThrough(limited(32 * MiB), { signal })).text();
   signal.throwIfAborted();
   const index = new NameIndex(text);
   reload.delete(url);
@@ -54,7 +59,7 @@ async function handle(request: Request, send: (reply: Reply) => void) {
   let task = loading.get(url);
   if (request.type === "invalidate") {
     cache.delete(url);
-    reload.add(url);
+    if (!url.startsWith("local:")) reload.add(url);
     task?.controller.abort();
     loading.delete(url);
     return;
@@ -78,7 +83,7 @@ async function handle(request: Request, send: (reply: Reply) => void) {
         const controller = new AbortController();
         // An unavailable host must not hold an all-track search indefinitely.
         const deadline = setTimeout(() => controller.abort(), 20000);
-        task = { controller, ids: new Set(), result: load(url, controller.signal).finally(() => clearTimeout(deadline)) };
+        task = { controller, ids: new Set(), result: load(url, controller.signal, request.file).finally(() => clearTimeout(deadline)) };
         loading.set(url, task);
       }
       task.ids.add(id);

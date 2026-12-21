@@ -1,14 +1,50 @@
 ---
 sidebar_position: 2.5
 sidebar_label: Searchable refBed
-description: Search gene annotations by symbol or ID, try GENCODE v50 on hg38, and build a searchable refBed track from GTF or existing refBed files.
+description: Search gene annotations by symbol or ID, try GENCODE v50 on hg38, and build a searchable refBed track from GTF, GFF3 or existing refBed files.
 ---
 
 import useBaseUrl from '@docusaurus/useBaseUrl';
 
 # Searchable refBed tracks
 
-With a searchable **refBed** track, you can find a gene by symbol or ID, compare its transcripts and jump to an isoform. The Browser reads the annotation from ordinary web files. A publisher can host them on S3 or an HTTPS server without running a gene database.
+With a searchable **refBed** track, you can find a gene by symbol or ID, compare its transcripts and jump to an isoform. Read the annotation from local files or a web address. A publisher can host them on S3 or an HTTPS server without running a gene database.
+
+## Build a searchable track in the Browser {#builder}
+
+Open the assembly used for your annotation. You can also [create an example genome](../use-the-browser/pick-genome.md#build-from-chromosome-sizes-or-a-fasta-index) and try this with no files of your own. Conversion and searches on the local track run in your browser. You don’t need an account or a server.
+
+1. Open **Tracks → Build Gene Track**. Drop a GTF or GFF3 file onto the panel, or click **Try an example**. Both plain text and gzip files work.
+2. Click **Build track**. Check the counts and the first transcript preview. You can change **Track label** before adding it.
+3. Click **Download ZIP** to keep a copy. Click **Add to browser** to display the track now.
+
+![Build Gene Track showing two example transcripts, a preview, Download ZIP and Add to browser](./img/build-genes.png)
+
+4. Click the coordinates in the top bar to open **Find a region**. Under **Gene search**, choose the track you just added. For the example, type `DEMO1`, `DEMO_G1` or `DEMO_T2`. Click the result to compare the two isoforms. Click a transcript to jump to it.
+
+![The local Example genes tab shows both DEMO1 transcripts and the middle exon present only in DEMO_T1](./img/local-gene-search.png)
+
+The example is synthetic. It scales to the first sequence with at least 1,000 bases. On the example assembly it spans `chr1:10001-85000`. You can inspect the same two transcripts as a <a href={useBaseUrl('/downloads/local/example-genes.gtf')} download="example-genes.gtf">GTF file</a> or a <a href={useBaseUrl('/downloads/local/example-genes.gff3')} download="example-genes.gff3">GFF3 file</a>.
+
+### Reopen or share the track
+
+After a refresh, remove any unavailable local row. Extract the ZIP once and leave its contents compressed. In **Tracks → Local Tracks → Add Local Track**, choose **refBed**, select all three files together and click **Add Track**. For an input named `genes.gtf`, expect these three files.
+
+| File | Purpose |
+| --- | --- |
+| `genes.refbed.gz` | Transcript models with exons and coding regions |
+| `genes.refbed.gz.tbi` | Coordinates for displaying a region |
+| `genes.refbed.gz.names.tsv.gz` | Search by symbol, gene ID or transcript ID |
+
+Local files do not travel with a session link. To share a public track, [host the three files together](#hosting) and [add a remote refBed](#remote) or [configure a data hub](#hub). Keep the three files from the same build together.
+
+### Check your input
+
+- **GTF** needs exons with `gene_id` and `transcript_id`. Include `gene_name` for symbol search. The builder can infer transcript bounds from exons when transcript lines are absent. See the [GENCODE format](https://www.gencodegenes.org/pages/data_format.html).
+- **GFF3** needs explicit transcript records. Use `ID` for genes and transcripts and `Parent` for relationships. Include all referenced parents. Shared exons can list several transcripts. See the [GFF3 specification](https://github.com/The-Sequence-Ontology/Specifications/blob/master/gff3.md).
+- **Both formats** need exon records. CDS records alone cannot describe the full exons. The builder converts one-based inclusive input to zero-based, half-open refBed coordinates. It preserves sequence names. If the annotation has no gene symbol, search by gene ID.
+- **Assembly checks** compare sequence names and lengths. A match does not establish the assembly version. Extra contigs stay in the ZIP. If nothing matches, a transcript extends past a chromosome end or multiple names map to the same sequence, you can download the files but cannot add them directly to that view.
+- **Large files** must fit in browser memory. The builder stops above 2 GiB of uncompressed text or 5 million lines. The name index must fit within 32 MiB uncompressed and 1.5 million terms. Split larger inputs by chromosome, keeping each transcript with its gene and exons. The local Tabix index supports transcript ends through 536,870,912 bases. For larger coordinates, see [preparing a remote release](#release). For GENCODE with UCSC descriptions, use the [Python converter](#gtf).
 
 ## Try GENCODE v50 on hg38
 
@@ -36,6 +72,7 @@ The ZIP contains three Python scripts, tests, instructions, two JSON examples an
 
 | I want to… | Start with |
 | --- | --- |
+| Convert GTF or GFF3 in my browser | [Build a local track and both indexes](#builder). |
 | Load the example without running scripts | <a href={useBaseUrl('/downloads/refbed/gencode-v50-hg38.json')} download="gencode-v50-hg38.json">Download the hg38 hub</a> and [open it in Remote Tracks](#hub). |
 | Build all three files from GENCODE | [Convert a GTF](#gtf) with `prepare_gencode.py` and `build_refbed_index.py` together. |
 | Package existing transcripts for a new release | [Validate and build all three files](#release) from an existing refBed. |
@@ -72,7 +109,7 @@ Hosting the name index alone does not enable search. To use it in the current vi
 
 **Use default** follows changes to the file path and omits query parameters and fragments. If your host requires signed URLs, give each index its own complete URL.
 
-For files on your computer, [Local Tracks](./local-tracks.md) accepts the data and Tabix pair for display. The local file picker does not take the name index.
+For [files on your computer](./local-tracks.md), select the data and Tabix pair for display. Include the matching name index in the same selection to enable search.
 
 ## Load a data hub {#hub}
 
@@ -243,7 +280,9 @@ Finish uploading the new files before reloading. If the compressed data changed,
 | The visible track or its indexes | Right-click that track alone and choose **Reload track**. The Browser redraws the current region with fresh data and Tabix information. It also clears the configured name index. An open search refreshes immediately. Otherwise the next lookup fetches it. |
 | Only search needs refreshing, or the track is hidden | Open **Find a region**, choose the refBed tab and click **Reload index**. This downloads the name index again, even with an empty search box. Selecting a result reads the updated Tabix index and transcript data. The track drawing stays as it was. |
 
-Both actions bypass the local browser cache for the refreshed files. The search keeps your query, closes any stale transcript preview and checks the new results. Other annotation tabs keep their indexes. If the download fails, choose **Retry**. **Reference genes** uses a web service and has no file index to reload.
+For local files, select the updated files again in [Local Tracks](./local-tracks.md).
+
+For web files both actions bypass the local browser cache for the refreshed files. The search keeps your query, closes any stale transcript preview and checks the new results. Other annotation tabs keep their indexes. If the download fails, choose **Retry**. **Reference genes** uses a web service and has no file index to reload.
 
 If an old copy still appears, check the URLs and the files served by your host or content delivery network. A browser reload cannot purge a server cache. For a release shared with many people, publish the three files at new versioned URLs so readers pick them up without a manual refresh.
 
@@ -257,7 +296,7 @@ The Browser checks the active genome's catalog for refBed entries with a data UR
 
 | Symptom | What to check |
 | --- | --- |
-| Gene search is unavailable | This assembly has no configured reference search or searchable gene track. You can still navigate by coordinates. [Add a remote refBed with a name index](#remote) for this assembly. |
+| Gene search is unavailable | This assembly has no configured reference search or searchable gene track. You can still navigate by coordinates. [Build a local track](#builder) or [add a remote refBed with a name index](#remote) for this assembly. |
 | The track draws but there is no new tab | Check the assembly and name index field. A catalog entry with the same three URLs already supplies a tab. |
 | Names appear but no transcripts load | Verify the data and Tabix URLs, byte ranges and CORS. All three files must belong to the same build. |
 | The track shows fewer rows than the search list | Right-click the track, choose **Full** display and increase **Max rows**. Distinct transcript IDs can share the same outer coordinates. |

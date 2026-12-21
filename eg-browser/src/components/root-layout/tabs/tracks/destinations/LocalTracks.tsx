@@ -1,4 +1,5 @@
 import { needsFullBrowser } from "wuepgg3-track/src/lib/browserFeatures";
+import { useNavigation } from "@/components/core-navigation/NavigationStack";
 import { localPairs } from "@/lib/localPairs";
 import { TrackFileInput } from "@/components/ui/input/FileInput";
 import "./TrackImport.css";
@@ -66,6 +67,7 @@ const ONE_TRACK_FILE_LIST = [
 function AddLocalTracks() {
   useMidSizeNavigationTab();
 
+  const { push } = useNavigation();
   const currentSession = useAppSelector(selectCurrentSession);
   const dispatch = useAppDispatch();
   const _genomeConfig = useCurrentGenome();
@@ -122,6 +124,7 @@ function AddLocalTracks() {
     }
   };
 
+  const refBed = trackState.type.toLowerCase() === "refbed";
   const handleSubmit = () => {
     const { files } = trackState;
     let tracks: TrackModel[] = [];
@@ -146,7 +149,7 @@ function AddLocalTracks() {
           })
       );
     } else {
-      const matchingFiles = localPairs(files, trackState.indexSuffix);
+      const matchingFiles = localPairs(files, trackState.indexSuffix, refBed);
       if (matchingFiles.length === 0) {
         setTrackState((prev) => ({
           ...prev,
@@ -155,14 +158,20 @@ function AddLocalTracks() {
         return null;
       }
 
-      tracks = matchingFiles.map(([data, index]) =>
+      if (refBed && matchingFiles.flat().length !== files.length) {
+        setTrackState(prev => ({ ...prev, msg: {
+          text: "Match each .gz file with its .gz.tbi and optional .gz.names.tsv.gz file.", error: true,
+        } }));
+        return;
+      }
+      tracks = matchingFiles.map(([data, index, names]) =>
         new TrackModel({
           type: trackState.type,
           url: "",
           fileObj: data,
           name: data.name,
           label: data.name,
-          files: [data, index],
+          files: names ? [data, index, names] : [data, index],
           metadata: { genome: trackState.metadata.genome },
           id: generateUUID(),
           options: trackState.options ?? {},
@@ -196,11 +205,18 @@ function AddLocalTracks() {
           label="Choose files or drop them here"
           hint={singleFile
             ? `Select one or more ${trackState.type} files.`
+            : refBed ? "Include the .gz and .gz.tbi files. Add .gz.names.tsv.gz to enable gene search."
             : `Include each ${trackState.type} file and its matching ${trackState.indexSuffix} index.`}
           files={trackState.files}
           invalid={trackState.msg?.error}
           onFilesChange={handleFileChange}
         />
+        {refBed && <p className="eg-import-hint">
+          Starting with GTF or GFF3?{" "}
+          <button type="button" className="eg-import-link" onClick={() => push({ path: "build-gene-track" })}>
+            Build a searchable track
+          </button>
+        </p>}
       </div>
 
       <label className="eg-import-field">

@@ -1,8 +1,16 @@
 import { TabixIndexedFile } from "@gmod/tabix";
 import { BlobFile } from "generic-filehandle";
+import { displayChrom, isRefBed } from "../geneSearch/sources";
 import { chromAlias } from "../getRemoteData/fetchFunctions";
 
 import { ensureMaxListLength } from "../models/util";
+import type { IChromosomeInterval } from "../models/ChromosomeInterval";
+import type { ITrackModel } from "../types/track-container";
+
+interface TabixRecord extends IChromosomeInterval {
+  n: number;
+  [column: number]: string;
+}
 
 /**
  * Read a local data file and its Tabix index in either selection order.
@@ -13,8 +21,10 @@ class LocalTabixSource {
   dataLimit: number;
   tabix: TabixIndexedFile;
   private chromNamingCache: boolean | null = null;
+  private readonly searchableRefBed: boolean;
+  private indexedChromosomes?: Record<string, boolean>;
 
-  constructor(trackModel, dataLimit = 100000) {
+  constructor(trackModel: Pick<ITrackModel, "type" | "filetype"> & { files?: File[] }, dataLimit = 100000) {
     const [first, second] = trackModel.files ?? [];
     const [data, index] = first?.name?.endsWith(".tbi")
       ? [second, first]
@@ -24,6 +34,7 @@ class LocalTabixSource {
     }
 
     this.dataLimit = dataLimit;
+    this.searchableRefBed = isRefBed(trackModel) && trackModel.files?.length === 3;
     this.tabix = new TabixIndexedFile({
       filehandle: new BlobFile(data),
       tbiFilehandle: new BlobFile(index),
@@ -47,12 +58,22 @@ class LocalTabixSource {
    * @param {ChromosomeInterval[]} loci - locations for which to fetch data
    * @return {Promise<BedRecord[]>} Promise for the data
    */
-  getData = async (loci, options) => {
+  getData = async (loci: IChromosomeInterval[], options?: { ensemblStyle?: boolean } | null) => {
     try {
-      const isEnsembl =
-        options?.ensemblStyle ?? (await this.detectChromosomeNaming());
+      // A searchable refBed can mix naming styles. Match each requested
+      // chromosome against the actual index using the gene picker's aliases.
+      if (this.searchableRefBed && !this.indexedChromosomes) {
+        const names = await this.tabix.getReferenceSequenceNames();
+        this.indexedChromosomes = Object.fromEntries(names.map(name => [name, true]));
+      }
+      const isEnsembl = !this.searchableRefBed &&
+        (options?.ensemblStyle ?? (await this.detectChromosomeNaming()));
 
       const promises = loci.map((locus) => {
+        if (this.indexedChromosomes) {
+          const chrom = displayChrom(locus.chr, this.indexedChromosomes);
+          return chrom ? this.getDataForLocus(chrom, locus.start, locus.end, locus.chr) : [];
+        }
         // graph container uses this source directly w/o initial track, so options is null
         let chrom = isEnsembl ? locus.chr.replace("chr", "") : locus.chr;
         if (chrom === "M") chrom = "MT";
@@ -79,32 +100,27 @@ class LocalTabixSource {
    *
    * @param {string} chr - genome coordinates
    * @param {number} start - genome coordinates
-   * @param {stnumberring} end - genome coordinates
+   * @param {number} end - genome coordinates
+   * @param {string} [displayChr] - assembly name when the file uses an alias
    * @return {Promise<BedRecord[]>} Promise for the data
    */
-  getDataForLocus = async (chr, start, end) => {
-    // const { chr, start, end } = locus;
-    const rawlines: Array<any> = [];
+  getDataForLocus = async (chr: string, start: number, end: number, displayChr?: string) => {
+    const rawlines: string[] = [];
     await this.tabix.getLines(chr, start, end, (line) => rawlines.push(line));
-    let lines;
-    if (rawlines.length > this.dataLimit) {
-      lines = ensureMaxListLength(rawlines, this.dataLimit);
-    } else {
-      lines = rawlines;
-    }
-    return lines.map(this._parseLine);
+    const lines = ensureMaxListLength(rawlines, this.dataLimit);
+    return lines.map(line => this._parseLine(line, displayChr));
   };
 
   /**
    * @param {string} line - raw string the bed-like file
    */
-  _parseLine = (line) => {
+  _parseLine = (line: string, displayChr?: string) => {
     const columns = line.split("\t");
     if (columns.length < 3) {
       return;
     }
-    let feature = {
-      chr: columns[0],
+    const feature: TabixRecord = {
+      chr: displayChr ?? columns[0],
       start: Number.parseInt(columns[1], 10),
       end: Number.parseInt(columns[2], 10),
       n: columns.length, // number of columns in initial data row

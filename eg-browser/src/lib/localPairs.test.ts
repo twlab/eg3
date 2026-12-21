@@ -18,3 +18,16 @@ it("matches multiple tracks by full filename", () => {
     ["a.gz", "a.gz.tbi"], ["b.gz", "b.gz.tbi"],
   ]);
 });
+
+it("matches optional refBed name indexes by the full data filename in any order", () => {
+  const files = ["a.gz.tbi", "b.gz.names.tsv.gz", "b.gz", "a.gz", "b.gz.tbi"].map(name => new File([], name));
+  expect(localPairs(files, ".tbi", true)).toEqual([
+    [files[2], files[4], files[1]], [files[3], files[0]],
+  ]);
+  expect(localPairs(files, ".tbi").every(pair => pair.length === 2)).toBe(true);
+});
+
+it("rejects ambiguous local refBed filenames", () => {
+  const files = ["a.gz", "a.gz", "a.gz.tbi"].map(name => new File([], name));
+  expect(localPairs(files, ".tbi", true)).toEqual([]);
+});
