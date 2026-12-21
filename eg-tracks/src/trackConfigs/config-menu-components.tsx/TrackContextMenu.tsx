@@ -1,5 +1,6 @@
 import { BASIC } from "../../lib/browserFeatures";
-import _ from "lodash";
+import every from "lodash/every";
+import intersection from "lodash/intersection";
 import "./TrackContextMenu.css";
 import { CopyToClip } from "../../components/GenomeView/TrackComponents/commonComponents/CopyToClipboard";
 import React from "react";
@@ -61,7 +62,7 @@ export function HicBinSizeNormOptionConfig(props) {
 
   const isHicTracks = tracks.map((track) => track.type === "hic");
 
-  if (!_.every(isHicTracks, Boolean)) {
+  if (!every(isHicTracks, Boolean)) {
     return null;
   }
   const optionsObjects = trackConfigs.map((config) => config.getOptions());
@@ -77,8 +78,8 @@ export function HicBinSizeNormOptionConfig(props) {
     });
   }
 
-  const commonResolutions = _.intersection(...allResolutions);
-  const commonNormOptions = _.intersection(...allNormOptions);
+  const commonResolutions = intersection(...allResolutions);
+  const commonNormOptions = intersection(...allNormOptions);
   const commonResolutionsObj = { AUTO: 0 },
     commonNormOptionsObj = { NONE: "NONE" };
   commonResolutions.forEach(

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import _ from "lodash";
+import isEmpty from "lodash/isEmpty";
 // import { CheckCircleIcon, XCircleIcon } from "@primer/octicons-react";
 import ColorPicker from "./ColorPicker";
 import { usePrevious } from "./ShapeList";
@@ -8,7 +8,7 @@ import { CheckCircleIcon, XCircleIcon } from "@primer/octicons-react";
 export const ArrowList = (props) => {
   const { arrows, onUpdateMyArrows, onDeleteArrowByKey, onSetMessage } = props;
   // console.log(props);
-  if (_.isEmpty(arrows)) return null;
+  if (isEmpty(arrows)) return null;
   return (
     <>
       <p className="font-italic">Arrows:</p>

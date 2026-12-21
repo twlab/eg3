@@ -1,6 +1,6 @@
 import React from "react";
 import { scaleLinear } from "d3-scale";
-import _ from "lodash";
+import max from "lodash/max";
 import { TranslatableG } from "../geneAnnotationTrackComponents/TranslatableG";
 import { FiberDisplayModes } from "../../../../trackConfigs/config-menu-models.tsx/DisplayModes";
 import AnnotationArrows from "../commonComponents/annotation/AnnotationArrows";
@@ -122,7 +122,7 @@ class FiberAnnotation extends React.Component<FiberAnnotationProps> {
         }
       });
       const totals = xMap.map((x) => x.on + x.off);
-      const maxValue = _.max(totals);
+      const maxValue = max(totals);
       const pcts = xMap.map((x, i) => x.on / totals[i]);
       const bars: Array<any> = [];
       const barWidth = Math.max(bpPixel, 1);

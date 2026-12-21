@@ -1,12 +1,12 @@
 import React, { useState } from "react";
-import _ from "lodash";
+import isEmpty from "lodash/isEmpty";
 import { CheckCircleIcon, XCircleIcon } from "@primer/octicons-react";
 import ColorPicker from "./ColorPicker";
 
 export const ShapeList = (props) => {
   const { shapes, onUpdateMyShapes, onDeleteShapeByKey, onSetMessage } = props;
   // console.log(props);
-  if (_.isEmpty(shapes)) return null;
+  if (isEmpty(shapes)) return null;
   return (
     <>
       <p className="font-italic">Labels:</p>

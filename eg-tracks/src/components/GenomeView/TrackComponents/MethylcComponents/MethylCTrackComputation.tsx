@@ -1,6 +1,7 @@
 import React, { PureComponent, useMemo, useRef } from "react";
 import PropTypes from "prop-types";
-import _ from "lodash";
+import isEqual from "lodash/isEqual";
+import maxBy from "lodash/maxBy";
 import { scaleLinear } from "d3-scale";
 
 // import Track from './commonComponents/Track';
@@ -134,8 +135,8 @@ const MethylCTrack: React.FC<MethylCTrackProps> = (props) => {
         }
       }
 
-      const maxDepthForward = _.maxBy(forwardRecords, "depth") || { depth: 0 };
-      const maxDepthReverse = _.maxBy(reverseRecords, "depth") || { depth: 0 };
+      const maxDepthForward = maxBy(forwardRecords, "depth") || { depth: 0 };
+      const maxDepthReverse = maxBy(reverseRecords, "depth") || { depth: 0 };
       const maxDepth = Math.max(maxDepthForward.depth, maxDepthReverse.depth);
       return {
         methylToY: scaleLinear()
@@ -250,11 +251,11 @@ const MethylCTrack: React.FC<MethylCTrackProps> = (props) => {
     initialLoad ||
     options.forceSvg ||
     (dataIdx === currentViewDataIdx.current &&
-      !_.isEqual(viewWindow, currentViewWindow.current) &&
+      !isEqual(viewWindow, currentViewWindow.current) &&
       (!(scales.maxDepth === currentScale.current?.maxDepth) ||
         !(scales.maxMethyl === currentScale.current?.maxMethyl))) ||
     dataIdx !== currentViewDataIdx.current ||
-    !_.isEqual(options, currentViewOptions.current) ||
+    !isEqual(options, currentViewOptions.current) ||
     !options.usePrimaryNav ||
     windowWidth !== currentWindowWidth.current
   ) {

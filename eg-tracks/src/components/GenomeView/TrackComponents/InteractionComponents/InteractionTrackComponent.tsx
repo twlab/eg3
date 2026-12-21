@@ -1,6 +1,6 @@
 import { InteractionGenome, InteractionViews } from "../../../../lib/InteractionViews";
 import React, { JSX, useContext, useLayoutEffect, useMemo, useRef } from "react";
-import _ from "lodash";
+import isEqual from "lodash/isEqual";
 import { scaleLinear } from "d3-scale";
 import percentile from "percentile";
 
@@ -234,8 +234,8 @@ const InteractionTrackComponent: React.FC<InteractionTrackProps> = (props) => {
   if (
     initialLoad ||
     options.forceSvg ||
-    !_.isEqual(viewWindow, currentViewWindow.current) ||
-    !_.isEqual(options, currentViewOptions.current) ||
+    !isEqual(viewWindow, currentViewWindow.current) ||
+    !isEqual(options, currentViewOptions.current) ||
     dataIdx !== currentViewDataIdx.current
   ) {
     const visualizerProps = {

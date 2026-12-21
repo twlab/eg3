@@ -1,6 +1,7 @@
 import { PureComponent } from "react";
 import PropTypes from "prop-types";
-import _ from "lodash";
+import lodashMax from "lodash/max";
+import lodashMin from "lodash/min";
 import { scaleLinear } from "d3-scale";
 import memoizeOne from "memoize-one";
 
@@ -89,10 +90,10 @@ class DynseqTrackComponents extends PureComponent<DynseqTrackProps> {
       this.props.viewWindow.start,
       this.props.viewWindow.end,
     );
-    let max = _.max(visibleValues) || 0;
+    let max = lodashMax(visibleValues) || 0;
     let min =
       (xToValue2.length > 0
-        ? _.min(
+        ? lodashMin(
             xToValue2.slice(
               this.props.viewWindow.start,
               this.props.viewWindow.end,

@@ -1,6 +1,6 @@
 import React from "react";
 import { scaleLinear, ScaleLinear } from "d3-scale";
-import _ from "lodash";
+import sortBy from "lodash/sortBy";
 import { PlacedInteraction } from "../../../../models/getXSpan/FeaturePlacer";
 import OpenInterval from "../../../../models/OpenInterval";
 import { GenomeInteraction } from "../../../../getRemoteData/GenomeInteraction";
@@ -139,7 +139,7 @@ export class ArcDisplay extends React.PureComponent<ArcDisplayProps, {}> {
     if (this.props.greedyTooltip) {
       const arcs = this.findArcs(relativeX, relativeY);
       if (arcs.length) {
-        const sortedArcs = _.sortBy(arcs, (arc) => arc[4].score);
+        const sortedArcs = sortBy(arcs, (arc) => arc[4].score);
         // const tops =
         //     sortedArcs.length > 2
         //         ? sortedArcs.slice(sortedArcs.length - 3, sortedArcs.length).reverse()

@@ -23,7 +23,11 @@ import { trackOptionMap } from "./TrackComponents/defaultOptionsMap";
 import { dynamicTypes } from "../../lib/browserFeatures";
 import { createComposite, type CompositeType } from "../../models/dynamicTrack";
 import TrackModel, { setTrackFlip } from "../../models/TrackModel";
-import _, { throttle } from "lodash";
+import cloneDeep from "lodash/cloneDeep";
+import intersection from "lodash/intersection";
+import sortedIndexBy from "lodash/sortedIndexBy";
+import throttle from "lodash/throttle";
+import union from "lodash/union";
 import memoizeOne from "memoize-one";
 import ConfigMenuComponent from "../../trackConfigs/config-menu-components.tsx/TrackConfigMenu";
 // import HighlightMenu from "./ToolComponents/HighlightMenu";
@@ -545,7 +549,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
 
       // loop through and find least busy worker
       for (let j = 0; j < message.length; j++) {
-        const newMessage = _.cloneDeep(message[j]);
+        const newMessage = cloneDeep(message[j]);
 
         for (const track of message[j].trackModelArr) {
           // Deferred jobs can be superseded while waiting for an alignment.
@@ -1352,7 +1356,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     (order: Array<any>) => {
       trackManagerState.current.tracks = order.map(item => item.trackModel);
 
-      onTracksChange(_.cloneDeep(trackManagerState.current.tracks));
+      onTracksChange(cloneDeep(trackManagerState.current.tracks));
     },
     [onTracksChange],
   );
@@ -1361,7 +1365,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       trackManagerState.current.globalConfig = {};
     }
     trackManagerState.current.globalConfig[`${config.trackModel.id}`] =
-      _.cloneDeep(config);
+      cloneDeep(config);
   }
   function createConfigMenuData(
     trackId: any,
@@ -1373,11 +1377,11 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     const curtracks: TrackModel[] = [];
     let fileInfos: { [key: string]: any } = {};
     for (const config of Object.keys(selectedTracks.current)) {
-      const trackModel = _.cloneDeep(getTrackModelById(config));
+      const trackModel = cloneDeep(getTrackModelById(config));
       if (trackModel) {
         // Label edits live on the model, independently of the drawing options.
         const options = trackModel.options;
-        trackModel.options = _.cloneDeep(
+        trackModel.options = cloneDeep(
           trackManagerState.current.globalConfig?.[config]?.configOptions ?? options ?? {},
         );
         if (options?.label !== undefined) trackModel.options!.label = options.label;
@@ -1407,7 +1411,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     }
 
     if (!curtracks.length) return null;
-    const commonMenuComponents: Array<any> = _.intersection(...menuComponents);
+    const commonMenuComponents: Array<any> = intersection(...menuComponents);
 
     let newUnique = generateUUID();
     return {
@@ -1467,8 +1471,8 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     } else {
       trackManagerState.current.tracks.forEach((item, trackIdx: number) => {
         if (item.isSelected) {
-          let oldOption = _.cloneDeep(item.options);
-          let newVal = _.cloneDeep(value);
+          let oldOption = cloneDeep(item.options);
+          let newVal = cloneDeep(value);
           item.options = { ...oldOption, [key]: newVal };
           newSelected[`${item.id}`] = { [key]: value };
           if (key === "normalization" || key === "binSize") {
@@ -1522,8 +1526,8 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
 
                   const tm = getTrackModelById(cfgId);
                   if (tm) {
-                    let oldOption = _.cloneDeep(tm.options);
-                    let newVal = _.cloneDeep(value);
+                    let oldOption = cloneDeep(tm.options);
+                    let newVal = cloneDeep(value);
                     tm.options = { ...oldOption, [key]: newVal };
                     newSelected[`${cfgId}`] = { [key]: value };
 
@@ -1640,7 +1644,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       : rightStartCoord.current + bpRegionSize.current;
     const tempViewWindowConfig =
       viewWindowConfigData.current !== null
-        ? _.cloneDeep(viewWindowConfigData.current)
+        ? cloneDeep(viewWindowConfigData.current)
         : {
             viewWindow: new OpenInterval(
               windowWidthRef.current,
@@ -1666,11 +1670,11 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
         for (const stateKey in globalTrackState.current.trackStates) {
           const ts = globalTrackState.current.trackStates[stateKey]?.trackState;
           if (ts?.genomicFetchCoord?.[primaryGenName] && ts.visData) {
-            ts.genomicFetchCoord[primaryGenName].primaryVisData = _.cloneDeep(
+            ts.genomicFetchCoord[primaryGenName].primaryVisData = cloneDeep(
               ts.visData,
             );
             ts.genomicFetchCoord = {
-              [primaryGenName]: _.cloneDeep(
+              [primaryGenName]: cloneDeep(
                 ts.genomicFetchCoord[primaryGenName],
               ),
             };
@@ -1707,7 +1711,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       }
     }
 
-    onTracksChange(_.cloneDeep(trackManagerState.current.tracks));
+    onTracksChange(cloneDeep(trackManagerState.current.tracks));
   }
 
   function renderTrackSpecificConfigMenu(
@@ -1770,7 +1774,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
         !(trackId in selectedTracks.current)
       ) {
         onTrackUnSelect();
-        onTracksChange(_.cloneDeep(trackManagerState.current.tracks));
+        onTracksChange(cloneDeep(trackManagerState.current.tracks));
         setConfigMenu(null);
       }
     }
@@ -1838,7 +1842,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       for (let i = 0; i < trackManagerState.current.tracks.length; i++) {
         const track = trackManagerState.current.tracks[i];
         if (!idArr.includes(String(track.id))) {
-          const tmpTrack = _.cloneDeep(track);
+          const tmpTrack = cloneDeep(track);
           tmpTrack["changeConfigInitial"] = true;
           tempTracks.push(tmpTrack);
         }
@@ -1850,7 +1854,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
           delete selectedTracks.current[id];
         }
       }
-      onTracksChange(_.cloneDeep(trackManagerState.current.tracks));
+      onTracksChange(cloneDeep(trackManagerState.current.tracks));
 
       if (idArr.length > 0) {
         onConfigMenuClose();
@@ -1864,7 +1868,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     const composite = createComposite(rows, selected, genomeConfig.genome.getName(), type, generateUUID());
     if (composite) {
       trackManagerState.current.tracks = [...rows, composite];
-      onTracksChange(_.cloneDeep(trackManagerState.current.tracks));
+      onTracksChange(cloneDeep(trackManagerState.current.tracks));
     }
     onConfigMenuClose();
   }
@@ -2645,7 +2649,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
             if (curTrackModel) {
               trackManagerState.current.caches[key][curDataIdx]["dataCache"] =
                 null;
-              const tempTrackModel: any = _.cloneDeep(curTrackModel);
+              const tempTrackModel: any = cloneDeep(curTrackModel);
               tempTrackModel["error"] = curTrackCache.error;
 
               tempTrackModel["shouldPlaceRegion"] =
@@ -3054,7 +3058,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     _gaps,
     _cumulativeGapBases,
   ): number {
-    const index = _.sortedIndexBy(_gaps, { contextBase: base }, "contextBase");
+    const index = sortedIndexBy(_gaps, { contextBase: base }, "contextBase");
     const gapBases = _cumulativeGapBases[index] || 0; // Out-of-bounds index can happen if there are no gaps.
 
     return base + gapBases;
@@ -3586,7 +3590,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   function addTermToMetaSets(tracks: Array<any>) {
     setMetaSets((prev) => {
       const allKeys = tracks.map((track) => Object.keys(track.metadata));
-      const metaKeys = _.union(...allKeys);
+      const metaKeys = union(...allKeys);
       const toBeAdded = metaKeys.filter(key => !prev.terms.includes(key) && !prev.suggestedMetaSets.has(key));
       if (toBeAdded.length === 0) return prev;
       const newSuggestedMetaSets = new Set([
@@ -3710,7 +3714,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       window.addEventListener("scroll", clearCachedRect, true);
     }
     if (genomeConfig) {
-      curGenomeConfig.current = _.cloneDeep(genomeConfig);
+      curGenomeConfig.current = cloneDeep(genomeConfig);
       curGenomeConfig.current["defaultRegion"] = new OpenInterval(
         userViewRegion._startBase!,
         userViewRegion._endBase!,
@@ -3758,7 +3762,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
         setIsShowingEditMenu(false);
         if (Object.keys(selectedTracks.current).length > 0) {
           onTrackUnSelect();
-          onTracksChange(_.cloneDeep(trackManagerState.current.tracks));
+          onTracksChange(cloneDeep(trackManagerState.current.tracks));
           onConfigMenuClose();
         }
       };
@@ -3909,7 +3913,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       }
     }
     if (selectedRegionSet) {
-      const updatedGenomeConfig = _.cloneDeep(curGenomeConfig.current);
+      const updatedGenomeConfig = cloneDeep(curGenomeConfig.current);
       if (userViewRegion) {
         updatedGenomeConfig.defaultRegion = new OpenInterval(
           userViewRegion._startBase!,
@@ -3941,7 +3945,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       prevWindowWidth.current = windowWidthRef.current;
 
       for (let id in globalTrackState.current.trackStates) {
-        const curTrackState = _.cloneDeep(
+        const curTrackState = cloneDeep(
           globalTrackState.current.trackStates[id].trackState,
         );
         if (!curTrackState.visData) {
@@ -4009,7 +4013,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
             {};
           curTrackState.genomicFetchCoord[
             `${curTrackState.primaryGenName}`
-          ].primaryVisData = _.cloneDeep(newVisData);
+          ].primaryVisData = cloneDeep(newVisData);
         }
         globalTrackState.current.trackStates[id].trackState = curTrackState;
       }
@@ -4322,12 +4326,12 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                 if (trackState["genomicFetchCoord"]) {
                   trackState.genomicFetchCoord[
                     `${curGenomeConfig.current?.genome.getName()}`
-                  ]["primaryVisData"] = _.cloneDeep(
+                  ]["primaryVisData"] = cloneDeep(
                     globalTrackState.current.trackStates[key].trackState
                       .visData,
                   );
                   const newGenomicFetchCoord = {
-                    [curGenomeConfig.current?.genome.getName()]: _.cloneDeep(
+                    [curGenomeConfig.current?.genome.getName()]: cloneDeep(
                       trackState.genomicFetchCoord[
                         `${curGenomeConfig.current?.genome.getName()}`
                       ],
@@ -4422,7 +4426,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     // A splitter can move before the first fetch completes. The track states
     // already exist, and dropping this update would leave them at the old scale.
     if (userViewRegion && curGenomeConfig.current && windowWidth !== prevWindowWidth.current) {
-      const updatedGenomeConfig = _.cloneDeep(curGenomeConfig.current);
+      const updatedGenomeConfig = cloneDeep(curGenomeConfig.current);
       updatedGenomeConfig.defaultRegion = new OpenInterval(
         userViewRegion._startBase!,
         userViewRegion._endBase!,
@@ -4438,7 +4442,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     // Only skip the initial region, which initializeTracks already requested.
     if (requestedRegion.current !== viewRegion) {
       requestedRegion.current = viewRegion;
-      const updatedGenomeConfig = _.cloneDeep(genomeConfig);
+      const updatedGenomeConfig = cloneDeep(genomeConfig);
       if (userViewRegion) {
         updatedGenomeConfig.defaultRegion = new OpenInterval(
           userViewRegion._startBase!,
@@ -4471,7 +4475,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     if (previous.viewRegion === viewRegion && previous.userViewRegion === userViewRegion &&
         isTrackReorder(previous.currentState.sourceTracks, currentState.sourceTracks)) return;
 
-    const updatedGenomeConfig = _.cloneDeep(genomeConfig);
+    const updatedGenomeConfig = cloneDeep(genomeConfig);
     updatedGenomeConfig.defaultRegion = new OpenInterval(
       userViewRegion._startBase!,
       userViewRegion._endBase!,
@@ -4646,7 +4650,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     setIsShowingEditMenu(false);
     if (Object.keys(selectedTracks.current).length > 0) {
       onTrackUnSelect();
-      onTracksChange(_.cloneDeep(trackManagerState.current.tracks));
+      onTracksChange(cloneDeep(trackManagerState.current.tracks));
       setConfigMenu(null);
     }
   }

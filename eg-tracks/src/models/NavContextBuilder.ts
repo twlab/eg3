@@ -1,4 +1,4 @@
-import _ from "lodash";
+import sortedIndexBy from "lodash/sortedIndexBy";
 import NavigationContext from "./NavigationContext";
 import { Feature } from "./Feature";
 import { FeatureSegment } from "./FeatureSegment";
@@ -121,7 +121,7 @@ export class NavContextBuilder {
   }
 
   convertOldCoordinates(base: number): number {
-    const index = _.sortedIndexBy(
+    const index = sortedIndexBy(
       this._gaps,
       { contextBase: base },
       "contextBase"

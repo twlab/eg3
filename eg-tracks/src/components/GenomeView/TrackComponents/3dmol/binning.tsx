@@ -5,7 +5,7 @@
  * @author: Daofeng Li
  */
 
-import _ from "lodash";
+import mean from "lodash/mean";
 
 const BIN_LEVELS = [[1, 26], [9, 23], [73, 20], [585, 17], [4681, 14]];
 
@@ -131,7 +131,7 @@ export function getBigwigValueForAtom(keepers, atom, resolution) {
         }
     });
     // console.log(values);
-    return values.length ? _.mean(values) : undefined;
+    return values.length ? mean(values) : undefined;
 }
 
 export function getCompartmentNameForAtom(keepers, atom, resolution, usePromoter = false) {

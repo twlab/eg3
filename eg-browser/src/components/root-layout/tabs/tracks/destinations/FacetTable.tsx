@@ -1,6 +1,10 @@
 import React, { useState, useEffect, useCallback } from "react";
 
-import _ from "lodash";
+import findIndex from "lodash/findIndex";
+import has from "lodash/has";
+import remove from "lodash/remove";
+import union from "lodash/union";
+import uniq from "lodash/uniq";
 import HubTrackTable from "./HubTrackTable";
 import { TrackModel, ITrackModel, variableIsObject } from "wuepgg3-track";
 
@@ -64,7 +68,7 @@ const FacetTable: React.FC<FacetTableProps> = ({
   const initializeTracks = useCallback(
     (allTracks: ITrackModel[]) => {
       const allKeys = allTracks.map((track) => Object.keys(track.metadata ?? {}));
-      const metaKeys = _.union(...allKeys);
+      const metaKeys = union(...allKeys);
       addTermToMetaSets(metaKeys);
       let parent2children: Record<string, Set<string>> = {};
       let child2ancestor: Record<string, string> = {};
@@ -78,7 +82,7 @@ const FacetTable: React.FC<FacetTableProps> = ({
         const metadata: TrackModel["metadata"] = {};
         for (let [metaKey, metaValue] of Object.entries(track.metadata ?? {})) {
           if (Array.isArray(metaValue)) {
-            metaValue = _.uniq(metaValue);
+            metaValue = uniq(metaValue);
             if (metaValue.length > 1) {
               for (let [idx, ele] of metaValue.entries()) {
                 if (idx < metaValue.length - 1) {
@@ -115,7 +119,7 @@ const FacetTable: React.FC<FacetTableProps> = ({
           } else {
             lastValue = metaValue;
           }
-          if (_.has(parent2children, lastValue)) {
+          if (has(parent2children, lastValue)) {
             if (Array.isArray(metaValue)) {
               newValue = [...metaValue, `(${lastValue})`];
             } else {
@@ -213,7 +217,7 @@ const FacetTable: React.FC<FacetTableProps> = ({
       attrList = state.columnList;
     }
 
-    const index = _.findIndex(attrList, ["name", name]);
+    const index = findIndex(attrList, ["name", name]);
 
     const isExpanded = !attrList[index].expanded;
     const newAttr = { ...attrList[index], expanded: isExpanded };
@@ -245,7 +249,7 @@ const FacetTable: React.FC<FacetTableProps> = ({
   const removeChild = (list: FacetHeader[], parentName: string) => {
     if (state.parent2children[parentName]) {
       for (let item of state.parent2children[parentName]) {
-        _.remove(list, (n) => n.name === item);
+        remove(list, (n) => n.name === item);
         removeChild(list, item);
       }
     }

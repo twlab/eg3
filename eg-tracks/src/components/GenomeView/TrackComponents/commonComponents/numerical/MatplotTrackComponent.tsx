@@ -1,6 +1,9 @@
 import React, { useCallback, useMemo, useRef } from "react";
 
-import _ from "lodash";
+import flatten from "lodash/flatten";
+import isEqual from "lodash/isEqual";
+import lodashMax from "lodash/max";
+import lodashMin from "lodash/min";
 import { scaleLinear } from "d3-scale";
 import memoizeOne from "memoize-one";
 import Smooth from "array-smooth";
@@ -108,13 +111,13 @@ const MatplotTrackComponent: React.FC<MatplotTrackProps> = (props) => {
             It comes directly from the `ViewExpansion` object from `RegionExpander.ts`
         */
 
-      const visibleValues = _.flatten(
+      const visibleValues = flatten(
         xToValue.map((d) =>
           d.slice(props.viewWindow.start, props.viewWindow.end),
         ),
       );
-      let max: any = _.max(visibleValues) || 0; // in case undefined returned here, cause maxboth be undefined too
-      let min: any = _.min(visibleValues) || 0;
+      let max: any = lodashMax(visibleValues) || 0; // in case undefined returned here, cause maxboth be undefined too
+      let min: any = lodashMin(visibleValues) || 0;
       if (yScale === ScaleChoices.FIXED) {
         max = yMax ? yMax : max;
         min = yMin ? yMin : min;
@@ -179,11 +182,11 @@ const MatplotTrackComponent: React.FC<MatplotTrackProps> = (props) => {
     initialLoad ||
     options.forceSvg ||
     (dataIdx === currentViewDataIdx.current &&
-      !_.isEqual(viewWindow, currentViewWindow.current) &&
+      !isEqual(viewWindow, currentViewWindow.current) &&
       (!(scales.max === currentScale.current?.max) ||
         !(scales.min === currentScale.current?.min))) ||
     dataIdx !== currentViewDataIdx.current ||
-    !_.isEqual(options, currentViewOptions.current) ||
+    !isEqual(options, currentViewOptions.current) ||
     windowWidth !== currentWindowWidth.current
   ) {
     visualizer = (

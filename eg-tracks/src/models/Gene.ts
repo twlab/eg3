@@ -1,6 +1,7 @@
 import Feature from "./Feature";
 import ChromosomeInterval from "./ChromosomeInterval";
-import _ from "lodash";
+import trim from "lodash/trim";
+import zip from "lodash/zip";
 import OpenInterval from "./OpenInterval";
 import { FeatureSegment } from "./FeatureSegment";
 
@@ -92,13 +93,13 @@ class Gene extends Feature {
     }
 
     const codingInterval = new OpenInterval(cdsStart, cdsEnd);
-    const parsedExonStarts = _.trim(exonStarts, ",")
+    const parsedExonStarts = trim(exonStarts, ",")
       .split(",")
       .map((n) => Number.parseInt(n, 10));
-    const parsedExonEnds = _.trim(exonEnds, ",")
+    const parsedExonEnds = trim(exonEnds, ",")
       .split(",")
       .map((n) => Number.parseInt(n, 10));
-    const exons = _.zip(parsedExonStarts, parsedExonEnds).map(
+    const exons = zip(parsedExonStarts, parsedExonEnds).map(
       ([start, end]) => new OpenInterval(start!, end!),
     );
 

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import _ from "lodash";
+import cloneDeep from "lodash/cloneDeep";
 
 // React-Table Imports
 import { useTable, useFilters, useSortBy, type CellProps, type Column } from "react-table";
@@ -212,12 +212,12 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
     if (setOnMinus.length === 0) return;
 
     if (event.target.checked) {
-      const originalSetClone = _.cloneDeep(regionSet);
+      const originalSetClone = cloneDeep(regionSet);
       const newSet = regionSet.cloneAndAllPlusStrand();
       setOriginalSet(originalSetClone);
       setRegionSet(newSet);
     } else {
-      const originalSetClone = _.cloneDeep(originalSet);
+      const originalSetClone = cloneDeep(originalSet);
       setOriginalSet(originalSetClone);
     }
   };

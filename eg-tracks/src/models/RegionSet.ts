@@ -1,4 +1,4 @@
-import _ from "lodash";
+import clone from "lodash/clone";
 import Feature, { IFeature, FORWARD_STRAND_CHAR } from "./Feature";
 import NavigationContext from "./NavigationContext";
 import FlankingStrategy, { IFlankingStrategy } from "./FlankingStrategy";
@@ -109,7 +109,7 @@ class RegionSet {
    * @return {RegionSet} cloned and modified version of this
    */
   cloneAndSet(propName: string, value: any): RegionSet {
-    const newSet = _.clone(this);
+    const newSet = clone(this);
     newSet[propName] = value;
     return newSet;
   }

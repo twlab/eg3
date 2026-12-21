@@ -6,7 +6,7 @@
 
 import { referenceGenome } from "../geneSearch/referenceGenome";
 import parseColor from "parse-color";
-import _ from "lodash";
+import uniq from "lodash/uniq";
 // import iwanthue from "iwanthue";
 // import * as THREE from "three";
 import rgba from "color-rgba";
@@ -273,7 +273,7 @@ export function getSecondaryGenomes(current: string, tracks: any[]) {
       genomes.push(tk.metadata.genome);
     }
   });
-  return _.uniq(genomes);
+  return uniq(genomes);
 }
 
 export function variableIsObject(obj: any) {

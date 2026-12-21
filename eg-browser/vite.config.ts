@@ -3,6 +3,8 @@ import react from "@vitejs/plugin-react";
 import path from "path";
 import { version as release } from "./package.json";
 import { genomeValidator } from "./scripts/genomeValidator.mjs";
+import { checkLodash } from "./scripts/checkLodash.mjs";
+import { pdfExportOnly } from "./scripts/pdfExportOnly.mjs";
 import { genomeAssets } from "./scripts/genomeAssets";
 
 import tailwindcss from "@tailwindcss/vite";
@@ -29,10 +31,10 @@ function versionFile(basic: boolean): Plugin {
 const standalone = !process.env.VITEST;
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), tailwindcss(), versionFile(mode === "basic"), genomeValidator(), standalone && genomeAssets()],
+  plugins: [react(), tailwindcss(), versionFile(mode === "basic"), genomeValidator(), checkLodash(), pdfExportOnly(), standalone && genomeAssets()],
   // Inspect the actual worker bundle, including transitive dependencies.
   worker: {
-    plugins: () => [{
+    plugins: () => [checkLodash(), {
       name: "check-worker-readers",
       renderChunk(_, chunk) {
         for (const [id, module] of Object.entries(chunk.modules)) {

@@ -1,5 +1,43 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { inflateSync } from "node:zlib";
+
+// Supply a synthetic microscopy tile when the ruler remounts for Retake.
+// This exercises the normal capture and conversion with no image server.
+async function addInlineTile(page) {
+  await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 9;
+    canvas.height = 5;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#ab3456";
+    ctx.fillRect(0, 0, 9, 5);
+    const observer = new MutationObserver(() => {
+      const plots = document.querySelectorAll(".eg-figure-measure .Track svg");
+      if (!plots.length) return;
+      observer.disconnect();
+      for (const plot of plots) {
+        const x = plot.clientWidth / 2;
+        plot.insertAdjacentHTML("beforeend", `
+          <image x="${x}" width="45" height="25" xlink:href="${canvas.toDataURL()}"/>
+          <text x="${x}" y="14">Tile</text>`);
+      }
+    });
+    observer.observe(document.querySelector(".eg-figure"), { childList: true, subtree: true });
+  });
+}
+
+function checkMixedPdf(file) {
+  // jsPDF compresses the page operators and RGB pixels in separate streams.
+  const pdf = file.toString("latin1");
+  assert.match(pdf, /\/Subtype\s+\/Image\s+\/Width\s+9\s+\/Height\s+5\b/);
+  const streams = Array.from(pdf.matchAll(/\nstream\r?\n([\s\S]*?)\r?\nendstream/g),
+    ([, data]) => inflateSync(Buffer.from(data, "latin1")));
+  assert.ok(streams.some(data => data.includes(Buffer.from([0xab, 0x34, 0x56]))), "Missing tile color");
+  // The page must draw the tile, then paint its text as selectable type.
+  assert.ok(streams.some(data => /\/I\d+ Do\b[\s\S]*\(Tile\) Tj/.test(data.toString("latin1"))),
+    "Missing image drawing or vector label");
+}
 
 // Run with the same offline site and intercepted requests as check-panels.
 export async function checkFigures(page, site) {
@@ -82,17 +120,19 @@ export async function checkFigures(page, site) {
     assert.match(pdf, /\/Count 1\b/);
     assert.doesNotMatch(pdf, /\/Subtype \/Image/);
     assert.ok(pdfRequests.length > 0);
+    await addInlineTile(page);
     await button("Retake Screenshot").click();
     await preview.waitFor();
     assert.equal(await title.inputValue(), "Sample 1");
     assert.equal(await panel.getByLabel("PNG scale").inputValue(), "3");
+    checkMixedPdf(await capture("PDF"));
     await button("100%").click();
     await page.setViewportSize({ width: 360, height: 780 });
     await page.waitForFunction(() => {
       const form = document.querySelector(".eg-figure");
       return form && form.scrollWidth <= form.clientWidth + 1 && form.clientWidth < 360;
     });
-    console.log("Passed screenshot selection, retake, SVG, PNG, PDF, font and narrow layout checks.");
+    console.log("Passed screenshot selection, retake, SVG, PNG, vector and mixed PDF, font and narrow layout checks.");
   } finally {
     release();
     await page.setViewportSize({ width: 1380, height: 824 });

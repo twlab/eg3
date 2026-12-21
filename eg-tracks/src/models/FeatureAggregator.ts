@@ -1,4 +1,9 @@
-import _ from "lodash";
+import max from "lodash/max";
+import maxBy from "lodash/maxBy";
+import mean from "lodash/mean";
+import meanBy from "lodash/meanBy";
+import minBy from "lodash/minBy";
+import sumBy from "lodash/sumBy";
 import { Feature, getFeatureValue } from "./Feature";
 import DisplayedRegionModel from "./DisplayedRegionModel";
 import { FeaturePlacer, PlacementMode } from "./getXSpan/FeaturePlacer";
@@ -19,17 +24,17 @@ aggregateFunctions[AggregatorTypes.COUNT] = (records: any[]) => records.length;
 // Read the value through getFeatureValue so both formatted Features (`value`)
 // and raw records (`score`) aggregate identically.
 aggregateFunctions[AggregatorTypes.SUM] = (records: any[]) =>
-  records.length > 0 ? _.sumBy(records, getFeatureValue) : null;
+  records.length > 0 ? sumBy(records, getFeatureValue) : null;
 // For mean, min, and max; if passed an empty array, returns null
 aggregateFunctions[AggregatorTypes.MEAN] = (records: any[]) =>
-  records.length > 0 ? _.meanBy(records, getFeatureValue) : null;
+  records.length > 0 ? meanBy(records, getFeatureValue) : null;
 aggregateFunctions[AggregatorTypes.MIN] = (records: any[]) =>
   records.length > 0
-    ? getFeatureValue(_.minBy(records, getFeatureValue))
+    ? getFeatureValue(minBy(records, getFeatureValue))
     : null;
 aggregateFunctions[AggregatorTypes.MAX] = (records: any[]) =>
   records.length > 0
-    ? getFeatureValue(_.maxBy(records, getFeatureValue))
+    ? getFeatureValue(maxBy(records, getFeatureValue))
     : null;
 
 // aggregateFunctions[AggregatorTypes.IMAGECOUNT] = (records: any[]) =>
@@ -62,7 +67,7 @@ arrayAggregateFunctions[ArrayAggregatorTypes.MEAN] = (records: any[]) =>
  */
 export function calMeanOfArrays(records: any[], dataKeyName: string) {
   const valuesArray = records.map((record) => record[dataKeyName]);
-  const maxLen = _.max(valuesArray.map((v) => v.length));
+  const maxLen = max(valuesArray.map((v) => v.length));
   let i, j, tmp;
   const results = Array(maxLen).fill(null);
   for (i = 0; i < maxLen; i++) {
@@ -76,7 +81,7 @@ export function calMeanOfArrays(records: any[], dataKeyName: string) {
     }
     results[i] = tmp.slice();
   }
-  return results.map((v) => _.mean(v));
+  return results.map((v) => mean(v));
 }
 
 export const DefaultAggregators = {

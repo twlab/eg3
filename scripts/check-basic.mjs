@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
 import { unzipSync } from "fflate";
+import { checkFigures } from "./check-figures.mjs";
 
 const dist = path.resolve("eg-browser/dist-basic");
 const site = "https://mirror.example.test/browser/";
@@ -62,6 +63,7 @@ try {
   await page.waitForFunction(node => !node.isConnected, previous);
   await ruler.waitFor();
   await page.locator(".eg-view-scale strong").filter({ hasText: /\b15(?:\.0)?\s*kb\b/i }).waitFor();
+  await checkFigures(page, site);
   assert.deepEqual(requests, [], "Unavailable tracks should not fetch source data");
   assert.deepEqual(errors, []);
   console.log("Basic mirror loaded hg38, skipped dynamic and 3D files, hid Export Movie and zoomed the ruler.");
