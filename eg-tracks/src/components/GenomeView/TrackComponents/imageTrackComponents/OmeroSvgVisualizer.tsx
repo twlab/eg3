@@ -1,6 +1,6 @@
 import React from "react";
 import PropTypes from "prop-types";
-import _ from "lodash";
+import flatten from "lodash/flatten";
 import OpenInterval from "../../../../models/OpenInterval";
 
 import { ensureMaxListLength } from "../../../../models/util";
@@ -56,7 +56,7 @@ export class OmeroSvgVisualizer extends React.PureComponent<
 
   fetchAllImage = async () => {
     const { data } = this.props;
-    const imageAllIds = _.flatten(
+    const imageAllIds = flatten(
       data.map((d) => d.images.map((img) => img.imageId))
     );
     const imageIds = ensureMaxListLength(imageAllIds, MAX_NUMBER_THUMBNAILS);

@@ -1,5 +1,6 @@
 import OpenInterval from "./OpenInterval";
-import _ from "lodash";
+import groupBy from "lodash/groupBy";
+import identity from "lodash/identity";
 
 /**
  * The plain-object version of ChromosomeInterval, without any methods.
@@ -70,7 +71,7 @@ class ChromosomeInterval extends OpenInterval implements IChromosomeInterval {
     mergeDistance: number,
     iteratee: (object: T) => ChromosomeInterval
   ): Array<MergedLocus<T>> {
-    const groupedByChromosome = _.groupBy(objects, (obj) => iteratee(obj).chr);
+    const groupedByChromosome = groupBy(objects, (obj) => iteratee(obj).chr);
     const merged: Array<any> = [];
     for (const chrName in groupedByChromosome) {
       const objectsForChromosome = groupedByChromosome[chrName];
@@ -127,7 +128,7 @@ class ChromosomeInterval extends OpenInterval implements IChromosomeInterval {
     const mergeInfos = ChromosomeInterval.mergeAdvanced(
       intervals,
       mergeDistance,
-      _.identity
+      identity
     );
     return mergeInfos.map((info) => info.locus);
   }

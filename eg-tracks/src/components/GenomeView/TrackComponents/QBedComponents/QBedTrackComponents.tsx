@@ -1,5 +1,7 @@
 import React, { JSX, useCallback, useMemo, useRef } from "react";
-import _ from "lodash";
+import flatten from "lodash/flatten";
+import isEqual from "lodash/isEqual";
+import lodashMax from "lodash/max";
 import { scaleLinear, scaleLog } from "d3-scale";
 import GenomicCoordinates from "../commonComponents/numerical/GenomicCoordinates";
 import {
@@ -92,7 +94,7 @@ const QBedTrackComponents: React.FC<QBedTrackProps> = (props) => {
       props.viewWindow.start,
       props.viewWindow.end,
     );
-    let max = _.max(_.flatten(visibleValues).map((x: any) => x.value)) || 0;
+    let max = lodashMax(flatten(visibleValues).map((x: any) => x.value)) || 0;
     let min = 0;
     if (yScale === ScaleChoices.FIXED) {
       max = yMax ? yMax : max;
@@ -227,11 +229,11 @@ const QBedTrackComponents: React.FC<QBedTrackProps> = (props) => {
     initialLoad ||
     options.forceSvg ||
     (dataIdx === currentViewDataIdx.current &&
-      !_.isEqual(viewWindow, currentViewWindow.current) &&
+      !isEqual(viewWindow, currentViewWindow.current) &&
       (!(scalesRef.current.max === currentScale.current?.max) ||
         !(scalesRef.current.min === currentScale.current?.min))) ||
     dataIdx !== currentViewDataIdx.current ||
-    !_.isEqual(options, currentViewOptions.current) ||
+    !isEqual(options, currentViewOptions.current) ||
     !options.usePrimaryNav ||
     windowWidth !== currentWindowWidth.current
   ) {

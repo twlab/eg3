@@ -1,4 +1,6 @@
-import _ from "lodash";
+import meanBy from "lodash/meanBy";
+import range from "lodash/range";
+import sortedIndex from "lodash/sortedIndex";
 import type { Feature, NumericalFeature } from "wuepgg3-track";
 import { pcorr } from "wuepgg3-track/src/models/util";
 
@@ -26,7 +28,7 @@ export function genePlotRows(regions: Feature[], signals: NumericalFeature[][], 
     // Retain the original rounded bin width and final partial bin. Short
     // intervals need a minimum step of one base and may have fewer bins.
     const step = Math.max(1, Math.round((end - start) / dataPoints));
-    const lefts = _.range(start, end - step / 2, step);
+    const lefts = range(start, end - step / 2, step);
     const rights = lefts.map((left, i) => (i === lefts.length - 1 ? end : left + step));
     const totals = lefts.map(() => 0);
     for (const item of signals[index] ?? []) {
@@ -34,7 +36,7 @@ export function genePlotRows(regions: Feature[], signals: NumericalFeature[][], 
       hasSignal = true;
       // As in the original Gene Plot, each record contributes its whole
       // length-weighted value to the bin containing its end coordinate.
-      const bin = Math.min(_.sortedIndex(rights, item.locus.end), totals.length - 1);
+      const bin = Math.min(sortedIndex(rights, item.locus.end), totals.length - 1);
       totals[bin] += item.locus.getLength() * Number(item.value);
     }
     const values = totals.map((sum, i) => sum / (rights[i] - lefts[i]));
@@ -52,8 +54,8 @@ export function scatterPlotPoints(
   const points = regions.flatMap((region, index) => {
     // Average records, not bases. Drop incomplete pairs together so region
     // labels and both coordinates always refer to the same interval.
-    const x = _.meanBy(xValues[index], (item) => Number(item.value));
-    const y = _.meanBy(yValues[index], (item) => Number(item.value));
+    const x = meanBy(xValues[index], (item) => Number(item.value));
+    const y = meanBy(yValues[index], (item) => Number(item.value));
     return Number.isFinite(x) && Number.isFinite(y) ? [{ name: region.getName(), x, y }] : [];
   });
   const xs = points.map((point) => point.x);

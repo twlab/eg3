@@ -139,6 +139,10 @@ Use a current Node.js 22 release for the guide. Yarn warns about two intentional
 
 The track readers use the `buffer` package in the browser. Keep it as a direct dependency of `eg-tracks` when changing build plugins. Test both the standalone and embedded builds with the commands above.
 
+Import Lodash methods separately, e.g. `import groupBy from "lodash/groupBy"`. The site and embed builds check the generated JavaScript, including workers, for the full Lodash library.
+
+Screenshot PDF export draws SVG with `svg2pdf.js` and jsPDF. The production builds omit the optional converters for jsPDF's `html()` and `addSvgAsImage()`. If you upgrade jsPDF or need either method, review [the build plugin](eg-browser/scripts/pdfExportOnly.mjs) and its tests. The Full and Basic browser checks cover both vector figures and inline images with selectable text.
+
 See [Run your own copy](https://epgg.github.io/installation) in the documentation for building, deploying and settings.
 
 ## Embed EG3 on a website

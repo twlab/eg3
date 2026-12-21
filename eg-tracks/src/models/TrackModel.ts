@@ -1,4 +1,4 @@
-import _ from "lodash";
+import lodashClone from "lodash/clone";
 import { variableIsObject } from "./util";
 
 import { TrackOptions } from "../types";
@@ -146,7 +146,7 @@ export class TrackModel {
   }
 
   serialize() {
-    const plainObject = _.clone(this);
+    const plainObject = lodashClone(this);
     // @ts-ignore
     delete plainObject.id;
     return plainObject;
@@ -228,7 +228,7 @@ export class TrackModel {
    * @return {TrackModel} a shallow copy of this
    */
   clone(): TrackModel {
-    return _.clone(this);
+    return lodashClone(this);
   }
 
   /**
@@ -255,9 +255,9 @@ export class TrackModel {
    * @return {TrackModel} shallow clone of this
    */
   _cloneThisAndProp(prop: string): TrackModel {
-    const clone = _.clone(this);
+    const clone = lodashClone(this);
     // @ts-ignore
-    clone[prop] = _.clone(this[prop]);
+    clone[prop] = lodashClone(this[prop]);
     return clone;
   }
 }

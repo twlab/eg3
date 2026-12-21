@@ -1,4 +1,6 @@
-import _ from "lodash";
+import groupBy from "lodash/groupBy";
+import meanBy from "lodash/meanBy";
+import partition from "lodash/partition";
 
 /**
  * Column indices of a raw MethylC bed-like record (as returned by the tabix
@@ -66,14 +68,14 @@ const MethylCRecord = {
     if (records.length === 0) {
       return null;
     }
-    const depth = _.meanBy(records, getRecordDepth);
-    const groupedByContext = _.groupBy(records, getRecordContext);
+    const depth = meanBy(records, getRecordDepth);
+    const groupedByContext = groupBy(records, getRecordContext);
     const contextValues: Array<any> = [];
     for (const contextName in groupedByContext) {
       const recordsOfThatContext = groupedByContext[contextName];
       contextValues.push({
         context: contextName,
-        value: _.meanBy(recordsOfThatContext, getRecordValue),
+        value: meanBy(recordsOfThatContext, getRecordValue),
       });
     }
     return {
@@ -100,7 +102,7 @@ const MethylCRecord = {
    * @return {AggregationByStrandResult}
    */
   aggregateByStrand(records: any[]): AggregationByStrandResult {
-    const [forwardStrandRecords, reverseStrandRecords] = _.partition(
+    const [forwardStrandRecords, reverseStrandRecords] = partition(
       records,
       getRecordIsForwardStrand,
     );

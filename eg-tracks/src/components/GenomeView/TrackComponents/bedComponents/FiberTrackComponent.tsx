@@ -1,5 +1,5 @@
 import React, { useRef, useMemo } from "react";
-import _ from "lodash";
+import max from "lodash/max";
 import { scaleLinear } from "d3-scale";
 // import FiberAnnotation from "./FiberAnnotation";
 
@@ -184,9 +184,9 @@ const FiberTrackComponent: React.FC<FiberTrackProps> = (props) => {
 
   const computeScales = (xMap: AggregatedFiber[], height: number) => {
     const pcts = xMap.map((x) => x.on / (x.on + x.off));
-    const maxPct: any = _.max(pcts);
+    const maxPct: any = max(pcts);
     const counts = xMap.map((x) => x.count);
-    const maxCount: any = _.max(counts);
+    const maxCount: any = max(counts);
     return {
       pctToY: scaleLinear()
         .domain([maxPct, 0])

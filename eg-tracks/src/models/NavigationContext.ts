@@ -1,4 +1,6 @@
-import _ from "lodash";
+import groupBy from "lodash/groupBy";
+import sortedLastIndex from "lodash/sortedLastIndex";
+import sumBy from "lodash/sumBy";
 import OpenInterval from "./OpenInterval";
 import { FeatureSegment } from "./FeatureSegment";
 import ChromosomeInterval from "./ChromosomeInterval";
@@ -72,7 +74,7 @@ class NavigationContext {
     this._features = features;
     this._minCoordinateForFeature = new Map();
     this._sortedFeatureStarts = [];
-    this._featuresForChr = _.groupBy(
+    this._featuresForChr = groupBy(
       features,
       (feature) => feature.getLocus().chr,
     );
@@ -191,7 +193,7 @@ class NavigationContext {
     }
 
     // Index of the feature that contains the context coordinate
-    const index = _.sortedLastIndex(this._sortedFeatureStarts, base) - 1;
+    const index = sortedLastIndex(this._sortedFeatureStarts, base) - 1;
     const feature = this._features[index];
     const coordinate = base - this._sortedFeatureStarts[index];
     return this._flipIfReverseStrand(
@@ -265,7 +267,7 @@ class NavigationContext {
     const gapFeaturesBefore = this._features
       .slice(0, featureIndex)
       .filter(NavigationContext.isGapFeature);
-    let gapBasesBefore = _.sumBy(gapFeaturesBefore, (feature) =>
+    let gapBasesBefore = sumBy(gapFeaturesBefore, (feature) =>
       feature.getLength(),
     );
     if (NavigationContext.isGapFeature(featureCoordinate.feature)) {

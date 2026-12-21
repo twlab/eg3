@@ -3,7 +3,7 @@
  *
  * @author Chanrung(Chad) Seng, Silas Hsu
  */
-import _ from "lodash";
+import sumBy from "lodash/sumBy";
 
 export const GAP_CHAR = "-";
 
@@ -14,7 +14,7 @@ export const GAP_CHAR = "-";
  * @return {number} the number of bases in the sequence
  */
 export function countBases(sequence: string): number {
-  return _.sumBy(sequence, (char) => (char === GAP_CHAR ? 0 : 1));
+  return sumBy(sequence, (char) => (char === GAP_CHAR ? 0 : 1));
 }
 
 export interface SequenceSegment {

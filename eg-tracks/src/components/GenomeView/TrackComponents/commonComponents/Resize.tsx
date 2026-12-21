@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { ResizeObserver } from "@juggle/resize-observer";
-import { debounce } from "lodash";
+import debounce from "lodash/debounce";
 
 export function observeTrackWidth(container: HTMLDivElement, setWidth: (width: number) => void) {
   let measured = container.clientWidth;

@@ -75,7 +75,6 @@ import OmeroTrackComponents, {
   MAX_NUMBER_THUMBNAILS,
   THUMBNAIL_PADDING,
 } from "./imageTrackComponents/OmeroTrackComponents";
-import _ from "lodash";
 import RulerComponent from "./RulerComponents/RulerComponent";
 import HoverToolTip from "./commonComponents/HoverToolTips/HoverToolTip";
 import QBed from "../../../models/QBed";

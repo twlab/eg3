@@ -1,5 +1,7 @@
 import React, { useMemo, useRef, useCallback } from "react";
-import _ from "lodash";
+import isEqual from "lodash/isEqual";
+import maxBy from "lodash/maxBy";
+import minBy from "lodash/minBy";
 import { scaleLinear } from "d3-scale";
 import * as d3 from "d3";
 import TrackLegend from "../TrackLegend";
@@ -150,8 +152,8 @@ const BoxplotTrackComponents: React.FC<BoxplotTrackProps> = (props) => {
           visibleValues.push(xMap[x]);
         }
       });
-      const maxValue = _.maxBy(visibleValues, "max");
-      const minValue = _.minBy(visibleValues, "min");
+      const maxValue = maxBy(visibleValues, "max");
+      const minValue = minBy(visibleValues, "min");
       const max = maxValue ? maxValue.max : 1;
       const min = minValue ? minValue.min : 0;
       return {
@@ -180,10 +182,10 @@ const BoxplotTrackComponents: React.FC<BoxplotTrackProps> = (props) => {
     initialLoad ||
     options.forceSvg ||
     (dataIdx === currentViewDataIdx.current &&
-      !_.isEqual(viewWindow, currentViewWindow.current) &&
+      !isEqual(viewWindow, currentViewWindow.current) &&
       (!(scales.max === currentScale.current?.max) ||
         !(scales.min === currentScale.current?.min))) ||
-    !_.isEqual(options, currentViewOptions.current) ||
+    !isEqual(options, currentViewOptions.current) ||
     dataIdx !== currentViewDataIdx.current ||
     !options.usePrimaryNav ||
     windowWidth !== currentWindowWidth.current

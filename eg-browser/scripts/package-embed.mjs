@@ -11,6 +11,8 @@ import { transform } from "esbuild";
 import postcss from "postcss";
 import { zipSync } from "fflate";
 import { genomeValidator } from "./genomeValidator.mjs";
+import { checkLodash } from "./checkLodash.mjs";
+import { pdfExportOnly } from "./pdfExportOnly.mjs";
 import { writeEmbedDownloads } from "../../scripts/embed-downloads.mjs";
 import { createNotices } from "./embed-notices.mjs";
 
@@ -36,7 +38,7 @@ const defines = {
 
 // Check the actual Rollup graph, including inline workers, before minification.
 function viewerPlugins(basic) {
-  return [notices.plugin, genomeValidator(notices), basic && {
+  return [notices.plugin, checkLodash(), genomeValidator(notices), basic && {
     name: "check-basic-viewer",
     renderChunk(_, chunk) {
       for (const id of Object.keys(chunk.modules)) {
@@ -125,8 +127,8 @@ function scopeStyles(css) {
 async function fullBrowser(stage) {
   await build({
     root, configFile: false, publicDir: false, envFile: false, logLevel: "error",
-    worker: { plugins: () => [notices.plugin] },
-    plugins: [notices.plugin, genomeValidator(notices), react(), tailwindcss()], define: defines,
+    worker: { plugins: () => [notices.plugin, checkLodash()] },
+    plugins: [notices.plugin, genomeValidator(notices), checkLodash(), pdfExportOnly(), react(), tailwindcss()], define: defines,
     resolve: { alias: { "@": path.join(root, "src") } },
     build: {
       outDir: stage, emptyOutDir: false,

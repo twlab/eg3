@@ -4,7 +4,7 @@ import {
   ArrowTurnDownLeftIcon,
 } from "@heroicons/react/24/outline";
 
-import _ from "lodash";
+import isEmpty from "lodash/isEmpty";
 import { motion, AnimatePresence } from "framer-motion";
 import { AppStateSaver, generateUUID, HELP_LINKS } from "wuepgg3-track";
 import type { BundleProps } from "./Session";
@@ -191,7 +191,7 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
 
   const downloadWholeBundle = async () => {
     const { sessionsInBundle } = bundle;
-    if (_.isEmpty(sessionsInBundle)) {
+    if (isEmpty(sessionsInBundle)) {
       console.log("Session bundle is empty, skipping...", "error", 2000);
       return;
     }

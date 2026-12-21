@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect, useRef } from "react";
-import _ from "lodash";
+import groupBy from "lodash/groupBy";
 import { useStore } from "react-redux";
 import type { RootState } from "@/lib/redux/createStore";
 import { useHubAssemblies, type PublicHub } from "./useHubAssemblies";
@@ -83,7 +83,7 @@ export default function PublicDataHubs() {
   [assemblies]);
 
   const filtered = useMemo(() => searchHubs(hubs, queries.hubs), [hubs, queries.hubs]);
-  const groupedHubs = _.groupBy(filtered, "collection");
+  const groupedHubs = groupBy(filtered, "collection");
   const searchTracks = useMemo(() => searchingTracks ? indexLoadedTracks(publicTracksPool, genome) : null,
     [searchingTracks, publicTracksPool, genome]);
   const results = useMemo(() => searchTracks?.(queries.tracks) ?? [], [searchTracks, queries.tracks]);

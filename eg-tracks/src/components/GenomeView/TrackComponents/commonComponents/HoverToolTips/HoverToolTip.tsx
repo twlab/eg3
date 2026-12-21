@@ -6,7 +6,8 @@ import HorizontalFragment from "../../GenomeAlignComponents/HorizontalFragment";
 import GenomicCoordinates from "../numerical/GenomicCoordinates";
 import TrackModel from "../../../../../models/TrackModel";
 import { getContrastingColor } from "../../../../../models/util";
-import _ from "lodash";
+import sortBy from "lodash/sortBy";
+import truncate from "lodash/truncate";
 import pointInPolygon from "point-in-polygon";
 interface HoverToolTipProps {
   data: any;
@@ -114,7 +115,7 @@ export const getHoverTooltip = {
           <td>{quantum.value}</td>
           <td>{quantum.strand}</td>
           <td>
-            {_.truncate(quantum.annotation, {
+            {truncate(quantum.annotation, {
               length: 75,
               separator: /[,; ]/,
             })}
@@ -346,7 +347,7 @@ export const getHoverTooltip = {
         }
         let dataElements: Array<any> = [];
         // Sort alphabetically by context name first
-        const contextValues = _.sortBy(dataAtPixel.contextValues, "context");
+        const contextValues = sortBy(dataAtPixel.contextValues, "context");
         for (let contextData of contextValues) {
           const contextName = contextData.context;
           const color = (colorsForContext[contextName] || dataObj.options.CG)
@@ -481,7 +482,7 @@ export const getHoverTooltip = {
       if (dataObj.options.greedyTooltip) {
         const arcs = findArcs(relativeX, relativeY);
         if (arcs.length) {
-          const sortedArcs = _.sortBy(arcs, (arc) => arc[4].score);
+          const sortedArcs = sortBy(arcs, (arc) => arc[4].score);
           // const tops =
           //     sortedArcs.length > 2
           //         ? sortedArcs.slice(sortedArcs.length - 3, sortedArcs.length).reverse()

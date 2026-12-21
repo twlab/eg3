@@ -7,7 +7,8 @@ import {
 } from "redux-persist";
 import createWebStorage from "redux-persist/lib/storage/createWebStorage";
 import undoable from "redux-undo";
-import { isEqual, omit } from "lodash";
+import isEqual from "lodash/isEqual";
+import omit from "lodash/omit";
 
 import browserReducer from "./slices/browserSlice";
 import genomeHubReducer from "./slices/genomeHubSlice";

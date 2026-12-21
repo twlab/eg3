@@ -1,4 +1,5 @@
-import _ from "lodash";
+import flatMap from "lodash/flatMap";
+import sortedLastIndex from "lodash/sortedLastIndex";
 // import Straw from 'hic-straw/src/straw';
 // import HicStraw from "hic-straw/dist/hic-straw";
 // import HicStraw from "hic-straw/dist/hic-straw.esm.js";
@@ -219,7 +220,7 @@ export class HicSource {
     }
     const dataForEachSegment = await Promise.all(promises);
 
-    return _.flatMap(dataForEachSegment);
+    return flatMap(dataForEachSegment);
     // return ensureMaxListLength(_.flatMap(dataForEachSegment), 5000);
   }
 
@@ -308,7 +309,7 @@ function overviewLoci(chromosomes: FileChromosome[], genome: NavigationContext, 
     let locus: ChromosomeInterval | undefined;
     // An overview bin can straddle a chromosome boundary. Represent each
     // count once, clipped to the chromosome with the largest overlap.
-    for (let i = _.sortedLastIndex(starts, left) - 1; i >= 0 && i < spans.length; i++) {
+    for (let i = sortedLastIndex(starts, left) - 1; i >= 0 && i < spans.length; i++) {
       const { chr, start, end } = spans[i];
       if (start >= right) break;
       const from = Math.max(left, start) - start;

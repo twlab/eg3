@@ -1,4 +1,4 @@
-import _ from "lodash";
+import sumBy from "lodash/sumBy";
 import memoizeOne from "memoize-one";
 // import { GuaranteeMap } from '../../model/GuaranteeMap';
 
@@ -890,11 +890,11 @@ class IntervalPlacer {
 }
 
 function computeCentroid(intervals: OpenInterval[]) {
-  const numerator = _.sumBy(
+  const numerator = sumBy(
     intervals,
     (interval) => 0.5 * interval.getLength() * (interval.start + interval.end)
   );
-  const denominator = _.sumBy(intervals, (interval) => interval.getLength());
+  const denominator = sumBy(intervals, (interval) => interval.getLength());
   return numerator / denominator;
 }
 

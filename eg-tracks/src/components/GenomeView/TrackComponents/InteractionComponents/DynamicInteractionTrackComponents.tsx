@@ -1,5 +1,7 @@
 import React, { useMemo, useRef } from "react";
-import _ from "lodash";
+import isEqual from "lodash/isEqual";
+import lodashMax from "lodash/max";
+import maxBy from "lodash/maxBy";
 import memoizeOne from "memoize-one";
 import { scaleLinear, scalePow } from "d3-scale";
 import { PixiHeatmap } from "./PixiHeatmap";
@@ -76,12 +78,12 @@ const DynamicInteractionTrackComponents: React.FC<
       // is built on magnitude — keyed on the raw score, an all-negative frame
       // would give an inverted domain and render nothing.
       const maxValues = data.map((d: any) => {
-        const maxObj: any = _.maxBy(d, (i: any) => Math.abs(i.score));
+        const maxObj: any = maxBy(d, (i: any) => Math.abs(i.score));
         return maxObj ? Math.abs(maxObj.score) : 1;
       });
       // `_.max` is undefined for an empty frame list — fall back rather than
       // handing d3 an undefined domain bound.
-      const maxScore = _.max(maxValues) ?? 1;
+      const maxScore = lodashMax(maxValues) ?? 1;
       if (scoreScale === ScaleChoices.AUTO) {
         return {
           // Contact scores span a wide range and the max is taken across every
@@ -136,11 +138,11 @@ const DynamicInteractionTrackComponents: React.FC<
     initialLoad ||
     (options as any).forceSvg ||
     (dataIdx === currentViewDataIdx.current &&
-      !_.isEqual(viewWindow, currentViewWindow.current) &&
+      !isEqual(viewWindow, currentViewWindow.current) &&
       (!(scales.max === currentScale.current?.max) ||
         !(scales.min === currentScale.current?.min))) ||
     dataIdx !== currentViewDataIdx.current ||
-    !_.isEqual(options, currentViewOptions.current) ||
+    !isEqual(options, currentViewOptions.current) ||
     windowWidth !== currentWindowWidth.current
   ) {
     const visualizerProps = {

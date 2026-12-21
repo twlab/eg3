@@ -1,7 +1,9 @@
 import React, { useMemo, useCallback, useRef } from "react";
 import PropTypes from "prop-types";
 import memoizeOne from "memoize-one";
-import _ from "lodash";
+import isEqual from "lodash/isEqual";
+import lodashMax from "lodash/max";
+import lodashMin from "lodash/min";
 import { scaleLinear } from "d3-scale";
 import {
   FeatureAggregator,
@@ -105,8 +107,8 @@ const DynamicNumericalTrack: React.FC<DynamicNumericalTrackProps> = (props) => {
     memoizeOne((xToValue, height) => {
       const visibleValues = xToValue.slice(viewWindow.start, viewWindow.end);
       // The bars start at zero, even when every visible sample is negative.
-      const min = Math.min(0, _.min(visibleValues.map(x => _.min(x))) ?? 0);
-      const upper = Math.max(0, _.max(visibleValues.map(x => _.max(x))) ?? 0);
+      const min = Math.min(0, lodashMin(visibleValues.map(x => lodashMin(x))) ?? 0);
+      const upper = Math.max(0, lodashMax(visibleValues.map(x => lodashMax(x))) ?? 0);
       const max = min === 0 && upper === 0 ? 1 : upper;
       return {
         valueToY: scaleLinear()
@@ -144,11 +146,11 @@ const DynamicNumericalTrack: React.FC<DynamicNumericalTrackProps> = (props) => {
     initialLoad ||
     (options as any).forceSvg ||
     (dataIdx === currentViewDataIdx.current &&
-      !_.isEqual(viewWindow, currentViewWindow.current) &&
+      !isEqual(viewWindow, currentViewWindow.current) &&
       (!(scales.max === currentScale.current?.max) ||
         !(scales.min === currentScale.current?.min))) ||
     dataIdx !== currentViewDataIdx.current ||
-    !_.isEqual(options, currentViewOptions.current) ||
+    !isEqual(options, currentViewOptions.current) ||
     windowWidth !== currentWindowWidth.current
   ) {
     visualizer = (

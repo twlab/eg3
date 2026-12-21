@@ -1,6 +1,6 @@
 import PropTypes from "prop-types";
 import React from "react";
-import _ from "lodash";
+import isEmpty from "lodash/isEmpty";
 import Feature, {
   getFeatureHasStrand,
   getFeatureLength,
@@ -40,7 +40,7 @@ class FeatureDetail extends React.PureComponent<FeatureDetailProps> {
         : name;
     let linkOut;
     if (feature.id) {
-      if (_.isEmpty(queryEndpoint)) {
+      if (isEmpty(queryEndpoint)) {
         if (String(feature.id).startsWith("ENS")) {
           // given the ensembl naming pattern: https://uswest.ensembl.org/info/genome/stable_ids/index.html
           const ensemblURL = `http://www.ensembl.org/Multi/Search/Results?q=${feature.id}`;

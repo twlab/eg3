@@ -1,6 +1,6 @@
 import TrackModel from "../../models/TrackModel";
 import { OmeroTrackConfig } from "./OmeroTrackConfig";
-import _ from "lodash";
+import isEmpty from "lodash/isEmpty";
 
 const IMAGE_URL = "https://idr.openmicroscopy.org/webclient/render_image";
 const IMAGE_URL_SUFFIX = "";
@@ -30,7 +30,7 @@ export class OmeroidrTrackConfig extends OmeroTrackConfig {
       thumbnailUrlSuffix: THUMBNAIL_URL_SUFFIX,
       thumbnailData: THUMBNAIL_DATA,
     };
-    if (_.isEmpty(trackModel.apiConfig)) {
+    if (isEmpty(trackModel.apiConfig)) {
       trackModel.apiConfig = apiConfig;
     }
   }

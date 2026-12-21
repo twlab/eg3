@@ -1,5 +1,6 @@
 import React from "react";
-import _ from "lodash";
+import isEmpty from "lodash/isEmpty";
+import truncate from "lodash/truncate";
 import { CopyToClip } from "../commonComponents/CopyToClipboard";
 import Vcf, { getVariant } from "./Vcf";
 import {
@@ -105,7 +106,7 @@ class VcfDetail extends React.PureComponent<VcfDetailProps> {
             {sampleKeys && sampleKeys.length > SAMPLE_ROWS_THRESHOLD && (
               <span>Showing first {SAMPLE_ROWS_THRESHOLD} samples:</span>
             )}
-            {!_.isEmpty(trimmed) && samplesAsTable(trimmed)}
+            {!isEmpty(trimmed) && samplesAsTable(trimmed)}
           </div>
         </div>
       </div>
@@ -163,7 +164,7 @@ const infoAsTable = (info) => {
       {cols.map((col, idx) => (
         <td key={idx}>
           {Array.isArray(info[col])
-            ? _.truncate(info[col].join(","), {
+            ? truncate(info[col].join(","), {
                 length: 75,
                 separator: /[,; ]/,
               })

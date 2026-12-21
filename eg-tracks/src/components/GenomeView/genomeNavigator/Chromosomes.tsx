@@ -1,7 +1,7 @@
 import React from "react";
 import PropTypes from "prop-types";
 import memoizeOne from "memoize-one";
-import _, { min } from "lodash";
+import throttle from "lodash/throttle";
 
 import { Sequence } from "../TrackComponents/GenomeAlignComponents/Sequence";
 
@@ -100,7 +100,7 @@ class Chromosomes extends React.PureComponent<
     this.fastaSeq = props.genomeConfig.fastaSeq
       ? props.genomeConfig.fastaSeq
       : "";
-    this.fetchSequence = _.throttle(this.fetchSequence, 500);
+    this.fetchSequence = throttle(this.fetchSequence, 500);
     // this.fetchSequence(props);
 
     this.featurePlacer = new FeaturePlacer();

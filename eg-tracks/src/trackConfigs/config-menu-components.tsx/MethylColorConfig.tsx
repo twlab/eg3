@@ -1,6 +1,6 @@
 import React from "react";
 import PropTypes from "prop-types";
-import _ from "lodash";
+import cloneDeep from "lodash/cloneDeep";
 import { ColorConfig } from "./ColorConfig";
 import ColorPicker from "./ColorPicker";
 
@@ -32,7 +32,7 @@ export class MethylColorConfig extends React.Component<MethylColorConfigProps> {
     const contextColors = this.getContextColors();
     const onOptionSet = this.props.onOptionSet;
     if (contextColors && onOptionSet) {
-      const newColors = _.cloneDeep(contextColors);
+      const newColors = cloneDeep(contextColors);
       newColors[contextName][colorPropName] = newColor;
       onOptionSet(OPTION_NAME, newColors);
     }

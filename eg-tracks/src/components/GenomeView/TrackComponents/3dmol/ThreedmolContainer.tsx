@@ -1,6 +1,14 @@
 import React, { useMemo } from "react";
 import { scaleLinear } from "d3-scale";
-import _ from "lodash";
+import debounce from "lodash/debounce";
+import isEmpty from "lodash/isEmpty";
+import isEqual from "lodash/isEqual";
+import lodashMax from "lodash/max";
+import lodashMin from "lodash/min";
+import sortedIndex from "lodash/sortedIndex";
+import sortedLastIndex from "lodash/sortedLastIndex";
+import split from "lodash/split";
+import uniqueId from "lodash/uniqueId";
 import percentile from "percentile";
 import G3dFile from "../../../../getRemoteData/g3dFileV2";
 
@@ -222,7 +230,7 @@ class ThreedmolContainer extends React.Component<
   chromHash: {};
   myRef: React.RefObject<any>;
   myRef2: React.RefObject<any>;
-  private readonly viewerId = _.uniqueId("eg-3d-");
+  private readonly viewerId = uniqueId("eg-3d-");
   modalfg: string;
   modalbg: string;
 
@@ -529,21 +537,21 @@ class ThreedmolContainer extends React.Component<
         this.addAnchors3dToMyArrows(this.props.anchors3d);
       }
     }
-    if (!_.isEqual(myArrows, prevState.myArrows)) {
-      if (!_.isEmpty(myArrows)) {
+    if (!isEqual(myArrows, prevState.myArrows)) {
+      if (!isEmpty(myArrows)) {
         this.drawAnchors3d(modelDisplayConfig);
       } else {
         this.removeAnchors3d();
       }
     }
-    if (!_.isEqual(myShapes, prevState.myShapes)) {
-      if (!_.isEmpty(myShapes)) {
+    if (!isEqual(myShapes, prevState.myShapes)) {
+      if (!isEmpty(myShapes)) {
         this.drawMyShapes(modelDisplayConfig);
       } else {
         this.removeMyShapes();
       }
     }
-    if (!_.isEqual(prevProps.imageInfo, this.props.imageInfo)) {
+    if (!isEqual(prevProps.imageInfo, this.props.imageInfo)) {
       if (this.props.imageInfo) {
         this.drawImageLabel(modelDisplayConfig);
       } else {
@@ -1101,12 +1109,12 @@ class ThreedmolContainer extends React.Component<
         zS.push(atom.z);
       });
     });
-    const maxX = _.max(xS);
-    const minX = _.min(xS);
-    const maxY = _.max(yS);
-    const minY = _.min(yS);
-    const maxZ = _.max(zS);
-    const minZ = _.min(zS);
+    const maxX = lodashMax(xS);
+    const minX = lodashMin(xS);
+    const maxY = lodashMax(yS);
+    const minY = lodashMin(yS);
+    const maxZ = lodashMax(zS);
+    const minZ = lodashMin(zS);
     const p1 = new this.mol.Vector3(minX, minY, minZ);
     const p2 = new this.mol.Vector3(maxX, maxY, maxZ);
     const envelopCenter = new this.mol.Vector3(
@@ -1324,10 +1332,10 @@ class ThreedmolContainer extends React.Component<
     // Both uploaded and individually selected labels live in these groups,
     // including arrows created from optional external anchors.
     const { myShapes, myArrows, modelDisplayConfig } = this.state;
-    if (!_.isEmpty(myShapes)) this.drawMyShapes(modelDisplayConfig);
-    if (!_.isEmpty(myArrows)) this.drawAnchors3d(modelDisplayConfig);
+    if (!isEmpty(myShapes)) this.drawMyShapes(modelDisplayConfig);
+    if (!isEmpty(myArrows)) this.drawAnchors3d(modelDisplayConfig);
     if (this.props.imageInfo) this.drawImageLabel(modelDisplayConfig);
-    if (_.isEmpty(myShapes) && _.isEmpty(myArrows)) this.viewer.render();
+    if (isEmpty(myShapes) && isEmpty(myArrows)) this.viewer.render();
   };
 
   updateLegendColor = (k, color) => {
@@ -1355,8 +1363,8 @@ class ThreedmolContainer extends React.Component<
       for (const { chrom, start, end } of regions) {
         const starts = byHap?.[hap]?.[chrom];
         if (!starts?.length || end <= start) continue;
-        const first = _.sortedLastIndex(starts, start - resolution) + 1;
-        const last = _.sortedIndex(starts, end);
+        const first = sortedLastIndex(starts, start - resolution) + 1;
+        const last = sortedIndex(starts, end);
         if (first > last) continue;
         // A trace needs two vertices. A gene can fit inside a single bin.
         let binStyle = style;
@@ -1457,7 +1465,7 @@ class ThreedmolContainer extends React.Component<
       : [0, 0]; // use percentile instead for better visual
   };
 
-  paintWithBigwig = _.debounce(async (bwUrl, resolution, regions, chooseRegion) => {
+  paintWithBigwig = debounce(async (bwUrl, resolution, regions, chooseRegion) => {
     this.setState({ paintMethod: "score" });
     const {
       legendMinColor,
@@ -1506,7 +1514,7 @@ class ThreedmolContainer extends React.Component<
     }
 
     if (!this.g3dFile || resolution !== this.state.resolution) return;
-    if (_.isEmpty(keepers)) {
+    if (isEmpty(keepers)) {
       this.setState({
         message:
           "bigwig/expression file empty or error parse file, please check your file",
@@ -2087,7 +2095,7 @@ class ThreedmolContainer extends React.Component<
   getAnnotationData = async () => {
     const { annotationFileObject, annoFormat } = this.state;
     if (annoFormat === "cytoband") {
-      if (_.isEmpty(this.cytobandData)) {
+      if (isEmpty(this.cytobandData)) {
         this.formatCytoband();
       }
       return this.cytobandData;
@@ -2258,7 +2266,7 @@ class ThreedmolContainer extends React.Component<
     });
     const anndata = await this.getAnnotationData();
     if (!this.g3dFile) return;
-    if (_.isEmpty(anndata)) {
+    if (isEmpty(anndata)) {
       this.setState({
         message:
           "no system cytoband data, file empty or error parse annotation file, please check your file",
@@ -2293,7 +2301,7 @@ class ThreedmolContainer extends React.Component<
     this.setState({ message: "" });
   };
 
-  paintWithAnnotation = _.debounce((anndata, regions, chooseRegion) => {
+  paintWithAnnotation = debounce((anndata, regions, chooseRegion) => {
     const {
       A,
       B,
@@ -2495,7 +2503,7 @@ class ThreedmolContainer extends React.Component<
       return;
     }
 
-    const splits = _.split(newG3dUrl, "/");
+    const splits = split(newG3dUrl, "/");
     const key = splits[splits.length - 1];
     if (this.newAtoms.hasOwnProperty(key)) {
       this.setState({ message: "g3d url already added, abort" });

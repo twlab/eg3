@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import _ from "lodash";
+import zip from "lodash/zip";
 import { numericalAxis, visibleBounds } from "./NumericalScale";
 import { ScaleChoices } from "../../../../../models/ScaleChoices";
 import { PixiScene } from "./PixiScene";
@@ -78,7 +78,7 @@ const DynamicplotTrackComponent: React.FC<DynamicplotTrackProps> = (props) => {
   const xToValue = xvaluesData ?? data.map((frame) =>
     aggregator.dynamicValues(frame, viewRegion, width, options),
   );
-  const xToValueZipped = useMemo(() => _.zip<number | null>(...xToValue), [xToValue]);
+  const xToValueZipped = useMemo(() => zip<number | null>(...xToValue), [xToValue]);
   const labels = useMemo(() => dynamicLabels?.length
     ? dynamicLabels
     : trackModel.tracks?.map((member) => member.options?.label || member.label || member.name),
