@@ -17,8 +17,14 @@ def require(condition, message):
         raise SystemExit("WashU: " + message)
 
 
+def resolved(path):
+    # Python 3.5 Path.resolve() fails on a new staging directory or asset.
+    # Resolve existing ancestors too, so a symlink cannot redirect a write.
+    return Path(os.path.realpath(str(path)))
+
+
 def digest(path):
-    require(not path.is_symlink() and path.resolve() == path, "unexpected symbolic link")
+    require(not path.is_symlink() and resolved(path) == path, "unexpected symbolic link")
     if not path.exists():
         return None
     require(path.is_file(), "expected a regular file")
@@ -44,13 +50,13 @@ def install(source, name, sha):
     dest = ROOT / name
     dest.parent.mkdir(parents=True, exist_ok=True)
     # Keep the temporary file on the destination filesystem for atomic rename.
-    with tempfile.NamedTemporaryFile(dir=dest.parent, prefix=".eg3-", delete=False) as stream:
+    with tempfile.NamedTemporaryFile(dir=str(dest.parent), prefix=".eg3-", delete=False) as stream:
         temp = Path(stream.name)
     try:
-        shutil.copyfile(source / name, temp)
+        shutil.copyfile(str(source / name), str(temp))
         require(digest(temp) == sha, "copy failed verification: " + name)
         temp.chmod(0o644)
-        os.replace(temp, dest)
+        os.replace(str(temp), str(dest))
     finally:
         if temp.exists():
             temp.unlink()
@@ -67,7 +73,7 @@ def deploy(request):
     action, tag = request["action"], request["id"]
     require(re.fullmatch("[a-f0-9]{24}", tag), "invalid transaction ID")
     stage = Path.home() / ("eg3-release-" + tag)
-    require(ROOT.parent not in stage.resolve().parents, "staging must be outside the web root")
+    require(ROOT.parent not in resolved(stage).parents, "staging must be outside the web root")
     if action == "reserve":
         stage.mkdir(mode=0o700)
         return
@@ -84,14 +90,14 @@ def deploy(request):
     require(all(files.get(k, v) == v for k, v in preserved.items()), "would overwrite previous entry")
 
     # Serialize with other releases, including ones started from a different Mac.
-    fcntl.flock(os.open(ROOT, os.O_RDONLY), fcntl.LOCK_EX)
+    fcntl.flock(os.open(str(ROOT), os.O_RDONLY), fcntl.LOCK_EX)
     restoring = action == "restore"
     if not restoring:
         require(tree(candidate) == files, "staged files differ from release")
         verify(before)
     if action == "prepare":
         live = tree(ROOT)
-        shutil.copytree(ROOT, backup, symlinks=True)
+        shutil.copytree(str(ROOT), str(backup), symlinks=True)
     old = tree(backup)
     require(all(old.get(k) == v for k, v in before.items()), "backup differs from previous release")
     receipt = hashlib.sha256(json.dumps([tag, files, before, old], sort_keys=True).encode()).hexdigest()
