@@ -3,14 +3,11 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { checkHubBuilder } from "./check-hub-builder.mjs";
 import { checkGeneBuilder } from "./check-gene-builder.mjs";
+import { checkGenomeProject } from "./check-genome-project.mjs";
 
 // Exercise the installed mirror with empty storage and local files only.
-export async function checkGenomeBuilder(browser, dist, site) {
+async function offlineContext(browser, dist, site) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, serviceWorkers: "block" });
-  const page = await context.newPage();
-  page.setDefaultTimeout(12000);
-  const errors = [];
-  page.on("pageerror", error => errors.push(error.message));
   await context.route("**/*", route => {
     const url = new URL(route.request().url());
     if (!url.href.startsWith(site)) return route.abort();
@@ -19,6 +16,15 @@ export async function checkGenomeBuilder(browser, dist, site) {
     if (!file.startsWith(dist + path.sep)) return route.abort();
     return route.fulfill({ path: file });
   });
+  return context;
+}
+
+export async function checkGenomeBuilder(browser, dist, site) {
+  const context = await offlineContext(browser, dist, site);
+  const page = await context.newPage();
+  page.setDefaultTimeout(12000);
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
 
   const button = name => page.getByRole("button", { name, exact: true });
   const builder = page.locator(".eg-assembly-builder");
@@ -139,4 +145,5 @@ export async function checkGenomeBuilder(browser, dist, site) {
   } finally {
     await context.close();
   }
+  await checkGenomeProject(() => offlineContext(browser, dist, site), site);
 }

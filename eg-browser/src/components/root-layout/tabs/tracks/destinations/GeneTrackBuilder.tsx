@@ -4,23 +4,19 @@ import { generateUUID, TrackModel } from "wuepgg3-track";
 import GeneStructure from "wuepgg3-track/src/components/GenomeView/genomeNavigator/GeneStructure";
 import { refBedGene } from "wuepgg3-track/src/geneSearch/refBed";
 import { TrackFileInput } from "@/components/ui/input/FileInput";
+import { useNavigation } from "@/components/core-navigation/NavigationStack";
 import Button from "@/components/ui/button/Button";
 import useMidSizeNavigationTab from "@/lib/hooks/useMidSizeNavigationTab";
 import useCurrentGenome from "@/lib/hooks/useCurrentGenome";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
 import { selectCurrentSession, updateCurrentSession } from "@/lib/redux/slices/browserSlice";
 import { selectDarkTheme } from "@/lib/redux/slices/settingsSlice";
+import { fileSize } from "@/lib/fileSize";
 import { exampleAnnotation } from "@/lib/annotationBuilder/example";
 import type { AnnotationResult, BuildMessage } from "@/lib/annotationBuilder/build";
 import Builder from "@/lib/annotationBuilder/build.worker?worker";
 import "./TrackImport.css";
 import "./GeneTrackBuilder.css";
-
-function fileSize(bytes: number) {
-  if (bytes < 1024) return bytes + " bytes";
-  if (bytes < 1048576) return (bytes / 1024).toFixed(1) + " KiB";
-  return (bytes / 1048576).toFixed(2) + " MiB";
-}
 
 function download(file: File) {
   const link = document.createElement("a");
@@ -58,6 +54,7 @@ export default function GeneTrackBuilder() {
 }
 
 function BuilderForm() {
+  const { push } = useNavigation();
   const session = useAppSelector(selectCurrentSession)!;
   const dispatch = useAppDispatch();
   const genome = useCurrentGenome();
@@ -120,7 +117,7 @@ function BuilderForm() {
     const track = new TrackModel({
       id, type: "refbed", url: "", name: result.files[0].name,
       label: label.trim(), fileObj: result.files[0], files: result.files,
-      metadata: { genome: session.genomeId },
+      metadata: { genome: session.customGenome && genome.name || session.genomeId },
     });
     dispatch(updateCurrentSession({ tracks: [...session.tracks, track] }));
     setTrackId(id);
@@ -156,6 +153,7 @@ function BuilderForm() {
         {result?.issue && <p role="alert" className="eg-import-error">{result.issue} You can still download all files.</p>}
         {added && result && <p role="status" className="eg-gene-added">
           Track added. Click the coordinates in the top bar, choose <strong>{label.trim()}</strong> if you have multiple sources and search for <strong>{result.preview.symbol}</strong>.
+          {session.customGenome && <><br /><button type="button" className="eg-import-link" onClick={() => push({ path: "save-genome-project" })}>Save Genome Project</button> to keep this track with your assembly.</>}
         </p>}
       </>}
       <div className="eg-import-actions">

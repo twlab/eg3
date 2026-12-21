@@ -104,6 +104,8 @@ If the panel asks for `hub.config.json`, check the file name and include it in y
 
 ## Reopen files after a refresh
 
+On a custom genome, you can [save the assembly and its searchable refBed tracks in a genome project](../use-the-browser/pick-genome.md#genome-project) before refreshing. Reopen the ZIP from **Add custom genome → Open project** to restore the tracks and gene search.
+
 After a page refresh, the Browser remembers your track names and settings but loses access to the local files. If a row says **Re-add your file in Tracks → Local Tracks**, remove the row and select the file again. Include its index if needed. A [local hub](#view-files-or-a-folder-as-a-data-hub) lets you reopen several files in one step.
 
 ![After a refresh, the three local rows retain their names and prompt you to re-add the files](./img/local-tracks-after-reload.png)

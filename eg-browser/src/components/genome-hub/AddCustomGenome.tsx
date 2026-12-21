@@ -42,7 +42,8 @@ import { selectCustomGenomes } from "@/lib/redux/slices/genomeHubSlice";
 import GenomePicker from "../genome-picker/GenomePicker";
 import { type SpeciesInfo } from "wuepgg3-track";
 
-const panels = { build: "Build from sizes", upload: "Import JSON", existing: "Add existing genome" } as const;
+const panels = { build: "Build from sizes", project: "Open project", upload: "Import JSON", existing: "Add existing genome" } as const;
+const OpenGenomeProject = lazy(() => import("./OpenGenomeProject"));
 const AssemblyBuilderForm = lazy(() => import("./AssemblyBuilderForm"));
 
 // Shared control styling so every header button is the same height/shape.
@@ -729,8 +730,8 @@ export default function AddCustomGenome() {
                   </AnimatePresence>
                 )}
                 <div className="flex flex-col gap-3">
-                  <div role="group" aria-label="Add to collection" className="grid grid-cols-3 sm:flex sm:gap-1 border-b border-gray-200 dark:border-gray-600">
-                    {(["build", "upload", "existing"] as const).map((panel) => (
+                  <div role="group" aria-label="Add to collection" className="grid grid-cols-2 sm:flex sm:flex-wrap sm:gap-1 border-b border-gray-200 dark:border-gray-600">
+                    {(["build", "project", "upload", "existing"] as const).map((panel) => (
                       <button key={panel} type="button" aria-pressed={activePanel === panel}
                         onClick={() => setActivePanel(panel)}
                         className={`cursor-pointer text-sm px-1 sm:px-3 py-2 border-b-2 ${panel === activePanel
@@ -743,6 +744,10 @@ export default function AddCustomGenome() {
                     {activePanel === "build" ? (
                       <Suspense key="builder" fallback={<p role="status">Loading genome builder…</p>}>
                         <AssemblyBuilderForm collection={selectedCollection} />
+                      </Suspense>
+                    ) : activePanel === "project" ? (
+                      <Suspense key="project" fallback={<p role="status">Loading project options…</p>}>
+                        <OpenGenomeProject collection={selectedCollection} />
                       </Suspense>
                     ) : activePanel === "upload" ? (
                         <motion.div

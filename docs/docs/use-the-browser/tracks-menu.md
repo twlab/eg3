@@ -27,6 +27,7 @@ To add several tracks while watching the results, open a page such as **Annotati
 | **Remote Tracks** | Add a track or a data hub from a URL. |
 | **Local Tracks** | View track files from your computer. |
 | **[Build Gene Track](../tracks/searchable-refbed.md#builder)** | Convert GTF or GFF3 into a searchable refBed track. |
+| **[Save Genome Project](./pick-genome.md#genome-project)** | Download a custom assembly and its local searchable refBed tracks together. Available only on custom genomes. |
 | **[Build Data Hub](../datahub/datahub.md#builder)** | Make a WashU hub from URLs, a spreadsheet, tracks in the view or local files. |
 | **Local Text Tracks** | View plain-text track files from your computer. |
 | **[Track List](#track-list)** | Search, select, reorder, remove or restore tracks in this view. |

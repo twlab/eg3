@@ -1,5 +1,6 @@
 import { lazy, Suspense, useMemo } from "react";
 import {
+  ArchiveBoxArrowDownIcon,
   CloudArrowDownIcon,
   DocumentPlusIcon,
   QueueListIcon,
@@ -32,6 +33,12 @@ import LocalTracks from "./destinations/LocalTracks";
 import LocalTextTracks from "./destinations/LocalTextTracks";
 import TrackListUi from "./destinations/TrackListUi";
 
+const SaveGenomeProject = lazy(() => import("./destinations/SaveGenomeProject"));
+
+function SaveProject() {
+  return <Suspense fallback={<p role="status">Loading project options…</p>}><SaveGenomeProject /></Suspense>;
+}
+
 const GeneTrackBuilder = lazy(() => import("./destinations/GeneTrackBuilder"));
 
 const DataHubBuilder = lazy(() => import("./destinations/DataHubBuilder"));
@@ -45,7 +52,8 @@ function BuildGeneTrack() {
 }
 
 export default function TracksTab({ panelCounter, onNavigationPathChange }: { panelCounter?: number; onNavigationPathChange?: (path: any) => void }) {
-  const collections = projectsFor(useAppSelector(selectCurrentSession));
+  const session = useAppSelector(selectCurrentSession);
+  const collections = projectsFor(session);
   const hubs = useAppSelector(selectUcscHubs);
   const destinations: NavigationDestination[] = useMemo(
     () => [
@@ -99,6 +107,11 @@ export default function TracksTab({ panelCounter, onNavigationPathChange }: { pa
         options: { title: "Build Gene Track" },
       },
       {
+        path: "save-genome-project",
+        component: SaveProject,
+        options: { title: "Save Genome Project" },
+      },
+      {
         path: "local-tracks",
         component: LocalTracks,
         options: {
@@ -136,6 +149,7 @@ export default function TracksTab({ panelCounter, onNavigationPathChange }: { pa
         <DescriptiveNavigationLink compact icon={CloudArrowDownIcon} path="remote-tracks" title="Remote Tracks" description="Add a track, WashU JSON hub or UCSC track hub by URL" />
         <DescriptiveNavigationLink compact icon={FolderOpenIcon} path="local-tracks" title="Local Tracks" description="Manage tracks loaded from your local files" />
         <DescriptiveNavigationLink compact icon={DocumentPlusIcon} path="build-gene-track" title="Build Gene Track" description="Convert GTF or GFF3 into a searchable refBed track" />
+        {session?.customGenome && <DescriptiveNavigationLink compact icon={ArchiveBoxArrowDownIcon} path="save-genome-project" title="Save Genome Project" description="Download this assembly and its searchable local gene tracks together" />}
         <DescriptiveNavigationLink compact icon={QueueListIcon} path="build-data-hub" title="Build Data Hub" description="Create a WashU hub from track URLs, a spreadsheet, this view or local files" />
         <DescriptiveNavigationLink compact icon={DocumentTextIcon} path="local-text-tracks" title="Local Text Tracks" description="Create and edit simple text-based genomic tracks" />
         <div role="separator" className="eg-menu-separator" />

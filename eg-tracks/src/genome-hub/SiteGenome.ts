@@ -3,18 +3,14 @@ import TrackModel from "../models/TrackModel";
 import { isSupportedTrackType } from "../models/trackTypes";
 import type { IGenome } from "../types/genome-hub";
 import GenomeSerializer from "./GenomeSerializer";
-import { reserved, validBandRange, validChromosomeName } from "./chromosomeValidation";
+import { isSiteAssemblyId, reserved, validBandRange, validChromosomeName } from "./chromosomeValidation";
 import { validSnpSearch } from "./snpSearch";
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// An assembly ID doubles as a JSON filename and an object key in sessions.
-export function isSiteAssemblyId(value: unknown): value is string {
-  return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(value) &&
-    value !== "index" && !reserved(value);
-}
+export { isSiteAssemblyId };
 
 // TrackModel copies properties onto instances, and options and metadata are
 // merged into other objects later. Reject reserved keys before either happens.

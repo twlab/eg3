@@ -1,0 +1,158 @@
+import { useEffect, useRef, useState } from "react";
+import { useStore } from "react-redux";
+import { ArrowUpTrayIcon, CheckCircleIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { GenomeHubManager, TrackModel, type GenomeCoordinate } from "wuepgg3-track";
+import { isSiteAssemblyId } from "wuepgg3-track/src/genome-hub/chromosomeValidation";
+import type { Project } from "@/lib/genomeProject/model";
+import useProjectJob from "@/lib/genomeProject/useProjectJob";
+import type { RootState } from "@/lib/redux/createStore";
+import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
+import { createSession } from "@/lib/redux/slices/browserSlice";
+import { selectCustomGenomes } from "@/lib/redux/slices/genomeHubSlice";
+import { addCustomCollection, addGenomeToCollection } from "@/lib/redux/slices/settingsSlice";
+import { createLocalGenome } from "@/lib/redux/thunk/genome-hub";
+import { beginSessionOpen, matchesCustomGenome } from "@/lib/sessionOpen";
+import { prepareTracks } from "../genome-view/TrackRenderer";
+import "./assemblyBuilder.css";
+
+export default function OpenGenomeProject({ collection }: { collection: string }) {
+  const dispatch = useAppDispatch();
+  const store = useStore<RootState>();
+  const existing = useAppSelector(selectCustomGenomes);
+  const input = useRef<HTMLInputElement>(null);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const job = useProjectJob();
+  const [project, setProject] = useState<Project>();
+  const [filename, setFilename] = useState("");
+  const [id, setId] = useState("");
+  const [dragging, setDragging] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const local = existing.find(g => g.id === id);
+  const problem = !isSiteAssemblyId(id)
+    ? "Use an ID starting with a letter or number. Only letters, numbers, dots, hyphens and underscores are allowed. Avoid reserved names such as “index”."
+    : local && project && !matchesCustomGenome(local, project.genome.chromosomes)
+      ? "This ID belongs to a different assembly on this device. Choose another ID to keep both."
+      : "";
+
+  function read(file: File) {
+    setError("");
+    setFilename(file.name);
+    job.run({ file }, result => {
+      if ("project" in result) {
+        setId(result.project.genome.id);
+        setProject(result.project);
+      }
+    });
+  }
+
+  async function open({ genome, tracks, region }: Project) {
+    if (saving || problem) return;
+    const active = beginSessionOpen(store.getState);
+    setSaving(true);
+    setError("");
+    try {
+      const assembly = local ?? { ...genome, id, name: genome.name === genome.id ? id : genome.name };
+      const genes = tracks.map(({ label, options, flip, files }) => new TrackModel({
+        type: "refbed", name: files[0].name, url: "", label, options: { ...options, label },
+        flip, files, fileObj: files[0], metadata: { genome: assembly.name || id },
+      }));
+      if (local) {
+        // Another tab may have replaced the local definition during review.
+        const all = await GenomeHubManager.getInstance().listCustomGenomes();
+        const installed = all.find(g => g.id === id);
+        if (!installed || !matchesCustomGenome(installed, genome.chromosomes)) {
+          throw new Error("This local assembly changed. Reload the genome picker or choose a new ID.");
+        }
+      } else {
+        await dispatch(createLocalGenome(assembly)).unwrap();
+      }
+      dispatch(addCustomCollection(collection));
+      dispatch(addGenomeToCollection({
+        collectionName: collection,
+        genome: { name: assembly.name, logoUrl: "", assemblies: [], color: "white" },
+        assemblyName: id,
+      }));
+      if (mounted.current && active()) {
+        prepareTracks();
+        dispatch(createSession({
+          genome: { ...assembly, customGenome: true },
+          title: id + " project", viewRegion: region as GenomeCoordinate,
+          additionalTracks: [new TrackModel({ type: "ruler", name: "Ruler" }), ...genes],
+        }));
+      }
+    } catch (e) {
+      setError((e as { message?: string })?.message ?? "Could not open this project.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <section className="eg-assembly-builder" aria-label="Open genome project">
+    {project ? <>
+      <div className="ab-summary" role="status">
+        <CheckCircleIcon aria-hidden />
+        <div>
+          <strong>{filename}</strong>
+          <p>{project.genome.chromosomes.length.toLocaleString()} {project.genome.chromosomes.length === 1 ? "sequence" : "sequences"} · Opens at {project.region}</p>
+        </div>
+        <button type="button" aria-label="Change project" title="Change project" disabled={saving}
+          onClick={() => { setProject(undefined); setError(""); }}><XMarkIcon /></button>
+      </div>
+      <fieldset disabled={saving}>
+        <label>Assembly ID
+          <input maxLength={128} value={id} spellCheck={false} aria-invalid={!!problem}
+            onChange={e => { setId(e.target.value); setError(""); }} />
+        </label>
+        {problem ? <div className="ab-error" role="alert">{problem}</div> : local
+          ? <p>This assembly is already on this device. A new session will use it without replacing it.</p>
+          : <p>This assembly will be saved in <strong>{collection}</strong> on this device.</p>}
+        <h2>Searchable gene tracks · {project.tracks.length}</h2>
+        <ul className="ab-project-tracks">
+          {project.tracks.map(t => <li key={t.files[0].name}><CheckCircleIcon aria-hidden />{t.label}</li>)}
+        </ul>
+      </fieldset>
+      <div className="ab-bottom">
+        <p>Keep the ZIP to reopen the tracks after a refresh. Only the assembly stays on this device.</p>
+        <div className="ab-actions">
+          <button type="button" className="ab-primary" disabled={saving || !!problem} onClick={() => void open(project)}>
+            {saving ? "Opening…" : "Open project"}
+          </button>
+        </div>
+      </div>
+    </> : <>
+      <h2>Open an assembly with its gene tracks</h2>
+      <p>Use the ZIP from Tracks → Save Genome Project. Your files stay in this browser.</p>
+      {job.status ? <div className="ab-bottom">
+        <p role="status">{job.status}</p>
+        <button type="button" onClick={job.cancel}>Cancel</button>
+      </div> : <>
+        <input hidden type="file" ref={input} aria-label="Choose project ZIP" accept=".zip,application/zip"
+          onChange={event => {
+            const file = event.target.files?.[0];
+            if (file) read(file);
+            event.target.value = "";
+          }} />
+        <button type="button" className="ab-drop" data-dragging={dragging}
+          onClick={() => input.current?.click()}
+          onDragOver={event => { event.preventDefault(); setDragging(true); }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={event => {
+            event.preventDefault();
+            setDragging(false);
+            if (event.dataTransfer.files.length !== 1) return setError("Choose one genome project ZIP.");
+            read(event.dataTransfer.files[0]);
+          }}>
+          <ArrowUpTrayIcon aria-hidden />
+          <strong>Choose project ZIP or drop it here</strong>
+          <span>.eg3.zip · Up to 256 MiB of files</span>
+        </button>
+      </>}
+    </>}
+    {(job.error || error) && <div role="alert" className="ab-error">{error || job.error}</div>}
+  </section>;
+}

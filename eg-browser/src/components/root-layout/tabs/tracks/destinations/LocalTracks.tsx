@@ -161,7 +161,10 @@ function AddLocalTracks() {
           name: data.name,
           label: data.name,
           files: names ? [data, index, names] : [data, index],
-          metadata: { genome: trackState.metadata.genome },
+          // Rendering keys the primary coordinates by display name. Keep any
+          // explicitly selected comparison genome on its original assembly.
+          metadata: { genome: refBed && currentSession?.customGenome && trackState.metadata.genome === currentSession.genomeId
+            ? _genomeConfig?.name || currentSession.genomeId : trackState.metadata.genome },
           id: generateUUID(),
           options: trackState.options ?? {},
         }),
