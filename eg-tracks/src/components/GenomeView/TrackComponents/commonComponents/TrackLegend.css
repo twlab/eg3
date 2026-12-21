@@ -8,7 +8,9 @@
 }
 
 .TrackLegend-label {
+  box-sizing: border-box;
   margin: 0;
+  padding: 1px 2px 0;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   font-size: 12px;
@@ -17,6 +19,10 @@
   white-space: normal;
   overflow-wrap: anywhere;
   overflow: hidden;
+}
+
+.TrackLegend-subLabels {
+  padding-inline: 2px;
 }
 
 [data-theme="dark"] {
