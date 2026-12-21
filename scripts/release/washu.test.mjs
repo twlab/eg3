@@ -14,7 +14,7 @@ const host = "epigenomegateway.wustl.edu";
 const hashes = files => Object.fromEntries(Object.entries(files).map(([name, text]) =>
   [name, createHash("sha256").update(text).digest("hex")]));
 
-function fixture(t) {
+function fixture(t, legacyPaths = false) {
   const dir = mkdtempSync(join(realpathSync(tmpdir()), "eg3-washu-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const site = join(dir, "build");
@@ -57,9 +57,18 @@ function fixture(t) {
     assert.ok(!input.includes("/var/www"));
     return execFileSync("python3", ["-"], {
       cwd: dir, env: { ...process.env, HOME: dir }, stdio: "pipe", encoding: "utf8",
-      input: `import os
+      input: `import os, sys
+from pathlib import Path
+# Before Python 3.6, resolve() required every component to exist and
+# filesystem calls such as os.replace() needed strings.
+legacy_paths = ${legacyPaths ? "True" : "False"}
+if legacy_paths and sys.version_info >= (3, 6):
+    resolve = Path.resolve
+    Path.resolve = lambda self: resolve(self, strict=True)
 rename = os.replace
 def record(src, dst):
+    if legacy_paths:
+        assert isinstance(src, str) and isinstance(dst, str)
     name = os.path.relpath(dst, "public/browser")
     if name == "version.json" and os.path.exists("interrupt"):
         raise OSError()
@@ -104,6 +113,17 @@ test("WashU stages privately and switches the page and version last in both dire
   assert.equal(f.read("version.json"), "1");
   assert.equal(f.read("config.json"), "admin update");
   assert.deepEqual(f.connections, ["login", "exit", "login"]);
+});
+
+test("WashU can create a stage and nested assets with strict Python 3.5 paths", t => {
+  const f = fixture(t, true);
+  f.prepare(f.ctx);
+  f.publish(f.ctx);
+  assert.equal(f.read("assets/genomes/example.json"), "genome");
+  assert.equal(f.read("version.json"), "2");
+  f.restore(f.ctx);
+  assert.equal(f.read("version.json"), "1");
+  assert.equal(f.read("config.json"), "settings");
 });
 
 test("WashU can recover from an interruption between metadata writes", t => {
