@@ -481,22 +481,10 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
       // As for the initial draw, only top-level window fields are changed.
       const trackState = { ...globalTrackState.current.trackStates[dataIdx].trackState };
       let cacheTrackData = caches[`${id}`];
-      const xDiff =
-        viewWindowConfigChange.viewWindow.start -
-        trackState?.visData?.viewWindow.start;
-      const sameRegionViewWindow = {
-        start:
-          trackState?.genomicFetchCoord[trackState.primaryGenName]
-            ?.primaryVisData?.viewWindow?.start + xDiff,
-        end:
-          trackState?.genomicFetchCoord[trackState.primaryGenName]
-            ?.primaryVisData?.viewWindow?.end + xDiff,
-      };
-
       handleTrackDraw({
         cacheTrackData,
         trackState,
-        viewWindow: sameRegionViewWindow,
+        viewWindow: viewWindowConfigChange.viewWindow,
         groupScale:
           globalTrackState.current.trackStates[dataIdx].trackState[
             "groupScale"

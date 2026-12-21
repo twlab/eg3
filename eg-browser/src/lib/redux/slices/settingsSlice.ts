@@ -137,17 +137,19 @@ export const settingsSlice = createSlice({
     },
     removeAssembliesFromAllCollections: (
       state,
-      action: PayloadAction<string[]>,
+      action: PayloadAction<Array<{ id: string; name?: string }>>,
     ) => {
       if (!state.customCollections) return;
-      const ids = new Set(action.payload);
+      // Match the picker by ID and display name. An uploaded hg38 and a
+      // shortcut to the site's Human/hg38 can coexist in the same collection.
+      const names = new Map(action.payload.map(({ id, name }) => [id, name || id]));
       for (const collectionName of Object.keys(state.customCollections)) {
         state.customCollections[collectionName] = state.customCollections[
           collectionName
         ]
           .map((genome) => ({
             ...genome,
-            assemblies: genome.assemblies.filter((a) => !ids.has(a)),
+            assemblies: genome.assemblies.filter((a) => names.get(a) !== genome.name),
           }))
           .filter((genome) => genome.assemblies.length > 0);
       }

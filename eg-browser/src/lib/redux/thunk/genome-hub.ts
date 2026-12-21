@@ -5,6 +5,11 @@ import {
   setCustomGenomesLoadStatus,
 } from "../slices/genomeHubSlice";
 
+// Older JSON imports can omit the display name used by the sorted list.
+function localGenomes(genomes: IGenome[]) {
+  return setCustomGenomes(genomes.map(g => g.name ? g : { ...g, name: g.id }));
+}
+
 export const refreshLocalGenomes = createAsyncThunk(
   "genome-hub/refresh",
   async (_, thunkApi) => {
@@ -14,11 +19,31 @@ export const refreshLocalGenomes = createAsyncThunk(
 
     try {
       const customGenomes = await genomeHubManager.listCustomGenomes();
-      thunkApi.dispatch(setCustomGenomes(customGenomes));
+      thunkApi.dispatch(localGenomes(customGenomes));
       thunkApi.dispatch(setCustomGenomesLoadStatus("success"));
     } catch (error) {
       thunkApi.dispatch(setCustomGenomesLoadStatus("failed"));
     }
+  },
+);
+
+export const createLocalGenome = createAsyncThunk(
+  "genome-hub/create",
+  async (genome: IGenome, thunkApi) => {
+    let genomes: IGenome[];
+    try {
+      genomes = await GenomeHubManager.getInstance().createGenome(genome);
+    } catch (error) {
+      if (error instanceof Error && error.name === "ConstraintError") {
+        throw new Error(`A genome with ID "${genome.id}" already exists on this device. Choose a different ID.`);
+      }
+      if (error instanceof Error && error.name === "QuotaExceededError") {
+        throw new Error("There is not enough browser storage to save this genome. Free some space and try again.");
+      }
+      throw new Error("Could not save this genome. Allow browser storage for this site and try again.");
+    }
+    thunkApi.dispatch(localGenomes(genomes));
+    thunkApi.dispatch(setCustomGenomesLoadStatus("success"));
   },
 );
 

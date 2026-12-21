@@ -1,0 +1,213 @@
+import { useEffect, useRef, useState } from "react";
+import { useStore } from "react-redux";
+import { ArrowDownTrayIcon, ArrowUpTrayIcon, CheckCircleIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import type { IGenome } from "wuepgg3-track";
+import type { RootState } from "@/lib/redux/createStore";
+import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
+import { createSession } from "@/lib/redux/slices/browserSlice";
+import { selectCustomGenomes } from "@/lib/redux/slices/genomeHubSlice";
+import { addCustomCollection, addGenomeToCollection } from "@/lib/redux/slices/settingsSlice";
+import { createLocalGenome } from "@/lib/redux/thunk/genome-hub";
+import { beginSessionOpen } from "@/lib/sessionOpen";
+import { prepareTracks } from "../genome-view/TrackRenderer";
+import { buildAssembly, parseAssemblyText, suggestAssemblyId } from "./assemblyBuilder";
+import "./assemblyBuilder.css";
+
+type Source = ReturnType<typeof parseAssemblyText> & { filename: string };
+const sample = "chr1\t248956422\nchr2\t242193529\nchr3\t198295559";
+const bp = (length: number) => length.toLocaleString("en-US") + " bp";
+
+function download(genome: IGenome) {
+  const file = new Blob([JSON.stringify(genome, null, 2) + "\n"], { type: "application/json" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(file);
+  link.download = genome.id + ".json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+export default function AssemblyBuilderForm({ collection }: { collection: string }) {
+  const dispatch = useAppDispatch();
+  const store = useStore<RootState>();
+  const existing = useAppSelector(selectCustomGenomes);
+  const input = useRef<HTMLInputElement>(null);
+  const read = useRef(0);
+  const mounted = useRef(false);
+  const [source, setSource] = useState<Source>();
+  const [paste, setPaste] = useState(false);
+  const [text, setText] = useState("");
+  const [id, setId] = useState("");
+  const [chrom, setChrom] = useState("");
+  const [start, setStart] = useState("1");
+  const [end, setEnd] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [dragging, setDragging] = useState(false);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; read.current++; };
+  }, []);
+
+  function selectSequence(name: string, length: number) {
+    setChrom(name);
+    setStart("1");
+    setEnd(String(Math.min(100000, length)));
+    setError("");
+  }
+
+  async function load(data: File | string, label: string) {
+    const token = ++read.current;
+    setError("");
+    try {
+      if (typeof data !== "string" && data.size > 32 * 1024 * 1024) {
+        throw new Error("Choose a chromosome sizes file or FASTA index up to 32 MB. The FASTA sequence itself is unnecessary.");
+      }
+      const parsed = parseAssemblyText(typeof data === "string" ? data : await data.text());
+      if (token !== read.current) return;
+      setSource({ ...parsed, filename: label });
+      setId(typeof data === "string" ? (data === sample ? "example" : "") : suggestAssemblyId(label));
+      const first = parsed.chromosomes[0];
+      selectSequence(first.name, first.length);
+    } catch (e) {
+      if (token === read.current) setError(e instanceof Error ? e.message : "Unable to read this file.");
+    }
+  }
+
+  const selected = source?.chromosomes.find(c => c.name === chrom);
+  let genome: IGenome | undefined;
+  let validation = "";
+  if (source) {
+    try {
+      genome = buildAssembly(id, source.chromosomes, chrom, start, end);
+    } catch (e) {
+      validation = e instanceof Error ? e.message : "Check the assembly and opening region.";
+    }
+  }
+  const duplicate = genome && existing.some(g => g.id === genome.id);
+  if (duplicate) validation = "This assembly ID is already saved on this device. Choose a different ID.";
+
+  async function save(assembly: IGenome) {
+    setSaving(true);
+    setError("");
+    const active = beginSessionOpen(store.getState);
+    try {
+      await dispatch(createLocalGenome(assembly)).unwrap();
+      dispatch(addCustomCollection(collection));
+      dispatch(addGenomeToCollection({
+        collectionName: collection,
+        genome: { name: assembly.name, logoUrl: "", assemblies: [], color: "white" },
+        assemblyName: assembly.id,
+      }));
+      if (mounted.current && active()) {
+        prepareTracks();
+        dispatch(createSession({ genome: { ...assembly, customGenome: true } }));
+      }
+    } catch (e) {
+      setError((e as { message?: string })?.message ?? "Could not save this assembly.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const list = source?.chromosomes ?? [];
+  const suggestions = [];
+  if (list.length > 1000) {
+    const query = chrom.toLowerCase();
+    for (const sequence of list) {
+      if (sequence.name.toLowerCase().includes(query)) suggestions.push(sequence);
+      if (suggestions.length === 50) break;
+    }
+  }
+  return (
+    <section className="eg-assembly-builder" aria-label="Build from sizes">
+      {!source ? <>
+        <h2>Choose your chromosome sizes</h2>
+        <p>Start with a two-column sizes file or a FASTA index (.fai). Files stay in this browser.</p>
+        {paste ? <div className="ab-paste">
+          <textarea autoFocus rows={5} spellCheck={false} aria-label="Chromosome sizes or FASTA index"
+            value={text} placeholder={sample} onChange={event => { setText(event.target.value); setError(""); }} />
+          <div className="ab-actions">
+            <button type="button" onClick={() => { setPaste(false); setError(""); }}>Choose file instead</button>
+            <button className="ab-primary" type="button" disabled={!text.trim()} onClick={() => load(text, "Pasted sizes")}>Read sizes</button>
+          </div>
+        </div> : <>
+          <input hidden ref={input} type="file" aria-label="Choose chromosome sizes or FASTA index"
+            onChange={event => {
+              const file = event.target.files?.[0];
+              if (file) void load(file, file.name);
+              event.target.value = "";
+            }} />
+          <button type="button" className="ab-drop" data-dragging={dragging}
+            onClick={() => input.current?.click()}
+            onDragOver={event => { event.preventDefault(); setDragging(true); }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={event => {
+              event.preventDefault();
+              setDragging(false);
+              const file = event.dataTransfer.files[0];
+              if (file) void load(file, file.name);
+            }}>
+            <ArrowUpTrayIcon />
+            <strong>Choose a file or drop it here</strong>
+            <span>.chrom.sizes, .fai or plain text</span>
+          </button>
+          <div className="ab-actions">
+            <button type="button" onClick={() => { read.current++; setError(""); setPaste(true); }}>Paste sizes</button>
+            <button type="button" onClick={() => load(sample, "Three-chromosome example")}>Try an example</button>
+          </div>
+        </>}
+      </> : <>
+        <div className="ab-summary" role="status">
+          <CheckCircleIcon />
+          <div>
+            <strong>{source.filename}</strong>
+            <p>{source.format === "fai" ? "FASTA index" : "Chromosome sizes"} · {list.length.toLocaleString()} {list.length === 1 ? "sequence" : "sequences"} · {bp(source.total)}</p>
+          </div>
+          <button type="button" title="Change input" aria-label="Change input" disabled={saving}
+            onClick={() => { setSource(undefined); setError(""); }}><XMarkIcon /></button>
+        </div>
+        <fieldset disabled={saving} onChange={() => setError("")}>
+          <label>Assembly ID<input autoComplete="off" spellCheck={false} value={id}
+            required onChange={event => setId(event.target.value)} placeholder="e.g. sample_v1" /></label>
+          <h2>Opening region</h2>
+          <div className="ab-region">
+            <label>Chromosome
+              {list.length <= 1000 ? <select value={chrom} onChange={event => {
+                const sequence = list[event.target.selectedIndex];
+                selectSequence(sequence.name, sequence.length);
+              }}>{list.map(c => <option key={c.name} value={c.name}>{c.name}</option>)}</select>
+              : <input list="ab-sequences" value={chrom} onChange={event => {
+                const name = event.target.value;
+                const sequence = list.find(c => c.name === name);
+                if (sequence) selectSequence(name, sequence.length);
+                else setChrom(name);
+              }} />}
+            </label>
+            {list.length > 1000 && <datalist id="ab-sequences">
+              {suggestions
+                .map(c => <option key={c.name} value={c.name} />)}
+            </datalist>}
+            <label>Start<input inputMode="numeric" value={start} onChange={event => setStart(event.target.value)} /></label>
+            <label>End<input inputMode="numeric" value={end} onChange={event => setEnd(event.target.value)} /></label>
+          </div>
+          <p>{selected && <>{selected.name} spans {bp(selected.length)}. </>}Positions start at 1 and include both ends.</p>
+        </fieldset>
+        {validation && id && <div className="ab-error" role="alert">{validation}</div>}
+        {list.length >= 10000 && <p role="note">
+          Assemblies with many contigs can fill the space for saved sessions.
+          Download the JSON to keep a copy in case your view cannot be restored after a refresh.
+        </p>}
+        <div className="ab-bottom">
+          <p>Save to <strong>{collection}</strong> on this device. Add data from Tracks after the ruler opens.</p>
+          <div className="ab-actions">
+            <button type="button" disabled={!genome} onClick={() => genome && download(genome)}><ArrowDownTrayIcon />Download JSON</button>
+            <button type="button" className="ab-primary" disabled={!genome || duplicate || saving}
+              onClick={() => genome && save(genome)}>{saving ? "Saving…" : "Save and open"}</button>
+          </div>
+        </div>
+      </>}
+      {error && <div role="alert" className="ab-error">{error}</div>}
+    </section>
+  );
+}
