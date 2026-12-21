@@ -33,7 +33,7 @@ export function Copy({ value, field }: { value: string; field: string }) {
 
 interface CardProps {
   title: string;
-  kind: "gene" | "peak" | "segment" | "image";
+  kind: "gene" | "peak" | "segment" | "image" | "feature" | "repeat";
   copyName?: string;
   track?: string;
   dark?: boolean;
@@ -43,6 +43,7 @@ interface CardProps {
 
 export function FeatureCard({ title, kind, copyName, track, dark, onClose, children }: CardProps) {
   const close = useRef<HTMLButtonElement>(null);
+  const interval = kind === "feature" || kind === "repeat";
   useEffect(() => { close.current?.focus({ preventScroll: true }); }, [title, track]);
 
   return (
@@ -54,9 +55,9 @@ export function FeatureCard({ title, kind, copyName, track, dark, onClose, child
           onClose();
         }
       }}>
-      <div className="eg-gene-title">
+      <div className="eg-gene-title" data-interval={interval ? (title.length > 18 ? "long" : "short") : undefined}>
         <strong title={title}>{title}</strong>
-        {copyName && <Copy value={copyName} field={kind === "gene" ? "gene symbol" : "peak name"} />}
+        {copyName && <Copy value={copyName} field={kind === "gene" ? "gene symbol" : kind + " name"} />}
         <span title={track}>{track}</span>
         <button type="button" ref={close} aria-label={`Close ${kind} details`} title="Close (Esc)" onClick={onClose}>
           <svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">

@@ -200,6 +200,8 @@ chr9    3036420 3036660 Blacklist_157   .   +
 
 Every line has at least 3 fields separated by a `Tab`: `chromosome`, `start position` (0-based) and `end position` (not included). The 4th (optional) column is the name of the interval and the 6th (optional) column is the strand. Other columns are ignored, but may be present.
 
+Click a BED or bigBed interval to see its name, position, length and strand when available. The copy buttons keep the original name and the browser location separate. The browser shows one-based, inclusive coordinates, so the first example above appears as `chr9:3035611-3036180` (570 bp). The file uses the original BED coordinates. Press **Esc**, click **×** or click outside the card to close it.
+
 The display depends on how many columns the file has. With 3 columns each interval is a plain box. With 4 columns the name is written on the box. With 6 columns the box shows `>` or `<` for the strand, and reverse-strand items are drawn in the secondary color:
 
 ![The same three intervals from bed files with 3, 4 and 6 columns](./img/file-tracks-bed-columns.png)
@@ -495,6 +497,8 @@ The file must be compressed by bgzip and indexed by tabix; see [Prepare track fi
 ### RepeatMasker {#repeatmasker}
 
 The `repeatmasker` track shows RepeatMasker annotation from a bigBed file, colored by repeat class. An hg38 file that works is `https://vizhub.wustl.edu/public/hg38/rmsk16.bb`. The file can be used directly, without bgzip/tabix.
+
+Click a repeat in either RepeatMasker format to see its class, divergence, position, length and strand. For example, 11% divergence corresponds to a track value of 0.89. Use the copy buttons for the repeat name or the one-based browser location.
 
 ![A RepeatMasker track](./img/file-tracks-repeatmasker.png)
 

@@ -71,6 +71,23 @@
   white-space: nowrap;
 }
 .eg-gene-title > span { margin: 0 6px 0 auto; font-size: 13px; color: var(--gd-muted); max-width: 42%; }
+/* BED names can contain a locus or several pipe-separated fields. */
+.eg-gene-title[data-interval] strong {
+  min-width: 0;
+  white-space: normal;
+  line-height: 1.25;
+  max-height: 3.75em;
+  overflow-y: auto;
+}
+.eg-gene-title[data-interval="long"] { flex-wrap: wrap; }
+.eg-gene-title[data-interval="long"] strong { font-size: 15px; max-width: calc(100% - 60px); }
+.eg-gene-title[data-interval="long"] > span {
+  order: 1;
+  flex-basis: 100%;
+  max-width: 100%;
+  margin: 0;
+}
+.eg-gene-title[data-interval="long"] button:last-child { margin-left: auto; }
 .eg-gene-title button { color: var(--gd-muted); }
 .eg-gene-title button:hover { background: var(--gd-background); }
 .eg-gene-copy { position: relative; }
