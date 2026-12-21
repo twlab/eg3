@@ -9,13 +9,14 @@ import { clickWasDrag, hoverHeld } from "./dragGuard";
 import type { SiteLine, WordBox } from "./siteLines";
 import type { BarTiers } from "./barTiers";
 import type { NodeLetters } from "./letters";
-import { sequenceSize } from "./nodeDetail";
+import { sequenceFit } from "./nodeDetail";
 import { PAIR_H, PAIR_REF_H } from "./pairRow";
 import type { PairRow } from "./pairRow";
 import { backingSize, fitCanvas, useScreenSize } from "./canvasScreen";
 import type { FittedCanvas } from "./canvasScreen";
 import { blockRing } from "./blockColor";
 import { CHIP_FILL, CHIP_LETTER } from "./chipKind";
+import { BASE_COLORS } from "../../GenomeAlignComponents/Sequence";
 import { fillDashed, gapDash } from "./gapDash";
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -142,6 +143,55 @@ const HATCH_WIDTH = 1.5;
    left for an inversion found from bases. */
 const TICK_INK = "#000000";
 const REPLACED_LETTER = "#1d2430";
+/* A written base of the haplotype's own (a changed base, an insertion's
+   base in its gap): its ground is the base's colour, the ruler's own
+   (Sequence.tsx BASE_COLORS), its letter white as the ruler's (the user,
+   2026-12-21: "we have similar colors for the alleles in eg3 in the
+   rulers, can you use those colors for the bg of the alleles? for
+   substitution and delins, the outline can be the blue/dark blue to
+   indicate the variants"). A substitution's or delins' kind is then a
+   layer under its bases, in the chip's colour (chipKind.ts CHIP_FILL),
+   that shows as a band all round them (an outline inside the chip for
+   some hours; the user, the same day: "instead of an outline maybe
+   create another outer layer for sub and delins"). Where no letter is
+   written the chip keeps its kind's colour whole. */
+export const BASE_LETTER = "#ffffff";
+export const baseFill = (letter: string): string =>
+  (BASE_COLORS as Record<string, string>)[letter.toUpperCase()] ?? BASE_COLORS.N;
+/** A substitution or delins: the full height of the bar, as the ref
+    bar's bases are (the user, 2026-12-21: "make the hap bar the same
+    height as the ref bar. Make the alleles sub and delins the full height
+    of the bar"). Each written base a box in its own base's colour, and
+    round the boxes an outline in the kind's colour, inside the bar:
+    CHIP_EDGE over and under them, the thicker, and CHIP_SIDE inside the
+    variant's first and last base, so the outline never lies over the
+    base beside the variant. In CSS px, neither more than its share of a
+    base's width; no side where that comes to under a screen pixel.
+    Earlier that day, in a 32 px bar: an outline 4 px over and under a
+    box of the letter's ink and a margin ("just use outlines, this is
+    getting too complicated, make the top and bottom outline higher
+    pixel"; "remove the outer layout thing"). */
+const CHIP_EDGE = 2;
+const CHIP_EDGE_OF_BASE = 0.25;
+const CHIP_SIDE = 1;
+const CHIP_SIDE_OF_BASE = 0.12;
+/** The bar's last CSS pixel is out of sight on a lane's last row: eg3
+    lays each track's bottom border over it (eg-browser/src/index.css,
+    .Track-border-container: absolute over the track, z-index 5,
+    border-bottom 1px lightgray). A variant's boxes stop that much higher,
+    so its outline shows as thick under them as over them. On a row
+    inside a lane ("+N copies" shown) the outline under them is that much
+    thicker. */
+const BAR_FOOT = 1;
+/** The most of the bar's height a written base's letter may take (the
+    font's size; its ink is some two thirds of that, inside the box the
+    outline leaves). */
+const LETTER_OF_BAR = 0.8;
+/** A written base's weight, by its size in screen pixels: bold, so its
+    white strokes are two screen pixels and more on its colour, not one
+    grey one; regular where a letter is so small that bold closes it up. */
+const BOLD_FROM = 9;
+export const letterWeight = (fontPx: number): number => (fontPx >= BOLD_FROM ? 700 : 400);
 /* What is read on the reverse strand: arrows pointing left, as
    AnnotationArrows draws a minus-strand query in genomealign. Dark only at
    every zoom: zoomed out each was stroked over a wider white one until
@@ -198,15 +248,11 @@ export const NESTED_INK = "#6A3DB8";
 /** A copies stretch (copyStretch.ts): its lines, and the marker of changed
     bases inside one. Cyan, solid; the lines' own rule is in the css. */
 export const COPIES_INK = "#0891B2";
-/** The most of the bar's height a letter may take. */
-const LETTER_OF_BAR = 0.7;
 /** Below this a letter is a smudge, so none is drawn. */
 const SEQUENCE_MIN_SIZE = 4;
 const MONO_STACK = 'ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace';
 const SANS_STACK = 'system-ui, -apple-system, "Segoe UI", sans-serif';
 const DIM_ALPHA = 0.3;
-/** Margin between a letter's ink and the top and bottom of its chip. */
-const CHIP_MARGIN = 0.14;
 const LETTER_SAMPLE = "ACGTN";
 const INK_PROBE_SIZE = 100;
 /* A deletion's size, in the white it leaves: small and red, the deletion's
@@ -625,7 +671,7 @@ function paintBar({ ctx, pw, ph, sx, sy }: FittedCanvas, paint: BarPaint): WordB
      zoom. Zoomed out a bar has neither: it was painted from its tiers. */
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
-  ctx.font = `${INK_PROBE_SIZE}px ${MONO_STACK}`;
+  ctx.font = `${letterWeight(INK_PROBE_SIZE)} ${INK_PROBE_SIZE}px ${MONO_STACK}`;
   const probe = ctx.measureText(LETTER_SAMPLE);
   const inkAbove = probe.actualBoundingBoxAscent / INK_PROBE_SIZE;
   const inkBelow = probe.actualBoundingBoxDescent / INK_PROBE_SIZE;
@@ -633,7 +679,7 @@ function paintBar({ ctx, pw, ph, sx, sy }: FittedCanvas, paint: BarPaint): WordB
     if ((part.kind !== "mismatch" && part.kind !== "replaced") || !part.seq || part.len <= 0) continue;
     if (part.right <= 0 || part.left >= width) continue;
     const perBase = (part.right - part.left) / part.len;
-    const size = Math.min(sequenceSize(perBase), (tall / sy) * LETTER_OF_BAR);
+    const size = Math.min(sequenceFit(perBase), (tall / sy) * LETTER_OF_BAR);
     /* Lettered inside a block too (since 2026-12-08): the part's bases are
        the flipped reading's (rowAlign.ts), so the letter is the base on
        the reference's strand, under the reference base it changes. */
@@ -643,31 +689,49 @@ function paintBar({ ctx, pw, ph, sx, sy }: FittedCanvas, paint: BarPaint): WordB
     if (part.kind === "mismatch" && show && !chipShown(show, part.chip ?? "SNV")) continue;
     let advance = 0;
     let baseline = 0;
-    let chipTop = Math.round(top + tall * 0.25);
-    let chipBottom = Math.round(top + tall * 0.75);
+    /* Unlettered, a chip is the kind's colour the bar's full height;
+       lettered, its boxes are the bar less the outline over and under
+       them and the foot out of sight. */
+    let chipTop = top;
+    let chipBottom = top + tall;
     if (spell) {
       const fontPx = Math.floor(size * sy);
-      ctx.font = `${fontPx}px ${MONO_STACK}`;
+      ctx.font = `${letterWeight(fontPx)} ${fontPx}px ${MONO_STACK}`;
       advance = ctx.measureText(LETTER_SAMPLE).width / LETTER_SAMPLE.length;
       const above = inkAbove * fontPx;
       const below = inkBelow * fontPx;
-      const margin = Math.max(sy, fontPx * CHIP_MARGIN);
-      baseline = Math.round(top + tall / 2 + (above - below) / 2);
-      chipTop = Math.max(top, Math.floor(baseline - above - margin));
-      chipBottom = Math.min(top + tall, Math.ceil(baseline + below + margin));
+      const edge = Math.max(1, Math.round(Math.min(CHIP_EDGE, perBase * CHIP_EDGE_OF_BASE) * sy));
+      const foot = Math.round(BAR_FOOT * sy);
+      chipTop = top + edge;
+      chipBottom = Math.max(chipTop + 1, top + tall - foot - edge);
+      baseline = Math.round((chipTop + chipBottom) / 2 + (above - below) / 2);
     }
     const first = Math.max(0, Math.floor(-part.left / perBase));
     const last = Math.min(part.len, Math.ceil((width - part.left) / perBase));
+    const partFrom = toScreen(part.left);
+    const partTo = toScreen(part.right);
+    /* The variant's outline, in its kind's colour: its columns the bar's
+       full height, under its bases' boxes. */
+    const side = Math.round(Math.min(CHIP_SIDE, perBase * CHIP_SIDE_OF_BASE) * sx);
+    if (part.kind === "mismatch" && spell && partTo > partFrom) {
+      ctx.fillStyle = CHIP_FILL[part.chip ?? "SNV"];
+      ctx.fillRect(partFrom, top, partTo - partFrom, tall);
+    }
     for (let i = first; i < last; i++) {
       const letter = part.seq.charAt(i);
       if (!letter) continue;
       const a = toScreen(part.left + i * perBase);
-      const b = i < part.len - 1 ? toScreen(part.left + (i + 1) * perBase) : toScreen(part.right);
+      const b = i < part.len - 1 ? toScreen(part.left + (i + 1) * perBase) : partTo;
       if (b <= a) continue;
       if (part.kind === "mismatch") {
-        ctx.fillStyle = CHIP_FILL[part.chip ?? "SNV"];
-        ctx.fillRect(a, chipTop, b - a, chipBottom - chipTop);
-        ctx.fillStyle = CHIP_LETTER[part.chip ?? "SNV"];
+        /* A written base's box stops short of the variant's two ends by
+           the outline's side, where there is room for one. */
+        const inset = spell && b - a > 3 * side ? side : 0;
+        const boxFrom = a + (i === 0 ? inset : 0);
+        const boxTo = b - (i === part.len - 1 ? inset : 0);
+        ctx.fillStyle = spell ? baseFill(letter) : CHIP_FILL[part.chip ?? "SNV"];
+        ctx.fillRect(boxFrom, chipTop, boxTo - boxFrom, chipBottom - chipTop);
+        ctx.fillStyle = spell ? BASE_LETTER : CHIP_LETTER[part.chip ?? "SNV"];
       } else {
         ctx.fillStyle = REPLACED_LETTER;
       }
@@ -799,20 +863,31 @@ function paintOver(
        are (the gap holds every base: barRaster.ts gives room to all of an
        insertion or none); else its size, where its bases are wide enough
        for the words. */
-    const size = Math.min(sequenceSize(perBase), (tall / sy) * LETTER_OF_BAR);
+    /* As big as a changed base's letter beside it, no bigger. */
+    const size = Math.min(sequenceFit(perBase), (tall / sy) * LETTER_OF_BAR);
     if (part.seq && !part.inverted && size >= SEQUENCE_MIN_SIZE && part.roomed >= part.len) {
       const fontPx = Math.floor(size * sy);
-      ctx.font = `${fontPx}px ${MONO_STACK}`;
+      ctx.font = `${letterWeight(fontPx)} ${fontPx}px ${MONO_STACK}`;
       ctx.textAlign = "left";
       ctx.textBaseline = "alphabetic";
       const probe = ctx.measureText(LETTER_SAMPLE);
       const advance = probe.width / LETTER_SAMPLE.length;
       const baseline = Math.round(top + tall / 2 + (probe.actualBoundingBoxAscent - probe.actualBoundingBoxDescent) / 2);
-      ctx.fillStyle = REPLACED_LETTER;
+      /* Each inserted base on its own base's colour, everything inside
+         the block's border, as a changed base's box. */
+      const cellTop = top + edge;
+      const cellBottom = top + tall - edge;
       for (let i = 0; i < part.roomed; i++) {
         const letter = part.seq.charAt(i);
         const x = (part.left + (i + 0.5) * perBase) * sx;
-        if (letter && x >= 0 && x <= pw) ctx.fillText(letter, Math.round(x - advance / 2), baseline);
+        if (!letter || x < 0 || x > pw) continue;
+        const [a, b] = clip(Math.max(from + edge, Math.round((part.left + i * perBase) * sx)), Math.min(to - edge, Math.round((part.left + (i + 1) * perBase) * sx)));
+        if (b > a && cellBottom > cellTop) {
+          ctx.fillStyle = baseFill(letter);
+          ctx.fillRect(a, cellTop, b - a, cellBottom - cellTop);
+        }
+        ctx.fillStyle = BASE_LETTER;
+        ctx.fillText(letter, Math.round(x - advance / 2), baseline);
       }
     } else if (part.right - part.left >= INSERTED_LABEL_MIN) {
       const text = `+${part.len.toLocaleString()} insertion`;

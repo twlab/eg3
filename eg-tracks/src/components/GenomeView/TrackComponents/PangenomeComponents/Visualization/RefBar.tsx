@@ -30,6 +30,7 @@ const STRIP_APEX = 4;
 /** The least width of a site's stretch of the strip that takes the pointer. */
 const STRIP_SITE_MIN_PX = 10;
 import { reverseComplement } from "./alignment";
+import { baseFill, letterWeight } from "./BarCanvas";
 import {
   LINE_INK,
   NODES_FROM_PX_PER_BASE,
@@ -133,11 +134,12 @@ function paintRefBar(fitted: FittedCanvas, drawing: RefBarDrawing, model: Linear
   if (fontPx < 1) return;
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
-  ctx.font = `${INK_PROBE_SIZE}px ${MONO_STACK}`;
+  ctx.font = `${letterWeight(INK_PROBE_SIZE)} ${INK_PROBE_SIZE}px ${MONO_STACK}`;
   const probe = ctx.measureText(LETTER_SAMPLE);
   const above = (probe.actualBoundingBoxAscent / INK_PROBE_SIZE) * fontPx;
   const below = (probe.actualBoundingBoxDescent / INK_PROBE_SIZE) * fontPx;
-  ctx.font = `${fontPx}px ${MONO_STACK}`;
+  /* Bold from the size a row's written bases are (BarCanvas.tsx). */
+  ctx.font = `${letterWeight(fontPx)} ${fontPx}px ${MONO_STACK}`;
   const advance = ctx.measureText(LETTER_SAMPLE).width / LETTER_SAMPLE.length;
   const baseline = Math.round(ph / 2 + (above - below) / 2);
   ctx.fillStyle = LETTER_INK;
@@ -153,8 +155,24 @@ function paintRefBar(fitted: FittedCanvas, drawing: RefBarDrawing, model: Linear
     if (b <= a) continue;
     const shown = refBases(model, a, b);
     for (let i = 0; i < shown.length; i++) {
+      /* Each written base on its own base's colour, the ruler's, as a
+         row's changed base is (BarCanvas.tsx baseFill; the user,
+         2026-12-21: "change the bg color for the ref bar too"). */
+      const cellFrom = Math.max(0, Math.round(axis.px(a + i) * sx));
+      const cellTo = Math.min(pw, Math.round(axis.pxEnd(a + i + 1) * sx));
+      if (cellTo > cellFrom) {
+        ctx.fillStyle = baseFill(shown.charAt(i));
+        ctx.fillRect(cellFrom, 0, cellTo - cellFrom, ph);
+      }
+      ctx.fillStyle = LETTER_INK;
       ctx.fillText(shown.charAt(i), Math.round(axis.px(a + i + 0.5) * sx - advance / 2), baseline);
     }
+  }
+  /* The node lines again, over the bases' colours. */
+  ctx.fillStyle = LINE_INK;
+  for (const at of drawing.lines) {
+    const x = X(at);
+    if (x >= 0 && x < pw) ctx.fillRect(x, 0, lineW, ph);
   }
 }
 

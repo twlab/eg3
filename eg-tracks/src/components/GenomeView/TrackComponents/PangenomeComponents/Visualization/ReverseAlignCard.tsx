@@ -2,7 +2,8 @@ import { useCallback, useLayoutEffect, useRef } from "react";
 import type { ReverseAlignment } from "./reverseAlign";
 import { ownAtColumn, segAtColumn } from "./reverseAlign";
 import { REF_INK, LINE_INK } from "./refBarRule";
-import { CHIP_FILL, CHIP_LETTER } from "./chipKind";
+import { CHIP_FILL } from "./chipKind";
+import { BASE_LETTER, baseFill } from "./BarCanvas";
 
 /* ══════════════════════════════════════════════════════════════════════════
    The alignment a block's card shows: the reference forward, the stretch
@@ -129,8 +130,14 @@ function paint(canvas: HTMLCanvasElement, { data, focus, color, at }: ReverseAli
 
       /* The haplotype's row, flipped. */
       if (hapBase) {
+        /* A changed base as the bar draws it: its kind's colour as a layer,
+           its own base's colour on it (BarCanvas.tsx baseFill). */
         ctx.fillStyle = seg.kind === "mismatch" ? CHIP_FILL[seg.chip ?? "SNV"] : color;
         ctx.fillRect(left, Y_HAP, COLUMN, ROW);
+        if (seg.kind === "mismatch") {
+          ctx.fillStyle = baseFill(hapBase);
+          ctx.fillRect(left + 2, Y_HAP + 3, COLUMN - 4, ROW - 6);
+        }
         if (seg.kind === "replaced") {
           ctx.save();
           ctx.beginPath();
@@ -155,7 +162,7 @@ function paint(canvas: HTMLCanvasElement, { data, focus, color, at }: ReverseAli
           ctx.strokeRect(left + 0.75, Y_HAP + 0.75, COLUMN - 1.5, ROW - 1.5);
           ctx.lineWidth = 1;
         }
-        ctx.fillStyle = seg.kind === "mismatch" ? CHIP_LETTER[seg.chip ?? "SNV"] : LETTER_INK;
+        ctx.fillStyle = seg.kind === "mismatch" ? BASE_LETTER : LETTER_INK;
         ctx.font = MONO;
         ctx.fillText(hapBase, middle, Y_HAP + ROW / 2 + 0.5);
       } else if (seg.kind === "white") {

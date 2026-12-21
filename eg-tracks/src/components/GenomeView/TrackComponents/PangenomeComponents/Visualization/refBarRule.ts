@@ -36,8 +36,10 @@ export const REF_INK = "#5b6b8c";
 export const LINE_INK = "#c3cbdc";
 /** Below this a letter is a smudge, so none is drawn (as BarCanvas.tsx). */
 export const SEQUENCE_MIN_SIZE = 4;
-/** The most of the bar's height a letter may take (as BarCanvas.tsx). */
-export const LETTER_OF_BAR = 0.7;
+/** The most of the bar's height a letter may take (the font's size; its
+    ink is some two thirds of that). 0.7 until 2026-12-21, when the user
+    asked for the letters as big and sharp as they can be. */
+export const LETTER_OF_BAR = 0.9;
 
 /** What the rule reads of a band: the reference walk's steps, where each
     starts along it (refOffset[k], from the band's first base; one more

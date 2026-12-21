@@ -28,7 +28,14 @@ export const SEQUENCE_MAX_SIZE = 15;
  * its base occupies.
  */
 export function sequenceSize(pxPerBase: number): number {
-  return Math.min(SEQUENCE_MAX_SIZE, pxPerBase / MONO_ADVANCE);
+  return Math.min(SEQUENCE_MAX_SIZE, sequenceFit(pxPerBase));
+}
+
+/** The biggest a letter may be drawn and still fit the width of its base:
+    `sequenceSize` without its cap, for a drawing whose row sets the cap
+    (the bars' changed and inserted bases, BarCanvas.tsx). */
+export function sequenceFit(pxPerBase: number): number {
+  return pxPerBase / MONO_ADVANCE;
 }
 
 /** A half-open coordinate range, phrased for a reader. */
