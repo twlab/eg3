@@ -32,10 +32,16 @@ function staticPlot(svg: SVGSVGElement, kind: PlotAnalysis["kind"]) {
 }
 
 function method(a: PlotAnalysis) {
+  const weighted = [
+    "Method: covered-bases. Clip records to each interval and weight scores by the number of overlapping bases.",
+    "Divide by covered bases only. A measured zero counts. No coverage leaves a blank value.",
+  ];
   if (a.kind === "scatter") {
     const { points, correlation } = scatterFromMeans(a.regions, a.means);
     return [
-      "Each coordinate is the unweighted mean of the track records in a region.",
+      ...(a.version === 2
+        ? [...weighted, "x_covered_bp and y_covered_bp count bases separately for each track in the region."]
+        : ["Each coordinate is the unweighted mean of the track records in a region."]),
       "Blank cells indicate missing means. Only rows with paired=true appear in the plot.",
       "Pearson R = " + (Number.isFinite(correlation) ? correlation : "unavailable") +
         " across " + points.length + " complete pairs.",
@@ -45,9 +51,13 @@ function method(a: PlotAnalysis) {
   const lines = [
     "Requested bins per region = " + a.dataPoints + ". Bin numbers start at 1 in strand order.",
     "Bin widths round to whole bases (minimum 1). The last genomic bin ends at the region boundary.",
-    "In genomic order, assign each record to the first bin ending at or beyond its end,",
-    "or to the last bin if the record extends farther. Sum value × record length in each bin.",
-    "Divide by the bin width. Empty bins contribute zero.",
+    ...(a.version === 2 ? [
+      ...weighted, "covered_bp counts measured bases in each bin. Uncovered bins are omitted from box statistics.",
+    ] : [
+      "In genomic order, assign each record to the first bin ending at or beyond its end,",
+      "or to the last bin if the record extends farther. Sum value × record length in each bin.",
+      "Divide by the bin width. Empty bins contribute zero.",
+    ]),
     "Shorter rows may have fewer bins. The table omits positions beyond the end of a row.",
   ];
   if (a.kind === "box") lines.push(
@@ -81,7 +91,7 @@ function readme(a: PlotAnalysis, png: Figure) {
     "values.tsv contains all regions in input order, even after zooming. Region IDs start at 1.",
     "Coordinates include flanks and use zero-based starts and exclusive ends.",
     "Text that could be a spreadsheet formula is prefixed with an apostrophe.",
-    ...(a.tracks.some(t => t.type === "bedgraph")
+    ...(a.version === 1 && a.tracks.some(t => t.type === "bedgraph")
       ? ["Indexed bedGraph reads may subsample intervals with more than 100,000 records."] : []),
     ...method(a),
     "",

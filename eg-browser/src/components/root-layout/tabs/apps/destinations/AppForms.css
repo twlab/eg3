@@ -32,6 +32,8 @@
 .eg-app-field :is(input, textarea, select) { width: 100%; font-weight: 400; }
 .eg-app-row.eg-app-plot-fields > .eg-app-field { flex-basis: 190px; }
 .eg-app-row.eg-app-plot-options > .eg-app-field { flex: 0 1 130px; }
+.eg-app-row.eg-app-plot-options > .eg-plot-average { flex-basis: 176px; }
+.eg-app-form .eg-plot-coverage { color: var(--panel-text); font-variant-numeric: tabular-nums; }
 .eg-app-plot-options button[aria-expanded] { min-height: 33px; }
 .eg-app-form textarea { resize: vertical; font-family: monospace; }
 .eg-app-form .eg-app-icon {

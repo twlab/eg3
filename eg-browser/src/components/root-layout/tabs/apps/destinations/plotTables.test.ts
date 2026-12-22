@@ -93,3 +93,29 @@ it("quotes special characters and protects formula-like labels without changing 
   ]);
   expect(analysis.tracks[0].label).toBe(label);
 });
+
+it("exports covered bases beside values, keeping zeros and blanks distinct", () => {
+  const opts = { ...common, version: 2 as const, method: "covered-bases" as const };
+  const box = plotTables({
+    ...opts, kind: "box", dataPoints: 50, tracks: [track], regions: [first, first],
+    values: [[null, 0], [null, 2.5]], coveredBases: [[0, 1], [0, 1]],
+  }, "\t");
+  expect(tsvParseRows(box["values.tsv"]).map(row => row.slice(-4))).toEqual([
+    ["value", "hidden", "method", "covered_bp"],
+    ["", "false", "covered-bases", "0"], ["0", "false", "covered-bases", "1"],
+    ["", "false", "covered-bases", "0"], ["2.5", "false", "covered-bases", "1"],
+  ]);
+  const summary = tsvParseRows(box["summary.tsv"]);
+  expect(summary).toHaveLength(3);
+  expect(summary[1]).toEqual(["1", "0", "", "", "", "", "", "0"]);
+  expect(summary[2].slice(0, 2)).toEqual(["2", "2"]);
+  expect(summary[2][4]).toBe("1.25");
+  const scatter = plotTables({
+    ...opts, kind: "scatter", size: 8, tracks: [track, track], regions: [first, first],
+    means: [{ x: 1, xBases: 1, y: 0, yBases: 2 }, { x: 0, xBases: 1, y: null, yBases: 0 }],
+  }, ",");
+  expect(csvParseRows(scatter["values.csv"]).map(row => row.slice(-5))).toEqual([
+    ["paired", "selected", "method", "x_covered_bp", "y_covered_bp"],
+    ["true", "false", "covered-bases", "1", "2"], ["false", "false", "covered-bases", "1", "0"],
+  ]);
+});

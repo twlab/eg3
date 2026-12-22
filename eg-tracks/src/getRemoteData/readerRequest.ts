@@ -1,3 +1,7 @@
+// GMOD can select a bigWig summary when the reduction level is at most
+// 2 / scale. At this scale no positive integer reduction qualifies.
+export const originalBigWigRecords = { scale: 1000 };
+
 // Reject if the wrapped promise doesn't settle within `ms` milliseconds.
 export function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   let timer: any;

@@ -145,7 +145,8 @@ class BedTextSource {
     // Return one group per locus carrying the locus chr once, instead of
     // stamping chr onto every record. The chr is reattached when formatting.
     return loci.map((locus) => {
-      const chrom = isEnsembl ? locus.chr.replace("chr", "") : locus.chr;
+      let chrom = isEnsembl ? locus.chr.replace(/^chr/, "") : locus.chr;
+      if (isEnsembl && chrom === "M" && !("M" in this.indexer.indexer)) chrom = "MT";
       return {
         chr: locus.chr,
         data: this.indexer.get(chrom, locus.start, locus.end),

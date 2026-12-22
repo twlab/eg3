@@ -58,7 +58,11 @@ class LocalTabixSource {
    * @param {ChromosomeInterval[]} loci - locations for which to fetch data
    * @return {Promise<BedRecord[]>} Promise for the data
    */
-  getData = async (loci: IChromosomeInterval[], options?: { ensemblStyle?: boolean } | null) => {
+  getData = async (
+    loci: IChromosomeInterval[],
+    options?: { ensemblStyle?: boolean } | null,
+    fullResolution = false,
+  ) => {
     try {
       // A searchable refBed can mix naming styles. Match each requested
       // chromosome against the actual index using the gene picker's aliases.
@@ -77,7 +81,7 @@ class LocalTabixSource {
         // graph container uses this source directly w/o initial track, so options is null
         let chrom = isEnsembl ? locus.chr.replace("chr", "") : locus.chr;
         if (chrom === "M") chrom = "MT";
-        return this.getDataForLocus(chrom, locus.start, locus.end);
+        return this.getDataForLocus(chrom, locus.start, locus.end, undefined, fullResolution);
       });
 
       const dataForEachLocus = await Promise.all(promises);
@@ -104,10 +108,12 @@ class LocalTabixSource {
    * @param {string} [displayChr] - assembly name when the file uses an alias
    * @return {Promise<BedRecord[]>} Promise for the data
    */
-  getDataForLocus = async (chr: string, start: number, end: number, displayChr?: string) => {
+  getDataForLocus = async (
+    chr: string, start: number, end: number, displayChr?: string, fullResolution = false,
+  ) => {
     const rawlines: string[] = [];
     await this.tabix.getLines(chr, start, end, (line) => rawlines.push(line));
-    const lines = ensureMaxListLength(rawlines, this.dataLimit);
+    const lines = fullResolution ? rawlines : ensureMaxListLength(rawlines, this.dataLimit);
     return lines.map(line => this._parseLine(line, displayChr));
   };
 

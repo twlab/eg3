@@ -5,11 +5,11 @@ import type { Feature, NumericalFeature } from "wuepgg3-track";
 import { pcorr } from "wuepgg3-track/src/models/util";
 
 export type GenePlotData = {
-  rows: { name: string; values: number[] }[];
+  rows: { name: string; values: (number | null)[]; coveredBases?: number[] }[];
 };
 
 export type ScatterPlotData = {
-  points: { name: string; x: number; y: number }[];
+  points: { name: string; x: number; y: number; xBases?: number; yBases?: number }[];
   correlation: number;
   xLabel: string;
   yLabel: string;
@@ -56,7 +56,74 @@ export function genePlotRows(regions: Feature[], signals: NumericalFeature[][], 
   return hasSignal ? rows : [];
 }
 
-export type ScatterMean = { x: number | null; y: number | null };
+export class PlotSignalError extends Error {}
+
+// The bins partition the region in increasing genomic order. Walk records and
+// bin ends together, with storage proportional to the bin count, not the span.
+function weightedBins(region: Feature, records: NumericalFeature[], rights: number[]) {
+  const { chr, start, end } = region.locus;
+  const totals = rights.map(() => 0);
+  const coveredBases = rights.map(() => 0);
+  // Most readers already return sorted records. Keep shared input arrays intact.
+  const unsorted = records.some((item, i) => i > 0 && item.locus.start < records[i - 1].locus.start);
+  const ordered = unsorted ? [...records].sort((a, b) => a.locus.start - b.locus.start) : records;
+  let lastEnd = start;
+  let bin = 0;
+  for (const { locus, value } of ordered) {
+    if (locus.end <= start || locus.start >= end) continue;
+    if (locus.chr !== chr || !Number.isSafeInteger(locus.start) || !Number.isSafeInteger(locus.end) ||
+        locus.start < 0 || locus.start >= locus.end || value === undefined || !Number.isFinite(value)) {
+      throw new PlotSignalError(`Invalid signal in ${region.getName()}. Check the chromosome, interval and score.`);
+    }
+    let left = Math.max(start, locus.start);
+    const right = Math.min(end, locus.end);
+    if (left < lastEnd) {
+      throw new PlotSignalError(`Overlapping signal records in ${region.getName()}. Use one score per base.`);
+    }
+    lastEnd = right;
+    while (left < right) {
+      while (rights[bin] <= left) bin++;
+      const stop = Math.min(right, rights[bin]);
+      totals[bin] += value * (stop - left);
+      coveredBases[bin] += stop - left;
+      left = stop;
+    }
+  }
+  const values = totals.map((total, i) => {
+    if (!Number.isFinite(total)) throw new PlotSignalError(`Signal in ${region.getName()} is too large to average.`);
+    return coveredBases[i] ? total / coveredBases[i] : null;
+  });
+  return { values, coveredBases };
+}
+
+export function weightedGenePlotRows(regions: Feature[], signals: NumericalFeature[][], dataPoints: number) {
+  const rows = regions.map((region, i) => {
+    const { start, end } = region.locus;
+    const { rights } = genePlotBins(start, end, dataPoints);
+    const { values, coveredBases } = weightedBins(region, signals[i] ?? [], rights);
+    if (region.getIsReverseStrand()) {
+      values.reverse();
+      coveredBases.reverse();
+    }
+    return { name: region.getName(), values, coveredBases };
+  });
+  return rows.some(row => row.coveredBases.some(n => n > 0)) ? rows : [];
+}
+
+export type ScatterMean = { x: number | null; y: number | null; xBases?: number; yBases?: number };
+
+export function weightedScatterMeans(
+  regions: Feature[],
+  xValues: NumericalFeature[][],
+  yValues: NumericalFeature[][],
+) {
+  return regions.map((region, i) => {
+    const rights = [region.locus.end];
+    const x = weightedBins(region, xValues[i] ?? [], rights);
+    const y = weightedBins(region, yValues[i] ?? [], rights);
+    return { x: x.values[0], y: y.values[0], xBases: x.coveredBases[0], yBases: y.coveredBases[0] };
+  });
+}
 
 function recordMean(records: NumericalFeature[]) {
   const value = meanBy(records, item => Number(item.value));
@@ -79,12 +146,14 @@ export function isPair(mean: ScatterMean): mean is { x: number; y: number } {
 
 export function scatterFromMeans(regions: { name: string }[], means: ScatterMean[]) {
   const points = means.flatMap((mean, i) =>
-    isPair(mean) ? [{ name: regions[i].name, x: mean.x, y: mean.y }] : [],
+    isPair(mean) ? [{ name: regions[i].name, ...mean }] : [],
   );
-  const xs = points.map((point) => point.x);
-  const ys = points.map((point) => point.y);
-  const correlation = xs.some((x) => x !== xs[0]) && ys.some((y) => y !== ys[0]) ? pcorr(xs, ys) : NaN;
-  return { points, correlation: Number.isFinite(correlation) ? correlation : NaN };
+  // Pearson R is invariant to offsets. Subtract a reference before computing
+  // sums of squares so small differences on a large baseline survive.
+  const xs = points.map(point => point.x - points[0].x);
+  const ys = points.map(point => point.y - points[0].y);
+  const r = xs.some(Boolean) && ys.some(Boolean) ? pcorr(xs, ys) : NaN;
+  return { points, correlation: Number.isFinite(r) ? Math.max(-1, Math.min(1, r)) : NaN };
 }
 
 export function scatterPlotPoints(

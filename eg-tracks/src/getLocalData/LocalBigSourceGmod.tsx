@@ -1,4 +1,5 @@
 import { BigWig } from "@gmod/bbi";
+import { originalBigWigRecords } from "../getRemoteData/readerRequest";
 import { BlobFile } from "generic-filehandle2";
 import { chromAlias } from "../getRemoteData/fetchFunctions";
 
@@ -54,16 +55,17 @@ class LocalBigSourceGmod {
    * @return {Promise<DASFeature[]>} a Promise for the data
    * @override
    */
-  async getData(loci, options) {
+  async getData(loci, options, fullResolution = false) {
+    const request = fullResolution ? originalBigWigRecords : undefined;
     try {
       const isEnsembl =
-        options.ensemblStyle ?? (await this.detectChromosomeNaming());
+        options?.ensemblStyle ?? (await this.detectChromosomeNaming());
       const promises = loci.map((locus) => {
         let chrom = isEnsembl ? locus.chr.replace("chr", "") : locus.chr;
         if (chrom === "M") {
           chrom = "MT";
         }
-        return this.bw.getFeatures(chrom, locus.start, locus.end);
+        return this.bw.getFeatures(chrom, locus.start, locus.end, request);
       });
 
       const dataForEachLocus = await Promise.all(promises);

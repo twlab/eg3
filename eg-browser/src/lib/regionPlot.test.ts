@@ -87,3 +87,60 @@ it("excludes neighboring text records and keeps the full overlap at either bound
     { locus: { start: 3, end: 8 } }, { locus: { start: 100, end: 110 } },
   ], []]);
 });
+
+it("preserves display chromosomes and distinguishes blank scores from measured zeros in full reads", async () => {
+  const rows = await readPlotTrack(features, track, async ({ nav, fullResolution }) => {
+    expect(fullResolution).toBe(true);
+    expect(nav.map(l => l.start)).toEqual([5, 900]);
+    return [
+      { chr: "chr1", data: [
+        { chr: "1", start: 0, end: 5, 3: "1" },
+        { chr: "1", start: 5, end: 20, 3: "  " },
+        { chr: "1", start: 20, end: 30, 3: "0" },
+        { chr: "1", start: 105, end: 106, 3: "2" },
+      ] },
+      { chr: "chr1", data: [] },
+    ];
+  }, true);
+  expect(rows).toMatchObject([[
+    { locus: { chr: "chr1", start: 5, end: 20 }, value: NaN },
+    { locus: { chr: "chr1", start: 20, end: 30 }, value: 0 },
+  ], []]);
+});
+
+it("refuses zoomed bigWig summaries or missing groups for a full-resolution plot", async () => {
+  await expect(readPlotTrack(features.slice(0, 1), track, async () => [
+    { chr: "chr1", data: [{ start: 10, end: 30, summary: true, score: 1 }] },
+  ], true)).rejects.toThrow(/zoom summaries/);
+  await expect(readPlotTrack(features, track, async () => [], true)).rejects.toThrow(/interval/);
+});
+
+it("keeps each record once per window across full-read batches and reuses the local index", async () => {
+  const local = { ...track, type: "bigwig", fileObj: new File([], "track.bw") };
+  const long = new Feature("long", new ChromosomeInterval("chr1", 5, 500_100));
+  const records = [
+    { start: 4, end: 500_005, score: 1 },
+    { start: 500_005, end: 500_110, score: 2 },
+  ];
+  const reloads: boolean[] = [];
+  const rows = await readPlotTrack([long, features[0]], local, async ({ nav, reload }) => {
+    reloads.push(!!reload);
+    return nav.map(({ chr, start, end }) => ({
+      chr, data: records.filter(r => r.start < end && r.end >= start),
+    }));
+  }, true);
+  expect(reloads).toEqual([true, false, false]);
+  expect(rows.map(row => row.map(r => r.value))).toEqual([[1, 2], [1]]);
+});
+
+it("stops the next batch when a plot is closed during a sparse read", async () => {
+  const controller = new AbortController();
+  const long = new Feature("long", new ChromosomeInterval("chr1", 0, 3_000_000));
+  let reads = 0;
+  await expect(readPlotTrack([long], track, async () => {
+    reads++;
+    controller.abort();
+    return [{ chr: "chr1", data: [] }];
+  }, true, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
+  expect(reads).toBe(1);
+});

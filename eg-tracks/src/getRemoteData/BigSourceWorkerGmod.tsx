@@ -1,4 +1,5 @@
 import { BigWig } from "@gmod/bbi";
+import { originalBigWigRecords } from "./readerRequest";
 import { RemoteFile } from "generic-filehandle2";
 import { hprcContig, isHprcTrack } from "./hprcContig";
 import { chromAlias } from "./fetchFunctions";
@@ -79,7 +80,8 @@ class BigSourceWorkerGmod {
    * @return {Promise<DASFeature[]>} a Promise for the data
    * @override
    */
-  async getData(loci, basesPerPixel, options) {
+  async getData(loci, basesPerPixel, options, fullResolution = false) {
+    const request = fullResolution ? originalBigWigRecords : undefined;
     const hprc = isHprcTrack(this.url, "bigwig");
     const isEnsembl = !hprc && (options.ensemblStyle ?? (await this.detectChromosomeNaming()));
 
@@ -89,13 +91,13 @@ class BigSourceWorkerGmod {
         loci.map((locus) => {
           if (refs) {
             const name = hprcContig(locus.chr, refs);
-            return name ? bw.getFeatures(name, locus.start, locus.end) : [];
+            return name ? bw.getFeatures(name, locus.start, locus.end, request) : [];
           }
           let chrom = isEnsembl ? locus.chr.replace("chr", "") : locus.chr;
           if (chrom === "M") {
             chrom = "MT";
           }
-          return bw.getFeatures(chrom, locus.start, locus.end);
+          return bw.getFeatures(chrom, locus.start, locus.end, request);
         }),
       );
     });

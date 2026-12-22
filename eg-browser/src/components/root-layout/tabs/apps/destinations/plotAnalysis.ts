@@ -32,7 +32,6 @@ type Interval = {
 
 export type PlotAnalysis = {
   format: "eg3-plot";
-  version: 1;
   browserVersion: string;
   genome: string;
   tracks: TrackSource[];
@@ -46,11 +45,18 @@ export type PlotAnalysis = {
   hidden: number[];
   page: number;
 } & (
-  | { kind: GeneKind; dataPoints: number; values: number[][] }
-  | { kind: "scatter"; size: number; means: ScatterMean[] }
+  | { version: 1; kind: GeneKind; dataPoints: number; values: number[][] }
+  | { version: 1; kind: "scatter"; size: number; means: ScatterMean[] }
+  | { version: 2; method: "covered-bases"; kind: GeneKind; dataPoints: number;
+      values: (number | null)[][]; coveredBases: number[][] }
+  | { version: 2; method: "covered-bases"; kind: "scatter"; size: number; means: Required<ScatterMean>[] }
 );
 
+// Version 1 is the original record-based calculation. An older reader must
+// reject v2 rather than treat uncovered bins as zeros on a subsequent rerun.
 export const analysisHeader = { format: "eg3-plot", version: 1, browserVersion: version } as const;
+
+export const weightedHeader = { ...analysisHeader, version: 2, method: "covered-bases" } as const;
 
 function trackLabel(track: ITrackModel) {
   const label = String(track.options?.label || track.label || track.name || "");
@@ -118,15 +124,18 @@ export function chartData(a: PlotAnalysis): PlotProps {
       xColor: x.color, yColor: y.color, ...scatterFromMeans(a.regions, a.means),
     };
   }
-  return { kind: a.kind, color: a.color, rows: a.regions.map(({ name }, i) => ({ name, values: a.values[i] })) };
+  const rows = a.regions.map(({ name }, i) => ({
+    name, values: a.values[i], ...(a.version === 2 ? { coveredBases: a.coveredBases[i] } : {}),
+  }));
+  return { kind: a.kind, color: a.color, rows };
 }
 
 export function analysisJSON(a: PlotAnalysis) {
   if (a.regions.length > maxRegions) throw new Error("Save up to 10,000 regions per analysis or download the table.");
-  if (a.kind !== "scatter" && a.values.some(row => row.some(v => !Number.isFinite(v)))) {
+  if (a.kind !== "scatter" && a.values.some(row => row.some(v => !(a.version === 2 && v === null) && !Number.isFinite(v)))) {
     throw new Error("A bin has a non-finite value. Check the source track.");
   }
-  const text = JSON.stringify(a, null, 2) + "\n";
+  const text = JSON.stringify(a, null, a.version === 1 ? 2 : undefined) + "\n";
   if (new Blob([text]).size > fileLimit) throw new Error("This analysis exceeds 32 MiB. Use a smaller set or save the table.");
   return text;
 }
@@ -148,6 +157,12 @@ function list(value: unknown, length?: number): unknown[] {
 function integer(value: unknown, lo = 0, hi = Number.MAX_SAFE_INTEGER) {
   check(typeof value === "number" && Number.isSafeInteger(value) && value >= lo && value <= hi);
   return value;
+}
+
+function coverage(value: unknown, bases: unknown, width: number) {
+  const n = integer(bases, 0, width);
+  check((value === null) === (n === 0), "The saved value does not match the number of covered bases.");
+  return n;
 }
 
 function text(value: unknown) {
@@ -204,7 +219,9 @@ export function readAnalysis(raw: string, scatter: boolean, genomeId: string, ge
   }
   const a = record(value);
   const { kind } = a;
-  check(a.format === "eg3-plot" && a.version === 1);
+  check(a.format === "eg3-plot" && (
+    (a.version === 1 && a.method === undefined) || (a.version === 2 && a.method === "covered-bases")
+  ));
   check(kind === "scatter" || kind === "line" || kind === "box" || kind === "heatmap");
   check(scatter === (kind === "scatter"), "Open this file in " + (scatter ? "Gene Plot." : "Scatter Plot."));
   check(typeof a.genome === "string" && a.genome === genomeId, "This analysis is for a different genome. Open its original assembly first.");
@@ -228,32 +245,63 @@ export function readAnalysis(raw: string, scatter: boolean, genomeId: string, ge
   const flanking: IFlankingStrategy = { type, upstream: integer(f.upstream, Number.MIN_SAFE_INTEGER),
     downstream: integer(f.downstream, Number.MIN_SAFE_INTEGER) };
   const common = {
-    ...analysisHeader, browserVersion: text(a.browserVersion), genome: genomeId, regions,
+    format: analysisHeader.format, browserVersion: text(a.browserVersion), genome: genomeId, regions,
     tracks: list(a.tracks, scatter ? 2 : 1).map(readTrack), setName: text(a.setName),
     flanking, color: paint(a.color), page: integer(a.page, 0, kind === "line" ? regions.length - 1 : 0),
     hidden: indices(a.hidden, kind === "line" ? regions.length : 0),
   };
   let result: PlotAnalysis;
   if (kind === "scatter") {
-    const means = list(a.means, regions.length).map(item => {
-      const { x, y } = record(item);
+    const records = list(a.means, regions.length).map(record);
+    const means = records.map(({ x, y }) => {
       check((x === null || (typeof x === "number" && Number.isFinite(x))) &&
         (y === null || (typeof y === "number" && Number.isFinite(y))));
       return { x, y };
     });
     const paired = means.filter(isPair).length;
     check(paired > 0);
-    result = { ...common, kind, means, size: integer(a.size, 1, 100), selected: indices(a.selected, paired) };
+    const size = integer(a.size, 1, 100);
+    const selected = indices(a.selected, paired);
+    if (a.version === 1) {
+      result = { ...common, version: 1, kind, means, size, selected };
+    } else {
+      const measured = means.map(({ x, y }, i) => {
+        const width = regions[i].end - regions[i].start;
+        return { x, y, xBases: coverage(x, records[i].xBases, width), yBases: coverage(y, records[i].yBases, width) };
+      });
+      result = { ...common, version: 2, method: "covered-bases", kind, means: measured, size, selected };
+    }
   } else {
     const dataPoints = integer(a.dataPoints);
     check(binCounts.includes(dataPoints));
-    const values = list(a.values, regions.length).map((item, i) => {
-      const { start, end } = regions[i];
-      const row = list(item, genePlotBins(start, end, dataPoints).lefts.length);
-      check(row.every(v => typeof v === "number" && Number.isFinite(v)));
-      return row as number[];
-    });
-    result = { ...common, kind, values, dataPoints, selected: indices(a.selected, 0) };
+    const selected = indices(a.selected, 0);
+    const rows = list(a.values, regions.length);
+    if (a.version === 1) {
+      const values = rows.map((item, i) => {
+        const { start, end } = regions[i];
+        const row = list(item, genePlotBins(start, end, dataPoints).lefts.length);
+        check(row.every(v => typeof v === "number" && Number.isFinite(v)));
+        return row as number[];
+      });
+      result = { ...common, version: 1, kind, values, dataPoints, selected };
+    } else {
+      const counts = list(a.coveredBases, regions.length);
+      const coveredBases: number[][] = [];
+      const values = rows.map((item, i) => {
+        const { start, end, strand } = regions[i];
+        const { lefts, rights, genomicIndex } = genePlotBins(start, end, dataPoints, strand !== "-");
+        const row = list(item, lefts.length);
+        const bases = list(counts[i], lefts.length);
+        coveredBases.push(row.map((v, b) => {
+          check(v === null || (typeof v === "number" && Number.isFinite(v)));
+          const k = genomicIndex(b);
+          return coverage(v, bases[b], rights[k] - lefts[k]);
+        }));
+        return row as (number | null)[];
+      });
+      check(coveredBases.some(row => row.some(n => n > 0)));
+      result = { ...common, version: 2, method: "covered-bases", kind, values, coveredBases, dataPoints, selected };
+    }
   }
   if (a.view !== undefined) {
     const view = record(a.view);

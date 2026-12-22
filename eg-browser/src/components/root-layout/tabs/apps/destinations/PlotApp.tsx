@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { FolderOpenIcon } from "@heroicons/react/24/outline";
 import { ColorPicker, Feature, GenomeSerializer, HELP_LINKS, RegionSet, type Genome } from "wuepgg3-track";
 import Button from "@/components/ui/button/Button";
@@ -6,13 +6,13 @@ import useCurrentGenome from "@/lib/hooks/useCurrentGenome";
 import useExpandedNavigationTab from "@/lib/hooks/useExpandedNavigationTab";
 import { useAppSelector } from "@/lib/redux/hooks";
 import { selectCurrentSession, type BrowserSession } from "@/lib/redux/slices/browserSlice";
-import { plotRegions, readPlotSignal } from "@/lib/regionPlot";
+import { PlotReadError, plotRegions, readPlotSignal } from "@/lib/regionPlot";
 import RegionSetSelector from "./region-set/RegionSetSelector";
 import {
-  analysisHeader, analysisRegions, binCounts, fileLimit, matchingTrack, plotTracks, readAnalysis, trackSource,
+  analysisHeader, weightedHeader, analysisRegions, binCounts, fileLimit, matchingTrack, plotTracks, readAnalysis, trackSource,
   type GeneKind, type PlotAnalysis,
 } from "./plotAnalysis";
-import { genePlotRows, isPair, scatterMeans } from "./plotData";
+import { genePlotRows, isPair, scatterMeans, weightedGenePlotRows, weightedScatterMeans, PlotSignalError } from "./plotData";
 import Plot from "./Plot";
 import "./AppForms.css";
 
@@ -31,7 +31,32 @@ export default function PlotApp({ scatter }: { scatter: boolean }) {
   return <AnalysisForm key={session.id + ":" + session.genomeId} session={session} genome={genome} scatter={scatter} />;
 }
 
-type SavedInputs = Pick<PlotAnalysis, "regions" | "flanking" | "setName" | "tracks">;
+type SavedInputs = Pick<PlotAnalysis, "version" | "regions" | "flanking" | "setName" | "tracks">;
+
+function Coverage({ result }: { result: PlotAnalysis }) {
+  if (result.version !== 2) return;
+  let partial = 0;
+  let missing = 0;
+  if (result.kind === "scatter") {
+    result.means.forEach(({ xBases, yBases }, i) => {
+      const { start, end } = result.regions[i];
+      if (!xBases || !yBases) missing++;
+      else if (xBases < end - start || yBases < end - start) partial++;
+    });
+  } else {
+    result.coveredBases.forEach((row, i) => {
+      const { start, end } = result.regions[i];
+      const n = row.reduce((total, bases) => total + bases, 0);
+      if (!n) missing++;
+      else if (n < end - start) partial++;
+    });
+  }
+  if (!partial && !missing) return;
+  return <p role="status" className="eg-plot-coverage">
+    <strong>Coverage</strong> · {partial} partial · {missing} {result.kind === "scatter" ? "unpaired" : "without data"}
+    {" "}of {result.regions.length} regions. See covered bases in the table.
+  </p>;
+}
 
 function AnalysisForm({ session, genome, scatter }: { session: BrowserSession; genome: Genome; scatter: boolean }) {
   const sets = session.regionSets ?? [];
@@ -39,6 +64,7 @@ function AnalysisForm({ session, genome, scatter }: { session: BrowserSession; g
   const [setId, setSetId] = useState("");
   const [trackIds, setTrackIds] = useState(scatter ? ["", ""] : [""]);
   const [kind, setKind] = useState<GeneKind>("box");
+  const [weighted, setWeighted] = useState(true);
   const [bins, setBins] = useState(50);
   const [size, setSize] = useState(12);
   const [color, setColor] = useState(scatter ? "blue" : "rgb(214,12,140)");
@@ -48,6 +74,9 @@ function AnalysisForm({ session, genome, scatter }: { session: BrowserSession; g
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const [revision, setRevision] = useState(0);
+
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
 
   function clearResult() {
     setResult(undefined);
@@ -67,8 +96,9 @@ function AnalysisForm({ session, genome, scatter }: { session: BrowserSession; g
       if (file.size > fileLimit) throw new Error("Choose an analysis JSON file up to 32 MiB.");
       const analysis = readAnalysis(await file.text(), scatter, session.genomeId, genome);
       const { regions, flanking, setName, tracks: sources } = analysis;
-      setSaved({ regions, flanking, setName, tracks: sources });
+      setSaved({ version: analysis.version, regions, flanking, setName, tracks: sources });
       setSetId("saved");
+      setWeighted(analysis.version === 2);
       setTrackIds(sources.map(source => matchingTrack(source, tracks)));
       setColor(analysis.color);
       if (analysis.kind === "scatter") setSize(analysis.size);
@@ -91,7 +121,9 @@ function AnalysisForm({ session, genome, scatter }: { session: BrowserSession; g
       setError("Select a region set and " + (scatter ? "both numerical tracks." : "a numerical track."));
       return;
     }
-    setError("");
+    clearResult();
+    const controller = new AbortController();
+    request.current = controller;
     setBusy(true);
     try {
       const set = setId === "saved" ? saved : RegionSet.deserialize(sets[Number(setId)]);
@@ -106,30 +138,46 @@ function AnalysisForm({ session, genome, scatter }: { session: BrowserSession; g
       }
       const { type, upstream, downstream } = set instanceof RegionSet ? set.flankingStrategy : set.flanking;
       const settings = {
-        ...analysisHeader, genome: session.genomeId, setName: set instanceof RegionSet ? set.name : set.setName,
+        genome: session.genomeId, setName: set instanceof RegionSet ? set.name : set.setName,
         flanking: { type, upstream, downstream }, regions: analysisRegions(regions, genome),
         tracks: (y ? [x, y] : [x]).map(trackSource), color, selected: [], hidden: [], page: 0,
       };
-      const first = await readPlotSignal(regions, x);
+      const first = await readPlotSignal(regions, x, weighted, controller.signal);
       if (y) {
-        const second = y === x ? first : await readPlotSignal(regions, y);
-        const means = scatterMeans(regions, first, second);
-        if (!means.some(isPair)) {
+        const second = y === x ? first : await readPlotSignal(regions, y, weighted, controller.signal);
+        const scatterSettings = { ...settings, kind: "scatter" as const, size };
+        const next: PlotAnalysis = weighted
+          ? { ...scatterSettings, ...weightedHeader, means: weightedScatterMeans(regions, first, second) }
+          : { ...scatterSettings, ...analysisHeader, means: scatterMeans(regions, first, second) };
+        if (!next.means.some(isPair)) {
           setError("No regions have signal values in both tracks. Try other tracks or a different region set.");
           return;
         }
-        display({ ...settings, kind: "scatter", size, means });
+        display(next);
       } else {
-        const rows = genePlotRows(regions, first, bins);
-        if (!rows.length) {
+        const gene = { ...settings, kind, dataPoints: bins };
+        let next: PlotAnalysis;
+        if (weighted) {
+          const rows = weightedGenePlotRows(regions, first, bins);
+          next = { ...gene, ...weightedHeader, values: rows.map(r => r.values), coveredBases: rows.map(r => r.coveredBases) };
+        } else {
+          next = { ...gene, ...analysisHeader, values: genePlotRows(regions, first, bins).map(r => r.values) };
+        }
+        if (!next.values.length) {
           setError("No signal values found in these regions. Try another track or region set.");
           return;
         }
-        display({ ...settings, kind, dataPoints: bins, values: rows.map(row => row.values) });
+        display(next);
       }
-    } catch {
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (error instanceof PlotSignalError || error instanceof PlotReadError) {
+        setError(error.message);
+        return;
+      }
       setError("Couldn’t read these regions and tracks. Check that the files are available and try again.");
     } finally {
+      request.current = null;
       setBusy(false);
     }
   }
@@ -161,7 +209,11 @@ function AnalysisForm({ session, genome, scatter }: { session: BrowserSession; g
       <div className="eg-app-row eg-app-plot-fields">
         <label className="eg-app-field">
           Region set
-          <select disabled={busy} value={setId} onChange={e => { setSetId(e.target.value); clearResult(); }}>
+          <select disabled={busy} value={setId} onChange={e => {
+            setSetId(e.target.value);
+            setWeighted(e.target.value !== "saved" || saved?.version === 2);
+            clearResult();
+          }}>
             <option value="">Select region set</option>
             {saved && <option value="saved">Saved · {saved.setName}</option>}
             {sets.map((set, index) => <option key={index} value={index}>{set.name}</option>)}
@@ -216,11 +268,25 @@ function AnalysisForm({ session, genome, scatter }: { session: BrowserSession; g
             </select>
           </label>
         </>}
+        <label className="eg-app-field eg-plot-average">
+          Average
+          <select disabled={busy} value={weighted ? "bases" : "legacy"} onChange={e => {
+            setWeighted(e.target.value === "bases");
+            clearResult();
+          }}>
+            <option value="bases">Covered bases</option>
+            <option value="legacy">{scatter ? "Records (legacy)" : "Record ends (legacy)"}</option>
+          </select>
+        </label>
         {(scatter || (kind === "box" && result)) &&
           <ColorPicker color={color} label={scatter ? "Marker color" : "Box color"} onChange={({ hex }) => setColor(hex)} />}
       </div>
-      <p>{scatter ? "Each point compares the mean values of the two tracks in one region." :
-        descriptions[kind] + " Bins run 5′ to 3′. The bin count can vary with region length."}</p>
+      <p>{scatter ? "Each point compares two tracks in one region." : descriptions[kind] + " Bins run 5′ to 3′."}{" "}
+        {weighted ? "Each covered base counts equally. Gaps are excluded and zeros count." :
+          scatter ? "Legacy mode counts each record equally, regardless of its length." :
+            "Legacy mode assigns a whole record to its end bin. Empty bins count as zero."}
+      </p>
+      {result && <Coverage result={result} />}
       <div className="eg-app-row">
         <Button disabled={busy} onClick={run}>Plot</Button>
         {openButton}
