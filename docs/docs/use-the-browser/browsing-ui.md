@@ -62,11 +62,13 @@ If an annotation has changed at the same URL, choose its tab and click **Reload 
 
 You can search refBed tracks by symbol, transcript ID or an available gene ID, with or without a version suffix. For example, try `ENST00000269305.9` or `ENSG00000141510` in GENCODE v50 on hg38. Choose a result to see its transcripts. Distinct loci, such as `SHOX` on X and Y, appear separately. When comparing releases, EG3 keeps the transcript view open if the other annotation has a single matching locus.
 
+The heading counts all isoforms. The list starts with up to 30. Scroll to **Show more isoforms** to load the next group. The number in parentheses tells you how many remain.
+
 The small diagrams share a scale within each chromosome. Hover over a transcript or move to it with the keyboard to see its structure in detail. Thick blue blocks show coding sequence, thin teal blocks show untranslated or noncoding sequence, and arrows indicate the strand.
 
-![GENCODE v50 lists 40 TP53 isoforms and previews transcript ENST00000269305.9](./img/browsing-ui-gene-isoforms.png)
+![GENCODE v50 previews ENST00000269305.9 and offers Show more isoforms (10) below the first 30 of 40 TP53 transcripts](./img/browsing-ui-gene-isoforms.png)
 
-Click a transcript row to go to its exact coordinates. With **Highlight search** checked, choosing `ENST00000269305.9` highlights `chr17:7668421-7687490`. Only the ruler and GENCODE v50 track are shown below. To see additional transcript rows, right-click the track and increase **Max rows**.
+Click a transcript row to go to its exact coordinates. With **Highlight search** checked, choosing `ENST00000269305.9` highlights `chr17:7668421-7687490`. Only the ruler and GENCODE v50 track are shown below. To see more transcript rows on the track itself, right-click the track and increase **Max rows**. This setting leaves the search list unchanged.
 
 ![The TP53 transcript interval highlighted across the hg38 ruler and GENCODE v50](./img/browsing-ui-gene-result.png)
 

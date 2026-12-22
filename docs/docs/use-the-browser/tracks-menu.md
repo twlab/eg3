@@ -167,7 +167,7 @@ Search starts on the first page of results. Clear the search to see the whole ce
 4. Optionally type a **Track label** and **Options** in JSON format, for example `{ "color": "darkgreen", "height": 60 }`. See [track properties](../datahub/track_properties.md) for the options.
 5. Click **Add Track**.
 
-To follow the example on hg38, choose **bigWig** and paste this URL.
+To follow the example on hg38, choose **bigWig**, set **Track label** to `phyloP 100-way` and paste this URL into **File URL**.
 
 ```text
 https://vizhub.wustl.edu/public/hg38/conservation/hg38.phyloP100way.bw
@@ -186,7 +186,9 @@ Choose **refBed** under **Annotation** and enter the compressed **File URL**. Th
 | **Index URL** | Tabix coordinates (`.gz.tbi`) | The data URL is a plain path and the index URL is that path followed by `.tbi`. Enter the full URL for a `.csi` index or signed URL. |
 | **Gene search index URL** | Names and IDs (`.gz.names.tsv.gz`) | You only want to display the track. |
 
-Click **Use default** to fill the name index URL from the data path, or paste a custom URL. Check the assembly and click **Add Track**. Click the coordinates in the top bar and look for your track's tab. Try the [GENCODE v50 example](../tracks/searchable-refbed.md#remote) or [download the tools](../tracks/searchable-refbed.md#downloads).
+If you have the data and Tabix files only, [build and host the name index](../tracks/searchable-refbed.md#existing) first. **Use default** fills the URL by appending `.names.tsv.gz` to the data path. It does not create the file. You can also paste the full name index URL.
+
+Check the assembly, click **Add Track** and open the coordinates in the top bar. In **Gene search**, select your track's tab. Tracks with identical data and index URLs share a tab, so the [GENCODE v50 example](../tracks/searchable-refbed.md#remote) uses the existing tab on hg38.
 
 ![Remote Tracks with the optional gene search index filled in for hg38 GENCODE v50](../tracks/img/file-tracks-refbed-search.png)
 
@@ -205,7 +207,7 @@ You can also select or drop a JSON file from your computer on **Upload Hub File*
 
 WashU tracks that have `"showOnHubLoad": true` are displayed at once. All the tracks of the hub are listed in the **Available tracks** facet table at the top of the page (and in **Track Facet Table > Custom**), where you can add the others. In the example below, the hub `https://vizhub.wustl.edu/public/hg38/roadmap_hmm.json` has 352 chromatin-state tracks, 3 of which are displayed when the hub is loaded.
 
-![A data hub loaded from a URL](./img/tracks-menu-remote-hub.png)
+![The Roadmap hub under Available tracks shows 3 of 352 tracks displayed](./img/tracks-menu-remote-hub.png)
 
 If the data files themselves are on your computer, use [Local Tracks](../tracks/local-tracks.md).
 

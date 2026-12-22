@@ -72,7 +72,7 @@ Each user-provided `url` must link to a publicly available website, without pass
 
 ## indexUrl
 
-*Optional*. For a tabix-indexed file (such as `bed`, `bedGraph`, `refbed`, `methylC` or `categorical`), the Browser reads the index from the file URL followed by `.tbi`. If the index is somewhere else, give its URL in `indexUrl`. For refBed, put the name index in [`options.searchIndex`](#search-index).
+*Optional*. For a tabix-indexed file (such as `bed`, `bedGraph`, `refbed`, `methylC` or `categorical`), the Browser reads the index from the file URL followed by `.tbi`. Set `indexUrl` if the address differs. For refBed, always set `indexUrl` for a [CSI index](../tracks/searchable-refbed.md#long-contigs), even beside the data file. Put the name index in [`options.searchIndex`](#search-index).
 
 ## showOnHubLoad
 

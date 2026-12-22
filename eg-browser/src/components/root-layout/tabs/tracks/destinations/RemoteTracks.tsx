@@ -307,12 +307,24 @@ function AddTracks() {
                 aria-invalid={!search.valid}
                 aria-describedby={searchIndexId + "-hint"}
               />
-              <span id={searchIndexId + "-hint"} className={search.valid ? "eg-import-hint" : "eg-import-error"}>
-                {!search.valid ? "Enter an HTTP or HTTPS URL."
-                  : trackState.searchIndex === null && search.value && /[?#]/.test(trackState.url)
-                    ? "The default omits query parameters and fragments. Paste a signed index URL if required."
-                    : "Leave blank to disable gene search."}
-              </span>
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <span id={searchIndexId + "-hint"} className={search.valid ? "eg-import-hint" : "eg-import-error"}>
+                  {!search.valid ? "Enter an HTTP or HTTPS URL."
+                    : trackState.searchIndex === null && search.value && /[?#]/.test(trackState.url)
+                      ? "The default omits query parameters and fragments. Paste a signed index URL if required."
+                      : search.value.trim()
+                        ? "The name index file must already exist at this URL."
+                        : "Leave blank to display the track without gene search."}
+                </span>
+                <a
+                  href={HELP_LINKS.refBedIndex}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="eg-import-link"
+                >
+                  Build a name index
+                </a>
+              </div>
             </div>
           )}
         </div>
@@ -597,7 +609,7 @@ function AddDataHubs({ expanded }: { expanded?: string }) {
               rel="noopener noreferrer"
               className="eg-import-link"
             >
-              Documentation
+              Data hub guide
             </a>
           </div>
           <div className="eg-import-address">
