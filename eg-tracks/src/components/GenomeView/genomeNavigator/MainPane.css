@@ -9,3 +9,61 @@
 .MainPane-opaque:hover {
     opacity: 1;
 }
+
+.eg-set-navigator {
+    display: grid;
+    color: var(--panel-text, var(--font-color));
+    font-size: 13px;
+    line-height: 18px;
+}
+.eg-set-info {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    padding: 0 6px 0 2px;
+}
+.eg-set-info strong { grid-column: 1 / -1; }
+.eg-set-info.eg-set-inline {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 8px;
+    padding-bottom: 4px;
+}
+.eg-set-inline strong { margin-right: auto; }
+.eg-set-info strong, .eg-set-info span, .eg-set-window > *, .eg-set-hint {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.eg-set-info span, .eg-set-window span, .eg-set-hint {
+    color: var(--panel-muted, var(--font-color));
+    font-size: 12px;
+}
+.eg-set-info button {
+    color: var(--panel-accent, var(--font-color));
+    padding: 2px 5px;
+    font-weight: 500;
+    border: 1px solid var(--panel-line, #aebac7);
+    border-radius: 5px;
+    cursor: pointer;
+    background: var(--panel-bg, var(--bg-color));
+}
+.eg-set-info button:hover { border-color: currentColor; }
+.eg-set-info button:focus-visible { outline: 2px solid currentColor; }
+.eg-set-overview {
+    grid-column: 2;
+    user-select: none;
+    text-align: center;
+    outline: 1px solid var(--panel-border, #aebac7);
+    background: var(--panel-hover, var(--bg-container-color));
+}
+.eg-set-overview svg { display: block; cursor: crosshair; }
+.eg-set-window {
+    position: absolute;
+    box-sizing: border-box;
+    height: 100%;
+    padding: 6px 4px;
+}
+.eg-set-window strong { font-size: 14px; font-weight: 600; }
+.eg-set-hint { line-height: 48px; }

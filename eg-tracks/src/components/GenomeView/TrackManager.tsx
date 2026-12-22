@@ -166,6 +166,7 @@ export function objToInstanceAlign(alignment: { [key: string]: any }) {
     alignment._navContext._name,
     visRegionFeatures,
   );
+  visRegionNavContext._isRegionSet = !!alignment._navContext._isRegionSet;
 
   let visRegion = new DisplayedRegionModel(
     visRegionNavContext,
@@ -224,6 +225,7 @@ interface TrackManagerProps {
   setScreenshotData: any;
   isScreenShotOpen: boolean;
   selectedRegionSet: any;
+  onExitRegionSet?: () => void;
   setShow3dGene: any;
   infiniteScrollWorkers: React.MutableRefObject<{
     worker: {
@@ -259,6 +261,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   isThereG3dTrack,
   setScreenshotData,
   selectedRegionSet,
+  onExitRegionSet,
   isScreenShotOpen,
   setShow3dGene,
   infiniteScrollWorkers,
@@ -4523,6 +4526,9 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
           selectedRegion={userViewRegion}
           genomeConfig={genomeConfig}
           windowWidth={windowWidthRef.current + legendWidth}
+          regionSet={selectedRegionSet}
+          legendWidth={legendWidth}
+          onExitRegionSet={onExitRegionSet}
           onRegionSelected={onRegionSelected}
         />
       )}

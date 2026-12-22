@@ -58,7 +58,22 @@
 .eg-set-summary span { display: inline-flex; align-items: center; gap: 4px; color: var(--panel-accent); }
 .eg-set-edit { background: var(--panel-header); padding-block: 5px; }
 .eg-set-item { border-bottom: 1px solid var(--panel-line); }
+.eg-set-pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  align-items: center;
+  padding: 5px 14px 8px;
+  font-variant-numeric: tabular-nums;
+}
+.eg-set-pages input { flex: 1 1 205px; min-width: 0; }
+.eg-set-pages [role=status] { color: var(--panel-muted); }
+.eg-set-pages .eg-app-row { flex-wrap: nowrap; gap: 4px; margin-left: auto; }
+.eg-set-pages .eg-app-icon { color: var(--panel-accent); border: 1px solid var(--panel-border); }
+.eg-set-pages .eg-app-icon:disabled { opacity: .45; cursor: default; }
+.eg-set-pages p { flex-basis: 100%; }
 .eg-set-table { overflow: auto; max-height: 33vh; }
+.eg-set-table th button { cursor: pointer; width: 100%; text-align: left; }
 .eg-set-table table { width: 100%; text-align: left; font-variant-numeric: tabular-nums; }
 .eg-set-table :is(td, th) { padding: 5px 8px; white-space: nowrap; border-bottom: 1px solid var(--panel-line); }
 .eg-set-table th { position: sticky; top: 0; background: var(--panel-header); font-weight: 600; }
@@ -69,6 +84,11 @@
 /* Keep fixed-size plot and export previews out of the controls' scroll area. */
 .eg-app-preview { overflow: auto; }
 @container (max-width: 450px) {
-  .eg-app-heading, .eg-app-form .eg-panel-section, .eg-set-row { padding-inline: 10px; }
+  .eg-set-pages input { flex-basis: 100%; }
+  .eg-set-table th { z-index: 1; }
+  .eg-set-table :is(th, td):last-child { position: sticky; right: 0; box-shadow: -1px 0 var(--panel-line); }
+  .eg-set-table th:last-child { z-index: 2; }
+  .eg-set-table td:last-child { background: var(--panel-bg); }
+  .eg-app-heading, .eg-app-form .eg-panel-section, .eg-set-row, .eg-set-pages { padding-inline: 10px; }
   .eg-app-heading h3 { font-size: 14px; }
 }

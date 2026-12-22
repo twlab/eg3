@@ -7,6 +7,7 @@ import GenomicCoordinates from "../commonComponents/numerical/GenomicCoordinates
 // import TrackLegend from "./commonComponents/TrackLegend";
 
 import DisplayedRegionModel from "../../../../models/DisplayedRegionModel";
+import LinearDrawingModel from "../../../../models/LinearDrawingModel";
 import type { IOpenInterval } from "../../../../models/OpenInterval";
 import TrackModel from "../../../../models/TrackModel";
 import TrackLegend from "../commonComponents/TrackLegend";
@@ -17,6 +18,29 @@ import HoverToolTip from "../commonComponents/HoverToolTips/HoverToolTip";
 const BAND_OFFSET = -4;
 const RULER_Y = 23;
 const HEIGHT = 40;
+
+// The navigator names the regions. The ruler identifies the chromosome
+// and displayed direction of each run of coordinates, even in an SVG.
+function regionLabels({ viewRegion, width, viewWindow }: RulerVisualizerProps) {
+  const context = viewRegion.getNavigationContext();
+  if (!context._isRegionSet) return undefined;
+  const model = new LinearDrawingModel(viewRegion, width);
+  return viewRegion.getFeatureSegments(false).map(segment => {
+    const span = context.convertFeatureSegmentToContextCoordinates(segment);
+    const left = Math.max(viewWindow.start, model.baseToX(span.start));
+    const right = Math.min(viewWindow.end, model.baseToX(span.end));
+    const direction = segment.feature.getIsReverseStrand() ? "←" : "→";
+    const label = segment.getLocus().chr + " " + direction;
+    // Reserve a full em per character. Never shorten a chromosome ID.
+    if (right - left < label.length * 11 + 8) return null;
+    return (
+      <text key={span.start} x={(left + right) / 2} y={16}
+        className="svg-text-bg" textAnchor="middle" fontSize={11}>
+        {label}
+      </text>
+    );
+  });
+}
 
 /**
  * A ruler display.
@@ -57,6 +81,7 @@ class RulerVisualizer extends React.PureComponent<RulerVisualizerProps> {
           width={width}
           y={BAND_OFFSET}
           hideChromName={true}
+          bandLabels={regionLabels(this.props)}
         />
         <Ruler
           viewRegion={viewRegion}

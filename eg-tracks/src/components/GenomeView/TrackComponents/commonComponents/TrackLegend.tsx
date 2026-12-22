@@ -252,16 +252,18 @@ class TrackLegend extends React.PureComponent<
         } else {
           plotLegend = false;
         }
-        const segmentsAll = selectedRegion!.getFeatureSegments();
-        // not showing Gap
-        const segments = segmentsAll.filter(
-          (s) => s && s.feature.getName() !== "Gap",
-        );
-        if (segments.length === 1) {
-          chromLabel = segments[0].feature.getName();
-        }
-        if (segments.length > 1) {
-          chromLabel += `-${segments[segments.length - 1].feature.getName()}`;
+        // In a region set each chromosome is labeled over its own ticks.
+        // A name in the legend would be a region name, not a chromosome.
+        if (!trackViewRegion.getNavigationContext()._isRegionSet) {
+          const segments = selectedRegion!.getFeatureSegments().filter(
+            (s) => s && s.feature.getName() !== "Gap",
+          );
+          if (segments.length === 1) {
+            chromLabel = segments[0].feature.getName();
+          }
+          if (segments.length > 1) {
+            chromLabel += `-${segments[segments.length - 1].feature.getName()}`;
+          }
         }
       }
     }

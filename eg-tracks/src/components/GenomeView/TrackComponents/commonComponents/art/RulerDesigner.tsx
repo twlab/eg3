@@ -87,6 +87,7 @@ export class RulerDesigner {
   ) {
     if (width <= 0 || viewRegion.getWidth() <= 0) return [];
     const navContext = viewRegion.getNavigationContext();
+    const regionSet = navContext._isRegionSet;
     const drawModel = new LinearDrawingModel(viewRegion, width);
     const numMajorTicks = drawModel.getDrawWidth() / this._tickSeparationHint;
     // A fractional tick would round multiple labels to the same base.
@@ -107,10 +108,19 @@ export class RulerDesigner {
     elements.push(elementFactory.mainLine(drawModel.getDrawWidth()));
 
     const segments = viewRegion.getFeatureSegments(false);
+    let lastDenseTick = -Infinity;
     for (const segment of segments) {
       const segmentLocus = segment.getLocus();
       const segmentContextSpan =
         navContext.convertFeatureSegmentToContextCoordinates(segment);
+      if (regionSet && drawModel.basesToXWidth(segment.getLength()) < LinearDrawingModel.MIN_REGION_PIXELS) {
+        const x = drawModel.baseToX(segmentContextSpan.start);
+        if (x - lastDenseTick >= LinearDrawingModel.MIN_REGION_PIXELS) {
+          elements.push(elementFactory.minorTick(x));
+          lastDenseTick = x;
+        }
+        continue;
+      }
       addTicks(
         segmentLocus,
         segmentContextSpan,
@@ -156,14 +166,23 @@ export class RulerDesigner {
 
       const xStart = drawModel.baseToX(contextSpan.start + basesRounded);
       const xEnd = drawModel.baseToX(contextSpan.end);
+      const segment = regionSet ? { start: drawModel.baseToX(contextSpan.start), end: xEnd } : undefined;
+      if (segment && isMajor && basesRounded > 0) {
+        // Keep an explicit tick when a region begins between grid lines.
+        // Use the exact boundary rather than rounding to the grid's K/M unit.
+        elements.push(elementFactory.majorTick(segment.start));
+        addLabel(segment.start, String(isReverse ? locus.end : locus.start), segment);
+      }
       let x = xStart;
       let base = startBase;
-      while (x < xEnd) {
+      // On a shared boundary, compare bases to avoid a subpixel rounding
+      // error adding a second coordinate from the previous region.
+      while (segment ? (isReverse ? base > locus.start : base < locus.end) : x < xEnd) {
         if (isMajor) {
           elements.push(elementFactory.majorTick(x));
           // Retain the navigator's 0.0M origin.
           if ((base > 0 || unit.name === "M") && base % labelInterval === 0) {
-            addLabel(x, format(base));
+            addLabel(x, format(base), segment);
           }
         } else {
           elements.push(elementFactory.minorTick(x));
@@ -175,7 +194,7 @@ export class RulerDesigner {
       }
     }
 
-    function addLabel(x: number, text: string) {
+    function addLabel(x: number, text: string, segment?: IOpenInterval) {
       const size = elementFactory.labelWidth(text);
       const half = size / 2;
       const { start, end } = viewWindow;
@@ -183,7 +202,22 @@ export class RulerDesigner {
       // offscreen labels, but never show part of a number at a clip edge.
       const visible = x >= start && x < end;
       let anchor: "start" | "middle" | "end" = "middle";
-      if (visible && x - half < start) anchor = "start";
+      if (segment) {
+        // Dividers run through the full row. A centered label there would
+        // straddle two unrelated loci and be crossed by the divider.
+        const min = Math.max(segment.start, visible ? start : 0) + EDGE_GAP;
+        const max = Math.min(segment.end, visible ? end : width) - EDGE_GAP;
+        if (size > max - min) return;
+        if (x - half < min) {
+          anchor = "start";
+          x = Math.max(x, min);
+          if (x + size > max) return;
+        } else if (x + half > max) {
+          anchor = "end";
+          x = Math.min(x, max);
+          if (x - size < min) return;
+        }
+      } else if (visible && x - half < start) anchor = "start";
       else if (visible && x + half > end) anchor = "end";
       const left = anchor === "start" ? x : anchor === "end" ? x - size : x - half;
       const right = left + size;

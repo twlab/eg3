@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 
 // React-Table Imports
-import { useTable, useFilters, useSortBy, type CellProps, type Column } from "react-table";
+import { useTable, useSortBy, type Column } from "react-table";
 
 // wuepgg3-track Imports
 import {
@@ -19,7 +19,7 @@ import {
 // Local Component
 import FlankingStratConfig from "./FlankingStratConfig";
 import Button from "@/components/ui/button/Button";
-import { PlusIcon } from "@heroicons/react/24/outline";
+import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from "@heroicons/react/24/outline";
 
 
 const DEFAULT_LIST = `CYP4A22
@@ -110,6 +110,107 @@ function RegionListForm({
   );
 }
 
+const PAGE_SIZE = 50;
+const columns: Column<Feature>[] = [
+  { Header: "Name", id: "name", accessor: feature => feature.getName() },
+  { Header: "Locus", id: "locus", accessor: feature => displayPosition(feature.getLocus()) },
+  { Header: "Strand", id: "strand", accessor: feature => feature.getStrand() || "+" },
+];
+
+// Keep the full, unsorted input as the table's data. Sorting, filtering and
+// paging only change which original indices are shown, never the saved order.
+const RegionTable = React.memo(function RegionTable({ features, flanked, onDelete }: {
+  features: Feature[];
+  flanked: (Feature | null)[];
+  onDelete: (index: number) => void;
+}) {
+  const options = { columns, data: features, autoResetSortBy: false };
+  const { headers, rows } = useTable<Feature>(options, useSortBy);
+  const [filter, setFilter] = useState("");
+  const [page, setPage] = useState(0);
+  const scroll = React.useRef<HTMLDivElement>(null);
+  const terms = useMemo(() => features.map(feature =>
+    (feature.getName() + "\n" + feature.getLocus().chr).toLowerCase()), [features]);
+  const query = filter.trim().toLowerCase();
+  const matches = useMemo(() => query
+    ? rows.filter(row => terms[row.index].includes(query)) : rows, [rows, terms, query]);
+  const last = Math.max(0, Math.ceil(matches.length / PAGE_SIZE) - 1);
+  const current = Math.min(page, last);
+  const start = current * PAGE_SIZE;
+  const end = Math.min(start + PAGE_SIZE, matches.length);
+  const showPages = features.length > PAGE_SIZE || !!filter;
+
+  // Deleting the final row on a page should move back to a populated page.
+  useEffect(() => {
+    if (page !== current) setPage(current);
+    if (scroll.current) scroll.current.scrollTop = 0;
+  }, [current, page, query]);
+
+  return <>
+    {showPages && <div className="eg-set-pages">
+      <input type="search" aria-label="Filter by name or chromosome" placeholder="Filter by name or chromosome"
+        value={filter} onChange={event => { setFilter(event.target.value); setPage(0); }} />
+      <span role="status">
+        {matches.length
+          ? <>{start + 1}–{end} of {matches.length}{query ? (matches.length === 1 ? " match" : " matches") : ""}</>
+          : "No matching regions"}
+      </span>
+      <div className="eg-app-row" role="group" aria-label="Region pages">
+        <button type="button" className="eg-app-icon" aria-label="Previous page" title="Previous page"
+          disabled={!current} onClick={() => setPage(current - 1)}>
+          <ChevronLeftIcon className="size-4" />
+        </button>
+        <span>{current + 1} / {last + 1}</span>
+        <button type="button" className="eg-app-icon" aria-label="Next page" title="Next page"
+          disabled={current === last} onClick={() => setPage(current + 1)}>
+          <ChevronRightIcon className="size-4" />
+        </button>
+      </div>
+      {(query || headers.some(column => column.isSorted)) &&
+        <p>Saving keeps all {features.length} regions in their original order.</p>}
+    </div>}
+    <div className="eg-set-table" ref={scroll}>
+      <table>
+        <thead>
+          <tr>
+            {headers.map(column => (
+              <th key={column.id} scope="col"
+                aria-sort={column.isSorted ? (column.isSortedDesc ? "descending" : "ascending") : undefined}>
+                <button type="button" onClick={event => {
+                  setPage(0);
+                  if (scroll.current) scroll.current.scrollTop = 0;
+                  column.toggleSortBy(undefined, event.shiftKey);
+                }}>
+                  {column.render("Header")}
+                  {column.isSorted && <span aria-hidden="true">{column.isSortedDesc ? " ↓" : " ↑"}</span>}
+                </button>
+              </th>
+            ))}
+            <th scope="col">Coordinates to view</th>
+            <th scope="col">Delete</th>
+          </tr>
+        </thead>
+        <tbody>
+          {matches.slice(start, end).map(({ index, values }) => {
+            const windowFeature = flanked[index];
+            return <tr key={index}>
+              <td>{values.name}</td>
+              <td>{values.locus}</td>
+              <td>{values.strand}</td>
+              <td>{windowFeature ? displayPosition(windowFeature.getLocus())
+                : <span className="eg-set-invalid">Invalid window</span>}</td>
+              <td>
+                <button type="button" className="eg-app-delete cursor-pointer"
+                  onClick={() => onDelete(index)}>Delete</button>
+              </td>
+            </tr>;
+          })}
+        </tbody>
+      </table>
+    </div>
+  </>;
+});
+
 const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
   set: propSet,
   onSetConfigured,
@@ -120,6 +221,7 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
 
   const [regionSet, setRegionSet] = useState<RegionSet | null>(propSet ?? null);
 
+  const [draftName, setDraftName] = useState(propSet?.name ?? "New set");
   const [newRegionName, setNewRegionName] = useState("");
   const [newRegionLocus, setNewRegionLocus] = useState("");
   const [newRegionError, setNewRegionError] = useState("");
@@ -193,12 +295,6 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
     }
   };
 
-  const changeSetName = (event: React.ChangeEvent<HTMLInputElement>) => {
-    if (regionSet) {
-      setRegionSet(regionSet.cloneAndSet("name", event.target.value));
-    }
-  };
-
   const changeSetStrategy = (newStrat: FlankingStrategy) => {
     if (regionSet) {
       setRegionSet(regionSet.cloneAndSet("flankingStrategy", newStrat));
@@ -219,65 +315,13 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
     }
   };
 
-  const deleteRegion = (index: number) => {
-    if (regionSet) {
-      setRegionSet(regionSet.cloneAndDeleteFeature(index));
-    }
-  };
+  const deleteRegion = React.useCallback((index: number) => {
+    setRegionSet(current => current?.cloneAndDeleteFeature(index) ?? null);
+  }, []);
 
-  const data = useMemo(() => regionSet?.features || [], [regionSet]);
-
-  const flankedFeatures = useMemo(
-    () => (regionSet ? regionSet.makeFlankedFeatures() : []),
-    [regionSet],
-  );
-  const validationError = regionSet?.getValidationError(flankedFeatures);
-
-  const columns = useMemo<Column<Feature>[]>(
-    () => [
-      {
-        Header: "Name",
-        accessor: (feature: Feature) => feature.getName(),
-        id: "name",
-      },
-      {
-        Header: "Locus",
-        accessor: (feature: Feature) => displayPosition(feature.getLocus()),
-        id: "locus",
-      },
-      {
-        Header: "Strand",
-        accessor: (feature: Feature) => feature.getStrand() || "+",
-        id: "strand",
-      },
-      {
-        Header: "Coordinates to view",
-        Cell: ({ row }: CellProps<Feature>) => {
-          const feature = flankedFeatures[row.index];
-          return feature ? displayPosition(feature.getLocus()) : <span className="eg-set-invalid">Invalid window</span>;
-        },
-        id: "adjustedLocus",
-      },
-      {
-        Header: "Delete",
-        Cell: ({ row }: CellProps<Feature>) => (
-          <button
-            className="eg-app-delete cursor-pointer"
-            onClick={() => deleteRegion(row.index)}
-          >
-            Delete
-          </button>
-        ),
-        id: "deleteLocus",
-      },
-    ],
-    [flankedFeatures],
-  );
-
-  const tableInstance = useTable<Feature>({ columns, data }, useFilters, useSortBy);
-
-  const { getTableProps, getTableBodyProps, headerGroups, rows, prepareRow } =
-    tableInstance;
+  // Validate the complete set even when a row is off-screen or filtered out.
+  const flankedFeatures = useMemo(() => regionSet?.makeFlankedFeatures() ?? [], [regionSet]);
+  const validationError = useMemo(() => regionSet?.getValidationError(flankedFeatures), [regionSet, flankedFeatures]);
 
   return (
     <>
@@ -301,8 +345,8 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
               <input
                 type="text"
                 placeholder="Set name"
-                value={regionSet.name}
-                onChange={changeSetName}
+                value={draftName}
+                onChange={event => setDraftName(event.target.value)}
               />
             </label>
           </div>
@@ -353,47 +397,7 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
           )}
 
           <fieldset disabled={loading} className="contents">
-          <div className="eg-set-table">
-            <table {...getTableProps()}>
-              <thead>
-                {headerGroups.map((headerGroup) => (
-                  <tr {...headerGroup.getHeaderGroupProps()}>
-                    {headerGroup.headers.map((column) => (
-                      <th
-                        {...column.getHeaderProps(
-                          column.getSortByToggleProps(),
-                        )}
-                        className="text-left cursor-pointer select-none"
-                      >
-                        {column.render("Header")}
-                        <span className="ml-1">
-                          {column.isSorted
-                            ? column.isSortedDesc
-                              ? "↓"
-                              : "↑"
-                            : ""}
-                        </span>
-                      </th>
-                    ))}
-                  </tr>
-                ))}
-              </thead>
-              <tbody {...getTableBodyProps()}>
-                {rows.map((row) => {
-                  prepareRow(row);
-                  return (
-                    <tr {...row.getRowProps()}>
-                      {row.cells.map((cell) => (
-                        <td {...cell.getCellProps()}>
-                          {cell.render("Cell")}
-                        </td>
-                      ))}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <RegionTable features={regionSet.features} flanked={flankedFeatures} onDelete={deleteRegion} />
 
           <FlankingStratConfig
             strategy={regionSet.flankingStrategy}
@@ -412,7 +416,7 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
               <Button
                 disabled={!!validationError}
                 onClick={() => {
-                  onSetConfigured?.(regionSet);
+                  onSetConfigured?.(regionSet.cloneAndSet("name", draftName));
                   onClose?.();
                 }}
               >
@@ -421,6 +425,7 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
               <Button
                 outlined
                 onClick={() => {
+                  setDraftName(propSet?.name ?? "New set");
                   setRegionSet(propSet ?? null);
                   onClose?.();
                 }}

@@ -13,6 +13,9 @@ import DisplayedRegionModel from "../../../models/DisplayedRegionModel";
 interface GenomeNavigatorProps {
   selectedRegion: DisplayedRegionModel;
   windowWidth: number;
+  legendWidth?: number;
+  regionSet?: { name: string; features: unknown[] } | null;
+  onExitRegionSet?: () => void;
   /**
    * Called when the user selects a new region to display.  Has the signature
    *     (newStart: number, newEnd: number): void
@@ -58,6 +61,9 @@ class GenomeNavigator extends React.Component<
     getFeatureSegments: () => any[];
   }) {
     const navContext = selectedRegion.getNavigationContext();
+    // Keep the whole set as a stable overview when a track zoom crosses
+    // chromosomes, or a saved session opens partway through the set.
+    if (navContext._isRegionSet) return new DisplayedRegionModel(navContext);
     const features = selectedRegion
       .getFeatureSegments()
       .map((segment: { feature: any }) => segment.feature);
@@ -88,14 +94,12 @@ class GenomeNavigator extends React.Component<
       thisNavContext !== currentNavContext
     ) {
       this.setState({
-        viewRegion: new DisplayedRegionModel(currentNavContext),
-      });
-      this.setState({
         viewRegion: this._setInitialView(this.props.selectedRegion),
       });
     }
     // Check if chromosome changed
     else if (
+      !currentNavContext._isRegionSet &&
       prevProps.selectedRegion.getGenomeIntervals()[0].chr !==
       this.props.selectedRegion.getGenomeIntervals()[0].chr
     ) {
@@ -157,18 +161,37 @@ class GenomeNavigator extends React.Component<
    * @inheritdoc
    */
   render() {
-
+    const { regionSet, legendWidth = 0, windowWidth, onExitRegionSet } = this.props;
+    const count = regionSet?.features.length;
+    const narrow = legendWidth < 100 + String(count).length * 5;
     return (
       // SVG outlines take no layout space. Leave room for the navigator
       // and track outlines even when the toolbar between them is hidden.
-      <div style={{ marginTop: 1, paddingBottom: 3 }}>
+      <div
+        className={regionSet ? "eg-set-navigator" : undefined}
+        style={{
+          marginTop: 1, paddingBottom: 3,
+          gridTemplateColumns: regionSet ? `${legendWidth}px ${windowWidth - legendWidth}px` : undefined,
+        }}
+      >
+        {regionSet && (
+          <div className={narrow ? "eg-set-info eg-set-inline" : "eg-set-info"}>
+            <strong title={regionSet.name}>{regionSet.name || "Region set"}</strong>
+            <span>{count} {count === 1 ? "region" : "regions"}</span>
+            {onExitRegionSet && (
+              <button type="button" onClick={onExitRegionSet} aria-label="Exit current region set">
+                Exit
+              </button>
+            )}
+          </div>
+        )}
         <MainPane
           viewRegion={this.state.viewRegion}
           selectedRegion={this.props.selectedRegion}
           onRegionSelected={this.props.onRegionSelected}
           onNewViewRequested={this.setNewView}
           onZoom={this.zoom}
-          containerWidth={this.props.windowWidth}
+          containerWidth={regionSet ? windowWidth - legendWidth : windowWidth}
           genomeConfig={this.props.genomeConfig}
         />
       </div>

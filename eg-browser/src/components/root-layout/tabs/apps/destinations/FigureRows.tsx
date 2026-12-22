@@ -10,13 +10,7 @@ function dividerPositions(visData: Snapshot["trackData"][string]["visData"]) {
   if (!visData?.visRegion?.getFeatureSegments) return [];
   const { visRegion, viewWindowRegion, viewWindow } = visData;
   const model = new LinearDrawingModel(viewWindowRegion, viewWindow.getLength());
-  const positions: number[] = [];
-  let x = 0;
-  for (const segment of visRegion.getFeatureSegments()) {
-    if (x > 0) positions.push(x);
-    x += model.basesToXWidth(segment.getLength());
-  }
-  return positions;
+  return model.regionDividers(visRegion);
 }
 
 // A renderer that cannot draw a vector version should only exclude its row.
