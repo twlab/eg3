@@ -1,8 +1,12 @@
 import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { searchSources } from "wuepgg3-track/src/geneSearch/sources";
+import { parseAssemblyText } from "@/components/genome-hub/assemblyBuilder";
+import { buildAnnotation } from "../annotationBuilder/build";
+import { MAX_INDEX_BYTES, type LocalFastaFiles } from "../fastaBytes";
+import { MAX_PROJECT_BYTES } from "./limits";
 import { localHubTracks } from "../localHub";
-import { interval, openingRegion, portableGenome, projectTrack } from "./model";
+import { interval, openingRegion, portableGenome, projectTrack, type Project } from "./model";
 import { samePublicFasta } from "../savedPublicFasta";
 import { readArchive, writeArchive } from "./archive";
 import { openProject, packProject } from "./project";
@@ -118,7 +122,7 @@ it("rejects incomplete, redirected, unexpected and future project members", asyn
   }
   await expect(changed("project.json")).rejects.toThrow(/single gene track ZIP/);
   await expect(changed("track-002.refbed.gz.names.tsv.gz")).rejects.toThrow(/Missing track-002/);
-  await expect(changed("project.json", { format: "eg3-genome-project", version: 2 })).rejects.toThrow(/version 1/);
+  await expect(changed("project.json", { format: "eg3-genome-project", version: 3 })).rejects.toThrow(/versions 1 and 2/);
   await expect(changed("hub.config.json", [{ type: "refbed", filename: "https://example.org/x" }])).rejects.toThrow(/local refBed/);
   await expect(changed("extra", {})).rejects.toThrow(/Unexpected/);
 });
@@ -136,4 +140,166 @@ it("validates chromosome IDs, band boundaries and single-interval fallback", () 
   expect(() => portableGenome({ ...genome, id: "constructor" })).toThrow();
   expect(() => portableGenome({ ...genome, chromosomes: [...chromosomes, ...chromosomes] })).toThrow();
   expect(() => portableGenome({ ...genome, cytobands: { chr1: [{ chrom: "chr1", chromStart: -1 }] } })).toThrow();
+});
+
+function fixture(name: string) {
+  return new File([
+    readFileSync(new URL("../../../../docs/static/downloads/local/" + name, import.meta.url)),
+  ], "confidential-" + name);
+}
+
+it("opens the downloadable DNA demo at the guide locus with the example reference", async () => {
+  const zip = new File([
+    readFileSync(new URL("../../../../docs/docs/use-the-browser/img/demo-genes.eg3.zip", import.meta.url)),
+  ], "demo-genes.eg3.zip");
+  const { genome, region, tracks, reference } = await openProject(zip, progress);
+  expect(genome.id).toBe("demo-genes");
+  expect(region).toBe("ctgA:11-85");
+  expect(tracks.map(t => t.label)).toEqual(["Example genes"]);
+  expect(await reference?.fasta.text()).toBe(await fixture("example.fa").text());
+  expect(await reference?.index.text()).toBe(await fixture("example.fa.fai").text());
+});
+
+async function withDna(compressed = false) {
+  const file = compressed ? "example-bgzf.fa.gz" : "example.fa";
+  const reference: LocalFastaFiles = { fasta: fixture(file), index: fixture(file + ".fai") };
+  if (compressed) reference.gzi = fixture(file + ".gzi");
+  const { chromosomes } = parseAssemblyText(await reference.index.text());
+  const { files } = await buildAnnotation({ file: fixture("example.gtf"), chromosomes }, progress);
+  const region = "ctgA:1-40";
+  const genome = portableGenome({ id: "example", chromosomes, defaultRegion: region });
+  const tracks = [{ label: "Genes", files, flip: false, options: {} }];
+  return { genome, region, tracks, reference };
+}
+
+async function pack(project: Project) {
+  return new File([await packProject(project, progress)], "dna.zip");
+}
+
+async function reopen(files: Map<string, File>) {
+  return openProject(new File([await writeArchive(files)], "edited.zip"), progress);
+}
+
+it.each([false, true])("round-trips the local guide reference and genes offline (BGZF %s)", async compressed => {
+  const project = await withDna(compressed);
+  const name = compressed ? "reference.fa.gz" : "reference.fa";
+  const fetch = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Unexpected network request"));
+  try {
+    const zip = await pack(project);
+    expect(await zip.text()).not.toContain("confidential-");
+    const files = await readArchive(zip);
+    expect(JSON.parse(await files.get("project.json")!.text())).toEqual({
+      format: "eg3-genome-project", version: 2, reference: name, region: project.region,
+    });
+    expect(files.size).toBe(compressed ? 9 : 8);
+    const copy = await openProject(zip, progress);
+    expect(copy.genome).not.toHaveProperty("publicFasta");
+    expect(copy.tracks[0].label).toBe("Genes");
+    expect(copy.reference!.fasta.name).toBe(name);
+    expect(copy.reference!.index.name).toBe(name + ".fai");
+    expect(copy.reference!.gzi?.name).toBe(compressed ? name + ".gzi" : undefined);
+    for (const key of ["fasta", "index", "gzi"] as const) {
+      expect(await copy.reference![key]?.arrayBuffer()).toEqual(await project.reference[key]?.arrayBuffer());
+    }
+    delete copy.reference;
+    const omitted = await readArchive(await pack(copy));
+    expect(omitted.size).toBe(6);
+    expect(JSON.parse(await omitted.get("project.json")!.text())).toEqual({
+      format: "eg3-genome-project", version: 1, region: project.region,
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  } finally {
+    fetch.mockRestore();
+  }
+});
+
+it("rejects conflicting public and local FASTAs both ways", async () => {
+  const project = await withDna();
+  const files = await readArchive(await pack(project));
+  project.genome.publicFasta = publicFasta;
+  await expect(pack(project)).rejects.toThrow(/one FASTA source/);
+  files.set("genome.json", new File([JSON.stringify(project.genome)], "genome.json"));
+  await expect(reopen(files)).rejects.toThrow(/one FASTA source/);
+});
+
+it("only accepts the exact reference set named in version 2", async () => {
+  const files = await readArchive(await pack(await withDna(true)));
+  for (const suffix of ["", ".fai", ".gzi"]) {
+    const copy = new Map(files);
+    copy.delete("reference.fa.gz" + suffix);
+    await expect(reopen(copy)).rejects.toThrow(/Missing reference.fa.gz/);
+  }
+  const manifest = JSON.parse(await files.get("project.json")!.text());
+  for (const change of [{ reference: undefined }, { reference: "https://example.org/ref" }, { version: 1 }]) {
+    const copy = new Map(files);
+    copy.set("project.json", new File([JSON.stringify({ ...manifest, ...change })], "project.json"));
+    await expect(reopen(copy)).rejects.toThrow(/reference.fa|Version 1/);
+  }
+  files.set("reference.fa", fixture("example.fa"));
+  await expect(reopen(files)).rejects.toThrow(/Unexpected/);
+  const v1 = await readArchive(example);
+  v1.set("reference.fa", fixture("example.fa"));
+  await expect(reopen(v1)).rejects.toThrow(/Unexpected/);
+});
+
+it("validates the full plain FASTA, including interior bases and unsorted indexes", async () => {
+  const project = await withDna();
+  const { reference } = project;
+  const reversed = (await reference.index.text()).trim().split("\n").reverse().join("\r\n");
+  reference.index = new File([reversed], "reordered.fai");
+  const zip = await pack(project);
+  const files = await readArchive(zip);
+  // A changed, but still valid, nucleotide must fail the archive checksum.
+  const bytes = new Uint8Array(await zip.arrayBuffer());
+  const position = Buffer.from(bytes).indexOf("AACgtca");
+  expect(position).toBeGreaterThan(0);
+  bytes[position] = "C".charCodeAt(0);
+  await expect(openProject(new File([bytes], "corrupt.zip"), progress)).rejects.toThrow(/damaged/);
+  // With a valid checksum the scanner still rejects invalid interior bases.
+  const broken = (await reference.fasta.text()).replace("AACgtca", "AAC2tca");
+  reference.fasta = new File([broken], "bad.fa");
+  await expect(pack(project)).rejects.toThrow(/FASTA line/);
+  files.set("reference.fa", reference.fasta);
+  await expect(reopen(files)).rejects.toThrow(/FASTA line/);
+});
+
+it("rejects a different assembly, a stale .fai, invalid BGZF and a mismatched .gzi", async () => {
+  const project = await withDna(true);
+  const files = await readArchive(await pack(project));
+  const { reference } = project;
+  const damaged = new File(["damaged"], "broken");
+  const invalidText = new File([new Uint8Array([255])], "binary.fai");
+  await expect(pack({ ...project, reference: { ...reference, index: invalidText } })).rejects.toThrow(/UTF-8 FASTA index/);
+  await expect(reopen(new Map(files).set("reference.fa.gz.fai", invalidText))).rejects.toThrow(/UTF-8 FASTA index/);
+  for (const [key, suffix, bad] of [
+    ["index", ".fai", fixture("example.fa.fai")],
+    ["fasta", "", damaged],
+    ["gzi", ".gzi", damaged],
+  ] as const) {
+    await expect(pack({ ...project, reference: { ...reference, [key]: bad } })).rejects.toThrow(/assembly|BGZF|bgzip/);
+    const copy = new Map(files);
+    copy.set("reference.fa.gz" + suffix, bad);
+    await expect(reopen(copy)).rejects.toThrow(/assembly|BGZF|bgzip/);
+  }
+  delete reference.gzi;
+  await expect(pack(project)).rejects.toThrow(/gzi/);
+  const plain = await withDna();
+  plain.genome.chromosomes[0].length++;
+  await expect(pack(plain)).rejects.toThrow(/match this assembly/);
+  plain.reference.index = new File([], "empty");
+  await expect(pack(plain)).rejects.toThrow(/Include the FASTA/);
+});
+
+it("checks combined payload, track count and each index limit before reading the FASTA", async () => {
+  const project = await withDna();
+  const { reference } = project;
+  const slice = vi.spyOn(reference.fasta, "slice");
+  const oversized = { size: MAX_INDEX_BYTES + 1 } as File;
+  for (const key of ["index", "gzi"]) {
+    await expect(pack({ ...project, reference: { ...reference, [key]: oversized } })).rejects.toThrow(/32 MiB/);
+  }
+  await expect(pack({ ...project, tracks: Array(101).fill(project.tracks[0]) })).rejects.toThrow(/100 searchable/);
+  Object.defineProperty(reference.fasta, "size", { value: MAX_PROJECT_BYTES - reference.index.size });
+  await expect(pack(project)).rejects.toThrow(/256 MiB/);
+  expect(slice).not.toHaveBeenCalled();
 });

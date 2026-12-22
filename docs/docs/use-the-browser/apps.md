@@ -260,10 +260,10 @@ For automatic reconnection, choose **Use URL**, enter a public address, check **
 
 ![Fetch Sequence with a saved FASTA, Download genome JSON and Forget saved link](./img/remember-saved.png)
 
-- **Download genome JSON** saves a copy of the assembly with a ruler and its public reference links. Use a [project ZIP](pick-genome.md#genome-project) to include searchable gene tracks.
+- **Download genome JSON** saves a copy of the assembly with a ruler and its public reference links. Use **Tracks → [Save Genome Project](pick-genome.md#genome-project)** to include searchable gene tracks and optionally a small local FASTA.
 - **Replace files** and **Use URL** let you switch temporarily. A failed replacement leaves the current reference in place. Only checking **Remember this public FASTA** replaces the saved link.
 - **Detach** clears the current results and disconnects the FASTA. **Reconnect** restores the saved reference. **Forget saved link** removes it from this device.
-- After a refresh, local files and temporary links must be selected again. A saved public reference reconnects automatically.
+- After a refresh, reopen the project ZIP to restore bundled DNA or reconnect local files and temporary links manually. A saved public reference reconnects automatically.
 
 ### Sequence of the current view
 

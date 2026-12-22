@@ -3,6 +3,7 @@ sidebar_position: 1
 ---
 
 import useBaseUrl from '@docusaurus/useBaseUrl';
+import dnaProject from './img/demo-genes.eg3.zip';
 import exampleProject from './img/example.eg3.zip';
 
 # Pick a genome
@@ -102,7 +103,7 @@ Open **Add custom genome** on the start page. The Browser saves your assembly on
 
 The Browser builds the track and its search index locally. Check warnings about unmatched contigs. If the annotation fails validation, **Change annotation** or remove it with **×**. The Browser keeps your FASTA index and opening region. Matching names and coordinates alone cannot confirm the assembly version.
 
-**Keep your results.** **Track ZIP** downloads the refBed and its two indexes. **Download JSON** saves the assembly definition. To keep the assembly and searchable genes together, use **Tracks → [Save Genome Project](#genome-project)** after opening. Reconnect the local FASTA separately after a refresh.
+**Keep your results.** **Track ZIP** downloads the refBed and its two indexes. **Download JSON** saves the assembly definition. To keep the assembly and searchable genes together, use **Tracks → [Save Genome Project](#genome-project)** after opening. Check **Include local FASTA in the ZIP** to reopen a small reference with the genes after a refresh.
 
 **Example files** · <a href={useBaseUrl('/downloads/local/example.fa')} download="example.fa">FASTA</a> · Choose either <a href={useBaseUrl('/downloads/local/example.gff3')} download="example.gff3">GFF3</a> or <a href={useBaseUrl('/downloads/local/example.gtf')} download="example.gtf">GTF</a>. Both annotations describe the same two transcripts on `ctgA`.
 
@@ -154,7 +155,7 @@ Zoom in until the individual letters appear. The example begins with `ACGTGCTAAC
 
 ![The navigator and ruler showing the first 40 bases of ctgA](./img/local-fasta-ruler.png)
 
-**Skip the next scan.** Select the unchanged FASTA and its `.fai` together. If you opened the index first in the builder, click **Choose FASTA** to add the sequence. The Browser leaves local reference files and their indexes out of genome JSON and project ZIPs. After refreshing or reopening the assembly, reconnect the files in **Apps → [Fetch Sequence](apps.md#local-reference-for-a-custom-genome)**.
+**Skip the next scan.** Select the unchanged FASTA and its `.fai` together. If you opened the index first in the builder, click **Choose FASTA** to add the sequence. Genome JSON contains no local files. After a refresh, reconnect the reference in **Apps → [Fetch Sequence](apps.md#local-reference-for-a-custom-genome)** or reopen a [project ZIP with DNA](#genome-project).
 
 #### Prepare your own files
 
@@ -203,34 +204,40 @@ Use HTTPS links with a public host name or public S3 paths. The Browser excludes
 
 For a local file or a temporary URL, reconnect after a refresh in **Apps → [Fetch Sequence](apps.md#fetch-sequence)**. Select **Choose FASTA** for local files or **Use URL** for a hosted reference. All sequence names and lengths must match the assembly. Use **Replace files** or reconnect a URL to pick up changed data at the same location.
 
-**Detach** disconnects the current reference until you reconnect or refresh. **Forget saved link** removes the link from the assembly on this device. Copies you already downloaded keep their links. Temporary connections and local file contents stay out of assembly JSON and project ZIPs. Exported figures can show the bases visible on screen.
+**Detach** disconnects the current reference until you reconnect or refresh. **Forget saved link** removes the link from the assembly on this device. Copies you already downloaded keep their links. Temporary URLs stay out of assembly JSON and project ZIPs. Only a [project ZIP](#genome-project) can include a local FASTA, and only when you choose to include it. Exported figures can show the bases visible on screen.
 
 ### Save and open a genome project {#genome-project}
 
-A genome project keeps a custom assembly and its searchable gene tracks together in one ZIP. You can reopen it on another computer or send a copy to a colleague. The Browser reads and writes the project locally.
+A project ZIP keeps a custom assembly and its searchable gene tracks together. You can include a small local FASTA so a colleague can search genes and read DNA without a reference server. The Browser creates and opens the ZIP on your device.
 
-**Open a project**
+**Try a project with DNA**
 
-1. <a href={exampleProject} download="example.eg3.zip">Download the example project</a> or use your own `.eg3.zip` file. Keep the original ZIP intact.
-2. In the genome picker, choose **Add custom genome → Open project → Choose project ZIP** and select the file.
-3. Review the opening region and track labels. If the **Assembly ID** already exists on this device, you can reuse it when chromosome names, lengths and order match. The saved assembly stays unchanged. Enter a new ID if they differ or you want a separate copy.
-4. If the ZIP offers a public FASTA for a new assembly, review the links. Check **Save and connect the public FASTA** to keep them. Leave it unchecked to use the project offline. Reusing an existing assembly keeps the reference already saved on this device. Choose a new ID to use a different reference.
-5. Click **Open project**. For the example, click the coordinates in the top bar, search for `DEMO1` and choose one of the two isoforms to jump to it.
+1. <a href={dnaProject} download="demo-genes.eg3.zip">Download the demo project with DNA</a>. Keep the ZIP intact. To try a project with two gene tracks and no DNA, <a href={exampleProject} download="example.eg3.zip">download the genes-only example</a>.
+2. Choose **Add custom genome → Open project → Choose project ZIP** and select the file. Review the assembly ID, opening region and tracks. **DNA included** means the Browser will read the reference from the ZIP.
+3. Click **Open project**. The DNA demo opens at `ctgA:11-85`. Click **Apps → [Fetch Sequence](apps.md#fetch-sequence) → Fetch** to read the 75 bases. Click the coordinates in the top bar and search for `DEMO1` to compare its two isoforms.
 
-![Open project preview showing the assembly ID, opening region and gene tracks](./img/open-genome-project.png)
+![Opening the DNA demo with two sequences and one searchable gene track](./img/open-genome-project.png)
 
-**Keep the ZIP.** After a refresh, the assembly stays on this device. Open the ZIP again to restore the local tracks and gene search. A saved public FASTA reconnects automatically. For a local FASTA, [select the files again](#local-fasta).
+**Keep the ZIP.** Only the assembly stays on this device after a refresh. Reopen the ZIP to restore the local tracks, gene search and any bundled DNA.
 
 **Save your own project**
 
-1. [Open a FASTA with searchable genes](#fasta-genes), or [build a gene track](../tracks/searchable-refbed.md#builder) on an existing custom genome and click **Add to browser**. You can also add an existing refBed through [Local Tracks](../tracks/local-tracks.md) by selecting the data file, its `.tbi` index and its `.names.tsv.gz` search index together.
-2. Navigate to the region you want to share. Open **Tracks → Save Genome Project**, available only on custom genomes.
-3. Select 1–100 local searchable refBed tracks. If the assembly has a saved public reference, **Include public FASTA links in the ZIP** is checked. Clear it to omit those links. A temporary replacement never changes the exported reference.
-4. Click **Download project ZIP**. The project files can total up to 256 MiB.
+1. [Open a FASTA with genes](#fasta-genes), [build a gene track](../tracks/searchable-refbed.md#builder) on a custom assembly or add a local refBed with its `.tbi` and `.names.tsv.gz` indexes in [Local Tracks](../tracks/local-tracks.md).
+2. Go to the region you want to share. Choose **Tracks → Save Genome Project** and select 1–100 searchable local gene tracks.
+3. To include the connected local reference, check **Include local FASTA in the ZIP**. It starts unchecked. **Anyone with this ZIP can read the entire FASTA, including its headers**, even if you are viewing just one gene. The Browser also includes the `.fai` and, for BGZF, the `.gzi`.
+4. Click **Download project ZIP**. All files together, including indexes and project settings, must fit within **256 MiB**. For a large reference, save the genes and [reconnect the FASTA](#local-fasta) separately.
 
-![Save Genome Project with both example tracks selected for download](./img/save-genome-project.png)
+![Save Genome Project with the optional local FASTA selected and the combined data size](./img/save-genome-project.png)
 
-The ZIP includes chromosome names, lengths and bands, the selected tracks with both indexes, and their labels, flip settings and common color and height options. It opens at your current region if the view covers one interval. Otherwise it uses the assembly’s default region. DNA sequence, remote tracks, other track types, session data and user settings stay out of the ZIP.
+The project preserves chromosome names, lengths and bands, the selected tracks with both indexes, labels, flip settings and common color and height options. It opens at the current single interval or the assembly’s default region. Remote tracks, other track types, session data and user settings stay out of the ZIP.
+
+**Existing assemblies and public links**
+
+- Reuse an assembly ID only when the chromosome names, lengths and order match. A bundled FASTA takes precedence for this session. A previously saved reference stays unchanged and reconnects after a refresh. Enter a new ID for a separate copy.
+- To share a [saved public reference](#remember-fasta), select **Include public FASTA links in the ZIP**. This includes the addresses only. If a local FASTA is also connected, both choices start unchecked and you can select one. Otherwise the saved links are selected by default.
+- When opening a project with links under a new ID, review the addresses before checking **Save and connect the public FASTA**. Leave this unchecked to open offline. With an existing ID, the Browser keeps that assembly’s saved reference.
+
+Projects with bundled DNA use format version 2. For someone using a Browser that only opens version 1, leave **Include local FASTA in the ZIP** unchecked.
 
 ### Import JSON
 

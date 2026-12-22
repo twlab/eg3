@@ -3,6 +3,9 @@ import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
+import { unzipSync } from "fflate";
+
+const includeDna = page => page.getByRole("checkbox", { name: "Include local FASTA in the ZIP", exact: true });
 
 // Exercise the exact files offered in the guide, with all external requests blocked.
 export async function checkLocalFasta(context, site) {
@@ -41,15 +44,56 @@ export async function checkLocalFasta(context, site) {
     await button("Apps").click();
     await button("Fetch Sequence").click();
   };
-  const fetchCurrent = async () => {
+  const fetchCurrent = async (region = "ctgA:1-40", bases = expected) => {
     await button("Fetch").click();
     await results.first().waitFor();
-    assert.equal(await results.first().innerText(), ">ctgA:1-40\n" + expected);
+    assert.equal(await results.first().innerText(), ">" + region + "\n" + bases);
   };
   const waitForBases = async bases => page.waitForFunction(({ letters, bases }) => {
     const sequence = Array.from(document.querySelectorAll(letters), el => el.textContent).join("");
     return bases ? sequence.includes(bases) : sequence === "";
   }, { letters, bases });
+
+  async function showSaveProject() {
+    await button("Tracks").click();
+    await button("Save Genome Project").click();
+    assert.ok(await includeDna(page).isEnabled());
+    assert.ok(!await includeDna(page).isChecked());
+  }
+
+  async function downloadProject(referenceFiles = []) {
+    if (referenceFiles.length) await includeDna(page).check();
+    const pending = page.waitForEvent("download");
+    await button("Download project ZIP").click();
+    const download = await pending;
+    const buffer = readFileSync(await download.path());
+    const parts = unzipSync(buffer);
+    const text = name => new TextDecoder().decode(parts[name]);
+    const info = JSON.parse(text("project.json"));
+    const reference = referenceFiles.length === 3 ? "reference.fa.gz" : "reference.fa";
+    assert.equal(info.version, referenceFiles.length ? 2 : 1);
+    assert.equal(info.reference, referenceFiles.length ? reference : undefined);
+    assert.equal(Object.keys(parts).length, 6 + referenceFiles.length);
+    assert.doesNotMatch(buffer.toString(), /example(?:-bgzf)?\.(fa|gtf)/);
+    assert.doesNotMatch(text("genome.json"), /publicFasta|reference\.fa/);
+    if (!referenceFiles.length) assert.doesNotMatch(buffer.toString(), privateData);
+    referenceFiles.forEach((file, i) => {
+      const name = reference + ["", ".fai", ".gzi"][i];
+      assert.deepEqual(Buffer.from(parts[name]), file.buffer);
+    });
+    return { name: download.suggestedFilename(), mimeType: "application/zip", buffer };
+  }
+
+  async function openProject(zip, withDna) {
+    await returnToBuilder(page);
+    await button("Open project").click();
+    const project = page.getByRole("region", { name: "Open genome project" });
+    await field("Choose project ZIP").setInputFiles(zip);
+    const open = project.getByRole("button", { name: "Open project", exact: true });
+    await open.waitFor();
+    assert.equal(await project.getByText(/DNA included/).isVisible(), withDna);
+    await open.click();
+  }
 
   async function checkAnnotatedAssembly() {
     await returnToBuilder(page);
@@ -115,22 +159,53 @@ export async function checkLocalFasta(context, site) {
     }
 
     await search("DEMO1", ["DEMO_T1", "DEMO_T2"]);
-    await button("Tracks").click();
-    await button("Save Genome Project").click();
-    const pending = page.waitForEvent("download");
-    await button("Download project ZIP").click();
-    const download = await pending;
-    await returnToBuilder(page);
-    await button("Open project").click();
-    const project = page.getByRole("region", { name: "Open genome project" });
-    await field("Choose project ZIP").setInputFiles({
-      name: download.suggestedFilename(), mimeType: "application/zip", buffer: readFileSync(await download.path()),
-    });
-    await project.getByRole("button", { name: "Open project", exact: true }).click();
+    await showSaveProject();
+    const genesOnly = await downloadProject();
+    const bundled = await downloadProject([fasta, index]);
+    await openProject(genesOnly, false);
     await search("DEMO_T2", ["DEMO_T2", "DEMO_T1"]);
     await showPanel();
     await page.getByText("No reference attached").waitFor();
-    console.log("Passed paired FASTA and annotation import, mismatch recovery, gene search and project round trip.");
+
+    // Drop all original file handles. Reopen from the ZIP alone and require
+    // a fresh opt-in even when exporting the imported reference unchanged.
+    await page.reload();
+    await page.locator(".assembly-button").filter({ hasText: "annotated" }).waitFor();
+    await showPanel();
+    await openProject(bundled, true);
+    await waitForBases(expected);
+    await search("DEMO_T2", ["DEMO_T2", "DEMO_T1"]);
+    await showPanel();
+    await fetchCurrent();
+    assert.doesNotMatch(await page.evaluate(() => JSON.stringify([sessionStorage, localStorage])), privateData);
+    await button("Close").click();
+    await showSaveProject();
+    await downloadProject([fasta, index]);
+    await page.reload();
+    await page.locator(".assembly-button").filter({ hasText: "annotated" }).waitFor();
+    await showPanel();
+    await page.getByText("No reference attached").waitFor();
+    console.log("Passed paired annotation import, mismatch recovery, gene search and optional session-only FASTA in projects.");
+  }
+
+  async function checkBgzfProject() {
+    const name = "example-bgzf.fa.gz";
+    const reference = [file(name), file(name + ".fai"), file(name + ".gzi")];
+    await returnToBuilder(page);
+    await field("Choose chromosome sizes or FASTA index").setInputFiles([...reference, file("example.gtf")]);
+    await page.locator(".eg-assembly-builder").getByText(/2 transcripts/).waitFor();
+    await field("Assembly ID").fill("paired-bgzf");
+    // Exercise both indexes by reading across a compressed block boundary.
+    await field("Start").fill("64168");
+    await field("End").fill("64207");
+    await button("Save and open").click();
+    await showSaveProject();
+    await openProject(await downloadProject(reference), true);
+    const bases = "GTAGCCTTAGCTCATTACGTGCTAACGTCAGTTACAGGCT";
+    await waitForBases(bases);
+    await showPanel();
+    await fetchCurrent("ctgA:64168-64207", bases);
+    console.log("Passed BGZF project export and cross-block sequence retrieval after import.");
   }
 
   try {
@@ -201,6 +276,7 @@ export async function checkLocalFasta(context, site) {
     console.log("Passed automatic local FASTA indexing, .fai downloads, assembly checks and private JSON export.");
     await checkLargeReference(page);
     await checkAnnotatedAssembly();
+    await checkBgzfProject();
     assert.deepEqual(errors, []);
     console.log("Passed local FASTA display, fetching, same-name replacement, detach and refresh.");
   } finally {
@@ -246,7 +322,10 @@ async function checkLargeReference(page) {
     const button = name => page.getByRole("button", { name, exact: true });
     await returnToBuilder(page);
     const input = page.getByLabel("Choose chromosome sizes or FASTA index", { exact: true });
-    await input.setInputFiles([index, fasta]);
+    const gtf = join(dir, "large.gtf");
+    writeFileSync(gtf, 'last\tTest\texon\t1\t10\t.\t+\t.\tgene_id "A"; transcript_id "B";\n');
+    await input.setInputFiles([index, fasta, gtf]);
+    await page.locator(".eg-assembly-builder").getByText(/1 transcript/).waitFor();
     await page.getByRole("combobox", { name: "Chromosome", exact: true }).selectOption("last");
     await button("Save and open").click();
     await page.locator(".region-button").filter({ hasText: "last:1-40" }).waitFor();
@@ -259,7 +338,18 @@ async function checkLargeReference(page) {
     const output = page.locator("pre.FetchSequence-seq");
     await output.waitFor();
     assert.equal(await output.innerText(), ">" + query + "\n" + "ACgt".repeat(17) + "\n>last:1-40\n" + last);
-    console.log("Passed FASTA reads across 2 GiB and on the final contig after 3 GB.");
+    await button("Close").click();
+    await button("Tracks").click();
+    await button("Save Genome Project").click();
+    assert.ok(await includeDna(page).isDisabled());
+    assert.ok(!await includeDna(page).isChecked());
+    await page.getByText(/reconnect the FASTA separately/).waitFor();
+    const pending = page.waitForEvent("download");
+    await button("Download project ZIP").click();
+    const zip = unzipSync(readFileSync(await (await pending).path()));
+    assert.equal(JSON.parse(new TextDecoder().decode(zip["project.json"])).version, 1);
+    assert.ok(!Object.keys(zip).some(name => name.startsWith("reference.")));
+    console.log("Passed reads across 2 GiB, the final contig after 3 GB and the project DNA size limit.");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
