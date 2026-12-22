@@ -16,7 +16,15 @@ The **WashU Epigenome Browser** is a web-based genome browser for exploring geno
 
 This documentation describes the current generation of the Browser, available since 2025 at [https://epigenomegateway.wustl.edu/browser/](https://epigenomegateway.wustl.edu/browser/).
 
-## What's new in v64.6
+## What's new in v64.7
+
+**Pick up where you left off.** Before refreshing, choose **Tracks → [Remember Local Files](use-the-browser/pick-genome.md#remember-local-files)** to save selected tracks and reference DNA for this session on your device. If a file becomes unavailable, use **Reconnect** or **[Choose files](tracks/local-tracks.md#reopen-files-after-a-refresh)** in its track row to keep your settings.
+
+- **Update an assembly.** In **Add custom genome → [Manage genomes](use-the-browser/pick-genome.md#manage-genomes)**, change its name, opening region or hosted gene annotations for new sessions. For local annotations, [replace a gene track](tracks/searchable-refbed.md#replace-local) from a new GTF or GFF3.
+- **Publish a custom genome.** Use **Tracks → Save Genome Project → [GenomeHub](genomehub.md#export-from-browser)** to prepare files for S3 or another HTTPS site. Review the selected gene tracks and optional DNA before you upload them.
+- **Try the [downloadable example](use-the-browser/custom-genome-example.md).** Find the exon that one transcript skips, then check the same result from a saved project.
+
+### Highlights from v64.6
 
 **Try a genome with DNA and searchable genes.** <a href={dnaProject} download="demo-genes.eg3.zip">Download the demo project</a>. In Full or Basic, choose **Add custom genome → Open project**, select the ZIP and click **Open project**. At `ctgA:11-85`, use **Apps → [Fetch Sequence](use-the-browser/apps.md#fetch-sequence) → Fetch** to read 75 bases. Click the coordinates and search for `DEMO1` to compare its two isoforms.
 

@@ -8,8 +8,8 @@ import useBaseUrl from '@docusaurus/useBaseUrl';
 
 Tracks are usually prepared in an indexed or binary format, such as bigWig, bigBed, HiC or bgzip-compressed and tabix-indexed files, so the browser can read just the region on screen. Sometimes it is more convenient to look at a plain-text file directly, without converting it first. **Local Text Tracks** reads a whole text file from your computer and shows it as a track. The file is not uploaded anywhere. Once it is loaded the track is fast, because no further network requests are needed.
 
-:::warning
-After a page refresh, the browser loses access to local text files just as it does for [other local tracks](./local-tracks.md). Remove the affected rows and choose the files again in **Tracks → Local Text Tracks**.
+:::tip
+Before refreshing, choose **Tracks → [Remember Local Files](../use-the-browser/pick-genome.md#remember-local-files)** to reopen selected text tracks in this session. If a track is disconnected, click **[Choose files](./local-tracks.md#reopen-files-after-a-refresh)** in its row and select the original text file. The track keeps its position and settings.
 :::
 
 ## Add a text track
