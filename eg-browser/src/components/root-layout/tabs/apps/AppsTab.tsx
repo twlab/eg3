@@ -2,6 +2,7 @@ import { lazy, Suspense, useMemo } from "react";
 import {
   BookmarkSquareIcon,
   CameraIcon,
+  CalculatorIcon,
   FilmIcon,
   ChartBarIcon,
   CodeBracketIcon,
@@ -20,6 +21,12 @@ import Screenshot from "./destinations/Screenshot";
 import { BASIC } from "wuepgg3-track/src/lib/browserFeatures";
 import FetchSequence from "./destinations/FetchSequence";
 import RegionSetSelector from "./destinations/region-set/RegionSetSelector";
+
+const Calculations = lazy(() => import("./destinations/TrackCalculations"));
+
+function TrackCalculations() {
+  return <Suspense fallback={<p role="status">Loading Track Calculations…</p>}><Calculations /></Suspense>;
+}
 
 const PlotApp = lazy(() => import("./destinations/PlotApp"));
 
@@ -55,6 +62,11 @@ export default function AppsTab({
         options: {
           title: "Region Set View",
         },
+      },
+      {
+        path: "track-calculations",
+        component: TrackCalculations,
+        options: { title: "Track Calculations" },
       },
       {
         path: "gene-plot",
@@ -113,6 +125,7 @@ export default function AppsTab({
     <NavigationStack destinations={destinations} panelCounter={panelCounter} onPathChange={onNavigationPathChange}>
       <div className="flex flex-col">
         <DescriptiveNavigationLink compact icon={MapIcon} path="region-set-view" title="Region Set View" description="View and analyze sets of genomic regions" />
+        <DescriptiveNavigationLink compact icon={CalculatorIcon} path="track-calculations" title="Track Calculations" description="Combine signals and download a bedGraph" />
         <DescriptiveNavigationLink compact icon={ChartBarIcon} path="gene-plot" title="Gene Plot" description="Create and customize gene-centric visualizations" />
         <DescriptiveNavigationLink compact icon={PresentationChartLineIcon} path="scatter-plot" title="Scatter Plot" description="Generate scatter plots for genomic data analysis" />
         <div role="separator" className="eg-menu-separator" />

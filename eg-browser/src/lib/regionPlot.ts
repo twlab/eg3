@@ -42,7 +42,10 @@ const maxBatchBases = 250_000;
 const maxBatchRegions = 32;
 const maxRecords = 1_000_000;
 
-async function readFullSignal(loci: IChromosomeInterval[], trackModel: ITrackModel, read: SignalReader, signal?: AbortSignal) {
+export async function readFullSignal(
+  loci: IChromosomeInterval[], trackModel: ITrackModel, read: SignalReader,
+  signal?: AbortSignal, budget = maxRecords,
+) {
   const rows = loci.map(() => [] as NumericalFeature[]);
   let count = 0;
   let batch: { locus: IChromosomeInterval; row: number }[] = [];
@@ -67,8 +70,8 @@ async function readFullSignal(loci: IChromosomeInterval[], trackModel: ITrackMod
         // A record spanning a split is returned on both sides. Keep it
         // only in the first part it touches, including a left overhang.
         if (locus.start !== loci[row].start && record.start < locus.start) continue;
-        if (++count > maxRecords) {
-          throw new PlotReadError("This track exceeds 1,000,000 records. Choose fewer or shorter regions.");
+        if (++count > budget) {
+          throw new PlotReadError("The selection exceeds 1,000,000 records. Choose fewer or shorter regions.");
         }
         const interval = new ChromosomeInterval(locus.chr, record.start, record.end);
         const score = record.score ?? record[3];

@@ -1,0 +1,25 @@
+[
+  {
+    "type": "ruler",
+    "name": "Ruler",
+    "showOnHubLoad": true
+  },
+  {
+    "type": "bigwig",
+    "name": "OPC ATAC",
+    "url": "https://epigenome.wustl.edu/renlab/mouse_mop_atac/OPC_ATAC_RPKM.bw",
+    "options": {
+      "color": "#13678b"
+    },
+    "showOnHubLoad": true
+  },
+  {
+    "type": "bigwig",
+    "name": "PVALB ATAC",
+    "url": "https://epigenome.wustl.edu/renlab/mouse_mop_atac/PVALB_ATAC_RPKM.bw",
+    "options": {
+      "color": "#af5917"
+    },
+    "showOnHubLoad": true
+  }
+]

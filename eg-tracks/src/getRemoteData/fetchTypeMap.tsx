@@ -215,7 +215,14 @@ function createFetchInstance(type: string, url: string, indexUrl: any, reload: b
   throw new Error(`Unsupported track type: ${type}. `);
 }
 
-async function fetchFromSource(regionData: any) {
+// Reuse the index across batches of one analysis, independently of the
+// display cache and Reload track. Dropping this reader releases its sources.
+export function createSignalReader() {
+  const sources: typeof cachedFetchInstance = {};
+  return (request: any) => withTimeout(fetchFromSource(request, sources), 90_000);
+}
+
+async function fetchFromSource(regionData: any, sources = cachedFetchInstance) {
   const { type, indexUrl: indexPath } = regionData.trackModel;
   const indexUrl = indexPath ? resolveTrackUrl(indexPath) : null;
   const url = resolveTrackUrl(regionData.trackModel.url);
@@ -228,10 +235,10 @@ async function fetchFromSource(regionData: any) {
   // A shared data URL may have different explicit indexes or readers.
   const key = JSON.stringify([type, url, indexUrl]);
   // A reader can itself be waiting on a stalled header or index request.
-  if (regionData.reload || !cachedFetchInstance[key]) {
-    cachedFetchInstance[key] = createFetchInstance(type, url, indexUrl, regionData.reload);
+  if (regionData.reload || !sources[key]) {
+    sources[key] = createFetchInstance(type, url, indexUrl, regionData.reload);
   }
-  const fetchInstance = cachedFetchInstance[key];
+  const fetchInstance = sources[key];
   if (fetchInstance instanceof BigBedFeatureSource) recentBigBedFeatures.delete(key);
 
   try {
@@ -253,11 +260,11 @@ async function fetchFromSource(regionData: any) {
     }
     return await fetchInstance.getData(regionData.nav, regionData.basesPerPixel, options, regionData.fullResolution);
   } catch (error) {
-    if (cachedFetchInstance[key] === fetchInstance) delete cachedFetchInstance[key];
+    if (sources[key] === fetchInstance) delete sources[key];
     throw error;
   } finally {
     // A late completion must never evict a replacement opened by Reload track.
-    if (cachedFetchInstance[key] === fetchInstance) {
+    if (sources === cachedFetchInstance && sources[key] === fetchInstance) {
       if (fetchInstance instanceof BigBedFeatureSource && !regionData.reload) {
         recentBigBedFeatures.add(key);
         if (recentBigBedFeatures.size > 4) {
@@ -266,7 +273,7 @@ async function fetchFromSource(regionData: any) {
           delete cachedFetchInstance[oldest];
         }
       } else {
-        delete cachedFetchInstance[key];
+        delete sources[key];
       }
     }
   }

@@ -1,14 +1,14 @@
-// Run both plot tools offline with a real region set and indexed bedGraph tracks.
+// Run the plot tools and track calculations offline with a real region set and indexed bedGraph tracks.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { csvParse, tsvParse } from "d3";
+import { csvParse, tsvParse, tsvParseRows } from "d3";
 import { unzipSync } from "fflate";
 import { chromium } from "playwright-core";
 
-const dist = path.resolve("eg-browser/dist");
+const dist = path.resolve(process.argv.includes("--basic") ? "eg-browser/dist-basic" : "eg-browser/dist");
 const site = "https://epigenomegateway.wustl.edu/browser/";
 const starts = [7661000, 7662000, 7663000];
 const tracks = { Alpha: [1, 2, 3], Beta: [3, 1, 2], Sparse: [] };
@@ -327,8 +327,98 @@ for name, means in tracks.items():
   await fresh.getByText("R = 0.7825", { exact: true }).waitFor();
   assert.equal(await fresh.locator("circle.eg-plot-point").count(), 12);
   await fresh.close();
+
+  // Compute from the indexed signals, then use the added local track as an input.
+  await page.setViewportSize({ width: 1360, height: 960 });
+  await button("Back").click();
+  await button("Track Calculations").click();
+  const operation = panel.getByRole("combobox", { name: "Operation", exact: true });
+  const calculate = async () => {
+    await tool("Calculate").click();
+    const [file] = await Promise.all([page.waitForEvent("download"), tool("Download bedGraph").click()]);
+    assert.match(file.suggestedFilename(), /\.bedgraph$/i);
+    return tsvParseRows(readFileSync(await file.path(), "utf8"), row => {
+      assert.equal(row.length, 4);
+      assert.ok(row[3].trim() && Number.isFinite(+row[3]));
+      return [row[0], +row[1], +row[2], +row[3]];
+    });
+  };
+
+  assert.equal(await operation.inputValue(), "subtract");
+  await select("Track A", "Alpha");
+  await select("Track B", "Beta");
+  const inputs = name => panel.getByRole("combobox", { name, exact: true });
+  const beta = await inputs("Track B").inputValue();
+  await tool("Swap inputs").click();
+  assert.equal(await inputs("Track A").inputValue(), beta);
+  await select("Track A", "Alpha");
+  const beforeDuplicate = trackReads;
+  await tool("Calculate").click();
+  assert.match(await panel.getByRole("alert").innerText(), /different tracks/);
+  assert.equal(trackReads, beforeDuplicate);
+  await select("Track B", "Beta");
+
+  // Hold the first file request open so cancellation also works on a slow host.
+  let release;
+  const waiting = new Promise(resolve => { release = resolve; });
+  await page.route(site + "Alpha.gz.tbi", async route => {
+    await waiting;
+    await route.abort();
+  }, { times: 1 });
+  await Promise.all([page.waitForRequest(site + "Alpha.gz.tbi"), tool("Calculate").click()]);
+  await tool("Cancel").click();
+  release();
+  assert.equal(await tool("Download bedGraph").count(), 0);
+  const difference = "Alpha minus Beta";
+  await panel.getByLabel("Track name").fill(difference);
+  assert.deepEqual(await calculate(), starts.map((start, i) => ["chr17", start, start + 200, i ? 1 : -2]));
+  assert.equal(await panel.locator(".eg-calc-preview tbody tr").count(), 3);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await tool("Add track").scrollIntoViewIfNeeded();
+  assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  await tool("Add track").click();
+  await page.setViewportSize({ width: 1360, height: 960 });
+  await page.locator(".TrackLegend-label").filter({ hasText: difference }).waitFor();
+
+  // A zero denominator and absent coverage must both be gaps, never infinities or invented zeros.
+  const [a, b] = starts;
+  await operation.selectOption("ratio");
+  await select("Track A", difference);
+  await select("Track B", "Sparse");
+  await panel.getByLabel("Pseudocount").fill("0");
+  assert.deepEqual(await calculate(), [["chr17", a, a + 8, -0.4]]);
+
+  await operation.selectOption("log2");
+  await select("Track A", "Alpha");
+  await select("Track B", "Beta");
+  await panel.getByLabel("Pseudocount").fill("1.5");
+  assert.deepEqual((await calculate())[0], ["chr17", a, a + 4, -1]);
+
+  await operation.selectOption("mean");
+  await select("Track A", "Alpha");
+  await select("Track B", "Beta");
+  await tool("Add replicate").click();
+  await select("Track C", "Sparse");
+  const mean = await calculate();
+  assert.ok(Math.abs(mean[0][3] - 8 / 3) < 1e-10);
+  assert.equal(mean.reduce((n, [, start, end]) => n + end - start, 0), 210);
+
+  await operation.selectOption("normalize");
+  await select("Track A", difference);
+  const normalized = await calculate();
+  assert.equal(normalized.length, 3);
+  assert.ok(Math.abs(normalized[0][3] + Math.SQRT2) < 1e-10);
+
+  // A region set clips the overhang at a, preserves both measured zeros and leaves the gap intact.
+  await operation.selectOption("smooth");
+  await select("Scope", "Example");
+  await select("Track A", "Sparse");
+  await panel.getByLabel("Bin size (bp)").fill("200");
+  assert.deepEqual(await calculate(), [
+    ["chr17", a, a + 8, 5], ["chr17", a + 12, a + 14, 0], ["chr17", b, b + 200, 0],
+  ]);
   assert.deepEqual(errors, []);
-  console.log("Passed Gene Plot and Scatter Plot interactions, resizing, figures, tables, ZIP, restore and rerun.");
+  console.log("Passed Gene Plot, Scatter Plot and Track Calculations, including bedGraph download and reuse.");
 } finally {
   await browser.close();
   rmSync(temp, { recursive: true, force: true });

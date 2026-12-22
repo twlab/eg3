@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { BigWig } from "@gmod/bbi";
 import { TabixIndexedFile } from "@gmod/tabix";
 import { localFetchTypeMap } from "../getLocalData/localFetchTypeMap";
-import { fetchTypeMap } from "./fetchTypeMap";
+import { createSignalReader, fetchTypeMap } from "./fetchTypeMap";
 
 vi.hoisted(() => vi.stubGlobal("self", globalThis));
 vi.mock("./fetchFunctions", () => ({ chromAlias: {} }));
@@ -37,4 +37,17 @@ it.each(["local", "remote"])("keeps all %s Tabix records for full reads and stil
   const [plot] = await reader({ nav, trackModel, fullResolution: true });
   expect(plot.data).toHaveLength(100_001);
   expect(plot.data[1]).toMatchObject({ chr: "1", start: 1, end: 2, 3: "42" });
+});
+
+it("reuses a signal index across batches without sharing it with another calculation or display", async () => {
+  const get = vi.spyOn(BigWig.prototype, "getFeatures").mockResolvedValue([]);
+  const request = { nav, trackModel: { type: "bigwig", url, options }, fullResolution: true };
+  const read = createSignalReader();
+  await read(request);
+  await read(request);
+  await createSignalReader()(request);
+  await fetchTypeMap.bigwig(request);
+  expect(get.mock.contexts[0]).toBe(get.mock.contexts[1]);
+  expect(get.mock.contexts[0]).not.toBe(get.mock.contexts[2]);
+  expect(get.mock.contexts[0]).not.toBe(get.mock.contexts[3]);
 });

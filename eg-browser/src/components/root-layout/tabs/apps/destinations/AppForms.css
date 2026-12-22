@@ -94,3 +94,15 @@
   .eg-app-heading, .eg-app-form .eg-panel-section, .eg-set-row, .eg-set-pages { padding-inline: 10px; }
   .eg-app-heading h3 { font-size: 14px; }
 }
+
+.eg-calc-input { display: flex; align-items: end; gap: 6px; flex: 1 1 180px; min-width: 0; }
+.eg-calc-input .eg-app-field { flex: 1; }
+.eg-calc-input .eg-app-icon { color: var(--panel-accent); flex: none; }
+.eg-calc .eg-app-field.eg-calc-number { flex: 0 1 118px; }
+.eg-calc-result { background: var(--panel-header); font-variant-numeric: tabular-nums; }
+.eg-calc-result span + span { border-left: 1px solid var(--panel-line); padding-left: 8px; }
+.eg-calc-preview { overflow: auto; margin-top: 4px; }
+.eg-calc-preview table { width: 100%; font-size: 12px; background: var(--panel-bg); }
+.eg-calc-preview caption { text-align: left; color: var(--panel-muted); padding-bottom: 5px; }
+.eg-calc-preview :is(td,th) { text-align: right; border-bottom: 1px solid var(--panel-line); padding: 3px 8px; }
+.eg-calc-preview :is(td,th):first-child { text-align: left; }

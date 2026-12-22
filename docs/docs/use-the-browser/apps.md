@@ -8,11 +8,12 @@ import useBaseUrl from '@docusaurus/useBaseUrl';
 
 Open **Apps** in the top bar and choose a tool. Use the back arrow to return to the list of apps. Select [**Keep open**](browsing-ui.md#work-with-panels) to work with the tracks while the panel is open. Press **Esc** or click **×** to close it.
 
-![The Apps panel with all eight tools available to guests in the full browser](./img/apps-menu.png)
+![The Apps panel with Track Calculations and Go Live in the Full browser](./img/apps-menu.png)
 
-Scroll or drag the lower-right corner of the panel to see more tools. **Export Movie** is available in the full browser. **Go Live** appears on sites that support presentations.
+On smaller screens, scroll or drag the lower-right corner of the panel to see more tools. **Export Movie** is available in the full browser. **Go Live** appears on sites that support presentations.
 
 - [Region Set View](#region-set-view) displays genes or regions side by side.
+- [Track Calculations](#track-calculations) combines signals into a new track or a downloadable bedGraph.
 - [Choose how to average signal](#choose-how-to-average-signal) explains how both plot tools handle gaps and measured zeros.
 - [Gene Plot](#gene-plot) summarizes a numerical track over a gene or region set.
 - [Scatter Plot](#scatter-plot) compares two numerical tracks over a gene or region set.
@@ -127,6 +128,34 @@ To reproduce the view and plots below, add **GENCODE v50** from [**Annotation Tr
 To return to the normal genome view, click **Exit** beside the region count. If the navigator is hidden, open **Apps → Region Set View** and click **Exit region set view**. The browser returns to the position and highlights you had before entering the first set, even if you switched sets. You can still plot the saved set after you exit.
 
 The return position and highlights from inactive views stay on this device. A session download or shared link includes the active highlights. If a colleague opens the session directly in a set, exiting takes them to the genome’s default position.
+
+## Track Calculations
+
+Use **Apps → Track Calculations** to turn one or more bigWig or bedGraph signals into a new local bedGraph. Both the Full and Basic browsers run the calculation on your device. Remote inputs are read directly from their hosts.
+
+### Compare two signals at Pvalb
+
+1. [Open two mouse motor cortex ATAC-seq tracks at *Pvalb*](https://epigenomegateway.wustl.edu/browser/?genome=mm10&position=chr15%3A78204401-78208400&noDefaultTracks=1&hub=https%3A%2F%2Fepgg.github.io%2Fdownloads%2Fplots%2Fmm10-track-calculations.json) from the [Brain Comparative Epigenome](https://epigenome.wustl.edu/BrainComparativeEpigenome/) collection. To use another installation, download the <a href={useBaseUrl('/downloads/plots/mm10-track-calculations.json')} download="mm10-track-calculations.json">example hub</a>, [load it on mm10](tracks-menu.md#add-a-data-hub) and go to `chr15:78204401-78208400`.
+2. Open **Apps → Track Calculations**. Choose **Log₂ fold change** and **Current view**. Set **Track A** to **OPC ATAC**, **Track B** to **PVALB ATAC** and **Pseudocount** to **1**.
+3. Click **Calculate**. Check the coordinates, coverage and first few rows. Positive values mean higher signal in OPC. Negative values mean higher signal in PVALB. Use **Swap inputs** to reverse the comparison, then calculate again.
+4. Choose **Add track** to see the result alongside the original tracks. You can use the new track in another calculation, Gene Plot or Scatter Plot. Choose **Download bedGraph** to keep the full-precision values.
+
+![Track Calculations showing log₂ fold change for OPC and PVALB across 4,000 bases with a preview of the bedGraph rows](./img/apps-track-calculations.png)
+
+### Choose an operation
+
+| Operation | How the Browser calculates each score |
+| --- | --- |
+| Subtract | A minus B. Put the control in B. |
+| Ratio | `(A + p) / (B + p)`, where the pseudocount `p` defaults to zero. A zero denominator leaves a gap. |
+| Log₂ fold change | The base-2 logarithm of the ratio. Both adjusted scores must be positive. |
+| Mean of replicates | The arithmetic mean at each base covered by all selected tracks. Use **Add replicate** for more than two tracks. |
+| Normalize | Subtract the mean and divide by the population standard deviation across the entire scope. Each covered base has equal weight. A constant signal has no defined z-score. |
+| Smooth | Average the signal in fixed bins aligned to the start of each chromosome. The default width is 100 bp. Gaps and region boundaries split bins. |
+
+**Scope** can be the current view or an entire [saved region set](#region-set-view), including its flanks. Overlapping or repeated regions count once. The calculator uses original scores, including measured zeros. Missing data stay empty, even with a pseudocount. If the combined inputs exceed one million records, zoom in or choose fewer regions.
+
+**The result keeps its original coordinates when you pan.** Calculate again to cover a different region. Download before closing the panel if you need a copy. The bedGraph uses zero-based starts and exclusive ends. Reopen it on the same assembly through [Tracks → Local Text Tracks](tracks-menu.md#local-text-tracks). A shared browser link does not include local file contents.
 
 ## Choose how to average signal
 
