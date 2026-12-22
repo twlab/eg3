@@ -133,9 +133,10 @@ link instead, see [Publish with the browser](contact.md).
 ## blob
 
 The **Full link** in [Share](use-the-browser/share-settings-help.md#share) uses `?blob=…` to encode
-a copy of the current view in the URL. It omits guest edit tokens, legacy bundle IDs, custom tracks outside the view and
-tracks that depend on local files. The link can be long because it includes the track settings and URLs.
-Recipients still need access to the data at those URLs.
+a copy of the current view in the URL. No separate file or saved online session is required. It omits guest edit tokens,
+legacy bundle IDs, custom tracks outside the view, local files and tracks that depend on them.
+The Browser host receives the URL, including track settings and addresses, when the link opens.
+Recipients need access to those tracks and the same assembly. To share a hosted assembly, use [`genomeUrl`](#genomeurl).
 
 ## Legacy links (datahub, coordinate)
 

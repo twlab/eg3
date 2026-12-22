@@ -15,10 +15,11 @@ function layout(track: ITrackModel) {
     if (type === "bam") return {
       count, type, extension: /\.bam$/i, hint: "Choose the .bam file and its .bam.bai index together.",
     };
+    const searchable = type === "refbed" && count === 3;
     return {
-      count, type, extension: compressed,
-      hint: count === 3
-        ? "Choose the .gz, .gz.tbi and .gz.names.tsv.gz files together."
+      count, type, extension: compressed, searchable,
+      hint: searchable
+        ? "Choose the original GTF or GFF3, or the .gz, .gz.tbi and .gz.names.tsv.gz files together."
         : "Choose the .gz file and its .gz.tbi index together.",
     };
   }
@@ -44,6 +45,12 @@ function layout(track: ITrackModel) {
 
 export function expectedTrackFiles(track: ITrackModel): string {
   return layout(track).hint;
+}
+
+// Rebuilding a searchable annotation creates exactly three files. Other
+// layouts must retain their original file count and sidecar checks.
+export function isAnnotationSelection(track: ITrackModel, files: File[]): boolean {
+  return !!layout(track).searchable && files.length === 1 && /\.(gtf|gff3?)(\.gz)?$/i.test(files[0].name);
 }
 
 export function reselectTrackFiles(track: ITrackModel, files: File[]): File[] {

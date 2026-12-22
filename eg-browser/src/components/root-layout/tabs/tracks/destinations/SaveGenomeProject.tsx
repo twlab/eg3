@@ -4,7 +4,7 @@ import type { IGenome } from "wuepgg3-track";
 import { isSiteAssemblyId } from "wuepgg3-track/src/genome-hub/chromosomeValidation";
 import { PublicFastaChoice } from "@/components/genome-hub/PublicFastaChoice";
 import { suggestAssemblyId } from "@/components/genome-hub/assemblyBuilder";
-import { useNavigation } from "@/components/core-navigation/NavigationStack";
+import { useNavigation, type NavigationComponentProps } from "@/components/core-navigation/NavigationStack";
 import Button from "@/components/ui/button/Button";
 import TabView from "@/components/ui/tab-view/TabView";
 import { HubFields, HubResult } from "./GenomeHubExport";
@@ -28,7 +28,7 @@ import { sessionPosition, sessionRegionLabel } from "@/lib/sessionPosition";
 import "./TrackImport.css";
 import "./SaveGenomeProject.css";
 
-export default function SaveGenomeProject() {
+export default function SaveGenomeProject({ params }: NavigationComponentProps) {
   useMidSizeNavigationTab();
   const session = useAppSelector(selectCurrentSession);
   const genome = useCurrentGenome();
@@ -43,7 +43,7 @@ export default function SaveGenomeProject() {
   const key = session.id + ":" + (local ? reference?.revision : "none");
   // Separate forms prevent a local ZIP's FASTA consent from carrying over to hosting.
   const props = { session, genome, local };
-  return <TabView key={key} tabs={[
+  return <TabView key={key} initialTab={params?.mode === "hub" ? "hub" : "project"} tabs={[
     { label: "Local project", value: "project", component: <ProjectForm key="local" {...props} hosted={false} /> },
     { label: "GenomeHub", value: "hub", component: <ProjectForm key="hub" {...props} hosted /> },
   ]} />;

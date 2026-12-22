@@ -33,6 +33,12 @@ it.each(["bed", "bigwig", "bam", "refbed", "vcf", "hic"])(
     expect(recover).toHaveBeenCalledWith("12");
     expect(html).toContain("Original label");
     expect(html).toContain("Choose files");
+    // A 320px viewport with one metadata column leaves 305px for recovery.
+    const placement = html.match(/data-eg-local-file-recovery="".*?style="([^"]+)"/)?.[1];
+    expect(placement).toContain("width:305px");
+    expect(placement).toContain("align-items:center");
+    expect(placement).toContain("justify-content:center");
+    expect(placement).toContain("text-align:center");
     expect(html).toContain('data-metadata-term="sample"');
     expect(html).toContain('aria-busy="false"');
     expect(html).not.toMatch(/data-track-flipped|eg-track-spinner/);

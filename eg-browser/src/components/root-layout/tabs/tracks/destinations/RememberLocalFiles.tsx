@@ -6,17 +6,14 @@ import useMidSizeNavigationTab from "@/lib/hooks/useMidSizeNavigationTab";
 import { useLocalReference } from "@/lib/localReferences";
 import { useAppSelector } from "@/lib/redux/hooks";
 import { selectCurrentSession } from "@/lib/redux/slices/browserSlice";
-import { DNA, useRememberedFiles } from "@/lib/rememberedFiles/useFileMemory";
-import { trackGroups, type FileGroup } from "@/lib/rememberedFiles/tracks";
+import { useRememberedFiles } from "@/lib/rememberedFiles/useFileMemory";
+import { asCopies, dnaGroup, type Attached } from "@/lib/rememberedFiles/copies";
+import { trackGroups } from "@/lib/rememberedFiles/tracks";
 import { canLink, hasOriginal, MAX_COPY_BYTES, pickLink, type StoredFile, type StoredGroup } from "@/lib/rememberedFiles/storage";
 import "./TrackImport.css";
 import "./RememberLocalFiles.css";
 
-type Attached = FileGroup & { label: string };
 const info = (entry: StoredFile) => entry.kind === "copy" ? entry.file : entry;
-function asCopies({ key, label, files }: Attached): StoredGroup {
-  return { key, label, files: files.map(file => ({ kind: "copy", file })) };
-}
 
 export default function RememberLocalFiles() {
   useMidSizeNavigationTab();
@@ -31,8 +28,7 @@ export default function RememberLocalFiles() {
     <button type="button" className="eg-import-link" onClick={() => void memory.retry()}>Retry</button>
   </div>;
   const attached = trackGroups(session);
-  if (local) attached.unshift({ key: DNA, label: "Reference DNA",
-    files: [local.fasta, local.index, ...(local.gzi ? [local.gzi] : [])] });
+  if (local) attached.unshift(dnaGroup(local));
   return <FileChoices key={memory.key + ":" + reference?.revision} attached={attached} />;
 }
 

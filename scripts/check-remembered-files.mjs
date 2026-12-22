@@ -56,7 +56,7 @@ async function requestReadAccess(page) {
   assert.equal(await page.evaluate(() => sessionStorage.getItem("reauthorized")), "true");
 }
 
-async function exercise(page, linkedFile, dir) {
+function fileControls(page) {
   const button = name => page.getByRole("button", { name, exact: true });
   const checkbox = name => page.getByRole("checkbox", { name, exact: true });
   const region = page.locator(".region-button");
@@ -81,6 +81,86 @@ async function exercise(page, linkedFile, dir) {
     await page.keyboard.press("Escape");
   };
 
+  return { button, checkbox, region, settings, checkGenes, checkDna };
+}
+
+async function checkBuilderRetention(page, offlineContext) {
+  const { button, checkbox, region, checkGenes, checkDna, settings } = fileControls(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await button("Add custom genome").click();
+  const keep = checkbox("Keep DNA and genes after refresh");
+  const save = button("Save and open");
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await button("Example FASTA + genes").click();
+    await button("Start at DEMO1").click();
+    // Consent is specific to the chosen files, even if the names match.
+    assert.equal(await keep.isChecked(), false);
+    await keep.check();
+    if (!attempt) await button("Change input").click();
+  }
+  const box = await save.boundingBox();
+  assert.ok(box.y + box.height <= page.viewportSize().height);
+
+  // A full disk must leave the same assembly available for a retry.
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args) {
+      if (this.transaction.db.name === "_eg-remembered-files") {
+        IDBObjectStore.prototype.put = put;
+        throw new DOMException("Full", "QuotaExceededError");
+      }
+      return put.apply(this, args);
+    };
+  });
+  await save.click();
+  await page.getByRole("alert").filter({ hasText: /not enough browser storage/ }).waitFor();
+  assert.ok(await keep.isChecked());
+  await save.click();
+  await region.waitFor();
+  await page.reload();
+  await region.filter({ hasText: "ctgA:11-85" }).waitFor();
+  await checkGenes();
+  await checkDna();
+  await settings();
+  assert.ok(await checkbox("Reference DNA").isChecked());
+  assert.ok(await checkbox("example").isChecked());
+  await button("Close").click();
+
+  await button("Share").click();
+  const link = new URL(await page.getByLabel("Full link", { exact: true }).inputValue());
+  const encoded = link.searchParams.get("blob").replace(/\./g, "+").replace(/_/g, "/").replace(/-/g, "=");
+  const json = Buffer.from(encoded, "base64").toString();
+  assert.doesNotMatch(json, /example\.fa|ACGTGCTAACgtca|DEMO_T1|\.gff3/);
+  assert.deepEqual(JSON.parse(json).tracks.map(t => t.type), ["ruler"]);
+  await button("Save project ZIP").click();
+  await button("Download project ZIP").waitFor();
+  const include = checkbox("Include local FASTA in the ZIP");
+  assert.equal(await include.isChecked(), false);
+  await include.check();
+  await button("Back").click();
+  await button("Export for web hosting").click();
+  await page.getByLabel("Public folder URL").waitFor();
+  assert.equal(await include.isChecked(), false);
+  await button("Back").click();
+  await button("Save project ZIP").waitFor();
+
+  // The view URL does not install a local genome on another device.
+  const recipient = await offlineContext();
+  try {
+    const guest = await recipient.newPage();
+    await guest.goto(link.href);
+    await guest.getByRole("button", { name: "Decline", exact: true }).click();
+    const alert = guest.getByRole("alert").filter({ hasText: /hosted GenomeHub link/ });
+    await alert.getByRole("button", { name: "Choose a genome", exact: true }).click();
+    await guest.getByRole("button", { name: "Add custom genome", exact: true }).click();
+    await guest.getByRole("button", { name: "Open project", exact: true }).waitFor();
+  } finally {
+    await recipient.close();
+  }
+}
+
+async function exercise(page, linkedFile, dir) {
+  const { button, checkbox, region, settings, checkGenes, checkDna } = fileControls(page);
   await button("Add custom genome").click();
   if (linkedFile) {
     await page.getByLabel("Choose chromosome sizes or FASTA index").setInputFiles(linkedFile);
@@ -158,6 +238,32 @@ async function exercise(page, linkedFile, dir) {
     const choose = button("Choose files");
     const disconnected = page.getByRole("alert").filter({ hasText: /Local file disconnected/ });
     await disconnected.filter({ hasText: ".gz.names.tsv.gz" }).waitFor();
+    // The buffered track row is many viewports wide. Measure the combined
+    // message and action against the visible plot, excluding its legend.
+    const centered = wrapped => page.waitForFunction(wrapped => {
+      const prompt = document.querySelector("[data-eg-local-file-recovery]");
+      if (!prompt) return false;
+      const row = prompt.closest("[data-eg-track-row]");
+      const viewport = prompt.closest("[data-eg-scroll-root]").getBoundingClientRect();
+      const left = viewport.left + Number(row.dataset.egLegendWidth);
+      const { top, bottom } = row.getBoundingClientRect();
+      const msg = prompt.querySelector("[role=alert]").getBoundingClientRect();
+      const btn = prompt.querySelector("button").getBoundingClientRect();
+      const x1 = Math.min(msg.left, btn.left), x2 = Math.max(msg.right, btn.right);
+      const y1 = Math.min(msg.top, btn.top), y2 = Math.max(msg.bottom, btn.bottom);
+      const cx = (left + viewport.right) / 2, cy = (top + bottom) / 2;
+      return x1 >= left && x2 <= viewport.right && y1 >= top && y2 <= bottom &&
+        prompt.scrollWidth <= prompt.clientWidth && prompt.scrollHeight <= prompt.clientHeight &&
+        Math.abs((x1 + x2) / 2 - cx) <= 1 && Math.abs((y1 + y2) / 2 - cy) <= 1 &&
+        (wrapped ? btn.top > msg.bottom && Math.abs((btn.left + btn.right) / 2 - cx) <= 1
+          : Math.abs((msg.top + msg.bottom) / 2 - cy) <= 1);
+    }, wrapped);
+    await centered(false);
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: size.height });
+    await centered(true);
+    await page.setViewportSize(size);
+    await centered(false);
     await region.click();
     await page.getByText(/Gene search is unavailable/).waitFor();
     await page.keyboard.press("Escape");
@@ -166,6 +272,18 @@ async function exercise(page, linkedFile, dir) {
       await choose.click();
       await (await chooser).setFiles(files);
     };
+    // An original annotation can rebuild all three files without requiring
+    // a prior export. It must match the assembly and stay session-only.
+    const gtf = "docs/static/downloads/local/example.gtf";
+    await reselect([{ name: "wrong.gtf", mimeType: "text/plain",
+      buffer: Buffer.from(readFileSync(gtf, "utf8").replaceAll("ctgA", "ctgZ")) }]);
+    await disconnected.filter({ hasText: /No sequence names match/ }).waitFor();
+    await reselect([gtf]);
+    await checkGenes();
+    assert.deepEqual(await page.locator(".TrackLegend-label").allTextContents(), ["Ruler", "example"]);
+    await page.reload();
+    await disconnected.filter({ hasText: /GTF or GFF3/ }).waitFor();
+
     const files = [".names.tsv.gz", ".tbi", ""].map(suffix => ({
       name: "renamed.refbed.gz" + suffix, mimeType: "application/octet-stream",
       buffer: Buffer.from(entries["track-001.refbed.gz" + suffix]),
@@ -216,7 +334,11 @@ export async function checkRememberedFiles(offlineContext, site) {
   const file = join(dir, "example.fa");
   try {
     writeFileSync(file, fasta);
-    for (const linkedFile of [null, file]) {
+    for (const run of [
+      page => checkBuilderRetention(page, offlineContext),
+      page => exercise(page, null, dir),
+      page => exercise(page, file, dir),
+    ]) {
       const context = await offlineContext();
       try {
         const page = await context.newPage();
@@ -225,7 +347,7 @@ export async function checkRememberedFiles(offlineContext, site) {
         page.on("pageerror", e => errors.push(e.message));
         await page.goto(site);
         await page.getByRole("button", { name: "Decline", exact: true }).click();
-        await exercise(page, linkedFile, dir);
+        await run(page);
         assert.deepEqual(errors, []);
       } finally {
         await context.close();

@@ -50,7 +50,7 @@
 .ab-summary p, .ab-bottom p, .eg-assembly-builder fieldset p { font-size: 13px; }
 .eg-assembly-builder fieldset { margin: 16px 0; min-width: 0; }
 .eg-assembly-builder label { display: flex; flex-direction: column; gap: 4px; font-weight: 550; min-width: 0; }
-.eg-assembly-builder :is(input:not([type=file]), select, textarea) {
+.eg-assembly-builder :is(input:not([type=file],[type=checkbox]), select, textarea) {
   width: 100%;
   border: 1px solid var(--panel-border);
   background: var(--panel-bg);
@@ -82,9 +82,39 @@
 .ab-project-tracks li { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
 .ab-project-tracks svg { color: var(--panel-accent); }
 
-.ab-genes { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--panel-line); }
-.ab-genes-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.ab-genes-row + .ab-genes-row { align-items: end; margin: 8px 0; }
-.ab-genes-row > div, .ab-genes-row > label { flex: 1 1 220px; min-width: 0; }
-.ab-genes-row > div svg { display: inline; color: var(--panel-accent); margin-right: 6px; vertical-align: text-bottom; }
-.ab-genes-row button { max-width: 100%; }
+.ab-inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 10px 14px;
+  margin-bottom: 14px;
+}
+.ab-inputs > :only-child { grid-column: 1 / -1; }
+.ab-inputs .ab-summary, .ab-genes {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 10px;
+  border: 1px solid var(--panel-line);
+  border-radius: 6px;
+  background: var(--panel-header);
+}
+.ab-genes > svg { color: var(--panel-accent); width: 22px; height: 22px; }
+.ab-genes > div, .ab-inputs .ab-summary > div { flex: 1; min-width: 0; }
+.ab-genes button[aria-label] { border: 0; background: transparent; padding: 5px; }
+.ab-region-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 6px; }
+.eg-assembly-builder .ab-region-title h2 { font-size: 14px; margin: 0; }
+.ab-region-title button { margin-left: auto; font-size: 13px; border: 0; padding: 0; }
+.ab-remember { border-top: 1px solid var(--panel-line); margin-top: 14px; padding-top: 12px; }
+.ab-remember label { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 3px 8px; cursor: pointer; }
+.ab-remember input { width: 16px; height: 16px; accent-color: var(--panel-accent); }
+.ab-remember span { font-weight: 400; color: var(--panel-muted); font-size: 13px; }
+.ab-remember label ~ p { margin: 4px 0 0 24px; }
+.ab-downloads { min-width: 0; }
+.ab-downloads summary { cursor: pointer; color: var(--panel-accent); font-weight: 550; }
+.ab-downloads p { margin-block: 8px; }
+.ab-downloads .ab-actions { justify-content: start; }
+.ab-bottom:has(.ab-downloads[open]) { align-items: start; }
+@container (max-width: 400px) {
+  .ab-genes { flex-wrap: wrap; }
+  .ab-genes > div { flex-basis: 120px; }
+}

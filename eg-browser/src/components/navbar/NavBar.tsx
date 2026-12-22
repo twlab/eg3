@@ -641,7 +641,13 @@ export default function NavBar(props: NavBarProps) {
                     onNavigationPathChange={handleNavigationPathChange}
                   />
                 )}
-                {currentTab === "share" && <ShareTab />}
+                {currentTab === "share" && (
+                  <ShareTab
+                    genome={_genomeConfig}
+                    panelCounter={panelCounter}
+                    onNavigationPathChange={handleNavigationPathChange}
+                  />
+                )}
                 {currentTab === "settings" && (
                   <SettingsTab
                     panelCounter={panelCounter}

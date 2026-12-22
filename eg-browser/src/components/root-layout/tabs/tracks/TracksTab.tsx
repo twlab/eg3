@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo } from "react";
+import { useMemo } from "react";
 import {
   ArchiveBoxArrowDownIcon,
   CloudArrowDownIcon,
@@ -17,6 +17,7 @@ import {
 } from "@heroicons/react/24/outline";
 import NavigationStack, {
   NavigationDestination,
+  type NavigationPath,
 } from "../../../core-navigation/NavigationStack";
 import DescriptiveNavigationLink from "../../../ui/navigation/DescriptiveNavigationLink";
 import AnnotationTracks from "./destinations/AnnotationTracks";
@@ -31,35 +32,11 @@ import UcscTrackPicker from "./destinations/UcscTrackPicker";
 import PublicDataHubs from "./destinations/PublicDataHubs";
 import TrackFacetTable from "./destinations/TrackFacetTable";
 import RemoteTracks from "./destinations/RemoteTracks";
-import LocalTracks from "./destinations/LocalTracks";
+import { projectDestinations } from "./projectDestinations";
 import LocalTextTracks from "./destinations/LocalTextTracks";
 import TrackListUi from "./destinations/TrackListUi";
 
-const RememberLocalFiles = lazy(() => import("./destinations/RememberLocalFiles"));
-
-function RememberFiles() {
-  return <Suspense fallback={<p role="status">Loading files…</p>}><RememberLocalFiles /></Suspense>;
-}
-
-const SaveGenomeProject = lazy(() => import("./destinations/SaveGenomeProject"));
-
-function SaveProject() {
-  return <Suspense fallback={<p role="status">Loading project options…</p>}><SaveGenomeProject /></Suspense>;
-}
-
-const GeneTrackBuilder = lazy(() => import("./destinations/GeneTrackBuilder"));
-
-const DataHubBuilder = lazy(() => import("./destinations/DataHubBuilder"));
-
-function BuildDataHub({ params }: { params?: Record<string, string> }) {
-  return <Suspense fallback={<p role="status">Loading data hub builder…</p>}><DataHubBuilder params={params} /></Suspense>;
-}
-
-function BuildGeneTrack() {
-  return <Suspense fallback={<p role="status">Loading gene track builder…</p>}><GeneTrackBuilder /></Suspense>;
-}
-
-export default function TracksTab({ panelCounter, onNavigationPathChange }: { panelCounter?: number; onNavigationPathChange?: (path: any) => void }) {
+export default function TracksTab({ panelCounter, onNavigationPathChange }: { panelCounter?: number; onNavigationPathChange?: (path: NavigationPath) => void }) {
   const session = useAppSelector(selectCurrentSession);
   const memory = useRememberedFiles();
   const collections = projectsFor(session);
@@ -105,33 +82,7 @@ export default function TracksTab({ panelCounter, onNavigationPathChange }: { pa
           title: "Remote Tracks",
         },
       },
-      {
-        path: "build-data-hub",
-        component: BuildDataHub,
-        options: { title: "Build Data Hub" },
-      },
-      {
-        path: "build-gene-track",
-        component: BuildGeneTrack,
-        options: { title: "Build Gene Track" },
-      },
-      {
-        path: "save-genome-project",
-        component: SaveProject,
-        options: { title: "Save Genome Project" },
-      },
-      {
-        path: "remember-local-files",
-        component: RememberFiles,
-        options: { title: "Remember Local Files" },
-      },
-      {
-        path: "local-tracks",
-        component: LocalTracks,
-        options: {
-          title: "Local Tracks",
-        },
-      },
+      ...projectDestinations,
       {
         path: "local-text-tracks",
         component: LocalTextTracks,

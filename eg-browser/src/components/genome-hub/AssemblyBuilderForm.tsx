@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "react-redux";
 import { ArrowDownTrayIcon, ArrowUpTrayIcon, CheckCircleIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import type { IGenome } from "wuepgg3-track";
@@ -8,7 +8,7 @@ import { createSession } from "@/lib/redux/slices/browserSlice";
 import { selectCustomGenomes } from "@/lib/redux/slices/genomeHubSlice";
 import { addCustomCollection, addGenomeToCollection } from "@/lib/redux/slices/settingsSlice";
 import { createLocalGenome } from "@/lib/redux/thunk/genome-hub";
-import { useFastaJob, type FastaReader } from "@/lib/fastaReader";
+import { projectFasta, useFastaJob, type FastaReader } from "@/lib/fastaReader";
 import type { AssemblyInput, ParsedAssembly } from "@/lib/fasta.worker";
 import { FastaScan, FastaIndexDownload } from "./FastaIndexControls";
 import { fastaFiles, type ReferenceInput } from "@/lib/fastaBytes";
@@ -16,14 +16,17 @@ import { savedPublicFasta } from "@/lib/savedPublicFasta";
 import { PublicFastaChoice } from "./PublicFastaChoice";
 import { RemoteFastaForm } from "./RemoteFastaForm";
 import { useLocalReference } from "@/lib/localReferences";
-import { selectCurrentSession } from "@/lib/sessionPosition";
 import { beginSessionOpen } from "@/lib/sessionOpen";
 import { prepareTracks } from "../genome-view/TrackRenderer";
 import { downloadGenome } from "./downloadGenome";
 import AssemblyAnnotation from "./AssemblyAnnotation";
-import { annotationTrack, useAnnotationBuilder } from "@/lib/annotationBuilder/useAnnotationBuilder";
+import { annotationTrack, downloadAnnotation, useAnnotationBuilder } from "@/lib/annotationBuilder/useAnnotationBuilder";
 import { assemblyFiles, buildAssembly, suggestAssemblyId } from "./assemblyBuilder";
-import { copyOnly } from "@/lib/rememberedFiles/storage";
+import { canLink, copyOnly, forgetGroups, writeGroups } from "@/lib/rememberedFiles/storage";
+import { assemblyCopies, assemblyCopyChoice } from "@/lib/rememberedFiles/copies";
+import { sessionKey } from "@/lib/rememberedFiles/tracks";
+import { useRememberedFiles } from "@/lib/rememberedFiles/useFileMemory";
+import { fileSize } from "@/lib/fileSize";
 import demoFasta from "../../../../docs/static/downloads/local/example.fa?raw";
 import demoGenes from "../../../../docs/static/downloads/local/example.gff3?raw";
 import "./assemblyBuilder.css";
@@ -40,10 +43,17 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
   const { setReference } = useLocalReference();
   const job = useFastaJob();
   const genes = useAnnotationBuilder();
-  const genesReady = !genes.file || (!!genes.result && !genes.result.issue && !!genes.label.trim());
+  const annotation = genes.result?.issue ? undefined : genes.result;
+  const genesReady = !genes.file || (!!annotation && !!genes.label.trim());
   const [urlForm, setUrlForm] = useState(false);
   const [remember, setRemember] = useState(false);
   const [reference, setInputReference] = useState<ReferenceInput>();
+  const { enabled: canRemember } = useRememberedFiles();
+  // Consent belongs to this specific pair of inputs, including a replacement
+  // with the very same filename. Do not retain File objects in the choice.
+  const choice = useMemo(() => assemblyCopyChoice(reference, annotation?.files), [reference, annotation]);
+  const [consent, setConsent] = useState<typeof choice>();
+  const keepFiles = canRemember && consent === choice && choice.bytes > 0;
   const sequenceInput = useRef<HTMLInputElement>(null);
   const mounted = useRef(false);
   const [source, setSource] = useState<Source>();
@@ -121,6 +131,7 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
     setError("");
     const active = beginSessionOpen(store.getState);
     let reader: FastaReader | undefined;
+    let stagedKey: string | undefined;
     try {
       if (reference) {
         reader = await job.open(reference, assembly.chromosomes, source?.indexText);
@@ -128,6 +139,19 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
         if (source?.generatedIndex) reader.generatedIndex = source.generatedIndex;
       }
       if (!mounted.current || !active()) return;
+      const additionalTracks = annotation && [
+        ...(assembly.defaultTracks ?? []),
+        annotationTrack(annotation, genes.label, assembly.name),
+      ];
+      const open = createSession({ genome: { ...assembly, customGenome: true }, additionalTracks });
+      if (keepFiles) {
+        // Finish the copies before opening. If storage is full, keep the
+        // form intact so the user can retry or open without saving files.
+        const key = sessionKey(open.payload);
+        await writeGroups(key, assemblyCopies(choice, open.payload, projectFasta(reader)));
+        stagedKey = key;
+        if (!mounted.current || !active()) return;
+      }
       await dispatch(createLocalGenome(assembly)).unwrap();
       dispatch(addCustomCollection(collection));
       dispatch(addGenomeToCollection({
@@ -137,15 +161,10 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
       }));
       if (mounted.current && active()) {
         prepareTracks();
-        // Local files belong only to the new session, never the saved assembly.
-        const additionalTracks = genes.result && [
-          ...(assembly.defaultTracks ?? []),
-          annotationTrack(genes.result, genes.label, assembly.name),
-        ];
-        dispatch(createSession({ genome: { ...assembly, customGenome: true }, additionalTracks }));
-        const session = selectCurrentSession(store.getState());
-        if (reader && session) {
-          setReference(session, reader, assembly.publicFasta);
+        dispatch(open);
+        stagedKey = undefined;
+        if (reader) {
+          setReference(open.payload, reader, assembly.publicFasta);
           reader = undefined;
         }
       }
@@ -153,6 +172,10 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
       setError((e as { message?: string })?.message ?? "Could not save this assembly.");
     } finally {
       reader?.dispose();
+      if (stagedKey) {
+        try { await forgetGroups([stagedKey]); }
+        catch { setError("Could not remove the incomplete file copies. Check this site’s storage settings."); }
+      }
       setSaving(false);
     }
   }
@@ -166,6 +189,8 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
       if (suggestions.length === 50) break;
     }
   }
+  const downloadJson = <button type="button" disabled={!genome || saving}
+    onClick={() => genome && downloadGenome(genome)}><ArrowDownTrayIcon />Download JSON</button>;
   return (
     <section className="eg-assembly-builder" aria-label="FASTA or sizes">
       {!source ? <>
@@ -217,26 +242,32 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
           </div>
         </>}
       </> : <>
-        <div className="ab-summary" role="status">
-          <CheckCircleIcon />
-          <div>
-            <strong>{source.filename}</strong>
-            <p>{source.generatedIndex ? "FASTA indexed" : source.format === "fai" ? "FASTA index" : "Chromosome sizes"} · {list.length.toLocaleString()} {list.length === 1 ? "sequence" : "sequences"} · {bp(source.total)}</p>
-          </div>
-          <button type="button" title="Change input" aria-label="Change input" disabled={saving}
-            onClick={() => { genes.choose(); setSource(undefined); setInputReference(undefined); setError(""); }}><XMarkIcon /></button>
-        </div>
         <fieldset disabled={saving} onChangeCapture={() => setError("")}>
+          <div className="ab-inputs">
+            <div className="ab-summary" role="status">
+              <CheckCircleIcon />
+              <div>
+                <strong>{source.filename}</strong>
+                <p>{source.generatedIndex ? "FASTA indexed" : source.format === "fai" ? "FASTA index" : "Chromosome sizes"} · {list.length.toLocaleString()} {list.length === 1 ? "sequence" : "sequences"} · {bp(source.total)}</p>
+              </div>
+              <button type="button" title="Change input" aria-label="Change input" disabled={saving}
+                onClick={() => { genes.choose(); setSource(undefined); setInputReference(undefined); setError(""); }}><XMarkIcon /></button>
+            </div>
+            <AssemblyAnnotation job={genes} chromosomes={list} />
+          </div>
+          {(genes.error || genes.result?.issue) && <div className="ab-error" role="alert">
+            {genes.error || genes.result?.issue} Change or remove the annotation to continue.
+          </div>}
+          {annotation?.warnings.map(warning => <p key={warning}>{warning}</p>)}
           {reference && "url" in reference ? (publicLink
             ? <PublicFastaChoice reference={publicLink} checked={remember} onChange={setRemember}
                 label="Remember this public FASTA"
                 hint="Reconnect when this genome opens and include the links in its JSON. Only choose this for files anyone can read." />
             : <p>This link is for this session only. Only public HTTPS or S3 links without credentials or query strings can be saved.</p>)
-          : source.generatedIndex ? <FastaIndexDownload index={source.generatedIndex} />
-          : source.indexText && <div className="ab-reference">
+          : !source.generatedIndex && source.indexText && <div className="ab-reference">
             <div>
               <strong>{reference ? [reference.fasta.name, reference.gzi?.name].filter(Boolean).join(" · ") : "Reference DNA (optional)"}</strong>
-              <p>{reference ? "Local to this session. After opening, use Tracks → Remember Local Files to reopen it on refresh."
+              <p>{reference ? "Reference DNA for this session."
                 : "Choose the matching FASTA to see bases. For BGZF, select the .gzi file with it."}</p>
             </div>
             <input type="file" multiple hidden ref={sequenceInput} aria-label="Choose reference FASTA"
@@ -254,15 +285,24 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
             {reference && <button type="button" aria-label="Remove FASTA" title="Remove FASTA"
               onClick={() => { setInputReference(undefined); setError(""); }}><XMarkIcon /></button>}
           </div>}
-          <label>Assembly ID<input autoComplete="off" spellCheck={false} value={id}
-            required onChange={event => setId(event.target.value)} placeholder="e.g. sample_v1" /></label>
-          <AssemblyAnnotation job={genes} chromosomes={list} onRegion={(chr, first, last) => {
-            setChrom(chr);
-            setStart(String(first));
-            setEnd(String(last));
-            setError("");
-          }} />
-          <h2>Opening region</h2>
+          <div className="ab-inputs">
+            <label>Assembly ID<input autoComplete="off" spellCheck={false} value={id}
+              required onChange={event => setId(event.target.value)} placeholder="e.g. sample_v1" /></label>
+            {annotation && <label className="ab-genes-row">Track label
+              <input value={genes.label} maxLength={120} required onChange={e => genes.setLabel(e.target.value)} />
+            </label>}
+          </div>
+          {annotation && !genes.label.trim() && <div className="ab-error" role="alert">Enter a track label.</div>}
+          <div className="ab-region-title">
+            <h2>Opening region</h2>
+            {annotation && <button type="button" title="Set the opening region to the first matching transcript"
+              onClick={() => {
+                setChrom(annotation.previewChrom);
+                setStart(String(annotation.preview.start + 1));
+                setEnd(String(annotation.preview.end));
+                setError("");
+              }}>Start at {annotation.preview.symbol}</button>}
+          </div>
           <div className="ab-region">
             <label>Chromosome
               {list.length <= 1000 ? <select value={chrom} onChange={event => {
@@ -284,6 +324,25 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
             <label>End<input inputMode="numeric" value={end} onChange={event => setEnd(event.target.value)} /></label>
           </div>
           <p>{selected && <>{selected.name} spans {bp(selected.length)}. </>}Positions start at 1 and include both ends.</p>
+          {canRemember && (!genes.file || annotation) && (choice.bytes > 0 || choice.excludedDna || choice.excludedGenes) &&
+            <div className="ab-remember">
+              {choice.bytes > 0 && <>
+                <label>
+                  <input type="checkbox" checked={keepFiles}
+                    onChange={event => setConsent(event.target.checked ? choice : undefined)} />
+                  Keep {choice.dna && choice.genes ? "DNA and genes" : choice.dna ? "DNA" : "genes"} after refresh
+                  <span aria-hidden>· {fileSize(choice.bytes)}</span>
+                </label>
+                <p>Copies stay on this device. Anyone using this browser profile can reopen them. Nothing is uploaded.</p>
+              </>}
+              {(choice.excludedDna || choice.excludedGenes) && <p>
+                {choice.excludedDna && "The local FASTA does not fit within the 256 MiB copy limit. "}
+                {choice.excludedGenes && "The gene files exceed the 256 MiB copy limit. "}
+                {choice.excludedDna && canLink()
+                  ? "After opening, use Tracks → Remember Local Files → Link original for DNA."
+                  : "Reconnect these files after refreshing."}
+              </p>}
+            </div>}
         </fieldset>
         {validation && id && <div className="ab-error" role="alert">{validation}</div>}
         {list.length >= 10000 && <p role="note">
@@ -291,13 +350,20 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
           Download the JSON to keep a copy in case your view cannot be restored after a refresh.
         </p>}
         <div className="ab-bottom">
-          <p>{genes.file ? <>JSON saves the assembly only. To keep the genes too, use <strong>Tracks → Save Genome Project</strong> after opening.</>
-            : <>Save to <strong>{collection}</strong> on this device. Add data from Tracks after the ruler opens.</>}</p>
+          {source.generatedIndex || annotation ? <details className="ab-downloads">
+            <summary>Download individual files</summary>
+            <p>JSON saves the assembly only.{annotation && " To include genes, open the assembly and choose Share → Save project ZIP."}</p>
+            <div className="ab-actions">
+              {downloadJson}
+              {annotation && <button type="button" onClick={() => downloadAnnotation(annotation.archive)}>
+                <ArrowDownTrayIcon aria-hidden />Track ZIP</button>}
+            </div>
+            {source.generatedIndex && <FastaIndexDownload index={source.generatedIndex} />}
+          </details> : downloadJson}
           <div className="ab-actions">
             {job.busy && <button type="button" onClick={job.cancel}>Cancel</button>}
-            <button type="button" disabled={!genome || saving} onClick={() => genome && downloadGenome(genome)}><ArrowDownTrayIcon />Download JSON</button>
             <button type="button" className="ab-primary" disabled={!genome || duplicate || saving || !genesReady}
-              onClick={() => genome && save(genome)}>{job.busy ? "Checking reference…" : saving ? "Saving…" : "Save and open"}</button>
+              onClick={() => genome && save(genome)}>{job.busy ? "Checking reference…" : saving ? keepFiles ? "Saving files…" : "Saving…" : "Save and open"}</button>
           </div>
         </div>
       </>}

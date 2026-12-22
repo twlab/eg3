@@ -51,9 +51,10 @@ export const browserSlice = createSlice({
     sessions: browserSessionAdapter.getInitialState(),
   },
   reducers: {
-    createSession: (
-      state,
-      action: PayloadAction<{
+    createSession: {
+      // Allocate stable session and track IDs before dispatch. The custom
+      // genome builder can then finish saving any opted-in files first.
+      prepare(input: {
         id?: string;
         genome: IGenome;
         title?: string;
@@ -61,57 +62,37 @@ export const browserSlice = createSlice({
         additionalTracks?: ITrackModel[];
         width?: null | number;
         height?: null | number;
-      }>,
-    ) => {
-      //TO DO url param to also get bundleId and get it here as a property for initial startup
-      const {
-        id,
-        genome,
-        viewRegion: overrideViewRegion,
-        additionalTracks = [],
-        width = null,
-        height = null,
-      } = action.payload;
-
-      const { defaultRegion, defaultTracks: tracks = [] } = genome;
-
-      let allTracks = additionalTracks.length > 0 ? additionalTracks : tracks;
-
-      const initializedTracks =
-        allTracks?.map((track) => ({
-          ...track,
-          id: generateUUID(),
-          isSelected: false,
-        })) || [];
-
-      const nextSession: BrowserSession = {
-        id: id ? id : generateUUID(),
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-        title: action.payload.title ?? "",
-        bundleId: null,
-        customGenome: genome.customGenome ? genome.customGenome : null,
-        chromosomes:
-          genome.customGenome && genome.chromosomes ? genome.chromosomes : null,
-        viewRegion: overrideViewRegion ?? defaultRegion,
-        overrideViewRegion: overrideViewRegion ? overrideViewRegion : null,
-        userViewRegion: null,
-        tracks: initializedTracks,
-        genomeId: genome.id,
-        highlights: [],
-        metadataTerms: [],
-        regionSets: [],
-        selectedRegionSet: null,
-        width: width,
-        height: height,
-      };
-
-      // Sessions are uncapped. The old fixed limit of 50 evicted the oldest
-      // session on every create once you hit it, whether or not storage was
-      // anywhere near full; what actually matters is bytes, and that is watched
-      // directly — see `checkStorageHeadroom` and `pruneSessionsToTarget`.
-      browserSessionAdapter.addOne(state.sessions, nextSession);
-      state.currentSession = nextSession.id;
+      }) {
+        const { genome, additionalTracks, viewRegion } = input;
+        const tracks = additionalTracks?.length ? additionalTracks : genome.defaultTracks ?? [];
+        const now = Date.now();
+        const payload: BrowserSession = {
+          id: input.id || generateUUID(),
+          createdAt: now,
+          updatedAt: now,
+          title: input.title ?? "",
+          bundleId: null,
+          customGenome: genome.customGenome || null,
+          chromosomes: genome.customGenome ? genome.chromosomes ?? null : null,
+          viewRegion: viewRegion ?? genome.defaultRegion,
+          overrideViewRegion: viewRegion ?? null,
+          userViewRegion: null,
+          tracks: tracks.map(track => ({ ...track, id: generateUUID(), isSelected: false })),
+          genomeId: genome.id,
+          highlights: [],
+          metadataTerms: [],
+          regionSets: [],
+          selectedRegionSet: null,
+          width: input.width ?? null,
+          height: input.height ?? null,
+        };
+        return { payload };
+      },
+      reducer(state, action: PayloadAction<BrowserSession>) {
+        // Storage headroom, rather than a fixed session count, drives pruning.
+        browserSessionAdapter.addOne(state.sessions, action.payload);
+        state.currentSession = action.payload.id;
+      },
     },
     updateSession: (
       state,

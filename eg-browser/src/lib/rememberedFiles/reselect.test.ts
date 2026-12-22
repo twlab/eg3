@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { ITrackModel } from "wuepgg3-track";
 import { localHubTracks, ONE_TRACK_FILE_LIST } from "../localHub";
-import { expectedTrackFiles, reselectTrackFiles } from "./reselect";
+import { expectedTrackFiles, isAnnotationSelection, reselectTrackFiles } from "./reselect";
 
 const file = (name: string) => new File(["content"], name);
 function reload(type: string, ...names: string[]): ITrackModel {
@@ -23,6 +23,19 @@ it("orders the refBed data, coordinate index and name index even after renaming 
   for (const other of [file("other.gz.names.tsv.gz"), index, file("extra.gz")]) {
     expect(() => reselectTrackFiles(track, [data, index, other])).toThrow(/full data filename/);
   }
+});
+
+it("offers an original GTF or GFF3 only for a disconnected searchable refBed", () => {
+  const track = reload("refBed", "old.gz", "old.gz.tbi", "old.gz.names.tsv.gz");
+  expect(expectedTrackFiles(track)).toContain("GTF or GFF3");
+  for (const name of ["genes.gtf", "genes.GFF3", "genes.gff", "v1.gtf.gz", "v1.GFF3.GZ"]) {
+    expect(isAnnotationSelection(track, [file(name)])).toBe(true);
+  }
+  for (const files of [[], [file("data.gz")], [file("genes.gtf.gz.tbi")], [file("genes.gtf"), file("genes.gff3")]]) {
+    expect(isAnnotationSelection(track, files)).toBe(false);
+  }
+  expect(isAnnotationSelection({ ...track, type: "vcf" }, [file("genes.gtf")])).toBe(false);
+  expect(isAnnotationSelection(reload("refBed", "old.gz", "old.gz.tbi"), [file("genes.gtf")])).toBe(false);
 });
 
 it.each(["refBed", "vcf", "bedGraph"])("keeps a two-file %s track paired with exactly its own index", type => {

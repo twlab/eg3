@@ -10,7 +10,8 @@ import { connectSavedFasta, type FastaReader } from "../fastaReader";
 import { authorize, forgetGroup, forgetGroups, PermissionNeeded, readGroups, resolveFiles, writeGroups, type StoredGroup } from "./storage";
 import { missingGroups, missingById, sessionKey, type FileGroup } from "./tracks";
 
-export const DNA = "reference";
+import { DNA } from "./copies";
+export { DNA };
 type Issue = { key: string; message: string; handle?: FileSystemFileHandle };
 type Snapshot = { key: string; groups: StoredGroup[]; tracks: FileGroup[]; issues: Issue[]; error?: string };
 const empty: Snapshot = { key: "", groups: [], tracks: [], issues: [] };

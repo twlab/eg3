@@ -11,6 +11,10 @@ import TabView from "@/components/ui/tab-view/TabView";
 import Button from "@/components/ui/button/Button";
 import { QRCodeSVG } from "qrcode.react";
 import { shareableView } from "@/lib/shareableView";
+import { projectTrack } from "@/lib/genomeProject/model";
+import NavigationStack, { useNavigation, type NavigationPath } from "@/components/core-navigation/NavigationStack";
+import { projectDestinations } from "./tracks/projectDestinations";
+import type { IGenome } from "wuepgg3-track";
 import { useState, useMemo } from "react";
 
 // Keep the existing ?blob format. Avoid the function argument limit on large views.
@@ -26,7 +30,39 @@ function encodeView(json: string): string {
     .replace(/=/g, "-");
 }
 
-export default function ShareTab() {
+function ShareProject({ hasGenes, omitted }: { hasGenes: boolean; omitted: boolean }) {
+  const { push } = useNavigation();
+  return (
+    <section className="eg-panel-section mx-4 mt-3 rounded-md border border-[var(--panel-line)] bg-[var(--panel-header)]">
+      <h2 className="eg-panel-heading">Share this custom genome</h2>
+      <p className="eg-panel-note">
+        Recipients need the same custom genome installed to use a view link.{" "}
+        {omitted && "Tracks that use local files are omitted. "}
+        {hasGenes
+          ? "Send a project ZIP to include local searchable genes and optional DNA."
+          : "A GenomeHub can package the assembly for hosting. Remote tracks are excluded."}
+      </p>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        {hasGenes && <button type="button" className="eg-action"
+          onClick={() => push({ path: "save-genome-project" })}>
+          Save project ZIP
+        </button>}
+        <button type="button" className="eg-panel-link font-semibold"
+          onClick={() => push({ path: "save-genome-project", params: { mode: "hub" } })}>
+          Export for web hosting
+        </button>
+      </div>
+    </section>
+  );
+}
+
+interface Props {
+  genome?: IGenome | null;
+  panelCounter?: number;
+  onNavigationPathChange?: (path: NavigationPath) => void;
+}
+
+export default function ShareTab({ genome, panelCounter, onNavigationPathChange }: Props) {
   const session = useAppSelector(selectCurrentSession);
   const shortLink = useAppSelector(selectShortLink);
   const storedFullUrl = useAppSelector(selectFullUrlForShortLink);
@@ -162,7 +198,8 @@ export default function ShareTab() {
       <div className="eg-panel-section">
         <h2 className="eg-panel-heading">Full link</h2>
         <p className="eg-panel-note">
-          Anyone with this link can see the view and its track URLs.
+          The link contains the view settings and track URLs. Anyone with the link can read them.
+          Creating it does not upload files.
         </p>
         <div className="flex items-center gap-2">
           <input
@@ -238,13 +275,24 @@ export default function ShareTab() {
     { label: "QR Code", value: "qr", component: <QRTab /> },
   ];
 
+  if (session?.customGenome) {
+    // Use the exporter's own eligibility check. A disconnected file, remote
+    // track or track for a different assembly cannot form a local project.
+    const hasGenes = !!genome && genome.id === session.genomeId &&
+      session.tracks.some(track => !!projectTrack(track, genome));
+    return (
+      <NavigationStack autoHeightRoot destinations={projectDestinations}
+        panelCounter={panelCounter} onPathChange={onNavigationPathChange}>
+        <ShareProject hasGenes={hasGenes} omitted={omittedLocalTracks} />
+        <TabView tabs={tabs} />
+      </NavigationStack>
+    );
+  }
+
   return (
     <div>
-      {(omittedLocalTracks || session?.customGenome) && (
-        <p className="px-4 pt-3 eg-panel-note">
-          {omittedLocalTracks && "Tracks that use local files are omitted. "}
-          {session?.customGenome && "Recipients need the same custom genome installed."}
-        </p>
+      {omittedLocalTracks && (
+        <p className="px-4 pt-3 eg-panel-note">Tracks that use local files are omitted.</p>
       )}
       <TabView tabs={tabs} />
     </div>

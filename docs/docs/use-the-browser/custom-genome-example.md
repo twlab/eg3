@@ -18,7 +18,8 @@ Can you find the exon that one transcript skips? Build a small synthetic genome 
 
 1. On the start page, choose **Add custom genome → FASTA or sizes**.
 2. Select `example.fa` and `example.gtf` together. The Browser builds the FASTA index and a searchable gene track on your device.
-3. Choose an unused **Assembly ID** such as `demo-gtf`. Check for two sequences and two transcripts at one locus. Click **Start at DEMO1**, then **Save and open**.
+3. Choose an unused **Assembly ID** such as `demo-gtf`. Check for two sequences and two transcripts at one locus. Click **Start at DEMO1**.
+4. To repeat the checks below after reloading, select **Keep DNA and genes after refresh**. Anyone using this browser profile can reopen the [local copies](./pick-genome.md#remember-local-files). Click **Save and open**.
 
 ## Check the result {#check}
 
@@ -47,7 +48,7 @@ Use the back arrow to return to the start page. Try either route and repeat the 
 - **Use GFF3 and a ready-made index.** Under **Add custom genome → FASTA or sizes**, select `example.fa`, `example.fa.fai` and `example.gff3` together. Use another ID such as `demo-gff3`, then **Start at DEMO1 → Save and open**. The index skips the FASTA scan. The GFF3 and GTF describe the same gene.
 - **Open the prepared project.** Choose **Add custom genome → Open project → Choose project ZIP**. Select `demo-genes.eg3.zip`, confirm **DNA included** and click **Open project**.
 
-To try your own round trip, return to `ctgA:11-85`, choose **Tracks → Save Genome Project → Local project**, check **Include local FASTA in the ZIP** and click **Download project ZIP**. [Open the saved project](./pick-genome.md#genome-project) in another browser profile and compare the sequence and both transcripts.
+To try your own round trip, return to `ctgA:11-85`, choose **Share → Save project ZIP**, check **Include local FASTA in the ZIP** and click **Download project ZIP**. [Open the saved project](./pick-genome.md#genome-project) in another browser profile and compare the sequence and both transcripts.
 
 ## Try real data
 
@@ -55,4 +56,4 @@ To try your own round trip, return to `ctgA:11-85`, choose **Tracks → Save Gen
 
 ## Measure larger files
 
-The [benchmark instructions](https://github.com/twlab/eg3/tree/main/scripts/benchmarks) show how to generate larger synthetic files on your computer and time each step, from preparing the FASTA to finding both isoforms. You can also use **Download .fai** after the first scan and select that index together with the unchanged FASTA next time.
+The [benchmark instructions](https://github.com/twlab/eg3/tree/main/scripts/benchmarks) show how to generate larger synthetic files on your computer and time each step, from preparing the FASTA to finding both isoforms. You can also use **Download individual files → Download .fai** after the first scan and select that index together with the unchanged FASTA next time.

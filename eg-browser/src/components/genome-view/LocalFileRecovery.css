@@ -1,6 +1,7 @@
 .eg-file-recovery {
   display: flex;
   align-items: center;
+  justify-content: center;
   flex-wrap: wrap;
   gap: 6px 12px;
   width: 100%;
@@ -10,12 +11,19 @@
   padding: 6px 10px;
   font-size: 13px;
   line-height: 1.4;
-  text-align: left;
+  text-align: center;
   overflow-wrap: anywhere;
   white-space: normal;
   cursor: default;
   color: var(--panel-text, inherit);
   background: var(--panel-header, transparent);
+}
+.eg-file-recovery > div { min-width: 0; }
+.eg-file-recovery .eg-recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
 }
 .eg-file-recovery button {
   cursor: pointer;
