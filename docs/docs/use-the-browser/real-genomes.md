@@ -11,7 +11,9 @@ import GenomeExample from '@site/src/components/GenomeExample';
 
 How far apart are two yeast genes? Which fruit fly transcript includes an extra exon? Use the same files and search tools you would use for your own assembly. Both examples include DNA and searchable gene annotations from Ensembl release 115.
 
-**To start with a saved view**, download a **Project ZIP** below and keep it intact. In the [WashU Browser](https://epigenomegateway.wustl.edu/browser/), choose **Add custom genome → Open project → Choose project ZIP**. Select the file, confirm that **DNA included** appears and click **Open project**. The Browser reads the files on your device.
+**To try it here**, choose **Explore here** under either example. Use **Find gene** to search by ID, **Show 40 bases** to check the DNA and **Reset view** to return to the starting region. Each viewer loads its project only when you open it.
+
+**To start with a saved view in the full Browser**, download a **Project ZIP** below and keep it intact. In the [WashU Browser](https://epigenomegateway.wustl.edu/browser/), choose **Add custom genome → Open project → Choose project ZIP**. Select the file, confirm that **DNA included** appears and click **Open project**. The Browser reads the files on your device.
 
 **To build it yourself**, download **FASTA + GTF** instead and [follow the steps below](#rebuild). The two routes give the same gene models, search results and bases.
 
@@ -23,7 +25,7 @@ This project includes all 17 sequences of *Saccharomyces cerevisiae* R64-1-1, to
 
 ![The yeast project opens with GAL10 to the left of GAL1 on chromosome II.](./img/yeast-r64-115-view.png)
 
-Click the coordinates in the full Browser. Search for `YBR020W` and select **GAL1**. Repeat with `YBR019C` for **GAL10**. Note the strand and the two coordinates closest to the gap.
+Choose **Find gene** in the panel or click the coordinates in the full Browser. Search for `YBR020W` and select **GAL1**. Repeat with `YBR019C` for **GAL10**. Note the strand and the two coordinates closest to the gap.
 
 | Gene | Transcript | Interval on II | Strand |
 | --- | --- | --- | --- |
@@ -46,7 +48,7 @@ Compare [`FBtr0089236`](https://flybase.org/reports/FBtr0089236.html) with [`FBt
 
 ## Check the DNA
 
-In the full Browser, choose **Apps → Fetch Sequence**. Enter the matching interval in **List of regions** and choose **Batch fetch**. Each check reads 40 bases on the forward reference strand, including both endpoints.
+In the panel, choose **Show 40 bases**. In the full Browser, choose **Apps → Fetch Sequence**. Enter the matching interval in **List of regions** and choose **Batch fetch**. Each check reads 40 bases on the forward reference strand, including both endpoints.
 
 | Example | Interval | Expected sequence |
 | --- | --- | --- |

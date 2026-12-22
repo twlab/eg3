@@ -11,9 +11,10 @@ The embedding package has its own version. The source manifest is private. The b
 yarn install --frozen-lockfile
 yarn workspace eg3-docs build
 yarn test:embed
+node scripts/genome-examples/check-guide.mjs
 ```
 
-For a packaging-only run, use `yarn package:embed` in place of the docs build. Both write to `docs/static/downloads/embed/`. The test installs the local tarball offline and checks the JavaScript and React APIs in a host app. The ZIP includes the self-contained JavaScript viewer. Check its gene search against public data by serving the extracted folder over localhost. To test Basic with that example, copy the installed `embed-basic.js` into the example directory and change its import. Verify the gene search, the region change buttons and the link back to the Browser.
+For a packaging-only run, use `yarn package:embed` in place of the docs build and skip `check-guide.mjs`. Both builds write to `docs/static/downloads/embed/`. The package test installs the local tarball offline and checks the JavaScript and React APIs in a host app. Extract `eg3-embed.zip` and `eg3-embed-basic.zip` into separate folders and serve each over localhost. In each example, choose **EGFR**, search for **TP53** and select a transcript. Check that the viewer and the link back to the Browser show the same region.
 
 From 64.1.0 the package also includes `@twlab/eg/embed/basic` and `@twlab/eg/viewer/basic`. The same offline tests check their import graphs, TypeScript declarations, server rendering and mixed-track behavior. Compare the gzip sizes printed by the build for each viewer separately. The tarball includes all variants.
 
@@ -37,7 +38,7 @@ npm publish "$archive" --access public --tag latest --ignore-scripts --registry=
 
 ## Verify
 
-Check that `latest` points to the intended version and compare the two integrity values below. If publication times out, check the registry before retrying. A published version cannot be reused.
+Check that `latest` points to the intended version and compare the two integrity values below. If npm reports that it is processing the package, wait for the public registry to serve the release. If publication times out, check the registry before retrying. A published version cannot be reused.
 
 ```sh
 npm view @twlab/eg dist-tags.latest --registry="$registry"
@@ -45,6 +46,8 @@ npm view "@twlab/eg@$version" dist.integrity --registry="$registry"
 node -e "console.log('sha512-' + require('node:crypto').createHash('sha512').update(require('node:fs').readFileSync(process.argv[1])).digest('base64'))" "$archive"
 ```
 
-After npm serves the verified archive, update `docs/embed-release.json` with the published version and integrity and review the instructions in `docs/docs/embedding.md`. The public download link follows the pinned version. Local previews show the source version. Confirm the [public guide build](../../docs/README.md#publishing) succeeds from the repository root with `yarn workspace eg3-docs build:site`.
+From 64.2.0, the standard standalone ZIP includes `project.html` and `project.js`. Open the example, choose **Try example** and search for `DEMO1`. The Basic ZIP stays small and can reuse the same reader as needed.
+
+After npm serves the verified archive, update `docs/embed-release.json` with the published version and integrity and review the instructions in `docs/docs/embedding.md`. The public download link follows the pinned version. Local previews show the source version. Confirm the [public guide build](../../docs/README.md#publishing) succeeds from the repository root with `yarn workspace eg3-docs build:site`. Run `node scripts/genome-examples/check-guide.mjs` again to check the yeast and fly examples against the downloaded release.
 
 Install `@twlab/eg` in an empty project and try the README example. Update the pinned version and lockfile in [embed-eg3](https://github.com/twlab/embed-eg3), then run its build and lint checks. The legacy `wuepgg` package has a separate release history.

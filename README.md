@@ -179,7 +179,9 @@ start().catch(console.error);
 
 For React, import `GenomeViewer` from `@twlab/eg/viewer` for the gene panel or `GenomeHub` from `@twlab/eg/browser` with `@twlab/eg/style.css` for the full Browser. See the [embedding guide](docs/docs/embedding.md) for the downloadable package, standalone JavaScript, GENCODE v50 gene search and [runnable examples](https://github.com/twlab/embed-eg3).
 
-The [64.1.0 npm release](https://www.npmjs.com/package/@twlab/eg/v/64.1.0) adds lighter viewers for pages without animation. Import `createBrowser` from `@twlab/eg/embed/basic` or `GenomeViewer` from `@twlab/eg/viewer/basic`. These paths require 64.1.0 or later. For plain HTML, [download the Basic example](https://epgg.github.io/embedding#basic-javascript-viewer) or [build it from source](docs/docs/embedding.md#basic-javascript-viewer).
+With [@twlab/eg 64.2.0](https://www.npmjs.com/package/@twlab/eg/v/64.2.0) or later, [open a hosted assembly or a local project ZIP](docs/docs/embedding.md#custom-genomes-in-a-panel) in a JavaScript or React panel. Use `genomeUrl` for one exported GenomeHub assembly or load `@twlab/eg/project` on demand for a local file. [Try the yeast and fly examples](https://epgg.github.io/use-the-browser/real-genomes) to search genes, compare transcripts and read DNA.
+
+For pages without animation, use the lighter Basic viewers. Import `createBrowser` from `@twlab/eg/embed/basic` or `GenomeViewer` from `@twlab/eg/viewer/basic`. These paths require 64.1.0 or later. For plain HTML, [download the Basic example](https://epgg.github.io/embedding#basic-javascript-viewer) or [build it from source](docs/docs/embedding.md#basic-javascript-viewer).
 
 When redistributing the viewer, include `LICENSE.txt` and `THIRD_PARTY_NOTICES.txt` from the package or standalone ZIP.
 
