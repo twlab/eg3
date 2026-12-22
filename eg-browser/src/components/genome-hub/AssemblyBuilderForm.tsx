@@ -23,6 +23,7 @@ import { downloadGenome } from "./downloadGenome";
 import AssemblyAnnotation from "./AssemblyAnnotation";
 import { annotationTrack, useAnnotationBuilder } from "@/lib/annotationBuilder/useAnnotationBuilder";
 import { assemblyFiles, buildAssembly, suggestAssemblyId } from "./assemblyBuilder";
+import { copyOnly } from "@/lib/rememberedFiles/storage";
 import demoFasta from "../../../../docs/static/downloads/local/example.fa?raw";
 import demoGenes from "../../../../docs/static/downloads/local/example.gff3?raw";
 import "./assemblyBuilder.css";
@@ -87,7 +88,7 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
       setSource({ ...parsed, filename: label });
       if (annotation) genes.choose(annotation, parsed.chromosomes);
       setInputReference(parsed.generatedIndex && data instanceof File
-        ? { fasta: data, index: parsed.generatedIndex }
+        ? { fasta: data, index: copyOnly(parsed.generatedIndex) }
         : input);
       setRemember(false);
       setId(typeof data === "string" ? (data === sample ? "example" : "") :
@@ -211,7 +212,7 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
             <button type="button" onClick={() => { setError(""); setPaste(true); }}>Paste sizes</button>
             <button type="button" onClick={() => load(sample, "Three-chromosome example")}>Example sizes</button>
             <button type="button" onClick={() => chooseFiles([
-              new File([demoFasta], "example.fa"), new File([demoGenes], "example.gff3"),
+              copyOnly(new File([demoFasta], "example.fa")), new File([demoGenes], "example.gff3"),
             ])}>Example FASTA + genes</button>
           </div>
         </>}
@@ -235,7 +236,7 @@ export default function AssemblyBuilderForm({ collection }: { collection: string
           : source.indexText && <div className="ab-reference">
             <div>
               <strong>{reference ? [reference.fasta.name, reference.gzi?.name].filter(Boolean).join(" · ") : "Reference DNA (optional)"}</strong>
-              <p>{reference ? "Local to this session. Reconnect after refresh in Apps → Fetch Sequence."
+              <p>{reference ? "Local to this session. After opening, use Tracks → Remember Local Files to reopen it on refresh."
                 : "Choose the matching FASTA to see bases. For BGZF, select the .gzi file with it."}</p>
             </div>
             <input type="file" multiple hidden ref={sequenceInput} aria-label="Choose reference FASTA"

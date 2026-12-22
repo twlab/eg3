@@ -1,4 +1,7 @@
 import { editViewTracks } from "@/lib/redux/thunk/trackList";
+import { LocalFileRecoveryContext } from "wuepgg3-track/src/lib/LocalFileRecoveryContext";
+import { LocalFileRecovery } from "./LocalFileRecovery";
+import { DNA, useRememberedFiles } from "@/lib/rememberedFiles/useFileMemory";
 import { useLocalReference } from "@/lib/localReferences";
 import { sessionPosition } from "@/lib/sessionPosition";
 import { siteConfig } from "@/lib/siteConfig";
@@ -31,10 +34,14 @@ import { TrackPlaceHolder } from "../root-layout/tabs/tracks/destinations/TrackP
 import { selectCurrentState } from "../../lib/redux/selectors";
 import { fetchBundle } from "@/lib/redux/thunk/session";
 
+const recoverLocalTrack = (id: string) => <LocalFileRecovery id={id} />;
+
 // The view subscribes to its own inputs. Opening a menu or session panel
 // in RootLayout should not send fresh callbacks through every track.
 export default memo(function GenomeView() {
   const currentSession = useAppSelector(selectCurrentSession);
+  const memory = useRememberedFiles();
+  const issue = memory.issues.find(i => i.key === DNA);
   const { reference, connectionError, reconnect, setReference } = useLocalReference(currentSession);
   const currentState = useAppSelector(selectCurrentState);
 
@@ -112,16 +119,30 @@ export default memo(function GenomeView() {
     );
   }
 
+  if (memory.restoring) return <div className="px-3 py-1 text-sm" role="status">Checking local files…</div>;
+
   return currentSession &&
     genomeConfig &&
     (currentSession.genomeId === genomeConfig.name ||
       currentSession.genomeId === genomeConfig.id) ? (
     <>
+    {memory.lookupError && currentSession.customGenome && !reference && <div role="alert" className="px-3 py-1 text-sm">
+      {memory.lookupError} Automatic FASTA reconnection is paused.
+      <button type="button" className="ml-2 underline" disabled={memory.busy}
+        onClick={() => void memory.retry()}>Retry</button>
+    </div>}
+    {issue && !reference && <div role="alert" className="px-3 py-1 text-sm">
+      {issue.message} To replace the FASTA, use Apps → Fetch Sequence.
+      <button type="button" className="ml-2 underline" disabled={memory.busy}
+        onClick={() => void memory.retry(issue)}>{issue.handle ? "Reconnect" : "Retry"}</button>
+      {memory.error && <span> {memory.error}</span>}
+    </div>}
     {connectionError && <div role="alert" className="px-3 py-1 text-sm">
       {connectionError} You can still browse tracks.
       <button type="button" className="ml-2 underline" onClick={() => reconnect(currentSession)}>Retry</button>
       <button type="button" className="ml-2 underline" onClick={() => setReference(currentSession)}>Dismiss</button>
     </div>}
+    <LocalFileRecoveryContext.Provider value={memory.enabled ? recoverLocalTrack : null}>
     <InteractionHost key={currentSession.id} tracks={currentSession.tracks}>
       <TrackContainerRepresentable
         genomeName={currentSession.genomeId}
@@ -154,6 +175,7 @@ export default memo(function GenomeView() {
         height={currentSession.height}
       />
     </InteractionHost>
+    </LocalFileRecoveryContext.Provider>
     </>
   ) : null;
 });

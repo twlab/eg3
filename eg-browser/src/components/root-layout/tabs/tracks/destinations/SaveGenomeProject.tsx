@@ -7,6 +7,7 @@ import { suggestAssemblyId } from "@/components/genome-hub/assemblyBuilder";
 import { useNavigation } from "@/components/core-navigation/NavigationStack";
 import Button from "@/components/ui/button/Button";
 import { fileSize } from "@/lib/fileSize";
+import { useRememberedFiles } from "@/lib/rememberedFiles/useFileMemory";
 import { useLocalReference } from "@/lib/localReferences";
 import { projectFasta } from "@/lib/fastaReader";
 import { localFastaSize, type LocalFastaFiles } from "@/lib/fastaBytes";
@@ -41,6 +42,7 @@ export default function SaveGenomeProject() {
 
 function ProjectForm({ session, genome, local }: { session: BrowserSession; genome: IGenome; local?: LocalFastaFiles }) {
   const { push } = useNavigation();
+  const memory = useRememberedFiles();
   const job = useProjectJob();
   const [excluded, setExcluded] = useState(new Set<string | number>());
   const [saved, setSaved] = useState("");
@@ -133,7 +135,7 @@ function ProjectForm({ session, genome, local }: { session: BrowserSession; geno
         </label>
         <p><strong>{local.fasta.name}</strong> · {fileSize(referenceBytes)} with {local.gzi ? ".fai and .gzi" : ".fai"}</p>
         <p>{referenceBytes >= MAX_PROJECT_BYTES
-          ? "This reference exceeds the 256 MiB project limit. Save the genes here and reconnect the FASTA separately."
+          ? "This reference exceeds the 256 MiB project limit. Save the genes here and reconnect the FASTA separately." + (memory.enabled ? " To keep a local link, see Tracks → Remember Local Files." : "")
           : tooLarge
             ? "These files exceed the 256 MiB project limit. Save without DNA or choose fewer tracks."
             : "Anyone with this ZIP can read the full DNA sequence and FASTA headers."}</p>

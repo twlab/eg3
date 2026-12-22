@@ -59,7 +59,7 @@ export async function checkGeneBuilder(page) {
   await button("Local Tracks").click();
   await page.getByRole("combobox", { name: "Track type", exact: true }).selectOption("refBed");
   const chooser = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: /Choose files/ }).click();
+  await page.getByRole("button", { name: /Choose files or drop them here/ }).click();
   await (await chooser).setFiles(Object.entries(files).reverse().map(([name, bytes]) => ({
     name, mimeType: "application/octet-stream", buffer: Buffer.from(bytes),
   })));

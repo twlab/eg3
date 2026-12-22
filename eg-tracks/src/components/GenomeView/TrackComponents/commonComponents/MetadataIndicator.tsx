@@ -98,7 +98,7 @@ interface MetadataIndicatorProps {
   terms?: string[]; // Metadata terms to indicate
   // Called when the component is clicked. Signature: (event: React.MouseEvent, term: string)
   onClick?: (event: string, term: string) => void;
-  height: number;
+  height: number | "100%";
 }
 
 const MetadataIndicator: FC<MetadataIndicatorProps> = ({

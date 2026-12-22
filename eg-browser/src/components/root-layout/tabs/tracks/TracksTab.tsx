@@ -7,6 +7,7 @@ import {
   CircleStackIcon,
   CubeTransparentIcon,
   DocumentTextIcon,
+  ComputerDesktopIcon,
   FolderOpenIcon,
   GlobeAltIcon,
   ListBulletIcon,
@@ -20,6 +21,7 @@ import NavigationStack, {
 import DescriptiveNavigationLink from "../../../ui/navigation/DescriptiveNavigationLink";
 import AnnotationTracks from "./destinations/AnnotationTracks";
 import { useAppSelector } from "@/lib/redux/hooks";
+import { useRememberedFiles } from "@/lib/rememberedFiles/useFileMemory";
 import { selectCurrentSession } from "@/lib/redux/slices/browserSlice";
 import { projectsFor } from "@/lib/collections";
 import { EncodeTracks, FourDnTracks } from "./destinations/PublicCollection";
@@ -32,6 +34,12 @@ import RemoteTracks from "./destinations/RemoteTracks";
 import LocalTracks from "./destinations/LocalTracks";
 import LocalTextTracks from "./destinations/LocalTextTracks";
 import TrackListUi from "./destinations/TrackListUi";
+
+const RememberLocalFiles = lazy(() => import("./destinations/RememberLocalFiles"));
+
+function RememberFiles() {
+  return <Suspense fallback={<p role="status">Loading files…</p>}><RememberLocalFiles /></Suspense>;
+}
 
 const SaveGenomeProject = lazy(() => import("./destinations/SaveGenomeProject"));
 
@@ -53,6 +61,7 @@ function BuildGeneTrack() {
 
 export default function TracksTab({ panelCounter, onNavigationPathChange }: { panelCounter?: number; onNavigationPathChange?: (path: any) => void }) {
   const session = useAppSelector(selectCurrentSession);
+  const memory = useRememberedFiles();
   const collections = projectsFor(session);
   const hubs = useAppSelector(selectUcscHubs);
   const destinations: NavigationDestination[] = useMemo(
@@ -112,6 +121,11 @@ export default function TracksTab({ panelCounter, onNavigationPathChange }: { pa
         options: { title: "Save Genome Project" },
       },
       {
+        path: "remember-local-files",
+        component: RememberFiles,
+        options: { title: "Remember Local Files" },
+      },
+      {
         path: "local-tracks",
         component: LocalTracks,
         options: {
@@ -148,6 +162,8 @@ export default function TracksTab({ panelCounter, onNavigationPathChange }: { pa
         <div role="separator" className="eg-menu-separator" />
         <DescriptiveNavigationLink compact icon={CloudArrowDownIcon} path="remote-tracks" title="Remote Tracks" description="Add a track, WashU JSON hub or UCSC track hub by URL" />
         <DescriptiveNavigationLink compact icon={FolderOpenIcon} path="local-tracks" title="Local Tracks" description="Manage tracks loaded from your local files" />
+        {memory.enabled && session && (session.customGenome || memory.groups.length > 0 || session.tracks.some(t => t.fileObj || (Array.isArray(t.files) && t.files.length))) &&
+          <DescriptiveNavigationLink compact icon={ComputerDesktopIcon} path="remember-local-files" title="Remember Local Files" description="Reopen local tracks and DNA after refreshing this session" />}
         <DescriptiveNavigationLink compact icon={DocumentPlusIcon} path="build-gene-track" title="Build Gene Track" description="Convert GTF or GFF3 into a searchable refBed track" />
         {session?.customGenome && <DescriptiveNavigationLink compact icon={ArchiveBoxArrowDownIcon} path="save-genome-project" title="Save Genome Project" description="Download this assembly and its searchable local gene tracks together" />}
         <DescriptiveNavigationLink compact icon={QueueListIcon} path="build-data-hub" title="Build Data Hub" description="Create a WashU hub from track URLs, a spreadsheet, this view or local files" />

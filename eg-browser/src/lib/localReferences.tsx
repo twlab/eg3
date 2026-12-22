@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { FileMemoryContext, useFileMemory } from "./rememberedFiles/useFileMemory";
 import { connectSavedFasta, type FastaReader } from "./fastaReader";
 import { useAppSelector } from "./redux/hooks";
 import type { PublicFasta } from "wuepgg3-track/src/genome-hub/publicFasta";
@@ -30,9 +31,8 @@ function matchingBinding(session: BrowserSession | null | undefined, entries: Ma
   if (entry && entry.genomeId === session.genomeId && entry.createdAt === session.createdAt) return entry;
 }
 
-// File handles and temporary URLs belong to this tab. Only an opted-in
-// reference on a matching, locally installed assembly can be reopened.
-export function LocalReferenceProvider({ children }: { children: ReactNode }) {
+// Prefer the local session’s explicitly remembered DNA over any assembly-wide public link.
+export function LocalReferenceProvider({ children, rememberFiles = false }: { children: ReactNode; rememberFiles?: boolean }) {
   const ids = useAppSelector(state => state.browser.present.sessions.ids);
   const session = useAppSelector(selectCurrentSession);
   const genome = useAppSelector(state => session?.customGenome
@@ -81,8 +81,9 @@ export function LocalReferenceProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const active = matchingBinding(session, entries);
+  const memory = useFileMemory(rememberFiles, session, !!active, setReference);
   const changed = !!active?.saved && !samePublicFasta(active.saved, saved);
-  const connecting = saved && !active ? session?.id : undefined;
+  const connecting = saved && !active && !memory.loading && !memory.lookupError && !memory.hasDNA ? session?.id : undefined;
   const createdAt = session?.createdAt;
   useEffect(() => {
     if (changed && session) reconnect(session);
@@ -117,7 +118,9 @@ export function LocalReferenceProvider({ children }: { children: ReactNode }) {
   }, [connecting, genome, saved, createdAt, setReference]);
 
   const value = useMemo(() => ({ entries, setReference, reconnect, connecting }), [entries, setReference, reconnect, connecting]);
-  return <Context.Provider value={value}>{children}</Context.Provider>;
+  return <Context.Provider value={value}>
+    <FileMemoryContext.Provider value={memory}>{children}</FileMemoryContext.Provider>
+  </Context.Provider>;
 }
 
 export function useLocalReference(session?: BrowserSession | null) {

@@ -103,7 +103,7 @@ Open **Add custom genome** on the start page. The Browser saves your assembly on
 
 The Browser builds the track and its search index locally. Check warnings about unmatched contigs. If the annotation fails validation, **Change annotation** or remove it with **×**. The Browser keeps your FASTA index and opening region. Matching names and coordinates alone cannot confirm the assembly version.
 
-**Keep your results.** **Track ZIP** downloads the refBed and its two indexes. **Download JSON** saves the assembly definition. To keep the assembly and searchable genes together, use **Tracks → [Save Genome Project](#genome-project)** after opening. Check **Include local FASTA in the ZIP** to reopen a small reference with the genes after a refresh.
+**Keep your results.** To reopen the files on refresh, use **Tracks → [Remember Local Files](#remember-local-files)**. **Track ZIP** downloads the refBed and its two indexes. **Download JSON** saves the assembly definition. To keep the assembly and searchable genes together, use **Tracks → [Save Genome Project](#genome-project)** after opening. Check **Include local FASTA in the ZIP** to reopen a small reference with the genes after a refresh.
 
 **Example files** · <a href={useBaseUrl('/downloads/local/example.fa')} download="example.fa">FASTA</a> · Choose either <a href={useBaseUrl('/downloads/local/example.gff3')} download="example.gff3">GFF3</a> or <a href={useBaseUrl('/downloads/local/example.gtf')} download="example.gtf">GTF</a>. Both annotations describe the same two transcripts on `ctgA`.
 
@@ -123,7 +123,7 @@ contig-42  10000
 contig-43  25000
 ```
 
-**Add a track.** The ruler defines where data belong. DNA sequence and gene annotations need separate data sources. Use the exact sequence names from your assembly in your tracks. For **Example sizes**, leave the opening region at `chr1:1-100000` and download <a href={useBaseUrl('/downloads/local/assembly-example.bedgraph')} download="assembly-example.bedgraph">this synthetic signal</a>. Open **Tracks → [Local Text Tracks](../tracks/text-tracks.md#add-a-text-track)**, choose **bedGraph**, select the file and click **Add Track**. The tallest bar sits between 40 kb and 50 kb. After a refresh, the assembly stays available, but you’ll need to select local track files again.
+**Add a track.** The ruler defines where data belong. DNA sequence and gene annotations need separate data sources. Use the exact sequence names from your assembly in your tracks. For **Example sizes**, leave the opening region at `chr1:1-100000` and download <a href={useBaseUrl('/downloads/local/assembly-example.bedgraph')} download="assembly-example.bedgraph">this synthetic signal</a>. Open **Tracks → [Local Text Tracks](../tracks/text-tracks.md#add-a-text-track)**, choose **bedGraph**, select the file and click **Add Track**. The tallest bar sits between 40 kb and 50 kb. The assembly stays available after refresh. You can also [remember local tracks](#remember-local-files).
 
 **Try gene search.** Open **Tracks → [Build Gene Track](../tracks/searchable-refbed.md#builder)** and choose **Try an example → Build track → Add to browser**. Click the coordinates, search for `DEMO1` and compare the two isoforms. You can also supply your own GTF or GFF3.
 
@@ -155,7 +155,7 @@ Zoom in until the individual letters appear. The example begins with `ACGTGCTAAC
 
 ![The navigator and ruler showing the first 40 bases of ctgA](./img/local-fasta-ruler.png)
 
-**Skip the next scan.** Select the unchanged FASTA and its `.fai` together. If you opened the index first in the builder, click **Choose FASTA** to add the sequence. Genome JSON contains no local files. After a refresh, reconnect the reference in **Apps → [Fetch Sequence](apps.md#local-reference-for-a-custom-genome)** or reopen a [project ZIP with DNA](#genome-project).
+**Skip the next scan.** Select the unchanged FASTA and its `.fai` together. If you opened the index first in the builder, click **Choose FASTA** to add the sequence. Genome JSON contains no local files. To reopen the reference, [remember local files](#remember-local-files), reconnect in **Apps → [Fetch Sequence](apps.md#local-reference-for-a-custom-genome)** or reopen a [project ZIP with DNA](#genome-project).
 
 #### Prepare your own files
 
@@ -202,9 +202,26 @@ Use HTTPS links with a public host name or public S3 paths. The Browser excludes
 
 #### Reconnect or replace a reference
 
-For a local file or a temporary URL, reconnect after a refresh in **Apps → [Fetch Sequence](apps.md#fetch-sequence)**. Select **Choose FASTA** for local files or **Use URL** for a hosted reference. All sequence names and lengths must match the assembly. Use **Replace files** or reconnect a URL to pick up changed data at the same location.
+For a temporary URL or a local file you have not [remembered](#remember-local-files), reconnect after a refresh in **Apps → [Fetch Sequence](apps.md#fetch-sequence)**. Select **Choose FASTA** for local files or **Use URL** for a hosted reference. All sequence names and lengths must match the assembly. Use **Replace files** or reconnect a URL to pick up changed data at the same location.
 
 **Detach** disconnects the current reference until you reconnect or refresh. **Forget saved link** removes the link from the assembly on this device. Copies you already downloaded keep their links. Temporary URLs stay out of assembly JSON and project ZIPs. Only a [project ZIP](#genome-project) can include a local FASTA, and only when you choose to include it. Exported figures can show the bases visible on screen.
+
+### Remember local files in a session {#remember-local-files}
+
+To reopen a FASTA or local tracks after a refresh, use **Tracks → Remember Local Files** in the standalone Browser. This is optional. By default, the Browser keeps the track rows and settings and asks you to choose local files again.
+
+1. Open your files. To try it with sample data, [open the example FASTA and genes](#fasta-genes).
+2. Go to **Tracks → Remember Local Files**. Check **Reference DNA**, the tracks you want, or both. Each selection includes its indexes.
+3. Leave small files as **Copy**. If your browser offers **Link original**, you can choose the same file again for read-only access. For a large genome, link the FASTA and copy its small index. Keep generated files as copies.
+4. Click **Remember selected**. Wait for **Saved on this device** before refreshing. Return to the same session to see the tracks and search its indexed genes.
+
+![Remember Local Files with the FASTA, its index and a searchable gene track selected](./img/remember-local-files.png)
+
+**Copies** share a 256 MiB limit per session and need enough free space in your browser. A copy stays at the version you saved. **Links** leave the data on disk and require a supported browser and a secure site. If the file name, size or modification date changes, the Browser asks for the matching files again. Always rebuild indexes after updating the data.
+
+**If a file is unavailable**, click **Reconnect** to grant read access again when offered. Otherwise, use **[Choose files in the original track row](../tracks/local-tracks.md#reopen-files-after-a-refresh)** or **Apps → [Fetch Sequence](apps.md#local-reference-for-a-custom-genome) → Choose FASTA** for DNA. Update **Remember Local Files** to keep the replacement. A remembered local reference takes priority over the assembly’s saved public FASTA for this session.
+
+**Privacy and backups.** This works on the same site and browser profile. Anyone using that profile can reopen the files. Copies and file permissions stay out of shared links and online sessions. Uncheck a group and save the remaining selection, or click **Forget all**. Files already open stay available until refresh. Deleting the local session also removes its saved files. Keep the originals or a [project ZIP](#genome-project) because clearing site data can erase saved copies.
 
 ### Save and open a genome project {#genome-project}
 
@@ -218,7 +235,7 @@ A project ZIP keeps a custom assembly and its searchable gene tracks together. Y
 
 ![Opening the DNA demo with two sequences and one searchable gene track](./img/open-genome-project.png)
 
-**Keep the ZIP.** Only the assembly stays on this device after a refresh. Reopen the ZIP to restore the local tracks, gene search and any bundled DNA.
+**Keep the ZIP.** Reopen it to restore the local tracks, gene search and any bundled DNA. To reopen them automatically in this session, [remember local files](#remember-local-files).
 
 **Save your own project**
 
@@ -233,7 +250,7 @@ The project preserves chromosome names, lengths and bands, the selected tracks w
 
 **Existing assemblies and public links**
 
-- Reuse an assembly ID only when the chromosome names, lengths and order match. A bundled FASTA takes precedence for this session. A previously saved reference stays unchanged and reconnects after a refresh. Enter a new ID for a separate copy.
+- Reuse an assembly ID only when the chromosome names, lengths and order match. A bundled FASTA takes precedence for this session. A previously saved public reference stays unchanged and reconnects after a refresh unless you remember local DNA for this session. Enter a new ID for a separate copy.
 - To share a [saved public reference](#remember-fasta), select **Include public FASTA links in the ZIP**. This includes the addresses only. If a local FASTA is also connected, both choices start unchecked and you can select one. Otherwise the saved links are selected by default.
 - When opening a project with links under a new ID, review the addresses before checking **Save and connect the public FASTA**. Leave this unchecked to open offline. With an existing ID, the Browser keeps that assembly’s saved reference.
 
