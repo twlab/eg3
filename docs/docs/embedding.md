@@ -103,7 +103,7 @@ The JavaScript viewer includes its own runtime and styles. It needs no separate 
 
 Use **Basic** for a gene database that needs search, navigation and standard tracks such as refBed and bigWig. The standard JavaScript viewer bundles the animation renderer into its single file. Basic omits that code. Both use the same `createBrowser` API and keep drawing supported rows when a hub also contains a track they cannot display.
 
-**JavaScript and React projects** can use the following imports with `@twlab/eg` 64.1.0 or later. Check your installed version with `npm ls @twlab/eg`. To upgrade from 64.0.0, run `npm install @twlab/eg@^64.1.0`.
+**JavaScript and React projects** can use the following imports with `@twlab/eg` 64.1.0 or later. Check your installed version with `npm ls @twlab/eg`. For hosted assemblies or local genome projects, upgrade to 64.2.0 or later with `npm install @twlab/eg@^64.2.0`.
 
 | Your application | Replace the standard import with |
 | --- | --- |
@@ -175,7 +175,7 @@ const viewer = await createBrowser(document.querySelector("#viewer"), {
 
 <ProjectExample />
 
-Both options work in the JavaScript and React viewers, including Basic. The full Browser and iframe have their own controls for adding a custom genome.
+Use `@twlab/eg` 64.2.0 or later with either the standard or Basic viewer. Pass `genomeUrl` when your site hosts an assembly. For a visitor’s project ZIP, load `@twlab/eg/project` after they choose a file. This keeps the ZIP reader out of pages that only use hosted data. The full Browser and iframe have their own controls for adding a custom genome.
 
 ### Open one hosted assembly
 
@@ -227,7 +227,7 @@ For TypeScript, `ViewerInput` covers both forms. `ViewerOptions` remains the int
 
 For React, store the returned options in state and render `<GenomeViewer {...options} />`. Pass `{ signal }` as the second argument to `openGenomeProject` to cancel a pending read. For plain HTML, see `project.html` in the standard viewer ZIP. You can use its `project.js` beside either version of `embed.js`.
 
-To test your own integration, try the [yeast and fly projects](use-the-browser/real-genomes.md) and compare the isoforms and bases with the expected results.
+Try **Explore here** on the [yeast and fly examples](use-the-browser/real-genomes.md), then download a **Project ZIP** and open it in your own panel. Compare the transcript list and reference bases with the same example in the guide.
 
 The reader checks the project in a worker, restores the saved region and searchable refBed files, and uses only DNA included in the ZIP. It skips saved external FASTA links. A project can contain up to 100 gene tracks and 256 MiB of files. Keep the ZIP intact. A GenomeHub export is for static hosting and uses a different format.
 
