@@ -1,7 +1,7 @@
 import clone from "lodash/clone";
 import Feature, { IFeature, FORWARD_STRAND_CHAR } from "./Feature";
 import NavigationContext from "./NavigationContext";
-import FlankingStrategy, { IFlankingStrategy } from "./FlankingStrategy";
+import FlankingStrategy, { IFlankingStrategy, validRegionLocus } from "./FlankingStrategy";
 import { getGenomeConfig } from "./genomes/allGenomes";
 import Genome from "./Genome";
 import Chromosome from "./Chromosome";
@@ -15,6 +15,7 @@ export interface IRegionSet {
   features: IFeature[];
   genomeName: string;
   flankingStrategy: IFlankingStrategy;
+  noFlip?: boolean;
   id?: any;
   genome?: any;
   customChromosomes?: { name: string; length: number }[];
@@ -27,8 +28,6 @@ export interface IRegionSet {
  * @author Silas Hsu
  */
 class RegionSet {
-  static MIN_REGION_LENGTH = 100;
-
   /**
    * Makes a new instance.  The flankingStrategy parameter is used to modify all features before constructing a
    * NavigationContext.
@@ -46,6 +45,7 @@ class RegionSet {
     public genomeName: string = "",
     public id: any = "",
     public customChromosomes?: IRegionSet["customChromosomes"],
+    public noFlip = false,
   ) {
     this.name = name;
     this.features = features;
@@ -59,6 +59,8 @@ class RegionSet {
       name: this.name,
       features: this.features.map((feature) => feature.serialize()),
       genomeName: this.genome._name,
+      ...(this.id && { id: this.id }),
+      ...(this.noFlip && { noFlip: true }),
       ...(this.customChromosomes && { customChromosomes: this.customChromosomes }),
       flankingStrategy: this.flankingStrategy.serialize(),
     };
@@ -97,7 +99,7 @@ class RegionSet {
       object.features.map(Feature.deserialize),
       genome,
       FlankingStrategy.deserialize(object.flankingStrategy),
-      genomeName, object.id, customChromosomes,
+      genomeName, object.id, customChromosomes, object.noFlip === true,
     );
   }
 
@@ -123,28 +125,29 @@ class RegionSet {
    * @throws {RangeError} if the input feature is invalid in some way
    */
   cloneAndAddFeature(feature: Feature): RegionSet {
-    if (!feature.getName()) {
-      throw new RangeError("Feature must have a name");
-    }
-    const featureNames = new Set(
-      this.features.map((feature) => feature.getName()),
-    );
-    if (featureNames.has(feature.getName())) {
-      throw new RangeError("No duplicate feature names allowed");
-    }
+    return this.cloneAndAddFeatures([feature]);
+  }
 
-    const genomeIntersection = this.genome.intersectInterval(
-      feature.getLocus(),
-    );
-    if (
-      !genomeIntersection ||
-      genomeIntersection.getLength() < RegionSet.MIN_REGION_LENGTH
-    ) {
-      throw new RangeError("Feature not in genome or is too short");
+  private featureError(features: Feature[]): string {
+    if (!features.length) return "Add at least one region.";
+    const names = new Set<string>();
+    for (const feature of features) {
+      const name = feature.getName();
+      if (typeof name !== "string" || !name.trim()) return "Enter a name for each region.";
+      if (names.has(name)) return `“${name}” occurs more than once. Remove the duplicate.`;
+      names.add(name);
+      if (!validRegionLocus(feature.getLocus(), this.genome)) {
+        return `Check the coordinates of “${name}”. Use at least one base within ${this.genome.getName()}.`;
+      }
     }
+    return "";
+  }
 
-    const newFeatures = this.features.slice();
-    newFeatures.push(feature);
+  /** Check the entire batch before committing any rows, including duplicates within it. */
+  cloneAndAddFeatures(features: Feature[]): RegionSet {
+    const newFeatures = this.features.concat(features);
+    const error = this.featureError(newFeatures);
+    if (error) throw new RangeError(error);
     return this.cloneAndSet("features", newFeatures);
   }
 
@@ -160,26 +163,29 @@ class RegionSet {
     return this.cloneAndSet("features", newFeatures);
   }
 
-  /**
-   * Clones this, and then put all features on + strand.
-   *
-   * @return {RegionSet} cloned and modified version of this
-   */
+  /** @deprecated Use cloneAndSet("noFlip", true) to change display orientation. */
   cloneAndAllPlusStrand(): RegionSet {
-    const newFeatures = this.features.slice();
-    newFeatures.forEach((f) => (f.strand = FORWARD_STRAND_CHAR));
-    return this.cloneAndSet("features", newFeatures);
+    return this.cloneAndSet("noFlip", true);
   }
 
-  /**
-   * Uses the associated FlankingStrategy to return a list of features originating from the features in this set.
-   *
-   * @return {Feature[]} list of flanked features
-   */
+  /** Compute biological flanks first. Only the new display features can change direction. */
   makeFlankedFeatures() {
-    return this.features.map((feature) =>
-      this.flankingStrategy.makeFlankedFeature(feature, this.genome),
-    );
+    return this.features.map((feature) => {
+      const displayed = this.flankingStrategy.makeFlankedFeature(feature, this.genome);
+      if (displayed && this.noFlip) displayed.strand = FORWARD_STRAND_CHAR;
+      return displayed;
+    });
+  }
+
+  /** Invalid saved windows should remain editable, but never become a navigation context. */
+  getValidationError(flankedFeatures = this.makeFlankedFeatures()): string {
+    const error = this.featureError(this.features) || this.flankingStrategy.getValidationError();
+    if (error) return error;
+    const invalid = this.features.findIndex((_, i) => !flankedFeatures[i]);
+    if (invalid !== -1) {
+      return `The window for “${this.features[invalid].getName()}” falls outside the chromosome. Adjust the flanking bases.`;
+    }
+    return "";
   }
 
   /**
@@ -189,11 +195,8 @@ class RegionSet {
    */
   makeNavContext(): NavigationContext {
     const flankedFeatures = this.makeFlankedFeatures();
-    if (flankedFeatures.some((feature) => feature === null)) {
-      throw new Error(
-        "Cannot make nav context out of null features.  Double check the flanking strategy.",
-      );
-    }
+    const error = this.getValidationError(flankedFeatures);
+    if (error) throw new RangeError(error);
     return new NavigationContext(this.name, flankedFeatures);
   }
 }

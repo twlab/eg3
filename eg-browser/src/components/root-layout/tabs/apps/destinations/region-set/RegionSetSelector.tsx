@@ -46,6 +46,11 @@ const RegionSetSelector: React.FC = () => {
   const genomeConfig = React.useMemo(
     () => _genomeConfig && GenomeSerializer.deserialize(_genomeConfig), [_genomeConfig],
   );
+  const sets = React.useMemo<RegionSet[]>(() => genomeConfig
+    ? (currentSession?.regionSets ?? []).map(item => RegionSet.deserialize(item)) : [],
+    [currentSession?.regionSets, genomeConfig],
+  );
+  const errors = React.useMemo(() => sets.map(set => set.getValidationError()), [sets]);
   if (!currentSession || !_genomeConfig || !genomeConfig) {
     return null;
   }
@@ -54,9 +59,6 @@ const RegionSetSelector: React.FC = () => {
   const tabs = geneSearchTabs(annotationTracks, currentSession.tracks, genome.getName(),
     currentSession.genomeId, !!currentSession.customGenome, defaultTracks);
   const editorKey = JSON.stringify([currentSession.id, currentSession.genomeId, genome.getName()]);
-
-  const sets: RegionSet[] = (currentSession.regionSets ?? []).map(item =>
-    typeof item === "object" ? RegionSet.deserialize(item) : item);
 
   // Use the raw stored id for comparison to avoid object-reference issues
   const selectedId = (currentSession?.selectedRegionSet as any)?.id ?? null;
@@ -178,7 +180,7 @@ const RegionSetSelector: React.FC = () => {
               </div>
               <div className="eg-app-row">
                 {!isCurrentView && (
-                  <Button outlined onClick={() => onSetSelected(set)} disabled={numRegions <= 0}>
+                  <Button outlined onClick={() => onSetSelected(set)} disabled={!!errors[index]}>
                     Enter View
                   </Button>
                 )}
@@ -199,6 +201,9 @@ const RegionSetSelector: React.FC = () => {
                 </button>
               </div>
             </div>
+            {errors[index] && !isEditing && (
+              <div className="eg-panel-section" role="alert">Edit this set to continue. {errors[index]}</div>
+            )}
             {isEditing && (
               <>
                 <div className="eg-app-heading eg-set-edit">

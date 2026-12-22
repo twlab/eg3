@@ -3,7 +3,7 @@ export * from "./genome-hub";
 export { isSnpSearchConfig } from "./genome-hub/snpSearch";
 export { lookupSnp, snpTarget, type SnpMapping } from "./geneSearch/variation";
 export { scheduleGeneIndex } from "./geneSearch/query";
-export { resolveRegionList } from "./geneSearch/regionLookup";
+export { parseRegionLocus, regionListLines, resolveRegionList } from "./geneSearch/regionLookup";
 export { geneSearchTabs, type SearchTab, preferredGeneIndex, preferredGeneSource, resolveRefBedUrls } from "./geneSearch/sources";
 export * from "./types";
 export * from "./models/core";

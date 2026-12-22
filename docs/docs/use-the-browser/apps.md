@@ -30,7 +30,7 @@ A region set lets you compare the same tracks across genes and genomic regions, 
 
 1. Click **Apps**, then **Region Set View**, then **Add New Set**.
 2. Choose a **Gene source**. The first source matches the first tab in Gene search. For example, hg38 starts with GENCODE v50. You can also choose another indexed track or **Reference genes** where available.
-3. Enter one exact gene symbol, indexed ID or coordinate range per line. You can mix entries. For example, try these three lines with GENCODE v50 on hg38.
+3. Enter one exact gene symbol, indexed ID, coordinate range or BED row per line. You can mix entries. For example, try these three lines with GENCODE v50 on hg38.
 
    ```text
    TP53
@@ -44,9 +44,20 @@ A region set lets you compare the same tracks across genes and genomic regions, 
 
 Only the selected source is queried. [Searchable refBed](../tracks/searchable-refbed.md) supports gene and transcript IDs present in the index. Indexed bigGenePred tracks support exact symbols and transcript accessions. **Reference genes** sends names to the gene service. Coordinates work on their own, even on genomes without gene search.
 
-:::tip
-If a name matches multiple locations, enter the coordinates of the one you want. If a row fails or duplicates a name, the browser keeps the list for editing and adds none of the rows. **Stop** cancels a pending lookup.
-:::
+If a name matches multiple locations, enter the coordinates of the one you want. Each name must be unique within a set. If a row fails or duplicates a name, the browser keeps the list for editing and adds none of the rows. **Stop** cancels a pending lookup.
+
+### Paste coordinates or BED rows
+
+The 1-based range `chr1:101-200` includes both endpoints. Its BED equivalent is `chr1 100 200`, with a 0-based start and an exclusive end. Both cover the same 100 bases. You can use a single base, such as `chr1:101-101`. The entire interval must lie within the chromosome.
+
+Try pasting these two tab-separated BED rows into a new **hg38** set. They reproduce the ALB and TP53 spans from GENCODE v50.
+
+```text
+chr4	73397113	73426607	ALB	0	+
+chr17	7661778	7687546	TP53	0	-
+```
+
+Column 4 supplies the name. Leave it blank or use `.` to generate a name from the coordinates. Column 6 supplies the strand. A missing strand or `.` defaults to forward. Use `-` for a negative-strand promoter. The browser uses one interval per row, even for BED files with multiple exon blocks.
 
 ### Edit the set
 
@@ -71,17 +82,21 @@ MYOD1
 2. Under **Flanking region**, choose **Region start** from the **Surrounding** menu. Set **Upstream bases** and **Downstream bases** to `2000` each. You can also center the flanks on **Region end** or extend the **Whole region**.
 3. Check **Coordinates to view**. Each window now spans 4 kb around the gene start. The start of a negative-strand gene such as TP53 is at its higher genomic coordinate. By default, the browser flips negative-strand regions to read 5′ to 3′.
 
-:::caution
-Leave **No flip for regions on the negative strand** unchecked for this comparison. Selecting it changes the strand and can move a window to the opposite end of a gene. Clearing the checkbox does not restore the original strand. If you selected it, click **Cancel** and reopen the saved set or paste the list again.
+:::tip
+Select **No flip for regions on the negative strand** to show all windows in increasing genomic order. The set remembers this display preference. The strand, promoter coordinates and Gene Plot orientation stay the same. For example, TP53 still shows `chr17:7685547-7689546` with either setting.
+
+If you saved a set in an older version and a negative-strand gene now shows `+`, delete that row and add it again from the original gene source or BED file. The old set no longer contains the original strand.
 :::
 
 ![The region set editor with a flanking region of 2 kb around each gene start](./img/apps-region-set-edit.png)
+
+Use whole numbers of zero or more for the flanks. **Region start** and **Region end** need at least one base on one side. The browser trims flanks at chromosome ends. If the entire window falls outside the chromosome, adjust the flanks before saving.
 
 Click **Save changes** to add the set to the list or **Cancel** to discard it.
 
 ![A saved region set](./img/apps-region-set-list.png)
 
-Use the pencil icon (**Edit set**) to change a set or the trash icon (**Delete set**) to remove it. In the editor, click a column heading to sort the table or **Delete** to remove a row. Under **Add or remove regions**, enter a **Name** and **Locus** and click **Add**. To paste more genes or coordinates, click **Add Multiple** and check the **Gene source** for the new rows. Existing rows keep their saved coordinates.
+Use the pencil icon (**Edit set**) to change a set or the trash icon (**Delete set**) to remove it. In the editor, click a column heading to sort the table or **Delete** to remove a row. Under **Add or remove regions**, enter a range in **Locus**, optionally give it a **Name** and click **Add**. To paste more genes or coordinates, click **Add Multiple** and check the **Gene source** for the new rows. Existing rows keep their saved coordinates.
 
 ### Enter and exit the region set view
 

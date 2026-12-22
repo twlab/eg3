@@ -47,8 +47,8 @@
   color: var(--panel-accent);
   background: var(--panel-hover);
 }
-.eg-app-form :is(.eg-app-delete, [role=alert]) { color: #b33125; }
-[data-theme="dark"] .eg-app-form :is(.eg-app-delete, [role=alert]) { color: #ffafa6; }
+.eg-app-form :is(.eg-app-delete, .eg-set-invalid, [role=alert]) { color: #b33125; }
+[data-theme="dark"] .eg-app-form :is(.eg-app-delete, .eg-set-invalid, [role=alert]) { color: #ffafa6; }
 
 .eg-set-row { padding: 8px 14px; }
 .eg-set-row[aria-current=true] { background: var(--panel-hover); }

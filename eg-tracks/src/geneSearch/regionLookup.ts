@@ -1,6 +1,7 @@
 import { validBandRange } from "../genome-hub/chromosomeValidation";
 import ChromosomeInterval from "../models/ChromosomeInterval";
 import Feature from "../models/Feature";
+import { validRegionLocus } from "../models/FlankingStrategy";
 import type Genome from "../models/Genome";
 import { bigGenePredIsoforms } from "./bigGenePredIsoforms";
 import { loadIsoforms } from "./isoforms";
@@ -80,40 +81,75 @@ async function lookupGene(entry: string, genome: Genome, tab: SearchTab, signal:
   }
 }
 
-async function resolveEntry(
-  entry: string, genome: Genome, tab: SearchTab | undefined, signal: AbortSignal, mode: InputMode,
-) {
-  // Parse the entire position. Gene names such as MIR-10-11 can contain
-  // multiple numbers. A colon position is 1-based, BED columns are 0-based.
-  const position = /^(\S+):\s*(\d[\d,]*)\s*-\s*(\d[\d,]*)$/.exec(entry);
-  // Keep empty BED fields in place, so a missing start cannot turn the
-  // end and a numeric label into a different interval.
-  const tabular = mode === "labels" && entry.includes("\t");
-  const bed = tabular ? /^(\S+)\t(\d+)\t(\d+)(?:\t.*)?$/.exec(entry)
-    : /^(\S+)\s+(\d+)\s+(\d+)(?:\s+.*)?$/.exec(entry);
-  const coords = position ?? bed;
-  if (coords) {
-    const [, chr, left, right] = coords;
+// Trim surrounding spaces, never tabs. A missing BED field must not shift a
+// numeric label into a coordinate or turn a sample name into a gene query.
+function trimLine(line: string) {
+  return line.replace(/^[^\S\t]+|[^\S\t]+$/g, "");
+}
+
+export function regionListLines(text: string): string[] {
+  const header = /^(?:#|(?:track|browser)\s|chrom(?:osome)?\s+(?:chrom)?start\s+(?:chrom)?end(?:\s|$))/i;
+  return text.split(/\r\n?|\n/).map(trimLine).filter(line => line.trim() && !header.test(line));
+}
+
+function inGenome(entry: string, feature: Feature, genome: Genome) {
+  if (!validRegionLocus(feature.locus, genome)) {
+    throw new InvalidRegion(`“${entry}” is outside ${genome.getName()}.`);
+  }
+  return feature;
+}
+
+function invalidCoordinates(entry: string) {
+  return new InvalidRegion(`Check the coordinates in “${entry}”.`);
+}
+
+// One-based positions and zero-based BED use the same bounds and orientation
+// in the editor, pasted sets and 3D labels. Leave bare gene names for lookup.
+function coordinates(entry: string, genome: Genome, mode: InputMode, indexed: boolean) {
+  if (/[\r\n]/.test(entry)) throw invalidCoordinates(entry);
+  const position = /^([^:\s]+): *(\d[\d,]*) *- *(\d[\d,]*)$/.exec(entry);
+  const tabular = entry.includes("\t");
+  const fields = position ? position.slice(1)
+    : tabular ? entry.split("\t", 6).map(field => field.trim()) : entry.split(/\s+/, 6);
+  const [chr, left, right, label, , strand] = fields;
+
+  if (position) {
     if (![left, right].every(value => /^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(value))) {
-      throw new InvalidRegion(`Check the coordinates in “${entry}”.`);
+      throw invalidCoordinates(entry);
     }
-    const start = Number(left.replace(/,/g, "")) - (position ? 1 : 0);
-    const end = Number(right.replace(/,/g, ""));
-    if (!validBandRange(start, end)) {
-      throw new InvalidRegion(`Check the coordinates in “${entry}”.`);
-    }
-    const name = mode === "labels" ? entry.split("\t", 4)[3] || entry : entry.replace(/[:-]/g, " ");
-    return new Feature(name, new ChromosomeInterval(chr, start, end), "+");
+  } else if (!/^\d+$/.test(left) || !/^\d+$/.test(right)) {
+    // File indexes can contain IDs such as gene:ENSG... and multiword names.
+    // Never send a malformed coordinate or a tabular row to queryName.
+    if (tabular || (!indexed && /[:\s,;]/.test(entry))) throw invalidCoordinates(entry);
+    return;
   }
-  // Never send a malformed BED row or coordinate (including its label)
-  // to the public reference service as a gene name.
-  if (tabular || (mode === "labels" && !tab?.source && /[:\s]/.test(entry))) {
-    throw new InvalidRegion("Invalid coordinate or BED row");
+  const start = Number(left.replace(/,/g, "")) - (position ? 1 : 0);
+  const end = Number(right.replace(/,/g, ""));
+  if (!validBandRange(start, end)) throw invalidCoordinates(entry);
+
+  const locus = new ChromosomeInterval(chr, start, end);
+  if (mode === "labels") {
+    return inGenome(entry, new Feature(tabular && label ? label : entry, locus, "+"), genome);
   }
+  if (strand && !/^[+.-]$/.test(strand)) {
+    throw new InvalidRegion(`Check the BED strand in “${entry}”. Use +, - or .`);
+  }
+  const name = label && label !== "." ? label : `${chr} ${start + 1} ${end}`;
+  return inGenome(entry, new Feature(name, locus, strand === "-" ? "-" : "+"), genome);
+}
+
+export function parseRegionLocus(value: string, genome: Genome): Feature {
+  const entry = trimLine(value);
+  const feature = coordinates(entry, genome, "regions", false);
+  if (!feature) throw invalidCoordinates(entry);
+  return feature;
+}
+
+async function resolveGene(entry: string, genome: Genome, tab: SearchTab | undefined, signal: AbortSignal) {
   if (!tab) throw new InvalidRegion(`Gene search is unavailable for ${genome.getName()}. Enter coordinates instead.`);
   const gene = await lookupGene(entry, genome, tab, signal);
   if (!gene) throw new InvalidRegion(`Could not find “${entry}” in ${tab.label}. Check the name or enter coordinates.`);
-  return gene;
+  return inGenome(entry, gene, genome);
 }
 
 // Submit small batches in input order. Only the chosen source sees lookups,
@@ -124,18 +160,22 @@ async function resolveEntries(
   const features: Feature[] = [];
   signal.throwIfAborted();
   const names = mode === "regions" ? new Set<string>() : undefined;
+  // Preflight the entire pasted set before sending any gene queries. 3D
+  // uploads instead skip bad rows individually inside the batch below.
+  const inputs = mode === "regions"
+    ? entries.map(entry => coordinates(entry, genome, mode, !!tab?.source) ?? entry)
+    : entries;
   const batchSize = 4;
-  for (let i = 0; i < entries.length; i += batchSize) {
-    const batch = entries.slice(i, i + batchSize);
+  for (let i = 0; i < inputs.length; i += batchSize) {
+    const batch = inputs.slice(i, i + batchSize);
     const results = await Promise.all(batch.map(async entry => {
+      if (typeof entry !== "string") return entry;
       try {
-        const feature = await resolveEntry(entry, genome, tab, signal, mode);
-        const { chr, start, end } = feature.locus;
-        if (!Object.prototype.hasOwnProperty.call(genome._nameToChromosome, chr) ||
-            !validBandRange(start, end, genome.getChromosome(chr).getLength())) {
-          throw new InvalidRegion(`“${entry}” is outside ${genome.getName()}.`);
+        if (mode === "labels") {
+          const label = coordinates(entry, genome, mode, !!tab?.source);
+          if (label) return label;
         }
-        return feature;
+        return await resolveGene(entry, genome, tab, signal);
       } catch (error) {
         if (mode === "labels" && error instanceof InvalidRegion) return null;
         throw error;
@@ -161,11 +201,7 @@ export function resolveRegionList(
 export async function resolveLabelFile(
   text: string, genome: Genome, tab: SearchTab | undefined, signal: AbortSignal,
 ) {
-  const header = /^(?:#|(?:track|browser)\s|chrom(?:osome)?\s+(?:chrom)?start\s+(?:chrom)?end(?:\s|$))/i;
-  // Preserve empty BED columns, including an absent chromosome. Trimming
-  // tabs can turn a BED label into a gene name sent to the reference service.
-  const entries = text.split(/\r\n?|\n/).map(line => line.replace(/^[^\S\t]+|[^\S\t]+$/g, ""))
-    .filter(line => line.trim() && !header.test(line));
+  const entries = regionListLines(text);
   const features = await resolveEntries(entries, genome, tab, signal, "labels");
   return {
     loci: features.map(({ name, locus }) => ({ label: name, locus })),

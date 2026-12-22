@@ -21,6 +21,17 @@ it("flanks each strand in input order and clips to the genome", () => {
   ]);
 });
 
+it("keeps the biological promoter and strand for plots when No flip is enabled", () => {
+  const set = {
+    features,
+    flankingStrategy: new FlankingStrategy(FlankingStrategy.SURROUND_START, 10, 20),
+    noFlip: true,
+  };
+  expect(plotRegions(set, genome)?.[1]).toMatchObject({
+    name: "right", strand: "-", locus: { chr: "chr1", start: 975, end: 1000 },
+  });
+});
+
 it("rejects missing regions without silently dropping a plot label", () => {
   const outside = new Feature("missing", new ChromosomeInterval("chr2", 0, 120));
   expect(plotRegions({ features: [...features, outside], flankingStrategy }, genome)).toBeUndefined();

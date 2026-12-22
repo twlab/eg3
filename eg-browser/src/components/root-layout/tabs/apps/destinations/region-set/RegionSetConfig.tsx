@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useMemo } from "react";
-import cloneDeep from "lodash/cloneDeep";
 
 // React-Table Imports
 import { useTable, useFilters, useSortBy, type CellProps, type Column } from "react-table";
@@ -10,7 +9,9 @@ import {
   Feature,
   FlankingStrategy,
   RegionSet,
-  ChromosomeInterval,
+  type ChromosomeInterval,
+  parseRegionLocus,
+  regionListLines,
   resolveRegionList,
   type SearchTab,
 } from "wuepgg3-track";
@@ -78,9 +79,9 @@ function RegionListForm({
       <label className="eg-app-field">
         {tab ? "Gene names or coordinates" : "Coordinates"}
         <span className="eg-panel-note font-normal">
-          {tab?.source ? "Enter one exact symbol, indexed ID or range per line."
-            : tab ? "Enter one exact gene name or range per line."
-            : "Enter one range per line, for example chr1:345-678."}
+          {tab?.source ? "Enter one symbol, indexed ID, range or BED row per line."
+            : tab ? "Enter one exact gene name, range or BED row per line."
+            : "Enter one range or BED row per line."}
         </span>
         <textarea
           value={value}
@@ -92,6 +93,9 @@ function RegionListForm({
           placeholder={tab ? "CYP4A22\nchr10:96796528-96829254\nBRCA1" : "chr1:345-678"}
         />
       </label>
+      <p className="eg-panel-note">
+        Use 1-based ranges such as <code>chr1:101-200</code> or 0-based BED rows. BED column 6 sets the strand.
+      </p>
       {error && <span id={errorId} role="alert">{error}</span>}
       <div className="eg-app-row">
         <Button type="submit" disabled={loading || !value.trim()}>Add</Button>
@@ -118,12 +122,11 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
 
   const [newRegionName, setNewRegionName] = useState("");
   const [newRegionLocus, setNewRegionLocus] = useState("");
-  const [newRegionError, setNewRegionError] = useState<Error | null>(null);
+  const [newRegionError, setNewRegionError] = useState("");
   const [regionList, setRegionList] = useState(() =>
     tabs.length && ["hg19", "hg38"].includes(genome.getName()) ? DEFAULT_LIST : "");
   const [loading, setLoading] = useState(false);
   const [listError, setListError] = useState("");
-  const [originalSet, setOriginalSet] = useState<RegionSet | null>(null);
   const [showBulkAdd, setShowBulkAdd] = useState(false);
   const [bulkList, setBulkList] = useState("");
 
@@ -156,11 +159,12 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
 
   const handleAddList = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const entries = (regionSet ? bulkList : regionList)
-      .split("\n")
-      .map(line => line.trim())
-      .filter(Boolean);
-    if (loading || !entries.length) return;
+    if (loading) return;
+    const entries = regionListLines(regionSet ? bulkList : regionList);
+    if (!entries.length) {
+      setListError("Add at least one region below the header or comments.");
+      return;
+    }
 
     const request = new AbortController();
     pending.current = request;
@@ -171,10 +175,7 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
       if (request.signal.aborted) return;
 
       if (regionSet) {
-        // Validate every row before committing any additions.
-        let updated = regionSet;
-        for (const feature of features) updated = updated.cloneAndAddFeature(feature);
-        setRegionSet(updated);
+        setRegionSet(regionSet.cloneAndAddFeatures(features));
         setBulkList("");
         setShowBulkAdd(false);
       } else {
@@ -204,40 +205,17 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
     }
   };
 
-  const handleFlipChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    if (!regionSet) return;
-    const set = originalSet ? originalSet : regionSet;
-    const setOnMinus = set.features.filter((f) => f.getIsReverseStrand());
-
-    if (setOnMinus.length === 0) return;
-
-    if (event.target.checked) {
-      const originalSetClone = cloneDeep(regionSet);
-      const newSet = regionSet.cloneAndAllPlusStrand();
-      setOriginalSet(originalSetClone);
-      setRegionSet(newSet);
-    } else {
-      const originalSetClone = cloneDeep(originalSet);
-      setOriginalSet(originalSetClone);
-    }
-  };
-
   const addRegion = () => {
-    let newSet;
+    if (!regionSet) return;
     try {
-      const locus = ChromosomeInterval.parse(newRegionLocus);
-      if (!locus) {
-        throw new RangeError("Could not parse locus");
-      }
-      newSet = regionSet!.cloneAndAddFeature(new Feature(newRegionName, locus));
-    } catch (error: any) {
-      setNewRegionError(error);
-    }
-    if (newSet) {
-      setRegionSet(newSet);
+      const parsed = parseRegionLocus(newRegionLocus, genome);
+      const name = newRegionName.trim();
+      setRegionSet(regionSet.cloneAndAddFeature(name ? new Feature(name, parsed.locus, parsed.strand) : parsed));
       setNewRegionName("");
       setNewRegionLocus("");
-      setNewRegionError(null);
+      setNewRegionError("");
+    } catch (error) {
+      setNewRegionError(error instanceof RangeError ? error.message : "Check the name and locus.");
     }
   };
 
@@ -253,6 +231,7 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
     () => (regionSet ? regionSet.makeFlankedFeatures() : []),
     [regionSet],
   );
+  const validationError = regionSet?.getValidationError(flankedFeatures);
 
   const columns = useMemo<Column<Feature>[]>(
     () => [
@@ -268,14 +247,14 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
       },
       {
         Header: "Strand",
-        accessor: (feature: Feature) => feature.getStrand(),
+        accessor: (feature: Feature) => feature.getStrand() || "+",
         id: "strand",
       },
       {
         Header: "Coordinates to view",
         Cell: ({ row }: CellProps<Feature>) => {
           const feature = flankedFeatures[row.index];
-          return feature ? displayPosition(feature.getLocus()) : "(invalid)";
+          return feature ? displayPosition(feature.getLocus()) : <span className="eg-set-invalid">Invalid window</span>;
         },
         id: "adjustedLocus",
       },
@@ -336,7 +315,7 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
                   type="text"
                   placeholder="e.g. BRCA1"
                   value={newRegionName}
-                  onChange={(event) => setNewRegionName(event.target.value)}
+                  onChange={event => { setNewRegionName(event.target.value); setNewRegionError(""); }}
                 />
               </label>
               <label className="eg-app-field">
@@ -345,7 +324,7 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
                   type="text"
                   placeholder="chr1:345-678"
                   value={newRegionLocus}
-                  onChange={(event) => setNewRegionLocus(event.target.value)}
+                  onChange={event => { setNewRegionLocus(event.target.value); setNewRegionError(""); }}
                 />
               </label>
               <Button outlined onClick={addRegion} leftIcon={<PlusIcon className="size-4" />}>
@@ -358,7 +337,7 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
                 Add Multiple
               </Button>
             </div>
-            {newRegionError && <span role="alert">{newRegionError.message}</span>}
+            {newRegionError && <span role="alert">{newRegionError}</span>}
           </div>
           </fieldset>
           {showBulkAdd && (
@@ -423,12 +402,15 @@ const RegionSetConfig: React.FC<RegionSetConfigProps> = ({
 
           <div className="eg-panel-section">
             <label className="eg-set-checkbox">
-              <input type="checkbox" name="flip" id="flip" onChange={handleFlipChange} />
+              <input type="checkbox" name="flip" id="flip" checked={regionSet.noFlip}
+                onChange={event => setRegionSet(regionSet.cloneAndSet("noFlip", event.target.checked))} />
               No flip for regions on the negative strand
             </label>
+            <p className="eg-panel-note">Only the display direction changes. Flanks and Gene Plot follow the original strand.</p>
+            {validationError && <div role="alert">{validationError}</div>}
             <div className="eg-app-row">
               <Button
-                disabled={!regionSet.features.length}
+                disabled={!!validationError}
                 onClick={() => {
                   onSetConfigured?.(regionSet);
                   onClose?.();
