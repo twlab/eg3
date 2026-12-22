@@ -3,6 +3,7 @@ slug: /
 sidebar_position: 1
 ---
 
+import dnaProject from './use-the-browser/img/demo-genes.eg3.zip';
 import exampleProject from './use-the-browser/img/example.eg3.zip';
 
 # Introduction
@@ -15,7 +16,15 @@ The **WashU Epigenome Browser** is a web-based genome browser for exploring geno
 
 This documentation describes the current generation of the Browser, available since 2025 at [https://epigenomegateway.wustl.edu/browser/](https://epigenomegateway.wustl.edu/browser/).
 
-## What's new in v64.5
+## What's new in v64.6
+
+**Try a genome with DNA and searchable genes.** <a href={dnaProject} download="demo-genes.eg3.zip">Download the demo project</a>. In Full or Basic, choose **Add custom genome → Open project**, select the ZIP and click **Open project**. At `ctgA:11-85`, use **Apps → [Fetch Sequence](use-the-browser/apps.md#fetch-sequence) → Fetch** to read 75 bases. Click the coordinates and search for `DEMO1` to compare its two isoforms.
+
+- **Open your own files.** Drop a [FASTA and its GTF or GFF3](use-the-browser/pick-genome.md#fasta-genes) together. The Browser can [index a plain FASTA](use-the-browser/pick-genome.md#auto-fasta) in the background on your device. Download the `.fai` to skip the scan next time.
+- **Connect a hosted reference.** Use an [indexed HTTPS or S3 FASTA](use-the-browser/pick-genome.md#remote-fasta). Only choose **Remember this public FASTA** if anyone can read the links.
+- **Take a small reference offline.** In **Tracks → [Save Genome Project](use-the-browser/pick-genome.md#genome-project)**, check **Include local FASTA in the ZIP**. Anyone with the ZIP can read the full sequence and headers. For projects over 256 MiB, keep the FASTA separate.
+
+### Highlights from v64.5
 
 **Try a custom genome.** <a href={exampleProject} download="example.eg3.zip">Download the example project</a>. Choose **Add custom genome → Open project** and select the intact ZIP. Click the coordinates, choose **Curated genes** and search for `DEMO1` to compare its two isoforms. You can do this in Full or Basic without signing in.
 

@@ -1,5 +1,18 @@
 # Version history
 
+## 64.6.0
+
+### Open a reference and search its genes
+
+- In **Add custom genome → [FASTA or sizes](https://epgg.github.io/use-the-browser/pick-genome#fasta-genes)**, drop a local FASTA and a GTF or GFF3 together. Search by gene symbol, gene ID or transcript ID and compare isoforms. Try **Example FASTA + genes → Start at DEMO1 → Save and open** in Full or Basic.
+- For a plain local FASTA, the Browser [builds an index on your device](https://epgg.github.io/use-the-browser/pick-genome#auto-fasta) in the background. You can cancel the scan or download the `.fai` to skip it next time. For BGZF, select the compressed FASTA, `.fai` and `.gzi` together. Once indexed, even a multi-gigabyte reference can be read in small sections.
+- Connect an [indexed FASTA on HTTPS or S3](https://epgg.github.io/use-the-browser/pick-genome#remote-fasta) to a new assembly or use **Apps → [Fetch Sequence](https://epgg.github.io/use-the-browser/apps#local-reference-for-a-custom-genome)** on an existing one. Choose **Remember this public FASTA** to reconnect after a refresh and include public links in genome JSON. Temporary links stay out of exported files.
+
+### Take DNA and searchable genes to another computer
+
+- In **Tracks → [Save Genome Project](https://epgg.github.io/use-the-browser/pick-genome#genome-project)**, check **Include local FASTA in the ZIP** to bundle the entire reference, including its headers and indexes. This option is off by default. The combined project limit is 256 MiB. For larger references, save the gene tracks and reconnect the FASTA separately.
+- **Add custom genome → Open project** restores bundled DNA and genes for the session without a reference server. Keep the ZIP to reopen them after a refresh. Projects with DNA use ZIP format version 2 and require Browser v64.6.0 or later. Leaving DNA out preserves compatibility with v64.5.0.
+
 ## 64.5.0
 
 ### Browse your own assembly
