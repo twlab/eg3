@@ -98,13 +98,17 @@ Click **Save changes** to add the set to the list or **Cancel** to discard it.
 
 Use the pencil icon (**Edit set**) to change a set or the trash icon (**Delete set**) to remove it. In the editor, click a column heading to sort the table or **Delete** to remove a row. Under **Add or remove regions**, enter a range in **Locus**, optionally give it a **Name** and click **Add**. To paste more genes or coordinates, click **Add Multiple** and check the **Gene source** for the new rows. Existing rows keep their saved coordinates.
 
+For sets with more than 50 regions, use **Filter by name or chromosome** to search across all pages. Use the arrows next to the page number to move between pages. Sorting and filtering only change the table. **Save changes** checks and saves every remaining region in the original order, including rows hidden by the filter.
+
 ### Enter and exit the region set view
 
 Click **Enter View** next to a set. Its row now shows **Active view**, and **Exit region set view** appears at the top of the panel.
 
 ![A region set in use as the current view](./img/apps-region-set-active.png)
 
-Close the panel to see the regions side by side in set order. The navigator labels each region above the tracks. For bigWig and bedGraph tracks, smoothing stops at each region boundary so signal from one window cannot change its neighbor.
+Close the panel to see the regions side by side in set order. The navigator shows the set name, region count and display direction of each window. A right arrow means coordinates increase from left to right. A left arrow means they decrease. Hover over a label to see its full name and genomic range.
+
+Drag across the navigator to focus the tracks on part of the set. The shaded area shows which part the tracks cover. When the windows are too narrow for labels, scroll over the navigator to zoom in. Closely spaced dividers disappear at low zoom so you can still see the data. For bigWig and bedGraph tracks, smoothing stops at each region boundary so signal from one window cannot change its neighbor.
 
 Use **Highlight** to mark part of a window. The **Highlight list** shows genomic coordinates. **Jump** returns to the copy you marked, even when the same locus appears twice. Switching sets hides the previous set’s marks. Switch back to see them again.
 
@@ -119,7 +123,7 @@ To reproduce the view and plots below, add **GENCODE v50** from [**Annotation Tr
 
 ![GENCODE v50, H3K4me3 and H3K27ac across twelve promoter windows from ALB to MYOD1](./img/apps-region-set-view.png)
 
-To return to the normal genome view, open **Apps → Region Set View** and click **Exit region set view**. The browser returns to the position and highlights you had before entering the first set, even if you switched sets. You can still plot the saved set after you exit.
+To return to the normal genome view, click **Exit** beside the region count. If the navigator is hidden, open **Apps → Region Set View** and click **Exit region set view**. The browser returns to the position and highlights you had before entering the first set, even if you switched sets. You can still plot the saved set after you exit.
 
 The return position and highlights from inactive views stay on this device. A session download or shared link includes the active highlights. If a colleague opens the session directly in a set, exiting takes them to the genome’s default position.
 

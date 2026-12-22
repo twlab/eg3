@@ -8,6 +8,8 @@ import { FeatureSegment } from "./FeatureSegment";
  * @author Silas Hsu
  */
 class LinearDrawingModel {
+  // Below this width, full-height dividers can obscure the signal itself.
+  static readonly MIN_REGION_PIXELS = 8;
   _viewRegion: DisplayedRegionModel;
   _drawWidth: number;
   _pixelsPerBase: number;
@@ -41,6 +43,21 @@ class LinearDrawingModel {
    */
   basesToXWidth(bases: number): number {
     return bases * this._pixelsPerBase;
+  }
+
+  /** Positions in the padded track, shared by the browser and figure export. */
+  regionDividers(renderedRegion: DisplayedRegionModel): number[] {
+    let bases = 0;
+    let previousWide = false;
+    const positions: number[] = [];
+    for (const segment of renderedRegion.getFeatureSegments()) {
+      const wide = this.basesToXWidth(segment.getLength()) >= LinearDrawingModel.MIN_REGION_PIXELS;
+      // Keep both edges of an identifiable window even if its neighbor is tiny.
+      if (bases > 0 && (previousWide || wide)) positions.push(this.basesToXWidth(bases));
+      bases += segment.getLength();
+      previousWide = wide;
+    }
+    return positions;
   }
 
   /**

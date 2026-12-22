@@ -7,6 +7,48 @@ import { Feature } from "./Feature";
 
 const GAP_CHR = ""; // The special chromosome that gaps lie in.
 
+// Feature lists are immutable within a context. Keep optional indexes out of
+// serialized views and worker messages, and skip them for short lists.
+const INDEX_THRESHOLD = 64;
+const namesByList = new WeakMap<Feature[], Map<string, Feature>>();
+const intervalsByList = new WeakMap<Feature[], {
+  byStart: Feature[];
+  maxEnds: number[];
+}>();
+
+function findByName(features: Feature[], name: string): Feature | undefined {
+  if (features.length < INDEX_THRESHOLD) return features.find(f => f.getName() === name);
+  let names = namesByList.get(features);
+  if (!names) {
+    names = new Map();
+    for (const feature of features) {
+      const label = feature.getName();
+      // Preserve the first match for duplicated labels, including gaps.
+      if (!names.has(label)) names.set(label, feature);
+    }
+    namesByList.set(features, names);
+  }
+  return names.get(name);
+}
+
+function genomicIndex(features: Feature[]) {
+  if (features.length < INDEX_THRESHOLD) return undefined;
+  let index = intervalsByList.get(features);
+  if (!index) {
+    // Genomic order is independent of display order. Track the furthest end
+    // so a long interval enclosing later, shorter ones is never skipped.
+    const byStart = features.slice().sort((a, b) => a.locus.start - b.locus.start);
+    let end = -Infinity;
+    const maxEnds = byStart.map(feature => {
+      end = Math.max(end, feature.locus.end);
+      return end;
+    });
+    index = { byStart, maxEnds };
+    intervalsByList.set(features, index);
+  }
+  return index;
+}
+
 // Both formats capture a name, a position, an optional second name and a
 // position. A hyphen separates coordinates only after a complete position.
 const POSITION = String.raw`((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?(?:[eE][+-]?\d+)?)`;
@@ -231,16 +273,26 @@ class NavigationContext {
     const chrInterval = "chr" in interval
       ? interval
       : new ChromosomeInterval(interval.chrom, interval.start, interval.end);
-    const potentialOverlaps = this._featuresForChr[chrInterval.chr] || [];
+    const features = this._featuresForChr[chrInterval.chr];
+    if (!Array.isArray(features)) return [];
+    const index = genomicIndex(features);
+    const candidates = index?.byStart ?? features;
+    const first = index ? sortedLastIndex(index.maxEnds, chrInterval.start) : 0;
     const contextIntervals: Array<OpenInterval> = [];
 
-    for (const feature of potentialOverlaps) {
+    for (let i = first; i < candidates.length; i++) {
+      const feature = candidates[i];
+      if (index && feature.locus.start >= chrInterval.end) break;
+      if (feature.locus.end <= chrInterval.start) continue;
       const overlap = new FeatureSegment(feature).getGenomeOverlap(chrInterval);
       if (overlap) {
         contextIntervals.push(
           this.convertFeatureSegmentToContextCoordinates(overlap),
         );
       }
+    }
+    if (index && contextIntervals.length > 1) {
+      contextIntervals.sort((a, b) => a.start - b.start);
     }
     return contextIntervals;
   }
@@ -284,10 +336,8 @@ class NavigationContext {
    */
   parse(str: string, options?: { exactInterval?: boolean }): OpenInterval | undefined {
     const input = str.trim();
-    const feature = this._features.find(
-      (feature) => feature.getName() === input,
-    );
-    if (feature && !options?.exactInterval) {
+    const feature = options?.exactInterval ? undefined : findByName(this._features, input);
+    if (feature) {
       const contextCoords = this.convertFeatureSegmentToContextCoordinates(
         new FeatureSegment(feature),
       );
@@ -316,7 +366,7 @@ class NavigationContext {
       const resolve = (name: string) => {
         const first = this._featuresForChr[name]?.[0];
         if (first?.getName() === name) return first;
-        return this._features.find(f => f.getName() === name) ?? first;
+        return findByName(this._features, name) ?? first;
       };
       const startFeature = resolve(startChr);
       const endFeature = resolve(endChr);
@@ -347,7 +397,7 @@ class NavigationContext {
       return new OpenInterval(startContextCoord, endContextCoord);
     }
 
-    const current = this._features.find((f) => f.getName() === startChr);
+    const current = findByName(this._features, startChr);
     if (!current) throw new RangeError("Feature unavailable in this context");
 
     // Keep the exact sequence ID, including punctuation, when converting
@@ -426,30 +476,22 @@ class NavigationContext {
   ): FeatureSegment[] {
     const queryInterval = new OpenInterval(queryStart, queryEnd);
     const results: FeatureSegment[] = [];
-    for (const feature of this._features) {
-      // Check each feature for overlap with the query interval
+    // Jump straight to the window containing the left edge. The cumulative
+    // starts are in display order even for repeated and reversed regions.
+    const starts = this._sortedFeatureStarts;
+    const first = Math.max(0, sortedLastIndex(starts, queryInterval.start) - 1);
+    for (let i = first; i < starts.length && starts[i] < queryInterval.end; i++) {
+      const feature = this._features[i];
       if (!includeGaps && NavigationContext.isGapFeature(feature)) {
         continue;
       }
-      const start = this.getFeatureStart(feature);
-      const end = start + feature.getLength(); // Noninclusive
-      const overlap = new OpenInterval(start, end).getOverlap(queryInterval);
-      // if (queryStart !== 0) {
-      //   console.log(feature.getName(), start, end, queryInterval)
-      // }
-
-      if (overlap) {
-        const relativeStart = overlap.start - start;
-        const relativeEnd = overlap.end - start;
-
+      const start = starts[i];
+      const end = starts[i + 1] ?? this._totalBases;
+      const relativeStart = Math.max(start, queryInterval.start) - start;
+      const relativeEnd = Math.min(end, queryInterval.end) - start;
+      if (relativeStart < relativeEnd) {
         const segment = new FeatureSegment(feature, relativeStart, relativeEnd);
-
         results.push(this._flipIfReverseStrand(segment));
-      } else if (results.length > 0) {
-        // No overlap
-        // Since features are sorted by start, we can be confident that there will be no more overlaps if we
-        // have seen overlaps before.
-        break;
       }
     }
 

@@ -32,6 +32,7 @@ const TEXT_STYLE = {
  */
 
 interface SelectedRegionBoxProps {
+  setHeight?: number;
   viewRegion: DisplayedRegionModel; // Entire region being visualized
   width: number; // Draw width of the view region
   selectedRegion: DisplayedRegionModel; // Region that is selected
@@ -92,7 +93,7 @@ class SelectedRegionBox extends React.Component<SelectedRegionBoxProps> {
    * @override
    */
   render() {
-    const { viewRegion, selectedRegion, x, y } = this.props;
+    const { viewRegion, selectedRegion, setHeight, x, y } = this.props;
     const drawModel = new LinearDrawingModel(viewRegion, this.props.width);
     let drawWidth = drawModel.getDrawWidth();
     let region = selectedRegion.getContextCoordinates();
@@ -101,13 +102,14 @@ class SelectedRegionBox extends React.Component<SelectedRegionBoxProps> {
     let xStart = Math.max(-10, drawModel.baseToX(region.start));
     let xEnd = Math.min(drawWidth + 10, drawModel.baseToX(region.end));
     let width = Math.max(0, xEnd - xStart);
-    const box = (
+    const box = setHeight && xStart <= 0 && xEnd >= drawWidth ? null : (
       <rect
         x={xStart}
         y={0}
         width={width}
-        height={BOX_HEIGHT}
-        style={BOX_STYLE}
+        height={setHeight ?? BOX_HEIGHT}
+        pointerEvents="none"
+        style={setHeight ? { stroke: "var(--panel-accent, #1668a8)", fill: "var(--panel-accent, #1668a8)", fillOpacity: 0.14 } : BOX_STYLE}
       />
     );
 

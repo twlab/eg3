@@ -33,6 +33,10 @@ export async function checkRegionSets(page, site) {
     const zip = unzipSync(readFileSync(await file.path()));
     const name = Object.keys(zip).find(entry => entry.endsWith(".figure.json"));
     assert.ok(name, "Missing figure record");
+    const svg = strFromU8(zip[Object.keys(zip).find(entry => entry.endsWith(".svg"))]);
+    assert.deepEqual(svg.match(/chr\d+ [←→]/g), [
+      strand === "-" ? "chr17 ←" : "chr17 →", "chr1 →", "chr1 →",
+    ], "SVG must retain each window and its displayed direction");
     const { view, layout } = JSON.parse(strFromU8(zip[name]));
     assert.equal(view.regionSet, true);
     assert.equal(layout.highlights.length, marked ? 1 : 0);
@@ -122,6 +126,17 @@ export async function checkRegionSets(page, site) {
     const frame = await area.boundingBox();
     const legend = await page.locator(".TrackLegend-wrap").first().boundingBox();
     const x = fraction => legend.x + legend.width + fraction * (frame.width - legend.width);
+    // The overview starts at the plot, after the user-sized legend.
+    const windows = page.locator(".eg-set-window");
+    const exit = button("Exit current region set");
+    await page.locator(".eg-set-info strong").filter({ hasText: "Promoters" }).waitFor();
+    assert.deepEqual(await windows.locator("strong").allTextContents(), ["NEG", "chr1 1001 1300", "Twin"]);
+    assert.match(await windows.first().getAttribute("title"), /chr17:10271-10420 · Reverse/);
+    for (let i = 0; i < 3; i++) {
+      const box = await windows.nth(i).boundingBox();
+      assert.ok(Math.abs(box.x - x(i / 3)) < 1, "Misaligned region window");
+      assert.ok(Math.abs(box.x + box.width - x((i + 1) / 3)) < 1);
+    }
     await page.mouse.move(x(0.75), frame.y + 8);
     await page.mouse.down();
     await page.mouse.move(x(0.88), frame.y + 8, { steps: 8 });
@@ -159,10 +174,43 @@ export async function checkRegionSets(page, site) {
     await open();
     await panel.locator(".eg-set-row[aria-current=true]").getByText("Promoters").waitFor();
     await checkView("-", true);
+    await close();
+    await exit.click();
+    await location.filter({ hasText: position }).waitFor();
+    await exit.waitFor({ state: "hidden" });
+    await button("Undo").click();
+    await exit.waitFor();
+    await button("Apps").click();
     await button("Region Set View").click();
     await button("Exit region set view").click();
     await location.filter({ hasText: position }).waitFor();
-    console.log("Passed region set input, direction, repeated highlights, jump, undo, exit and figure exports.");
+
+    // Find an off-page row, sort and remove it without changing its neighbors.
+    await button("Add New Set").click();
+    const bed = Array.from({ length: 123 }, (_, i) =>
+      [i >= 120 ? "chr12" : "chr1", i * 200, i * 200 + 100, "Peak-" + i].join("\t"));
+    await entries.fill(bed.join("\n"));
+    await button("Add").click();
+    const filter = panel.getByRole("searchbox", { name: "Filter by name or chromosome" });
+    await filter.waitFor();
+    assert.equal(await rows.count(), 50);
+    await button("Next page").click();
+    assert.equal((await column(1))[0], "Peak-50");
+    await filter.fill("CHR12");
+    const sort = panel.locator(".eg-set-table th button").first();
+    await sort.click();
+    await sort.click();
+    assert.deepEqual(await column(1), ["Peak-122", "Peak-121", "Peak-120"]);
+    await rows.first().getByRole("button", { name: "Delete" }).click();
+    await filter.fill("peak-122");
+    await panel.getByText("No matching regions").waitFor();
+    await save.click();
+    await panel.locator(".eg-set-row", { hasText: "122 regions" }).getByTitle("Edit set").click();
+    await button("Next page").click();
+    await button("Next page").click();
+    assert.deepEqual(await column(1), Array.from({ length: 22 }, (_, i) => "Peak-" + (100 + i)));
+    await close();
+    console.log("Passed region set input, alignment, paging, filtering, direction, jump, undo, exit and exports.");
   } finally {
     await page.unroute(hub);
     await page.unroute(service);

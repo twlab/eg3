@@ -57,6 +57,7 @@ interface ChromosomesProps {
   zeroLine?: number; // Zero line position
   height?: number; // Height of the graphic
   hideCytoband?: boolean; // Whether to hide cytoband
+  bandLabels?: React.ReactNode; // Replace cytobands, retaining boundaries and zoomed-in DNA
   minXwidthPerBase?: number; // Minimum width per base
   hideChromName?: any;
 }
@@ -352,6 +353,10 @@ class Chromosomes extends React.PureComponent<
       let chromosomeNames: Array<any> = [];
       for (const segment of viewRegion.getFeatureSegments()) {
         const drawWidth = drawModel.basesToXWidth(segment.getLength());
+        if (viewRegion.getNavigationContext()._isRegionSet && drawWidth < LinearDrawingModel.MIN_REGION_PIXELS) {
+          x += drawWidth;
+          continue;
+        }
         boxesAndLabels.push(
           <rect // Box for feature
             key={"rect" + x}
@@ -427,7 +432,7 @@ class Chromosomes extends React.PureComponent<
 
     const cytobands = hideCytoband
       ? null
-      : viewRegion
+      : this.props.bandLabels ?? viewRegion
         .getGenomeIntervals()
         .map((locus) => this.renderCytobandsInLocus(locus, drawModel));
 

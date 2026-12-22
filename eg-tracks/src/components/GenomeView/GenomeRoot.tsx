@@ -157,6 +157,7 @@ const GenomeRoot: React.FC<ITrackContainerState> = memo(function GenomeRoot({
             setScreenshotData={setScreenshotData}
             isScreenShotOpen={isScreenShotOpen}
             selectedRegionSet={selectedRegionSet}
+            onExitRegionSet={selectedRegionSet && onSetSelected ? () => onSetSelected(null, null) : undefined}
             setShow3dGene={showGene}
             infiniteScrollWorkers={infiniteScrollWorkers}
             fetchGenomeAlignWorker={fetchGenomeAlignWorker}

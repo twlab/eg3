@@ -3,6 +3,57 @@ import ChromosomeInterval from "../ChromosomeInterval";
 import { Feature } from "../Feature";
 import NavigationContext from "../NavigationContext";
 
+describe("navigation within a large region set", () => {
+  // The last four windows overlap, appear out of genomic order and include
+  // the same locus on both strands. Alignment gaps can split a label in two.
+  const feature = (label: string, start: number, end: number, strand = "+") =>
+    new Feature(label, new ChromosomeInterval("chr1", start, end), strand);
+  const set = new NavigationContext("peaks", [
+    ...Array.from({ length: 80 }, (_, i) =>
+      feature(`peak-${i}`, 1000 + 10 * i, 1010 + 10 * i)),
+    feature("chr1", 50, 90, "-"), // 800–840
+    NavigationContext.makeGap(3),
+    feature("short", 62, 64), // 843–845
+    feature("chr1", 50, 90), // 845–885
+    feature("long", 0, 100), // 885–985
+  ]);
+
+  it("clips the viewport to each segment in display order, with or without gaps", () => {
+    const loci = (start: number, end: number, gaps = true) =>
+      set.getFeaturesInInterval(start, end, gaps).map(segment => segment.getLocus());
+    expect(loci(839, 846)).toMatchObject([
+      { chr: "chr1", start: 50, end: 51 },
+      { chr: "", start: 0, end: 3 },
+      { chr: "chr1", start: 62, end: 64 },
+      { chr: "chr1", start: 50, end: 51 },
+    ]);
+    expect(loci(840, 843, false)).toEqual([]);
+    expect(loci(841, 845, false)).toMatchObject([{ start: 62, end: 64 }]);
+    expect(loci(843, 843)).toEqual([]);
+    expect(loci(-30, 1)).toMatchObject([{ start: 1000, end: 1001 }]);
+    expect(loci(984, 990)).toMatchObject([{ start: 99, end: 100 }]);
+    expect(loci(985, 990)).toEqual([]);
+    expect(() => loci(846, 845)).toThrow(RangeError);
+  });
+
+  it("finds nested and repeated genomic matches in display order at half-open edges", () => {
+    const positions = (start: number, end: number) =>
+      set.convertGenomeIntervalToBases({ chrom: "chr1", start, end })
+        .map(interval => [interval.start, interval.end]);
+    expect(positions(63, 66)).toEqual([[824, 827], [844, 845], [858, 861], [948, 951]]);
+    expect(positions(64, 65)).toEqual([[825, 826], [859, 860], [949, 950]]);
+    expect(positions(90, 91)).toEqual([[975, 976]]);
+    expect(positions(100, 1000)).toEqual([]);
+  });
+
+  it("keeps the first matching label ahead of chromosome fallback", () => {
+    expect(set.parse("chr1")).toMatchObject({ start: 817, end: 823 });
+    expect(set.parse("chr1:64-66")).toMatchObject({ start: 824, end: 827 });
+    expect(set.parse("chr1:65-long:88")).toMatchObject({ start: 825, end: 973 });
+    expect(set.parse("short:64-66", { exactInterval: true })).toBeUndefined();
+  });
+});
+
 describe("navigation on custom contigs (#55)", () => {
   const names = ["chr7", "scaffold_7.1", "unit-42", "sample#1#unit", "alt-2.1"];
   const context = new NavigationContext(

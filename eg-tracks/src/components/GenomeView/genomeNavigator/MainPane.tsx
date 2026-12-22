@@ -3,6 +3,7 @@ import PropTypes from "prop-types";
 
 import Chromosomes from "./Chromosomes";
 import Ruler from "./Ruler";
+import RegionSetOverview from "./RegionSetOverview";
 import SelectedRegionBox from "./SelectedRegionBox";
 
 import { SelectableGenomeArea } from "./SelectableGenomeArea";
@@ -105,7 +106,7 @@ class MainPane extends React.Component<GenomeViewerProps> {
     let paneWidth =
       event.currentTarget.clientWidth ||
       event.currentTarget.parentNode.clientWidth;
-    let focusPoint = event.clientX / paneWidth; // Proportion-based, not base-based.
+    const focusPoint = (event.clientX - event.currentTarget.getBoundingClientRect().left) / paneWidth;
     if (event.deltaY > 0) {
       // Mouse wheel turned towards user, or spun downwards -- zoom out
       this.props.onZoom(1 + WHEEL_ZOOM_SPEED, focusPoint);
@@ -136,10 +137,12 @@ class MainPane extends React.Component<GenomeViewerProps> {
       return null;
     }
 
+    const isSet = viewRegion.getNavigationContext()._isRegionSet;
+    const height = isSet ? 48 : SVG_HEIGHT;
     // Order of components matters; components listed later will be drawn IN FRONT of ones listed before
     return (
       <RegionPanTracker
-        className="MainPane MainPane-opaque"
+        className={isSet ? "MainPane eg-set-overview" : "MainPane MainPane-opaque"}
         mouseButton={MouseButton.RIGHT}
         onViewDrag={onNewViewRequested}
         panRegion={viewRegion}
@@ -148,32 +151,33 @@ class MainPane extends React.Component<GenomeViewerProps> {
           selectableRegion={viewRegion}
           dragLimits={new OpenInterval(0, containerWidth)}
           y={0}
-          height={SVG_HEIGHT}
+          height={height}
           onRegionSelected={onRegionSelected}
         >
           <svg
             width={containerWidth}
-            height={SVG_HEIGHT}
+            height={height}
             onContextMenu={(event) => event.preventDefault()}
-            style={{ outline: "1px solid black" }}
+            style={isSet ? undefined : { outline: "1px solid black" }}
             ref={this.componentRef}
           >
-            <Chromosomes
-              genomeConfig={genomeConfig}
-              viewRegion={viewRegion}
-              width={containerWidth}
-              y={0}
-              labelOffset={CHROMOSOME_LABEL_Y}
-              x={0}
-            />
-
-            <Ruler
-              viewRegion={viewRegion}
-              width={containerWidth}
-              y={RULER_Y}
-              x={0}
-            />
+            {isSet ? (
+              <RegionSetOverview viewRegion={viewRegion} width={containerWidth} height={height} />
+            ) : (
+              <>
+                <Chromosomes
+                  genomeConfig={genomeConfig}
+                  viewRegion={viewRegion}
+                  width={containerWidth}
+                  y={0}
+                  labelOffset={CHROMOSOME_LABEL_Y}
+                  x={0}
+                />
+                <Ruler viewRegion={viewRegion} width={containerWidth} y={RULER_Y} x={0} />
+              </>
+            )}
             <SelectedRegionBox
+              setHeight={isSet ? height : undefined}
               width={containerWidth}
               viewRegion={viewRegion}
               selectedRegion={selectedRegion}
