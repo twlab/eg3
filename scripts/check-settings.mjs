@@ -26,6 +26,12 @@ try {
     return route.abort();
   });
 
+  // Hold one track until we have seen the loading state, even on a fast machine.
+  const pending = Promise.withResolvers();
+  await page.route("**/hg38/rmsk16.bb*", async route => {
+    await pending.promise;
+    return route.abort();
+  }, { times: 1 });
   await page.goto(site + "?genome=hg38&position=chr17:7660000-7690000");
   // Force a classic scrollbar even when the host uses overlay scrollbars.
   await page.addStyleTag({ content: "::-webkit-scrollbar { width: 17px; }" });
@@ -40,6 +46,21 @@ try {
   }));
   await tracks.waitFor();
   await button("Decline").click();
+  const repeat = tracks.locator("[data-eg-track-row]").filter({ hasText: "RepeatMasker" });
+  const spinner = repeat.locator(".eg-track-spinner");
+  try {
+    await spinner.waitFor(); // Strict locator requires exactly one visible spinner.
+    assert.equal(await repeat.getAttribute("aria-busy"), "true");
+    assert.equal(await repeat.locator('[data-slot="skeleton"]').count(), 0);
+    assert.doesNotMatch(await repeat.innerText(), /Loading View|Getting Data/);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    assert.equal(await spinner.evaluate(el => getComputedStyle(el).animationName), "none");
+    await page.emulateMedia({ reducedMotion: null });
+  } finally {
+    pending.resolve();
+  }
+  await spinner.waitFor({ state: "detached" });
+  assert.equal(await repeat.getAttribute("aria-busy"), "false");
   await page.waitForLoadState("networkidle");
   const terms = page.locator(".browser-footer a", { hasText: "Terms" });
   assert.ok(await terms.isVisible());

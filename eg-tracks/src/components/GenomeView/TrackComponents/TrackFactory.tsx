@@ -18,7 +18,6 @@ const TOP_PADDING = 2;
 import { trackOptionMap } from "./defaultOptionsMap";
 import MetadataIndicator from "./commonComponents/MetadataIndicator";
 import Loading from "./commonComponents/Loading";
-import "./commonComponents/loading.css";
 import { createClickTooltipMap, geneClickToolTipMap as defaultTooltips } from "./renderClickTooltipMap";
 import { LocalFileRecoveryContext, isDisconnectedTrack } from "../../../lib/LocalFileRecoveryContext";
 import { PagePortalContext } from "../../../lib/PortalContext";
@@ -50,7 +49,6 @@ const TrackFactory = memo(function TrackFactory({
   metaSets,
   onColorBoxClick,
   messageData,
-  Toolbar,
   handleRetryFetchTrack,
   initialLoad,
   selectedRegionSet,
@@ -660,40 +658,10 @@ const TrackFactory = memo(function TrackFactory({
         )}
         {isLoading && (
           <Loading
-            buttonLabel={
-              (viewComponent && dataIdx !== viewComponent.dataIdx) ||
-              !viewComponent
-                ? "Loading View"
-                : "Getting Data"
-            }
-            height={
-              !viewComponent
-                ? 40
-                : getConfigOptions().displayMode === "full"
-                  ? !fetchError.current
-                    ? svgHeight.current
-                    : 40
-                  : !fetchError.current
-                    ? getConfigOptions().height
-                    : 40
-            }
-            color={trackModel.isSelected ? "black" : "var(--font-color)"}
+            label={trackModel.options?.label || trackModel.name || "track"}
             legendWidth={legendWidth}
-          >
-            <div>
-              {trackModel.id in messageData
-                ? messageData[`${trackModel.id}`].map((item, index) => {
-                    return (
-                      <div key={`${trackModel.index}loading-` + `${index}`}>
-                        {item.genomicLoci
-                          ? item.genomicLoci.map((item) => item.toString())
-                          : ""}{" "}
-                      </div>
-                    );
-                  })
-                : ""}
-            </div>
-          </Loading>
+            requests={messageData[trackModel.id]}
+          />
         )}
 
         <div
@@ -762,13 +730,6 @@ const TrackFactory = memo(function TrackFactory({
             backgroundColor: getConfigOptions().backgroundColor,
           }}
         >
-          {Toolbar.skeleton && !viewComponent ? (
-            <div style={{}}>
-              <Toolbar.skeleton width={windowWidth} height={40} />
-            </div>
-          ) : (
-            ""
-          )}
           {viewComponent ? (
             <div
               data-track-flipped={flipPlot || undefined}
