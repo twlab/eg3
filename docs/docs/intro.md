@@ -16,7 +16,15 @@ The **WashU Epigenome Browser** is a web-based genome browser for exploring geno
 
 This documentation describes the current generation of the Browser, available since 2025 at [https://epigenomegateway.wustl.edu/browser/](https://epigenomegateway.wustl.edu/browser/).
 
-## What's new in v64.8
+## What's new in v64.9
+
+**Bring your own genome and share it with a colleague.** Open a [FASTA with a GTF or GFF3](use-the-browser/pick-genome.md#fasta-genes). To return to the same session after a refresh, select **Keep DNA and genes after refresh**. This optional copy stays in your browser profile on this device.
+
+- **Recover a gene track.** Click [Choose files](tracks/local-tracks.md#reopen-files-after-a-refresh) in the disconnected row and select the original annotation to rebuild its indexes.
+- **Send the files directly.** Use **Share → [Save project ZIP](use-the-browser/share-settings-help.md#share-a-custom-genome)**. Include DNA if your colleague needs to read the sequence offline.
+- **Publish a link.** Use **Share → [Export for web hosting](genomehub.md#export-from-browser)**, upload the extracted files to your site and send the [Browser link](genomehub.md#open-hosted-assembly) so readers can review and open the assembly.
+
+### Highlights from v64.8
 
 **Explore a genome without preparing any files.** Go to **Choose a genome → [Try a project](use-the-browser/pick-genome.md#try-a-project)**. Select the complete budding yeast genome or fruit fly chromosome 4, then choose **Open project**. Each includes DNA and searchable genes.
 

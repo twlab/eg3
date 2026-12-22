@@ -12,7 +12,7 @@ yarn release:browser status
 yarn release:browser prepare
 ```
 
-`status` reads the two public sites without credentials. `prepare` builds Full once, runs the toolbar and panel checks in Chrome, verifies the archive against the tested files, and records the commit, SHA-256 and ZIP privately under `~/.eg3-releases/BUILD_ID/`. It does not connect to production. Use the printed 13-digit build ID for every subsequent command. A release number such as 64.8.0 can correspond to several builds.
+`status` reads the two public sites without credentials. `prepare` builds Full once, runs the toolbar and panel checks in Chrome, verifies the archive against the tested files, and records the commit, SHA-256 and ZIP privately under `~/.eg3-releases/BUILD_ID/`. It does not connect to production. Use the printed 13-digit build ID for every subsequent command. A release number such as 64.9.0 can correspond to several builds.
 
 Complete the [preview checks](release-64.md#check-the-preview) on a copy of this build. Keep a tab open on the previous release for the refresh check.
 

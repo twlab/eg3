@@ -1,7 +1,7 @@
 {
   "name": "eg-next",
   "private": true,
-  "version": "64.8.0",
+  "version": "64.9.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
