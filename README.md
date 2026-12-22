@@ -4,6 +4,14 @@
 
 [Download Full or Basic](https://github.com/twlab/eg3/releases/latest) · [@twlab/eg on npm](https://www.npmjs.com/package/@twlab/eg) · [Embedding guide](https://epgg.github.io/embedding)
 
+## One-minute tour
+
+See how to find a gene, compare ENCODE tracks on the human genome, export a figure and share a view with Go Live.
+
+https://github.com/user-attachments/assets/40522aab-68d7-47b1-874a-0dea293688f9
+
+[Open the Browser](https://epigenomegateway.wustl.edu/browser/) · [English subtitles (SRT)](docs/browser-tour.srt)
+
 ## History
 
 ### current generation since 2025
