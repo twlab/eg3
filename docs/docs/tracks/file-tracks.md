@@ -19,8 +19,9 @@ Track files fall into two groups: text files and binary (or compressed and index
 
 ![Track files are text or binary files; text files are uploaded as Local Text Tracks, binary files on a website are Remote Tracks, binary files on your computer are Local Tracks](./img/track_location_types.png)
 
-- To add a file from a website, open **Tracks** > **Remote Tracks**, choose the **Track Type**, paste the **File URL**, pick the **Assembly**, optionally give a **Track Label** and **Options** (JSON), and click **Add Track**. For types that need an index, an **Index URL** box appears; fill it in only when the index file is not next to the data file.
-- For **refBed**, you can also supply a **Gene search index URL**. See the [Remote Tracks example with GENCODE v50](./searchable-refbed.md#remote).
+- To add a file from a website, open [Tracks → Remote Tracks](../use-the-browser/tracks-menu.md#remote-tracks), choose the **Track type**, paste the **File URL** and check the **Assembly**. Enter an optional **Track label** and **Options** (JSON), then click **Add Track**.
+- If **Index URL** appears, supply it when the index uses a different URL from the default for that format. For **refBed**, the default appends `.tbi` to the data URL. Always enter a `.csi` URL explicitly, even in the same folder.
+- For **refBed** gene search, supply a separate **Gene search index URL**. [Build a name index](./searchable-refbed.md#existing) or [try GENCODE v50](./searchable-refbed.md#remote).
 - For [bigGenePred](#biggenepred), you can supply a **Trix gene search URL** to search a remote gene track.
 - To add files from your computer, see [Local tracks](local-tracks.md) and [Local text tracks](text-tracks.md).
 - To add many tracks at once, or to set options in advance, list them in a [datahub](../datahub/datahub.md).

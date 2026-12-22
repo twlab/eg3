@@ -70,8 +70,9 @@ Local files do not travel with a session link. To share a public track, [host th
 To put this same track and search on your website, [download the gene explorer example](../embedding.md#javascript).
 
 1. Open [Human hg38](https://epigenomegateway.wustl.edu/browser/?genome=hg38) and click the coordinates in the top bar to open **Find a region**. The **GENCODE v50** tab works even when the track is hidden.
-2. Type `TP53` and select **TP53**. The v50 example has **40 isoforms**. Hover over a transcript to see its exons, strand and description. Click a transcript to jump to its coordinates.
-3. To see the gene models on the genome, open **Tracks → Annotation Tracks**, expand **hg38** and click **+** beside **GENCODE v50** under **Genes**.
+2. Type `TP53` and select **TP53**. The heading shows **40 isoforms**. Scroll to the bottom of the first 30 and click **Show more isoforms (10)** to see all 40.
+3. Hover over a transcript to see its exons, strand and description. Click the transcript to jump to its coordinates.
+4. To see the gene models on the genome, open **Tracks → Annotation Tracks**, expand **hg38** and click **+** beside **GENCODE v50** under **Genes**.
 
 ![TP53 in the GENCODE v50 tab with the description, coding sequence, untranslated regions and isoform list](../use-the-browser/img/browsing-ui-gene-isoforms.png)
 
@@ -120,9 +121,9 @@ Hosting the name index alone does not enable search. To use it in the current vi
    https://washu-track-host.s3.amazonaws.com/public/hg38/gencode/v50/gencode.v50.annotation.refbed.gz
    ```
 
-2. Leave **Index URL** blank if the Tabix file has the same URL followed by `.tbi`. For a [CSI index](#long-contigs) or a custom location, enter the full index URL.
-3. Beside **Gene search index URL**, select **Use default** to append `.names.tsv.gz` to the data path, or paste the name index URL. Leave it blank for display only.
-4. Check **Assembly**, enter a **Track label** and click **Add Track**. Click the coordinates in the top bar to open **Find a region** and select the track's tab.
+2. Leave **Index URL** blank for the example. Its Tabix URL is the data URL followed by `.tbi`. For a [CSI index](#long-contigs), a custom location or a signed URL, paste the full index URL.
+3. Beside **Gene search index URL**, select **Use default** to append `.names.tsv.gz` to the data path, or paste the name index URL. The file must already exist. If you need one, [build a name index](#existing). Leave this field blank for display only.
+4. Check **Assembly**, enter a **Track label** and click **Add Track**. Click the coordinates in the top bar to open **Find a region**. Select the track's tab and search for a gene. On hg38, the example shares the **GENCODE v50** tab because the data and both index URLs match the catalog.
 
 ![Remote Tracks filled in for hg38, with the Tabix URL left blank and Use default filling the name index URL](./img/file-tracks-refbed-search.png)
 
@@ -132,11 +133,17 @@ For [files on your computer](./local-tracks.md), select the data and Tabix pair 
 
 ## Load a data hub {#hub}
 
-In **Tracks → Remote Tracks → Add Data Hubs**, drop the <a href={useBaseUrl('/downloads/refbed/gencode-v50-hg38.json')} download="gencode-v50-hg38.json">hg38 hub JSON</a> on **Upload Hub File**. The hub points to the hosted v50 data. You can also paste a hosted JSON address in **Remote Hub URL** and click **Load Hub**.
+On hg38, open **Tracks → Remote Tracks → Add Data Hubs**. Paste this address into **Remote Hub URL** and click **Load Hub**.
 
-![Add Data Hubs with a remote URL box and the Upload Hub File drop area](./img/refbed-hub.png)
+```text
+https://epgg.github.io/downloads/refbed/gencode-v50-hg38.json
+```
 
-The [complete data hub example](../datahub/example_datahub.md#example-refbed-track) uses `"showOnHubLoad": true` to display the track. Set `options.searchIndex` to the name index. Use top-level `indexUrl` only for a custom Tabix location. A hub uploaded from your computer needs full file URLs. A hosted hub can use [paths relative to the JSON file](../datahub/track_properties.md#search-index).
+You can also <a href={useBaseUrl('/downloads/refbed/gencode-v50-hg38.json')} download="gencode-v50-hg38.json">download the same hub JSON</a> and drop it on **Upload Hub File**. Both methods open the hosted GENCODE v50 track.
+
+![Add Data Hubs with the hg38 example URL ready to load and the Upload Hub File drop area below](./img/refbed-hub.png)
+
+The [complete data hub example](../datahub/example_datahub.md#example-refbed-track) uses `"showOnHubLoad": true` to display the track. Set `options.searchIndex` to the name index. Set top-level `indexUrl` for a `.csi` file or a custom Tabix URL. A hub uploaded from your computer needs full file URLs. A hosted hub can use [paths relative to the JSON file](../datahub/track_properties.md#search-index).
 
 The example shares the built-in v50 search tab because all three file URLs match. A different indexed hub track gets its own tab when displayed. The Browser fetches its name index when you select that tab.
 
@@ -238,7 +245,7 @@ For MANE records with `maneStat` in the final JSON column, the name builder also
 
 ## Add search to an existing refBed {#existing}
 
-If you used the GENCODE converter, skip this step. For an existing [refBed](./file-tracks.md#refbed), obtain `build_refbed_index.py` from the [tools ZIP](#downloads). This script needs only Python 3.
+If you used the GENCODE converter, skip this step. For an existing [refBed](./file-tracks.md#refbed), <a href={useBaseUrl('/downloads/refbed/eg3-refbed-tools.zip')} download="eg3-refbed-tools.zip">download the refBed tools ZIP</a> and extract `build_refbed_index.py` beside your data file. This script needs only Python 3.
 
 For a large assembly, check the [long chromosome instructions](#long-contigs) before choosing an index. If you have plain, tab-separated transcripts, first [install bgzip and tabix](https://www.htslib.org/download/) and prepare the data in a fresh directory. Skip this block if you already have a bgzip file and its matching Tabix index.
 
@@ -253,7 +260,11 @@ Run the name index builder on the final data file.
 python3 build_refbed_index.py genes.refbed.gz
 ```
 
-It writes `genes.refbed.gz.names.tsv.gz`, replacing any previous name index at that path. A second argument selects a different output filename. The script indexes symbols in column 7 and transcript IDs in column 8. To include a gene ID, start column 12 with `Gene ID:ENSG00000141510.21` or put a JSON object like this in column 12.
+It writes `genes.refbed.gz.names.tsv.gz`, replacing any previous name index at that path. A second argument selects a different output filename.
+
+Upload the name index beside the data and coordinate index. To test it, [add the remote track](#remote) and search for a known gene. To enable search for other users, set `options.searchIndex` in the [hub](#hub) or [genome catalog](#catalog). If you replace the files at the same URLs, [reload the track and search index](#refresh).
+
+The script indexes symbols in column 7 and transcript IDs in column 8. To include a gene ID, start column 12 with `Gene ID:ENSG00000141510.21` or put a JSON object like this in column 12.
 
 ```json
 {"Ensembl gene":"ENSG00000141510.21","description":"tumor protein p53"}

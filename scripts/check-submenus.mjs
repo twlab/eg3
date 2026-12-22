@@ -73,7 +73,11 @@ export async function checkSubmenus(page, site) {
   await type.selectOption("refBed");
   const url = "https://example.org/genes.refbed.gz";
   await panel.getByLabel("File URL", { exact: true }).fill(url);
+  const guide = name => panel.getByRole("link", { name, exact: true }).getAttribute("href");
+  assert.equal(await guide("Build a name index"), "https://epgg.github.io/tracks/searchable-refbed#existing");
+  await panel.getByText(/Leave blank to display the track without gene search/).waitFor();
   await button("Use default").click();
+  await panel.getByText(/name index file must already exist/).waitFor();
   const index = panel.getByLabel(/Gene search index URL/);
   assert.equal(await index.inputValue(), url + ".names.tsv.gz");
   await button("Dock right").click();
@@ -81,6 +85,8 @@ export async function checkSubmenus(page, site) {
   await fits();
   await button("Undock").click();
   assert.equal(await index.inputValue(), url + ".names.tsv.gz");
+  await button("Add Data Hubs").click();
+  assert.equal(await guide("Data hub guide"), "https://epgg.github.io/datahub#load-a-datahub");
   await back();
 
   await button("Local Tracks").click();

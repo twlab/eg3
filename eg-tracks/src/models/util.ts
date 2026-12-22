@@ -196,16 +196,15 @@ export function findClosestNumber(arr: number[], num: number) {
 }
 
 export const HELP_LINKS = {
-  datahub: "https://eg.readthedocs.io/en/latest/datahub.html",
-  numerical: "https://eg.readthedocs.io/en/latest/tracks.html#numerical-tracks",
-  tracks: "https://eg.readthedocs.io/en/latest/tracks.html",
-  localhub: "https://eg.readthedocs.io/en/latest/local.html",
-  trackOptions:
-    "https://eg.readthedocs.io/en/latest/datahub.html#track-properties",
-  textTrack: "https://eg.readthedocs.io/en/latest/text.html",
+  datahub: "https://epgg.github.io/datahub#load-a-datahub",
+  numerical: "https://epgg.github.io/tracks/file-tracks#numerical-tracks",
+  tracks: "https://epgg.github.io/tracks/file-tracks",
+  refBedIndex: "https://epgg.github.io/tracks/searchable-refbed#existing",
+  localhub: "https://epgg.github.io/tracks/local-tracks#view-files-or-a-folder-as-a-data-hub",
+  trackOptions: "https://epgg.github.io/datahub/track_properties",
+  textTrack: "https://epgg.github.io/tracks/text-tracks#add-a-text-track",
   publish: "https://epgg.github.io/contact#publish-with-the-browser",
-  threed:
-    "https://eg.readthedocs.io/en/latest/3d.html#supported-file-formats-for-3d-annotation-painting",
+  threed: "https://epgg.github.io/tracks/3d#annotation-painting",
 };
 
 // /**
