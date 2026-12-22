@@ -26,7 +26,7 @@
 
 ## Run the Browser locally
 
-* use Node.js 22 and Yarn Classic 1.22.22
+* use a current Node.js 22 release (22.12 or later) and Yarn Classic 1.22.22
 * clone the code
 * install the packages from the root folder using the shared `yarn.lock`
 
@@ -141,7 +141,9 @@ Edit the relevant workspace manifest, run `yarn install` at the repository root 
 
 The root `resolutions` keep Vitest on the same Vite version as both workspaces and select patched versions of indirect dependencies. Revisit each override when upgrading its parent. Test the docs build and development server after changes to Tinypool, SockJS or the webpack plugins. The Firestore override affects its Node gRPC dependency.
 
-Use a current Node.js 22 release for the guide. Yarn warns about two intentional overrides outside the ranges requested by the documentation tools. SockJS uses the CommonJS `uuid.v4` API from `uuid` 11. The selector and SVG tools load `css-what` 8 from CommonJS. After changing either override, run `yarn workspace eg3-docs build` and start the [local guide](docs/README.md#preview-a-change) to check both paths.
+Yarn warns about three intentional overrides in the guide. SockJS uses `uuid.v4` from `uuid` 11. The selector and SVG tools use `css-what` 8. Cheerio and its HTML adapter still request `parse5` 7, so the Cheerio override selects [the patched parser](https://github.com/advisories/GHSA-wp8c-jm64-5g84) for both. The Markdown pipeline uses `hast-util-raw` 9.2.2, which already supports `parse5` 8.
+
+Cheerio loads the ES module through CommonJS. Use [Node.js 22.12 or later in the 22 series](https://nodejs.org/en/blog/release/v22.12.0) for this to work by default. After changing an override, test the [development server and both guide builds](docs/README.md#preview-a-change).
 
 The track readers use the `buffer` package in the browser. Keep it as a direct dependency of `eg-tracks` when changing build plugins. Test both the standalone and embedded builds with the commands above.
 

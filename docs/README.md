@@ -1,6 +1,6 @@
 # WashU Epigenome Browser documentation
 
-Edit the Markdown in [docs/](docs/) in `twlab/eg3`. The [public guide](https://epgg.github.io/) is built from this repository. Run the commands below from the EG3 repository root with Node 22 and Yarn Classic.
+Edit the Markdown in [docs/](docs/) in `twlab/eg3`. The [public guide](https://epgg.github.io/) is built from this repository. Run the commands below from the EG3 repository root with a current Node.js 22 release (22.12 or later) and Yarn Classic.
 
 ## Preview a change
 

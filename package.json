@@ -25,6 +25,7 @@
   "resolutions": {
     "**/@docusaurus/core/tinypool": "^2.2.0",
     "**/@firebase/firestore/@grpc/grpc-js": "^1.14.7",
+    "**/cheerio/**/parse5": "8.1.1",
     "**/cheerio-select/css-what": "8.1.0",
     "**/copy-webpack-plugin/serialize-javascript": "^7.1.5",
     "**/css-minimizer-webpack-plugin/serialize-javascript": "^7.1.5",
