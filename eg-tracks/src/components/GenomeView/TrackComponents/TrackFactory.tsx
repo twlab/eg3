@@ -20,12 +20,16 @@ import MetadataIndicator from "./commonComponents/MetadataIndicator";
 import Loading from "./commonComponents/Loading";
 import "./commonComponents/loading.css";
 import { createClickTooltipMap, geneClickToolTipMap as defaultTooltips } from "./renderClickTooltipMap";
+import { LocalFileRecoveryContext, isDisconnectedTrack } from "../../../lib/LocalFileRecoveryContext";
 import { PagePortalContext } from "../../../lib/PortalContext";
 import { groupTracksArrMatPlot } from "./CommonTrackStateChangeFunctions.tsx/cacheFetchedData";
 import VerticalDivider from "./commonComponents/VerticalDivider";
 import TrackLegend from "./commonComponents/TrackLegend";
 
-const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
+const RECOVERY_HEIGHT = 44;
+
+const TrackFactory = memo(function TrackFactory({
+  recovery,
   basePerPixel,
   side,
   windowWidth = 0,
@@ -51,7 +55,7 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
   initialLoad,
   selectedRegionSet,
   legendWidth,
-}) {
+}: TrackProps & { recovery?: React.ReactNode }) {
   const pagePortal = React.useContext(PagePortalContext);
   // The cached SVG retains the click handler from its last draw. A 3D
   // panel can open or close beside a microscopy pane without a redraw.
@@ -491,14 +495,22 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
     }
   }, [viewWindowConfigChange]);
 
-  const isLoading = trackModel.id in messageData || !viewComponent || dataIdx !== viewComponent.dataIdx;
+  // Missing files can be detected before fetching. Don't wait for the reader
+  // (or a zoom threshold) to unblock the other tracks and navigation tools.
+  const recovering = recovery != null;
+  useEffect(() => {
+    if (recovering) signalTrackLoadComplete(id);
+  }, [recovering, id, generation, signalTrackLoadComplete]);
+
+  const isLoading = !recovering &&
+    (trackModel.id in messageData || !viewComponent || dataIdx !== viewComponent.dataIdx);
 
   // Report the committed row before the manager collects the snapshot in
   // its passive effect. A pending row stays skipped until the next retake.
   React.useLayoutEffect(() => {
     if (!isScreenShotOpen || dynamicTypes.has(trackModel.type)) return;
     if (
-      isLoading || !viewComponent || !caches[id] || caches[id].error ||
+      recovering || isLoading || !viewComponent || !caches[id] || caches[id].error ||
       fetchError.current || !trackOptionMap[trackModel.type]
     ) {
       sentScreenshotData({ trackId: id, skipped: true });
@@ -542,7 +554,7 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
   // Keep the retry message upright even if the data plot is flipped.
   const flipPlot = trackModel.flip && !fetchError.current;
 
-  const hiddenCount = isLoading ? 0 : viewComponent?.numHidden;
+  const hiddenCount = recovering || isLoading ? 0 : viewComponent?.numHidden;
 
   // MARK: RENDER
   return (
@@ -562,7 +574,8 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
           alignSelf: "stretch",
           flexShrink: 0,
           transform: "translate3d(var(--eg-legend-x, 0px), 0, 0)",
-          zIndex: 2,
+          display: recovering ? "flex" : undefined,
+          zIndex: recovering ? 11 : 2,
           pointerEvents: "none",
         }}
       >
@@ -592,7 +605,7 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
           <TrackLegend
             trackModel={trackModel}
             height={
-              legend?.height ??
+              recovering ? RECOVERY_HEIGHT : legend?.height ??
               (fetchError.current
                 ? 40
                 : getConfigOptions().displayMode === "full" ||
@@ -616,13 +629,35 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
             noShiftFirstAxisLabel={legend?.noShiftFirstAxisLabel}
             legendWidth={legendWidth}
           />
-          {legend?.reverseStrandLegendProps && (
+          {!recovering && legend?.reverseStrandLegendProps && (
             <TrackLegend
               {...legend.reverseStrandLegendProps}
               legendWidth={legendWidth}
             />
           )}
         </div>
+        {recovering && (
+          <div
+            data-eg-local-file-recovery=""
+            data-eg-track-controls=""
+            onPointerDown={event => event.stopPropagation()}
+            onKeyDown={event => event.stopPropagation()}
+            onClick={event => event.stopPropagation()}
+            onContextMenu={event => event.stopPropagation()}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              minHeight: RECOVERY_HEIGHT,
+              width: Math.max(0, windowWidth - 15 * metaSets.terms.length),
+              pointerEvents: "auto",
+              cursor: "default",
+              touchAction: "pan-y",
+              backgroundColor: "var(--bg-color)",
+            }}
+          >
+            {recovery}
+          </div>
+        )}
         {isLoading && (
           <Loading
             buttonLabel={
@@ -668,7 +703,7 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
             top: 0,
             zIndex: 3,
             pointerEvents: "auto",
-            height: fetchError.current
+            height: recovering ? "100%" : fetchError.current
               ? 40
               : getConfigOptions().displayMode === "full"
                 ? svgHeight.current
@@ -685,7 +720,7 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
             terms={metaSets.terms}
             onClick={onColorBoxClick}
             height={
-              fetchError.current
+              recovering ? "100%" : fetchError.current
                 ? 40
                 : svgHeight.current
                   ? svgHeight.current
@@ -698,7 +733,7 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
         </div>
       </div>
 
-      <div
+      {!recovering && <div
         style={{
           display: "flex",
           height: fetchError.current
@@ -760,9 +795,21 @@ const TrackFactory: React.FC<TrackProps> = memo(function TrackFactory({
         </div>
 
         <div className={toolTipVisible ? "visible" : "hidden"}>{toolTip}</div>
-      </div>
+      </div>}
     </div>
   );
 });
 
-export default memo(TrackFactory);
+// Subscribe only the detached rows. A busy/retry state change in the file
+// picker should not invalidate every cached track in a large session.
+export default memo(function TrackRow(props: TrackProps) {
+  const track = props.trackModel;
+  if (isDisconnectedTrack(track)) {
+    return (
+      <LocalFileRecoveryContext.Consumer>
+        {render => <TrackFactory {...props} recovery={render?.(String(track.id))} />}
+      </LocalFileRecoveryContext.Consumer>
+    );
+  }
+  return <TrackFactory {...props} />;
+});

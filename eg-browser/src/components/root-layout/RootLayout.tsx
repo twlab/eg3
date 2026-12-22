@@ -238,7 +238,7 @@ export default function RootLayout(props: AppProps & { standalone?: boolean }) {
 
   return (
     <EscapeHandlerContext.Provider value={escapeHandlerRef}>
-      <LocalReferenceProvider>
+      <LocalReferenceProvider rememberFiles={!embedded}>
       <MovieProvider>
       <PortalContext.Provider value={portalContainer}>
         <div

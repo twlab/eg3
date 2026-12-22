@@ -1,3 +1,4 @@
+import { copyOnly } from "@/lib/rememberedFiles/storage";
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "react-redux";
 import { ArrowUpTrayIcon, CheckCircleIcon, XMarkIcon } from "@heroicons/react/24/outline";
@@ -76,6 +77,7 @@ export default function OpenGenomeProject({ collection }: { collection: string }
         ...definition, id, name: genome.name === genome.id ? id : genome.name,
         ...(connectFasta && publicFasta && { publicFasta }),
       };
+      for (const track of tracks) track.files.forEach(copyOnly);
       const genes = tracks.map(({ label, options, flip, files }) => new TrackModel({
         type: "refbed", name: files[0].name, url: "", label, options: { ...options, label },
         flip, files, fileObj: files[0], metadata: { genome: assembly.name || id },
@@ -83,6 +85,9 @@ export default function OpenGenomeProject({ collection }: { collection: string }
       // Attach only to the new session. A matching, already installed
       // assembly keeps its saved reference, even if the ZIP carries DNA.
       if (reference) {
+        copyOnly(reference.fasta);
+        copyOnly(reference.index);
+        if (reference.gzi) copyOnly(reference.gzi);
         reader = await fasta.open(reference, assembly.chromosomes);
         if (!reader || !mounted.current || !active()) return;
       }
@@ -170,7 +175,7 @@ export default function OpenGenomeProject({ collection }: { collection: string }
         </ul>
       </fieldset>
       <div className="ab-bottom">
-        <p>Keep the ZIP to reopen {project.reference ? "the DNA and tracks" : "the tracks"} after a refresh. Only the assembly stays on this device.</p>
+        <p>Keep the ZIP to reopen {project.reference ? "the DNA and tracks" : "the tracks"} after a refresh. To reopen automatically in this session, use Tracks → Remember Local Files.</p>
         <div className="ab-actions">
           {fasta.busy && <button type="button" onClick={fasta.cancel}>Cancel</button>}
           <button type="button" className="ab-primary" disabled={saving || !!problem} onClick={() => void open(project)}>

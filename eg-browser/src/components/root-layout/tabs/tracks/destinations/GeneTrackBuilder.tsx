@@ -114,7 +114,7 @@ function BuilderForm() {
         </>}
       </div>
       <p className="eg-import-hint">{result
-        ? "Keep the ZIP to reopen the track after a refresh. Extract it and select all three files in Local Tracks → refBed."
+        ? "Keep the ZIP as a backup. After a refresh, use Choose files on the track and select all three extracted files."
         : "The ZIP includes the refBed track, a Tabix index and a name index for gene symbols and IDs."}</p>
     </section>
   );

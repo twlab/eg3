@@ -1,0 +1,29 @@
+.eg-file-recovery {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 10px;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  cursor: default;
+  color: var(--panel-text, inherit);
+  background: var(--panel-header, transparent);
+}
+.eg-file-recovery button {
+  cursor: pointer;
+  padding: 3px 8px;
+  border-radius: 5px;
+  border: 1px solid currentColor;
+  color: var(--panel-accent, #1767ab);
+  font-weight: 600;
+}
+.eg-file-recovery button:hover { text-decoration: underline; }
+.eg-file-recovery button:disabled { opacity: .6; cursor: wait; }

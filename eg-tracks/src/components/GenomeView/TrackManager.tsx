@@ -4742,6 +4742,48 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
             >
               {trackComponents ? (
                 <div ref={trackWrapperRef} onClick={handleOutsideConfigClick}>
+                  {/* Keep the selection overlay in the same stacking context as
+                      the sticky legends. Recovery controls sit above it so that
+                      choosing a file never starts a zoom or highlight drag. */}
+                  {selectedTool?.isSelected &&
+                    (selectedTool.title === Tool.Highlight || selectedTool.title === Tool.Zoom) && (
+                    <div style={{
+                      position: "sticky",
+                      left: 0,
+                      width: windowWidthRef.current + legendWidth,
+                      height: 0,
+                      transform: "translate3d(var(--eg-legend-x, 0px), 0, 0)",
+                      zIndex: 10,
+                    }}>
+                      <SelectableGenomeArea
+                        selectableRegion={curViewWindowRegion}
+                        dragLimits={
+                          new OpenInterval(
+                            legendWidth,
+                            windowWidthRef.current + legendWidth,
+                          )
+                        }
+                        xOffset={
+                          -(
+                            (getDragX() % windowWidthRef.current) -
+                            (side.current === "left" ? windowWidthRef.current : 0)
+                          )
+                        }
+                        onRegionSelected={onRegionSelected}
+                        selectedTool={selectedTool}
+                      >
+                        <div
+                          style={{
+                            height: block.current
+                              ? block.current?.getBoundingClientRect().height
+                              : 0,
+                            zIndex: 3,
+                            width: `${windowWidthRef.current + legendWidth}px`,
+                          }}
+                        ></div>
+                      </SelectableGenomeArea>
+                    </div>
+                  )}
                   <SortableList
                     items={trackComponents}
                     onChange={handleReorder}
@@ -4838,49 +4880,6 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                 ""
               )}
 
-              <div
-                style={{
-                  display: "flex",
-                  position: "absolute",
-
-                  zIndex: 10,
-                }}
-              >
-                {selectedTool &&
-                selectedTool.isSelected &&
-                (selectedTool.title === Tool.Highlight ||
-                  selectedTool.title === Tool.Zoom) ? (
-                  <SelectableGenomeArea
-                    selectableRegion={curViewWindowRegion}
-                    dragLimits={
-                      new OpenInterval(
-                        legendWidth,
-                        windowWidthRef.current + legendWidth,
-                      )
-                    }
-                    xOffset={
-                      -(
-                        (getDragX() % windowWidthRef.current) -
-                        (side.current === "left" ? windowWidthRef.current : 0)
-                      )
-                    }
-                    onRegionSelected={onRegionSelected}
-                    selectedTool={selectedTool}
-                  >
-                    <div
-                      style={{
-                        height: block.current
-                          ? block.current?.getBoundingClientRect().height
-                          : 0,
-                        zIndex: 3,
-                        width: `${windowWidthRef.current + legendWidth}px`,
-                      }}
-                    ></div>
-                  </SelectableGenomeArea>
-                ) : (
-                  ""
-                )}
-              </div>
               {scrollPanEnabled ? (
                 <div
                   style={{

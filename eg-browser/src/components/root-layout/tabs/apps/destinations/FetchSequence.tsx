@@ -4,6 +4,7 @@ import { useFastaJob } from "@/lib/fastaReader";
 import { fastaFiles, type ReferenceInput } from "@/lib/fastaBytes";
 import { FastaScan, FastaIndexDownload } from "@/components/genome-hub/FastaIndexControls";
 import { RemoteFastaForm } from "@/components/genome-hub/RemoteFastaForm";
+import { DNA, useRememberedFiles } from "@/lib/rememberedFiles/useFileMemory";
 import { useLocalReference } from "@/lib/localReferences";
 import type { BrowserSession } from "@/lib/redux/slices/browserSlice";
 import type { IGenome, SequenceSource } from "wuepgg3-track";
@@ -55,6 +56,8 @@ function LocalReference({ session, genome }: { session: BrowserSession; genome: 
     && matchesCustomGenome(localAssembly, genome.chromosomes) ? localAssembly : undefined,
     [localAssembly, session.chromosomes, genome.chromosomes]);
   const saved = savedPublicFasta(installed?.publicFasta);
+  const memory = useRememberedFiles();
+  const disconnected = memory.issues.some(issue => issue.key === DNA);
   const { reference, setReference, connecting, connectionError, reconnect } = useLocalReference(session);
   const [saving, setSaving] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -141,22 +144,28 @@ function LocalReference({ session, genome }: { session: BrowserSession; genome: 
     {job.progress && <FastaScan progress={job.progress} cancel={job.cancel} />}
     {!urlForm && !job.busy && reference?.source.generatedIndex &&
       <FastaIndexDownload index={reference.source.generatedIndex} />}
+    {memory.enabled && !memory.lookupError && (memory.hasDNA || (reference && !reference.source.remote)) &&
+      <p className="eg-panel-note">{memory.hasDNA
+        ? disconnected
+          ? "The remembered FASTA needs attention. Choose matching files and update Tracks → Remember Local Files."
+          : "Manage the local FASTA used after refresh in Tracks → Remember Local Files."
+        : "To reopen this FASTA after refreshing, use Tracks → Remember Local Files."}</p>}
     {urlForm ? <RemoteFastaForm action="Connect reference" allowSave={!!installed} saving={saving} busy={job.busy || saving}
       onCancel={() => { job.cancel(); setError(""); setUrlForm(false); }} onSubmit={attach} />
     : saved ? <>
-      <p className="eg-panel-note">{reference?.saved ? "This public FASTA reconnects when the assembly opens."
+      <p className="eg-panel-note">{memory.lookupError ? "Automatic FASTA reconnection is paused. Check browser storage or use a URL." : memory.hasDNA ? "A public FASTA is also saved for this assembly." : reference?.saved ? "This public FASTA reconnects when the assembly opens."
         : reference ? "Using a temporary reference. The saved FASTA will reconnect after refresh."
         : "A public FASTA is saved for this assembly."}</p>
       <PublicFastaDetails reference={saved} />
       {!connecting && !job.busy && <div className="eg-app-row">
-        {!reference && <button type="button" disabled={saving} className="eg-action eg-outline"
+        {!reference && !memory.lookupError && !memory.hasDNA && <button type="button" disabled={saving} className="eg-action eg-outline"
           onClick={() => { setError(""); reconnect(session); }}>{connectionError ? "Retry" : "Reconnect"}</button>}
         <button type="button" disabled={saving} className="eg-action eg-outline"
           title="Download the assembly, ruler and saved public FASTA links" onClick={downloadReference}>Download genome JSON</button>
         <button type="button" disabled={saving} className="eg-action eg-outline" onClick={forget}>Forget saved link</button>
       </div>}
     </> : <p className="eg-panel-note">{reference
-      ? "Connected for this session. Reconnect after refreshing." + (genome.twoBitURL ? " Detach to use the remote reference." : "")
+      ? (memory.hasDNA ? "Connected." : "Connected for this session.") + (genome.twoBitURL ? " Detach to use the remote reference." : "")
       : "Choose a plain FASTA to index it here, or include its .fai to skip the scan. For BGZF, select the FASTA, .fai and .gzi."}</p>}
     {error && <p role="alert">{error}</p>}
   </section>;

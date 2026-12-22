@@ -1,0 +1,26 @@
+.eg-remember-list {
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.eg-remember-group + .eg-remember-group { border-top: 1px solid var(--panel-line); }
+.eg-remember-group label, .eg-remember-files > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.eg-remember-group label {
+  cursor: pointer;
+  padding: 10px 12px;
+  font-size: 14px;
+}
+.eg-remember-group label:hover { background: var(--panel-header); }
+.eg-remember-group input { accent-color: var(--panel-accent); }
+.eg-remember-group label span, .eg-remember-files button {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.eg-remember-files { padding: 0 12px 10px 33px; }
+.eg-remember-files > div { padding: 3px 0; flex-wrap: wrap; }
+.eg-remember-files p { margin: 6px 0; }
+.eg-remember .eg-import-actions { --eg-action-size: 14px; }

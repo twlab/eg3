@@ -11,6 +11,7 @@ import {
   PayloadAction,
 } from "@reduxjs/toolkit";
 
+import { restoreTracks, sessionKey, type FileGroup } from "../../rememberedFiles/tracks";
 import { RootState } from "../createStore";
 import { generateUUID } from "wuepgg3-track";
 export type uuid = string;
@@ -156,6 +157,20 @@ export const browserSlice = createSlice({
         });
       }
     },
+    restoreLocalFiles: (
+      state,
+      action: PayloadAction<{ sessionKey: string; groups: FileGroup[] }>,
+    ) => {
+      const session = state.currentSession && state.sessions.entities[state.currentSession];
+      if (!session || sessionKey(session) !== action.payload.sessionKey) return;
+      const tracks = restoreTracks(session, action.payload.groups);
+      if (tracks !== session.tracks) {
+        browserSessionAdapter.updateOne(state.sessions, {
+          id: session.id,
+          changes: { tracks },
+        });
+      }
+    },
     addTracks: (state, action: PayloadAction<ITrackModel | ITrackModel[]>) => {
       if (state.currentSession) {
         const session = state.sessions.entities[state.currentSession];
@@ -240,6 +255,7 @@ export const {
   updateCurrentSession,
   updateSession,
   addTracks,
+  restoreLocalFiles,
   pruneOldestSessions,
   clearAllSessions,
 } = browserSlice.actions;

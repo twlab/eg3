@@ -3,6 +3,7 @@ import type { SequenceSource } from "wuepgg3-track";
 import { SequenceData } from "wuepgg3-track/src/models/SequenceData";
 import type { Chromosomes, LocalFastaFiles, ReferenceInput } from "./fastaBytes";
 import type { AssemblyInput, ParsedAssembly, Request } from "./fasta.worker";
+import { copyOnly } from "./rememberedFiles/storage";
 import FastaWorker from "./fasta.worker?worker";
 
 export type IndexProgress = { bytes: number; total: number };
@@ -59,8 +60,8 @@ class ReferenceJob {
   }
 }
 
-function reader(job: ReferenceJob, input: ReferenceInput): FastaReader {
-  return {
+function reader(job: ReferenceJob, input: ReferenceInput, generated?: File): FastaReader {
+  const source: FastaReader = {
     filename: "url" in input ? "Remote FASTA" : input.fasta.name,
     remote: "url" in input,
     dispose() {
@@ -74,6 +75,15 @@ function reader(job: ReferenceJob, input: ReferenceInput): FastaReader {
       return sequences.map((sequence, i) => new SequenceData(intervals[i], sequence));
     },
   };
+  if (generated) source.generatedIndex = copyOnly(generated);
+  if ("fasta" in input) {
+    // The builder also accepts pasted index text.
+    const index = typeof input.index === "string"
+      ? copyOnly(new File([input.index], "reference.fa.fai"))
+      : input.index ?? generated;
+    if (index) localFiles.set(source, { fasta: input.fasta, index, gzi: input.gzi });
+  }
+  return source;
 }
 
 // An automatic reconnect belongs to the active assembly. Cancel a pending
@@ -128,16 +138,7 @@ export function useFastaJob() {
     open: (input: ReferenceInput, chromosomes: Chromosomes, indexText?: string) =>
       run(async worker => {
         const generated = await worker.run<File | undefined>({ type: "open", input, chromosomes, indexText });
-        const source = reader(worker, input);
-        if (generated) source.generatedIndex = generated;
-        if ("fasta" in input) {
-          // The builder also accepts pasted index text.
-          const index = typeof input.index === "string"
-            ? new File([input.index], "reference.fa.fai")
-            : input.index ?? generated;
-          if (index) localFiles.set(source, { fasta: input.fasta, index, gzi: input.gzi });
-        }
-        return source;
+        return reader(worker, input, generated);
       }, true),
   };
 }

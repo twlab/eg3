@@ -106,9 +106,13 @@ If the panel asks for `hub.config.json`, check the file name and include it in y
 
 On a custom genome, you can [save the assembly and its searchable refBed tracks in a genome project](../use-the-browser/pick-genome.md#genome-project) before refreshing. Reopen the ZIP from **Add custom genome → Open project** to restore the tracks and gene search.
 
-After a page refresh, the Browser remembers your track names and settings but loses access to the local files. If a row says **Re-add your file in Tracks → Local Tracks**, remove the row and select the file again. Include its index if needed. A [local hub](#view-files-or-a-folder-as-a-data-hub) lets you reopen several files in one step.
+To reopen selected tracks automatically, use **Tracks → [Remember Local Files](../use-the-browser/pick-genome.md#remember-local-files)** before refreshing. If your browser asks for read access again, click **Reconnect** in the track row.
 
-![After a refresh, the three local rows retain their names and prompt you to re-add the files](./img/local-tracks-after-reload.png)
+If a row says **Local file disconnected**, click **Choose files** in that row. The label, position and display settings stay in place. For Signal A, select the bigWig. For the bedGraph row, select the compressed data and its matching `.tbi` together. For a searchable refBed, include the `.names.tsv.gz` as well. Check that the files belong to the correct sample and assembly.
+
+Choosing replacement files clears an old saved selection for that row. Use **Remember Local Files** again to save the replacement. A [local hub](#view-files-or-a-folder-as-a-data-hub) can open several tracks together in a new view.
+
+![Choose files in the original signal rows after a refresh](./img/local-tracks-after-reload.png)
 
 To include the tracks in an online session or share them with others, host the files on a web server and add them as [Remote Tracks](../use-the-browser/tracks-menu.md#remote-tracks).
 

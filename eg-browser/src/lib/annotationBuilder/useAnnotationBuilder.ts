@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { generateUUID, TrackModel } from "wuepgg3-track";
 import type { AnnotationResult, BuildInput, BuildMessage } from "./build";
+import { copyOnly } from "../rememberedFiles/storage";
 import Builder from "./build.worker?worker";
 
 export function downloadAnnotation(file: File) {
@@ -12,6 +13,7 @@ export function downloadAnnotation(file: File) {
 }
 
 export function annotationTrack({ files }: AnnotationResult, label: string, genome: string) {
+  files.forEach(copyOnly);
   return new TrackModel({
     id: generateUUID(), type: "refbed", url: "", name: files[0].name,
     label: label.trim(), fileObj: files[0], files, metadata: { genome },

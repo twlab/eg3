@@ -20,6 +20,7 @@ import searchReducer from "./slices/searchSlice";
 import undoRedoReducer from "./slices/undoRedoSlice";
 import {
   BrowserSession,
+  restoreLocalFiles,
   setCurrentSession,
   updateCurrentSession,
 } from "./slices/browserSlice";
@@ -276,7 +277,7 @@ const undoableConfig = {
   // Returning `false` updates `present` but leaves `past`/`future` untouched,
   // so it does NOT clear the redo stack.
   //
-  // - `setCurrentSession`: never part of history (as before).
+  // - Switching sessions or reconnecting local files is not an edit.
   // - `updateCurrentSession` that changes nothing: skip it. Right after an
   //   undo/redo/jump the track container echoes the just-restored tracks and
   //   view region back through `updateCurrentSession`. Recording those echoes
@@ -284,7 +285,7 @@ const undoableConfig = {
   //   A genuine edit (move, add/remove track, …) changes the content, so it
   //   still records normally and truncates the future — the desired behavior.
   filter: (action: any, currentState: any, previousHistory: any) => {
-    if (action.type === setCurrentSession.type) return false;
+    if (action.type === setCurrentSession.type || action.type === restoreLocalFiles.type) return false;
     if (
       action.type === updateCurrentSession.type &&
       isNoOpSessionUpdate(currentState, previousHistory)
