@@ -215,7 +215,7 @@ If the data files themselves are on your computer, use [Local Tracks](../tracks/
 
 ### Build Gene Track
 
-Select GTF or GFF3, or choose **Try an example**. Preview a transcript, download all three files in one ZIP and add the track to your view. See [Build a searchable track in the Browser](../tracks/searchable-refbed.md#builder).
+Select GTF or GFF3, or choose **Try an example**. Preview a transcript, download all three files in one ZIP and add the track to your view. You can also [replace an existing local gene track](../tracks/searchable-refbed.md#replace-local). See [Build a searchable track in the Browser](../tracks/searchable-refbed.md#builder).
 
 ### Build Data Hub
 

@@ -1,6 +1,7 @@
 import { configureStore } from "@reduxjs/toolkit";
 import { afterEach, expect, it, vi } from "vitest";
 import genomeHub from "../slices/genomeHubSlice";
+import settings, { addCustomCollection, addGenomeToCollection } from "../slices/settingsSlice";
 
 const genome = {
   id: "demo",
@@ -17,14 +18,25 @@ async function setup() {
   vi.resetModules();
   const { default: GenomeHubManager } = await import("wuepgg3-track/src/genome-hub/GenomeHubManager");
   vi.doMock("wuepgg3-track", () => ({ GenomeHubManager }));
-  const { createLocalGenome } = await import("./genome-hub");
+  const { createLocalGenome, updateLocalGenome } = await import("./genome-hub");
   const manager = GenomeHubManager.getInstance();
-  const store = configureStore({ reducer: { genomeHub } });
+  const store = configureStore({ reducer: { genomeHub, settings } });
+  store.dispatch(addCustomCollection("Local"));
+  function shortcut(name: string) {
+    store.dispatch(addGenomeToCollection({
+      collectionName: "Local",
+      genome: { name, assemblies: [], logoUrl: "", color: "white" },
+      assemblyName: genome.id,
+    }));
+  }
+  shortcut(genome.name);
   const request = { result: genome.id, onsuccess: vi.fn() };
+  const read = { result: structuredClone(genome), onsuccess: vi.fn() };
   const records = {
     add: vi.fn(() => request),
+    get: vi.fn(() => read),
     put: vi.fn(() => request),
-    getAll: vi.fn(() => ({ result: [genome, { id: "legacy", chromosomes: [] }] })),
+    getAll: vi.fn(() => ({ result: [read.result, { id: "legacy", chromosomes: [] }] })),
   };
   const tx = {
     objectStore: () => records,
@@ -39,11 +51,57 @@ async function setup() {
   });
   vi.stubGlobal("indexedDB", { open });
   return {
-    manager, tx, records, request, open,
+    manager, tx, records, request, open, read, shortcut,
     save: () => store.dispatch(createLocalGenome(genome)).unwrap(),
+    edit: () => store.dispatch(updateLocalGenome({
+      genome: { ...genome, customGenome: true },
+      changes: { name: "  New  ", defaultRegion: "chr1:80-99" },
+    })).unwrap(),
+    shortcuts: () => store.getState().settings.customCollections.Local.map(g => g.name),
     state: () => store.getState().genomeHub,
   };
 }
+
+it("renames personal shortcuts and publishes metadata only after the update commits", async () => {
+  const { manager, edit, tx, records, state, read, shortcuts } = await setup();
+  const pending = edit();
+  await vi.waitFor(() => expect(records.get).toHaveBeenCalledOnce());
+  read.onsuccess();
+  expect(shortcuts()).toEqual(["Demo"]);
+  expect(state().customGenomes.ids).toEqual([]);
+  tx.oncomplete();
+  const saved = { ...genome, displayName: "New", defaultRegion: "chr1:80-99" };
+  await expect(pending).resolves.toEqual(saved);
+  expect(manager.getGenomeFromCache(genome.id)).toEqual(saved);
+  expect(state().customGenomes.entities.demo).toMatchObject({ ...saved, customGenome: true });
+  expect(shortcuts()).toEqual(["New"]);
+});
+
+it("keeps existing shortcuts and cached definitions on failed edits", async () => {
+  const { manager, save, edit, tx, records, state, read, shortcuts } = await setup();
+  const original = save();
+  await vi.waitFor(() => expect(records.add).toHaveBeenCalledOnce());
+  tx.oncomplete();
+  await original;
+  read.result = structuredClone(genome);
+  const pending = edit();
+  await vi.waitFor(() => expect(records.get).toHaveBeenCalledOnce());
+  read.onsuccess();
+  tx.error = new DOMException("Write failed", "QuotaExceededError");
+  tx.onabort();
+  await expect(pending).rejects.toMatchObject({ message: expect.stringMatching(/not enough browser storage/) });
+  expect(manager.getGenomeFromCache(genome.id)).toEqual(genome);
+  expect(state().customGenomes.entities.demo).toEqual({ ...genome, customGenome: true });
+  expect(shortcuts()).toEqual(["Demo"]);
+});
+
+it("rejects renames that would redirect a site shortcut to the local assembly", async () => {
+  const { edit, shortcut, shortcuts, open } = await setup();
+  shortcut("New");
+  await expect(edit()).rejects.toMatchObject({ message: expect.stringMatching(/collection already uses/) });
+  expect(open).not.toHaveBeenCalled();
+  expect(shortcuts()).toEqual(["Demo", "New"]);
+});
 
 it("adds once and exposes the committed list and cache when the thunk resolves", async () => {
   const { manager, save, tx, records, state, request } = await setup();

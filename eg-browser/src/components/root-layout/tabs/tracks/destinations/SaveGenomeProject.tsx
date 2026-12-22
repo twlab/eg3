@@ -21,6 +21,7 @@ import useCurrentGenome from "@/lib/hooks/useCurrentGenome";
 import useMidSizeNavigationTab from "@/lib/hooks/useMidSizeNavigationTab";
 import { useAppSelector } from "@/lib/redux/hooks";
 import { selectCurrentSession, type BrowserSession } from "@/lib/redux/slices/browserSlice";
+import { genomeLabel } from "@/lib/redux/slices/genomeHubSlice";
 import { savedPublicFasta } from "@/lib/savedPublicFasta";
 import { matchesCustomGenome } from "@/lib/sessionOpen";
 import { sessionPosition, sessionRegionLabel } from "@/lib/sessionPosition";
@@ -60,7 +61,7 @@ function ProjectForm({ session, genome, local, hosted }: FormProps) {
   const [mode, setMode] = useState<"none" | "public" | "local">(!hosted && publicFasta && !local ? "public" : "none");
   const needsId = !isSiteAssemblyId(genome.id);
   const [id, setId] = useState(() => needsId ? suggestAssemblyId(genome.id) : genome.id);
-  const [hub, setHub] = useState<HubOptions>({ label: "My GenomeHub", species: genome.name || id, folder: "" });
+  const [hub, setHub] = useState<HubOptions>({ label: "My GenomeHub", species: genomeLabel(genome) || id, folder: "" });
   const problem = hosted ? hubProblem(id, hub) : "";
   const tracks = session.tracks.flatMap(t => {
     const track = projectTrack(t, genome);

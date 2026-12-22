@@ -266,7 +266,33 @@ Choose **Import JSON** and drop a genome definition onto the box, or click to se
 
 If the file contains public FASTA links, select which references to remember and click **Import genome** or **Import genomes**. Each checkbox starts unchecked. Importing the definition makes no FASTA requests. A selected reference connects when you open its assembly.
 
-Expand **Uploaded Custom Genomes** to see your saved assemblies. The importer flags unused fields and explains validation errors.
+The importer flags unused fields and explains validation errors. To see all the assemblies saved on this device, choose **Manage genomes**.
+
+### Edit a saved assembly {#manage-genomes}
+
+Choose **Add custom genome → Manage genomes** on the start page. You can open the manager from any of the four tabs. If you are viewing tracks, use the back arrow in the top bar to return to the start page. You can reopen that view under **Previous sessions**.
+
+1. Search by display name or assembly ID. Click **Edit** next to the genome.
+2. Change the **Display name** or **Opening region**. Enter a range within one sequence, such as `ctgA:1-100`. Coordinates start at 1 and include both ends.
+3. Click **Save changes**, then **Open** to start a new session with those defaults. Your collections use the new name. Existing sessions keep their tracks, position and remembered files.
+
+![Managing a saved genome by display name or assembly ID](./img/manage-genomes.png)
+
+The assembly ID and sequence lengths stay fixed. If you have a different assembly version with changed sequences, create a new ID. The download icon saves the definition as JSON, including any saved public links. To back up local files too, [save a project ZIP](#genome-project). Removing a genome deletes its definition and collection shortcuts on this device. You will need the matching definition to reopen sessions that used it.
+
+#### Update hosted gene annotations
+
+In **Edit genome**, use **Add refBed** to add a hosted track or **Edit** beside a gene track to change its files. Use a public HTTPS address for the compressed [refBed and its indexes](../tracks/searchable-refbed.md#remote). Keep all three files from the same release.
+
+![Editing the display name, opening region, refBed track and automatic index locations](./img/edit-genome.png)
+
+- **Open by default** displays the track in new sessions. Clear it to keep the track available under **Annotation Tracks**.
+- **Enable gene search** uses the gene name index. If the filenames follow the usual convention, leave the index fields blank. For `genes.refbed.gz`, the Browser uses `genes.refbed.gz.tbi` and `genes.refbed.gz.names.tsv.gz`. Enter custom index addresses if the files live elsewhere.
+- **Remove** takes the entry out of the saved definition when you save. Use **Undo** before saving to restore it. Other track formats and ambiguous entries remain unchanged.
+
+Editing checks address formats locally. Open a fresh session and search for a known gene to check that the host serves the updated files. The editor changes the copy on this device. Your published GenomeHub stays as it was.
+
+For a GTF or GFF3 on your computer, [replace a local gene track](../tracks/searchable-refbed.md#replace-local) in the session that uses it.
 
 ### The genome file
 
@@ -278,7 +304,7 @@ The file contains one genome object, or an array of them. Each genome needs:
 
 Sequence names can be accessions such as `NC_045512.2` or contigs such as `HG002#1#contig-42`. Use the exact name in `defaultRegion`, without adding a `chr` prefix. Each name must be unique and free of spaces and colons.
 
-Optional fields include `name`, `cytobands`, `defaultTracks`, `annotationTracks`, `publicHubList` and `twoBitURL`. If you supply `cytobands`, use a declared sequence name as the key and as each band's `chrom`. Each interval must satisfy `0 ≤ chromStart < chromEnd ≤ length`.
+Optional fields include `name`, `displayName`, `cytobands`, `defaultTracks`, `annotationTracks`, `publicHubList` and `twoBitURL`. Use `displayName` for a local label while keeping the original `name` used by tracks. If you supply `cytobands`, use a declared sequence name as the key and as each band's `chrom`. Each interval must satisfy `0 ≤ chromStart < chromEnd ≤ length`.
 
 To add a public reference to a custom genome, include a `publicFasta` object alongside `defaultRegion`. For example, replace the sample paths below with your own. Supply `fai` and `gzi` only for [custom index locations](#remote-fasta). Omit `gzi` for an uncompressed FASTA.
 

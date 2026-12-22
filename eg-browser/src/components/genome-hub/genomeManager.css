@@ -1,0 +1,52 @@
+.eg-genome-manager {
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.eg-genome-manager button:enabled { cursor: pointer; }
+.eg-genome-manager .gm-note { color: var(--panel-muted); }
+.eg-genome-manager .gm-error { color: #b02c25; }
+.eg-genome-manager .gm-status { color: var(--panel-accent); }
+.eg-genome-manager .gm-filter, .gm-actions, .gm-row, .gm-collections, .gm-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.eg-genome-manager .gm-filter { position: relative; gap: 12px; }
+.gm-filter input[type=search] { flex: 1 0 195px; padding-left: 32px; }
+.gm-filter svg { position: absolute; left: 9px; top: 8px; color: var(--panel-muted); pointer-events: none; }
+.gm-row { padding: 12px 0; border-top: 1px solid var(--panel-line); justify-content: space-between; }
+.gm-row:last-child { padding-bottom: 0; }
+.gm-details { flex: 1 1 240px; min-width: 0; }
+.gm-details strong { font-size: 15px; }
+.gm-details code { padding: 2px 5px; margin-left: 8px; font-size: 12px; background: var(--panel-header); }
+.gm-details .gm-note { margin: 3px 0; }
+.gm-collections { gap: 2px 12px; }
+.gm-actions { gap: 6px; }
+.gm-actions .eg-panel-icon { width: 31px; height: 31px; }
+.gm-link { color: var(--panel-accent); font-weight: 500; }
+.gm-link:hover { text-decoration: underline; }
+.gm-link.gm-delete, .gm-actions .eg-panel-icon:last-child:hover { color: #b02c25; }
+.dark .eg-genome-manager :is(.gm-delete, .gm-error), .dark .gm-actions .eg-panel-icon:last-child:hover { color: #ffaba3; }
+.eg-panel-content .gm-danger.eg-action { background: #ad342e; }
+.gm-fields { display: grid; min-width: 0; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+.gm-definition { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.gm-definition label { display: grid; gap: 5px; font-weight: 600; min-width: 0; }
+.gm-definition input { width: 100%; font-weight: 400; }
+.gm-footer {
+  position: sticky;
+  bottom: -1px;
+  border-top: 1px solid var(--panel-line);
+  padding: 12px 0 14px;
+  margin-bottom: -13px;
+  background: var(--panel-bg);
+  justify-content: flex-end;
+}
+.gm-footer > :is(strong, span) { margin-right: auto; }
+@container eg-panel (max-width: 480px) {
+  .gm-definition { grid-template-columns: minmax(0, 1fr); }
+  .gm-footer > :is(strong, span) { flex-basis: 100%; }
+  .gm-filter .gm-note { display: none; }
+}

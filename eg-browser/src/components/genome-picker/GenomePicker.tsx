@@ -18,7 +18,7 @@ import {
   selectSelectedCollections,
   setSelectedCollections,
 } from "@/lib/redux/slices/settingsSlice";
-import { selectCustomGenomes } from "@/lib/redux/slices/genomeHubSlice";
+import { genomeLabel, selectCustomGenomes } from "@/lib/redux/slices/genomeHubSlice";
 import {
   ArrowLeftIcon,
   GlobeAltIcon,
@@ -116,7 +116,7 @@ export default function GenomePicker({
   const groups = useMemo(() => pickerCollections(
     collections, siteCatalog?.labels, customCollections,
     customGenomes.map(g => ({
-      name: g.name,
+      name: genomeLabel(g),
       assemblies: [g.id],
       logoUrl: "",
       color: "white",
@@ -238,7 +238,7 @@ export default function GenomePicker({
     // A personal collection can hold both uploaded assemblies and links
     // to site assemblies. Never substitute a failed site file with an upload.
     const local = group.source === "uploads" ||
-      (group.source === "personal" && customGenomes.some(g => g.id === id && g.name === genome.name));
+      (group.source === "personal" && customGenomes.some(g => g.id === id && genomeLabel(g) === genome.name));
     setFailed(null);
     setSelection({ key: group.key, id, local });
   };

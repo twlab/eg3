@@ -37,7 +37,7 @@ The combined files must fit within 256 MiB, with a limit of 8 MiB per JSON file.
 
 | Audience | What to share |
 | --- | --- |
-| Colleagues using the regular Browser | Click **Copy assembly URL**. Readers save `demo-v1.json`, choose **Add custom genome → [Import JSON](./use-the-browser/pick-genome.md#import-json)** and review any public FASTA links. Select the reference to enable DNA, import the genome and open it under **Uploaded Custom Genomes**. |
+| Colleagues using the regular Browser | Click **Copy assembly URL**. Readers save `demo-v1.json`, choose **Add custom genome → [Import JSON](./use-the-browser/pick-genome.md#import-json)** and review any public FASTA links. Select the reference to enable DNA, import the genome and open it under [**Manage genomes**](./use-the-browser/pick-genome.md#manage-genomes). |
 | A dedicated mirror | Click **Copy setting** and add the field inside the mirror’s [`config.json`](./installation.md#optional-genome-catalog). Reload and choose **Teaching genomes → Example species → demo-v1** in the picker. |
 | A mirror with an existing catalog | Keep your current `genomeCatalogUrl`. [Add the assembly](#assembly) to the existing catalog and [verify it before publishing](#publish). Replacing its index with this one would remove the other assemblies from the picker. |
 

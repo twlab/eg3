@@ -6,8 +6,13 @@ import {
 import { IGenome } from "wuepgg3-track";
 import { RootState } from "../createStore";
 
+export function genomeLabel(genome: Pick<IGenome, "name" | "id" | "displayName">) {
+  const display = typeof genome.displayName === "string" && genome.displayName.trim();
+  return display || genome.name || genome.id;
+}
+
 const genomeHubAdapter = createEntityAdapter<IGenome>({
-  sortComparer: (a, b) => a.name.localeCompare(b.name),
+  sortComparer: (a, b) => genomeLabel(a).localeCompare(genomeLabel(b)),
 });
 
 export type AsyncStatus = "idle" | "loading" | "success" | "failed";

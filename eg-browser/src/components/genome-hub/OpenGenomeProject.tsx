@@ -15,7 +15,7 @@ import { selectCurrentSession } from "@/lib/sessionPosition";
 import type { RootState } from "@/lib/redux/createStore";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
 import { createSession } from "@/lib/redux/slices/browserSlice";
-import { selectCustomGenomes } from "@/lib/redux/slices/genomeHubSlice";
+import { genomeLabel, selectCustomGenomes } from "@/lib/redux/slices/genomeHubSlice";
 import { addCustomCollection, addGenomeToCollection } from "@/lib/redux/slices/settingsSlice";
 import { createLocalGenome } from "@/lib/redux/thunk/genome-hub";
 import { beginSessionOpen, matchesCustomGenome } from "@/lib/sessionOpen";
@@ -106,7 +106,7 @@ export default function OpenGenomeProject({ collection }: { collection: string }
       dispatch(addCustomCollection(collection));
       dispatch(addGenomeToCollection({
         collectionName: collection,
-        genome: { name: assembly.name, logoUrl: "", assemblies: [], color: "white" },
+        genome: { name: genomeLabel(assembly), logoUrl: "", assemblies: [], color: "white" },
         assemblyName: id,
       }));
       if (mounted.current && active()) {
