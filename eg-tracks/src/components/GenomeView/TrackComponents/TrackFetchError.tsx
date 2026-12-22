@@ -30,6 +30,8 @@ export function TrackFetchError({
         role="status"
         style={{
           width,
+          maxWidth: "100%",
+          textAlign: "center",
           height: 40,
           display: "flex",
           alignItems: "center",
@@ -51,6 +53,10 @@ export function TrackFetchError({
       onPointerDown={(event) => event.stopPropagation()}
       style={{
         width,
+        maxWidth: "100%",
+        boxSizing: "border-box",
+        textAlign: "center",
+        pointerEvents: "auto",
         height: 40,
         display: "flex",
         flexDirection: compact ? "column" : "row",

@@ -3,11 +3,10 @@ import "./loading.css";
 
 interface LoadingProps {
   label: string;
-  legendWidth: number;
   requests?: { genomicLoci?: { toString(): string }[] }[];
 }
 
-export default function Loading({ label, legendWidth, requests }: LoadingProps) {
+export default function Loading({ label, requests }: LoadingProps) {
   const hasRegions = requests?.some(request => request.genomicLoci?.length);
   const [open, setOpen] = useState(false);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -34,7 +33,6 @@ export default function Loading({ label, legendWidth, requests }: LoadingProps) 
     <div
       className="eg-track-loading"
       ref={popoverRef}
-      style={{ left: legendWidth }}
       onKeyDown={event => {
         if (open && event.key === "Escape") {
           event.stopPropagation();

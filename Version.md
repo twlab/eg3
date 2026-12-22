@@ -9,7 +9,7 @@
 
 ### Load gene tracks and embed the Browser
 
-- A small spinning circle beside each track label replaces the animated placeholder bars. When region details are available, click the circle to see which intervals are loading.
+- Each track shows a small spinner or an error message in the center of its visible plot. When region details are available, click the spinner to see which intervals are loading.
 - For refBed in **Tracks → Remote Tracks**, **Use default** fills in the expected gene search index URL. The file must already exist. Follow [Build a name index](https://epgg.github.io/tracks/searchable-refbed#existing) to create one or clear the field for display only.
 - Searchable remote refBed tracks now match chromosome names such as `1` and `chr1` when the assembly and annotation use different spellings.
 - The [Terms of Use](https://github.com/twlab/eg3/blob/main/LICENSE.txt) link opens in a new tab. The Browser hides its footer inside an [iframe](https://epgg.github.io/embedding#html-iframe).

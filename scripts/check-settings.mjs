@@ -48,8 +48,19 @@ try {
   await button("Decline").click();
   const repeat = tracks.locator("[data-eg-track-row]").filter({ hasText: "RepeatMasker" });
   const spinner = repeat.locator(".eg-track-spinner");
+  // This view has no metadata columns. Only the legend reduces the visible plot width.
+  const checkCentered = async (first, last = first) => {
+    await last.waitFor();
+    const [root, legend, start, end] = await Promise.all([
+      tracks.boundingBox(), repeat.getAttribute("data-eg-legend-width"), first.boundingBox(), last.boundingBox(),
+    ]);
+    const center = root.x + (root.width + Number(legend)) / 2;
+    const actual = (start.x + end.x + end.width) / 2;
+    assert.ok(Math.abs(actual - center) <= 2, `Expected track status at ${center}, got ${actual}`);
+  };
+  const checkError = () => checkCentered(repeat.getByRole("status"), repeat.getByRole("link", { name: "CORS setup" }));
   try {
-    await spinner.waitFor(); // Strict locator requires exactly one visible spinner.
+    await checkCentered(spinner);
     assert.equal(await repeat.getAttribute("aria-busy"), "true");
     assert.equal(await repeat.locator('[data-slot="skeleton"]').count(), 0);
     assert.doesNotMatch(await repeat.innerText(), /Loading View|Getting Data/);
@@ -62,6 +73,7 @@ try {
   await spinner.waitFor({ state: "detached" });
   assert.equal(await repeat.getAttribute("aria-busy"), "false");
   await page.waitForLoadState("networkidle");
+  await checkError();
   const terms = page.locator(".browser-footer a", { hasText: "Terms" });
   assert.ok(await terms.isVisible());
   assert.equal(await terms.getAttribute("href"), "https://github.com/twlab/eg3/blob/main/LICENSE.txt");
@@ -104,6 +116,7 @@ try {
   await page.setViewportSize({ width: width + 80, height });
   await page.waitForFunction(expected =>
     document.querySelector("[data-eg-scroll-root]").clientWidth === expected, initial.width + 80);
+  await checkError();
 
   // The same site in a cross-origin iframe keeps its menus and tracks, without the footer.
   const host = "https://host.example.test/";

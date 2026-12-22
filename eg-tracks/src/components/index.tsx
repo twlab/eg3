@@ -14,6 +14,7 @@ import { getDisplayModeFunction, interactionTracks } from "./GenomeView/TrackCom
 import { trackOptionMap } from "./GenomeView/TrackComponents/defaultOptionsMap";
 import { createClickTooltipMap } from "./GenomeView/TrackComponents/renderClickTooltipMap";
 import { TrackFetchError } from "./GenomeView/TrackComponents/TrackFetchError";
+import Loading from "./GenomeView/TrackComponents/commonComponents/Loading";
 import {
   viewerModel,
   viewerRegion,
@@ -182,17 +183,19 @@ function ViewerRow({ track, index, config, region, width, container, onTrackErro
       data-track-flipped-row={(!error && model.flip) || undefined}
       style={{ borderBottom: "1px solid #d3d3d3", width: width + LEGEND_WIDTH }}
     >
-      {!current ? (
-        <div role="status">Loading {model.label}…</div>
-      ) : error ? (
+      {!current || error ? (
         <div style={{ display: "flex", alignItems: "center" }}>
           <span style={{ width: LEGEND_WIDTH, overflowWrap: "anywhere" }}>{model.label}</span>
-          <TrackFetchError
-            width={width}
-            windowWidth={width}
-            message={error}
-            onRetry={() => setRetry(request)}
-          />
+          <div data-eg-track-status="" style={{ width, height: 40, display: "grid", placeItems: "center" }}>
+            {error ? (
+              <TrackFetchError
+                width={width}
+                windowWidth={width}
+                message={error}
+                onRetry={() => setRetry(request)}
+              />
+            ) : <Loading label={model.label} />}
+          </div>
         </div>
       ) : (
         <>{drawn.element}{tooltip}</>

@@ -553,6 +553,10 @@ const TrackFactory = memo(function TrackFactory({
   const flipPlot = trackModel.flip && !fetchError.current;
 
   const hiddenCount = recovering || isLoading ? 0 : viewComponent?.numHidden;
+  // Buffered data can span several windows. Keep status messages in the
+  // visible plot, on the layer that stays fixed with the legend during pans.
+  const plotWidth = Math.max(0, windowWidth - 15 * metaSets.terms.length);
+  const showError = !recovering && !isLoading && !!fetchError.current;
 
   // MARK: RENDER
   return (
@@ -646,7 +650,7 @@ const TrackFactory = memo(function TrackFactory({
               display: "flex",
               alignItems: "center",
               minHeight: RECOVERY_HEIGHT,
-              width: Math.max(0, windowWidth - 15 * metaSets.terms.length),
+              width: plotWidth,
               pointerEvents: "auto",
               cursor: "default",
               touchAction: "pan-y",
@@ -656,12 +660,26 @@ const TrackFactory = memo(function TrackFactory({
             {recovery}
           </div>
         )}
-        {isLoading && (
-          <Loading
-            label={trackModel.options?.label || trackModel.name || "track"}
-            legendWidth={legendWidth}
-            requests={messageData[trackModel.id]}
-          />
+        {(isLoading || showError) && (
+          <div
+            data-eg-track-status=""
+            style={{
+              position: "absolute",
+              insetBlock: 0,
+              left: legendWidth,
+              width: plotWidth,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            {isLoading ? (
+              <Loading
+                label={trackModel.options?.label || trackModel.name || "track"}
+                requests={messageData[trackModel.id]}
+              />
+            ) : viewComponent?.component}
+          </div>
         )}
 
         <div
@@ -701,12 +719,10 @@ const TrackFactory = memo(function TrackFactory({
         </div>
       </div>
 
-      {!recovering && <div
+      {!recovering && !fetchError.current && <div
         style={{
           display: "flex",
-          height: fetchError.current
-            ? 40
-            : getConfigOptions().displayMode === "full" ||
+          height: getConfigOptions().displayMode === "full" ||
                 getConfigOptions().displayMode === "detail" ||
                 (svgHeight.current && getConfigOptions().displayMode === "auto")
               ? svgHeight.current
@@ -724,7 +740,7 @@ const TrackFactory = memo(function TrackFactory({
         <div
           style={{
             position: "absolute",
-            lineHeight: fetchError.current ? "normal" : 0,
+            lineHeight: 0,
 
             transform: `translateX(${viewComponent ? viewComponent.xPos : 0}px)`,
             backgroundColor: getConfigOptions().backgroundColor,

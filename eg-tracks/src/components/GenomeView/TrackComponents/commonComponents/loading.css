@@ -1,6 +1,5 @@
 .eg-track-loading {
-  position: absolute;
-  top: 0;
+  position: relative;
   z-index: 10;
   display: grid;
   place-items: center;
@@ -72,7 +71,8 @@
   pointer-events: auto;
   position: absolute;
   top: 100%;
-  left: 0;
+  left: 50%;
+  transform: translateX(-50%);
   width: max-content;
   max-width: min(300px, calc(100vw - 32px));
   max-height: min(200px, 50vh);
