@@ -82,6 +82,17 @@ export async function checkGenomeBuilder(browser, dist, site) {
     await page.reload();
     await checkView(id, region);
 
+    // An assembly built from local sizes has no implicit public catalogs.
+    const lookups = [];
+    page.on("request", request => {
+      if (/list\/publicHubs|\/collections\/encode-|\/4dn_/.test(request.url())) lookups.push(request.url());
+    });
+    await button("Tracks").click();
+    await button("Search Public Data").click();
+    await page.getByText("No public hubs are listed for " + id, { exact: false }).waitFor();
+    assert.deepEqual(lookups, []);
+    await page.keyboard.press("Escape");
+
     // A second file must not replace a saved assembly with a different map.
     await page.getByTitle("Back to genome selection").click();
     await addGenome();

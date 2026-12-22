@@ -19,6 +19,7 @@ To add several tracks while watching the results, open a page such as **Annotati
 | Entry | What it does |
 | --- | --- |
 | **Annotation Tracks** | Add annotation tracks of the current genome (genes, repeats, conservation, etc.). |
+| **[Search Public Data](#search-public-data)** | Search WashU and UCSC hubs, their loaded tracks and available ENCODE and 4DN files together. |
 | **[Public Data Hubs](#public-data-hubs)** | Search WashU and UCSC hubs for this genome, then search tracks in the hubs you load. |
 | **[UCSC Hubs](#ucsc-hubs)** | Search the UCSC public directory or open a hub by URL. |
 | **[ENCODE](#encode-and-4dn)** | Search signals, contact maps, peaks and annotations for this assembly. |
@@ -42,6 +43,22 @@ Click **+ Add** next to a track. A green check mark and **Added** identify visib
 ![The hg38 Genes group with GENCODE v50 available to add and three file-backed tracks already visible](./img/tracks-menu-annotation.png)
 
 If the view also shows a genome comparison track, the annotation tracks of the other (query) genome are listed under their own genome name, so you can add them as well.
+
+### Search Public Data
+
+Open **hg38** and choose **Tracks → Search Public Data**. Type `heart` and press **Enter**, or click the **heart** example. Select a source above the results to narrow the list. **All** shows a few matches from each group.
+
+![Searching for heart on hg38 finds WashU and UCSC hubs and files from 4DN and ENCODE](./img/tracks-public-search.png)
+
+- **WashU** and **UCSC** count hubs. Choose **+ Load** for **Heart Epigenome** or **Browse** for the **Cotney Lab Human Embryonic Heart Hub**. Some WashU hubs display default tracks when loaded.
+- **Loaded tracks** searches individual tracks in public hubs you have opened. A track inside an unopened hub can be found after you load that hub. Hubs you open by URL stay in the **Custom** [facet table](#track-facet-table).
+- **ENCODE** and **4DN** count files. Try `K562 H3K27ac` or `WTC-11 cardiac`. Each word can match a different field. Check the output and replicate, then click an accession to see its source record or **+ Add** to display the track. **Displayed** means the file is already in the view.
+
+The first search downloads directory and file lists. Your search terms stay in the browser. Later searches reuse the lists while the panel stays open. If a source fails, use its retry button. The other results remain available.
+
+Hub results include assemblies in the current comparison. [ENCODE and 4DN](#encode-and-4dn) depend on the primary assembly. A custom genome does not inherit public catalogs just because its name matches a reference genome.
+
+If your version lacks **Search Public Data**, use the separate [Public Data Hubs](#public-data-hubs), [ENCODE and 4DN](#encode-and-4dn) entries. The separate file pickers also let you filter outputs and select several files at once.
 
 ### Public Data Hubs
 

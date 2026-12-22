@@ -1,4 +1,3 @@
-import { projectsFor } from "@/lib/collections";
 import { sessionPosition } from "@/lib/sessionPosition";
 import SessionControls from "../sessions/SessionControls";
 import { accountView, subscribeSessions } from "@/lib/accountSessions";
@@ -30,7 +29,6 @@ import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef, use
 import Logo from "../../assets/logo.png";
 import useSmallScreen from "../../lib/hooks/useSmallScreen";
 import { useAppDispatch, useAppSelector } from "../../lib/redux/hooks";
-import { selectUcscHubs } from "../../lib/redux/slices/hubSlice";
 import {
   NavigationRoute,
   selectNavigationTab,
@@ -94,12 +92,7 @@ export default function NavBar(props: NavBarProps) {
 
   const dispatch = useAppDispatch();
   const currentTab = useAppSelector(selectNavigationTab);
-  const hubCount = useAppSelector(state => selectUcscHubs(state).length);
-  const rowHeight = isSmallScreen ? 39 : 33;
   const currentSession: BrowserSession | null = useAppSelector(selectCurrentSession);
-  const menuRows = 8 + projectsFor(currentSession).length;
-  // Include the connected hubs heading and up to four shortcuts before scrolling.
-  const tracksHeight = 66 + menuRows * rowHeight + (hubCount ? 38 + Math.min(hubCount, 4) * rowHeight : 0);
 
   const anchorRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
@@ -589,8 +582,7 @@ export default function NavBar(props: NavBarProps) {
                 onDockChange={canDock ? active => setDockedTab(active ? currentTab : null) : undefined}
                 onPinChange={currentTab === "regions" ? setKeepSearch : undefined}
                 initialWidth={currentTab === "regions" || currentTab === "share" ? 550 : 280}
-                initialHeight={currentTab === "regions" || currentTab === "share" ? "auto"
-                  : currentTab === "tracks" ? tracksHeight
+                initialHeight={currentTab === "regions" || currentTab === "share" || currentTab === "tracks" ? "auto"
                   : currentTab === "help" ? 326 : currentTab === "settings" ? 250 : 300}
                 onClose={() => dispatch(setNavigationTab(null))}
                 onIncrement={incrementPanelCounter}

@@ -43,7 +43,7 @@ async function load({ url, assembly, category }: Exclude<Request, Filters>) {
       if (count >= page * pageSize && found.length < pageSize) found.push(row);
       count++;
     }
-    send({ rows: found, count, page });
+    send({ rows: found, count, page, query });
   };
 }
 

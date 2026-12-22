@@ -11,6 +11,7 @@ import {
   FolderOpenIcon,
   GlobeAltIcon,
   ListBulletIcon,
+  MagnifyingGlassIcon,
   ServerStackIcon,
   RectangleStackIcon,
   TableCellsIcon,
@@ -29,7 +30,7 @@ import { EncodeTracks, FourDnTracks } from "./destinations/PublicCollection";
 import { selectUcscHubs } from "@/lib/redux/slices/hubSlice";
 import UcscDirectory from "./destinations/UcscDirectory";
 import UcscTrackPicker from "./destinations/UcscTrackPicker";
-import PublicDataHubs from "./destinations/PublicDataHubs";
+import PublicDataHubs, { SearchPublicData } from "./destinations/PublicDataHubs";
 import TrackFacetTable from "./destinations/TrackFacetTable";
 import RemoteTracks from "./destinations/RemoteTracks";
 import { projectDestinations } from "./projectDestinations";
@@ -49,6 +50,11 @@ export default function TracksTab({ panelCounter, onNavigationPathChange }: { pa
         options: {
           title: "Annotation Tracks",
         },
+      },
+      {
+        path: "search-public-data",
+        component: SearchPublicData,
+        options: { title: "Search Public Data" },
       },
       {
         path: "public-data-hubs",
@@ -102,9 +108,10 @@ export default function TracksTab({ panelCounter, onNavigationPathChange }: { pa
   );
 
   return (
-    <NavigationStack destinations={destinations} panelCounter={panelCounter} onPathChange={onNavigationPathChange}>
-      <div className="flex flex-col">
+    <NavigationStack autoHeightRoot destinations={destinations} panelCounter={panelCounter} onPathChange={onNavigationPathChange}>
+      <div className="flex flex-col pb-1">
         <DescriptiveNavigationLink compact icon={RectangleStackIcon} path="annotation-tracks" title="Annotation Tracks" description="View and manage genomic annotation tracks like genes, transcripts, and regulatory elements" />
+        <DescriptiveNavigationLink compact icon={MagnifyingGlassIcon} path="search-public-data" title="Search Public Data" description={["Search hubs and loaded tracks", ...collections].join(" · ")} />
         <DescriptiveNavigationLink compact icon={GlobeAltIcon} path="public-data-hubs" title="Public Data Hubs" description="Search WashU and UCSC hubs or find tracks in loaded hubs" />
         <DescriptiveNavigationLink compact icon={ServerStackIcon} path="UCSC-hubs" title="UCSC Hubs" description="Browse public UCSC track hubs or connect a hub by URL" />
         {collections.includes("ENCODE") && <DescriptiveNavigationLink compact icon={CircleStackIcon} path="ENCODE" title="ENCODE" description="Find signals, contact maps, peaks and annotations from ENCODE" />}
