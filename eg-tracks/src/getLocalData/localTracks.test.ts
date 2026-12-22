@@ -2,6 +2,7 @@ import { deflateSync, gzipSync } from "node:zlib";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { fetchGenomicData } from "../getRemoteData/fetchFunctions";
 import TrackModel from "../models/TrackModel";
+import { releaseLocalReader } from "./localFetchTypeMap";
 
 vi.hoisted(() => {
   vi.stubGlobal("self", globalThis);
@@ -143,6 +144,18 @@ it.each([
   expect(track.errorType).toBeNull();
   expect(track.result).toMatchObject([{ chr, data: [{ chr, start, 6: "GeneA", 7: "TX1" }] }]);
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it("releases a local reader when its embedded row is replaced", async () => {
+  const id = crypto.randomUUID();
+  const read = (gene: string) => {
+    const [data, index] = tabixPair("11\t20\t+\t" + gene + "\tTX1\tcoding\t11\t20");
+    return readTrack({ id, type: "refbed", fileObj: data, files: [data, index] });
+  };
+  expect((await read("First")).result[0].data[0][6]).toBe("First");
+  releaseLocalReader(id);
+  expect((await read("Second")).result[0].data[0][6]).toBe("Second");
+  releaseLocalReader(id);
 });
 
 it("keeps explicit naming settings on display-only refBed tracks", async () => {

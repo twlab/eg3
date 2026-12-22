@@ -5,7 +5,7 @@ description: Add an interactive gene panel to a website with HTML, JavaScript or
 ---
 
 import useBaseUrl from '@docusaurus/useBaseUrl';
-import EmbedDownload from '@site/src/components/EmbedDownload';
+import EmbedDownload, { ProjectExample } from '@site/src/components/EmbedDownload';
 
 # Embed the Browser
 
@@ -16,6 +16,7 @@ import EmbedDownload from '@site/src/components/EmbedDownload';
 | A public locus with the full hosted Browser | [HTML iframe](#html-iframe) |
 | A gene page with its own controls and tracks | [JavaScript](#javascript) |
 | A smaller gene panel without animation | [Basic JavaScript and React viewers](#basic-javascript-viewer) |
+| A hosted custom assembly or a visitor’s local genome ZIP | [Custom genomes in a panel](#custom-genomes-in-a-panel) (64.2.0+) |
 | A React panel or the complete Browser with menus | [React](#react) |
 
 ## Install the package
@@ -169,6 +170,72 @@ const viewer = await createBrowser(document.querySelector("#viewer"), {
   tracks: [{ type: "ruler", name: "Ruler" }],
 });
 ```
+
+## Custom genomes in a panel
+
+<ProjectExample />
+
+Both options work in the JavaScript and React viewers, including Basic. The full Browser and iframe have their own controls for adding a custom genome.
+
+### Open one hosted assembly
+
+[Export a GenomeHub](genomehub.md#export-from-browser), extract it and publish its files in the folder you chose. Click **Copy assembly URL**. Use the address ending in `demo-v1.json` below, replacing the example address with yours. The panel reads that file directly and skips the catalog and picker.
+
+```js
+import { createBrowser } from "@twlab/eg/embed/basic";
+
+async function openAssembly(element) {
+  const viewer = await createBrowser(element, {
+    genomeUrl: "https://data.example.org/genomes/demo-v1/demo-v1.json",
+  });
+  return viewer;
+}
+```
+
+In React, use `<GenomeViewer genomeUrl={url} />`. The JSON supplies the assembly ID, opening region, default tracks and search indexes. Optionally pass `genomeName` to require a matching ID. Use `genomeUrl` alone as the source. Combining it with `catalogUrl` or `customGenome` fails.
+
+Use a trusted public HTTPS file with no credentials, query, fragment or redirect. Relative paths resolve against your page. Local development also accepts HTTP on localhost. Use absolute data URLs in your assembly as the export does. The viewer reads the files from their hosts, which must [allow CORS and byte ranges](tracks/file-tracks.md#configure-your-web-server-to-enable-cors).
+
+### Open a local project
+
+Use the original [Local project ZIP](use-the-browser/pick-genome.md#genome-project) from **Tracks → Save Genome Project**. Add `<input type="file" accept=".zip" id="project">` and an empty `<div id="viewer"></div>` to the page. The example imports the optional reader only after the visitor picks a file.
+
+```js
+import { createBrowser } from "@twlab/eg/embed/basic";
+
+let viewer;
+const input = document.querySelector("#project");
+input.onchange = async () => {
+  const file = input.files[0];
+  if (!file) return;
+  input.disabled = true;
+  try {
+    const { openGenomeProject } = await import("@twlab/eg/project");
+    const options = await openGenomeProject(file);
+    viewer?.destroy();
+    viewer = await createBrowser(document.querySelector("#viewer"), options);
+  } catch (error) {
+    console.error(error.message);
+  } finally {
+    input.disabled = false;
+    input.value = "";
+  }
+};
+```
+
+For TypeScript, `ViewerInput` covers both forms. `ViewerOptions` remains the interface for named assemblies, including the options returned by `openGenomeProject`.
+
+For React, store the returned options in state and render `<GenomeViewer {...options} />`. Pass `{ signal }` as the second argument to `openGenomeProject` to cancel a pending read. For plain HTML, see `project.html` in the standard viewer ZIP. You can use its `project.js` beside either version of `embed.js`.
+
+The reader checks the project in a worker, restores the saved region and searchable refBed files, and uses only DNA included in the ZIP. It skips saved external FASTA links. A project can contain up to 100 gene tracks and 256 MiB of files. Keep the ZIP intact. A GenomeHub export is for static hosting and uses a different format.
+
+The viewer does not upload the project or save it across reloads. A host page can still access the files a visitor selects. Only open private data on a site you trust. Keep the returned options in memory because they contain live `File` objects.
+
+### Read indexed DNA
+
+Zoom in to see bases on the ruler. With a hosted `publicFasta` or a project containing a reference, JavaScript can also call `await viewer.getSequence("ctgA:11-85")` for the 75 bases shown in the example. Omit the region to read the current view. This uses one-based inclusive coordinates and preserves letter case. Reading a sequence leaves the current view unchanged.
+
+The viewer opens the FASTA index on demand. Supply a `.fai` for plain FASTA and both `.fai` and `.gzi` for BGZF. For a local reference outside a ZIP, set `reference: { fasta, index, gzi }` using selected files and omit `gzi` for plain FASTA. Local files take precedence. The method rejects if no indexed FASTA is attached, the interval is invalid, or the request exceeds 1,000,000 bases. Call `viewer.destroy()` to stop pending reads when leaving the page.
 
 ## React
 

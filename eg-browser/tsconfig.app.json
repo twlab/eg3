@@ -26,5 +26,5 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedSideEffectImports": true
   },
-  "include": ["src", "src/components/genome-view/toolbar/ReorderMany.tsx"]
+  "include": ["src", "embed/project.ts", "src/components/genome-view/toolbar/ReorderMany.tsx"]
 }

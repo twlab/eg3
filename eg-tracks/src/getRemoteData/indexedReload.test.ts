@@ -29,14 +29,14 @@ function ints(...values: number[]) {
   return buffer;
 }
 
-// A single gzip block on chr1. The index points past a variable-length
+// A single gzip block for one contig. The index points past a variable-length
 // header, so a stale TBI combined with fresh data cannot read the new record.
 function tabixPair(record: string, header = "", vcf = false) {
   const text = header + record + "\n";
+  const name = Buffer.from(record.split("\t", 1)[0] + "\0");
   const index = Buffer.concat([
     Buffer.from("TBI\x01"),
-    ints(1, vcf ? 2 : 0x10000, 1, 2, vcf ? 0 : 3, 35, 0, 5),
-    Buffer.from("chr1\0"),
+    ints(1, vcf ? 2 : 0x10000, 1, 2, vcf ? 0 : 3, 35, 0, name.length), name,
     // One bin and chunk, followed by the first linear index entry.
     ints(1, 4681, 1, header.length, 0, text.length, 0, 1, header.length, 0),
   ]);
@@ -63,6 +63,36 @@ it.each(["bed", "refbed"])("reads a replaced %s .gz and .gz.tbi at the same URLs
       [url, mode, true],
     ]),
   );
+});
+
+it.each([
+  ["1", "chr1"], ["chr1", "1"], ["chrM", "MT"], ["MT", "M"], ["M", "M"],
+])("renders a hosted searchable refBed on %s from indexed contig %s", async (chr, contig) => {
+  const pair = tabixPair(contig + "\t10\t20\t10\t20\t+\tGene\tTX1\tcoding\t10\t20");
+  const fetch = vi.fn(async (input: string) => new Response(input === url ? pair.data : pair.index));
+  vi.stubGlobal("fetch", fetch);
+  const trackModel = {
+    type: "refbed", url, options: { searchIndex: url + ".names.tsv.gz", ensemblStyle: false },
+  };
+  const rows = await fetchTypeMap.refbed({
+    nav: [{ ...nav[0], chr }, { ...nav[0], chr: "absent" }], trackModel,
+  });
+  expect(rows).toMatchObject([
+    { chr, data: [{ chr, start: 10, end: 20, 6: "Gene", 7: "TX1" }] },
+    { chr: "absent", data: [] },
+  ]);
+  expect(fetch.mock.calls.map(([file]) => file)).toEqual([url + ".tbi", url]);
+});
+
+it("preserves explicit Ensembl naming and display-only track settings", async () => {
+  const pair = tabixPair("chr1\t10\t20\t10\t20\t+\tGene\tTX1\tcoding\t10\t20");
+  vi.stubGlobal("fetch", async (input: string) => new Response(input === url ? pair.data : pair.index));
+  const forced = { type: "refbed", url, options: { searchIndex: url + ".names.tsv.gz", ensemblStyle: true } };
+  expect(await fetchTypeMap.refbed({ nav, trackModel: forced })).toEqual([{ chr: "chr1", data: [] }]);
+  for (const type of ["refbed", "bed"]) {
+    const trackModel = { type, url, options: { ensemblStyle: false } };
+    expect(await fetchTypeMap[type]({ nav: [{ ...nav[0], chr: "1" }], trackModel })).toEqual([{ chr: "1", data: [] }]);
+  }
 });
 
 it("renders, resolves isoforms and reloads a remote refBed beyond the TBI coordinate limit", async () => {

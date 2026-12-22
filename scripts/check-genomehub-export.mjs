@@ -1,3 +1,4 @@
+import { serveGenomeHub } from "./serve-genomehub.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { unzipSync } from "fflate";
@@ -59,35 +60,8 @@ async function exportHub(page) {
   return files;
 }
 
-// Serve the downloaded bytes unmodified from another origin. Context routes
-// include the workers that read the name index, Tabix blocks and reference.
-async function serveFiles(page, files) {
-  const requests = new Set();
-  const ranges = new Set();
-  const headers = {
-    "access-control-allow-origin": "*", "access-control-allow-headers": "*",
-    "access-control-expose-headers": "Content-Range", "accept-ranges": "bytes",
-  };
-  await page.context().route(folder + "**", route => {
-    const request = route.request();
-    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
-    const name = request.url().slice(folder.length);
-    const bytes = files[name];
-    if (!bytes || request.method() !== "GET") return route.abort();
-    requests.add(name);
-    const body = Buffer.from(bytes);
-    const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers().range);
-    if (!range) return route.fulfill({ headers, body });
-    ranges.add(name);
-    const start = Number(range[1]), end = Math.min(Number(range[2] || Infinity), body.length - 1);
-    return route.fulfill({ status: 206, body: body.subarray(start, end + 1),
-      headers: { ...headers, "content-range": "bytes " + start + "-" + end + "/" + body.length } });
-  });
-  return { requests, ranges };
-}
-
 async function openHub(page, files, site) {
-  const { requests, ranges } = await serveFiles(page, files);
+  const { requests, ranges } = await serveGenomeHub(page, folder, files);
   await page.context().route(site + "config.json", route =>
     route.fulfill({ json: { genomeCatalogUrl: folder + "index.json" } }));
   await page.goto(site);
@@ -123,7 +97,7 @@ async function openHub(page, files, site) {
 async function editGenome(page, files, site) {
   const assembly = json(files[id + ".json"]);
   const updated = "genes-v2.refbed.gz";
-  const { requests } = await serveFiles(page, { ...files,
+  const { requests } = await serveGenomeHub(page, folder, { ...files,
     ...Object.fromEntries(["", ".tbi", ".names.tsv.gz"].map(suffix =>
       [updated + suffix, files["track-001.refbed.gz" + suffix]])),
   });

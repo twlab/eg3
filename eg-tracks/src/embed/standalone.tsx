@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client";
-import type { Browser, ViewerOptions } from "./api";
+import type { Browser, ViewerInput } from "./api";
 import { loadAssembly } from "./assembly";
 import { createController } from "./controller";
 import { Panel } from "./Panel";
@@ -8,7 +8,7 @@ const mounted = new WeakSet<HTMLElement>();
 
 /** Resolves once the assembly and optional hub are ready. Rows then load independently. */
 export async function createBrowser(
-  element: HTMLElement, options: ViewerOptions & { signal?: AbortSignal },
+  element: HTMLElement, options: ViewerInput & { signal?: AbortSignal },
 ): Promise<Browser> {
   if (!(element instanceof HTMLElement)) throw new TypeError("Pass a container element.");
   if (mounted.has(element)) throw new Error("Destroy the previous browser in this container first.");
@@ -24,13 +24,14 @@ export async function createBrowser(
     disposed = true;
     mounted.delete(element);
     cleanup();
+    cleanup = () => {};
     holder.remove();
   }
   try {
     const { genomeName, viewRegion, dataHub, tracks, signal } = options;
     const config = await loadAssembly(genomeName, options);
     signal?.throwIfAborted();
-    const browser = createController(config, viewRegion, tracks);
+    const browser = createController(config, viewRegion, tracks, options.reference);
     cleanup = browser.destroy;
     signal?.addEventListener("abort", destroy, { once: true });
     if (dataHub) await browser.loadHub(dataHub);
@@ -48,8 +49,8 @@ export async function createBrowser(
       browser.on("regionChange", options.onRegionChange);
       options.onRegionChange(browser.getView());
     }
-    const { getView, setRegion, on, setTracks, loadHub } = browser;
-    return { getView, setRegion, setTracks, loadHub, on, destroy };
+    const { getView, getSequence, setRegion, on, setTracks, loadHub } = browser;
+    return { getView, getSequence, setRegion, setTracks, loadHub, on, destroy };
   } catch (error) {
     options?.signal?.removeEventListener("abort", destroy);
     destroy();

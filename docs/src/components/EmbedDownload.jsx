@@ -3,6 +3,19 @@ import useBaseUrl from "@docusaurus/useBaseUrl";
 import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
 import release from "@site/embed-release.json";
 
+export function ProjectExample() {
+  const { siteConfig } = useDocusaurusContext();
+  const version = siteConfig.customFields?.previewEmbedVersion || release.version;
+  const url = useBaseUrl("/downloads/embed/project.html");
+  if (/^64\.[01]\./.test(version)) {
+    return <p><strong>Source preview.</strong> These examples require @twlab/eg 64.2.0.
+      The current download is {version}. To try the preview, run <code>yarn package:embed</code> in
+      the EG3 checkout and serve <code>docs/static/downloads/embed/</code> locally.</p>;
+  }
+  return <p><a href={url} target="_blank" rel="noopener noreferrer">Try the local genome explorer</a>.
+    Choose <strong>Try example</strong>, then <strong>Find gene</strong> and search for <code>DEMO1</code>.</p>;
+}
+
 export default function EmbedDownload() {
   const { siteConfig } = useDocusaurusContext();
   const version = siteConfig.customFields?.previewEmbedVersion || release.version;

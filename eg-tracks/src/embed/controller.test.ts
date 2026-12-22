@@ -129,6 +129,17 @@ it("tears down an in-flight request and rejects subsequent operations", async ()
   expect(request).toHaveBeenCalledTimes(1);
 });
 
+it("drops local files on destroy and never falls back to remote DNA", async () => {
+  const fileObj = new File([], "genes.gz");
+  const browser = createController(config, undefined, [{ type: "refbed", fileObj, files: [fileObj] }]);
+  expect(browser.snapshot().tracks[0].fileObj).toBe(fileObj);
+  await expect(browser.getSequence()).rejects.toThrow(/indexed FASTA/);
+  browser.destroy();
+  expect(browser.snapshot().tracks).toEqual([]);
+  await expect(browser.getSequence()).rejects.toThrow(/destroyed/);
+  expect(request).not.toHaveBeenCalled();
+});
+
 it("resolves relative name indexes for inline tracks and rejects malformed nested rows", () => {
   const browser = createController(config);
   browser.setTracks([{ type: "refbed", url: "/genes.gz", options: { searchIndex: "names.gz" } }]);

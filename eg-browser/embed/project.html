@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Local genome explorer · WashU Epigenome Browser</title>
+  <style>
+    body { background:#f6f8fa; color:#183346; font:16px/1.5 system-ui,sans-serif; margin:0; }
+    main { max-width:1120px; margin:clamp(24px,6vw,72px) auto; padding:0 4vw; }
+    header, .actions, footer { display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+    header, footer { justify-content:space-between; }
+    h1 { font-size:clamp(1.7rem,4vw,2.25rem); letter-spacing:-.04em; margin:0; }
+    p { margin:.4em 0 1.4em; color:#476376; }
+    a { color:#096477; text-underline-offset:3px; }
+    button { cursor:pointer; background:white; color:#145369; font:600 .94rem system-ui; padding:10px 16px;
+      border:1px solid #afc5d1; border-radius:5px; }
+    button:first-child { color:white; background:#096477; border-color:#096477; }
+    button:hover { box-shadow:0 0 0 2px #a7d2d8; }
+    button:disabled { opacity:.65; cursor:wait; }
+    #status { margin:16px 0 10px; font-size:.94rem; }
+    #status[data-error] { color:#9c301c; }
+    footer { margin:16px 0; font:14px/1.5 ui-monospace,monospace; }
+    #sequence { overflow-wrap:anywhere; color:#095765; letter-spacing:.03em; }
+  </style>
+</head>
+<body>
+  <main>
+    <header><h1>Local genome explorer</h1><a href="./demo-genes.eg3.zip" download>Download example ZIP</a></header>
+    <p>Open a WashU genome project on this device. The files stay in this tab.</p>
+    <div class="actions">
+      <button id="choose">Open project ZIP</button>
+      <input id="file" type="file" accept=".zip" hidden>
+      <button id="demo">Try example</button>
+    </div>
+    <div id="status" role="status">The example has two contigs, a DNA reference and two DEMO1 transcripts.</div>
+    <div id="viewer"></div>
+    <footer><output id="region" aria-label="Current position"></output>
+      <output id="sequence" aria-label="Reference DNA"></output></footer>
+  </main>
+  <script type="module">
+    import { createBrowser } from "./embed.js";
+
+    const choose = document.querySelector("#choose");
+    const file = document.querySelector("#file");
+    const demo = document.querySelector("#demo");
+    const status = document.querySelector("#status");
+    const sequence = document.querySelector("#sequence");
+    const position = document.querySelector("#region");
+    let viewer, nextRead = 0;
+
+    async function open(loadFile) {
+      choose.disabled = demo.disabled = true;
+      status.removeAttribute("data-error");
+      status.textContent = "Checking project…";
+      try {
+        const { openGenomeProject } = await import("./project.js");
+        const zip = await loadFile();
+        const options = await openGenomeProject(zip);
+        // Keep the current view if the visitor selects a damaged ZIP.
+        viewer?.destroy();
+        viewer = await createBrowser(document.querySelector("#viewer"), options);
+        async function show({ viewRegion }) {
+          const read = ++nextRead;
+          position.value = viewRegion;
+          sequence.value = "";
+          if (!options.reference) return;
+          const [, start, end] = /:(\d+)-(\d+)$/.exec(viewRegion);
+          if (end - start >= 100) {
+            sequence.value = "Zoom in to 100 bases to read DNA.";
+            return;
+          }
+          try {
+            const dna = await viewer.getSequence(viewRegion);
+            if (read === nextRead) sequence.value = dna;
+          } catch {
+            if (read === nextRead) sequence.value = "Reference unavailable";
+          }
+        }
+        viewer.on("regionChange", show);
+        show(viewer.getView());
+        status.textContent = zip.name + (options.reference ? " · DNA included" : " · No local DNA");
+      } catch (error) {
+        status.setAttribute("data-error", "");
+        status.textContent = error.message;
+      } finally {
+        choose.disabled = demo.disabled = false;
+      }
+    }
+    choose.onclick = () => file.click();
+    file.onchange = () => {
+      const zip = file.files[0];
+      if (zip) open(() => zip);
+      file.value = "";
+    };
+    demo.onclick = () => open(async () => {
+      const response = await fetch("./demo-genes.eg3.zip");
+      if (!response.ok) throw new Error("Could not load the example.");
+      return new File([await response.blob()], "demo-genes.eg3.zip");
+    });
+  </script>
+</body>
+</html>
