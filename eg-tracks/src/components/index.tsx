@@ -5,6 +5,9 @@ import type { GenomeConfig } from "../models/genomes/GenomeConfig";
 import type DisplayedRegionModel from "../models/DisplayedRegionModel";
 import OpenInterval from "../models/OpenInterval";
 import { generateUUID } from "../util";
+import { releaseLocalReader } from "../getLocalData/localFetchTypeMap";
+import { SequenceSourceContext } from "../lib/SequenceSourceContext";
+import type { SequenceSource } from "../types/track-container";
 import PortalContext from "../lib/PortalContext";
 import { trackFetchMessage, ZOOM_REQUIRED } from "../getRemoteData/trackFetchError";
 import { getDisplayModeFunction, interactionTracks } from "./GenomeView/TrackComponents/displayModeComponentMap";
@@ -31,6 +34,7 @@ export interface GenomeViewerProps {
   /** Plot width excluding the legend. By default the viewer fits its container. */
   windowWidth?: number;
   customGenome?: GenomeConfig;
+  sequenceSource?: SequenceSource;
   onTrackError?: (error: { name: string; message: string }) => void;
 }
 
@@ -85,6 +89,11 @@ function ViewerRow({ track, index, config, region, width, container, onTrackErro
       trackManagerRef: interactionTracks.has(type) ? container : null,
     });
   }, [definition, index, container]);
+
+  useEffect(() => () => {
+    if (model.fileObj) releaseLocalReader(model.id);
+    model.tracks?.forEach(child => { if (child.fileObj) releaseLocalReader(child.id); });
+  }, [model]);
 
   // Most readers return raw records for the interval. Only binned readers and
   // scale-dependent zoom prompts need a new request when the container resizes.
@@ -193,7 +202,7 @@ function ViewerRow({ track, index, config, region, width, container, onTrackErro
 }
 
 const GenomeViewer = memo(function GenomeViewer({
-  genomeName, tracks, viewRegion, windowWidth, customGenome, onTrackError,
+  genomeName, tracks, viewRegion, windowWidth, customGenome, sequenceSource, onTrackError,
 }: GenomeViewerProps) {
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const width = usePlotWidth(container, windowWidth);
@@ -209,18 +218,20 @@ const GenomeViewer = memo(function GenomeViewer({
   return (
     <div ref={setContainer} style={{ position: "relative", minWidth: 0, width: "100%" }}>
       <PortalContext.Provider value={container}>
-        {container && width > 0 && rows.map((track, index) => (
-          <ViewerRow
-            key={track.id ?? index}
-            track={track}
-            index={index}
-            config={config}
-            region={region}
-            width={width}
-            container={container}
-            onTrackError={onTrackError}
-          />
-        ))}
+        <SequenceSourceContext.Provider value={sequenceSource}>
+          {container && width > 0 && rows.map((track, index) => (
+            <ViewerRow
+              key={track.id ?? index}
+              track={track}
+              index={index}
+              config={config}
+              region={region}
+              width={width}
+              container={container}
+              onTrackError={onTrackError}
+            />
+          ))}
+        </SequenceSourceContext.Provider>
       </PortalContext.Provider>
     </div>
   );

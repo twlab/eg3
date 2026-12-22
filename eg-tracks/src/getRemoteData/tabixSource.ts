@@ -1,4 +1,5 @@
 import type { TabixIndexedFile } from "@gmod/tabix";
+import { displayChrom } from "../geneSearch/sources";
 import { openRemoteTabix } from "./remoteTabix";
 import { chromAlias } from "./fetchFunctions";
 
@@ -88,20 +89,25 @@ class TabixSource {
   getData = async (
     loci: IChromosomeInterval[],
     _basesPerPixel: number,
-    options?: { ensemblStyle?: boolean },
+    options?: { ensemblStyle?: boolean; searchIndex?: string },
   ) => {
-    const isEnsembl =
-      options?.ensemblStyle ?? (await this.detectChromosomeNaming());
+    const searchable = this.trackType === "refbed" && !!options?.searchIndex && !options.ensemblStyle;
+    const isEnsembl = !searchable && (options?.ensemblStyle ?? await this.detectChromosomeNaming());
 
-    const dataForEachLocus = await this.readWithCacheRetry((tabix) =>
-      Promise.all(
-        loci.map((locus) => {
-          let chrom = isEnsembl ? locus.chr.replace("chr", "") : locus.chr;
-          if (chrom === "M") chrom = "MT";
-          return this.getDataForLocus(tabix, chrom, locus.start, locus.end);
-        }),
-      ),
-    );
+    const dataForEachLocus = await this.readWithCacheRetry(async (tabix) => {
+      // An exported project can use different contig spellings in the assembly
+      // and its annotation. Use the current reader's cached map, even on retry.
+      const names = searchable ? (await tabix.getMetadata()).refNameToId : undefined;
+      return Promise.all(loci.map((locus) => {
+        if (names) {
+          const chrom = displayChrom(locus.chr, names);
+          return chrom ? this.getDataForLocus(tabix, chrom, locus.start, locus.end, locus.chr) : [];
+        }
+        let chrom = isEnsembl ? locus.chr.replace("chr", "") : locus.chr;
+        if (chrom === "M") chrom = "MT";
+        return this.getDataForLocus(tabix, chrom, locus.start, locus.end);
+      }));
+    });
 
     // Return one group per locus carrying the locus chr once, instead of
     // stamping chr onto every feature. The chr is reattached when formatting.
@@ -125,22 +131,23 @@ class TabixSource {
     chr: string,
     start: number,
     end: number,
+    displayChr?: string,
   ) => {
     const rawlines: string[] = [];
     await tabix.getLines(chr, start, end, (line) => rawlines.push(line));
-    return ensureMaxListLength(rawlines, this.dataLimit).map(this._parseLine);
+    return ensureMaxListLength(rawlines, this.dataLimit).map(line => this._parseLine(line, displayChr));
   };
 
   /**
    * @param {string} line - raw string the bed-like file
    */
-  _parseLine = (line: string) => {
+  _parseLine = (line: string, displayChr?: string) => {
     const columns = line.split("\t");
     if (columns.length < 3) {
       return;
     }
     const feature: TabixRecord = {
-      chr: columns[0],
+      chr: displayChr ?? columns[0],
       start: Number.parseInt(columns[1], 10),
       end: Number.parseInt(columns[2], 10),
       n: columns.length, // number of columns in initial data row

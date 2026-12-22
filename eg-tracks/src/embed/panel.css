@@ -36,4 +36,22 @@ section > [role=alert] { padding: 6px 10px; color: #9c301c; }
 .search button { font: inherit; background: none; border: 0; }
 .hidden { display: none; }
 .TrackLegend-label { padding: 3px 6px; font-size: 11px; line-height: 1.2; }
-.TrackLegend-chrLabel { padding-right: 14px; }
+/* The ruler has 40px. Keep the bases and contig on one line so the
+   ruler name stays visible even when zoomed to individual letters. */
+.TrackLegend-wrap:has(> .TrackLegend-chrLabel) {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  padding: 0 0 2px 6px;
+}
+.TrackLegend-wrap:has(> .TrackLegend-chrLabel) .TrackLegend-label {
+  grid-column: 1 / -1;
+  padding-left: 0;
+}
+.TrackLegend-chrLabel {
+  padding-right: 14px;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

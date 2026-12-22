@@ -51,6 +51,38 @@ start().catch(console.error);
 
 The browser uses one-based, inclusive coordinates. Use `viewer.getView()` to read the current region, `viewer.setTracks([...])` to replace the track list, or `await viewer.loadHub(url)` to load a data hub. For a page with client-side navigation, save the cleanup function returned by `await start()` and call it before reusing the container.
 
+## Hosted assemblies and local genome projects
+
+Both JavaScript and React viewers, including Basic, can open a single [GenomeHub assembly](https://github.com/twlab/eg3/blob/main/docs/docs/genomehub.md#export-from-browser). Use **Copy assembly URL** after publishing the extracted GenomeHub. The viewer opens its default region and tracks and enables **Find gene** for indexed annotations.
+
+```js
+import { createBrowser } from "@twlab/eg/embed/basic";
+
+async function openAssembly(element) {
+  return createBrowser(element, {
+    genomeUrl: "https://data.example.org/genomes/demo-v1/demo-v1.json",
+  });
+}
+```
+
+Use a trusted HTTPS assembly JSON with public file URLs. Keep query parameters, credentials and fragments out of the assembly URL. The file supplies the ID. Pass `genomeName` only to require a match and omit `catalogUrl` and `customGenome`. React accepts `<GenomeViewer genomeUrl={url} />`.
+
+For a local genome project exported by WashU, pass the visitor’s selected `File` to the optional project reader. See [the local project example](http://localhost:8000/project.html) after starting the example server below.
+
+```js
+import { createBrowser } from "@twlab/eg/embed/basic";
+
+async function openLocal(element, file, signal) {
+  const { openGenomeProject } = await import("@twlab/eg/project");
+  const options = await openGenomeProject(file, { signal });
+  return createBrowser(element, { ...options, signal });
+}
+```
+
+In React, pass those same options to `<GenomeViewer {...options} />`. The ZIP reader validates up to 256 MiB of files in a worker. The options contain live files. Keep them in memory. The reader uses only the included annotations and DNA and ignores external reference links. Only select files on trusted sites. With plain HTML, use `./project.js` from the standard ZIP or installed package alongside either viewer.
+
+Zoom in to see indexed DNA or call `await viewer.getSequence("ctgA:11-85")`. The JavaScript method reads up to 1,000,000 bases without moving the viewer. Omit the region for the current view. It requires a `publicFasta` in the assembly or a local `reference` containing FASTA and index files (`fasta`, `index` and optional `gzi` for BGZF). Call `viewer.destroy()` to release the reader and cancel outstanding requests.
+
 ## React
 
 ```jsx
@@ -86,7 +118,7 @@ Run `python3 -m http.server 8000` in the extracted example ZIP or in `node_modul
 
 To use the JavaScript viewer without a bundler, copy `embed.js` next to your HTML page and use `import { createBrowser } from "./embed.js"` in a module script. For Basic, copy `embed-basic.js` from the installed package and import from `"./embed-basic.js"`. To reproduce the example tracks, serve the included `gencode-v50-hg38.json` on your site and pass its URL as `dataHub`.
 
-The examples read public data over the network. The lightweight viewers load the selected assembly from the WashU catalog by default. Supply `catalogUrl` for a different catalog or use `customGenome` and your own tracks for local data.
+The human gene examples read public data over the network. The lightweight viewers load the selected assembly from the WashU catalog by default. Supply `catalogUrl` for a different catalog or use `customGenome` and your own tracks for local data.
 
 ## Upgrading from wuepgg
 

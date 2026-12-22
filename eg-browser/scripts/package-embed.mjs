@@ -56,6 +56,7 @@ async function viewer({ standalone, basic = false }) {
   const result = await build({
     root, configFile: false, publicDir: false, envFile: false, logLevel: "error",
     define: { ...defines, __EG3_BASIC__: JSON.stringify(basic) },
+    resolve: { alias: { "@": path.join(root, "src") } },
     worker: { plugins: () => viewerPlugins(basic) },
     plugins: [...viewerPlugins(basic), react(), {
       name: "external-assembly", enforce: "pre",
@@ -124,6 +125,22 @@ function scopeStyles(css) {
   return sheet.toString();
 }
 
+async function projectReader(stage) {
+  // Separate entry, including its worker. Ordinary viewers never import the ZIP reader.
+  await build({
+    root, configFile: false, publicDir: false, envFile: false, logLevel: "error",
+    define: defines, resolve: { alias: { "@": path.join(root, "src") } },
+    worker: { plugins: () => viewerPlugins(true) },
+    plugins: viewerPlugins(true),
+    build: {
+      outDir: stage, emptyOutDir: false,
+      lib: { entry: path.join(example, "project.ts"), formats: ["es"], fileName: () => "project.js" },
+    },
+  });
+  const bytes = gzipSync(await readFile(path.join(stage, "project.js"))).byteLength;
+  console.log("Optional project reader:", bytes, "bytes gzip");
+}
+
 async function fullBrowser(stage) {
   await build({
     root, configFile: false, publicDir: false, envFile: false, logLevel: "error",
@@ -169,6 +186,7 @@ async function packageDownloads() {
     await writeFile(path.join(stage, `embed${suffix}.js`), await viewer({ standalone: true, basic }));
     await writeFile(path.join(stage, `viewer${suffix}-runtime.js`), await viewer({ standalone: false, basic }));
   }
+  await projectReader(stage);
   await fullBrowser(stage);
   // Keep the checkout private. Only the clean directory containing the built
   // runtime, typings and license files can become a public npm package.
@@ -180,11 +198,12 @@ async function packageDownloads() {
   await writeFile(path.join(stage, "THIRD_PARTY_NOTICES.txt"), await notices.text());
   for (const file of [
     "index.js", "client.js", "viewer.js", "viewer-basic.js", "embed.d.ts", "viewer.d.ts", "index.d.ts",
-    "browser.d.ts", "style.d.ts", "README.md", "index.html", "iframe.html",
+    "browser.d.ts", "style.d.ts", "README.md", "index.html", "iframe.html", "project.d.ts", "project.html",
   ]) await cp(path.join(example, file), path.join(stage, file));
   await cp(path.resolve(root, "../LICENSE.txt"), path.join(stage, "LICENSE.txt"));
   await cp(path.join(source, "api.ts"), path.join(stage, "api.d.ts"));
   await cp(hub, path.join(stage, "gencode-v50-hg38.json"));
+  await cp(path.resolve(root, "../docs/docs/use-the-browser/img/demo-genes.eg3.zip"), path.join(stage, "demo-genes.eg3.zip"));
 
   await writeEmbedDownloads(downloads, name => readFile(path.join(stage, name)));
   const packed = JSON.parse(execFileSync("npm", ["pack", "--cache", path.join(output, ".npm-cache"), "--ignore-scripts", "--json", "--pack-destination", downloads], {

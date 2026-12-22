@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import isEqual from "lodash/isEqual";
 import { loadAssembly } from "./assembly";
 import { createController, type Controller } from "./controller";
-import type { ViewerOptions } from "./api";
+import type { ViewerInput } from "./api";
 import { Panel } from "./Panel";
 
-function ConnectedViewer({ browser, options }: { browser: Controller; options: ViewerOptions }) {
+function ConnectedViewer({ browser, options }: { browser: Controller; options: ViewerInput }) {
   const { viewRegion, tracks, dataHub } = options;
   const [regionError, setRegionError] = useState(false);
   const [trackError, setTrackError] = useState(false);
@@ -67,20 +67,24 @@ function ConnectedViewer({ browser, options }: { browser: Controller; options: V
   return <Panel browser={browser} options={options} />;
 }
 
-export default function GenomeViewer(options: ViewerOptions) {
-  const { genomeName, catalogUrl } = options;
+export default function GenomeViewer(options: ViewerInput) {
+  const { genomeName, catalogUrl, genomeUrl } = options;
+  const [reference, setReference] = useState(options.reference);
+  if (!isEqual(reference, options.reference)) setReference(options.reference);
   const [customGenome, setCustomGenome] = useState(options.customGenome);
   // Inline JSON is often recreated in response to onRegionChange.
   if (!isEqual(customGenome, options.customGenome)) setCustomGenome(options.customGenome);
   const [retry, setRetry] = useState(0);
-  const request = useMemo(() => ({ genomeName, catalogUrl, customGenome }), [genomeName, catalogUrl, customGenome, retry]);
+  const request = useMemo(() => ({
+    genomeName, catalogUrl, genomeUrl, customGenome, reference,
+  }), [genomeName, catalogUrl, genomeUrl, customGenome, reference, retry]);
   const [result, setResult] = useState<{ request: typeof request; browser?: Controller }>();
   useEffect(() => {
     const abort = new AbortController();
     let instance: Controller | undefined;
     loadAssembly(request.genomeName, { ...request, signal: abort.signal }).then(config => {
       if (abort.signal.aborted) return;
-      instance = createController(config);
+      instance = createController(config, undefined, undefined, request.reference);
       setResult({ request, browser: instance });
     }).catch(() => {
       if (!abort.signal.aborted) setResult({ request });
@@ -90,7 +94,7 @@ export default function GenomeViewer(options: ViewerOptions) {
 
   if (result?.request !== request) return <div role="status">Loading genome…</div>;
   if (!result.browser) return <div role="alert">
-    Could not load this assembly. Check the genome and catalog.{" "}
+    Could not load this assembly. Check the genome ID, assembly file or catalog.{" "}
     <button type="button" onClick={() => setRetry(n => n + 1)}>Retry</button>
   </div>;
   return <ConnectedViewer browser={result.browser} options={options} />;

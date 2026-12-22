@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { zipSync } from "fflate";
 
@@ -14,6 +14,19 @@ export async function writeEmbedDownloads(destination, readMember) {
     demo[name] = await readMember(name);
     assert.ok(demo[name].length, "Missing " + name);
     await writeFile(path.join(destination, name), demo[name]);
+  }
+
+  // Published guides stay pinned to the reviewed tarball. A previous local
+  // preview may have left example files that the published viewer cannot use.
+  const { exports } = JSON.parse(await readMember("package.json"));
+  for (const name of ["project.js", "project.html", "demo-genes.eg3.zip"]) {
+    const file = path.join(destination, name);
+    if (exports["./project"]) {
+      demo[name] = await readMember(name);
+      await writeFile(file, demo[name]);
+    } else {
+      await rm(file, { force: true });
+    }
   }
 
   const basic = {

@@ -1,9 +1,9 @@
-import { Component, type ReactNode, useCallback, useState, useSyncExternalStore } from "react";
+import { Component, type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import GenomeViewer from "../components";
 import GeneSearchBoxBase from "../components/GenomeView/genomeNavigator/GeneSearchBoxBase";
 import type { ITrackModel } from "../types/track-container";
-import type { ViewerOptions } from "./api";
+import type { ViewerInput } from "./api";
 import type { Controller } from "./controller";
 import { moveRegion } from "./region";
 import "./panel.css";
@@ -65,20 +65,27 @@ class TrackBoundary extends Component<{ children: ReactNode }, { failed: boolean
   }
 }
 
-export function Panel({ browser, options }: { browser: Controller; options: ViewerOptions }) {
+export function Panel({ browser, options }: { browser: Controller; options: ViewerInput }) {
   const [shadow, setShadow] = useState<ShadowRoot>();
   const attach = useCallback((host: HTMLDivElement | null) => {
     if (host) setShadow(host.shadowRoot ?? host.attachShadow({ mode: "open" }));
   }, []);
-  const { locus, tracks } = useSyncExternalStore(browser.subscribe, browser.snapshot);
+  const { locus, tracks, sequenceError } = useSyncExternalStore(browser.subscribe, browser.snapshot);
+  const report = useRef(options.onTrackError);
+  useEffect(() => { report.current = options.onTrackError; }, [options.onTrackError]);
+  useEffect(() => {
+    if (sequenceError) report.current?.({ name: "Reference DNA", message: sequenceError });
+  }, [sequenceError]);
   return <div ref={attach} className="wuepgg-viewer">
     {shadow && createPortal(<>
       <style>{__WUEPGG_CSS__}</style>
       <section aria-label="WashU Epigenome Browser" data-theme="light">
-        {options.showNavigation !== false && <Navigation browser={browser} customGenome={!!options.customGenome} />}
+        {options.showNavigation !== false && <Navigation browser={browser} customGenome={!!(options.customGenome || options.genomeUrl)} />}
+        {sequenceError && <div role="alert">Reference DNA unavailable. {sequenceError}</div>}
         {tracks.length ? <TrackBoundary><GenomeViewer
           customGenome={browser.config} genomeName={browser.config.genome.getName()}
           viewRegion={locus.region} tracks={tracks} windowWidth={options.windowWidth}
+          sequenceSource={browser.sequenceSource}
           onTrackError={options.onTrackError}
         /></TrackBoundary> : <div role="status">No tracks selected.</div>}
       </section>

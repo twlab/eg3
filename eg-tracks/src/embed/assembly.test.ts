@@ -33,6 +33,68 @@ it("requests just the index and the selected, case-sensitive assembly", async ()
   });
 });
 
+it("loads a single hosted GenomeHub assembly using the JSON id and no catalog", async () => {
+  vi.stubGlobal("document", { baseURI: "http://localhost:5173/browser/" });
+  const publicFasta = { url: "https://data.example/ref.fa", fai: "https://data.example/ref.fa.fai" };
+  const genes = { type: "refbed", name: "Genes", url: "https://data.example/genes.gz",
+    options: { searchIndex: "https://data.example/genes.gz.names.tsv.gz" } };
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json({
+    ...assembly, publicFasta, defaultTracks: [genes], annotationTracks: { Genes: [genes] },
+  }));
+  vi.stubGlobal("fetch", fetch);
+  const config = await loadAssembly(undefined, { genomeUrl: "./files/assembly.json" });
+  expect(config.genome.getName()).toBe(id);
+  expect(config.publicFasta).toEqual(publicFasta);
+  expect(config.defaultTracks[0]).toMatchObject(genes);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledWith("http://localhost:5173/browser/files/assembly.json", expect.objectContaining({
+    credentials: "omit", referrerPolicy: "no-referrer", redirect: "error",
+  }));
+});
+
+it("requires an unambiguous public source before sending a request", async () => {
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  const genomeUrl = "https://data.example/assembly.json";
+  await expect(loadAssembly(undefined)).rejects.toThrow("genome name");
+  await expect(loadAssembly(undefined, { customGenome: assembly })).rejects.toThrow("genome name");
+  await expect(loadAssembly("../other", { genomeUrl })).rejects.toThrow("genome name");
+  await expect(loadAssembly(id, { genomeUrl, customGenome: assembly })).rejects.toThrow("combine");
+  await expect(loadAssembly(id, { genomeUrl, catalogUrl: DEFAULT_CATALOG_URL })).rejects.toThrow("combine");
+  for (const url of ["", "http://data.example/a.json", "file:///a.json", "https://user:secret@data.example/a.json",
+    "https://data.example/a.json?secret", "https://data.example/a.json#secret", "https://data.example/a.zip"]) {
+    await expect(loadAssembly(undefined, { genomeUrl: url })).rejects.toThrow("public HTTPS");
+  }
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("checks hosted identities and definitions without falling back to the catalog", async () => {
+  const genomeUrl = "https://data.example/assembly.json";
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(Response.json(assembly))
+    .mockResolvedValueOnce(Response.json(assembly))
+    .mockResolvedValueOnce(Response.json(catalog))
+    .mockResolvedValueOnce(Response.json({ ...assembly, id: "../other" }))
+    .mockResolvedValueOnce(Response.json({ ...assembly, chromosomes: [] }));
+  vi.stubGlobal("fetch", fetch);
+  expect((await loadAssembly(id, { genomeUrl })).genome.getName()).toBe(id);
+  await expect(loadAssembly("hg38", { genomeUrl })).rejects.toThrow("identity");
+  await expect(loadAssembly(undefined, { genomeUrl })).rejects.toThrow("valid id");
+  await expect(loadAssembly(undefined, { genomeUrl })).rejects.toThrow("valid id");
+  await expect(loadAssembly(undefined, { genomeUrl })).rejects.toThrow("chromosome map");
+  expect(fetch.mock.calls.map(call => call[0])).toEqual(Array(5).fill(genomeUrl));
+});
+
+it("aborts a hosted assembly request before using the result", async () => {
+  const controller = new AbortController();
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json(assembly));
+  vi.stubGlobal("fetch", fetch);
+  const loading = loadAssembly(undefined, { genomeUrl: "https://data.example/a.json", signal: controller.signal });
+  controller.abort();
+  await expect(loading).rejects.toMatchObject({ name: "AbortError" });
+  expect(fetch.mock.calls[0][1].signal.aborted).toBe(true);
+});
+
 it("uses inline JSON without any network requests or shared mutable models", async () => {
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);

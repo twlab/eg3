@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
 import { build } from "esbuild";
 import { build as buildVite } from "vite";
 import { unzipSync } from "fflate";
+import { checkGenomeEmbeds } from "./check-embed-genomes.mjs";
 import { chromium } from "playwright-core";
 
 const downloads = "docs/static/downloads/embed/";
@@ -77,6 +78,8 @@ import { createBrowser } from "@twlab/eg/embed";
 import { GenomeViewer as BasicViewer } from "@twlab/eg/viewer/basic";
 import { createBrowser as createBasic } from "@twlab/eg/embed/basic";
 import "@twlab/eg/style.css";
+import { openGenomeProject } from "@twlab/eg/project";
+import type { ViewerOptions } from "@twlab/eg/embed";
 const root = createRoot(document.querySelector("main")!);
 const tracks = [{type:"ruler",name:"Ruler"}];
 const customGenome = {id:"tiny",chromosomes:[{name:"chr1",length:9000}],defaultRegion:"chr1:11-3500"};
@@ -95,7 +98,8 @@ async function start() {
   const basic = await createBasic(document.getElementById("basic-js")!, mixed);
   Object.assign(window,{unmountBasic: () => { basic.destroy(); basicRoot.unmount(); }});
   const host = document.querySelector("aside")!;
-  const options = {genomeName:"tiny",customGenome};
+  interface HostOptions extends ViewerOptions { heading?: string; }
+  const options: HostOptions = {genomeName:"tiny",customGenome};
   const first = await createBrowser(host,options);
   first.destroy();
   const viewer = await createBrowser(host,{...options,tracks:[...tracks,{type:"geneAnnotation",name:"features"}]});
@@ -103,6 +107,22 @@ async function start() {
   viewer.on("regionChange", view => document.title = view.viewRegion);
   Object.assign(window,{viewer});
 }
+Object.assign(window, {
+  async openGenomes(genomeUrl: string, zip: File) {
+    const host = document.querySelector("aside")!;
+    const local = await openGenomeProject(zip);
+    const remote = await createBrowser(host, { genomeUrl, viewRegion: "ctgB:1-5" });
+    const localJS = await createBasic(document.querySelector<HTMLElement>("#basic-js")!, local);
+    const localRoot = createRoot(document.querySelector("#basic-react")!);
+    const render = (source: "remote" | "local") => localRoot.render(
+      <StrictMode>{source === "remote" ? <BasicViewer genomeUrl={genomeUrl} /> : <BasicViewer {...local} />}</StrictMode>);
+    render("local");
+    Object.assign(window, { remote, localJS, render,
+      closeGenomes() { remote.destroy(); localJS.destroy(); localRoot.unmount(); }
+    });
+    return remote.getSequence();
+  }
+});
 void start();
 `);
 const tsc = createRequire(path.resolve("eg-browser/package.json")).resolve("typescript/bin/tsc");
@@ -116,6 +136,8 @@ import { GenomeViewer, GenomeHub } from "@twlab/eg";
 import { createBrowser } from "@twlab/eg/embed";
 import { GenomeViewer as BasicViewer } from "@twlab/eg/viewer/basic";
 import { createBrowser as createBasic } from "@twlab/eg/embed/basic";
+import { openGenomeProject } from "@twlab/eg/project";
+if (typeof openGenomeProject !== "function") throw Error("Missing project entry");
 for (const C of [GenomeViewer, GenomeHub, BasicViewer]) renderToString(createElement(C,{genomeName:"hg38"}));
 if (typeof createBrowser !== "function" || typeof createBasic !== "function") throw Error("Missing JavaScript entry");
 `);
@@ -137,7 +159,8 @@ const files = new Map(result.outputFiles.map(f => ["/" + path.basename(f.path), 
 const chrome = process.env.CHROME_PATH;
 const browser = await chromium.launch(chrome ? { executablePath: chrome } : { channel: "chrome" });
 try {
-  const page = await browser.newPage();
+  const context = await browser.newContext();
+  const page = await context.newPage();
   page.setDefaultTimeout(15000);
   const errors = [];
   page.on("pageerror", e => { console.error(e.message); errors.push(e.message); });
@@ -167,6 +190,7 @@ try {
         ],
       } });
     }
+    if (hostname === "catalog.example.test") return route.fallback();
     if (hostname === "tracks.invalid") return route.abort();
     errors.push("Unexpected request to " + hostname);
     return route.abort();
@@ -234,6 +258,7 @@ try {
   }
   await page.evaluate(() => window.unmountBasic());
   assert.equal(await page.locator(":is(#basic-js, #basic-react) .wuepgg-viewer").count(), 0);
+  await checkGenomeEmbeds(page, zip);
   assert.deepEqual(errors, []);
   console.log("Passed packed standard and Basic React, JavaScript, types, SSR, isolation, alignment, failure and teardown checks.");
 } finally {

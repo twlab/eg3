@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import type { ViewerOptions } from "./api.js";
-export type { Track, View, ViewerOptions } from "./api.js";
+import type { ViewerInput } from "./api.js";
+export type { Track, View, ViewerInput, ViewerOptions } from "./api.js";
 
-export const GenomeViewer: ComponentType<ViewerOptions>;
+export const GenomeViewer: ComponentType<ViewerInput>;

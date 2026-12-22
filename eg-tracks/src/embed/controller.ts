@@ -2,8 +2,9 @@ import { resolveRefBedUrls } from "../geneSearch/sources";
 import type { ITrackModel } from "../types/track-container";
 import { readRemoteHub } from "../models/remoteHub";
 import type { GenomeConfig } from "../models/genomes/GenomeConfig";
-import type { Track, View } from "./api";
+import type { Track, View, ViewerOptions } from "./api";
 import { parseRegion } from "./region";
+import { createSequenceSource } from "./sequence";
 
 function checkedTracks(tracks: Track[], depth = 0): Track[] {
   if (!Array.isArray(tracks) || depth > 16) throw new TypeError("Invalid track list.");
@@ -21,7 +22,9 @@ function checkedTracks(tracks: Track[], depth = 0): Track[] {
 }
 
 /** Each host owns its view, listeners and requests, including during simultaneous mounts. */
-export function createController(config: GenomeConfig, region?: string, tracks?: Track[]) {
+export function createController(
+  config: GenomeConfig, region?: string, tracks?: Track[], reference?: ViewerOptions["reference"],
+) {
   const genomeName = config.genome.getName();
   let inline = tracks === undefined ? undefined : checkedTracks(tracks);
   let hub: Track[] | undefined;
@@ -32,11 +35,18 @@ export function createController(config: GenomeConfig, region?: string, tracks?:
   let state = {
     locus: parseRegion(config, region ?? config.defaultRegion),
     tracks: currentTracks() as Track[],
+    sequenceError: "",
   };
   let disposed = false;
   let pending: AbortController | undefined;
   const updates = new Set<() => void>();
   const changes = new Set<(view: View) => void>();
+  const sequenceSource = createSequenceSource(config, reference, error => {
+    if (disposed) return;
+    state = { ...state, sequenceError: error.message };
+    updates.forEach(update => update());
+  });
+
   function active() {
     if (disposed) throw new Error("This browser was destroyed.");
   }
@@ -52,6 +62,13 @@ export function createController(config: GenomeConfig, region?: string, tracks?:
   return {
     config,
     getView,
+    sequenceSource,
+    async getSequence(region?: string) {
+      active();
+      if (!sequenceSource) throw new Error("This assembly has no indexed FASTA reference.");
+      const { chr, start, end } = region === undefined ? state.locus : parseRegion(config, region);
+      return sequenceSource.read(chr, start - 1, end);
+    },
     snapshot: () => state,
     subscribe(update: () => void) {
       updates.add(update);
@@ -67,7 +84,7 @@ export function createController(config: GenomeConfig, region?: string, tracks?:
       active();
       const locus = parseRegion(config, input);
       if (locus.region === state.locus.region) return;
-      state = { ...state, locus };
+      state = { ...state, locus, sequenceError: "" };
       updates.forEach(update => update());
       changes.forEach(listener => listener(getView()));
     },
@@ -104,6 +121,10 @@ export function createController(config: GenomeConfig, region?: string, tracks?:
     },
     destroy() {
       disposed = true;
+      // Hosts can retain a destroyed handle while preparing the next project.
+      inline = hub = undefined;
+      state = { ...state, tracks: [] };
+      sequenceSource?.dispose();
       pending?.abort();
       updates.clear();
       changes.clear();

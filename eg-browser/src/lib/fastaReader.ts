@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import type { SequenceSource } from "wuepgg3-track";
+import { ReferenceJob, type IndexProgress } from "wuepgg3-track/src/lib/referenceJob";
 import { SequenceData } from "wuepgg3-track/src/models/SequenceData";
 import type { Chromosomes, LocalFastaFiles, ReferenceInput } from "./fastaBytes";
 import type { AssemblyInput, ParsedAssembly, Request } from "./fasta.worker";
 import { copyOnly } from "./rememberedFiles/storage";
 import FastaWorker from "./fasta.worker?worker";
 
-export type IndexProgress = { bytes: number; total: number };
+export type { IndexProgress } from "wuepgg3-track/src/lib/referenceJob";
+type FastaJob = ReferenceJob<Request>;
 
 export interface FastaReader extends SequenceSource {
   readonly filename: string;
@@ -23,44 +25,7 @@ export function projectFasta(source?: FastaReader) {
   return source && localFiles.get(source);
 }
 
-// One worker owns the index, byte cache and any outstanding reads for a
-// reference. Files are structured-cloned as handles, never read in full.
-class ReferenceJob {
-  private worker = new FastaWorker();
-  private nextId = 0;
-  private pending = new Map<number, { resolve: (result: unknown) => void; reject: (error: Error) => void }>();
-  private stopped = false;
-
-  constructor(progress?: (value: IndexProgress) => void) {
-    this.worker.onmessage = ({ data }) => {
-      const callback = this.pending.get(data.id);
-      if (!callback) return;
-      if (data.progress) return progress?.(data.progress);
-      this.pending.delete(data.id);
-      if (data.error) callback.reject(new Error(data.error));
-      else callback.resolve(data.result);
-    };
-    this.worker.onerror = () => this.stop("Could not run the FASTA reader. Try reconnecting the files.");
-  }
-
-  async run<T>(job: Request): Promise<T> {
-    if (this.stopped) throw new Error("The reference was detached.");
-    const id = this.nextId++;
-    return new Promise<T>((resolve, reject) => {
-      this.pending.set(id, { resolve: result => resolve(result as T), reject });
-      this.worker.postMessage({ id, job });
-    });
-  }
-
-  stop(message = "Cancelled") {
-    this.stopped = true;
-    this.worker.terminate();
-    this.pending.forEach(({ reject }) => reject(new Error(message)));
-    this.pending.clear();
-  }
-}
-
-function reader(job: ReferenceJob, input: ReferenceInput, generated?: File): FastaReader {
+function reader(job: FastaJob, input: ReferenceInput, generated?: File): FastaReader {
   const source: FastaReader = {
     filename: "url" in input ? "Remote FASTA" : input.fasta.name,
     remote: "url" in input,
@@ -89,7 +54,7 @@ function reader(job: ReferenceJob, input: ReferenceInput, generated?: File): Fas
 // An automatic reconnect belongs to the active assembly. Cancel a pending
 // connection when the user changes sessions or chooses a different source.
 export function connectSavedFasta(input: ReferenceInput, chromosomes: Chromosomes) {
-  const job = new ReferenceJob();
+  const job = new ReferenceJob<Request>(new FastaWorker());
   const ready = job.run({ type: "open", input, chromosomes }).then(() => reader(job, input));
   return { ready, cancel: () => job.stop() };
 }
@@ -97,7 +62,7 @@ export function connectSavedFasta(input: ReferenceInput, chromosomes: Chromosome
 // Only a successful attachment hands the worker to the session. Replacing a
 // pending operation or unmounting its panel cancels network and parsing work.
 export function useFastaJob() {
-  const active = useRef<ReferenceJob | null>(null);
+  const active = useRef<FastaJob | null>(null);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<IndexProgress>();
   useEffect(() => () => { active.current?.stop(); active.current = null; }, []);
@@ -109,10 +74,10 @@ export function useFastaJob() {
     setBusy(false);
   }
 
-  async function run<T>(operation: (worker: ReferenceJob) => Promise<T>, retain = false) {
+  async function run<T>(operation: (worker: FastaJob) => Promise<T>, retain = false) {
     active.current?.stop();
     setProgress(undefined);
-    const worker = active.current = new ReferenceJob(setProgress);
+    const worker = active.current = new ReferenceJob<Request>(new FastaWorker(), setProgress);
     setBusy(true);
     try {
       const result = await operation(worker);

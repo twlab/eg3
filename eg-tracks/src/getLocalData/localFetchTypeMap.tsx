@@ -41,7 +41,13 @@ const TEXT_TYPES = [
   "longrangecolor",
 ];
 
-let cachedLocalFetchInstance: { [key: string]: any } = {};
+const cachedLocalFetchInstance: { [key: string]: any } = {};
+
+// Embedded rows own their unique reader IDs. Once a row is removed or
+// replaced, its Tabix reader must no longer retain the project's Files.
+export function releaseLocalReader(id: string | number) {
+  delete cachedLocalFetchInstance[id];
+}
 
 export const workerLocalFetchTypeMap: { [key: string]: any } = LOCAL_TYPES.reduce(
   (map, type) => {

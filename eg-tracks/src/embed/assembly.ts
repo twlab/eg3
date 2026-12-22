@@ -10,17 +10,26 @@ export const DEFAULT_CATALOG_URL =
 
 export interface AssemblyOptions {
   catalogUrl?: string;
+  /** A single exported assembly file, bypassing the catalog and GenArk. */
+  genomeUrl?: string;
   /** Serialized site assembly. This takes precedence over all catalog requests. */
   customGenome?: unknown;
   signal?: AbortSignal;
 }
 
-function publicCatalog(value: string) {
-  const url = new URL(value, globalThis.document?.baseURI);
+function publicGenomeUrl(value: string, suffix: ".json" | "/index.json") {
+  const invalid = () => new Error(`Use a public HTTPS genome URL ending in ${suffix}`);
+  if (typeof value !== "string" || !value.trim()) throw invalid();
+  let url: URL;
+  try {
+    url = new URL(value, globalThis.document?.baseURI);
+  } catch {
+    throw invalid(); // URL parser errors may include private credentials.
+  }
   const local = url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
-  if ((!local && url.protocol !== "https:") || !url.pathname.endsWith("/index.json") ||
+  if ((!local && url.protocol !== "https:") || !url.pathname.endsWith(suffix) ||
       url.username || url.password || /[?#]/.test(url.href)) {
-    throw new Error("Use a public HTTPS genome catalog ending in /index.json");
+    throw invalid();
   }
   return url;
 }
@@ -47,14 +56,29 @@ function normalizeCatalogDefaults(data: unknown, id: string) {
 
 /** Resolve one assembly without registering it globally or loading the full genome picker. */
 export async function loadAssembly(
-  genomeName: string,
-  { catalogUrl = DEFAULT_CATALOG_URL, customGenome, signal }: AssemblyOptions = {},
+  genomeName: string | undefined,
+  { catalogUrl, genomeUrl, customGenome, signal }: AssemblyOptions = {},
 ): Promise<GenomeConfig> {
   signal?.throwIfAborted();
+  if (genomeUrl !== undefined) {
+    if (catalogUrl !== undefined || customGenome !== undefined) {
+      throw new Error("Do not combine genomeUrl with catalogUrl or customGenome");
+    }
+    if (genomeName !== undefined && !isSiteAssemblyId(genomeName)) throw new Error("Invalid genome name");
+    const file = publicGenomeUrl(genomeUrl, ".json");
+    const data = await readGenomeJson(file.href, signal);
+    signal?.throwIfAborted();
+    // The exported ID, not the filename or display label, identifies the assembly.
+    if (!data || typeof data !== "object" || !("id" in data) || !isSiteAssemblyId(data.id)) {
+      throw new Error("Expected an assembly JSON file with a valid id");
+    }
+    return parseSiteGenome(data, genomeName ?? data.id);
+  }
+
   if (!isSiteAssemblyId(genomeName)) throw new Error("Invalid genome name");
   if (customGenome !== undefined) return parseSiteGenome(customGenome, genomeName);
 
-  const index = publicCatalog(catalogUrl);
+  const index = publicGenomeUrl(catalogUrl === undefined ? DEFAULT_CATALOG_URL : catalogUrl, "/index.json");
   const { ids, ucscGenArk, hprc } = parseGenomeIndex(await readGenomeJson(index.href, signal));
   signal?.throwIfAborted();
   if (!ids.has(genomeName)) {
