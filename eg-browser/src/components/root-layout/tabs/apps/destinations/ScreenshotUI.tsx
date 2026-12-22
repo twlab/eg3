@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowDownTrayIcon, ArrowPathIcon, ChevronDownIcon } from "@heroicons/react/24/outline";
 import { downloadFigure, figureName, pdfIssue, pngIssue, type Figure } from "@/lib/figureDownload";
 import FigureRows, { type Capture } from "./FigureRows";
+import { buildFigureRecord, figureLinks, recordName } from "./figureRecord";
 import { composeFigure, locationText, type Row, type Snapshot, type Styling } from "./figureSvg";
 import "./AppForms.css";
 import "./Screenshot.css";
@@ -81,6 +82,8 @@ export default function ScreenshotUI({ snapshot, otherRows, empty, darkTheme, re
   });
   const [excluded, setExcluded] = useState(new Set<string>());
   const [scale, setScale] = useState(2);
+  const [withRecord, setWithRecord] = useState(false);
+  const [approvedLinks, setApprovedLinks] = useState<string[]>([]);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const ready = capture && capture.snapshot === snapshot;
@@ -89,6 +92,8 @@ export default function ScreenshotUI({ snapshot, otherRows, empty, darkTheme, re
     const rows = capture.rows.filter(row => !excluded.has(row.id));
     return rows.length ? composeFigure(snapshot, rows, style) : null;
   }, [capture, snapshot, excluded, style]);
+  const links = useMemo(() => withRecord && snapshot && figure ? figureLinks(snapshot, figure) : [],
+    [withRecord, snapshot, figure]);
   const pdfWarning = figure ? pdfIssue(figure) : "";
   const pngWarning = figure ? pngIssue(figure, scale) : "";
   const skipped = ready ? capture.skipped : [];
@@ -100,7 +105,11 @@ export default function ScreenshotUI({ snapshot, otherRows, empty, darkTheme, re
     setBusy(format);
     setError("");
     try {
-      await downloadFigure(figure, format, figureName(snapshot.genome, snapshot.region, style.title), scale);
+      const stem = withRecord ? recordName(snapshot, style.title) : figureName(snapshot.genome, snapshot.region, style.title);
+      const record = withRecord
+        ? buildFigureRecord(snapshot, figure, style, stem, format, scale, approvedLinks)
+        : undefined;
+      await downloadFigure(figure, format, stem, scale, record);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to save the figure. Please try again.");
     } finally {
@@ -115,6 +124,7 @@ export default function ScreenshotUI({ snapshot, otherRows, empty, darkTheme, re
         <strong>{snapshot && locationText(snapshot) || "Current view"}</strong>
         <button className="eg-figure-retake" disabled={!!busy || (!ready && !empty)} onClick={() => {
           setError("");
+          setApprovedLinks([]);
           setCapture(undefined);
           retake();
         }}>
@@ -160,7 +170,10 @@ export default function ScreenshotUI({ snapshot, otherRows, empty, darkTheme, re
               </label>
             </div>
             <div className="eg-app-row eg-figure-options">
-              <TrackPicker rows={capture.rows} excluded={excluded} change={setExcluded} />
+              <TrackPicker rows={capture.rows} excluded={excluded} change={ids => {
+                setApprovedLinks([]);
+                setExcluded(ids);
+              }} />
               {([["coordinates", "Coordinates"], ["dividers", "Row dividers"], ["highlights", "Highlights"]] as const)
                 .map(([key, name]) => key === "highlights" && !snapshot?.highlights.length ? null : (
                   <label key={key}>
@@ -184,6 +197,37 @@ export default function ScreenshotUI({ snapshot, otherRows, empty, darkTheme, re
           </div>
           {figure ? (
             <>
+              <div className="eg-figure-record">
+                <div className="eg-app-row eg-figure-options">
+                  <label>
+                    <input type="checkbox" checked={withRecord} onChange={event => {
+                      setWithRecord(event.target.checked);
+                      setApprovedLinks([]);
+                    }} />Include figure record (ZIP)
+                  </label>
+                  {links.length > 0 && (
+                    <label>
+                      <input type="checkbox" checked={!!approvedLinks.length}
+                        onChange={event => setApprovedLinks(event.target.checked ? links : [])} />
+                      Include public file URLs ({links.length})
+                    </label>
+                  )}
+                </div>
+                {withRecord && (
+                  <div className="eg-figure-note">
+                    The JSON includes coordinates even when hidden, track labels, source IDs, visible metadata and settings.
+                    Check labels for private filenames.
+                    {approvedLinks.length > 0 && (
+                      <>
+                        {" "}Check that these links are public before sharing.
+                        <ul aria-label="File URLs included in the record">
+                          {approvedLinks.map(url => <li key={url}>{url}</li>)}
+                        </ul>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
               <div className="eg-app-row eg-figure-downloads">
                 <button className="eg-action" disabled={!!busy} onClick={() => save("svg")}>
                   <ArrowDownTrayIcon width={16} aria-hidden="true" />Download SVG

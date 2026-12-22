@@ -1,0 +1,220 @@
+{
+  "format": "eg3-figure",
+  "version": 1,
+  "browserVersion": "64.9.0",
+  "edition": "Full",
+  "build": "1797967801720",
+  "capturedAt": "2026-12-22T19:30:26.175Z",
+  "view": {
+    "assembly": "mm10",
+    "regionSet": false,
+    "browserRegion": "chr6:52140000-52280000",
+    "intervalCoordinateSystem": "0-based, half-open",
+    "intervals": [
+      {
+        "chromosome": "chr6",
+        "start": 52139999,
+        "end": 52280000,
+        "strand": "+"
+      }
+    ]
+  },
+  "figure": {
+    "file": "CH12-histone-marks.svg",
+    "format": "svg",
+    "scale": 1,
+    "widthPx": 1350,
+    "heightPx": 382
+  },
+  "layout": {
+    "width": 1350,
+    "height": 382,
+    "plotWidth": 1174,
+    "labelWidth": 160,
+    "title": "CH12 histone marks",
+    "fontSize": 12,
+    "background": "White",
+    "coordinates": true,
+    "dividers": true,
+    "metadata": true,
+    "colorKey": true,
+    "highlights": []
+  },
+  "tracks": [
+    {
+      "row": 1,
+      "label": "Ruler",
+      "type": "ruler",
+      "source": {
+        "kind": "browser"
+      },
+      "top": 55,
+      "height": 40,
+      "plotHeight": 40,
+      "flip": false,
+      "options": {
+        "height": 40
+      },
+      "axisDomains": [],
+      "metadata": [
+        {
+          "term": "mark",
+          "value": "",
+          "color": "rgb(255, 255, 255)"
+        }
+      ]
+    },
+    {
+      "row": 2,
+      "label": "CH12 H3K4me1",
+      "type": "bigwig",
+      "source": {
+        "kind": "remote",
+        "url": "https://vizhub.wustl.edu/public/misc/dynamicTrack/markers/ENCFF051LQD_H3K4me1.bigWig"
+      },
+      "top": 100,
+      "height": 59,
+      "plotHeight": 59,
+      "flip": false,
+      "options": {
+        "displayMode": "auto",
+        "height": 59,
+        "color": "#106f99",
+        "color2": "darkorange",
+        "aggregateMethod": "MEAN",
+        "smooth": 0,
+        "yScale": "auto",
+        "colorAboveMax": "red",
+        "color2BelowMin": "darkgreen",
+        "ensemblStyle": false
+      },
+      "axisDomains": [
+        [
+          6.6921731596407685,
+          0
+        ]
+      ],
+      "metadata": [
+        {
+          "term": "mark",
+          "value": "H3K4me1",
+          "color": "rgb(16, 111, 153)"
+        }
+      ]
+    },
+    {
+      "row": 3,
+      "label": "CH12 H3K27ac",
+      "type": "bigwig",
+      "source": {
+        "kind": "remote",
+        "url": "https://vizhub.wustl.edu/public/misc/dynamicTrack/markers/ENCFF096TSJ_H3K27ac.bigWig"
+      },
+      "top": 164,
+      "height": 59,
+      "plotHeight": 59,
+      "flip": false,
+      "options": {
+        "displayMode": "auto",
+        "height": 59,
+        "color": "#b94a43",
+        "color2": "darkorange",
+        "aggregateMethod": "MEAN",
+        "smooth": 0,
+        "yScale": "auto",
+        "colorAboveMax": "red",
+        "color2BelowMin": "darkgreen",
+        "ensemblStyle": false
+      },
+      "axisDomains": [
+        [
+          11.08848845127017,
+          0
+        ]
+      ],
+      "metadata": [
+        {
+          "term": "mark",
+          "value": "H3K27ac",
+          "color": "rgb(185, 74, 67)"
+        }
+      ]
+    },
+    {
+      "row": 4,
+      "label": "CH12 H3K4me3",
+      "type": "bigwig",
+      "source": {
+        "kind": "remote",
+        "url": "https://vizhub.wustl.edu/public/misc/dynamicTrack/markers/ENCFF011TAF_H3K4me3.bigWig"
+      },
+      "top": 228,
+      "height": 59,
+      "plotHeight": 59,
+      "flip": false,
+      "options": {
+        "displayMode": "auto",
+        "height": 59,
+        "color": "#298565",
+        "color2": "darkorange",
+        "aggregateMethod": "MEAN",
+        "smooth": 0,
+        "yScale": "auto",
+        "colorAboveMax": "red",
+        "color2BelowMin": "darkgreen",
+        "ensemblStyle": false
+      },
+      "axisDomains": [
+        [
+          34.68631765116816,
+          0
+        ]
+      ],
+      "metadata": [
+        {
+          "term": "mark",
+          "value": "H3K4me3",
+          "color": "rgb(41, 133, 101)"
+        }
+      ]
+    },
+    {
+      "row": 5,
+      "label": "CH12 H3K36me3",
+      "type": "bigwig",
+      "source": {
+        "kind": "remote",
+        "url": "https://vizhub.wustl.edu/public/misc/dynamicTrack/markers/ENCFF700XWH_H3K36me3.bigWig"
+      },
+      "top": 292,
+      "height": 59,
+      "plotHeight": 59,
+      "flip": false,
+      "options": {
+        "displayMode": "auto",
+        "height": 59,
+        "color": "#754d9f",
+        "color2": "darkorange",
+        "aggregateMethod": "MEAN",
+        "smooth": 0,
+        "yScale": "auto",
+        "colorAboveMax": "red",
+        "color2BelowMin": "darkgreen",
+        "ensemblStyle": false
+      },
+      "axisDomains": [
+        [
+          9.578144490718842,
+          0
+        ]
+      ],
+      "metadata": [
+        {
+          "term": "mark",
+          "value": "H3K36me3",
+          "color": "rgb(117, 77, 159)"
+        }
+      ]
+    }
+  ]
+}

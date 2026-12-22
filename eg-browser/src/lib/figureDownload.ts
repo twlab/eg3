@@ -99,12 +99,18 @@ async function pdfBlob(figure: Figure) {
 
 export async function downloadFigure(
   figure: Figure, format: "svg" | "png" | "pdf", baseName: string, scale: number,
+  record?: object,
 ): Promise<void> {
   if (!figure.svg || !Number.isFinite(figure.width + figure.height) || figure.width <= 0 || figure.height <= 0) {
     throw new Error("The figure is empty. Retake the screenshot and try again.");
   }
   const blob = format === "pdf" ? await pdfBlob(figure)
     : format === "png" ? await pngBlob(figure, scale) : svgBlob(figure);
+  if (record) {
+    const { figureArchive } = await import("./figureArchive");
+    downloadBlob(await figureArchive(blob, format, baseName, record), baseName + ".zip");
+    return;
+  }
   downloadBlob(blob, baseName + "." + format);
 }
 

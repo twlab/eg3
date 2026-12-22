@@ -3,8 +3,12 @@ import { layoutLabels } from "@/lib/figureLabels";
 import { needsUnicodeFont, type Figure } from "@/lib/figureDownload";
 
 export interface Snapshot {
+  capturedAt: string;
+  intervals: { chromosome: string; start: number; end: number; strand: "+" | "-" }[];
   tracks: ITrackModel[];
   trackData: Record<string, {
+    trackModel: ITrackModel;
+    configOptions: Record<string, unknown>;
     trackState: { groupScale?: unknown };
     visData?: {
       visRegion: DisplayedRegionModel;
@@ -93,6 +97,13 @@ export function readRow(root: HTMLElement, track: ITrackModel, dividers: number[
 
 export type Row = NonNullable<ReturnType<typeof readRow>>;
 
+// Record the geometry actually drawn, including extra room for wrapped labels.
+export interface ComposedFigure extends Figure {
+  labelWidth: number;
+  layout: { row: Row; top: number; height: number }[];
+  highlights: { x: number; width: number; color: string }[];
+}
+
 function element<K extends keyof SVGElementTagNameMap>(
   tag: K, attributes: Record<string, string | number> = {},
 ) {
@@ -160,7 +171,9 @@ function appendColorKey(
 
 // Build one self-contained source for the fit preview, SVG, PDF and PNG.
 // All x positions remain in browser pixels, independent of preview zoom.
-export function composeFigure(snapshot: Snapshot, rows: Row[], style: Styling): Figure {
+export function composeFigure(snapshot: Snapshot, rows: Row[], style: Styling): ComposedFigure {
+  const layout: ComposedFigure["layout"] = [];
+  const highlights: ComposedFigure["highlights"] = [];
   const dark = style.background === "Dark";
   const fg = dark ? "#f5f7fa" : "#202832";
   const bg = dark ? "#222222" : "#ffffff";
@@ -210,6 +223,7 @@ export function composeFigure(snapshot: Snapshot, rows: Row[], style: Styling): 
       width: left - axisWidth - 12, height: row.height, fontSize: style.fontSize,
       color: row.color || fg,
     }, measure);
+    layout.push({ row, top: y, height: legend.height });
     const group = element("g", { id: "track-" + (index + 1) });
     const name = element("title");
     name.textContent = row.label;
@@ -278,7 +292,9 @@ export function composeFigure(snapshot: Snapshot, rows: Row[], style: Styling): 
       const start = left + item.xPos - snapshot.xOffset;
       const x = Math.max(left, start);
       const end = Math.min(plotRight, start + item.width);
-      if (end > x) root.append(element("rect", { x, y: top, width: end - x, height: plotBottom - top, fill: item.color }));
+      if (!(end > x)) continue;
+      highlights.push({ x: x - left, width: end - x, color: item.color });
+      root.append(element("rect", { x, y: top, width: end - x, height: plotBottom - top, fill: item.color }));
     }
   }
   // Vector editors and svg2pdf cannot rely on the browser's stylesheet.
@@ -289,5 +305,5 @@ export function composeFigure(snapshot: Snapshot, rows: Row[], style: Styling): 
     .replace(/var\(--bg-color(?:,[^)]*)?\)/g, style.background === "Transparent" ? "transparent" : bg);
   const unsupportedPdfText = Array.from(root.querySelectorAll("text"))
     .some(node => needsUnicodeFont(node.textContent || ""));
-  return { svg, width, height, unsupportedPdfText };
+  return { svg, width, height, unsupportedPdfText, labelWidth: left - 1, layout, highlights };
 }

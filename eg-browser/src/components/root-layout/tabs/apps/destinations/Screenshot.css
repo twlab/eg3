@@ -32,6 +32,19 @@
   overflow: auto;
   padding-bottom: 6px;
 }
+.eg-figure-record { padding: 0 14px 6px; }
+.eg-figure-note { color: var(--panel-muted); font-size: 12px; line-height: 1.5; margin: 3px 0; }
+.eg-figure-note ul {
+  max-height: 96px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  margin: 6px 0;
+  padding: 4px 8px;
+  background: var(--panel-header);
+  border: 1px solid var(--panel-line);
+  border-radius: 4px;
+}
+.eg-figure-note li + li { padding-top: 3px; }
 .eg-figure-downloads { padding: 4px 14px 12px; }
 .eg-figure-downloads > .eg-app-row { margin-left: auto; }
 .eg-figure-downloads span, .eg-figure-preview span { color: var(--panel-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
