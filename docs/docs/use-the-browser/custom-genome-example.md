@@ -49,6 +49,10 @@ Use the back arrow to return to the start page. Try either route and repeat the 
 
 To try your own round trip, return to `ctgA:11-85`, choose **Tracks → Save Genome Project → Local project**, check **Include local FASTA in the ZIP** and click **Download project ZIP**. [Open the saved project](./pick-genome.md#genome-project) in another browser profile and compare the sequence and both transcripts.
 
+## Try real data
+
+[Open the complete budding yeast reference or fruit fly chromosome 4](./real-genomes.md). Compare two genes on opposite strands or identify an extra exon in one of four fly transcripts. Each example includes an intact project ZIP and a separate FASTA and GTF download.
+
 ## Measure larger files
 
 The [benchmark instructions](https://github.com/twlab/eg3/tree/main/scripts/benchmarks) show how to generate larger synthetic files on your computer and time each step, from preparing the FASTA to finding both isoforms. You can also use **Download .fai** after the first scan and select that index together with the unchanged FASTA next time.

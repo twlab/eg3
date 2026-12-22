@@ -74,6 +74,12 @@ jobs:
           node --test scripts/benchmarks/*.test.mjs
           node scripts/benchmarks/run.mjs
 
+      - name: Rebuild real genome examples and verify the four import paths offline
+        run: |
+          node scripts/genome-examples/build.mjs
+          node --test scripts/genome-examples/data.test.mjs
+          node scripts/genome-examples/check-browser.mjs
+
       - name: Test toolbar actions and layout in Chrome
         run: node scripts/check-tools.mjs
 
@@ -126,10 +132,14 @@ jobs:
         run: yarn workspace eg3-docs build
 
       - name: Test packaged browser in Chrome
-        run: yarn test:embed
+        run: |
+          yarn test:embed
+          node scripts/genome-examples/check-guide.mjs
 
       - name: Verify the published documentation downloads
-        run: yarn workspace eg3-docs build:site
+        run: |
+          yarn workspace eg3-docs build:site
+          node scripts/genome-examples/check-guide.mjs
 
       # Compare with the actual base of the PR or push, including its own lockfile.
       - name: Check out the previous revision

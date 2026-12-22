@@ -11,6 +11,8 @@ yarn workspace eg3-docs start
 
 For a production-mode preview of the current source, run `yarn workspace eg3-docs build` and `yarn test:embed`. These commands build and test the browser package in your checkout. A development build can differ from the package on npm.
 
+Both previews and the public guide rebuild the [yeast and fly downloads](../scripts/genome-examples/README.md) offline from the checked-in FASTA and GTF files. The guide offers in-page exploration when its embed package supports project ZIPs (64.2.0 or later).
+
 ## Publishing
 
 1. Open an EG3 PR and review the preview. Merge into `main` after [CI](https://github.com/twlab/eg3/actions/workflows/ci.yml) passes.
