@@ -1,0 +1,70 @@
+[
+  {
+    "id": "yeast-r64-115",
+    "title": "Budding yeast, complete reference",
+    "species": "Saccharomyces cerevisiae",
+    "assembly": "R64-1-1",
+    "accession": "GCA_000146045.2",
+    "annotation": "SGD",
+    "sequences": 17,
+    "bases": 12157105,
+    "transcripts": 7127,
+    "loci": 7127,
+    "region": "II:276000-281000",
+    "symbol": "GAL1",
+    "geneId": "YBR020W",
+    "isoforms": [
+      "YBR020W_mRNA"
+    ],
+    "dnaRegion": "II:279021-279060",
+    "dna": "ATGACTAAATCTCATTCAGAAGAAGTGATTGTACCTGAGT",
+    "sources": {
+      "fa": {
+        "url": "https://ftp.ensembl.org/pub/release-115/fasta/saccharomyces_cerevisiae/dna/Saccharomyces_cerevisiae.R64-1-1.dna.toplevel.fa.gz",
+        "archiveSha256": "a9953096d6a041a01a4cb5352b0232ee9373bf4c050fb23cb7ae673b2e1bb528",
+        "inputSha256": "35cc97fccb91762c7a1f0f71b4adb1037b143d48b63fbd3b3f8bad45e5afa44c"
+      },
+      "gtf": {
+        "url": "https://ftp.ensembl.org/pub/release-115/gtf/saccharomyces_cerevisiae/Saccharomyces_cerevisiae.R64-1-1.115.gtf.gz",
+        "archiveSha256": "5b20bb9a1ab7068fee9148f646ca1c12e68d656faddd5fde4ec8537dd26b9e89",
+        "inputSha256": "8c43c98a3a0db24c9e53fd9d460f096c48de0eabefd955fd25d044c948692623"
+      }
+    }
+  },
+  {
+    "id": "fly-4-115",
+    "title": "Fruit fly, chromosome 4 only",
+    "species": "Drosophila melanogaster",
+    "assembly": "BDGP6.54",
+    "accession": "GCA_000001215.4",
+    "annotation": "FlyBase",
+    "contig": "4",
+    "sequences": 1,
+    "bases": 1348131,
+    "transcripts": 915,
+    "loci": 684,
+    "region": "4:697000-722000",
+    "symbol": "ey",
+    "geneId": "FBgn0005558",
+    "isoforms": [
+      "FBtr0089235",
+      "FBtr0089236",
+      "FBtr0100395",
+      "FBtr0100396"
+    ],
+    "dnaRegion": "4:707492-707531",
+    "dna": "ACAATGTGATTGCAATGAGAAATTTACCCTGTTTGGGTAC",
+    "sources": {
+      "fa": {
+        "url": "https://ftp.ensembl.org/pub/release-115/fasta/drosophila_melanogaster/dna/Drosophila_melanogaster.BDGP6.54.dna.toplevel.fa.gz",
+        "archiveSha256": "f4e13ad38156784b7bc2ed2ddab0e09f0da0964acd90c9a75348862429e136c1",
+        "inputSha256": "37be8963b84dd00b5faa1b0fa6c9bcd8ae8143609b29978b61b012a4b65510ad"
+      },
+      "gtf": {
+        "url": "https://ftp.ensembl.org/pub/release-115/gtf/drosophila_melanogaster/Drosophila_melanogaster.BDGP6.54.115.gtf.gz",
+        "archiveSha256": "a2e52d7672380dcf8acbd6dc6383ce57e65da006f39e1ae5d60c39b5444a332e",
+        "inputSha256": "b23a3360356cb962c305c7c58018c55604aac8214ba4acccca34580a888ce3d7"
+      }
+    }
+  }
+]

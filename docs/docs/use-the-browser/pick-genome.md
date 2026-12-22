@@ -89,7 +89,7 @@ Open **Add custom genome** on the start page. The Browser saves your assembly on
 
 ### Open a FASTA with searchable genes {#fasta-genes}
 
-[Download the worked example](./custom-genome-example.md) to try the same assembly with GTF, GFF3 or a saved project and check the sequence and both isoforms.
+[Download the worked example](./custom-genome-example.md) to try the same assembly with GTF, GFF3 or a saved project and check the sequence and both isoforms. For real annotations, [compare yeast genes or fly transcripts](./real-genomes.md).
 
 1. Choose **Add custom genome → FASTA or sizes**. Drop your local FASTA and one GTF or GFF3 together, in either order. Or click **Example FASTA + genes** to try a small synthetic assembly without downloading anything.
 2. Check the **Assembly ID**, transcript count and **Track label**. Use an unused ID and give the track a descriptive label, such as `Example genes`.

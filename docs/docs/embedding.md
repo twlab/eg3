@@ -227,6 +227,8 @@ For TypeScript, `ViewerInput` covers both forms. `ViewerOptions` remains the int
 
 For React, store the returned options in state and render `<GenomeViewer {...options} />`. Pass `{ signal }` as the second argument to `openGenomeProject` to cancel a pending read. For plain HTML, see `project.html` in the standard viewer ZIP. You can use its `project.js` beside either version of `embed.js`.
 
+To test your own integration, try the [yeast and fly projects](use-the-browser/real-genomes.md) and compare the isoforms and bases with the expected results.
+
 The reader checks the project in a worker, restores the saved region and searchable refBed files, and uses only DNA included in the ZIP. It skips saved external FASTA links. A project can contain up to 100 gene tracks and 256 MiB of files. Keep the ZIP intact. A GenomeHub export is for static hosting and uses a different format.
 
 The viewer does not upload the project or save it across reloads. A host page can still access the files a visitor selects. Only open private data on a site you trust. Keep the returned options in memory because they contain live `File` objects.
