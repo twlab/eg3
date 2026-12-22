@@ -46,6 +46,7 @@ import {
   type PickerCollection,
 } from "./pickerCollections";
 
+import ExampleProjects from "./ExampleProjects";
 import GenArkResults from "./GenArkResults";
 import HprcResults from "./HprcResults";
 
@@ -82,6 +83,7 @@ function ShowMore<T>({ items, limit, unit, render }: {
 
 type Props = {
   variant?: "root" | "tab";
+  showExamples?: boolean;
   onClose?: () => void;
   /** When provided, clicking an assembly calls this instead of creating a session */
   onSelectGenome?: (genome: SpeciesInfo, assemblyName: string) => void;
@@ -91,6 +93,7 @@ type Props = {
 
 export default function GenomePicker({
   variant = "tab",
+  showExamples = false,
   onClose,
   onSelectGenome,
   currentCollection,
@@ -571,6 +574,9 @@ export default function GenomePicker({
           </button>
         )}
       </div>
+      {root && showExamples && !exploring && !searchQuery.trim() && (
+        <ExampleProjects onChoose={() => { setSelection(null); setFailed(null); }} />
+      )}
       {exploring && genArk ? (
         <GenArkResults
           source={genArk}

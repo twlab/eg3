@@ -56,7 +56,7 @@ export async function checkStartup(browser, dist, site) {
       }
       assert.ok(!scripts.some(file => /3Dmol-min|G3dViewer|ThreedmolContainer|DynamicRenderers|DynamicRecord|InteractionPanel|gifenc|mediabunny/.test(file)));
       const early = scripts.map(file => path.basename(file)).filter(name =>
-        /^(TracksTab|AppsTab|ShareTab|hicSource|VcfSource)-/.test(name));
+        /^(TracksTab|AppsTab|ShareTab|hicSource|VcfSource|OpenGenomeProject|project\.worker)-/.test(name));
       assert.deepEqual(early, [], "Defer panel and data readers until requested");
       assert.deepEqual(files, ["mirror", "incompatible"].includes(scenario) ? [hg38] : []);
       assert.deepEqual(requests, scenario === "mirror" ? [] :

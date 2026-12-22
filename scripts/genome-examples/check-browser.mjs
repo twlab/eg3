@@ -22,6 +22,68 @@ async function openProject(page, { id }) {
   await button(panel, "Open project").click();
 }
 
+async function openExample(page, { id, title }) {
+  const group = page.getByRole("group", { name: "Example projects" });
+  const choose = group.getByRole("button", { name: new RegExp(title.split(",")[0]) });
+  const dialog = page.getByRole("dialog");
+  const panel = dialog.getByRole("region", { name: "Open genome project" });
+  const url = "https://epgg.github.io/downloads/genomes/" + id + ".eg3.zip";
+  const headers = { "access-control-allow-origin": "*" };
+  const serve = (file = id) => page.route(url, route => route.fulfill({
+    path: fileURLToPath(new URL(file + ".eg3.zip", downloads)), headers,
+  }), { times: 1 });
+
+  // inBrowser rejects all external requests. Allow only the chosen ZIP, once
+  // per click, so prefetching or fetching again during gene search fails.
+  await button(page, "Choose a genome").click();
+  await group.waitFor();
+  const search = field(page, "Search for a genome");
+  await search.fill("hg38");
+  await group.waitFor({ state: "hidden" });
+  await search.clear();
+  await group.waitFor();
+
+  if (id === "fly-4-115") {
+    // Delay the first transfer until after cancellation, then fail the next.
+    const hold = Promise.withResolvers();
+    await page.route(url, async route => {
+      await hold.promise;
+      return route.abort();
+    }, { times: 1 });
+    try {
+      await Promise.all([page.waitForRequest(url), choose.click()]);
+      await button(dialog, "Cancel").click();
+      await dialog.waitFor({ state: "hidden" });
+    } finally {
+      hold.resolve();
+    }
+    await page.route(url, route => route.fulfill({ status: 503, headers }), { times: 1 });
+    await choose.click();
+    await dialog.getByRole("alert").filter({ hasText: "Could not download" }).waitFor();
+    // A valid ZIP for a different assembly must never enter the review.
+    await serve("yeast-r64-115");
+    await button(dialog, "Retry").click();
+    await dialog.getByRole("alert").filter({ hasText: "does not match" }).waitFor();
+    assert.equal(await field(panel, "Assembly ID").count(), 0);
+    await serve();
+    await button(dialog, "Retry").click();
+    assert.equal(await field(panel, "Assembly ID").inputValue(), id);
+    await button(dialog, "Close").click();
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal(await choose.evaluate(element => element === document.activeElement), true);
+    await button(page, "Add custom genome").click();
+    await button(page, "Manage genomes").click();
+    await dialog.getByText(/no custom genomes on this device/).waitFor();
+    await button(dialog, "Close").click();
+    await button(page, "Choose a genome").click();
+  }
+
+  await serve();
+  await choose.click();
+  assert.equal(await field(panel, "Assembly ID").inputValue(), id);
+  await button(panel, "Open project").click();
+}
+
 async function buildFromInputs(page, { id, region, sequences, transcripts, loci }) {
   const inputs = unzipSync(readFileSync(new URL(id + "-inputs.zip", downloads)));
   const files = [id + ".fa", id + ".gtf"].map(name => ({
@@ -83,7 +145,7 @@ const executablePath = process.env.CHROME_PATH;
 const browser = await chromium.launch(executablePath ? { executablePath } : { channel: "chrome" });
 try {
   for (const example of examples) {
-    for (const open of [openProject, buildFromInputs]) {
+    for (const open of [openProject, buildFromInputs, openExample]) {
       // Separate offline contexts prevent an earlier import from supplying missing DNA or genes.
       await inBrowser(browser, dist, async page => {
         await open(page, example);

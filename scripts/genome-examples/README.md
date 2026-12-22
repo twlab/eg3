@@ -1,6 +1,6 @@
 # Reproduce the yeast and fly examples
 
-The [guide](../../docs/docs/use-the-browser/real-genomes.md) pairs two questions with real data. Each example has a ready-to-open project ZIP and an input ZIP for rebuilding the project. All files are generated for the documentation site only. Reading the page does not fetch a genome.
+The [guide](../../docs/docs/use-the-browser/real-genomes.md) pairs two questions with real data. Each example has a ready-to-open project ZIP and an input ZIP for rebuilding the project. The guide hosts the ZIPs. The standalone Browser and mirrors reuse the project ZIPs directly from the guide. The Browser fetches one only when a visitor selects it under **Try a project**. Embedded viewers omit the start-page examples.
 
 | Ensembl release 115 data | Sequences | Bases | Loci | Transcripts | Search |
 | --- | ---: | ---: | ---: | ---: | --- |
@@ -29,7 +29,7 @@ Both [guide builds](../../docs/README.md) regenerate the downloads. Run `node sc
 
 [Ensembl release 115](https://ftp.ensembl.org/pub/release-115/) supplies the reference FASTA and GTF archives. [examples.json](./examples.json) pins the four URLs, assembly accessions, original archive checksums and uncompressed input checksums. Yeast includes both original archives. For fruit fly, we retain just the whole FASTA record named `4`, the GTF header and every row on `4`, with the native sequence name and coordinates.
 
-To reproduce the checked-in inputs, download all four original archives into one directory, keeping their filenames. Run `node scripts/genome-examples/build.mjs --prepare /path/to/archives`. This verifies both sets of hashes and writes the compressed inputs to `scripts/genome-examples/sources/`. Regular builds never contact Ensembl. For a new release, use distinct example IDs, check the loci and transcript structures against the new source, and update the guide and tests together.
+To reproduce the checked-in inputs, download all four original archives into one directory, keeping their filenames. Run `node scripts/genome-examples/build.mjs --prepare /path/to/archives`. This verifies both sets of hashes and writes the compressed inputs to `scripts/genome-examples/sources/`. Regular builds never contact Ensembl. For a new release, use distinct example IDs, check the loci and transcript structures against the new source, and update the guide and tests together. Keep the [picker labels, download sizes and search IDs](../../eg-browser/src/lib/genomeProject/examples.ts) in sync. The worker limits each example download to 16 MiB and checks the assembly ID, DNA and gene tracks before showing the review. Local project ZIPs retain their separate 256 MiB limit.
 
 ## Validation and interpretation
 
@@ -37,4 +37,4 @@ We indexed each FASTA and converted its annotation to a coordinate-indexed refBe
 
 Across these two examples, all 8,042 transcripts and 11,240 exon intervals matched (7,507 in yeast and 3,733 in fly, counting each transcript separately). The annotated GAL10 and GAL1 transcripts on yeast chromosome II have a 668-base gap. Fly transcripts FBtr0089236 and FBtr0100396 have the same outer bounds. The latter includes one additional 180-base exon at `4:707492-707671`.
 
-In Chrome, separate browser contexts open each prepared ZIP and rebuild each example from its FASTA and GTF. With external requests blocked, all four paths must display the opening locus and return the expected transcript IDs and a specified 40-base sequence. These checks establish agreement with the two input annotations. They do not measure speed or assess the biological accuracy of the annotations.
+In Chrome, separate browser contexts open each example from the start page, import its project ZIP and rebuild it from FASTA and GTF. The start-page test serves the selected ZIP from the offline build. With external requests blocked, all six paths must display the opening locus and return the expected transcript IDs and a specified 40-base sequence. These checks establish agreement with the two input annotations. They do not measure speed or assess the biological accuracy of the annotations.

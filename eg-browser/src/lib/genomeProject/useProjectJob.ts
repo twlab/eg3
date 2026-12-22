@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import ProjectWorker from "./project.worker?worker";
 import type { Request, Response } from "./project.worker";
 
@@ -8,14 +8,14 @@ export default function useProjectJob() {
   const [error, setError] = useState("");
   useEffect(() => () => { current.current?.terminate(); current.current = null; }, []);
 
-  function cancel() {
+  const cancel = useCallback(() => {
     current.current?.terminate();
     current.current = null;
     setStatus("");
     setError("");
-  }
+  }, []);
 
-  function run(request: Request, done: (result: Exclude<Response, { status: string } | { error: string }>) => void) {
+  const run = useCallback((request: Request, done: (result: Exclude<Response, { status: string } | { error: string }>) => void) => {
     cancel();
     setStatus("Reading files…");
     try {
@@ -37,6 +37,6 @@ export default function useProjectJob() {
       cancel();
       setError("Could not start the project check. Try reopening this panel.");
     }
-  }
+  }, [cancel]);
   return { status, error, cancel, run };
 }

@@ -1,0 +1,35 @@
+.eg-example-projects {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: -10px 0 16px;
+  color: var(--panel-muted);
+  font-size: 14px;
+}
+.eg-example-projects strong { font-weight: 550; }
+.eg-example-projects :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--panel-accent);
+  cursor: pointer;
+}
+.eg-example-projects button {
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-line);
+  padding: 6px 10px;
+  border-radius: 5px;
+  font-weight: 550;
+}
+.eg-example-projects button:hover { background: var(--panel-hover); }
+.eg-example-projects button span { color: var(--panel-muted); font-size: 12px; font-weight: 400; }
+.eg-example-projects a { margin-left: auto; font-size: 13px; }
+.eg-example-projects a:hover { text-decoration: underline; }
+.eg-example-projects :focus-visible { outline: 2px solid var(--panel-accent); outline-offset: 2px; }
+@media (max-width: 700px) {
+  .eg-example-projects { display: grid; grid-template-columns: 1fr auto; }
+  .eg-example-projects a { grid-column: 2; grid-row: 1; }
+  .eg-example-projects button { grid-column: 1 / -1; }
+  .eg-example-projects button span { margin-left: auto; }
+}

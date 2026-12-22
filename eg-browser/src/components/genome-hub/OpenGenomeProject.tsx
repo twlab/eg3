@@ -1,9 +1,10 @@
 import { copyOnly } from "@/lib/rememberedFiles/storage";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useStore } from "react-redux";
 import { ArrowUpTrayIcon, CheckCircleIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { GenomeHubManager, TrackModel, type GenomeCoordinate } from "wuepgg3-track";
 import { isSiteAssemblyId } from "wuepgg3-track/src/genome-hub/chromosomeValidation";
+import type { Example } from "@/lib/genomeProject/examples";
 import type { Project } from "@/lib/genomeProject/model";
 import { samePublicFasta, savedPublicFasta } from "@/lib/savedPublicFasta";
 import useProjectJob from "@/lib/genomeProject/useProjectJob";
@@ -23,7 +24,12 @@ import { prepareTracks } from "../genome-view/TrackRenderer";
 import { PublicFastaChoice } from "./PublicFastaChoice";
 import "./assemblyBuilder.css";
 
-export default function OpenGenomeProject({ collection }: { collection: string }) {
+type Props = { collection: string } & (
+  | { example: Example; onCancel: () => void }
+  | { example?: undefined; onCancel?: undefined }
+);
+
+export default function OpenGenomeProject({ collection, example, onCancel }: Props) {
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
   const existing = useAppSelector(selectCustomGenomes);
@@ -33,7 +39,7 @@ export default function OpenGenomeProject({ collection }: { collection: string }
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
-  const job = useProjectJob();
+  const { run, cancel, status, error: jobError } = useProjectJob();
   const fasta = useFastaJob();
   const { setReference } = useLocalReference();
   const [project, setProject] = useState<Project>();
@@ -51,17 +57,21 @@ export default function OpenGenomeProject({ collection }: { collection: string }
       ? "This ID belongs to a different assembly on this device. Choose another ID to keep both."
       : "";
 
-  function read(file: File) {
+  const read = useCallback((source: File | Example) => {
     setError("");
-    setFilename(file.name);
+    setFilename("id" in source ? source.id + ".eg3.zip" : source.name);
     setConnectFasta(false);
-    job.run({ file }, result => {
+    run("id" in source ? { example: source.id } : { file: source }, result => {
       if ("project" in result) {
         setId(result.project.genome.id);
         setProject(result.project);
       }
     });
-  }
+  }, [run]);
+
+  useEffect(() => {
+    if (example) read(example);
+  }, [example, read]);
 
   async function open({ genome, tracks, region, reference }: Project) {
     if (saving || problem) return;
@@ -130,6 +140,19 @@ export default function OpenGenomeProject({ collection }: { collection: string }
     }
   }
 
+  if (example && !project) {
+    return <section className="eg-assembly-builder" aria-label="Open genome project">
+      {jobError ? <>
+        <div role="alert" className="ab-error">{jobError}</div>
+        <p>You can also open a saved ZIP from Add custom genome → Open project.</p>
+      </> : <p role="status">{status || "Loading example…"}</p>}
+      <div className="ab-actions mt-3">
+        <button type="button" onClick={onCancel}>Cancel</button>
+        {jobError && <button type="button" className="ab-primary" onClick={() => read(example)}>Retry</button>}
+      </div>
+    </section>;
+  }
+
   return <section className="eg-assembly-builder" aria-label="Open genome project">
     {project ? <>
       <div className="ab-summary" role="status">
@@ -138,8 +161,8 @@ export default function OpenGenomeProject({ collection }: { collection: string }
           <strong>{filename}</strong>
           <p>{project.genome.chromosomes.length.toLocaleString()} {project.genome.chromosomes.length === 1 ? "sequence" : "sequences"} · Opens at {project.region}</p>
         </div>
-        <button type="button" aria-label="Change project" title="Change project" disabled={saving}
-          onClick={() => { setProject(undefined); setError(""); }}><XMarkIcon /></button>
+        {!example && <button type="button" aria-label="Change project" title="Change project" disabled={saving}
+          onClick={() => { setProject(undefined); setError(""); }}><XMarkIcon /></button>}
       </div>
       <fieldset disabled={saving}>
         <label>Assembly ID
@@ -175,7 +198,9 @@ export default function OpenGenomeProject({ collection }: { collection: string }
         </ul>
       </fieldset>
       <div className="ab-bottom">
-        <p>Keep the ZIP to reopen {project.reference ? "the DNA and tracks" : "the tracks"} after a refresh. To reopen automatically in this session, use Tracks → Remember Local Files.</p>
+        {example
+          ? <p>After opening, click the coordinates and search for <strong>{example.geneId}</strong> ({example.gene}). Choose this example again to restore its DNA and tracks.</p>
+          : <p>Keep the ZIP to reopen {project.reference ? "the DNA and tracks" : "the tracks"} after a refresh. To reopen automatically in this session, use Tracks → Remember Local Files.</p>}
         <div className="ab-actions">
           {fasta.busy && <button type="button" onClick={fasta.cancel}>Cancel</button>}
           <button type="button" className="ab-primary" disabled={saving || !!problem} onClick={() => void open(project)}>
@@ -186,9 +211,9 @@ export default function OpenGenomeProject({ collection }: { collection: string }
     </> : <>
       <h2>Open an assembly with its gene tracks</h2>
       <p>Use the ZIP from Tracks → Save Genome Project. If it includes DNA, the reference opens offline too.</p>
-      {job.status ? <div className="ab-bottom">
-        <p role="status">{job.status}</p>
-        <button type="button" onClick={job.cancel}>Cancel</button>
+      {status ? <div className="ab-bottom">
+        <p role="status">{status}</p>
+        <button type="button" onClick={cancel}>Cancel</button>
       </div> : <>
         <input hidden type="file" ref={input} aria-label="Choose project ZIP" accept=".zip,application/zip"
           onChange={event => {
@@ -212,6 +237,6 @@ export default function OpenGenomeProject({ collection }: { collection: string }
         </button>
       </>}
     </>}
-    {(job.error || error) && <div role="alert" className="ab-error">{error || job.error}</div>}
+    {(jobError || error) && <div role="alert" className="ab-error">{error || jobError}</div>}
   </section>;
 }

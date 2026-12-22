@@ -347,7 +347,7 @@ export default function RootLayout(props: AppProps & { standalone?: boolean }) {
                         {
                           label: "Choose a genome",
                           value: "picker",
-                          component: <GenomePicker variant="root" />,
+                          component: <GenomePicker variant="root" showExamples={!embedded} />,
                         },
                         {
                           label: "Add custom genome",
