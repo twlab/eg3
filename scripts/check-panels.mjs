@@ -96,6 +96,8 @@ try {
   await openSlowTab("Tracks");
   await remote.waitFor();
   assert.equal(await focused(button("Annotation Tracks")), true);
+  assert.ok(await button("Track List").evaluate(row =>
+    row.getBoundingClientRect().bottom <= row.closest(".eg-panel").getBoundingClientRect().bottom));
   await remote.press("Enter");
   await button("Dock right").waitFor();
   assert.equal(await focused(button("Back")), true);
@@ -311,6 +313,66 @@ try {
   assert.equal(liveReads, 1);
   assert.equal(registryRequests.length, 2);
   assert.ok(!hubReads.some(url => url.includes("glia.bw")));
+
+  // The combined search uses the same loaded tracks and only requests
+  // directory and catalog metadata once the user submits a query.
+  const { catalogs, files, chip, boundary, assemblies } = await mockCollections(page);
+  const publicSearch = panel.getByRole("searchbox", { name: "Search public data", exact: true });
+  const searchButton = panel.getByRole("button", { name: "Search", exact: true });
+  const initialHubReads = hubReads.slice();
+  await button("Back").click();
+  await button("Search Public Data").click();
+  await publicSearch.fill("retina");
+  assert.equal(registryRequests.length, 2);
+  assert.deepEqual(catalogs, []);
+  await publicSearch.press("Enter");
+  await button("Loaded Eye atlas for hg38").waitFor();
+  await button("Reopen Retina study for hg38").waitFor();
+  await button("Add Retina glia ATAC").waitFor();
+  await button("Add 4DNFI4DXOG39").waitFor();
+  for (const suffix of ["BBB", "CCC", "DDD"]) await button("Add ENCFF000" + suffix).waitFor();
+  assert.deepEqual(catalogs.toSorted(), ["4dn", "chip", "hic", "other", "signals"]);
+  await button("Retry ChIP signals").click();
+  await button("Add ENCFF000AAA").waitFor();
+  assert.deepEqual([...new Set(assemblies)], ["hg38"]);
+
+  // Switching sources must keep the current page reachable in both directions.
+  await publicSearch.fill("H3K27ac");
+  await publicSearch.press("Enter");
+  await button("Show more files for ENCODE · ChIP signals").click();
+  await button("Next").click();
+  await button("Add ENCFF030AAA").waitFor();
+  const sources = panel.getByRole("group", { name: "Filter by source" });
+  await sources.getByRole("button", { name: /^WashU/ }).click();
+  assert.equal(await button("Add ENCFF030AAA").count(), 0);
+  await sources.getByRole("button", { name: /^ENCODE/ }).click();
+  await button("Add ENCFF030AAA").waitFor();
+  await button("Previous").click();
+  await button("Add ENCFF000AAA").waitFor();
+
+  // A later search must replace every result group, including categories
+  // that now have no matches. An already displayed track cannot be added twice.
+  await publicSearch.fill("glia atac");
+  await searchButton.click();
+  await button("Displayed Astrocyte").waitFor();
+  assert.ok(await button("Displayed Astrocyte").isDisabled());
+  assert.equal(await button("Add ENCFF000AAA").count(), 0);
+  assert.equal(await button("Add 4DNFI4DXOG39").count(), 0);
+  await publicSearch.fill("K562 h3K27ac");
+  await publicSearch.press("Enter");
+  await button("Add ENCFF000AAA").waitFor();
+  assert.equal(await button("Add Retina glia ATAC").count(), 0);
+  assert.equal(registryRequests.length, 3);
+  assert.equal(liveReads, 1);
+  assert.deepEqual(hubReads, initialHubReads);
+  assert.deepEqual(catalogs.toSorted(), ["4dn", "chip", "chip", "hic", "other", "signals"]);
+  assert.deepEqual(files, []);
+  const fromSearch = page.waitForRequest(chip);
+  await button("Add ENCFF000AAA").click();
+  await fromSearch;
+  assert.ok(await button("Displayed ENCFF000AAA").isDisabled());
+  assert.ok(files.every(url => url === chip));
+
   await page.unroute(hubRoute);
   await page.unroute(directoryUrl);
   await page.unroute(genomePath);
@@ -556,37 +618,7 @@ try {
 
   // Collections are on demand. A category change must not lose prior picks,
   // and no accession file may load just because it appeared in the results.
-  const catalogs = [];
-  const files = [];
-  const folder = "2020/07/23/d37ff369-d331-400c-9e2a-200841f1bb2c";
-  const encodeRoot = "https://encode-public.s3.amazonaws.com/";
-  const fourDnRoot = "https://4dn-open-data-public.s3.amazonaws.com/";
-  const boundary = fourDnRoot + "fourfront-webprod/wfoutput/1d071487-fc3d-46fd-b652-b5d322b726ae/4DNFI4DXOG39.bed.gz";
-  const chip = encodeRoot + folder + "/ENCFF000AAA.bigWig";
-  for (const base of [encodeRoot, fourDnRoot]) {
-    await page.route(base + "**", route => {
-      files.push(route.request().url());
-      return route.abort();
-    });
-  }
-  await page.route("https://washu-track-host.s3.amazonaws.com/public/eg3/genomes/hg38/collections/*.json", route => {
-    const category = route.request().url().split("encode-")[1].split(".")[0];
-    catalogs.push(category);
-    if (catalogs.length === 1) return route.fulfill({ headers: cors, status: 503 });
-    const rows = Array.from({ length: category === "chip" ? 31 : 1 }, (_, i) =>
-      ["ENCFF" + String(i).padStart(3, "0") + (category === "chip" ? "AAA" : "BBB"),
-        i ? "GM12878" : "K562", "ChIP-seq", "H3K27ac", "1", "1_1", i ? "signal" : "fold change",
-        category === "chip" ? "bigWig" : "bigBed", "Lab", "ENCSR214UZE", folder]);
-    return route.fulfill({ headers: cors, json: { genome: "hg38", category, rows } });
-  });
-  await page.route("https://raw.githubusercontent.com/igvteam/igv-data/main/data/4dn/4dn_GRCh38_tracks.txt", route => {
-    catalogs.push("4dn");
-    return route.fulfill({ headers: cors, body: [
-      "url\tProject\tAssembly\tType\tBiosource\tAssay\tReplicate\tDataset\tDescription\tLab\tPublications\tAccession\tExperiment\tname\tcolor\taltColor",
-      [boundary, "4DN", "GRCh38", "boundaries", "WTC-11", "DpnII", "merged", "Hi-C", "", "Lab", "",
-        "4DNFI4DXOG39", "DNESW7WYVHO", "", "", ""].join("\t"),
-    ].join("\n") });
-  });
+  catalogs.length = files.length = 0;
   await page.goto(site + "?genome=hg38");
   await tracks.click();
   assert.deepEqual(catalogs, []);
@@ -628,6 +660,14 @@ try {
   await tracks.click();
   await button("ENCODE").waitFor();
   assert.equal(await button("4DN").count(), 0);
+  const beforeHg19 = catalogs.length;
+  assemblies.length = 0;
+  await button("Search Public Data").click();
+  await publicSearch.fill("retina");
+  await publicSearch.press("Enter");
+  for (const suffix of ["AAA", "BBB", "CCC", "DDD"]) await button("Add ENCFF000" + suffix).waitFor();
+  assert.deepEqual(catalogs.slice(beforeHg19).sort(), ["chip", "hic", "other", "signals"]);
+  assert.deepEqual([...new Set(assemblies)], ["hg19"]);
 
   // Exercise discovery from the navbar without contacting UCSC in CI.
   const id = "GCF_002007445.2";
@@ -709,4 +749,47 @@ try {
   console.log("Passed version and update checks, panel navigation, docking, search, public and custom UCSC hubs, ENCODE, 4DN, GenArk, HPRC, consent and mobile checks.");
 } finally {
   await browser.close();
+}
+
+async function mockCollections(page) {
+  const cors = { "access-control-allow-origin": "*" };
+  const catalogs = [];
+  const assemblies = [];
+  const files = [];
+  const folder = "2020/07/23/d37ff369-d331-400c-9e2a-200841f1bb2c";
+  const encodeRoot = "https://encode-public.s3.amazonaws.com/";
+  const fourDnRoot = "https://4dn-open-data-public.s3.amazonaws.com/";
+  const boundary = fourDnRoot + "fourfront-webprod/wfoutput/1d071487-fc3d-46fd-b652-b5d322b726ae/4DNFI4DXOG39.bed.gz";
+  const chip = encodeRoot + folder + "/ENCFF000AAA.bigWig";
+  for (const base of [encodeRoot, fourDnRoot]) {
+    await page.route(base + "**", route => {
+      files.push(route.request().url());
+      return route.abort();
+    });
+  }
+  await page.route("https://washu-track-host.s3.amazonaws.com/public/eg3/genomes/*/collections/*.json", route => {
+    const [genome, , file] = new URL(route.request().url()).pathname.split("/").slice(-3);
+    assemblies.push(genome);
+    const category = file.slice("encode-".length, -".json".length);
+    const fail = category === "chip" && !catalogs.includes("chip");
+    catalogs.push(category);
+    if (fail) return route.fulfill({ headers: cors, status: 503 });
+    const [suffix, format] = {
+      chip: ["AAA", "bigWig"], other: ["BBB", "bigBed"], signals: ["CCC", "bigWig"], hic: ["DDD", "hic"],
+    }[category];
+    const rows = Array.from({ length: category === "chip" ? 31 : 1 }, (_, i) =>
+      ["ENCFF" + String(i).padStart(3, "0") + suffix,
+        i ? "GM12878" : "K562", "ChIP-seq", "H3K27ac", "1", "1_1", i ? "signal" : "fold change",
+        format, i ? "Lab" : "Retina lab", "ENCSR214UZE", folder]);
+    return route.fulfill({ headers: cors, json: { genome, category, rows } });
+  });
+  await page.route("https://raw.githubusercontent.com/igvteam/igv-data/main/data/4dn/4dn_GRCh38_tracks.txt", route => {
+    catalogs.push("4dn");
+    return route.fulfill({ headers: cors, body: [
+      "url\tProject\tAssembly\tType\tBiosource\tAssay\tReplicate\tDataset\tDescription\tLab\tPublications\tAccession\tExperiment\tname\tcolor\taltColor",
+      [boundary, "4DN", "GRCh38", "boundaries", "WTC-11", "DpnII", "merged", "Hi-C", "", "Retina lab", "",
+        "4DNFI4DXOG39", "DNESW7WYVHO", "", "", ""].join("\t"),
+    ].join("\n") });
+  });
+  return { catalogs, files, chip, boundary, assemblies };
 }

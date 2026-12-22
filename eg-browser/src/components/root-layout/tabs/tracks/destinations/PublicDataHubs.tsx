@@ -12,6 +12,7 @@ import {
 } from "@/lib/redux/slices/browserSlice";
 
 import { UcscResults } from "./UcscDirectory";
+import PublicSearch from "./PublicSearch";
 import { useUcscDirectory } from "./useUcscDirectory";
 import FacetTable from "./FacetTable";
 import PanelDialog from "@/components/ui/panel/PanelDialog";
@@ -38,7 +39,17 @@ import { DataHubParser, Json5Fetcher } from "wuepgg3-track";
 const PAGE_SIZE = 25;
 type SearchMode = "hubs" | "tracks";
 type HubStatus = { loading?: boolean; error?: string; count?: number };
+export function SearchPublicData() {
+  const session = useAppSelector(selectCurrentSession);
+  return session && <Directory key={session.id + "/" + session.genomeId} unified />;
+}
+
 export default function PublicDataHubs() {
+  return <Directory unified={false} />;
+}
+
+// Both entry points share hub connections, track identity and load state.
+function Directory({ unified }: { unified: boolean }) {
   useExpandedNavigationTab();
   const loadedPublicHub = useAppSelector(selectLoadedPublicHub);
   const dispatch = useAppDispatch();
@@ -48,9 +59,12 @@ export default function PublicDataHubs() {
   const [limit, setLimit] = useState(PAGE_SIZE);
   const searchQuery = queries[mode];
   const loaded = mode === "tracks";
-  const publicTracksPool = useFacetTracks("public", loaded);
-  const searchingTracks = loaded && !!searchQuery.trim();
+  const searchingTracks = (loaded || unified) && !!searchQuery.trim();
   const genome = currentSession?.genomeId ?? "";
+  // Local assemblies may reuse a reference ID. Their own declared hubs
+  // are valid, but a matching name alone cannot establish UCSC coordinates.
+  const customPrimary = unified && currentSession?.customGenome ? genome : undefined;
+  const publicTracksPool = useFacetTracks("public", loaded || searchingTracks, customPrimary);
   const store = useStore<RootState>();
   const sessionId = useAppSelector(selectCurrentSessionId);
   const [status, setStatus] = useState<Record<string, HubStatus>>({});
@@ -64,7 +78,8 @@ export default function PublicDataHubs() {
   const scope = JSON.stringify(genomes);
   const searchingHubs = !loaded && !!queries.hubs.trim();
   const [source, setSource] = useState("All");
-  const ucsc = useUcscDirectory(genomes, queries.hubs, searchingHubs);
+  const ucscGenomes = useMemo(() => genomes.filter(id => id !== customPrimary), [genomes, customPrimary]);
+  const ucsc = useUcscDirectory(ucscGenomes, queries.hubs, searchingHubs && ucscGenomes.length > 0);
   const hasLoadedTracks = publicTracksPool.length > 0 ||
     ucsc.loaded.some(hub => hub.source === "public" && hub.tracks.length > 0);
   const showWashu = !searchingHubs || source !== "UCSC";
@@ -85,9 +100,12 @@ export default function PublicDataHubs() {
 
   const filtered = useMemo(() => searchHubs(hubs, queries.hubs), [hubs, queries.hubs]);
   const groupedHubs = groupBy(filtered, "collection");
-  const searchTracks = useMemo(() => searchingTracks ? indexLoadedTracks(publicTracksPool, genome) : null,
-    [searchingTracks, publicTracksPool, genome]);
-  const results = useMemo(() => searchTracks?.(queries.tracks) ?? [], [searchTracks, queries.tracks]);
+  const searchTracks = useMemo(() => {
+    if (!searchingTracks) return null;
+    const tracks = unified ? publicTracksPool.filter(track => genomes.includes(trackGenome(track, genome))) : publicTracksPool;
+    return indexLoadedTracks(tracks, genome);
+  }, [searchingTracks, publicTracksPool, genome, unified, genomes]);
+  const results = useMemo(() => searchTracks?.(searchQuery) ?? [], [searchTracks, searchQuery]);
   const displayed = new Set(currentSession?.tracks.map(track => trackKey(track, genome)));
 
   function changeSearch(next: SearchMode, query = queries[next]) {
@@ -259,15 +277,15 @@ export default function PublicDataHubs() {
     </div>
   );
 
-  const renderMatches = () => (
+  const renderMatches = (preview?: number) => (
     <div className="text-sm text-primary dark:text-white">
       {!results.length && <p className="py-3">No loaded tracks match your search.</p>}
-      {results.slice(0, limit).map(track => {
+      {results.slice(0, preview ?? limit).map(track => {
         const key = trackKey(track, genome);
         const added = displayed.has(key);
         const label = track.options?.label || track.label || track.name || track.url;
         return (
-          <div key={key} className="flex items-center justify-between gap-2 border-b border-gray-200 dark:border-gray-700 py-2">
+          <div key={key} className={unified ? "ucsc-directory-row" : "flex items-center justify-between gap-2 border-b border-gray-200 dark:border-gray-700 py-2"}>
             <div className="min-w-0 break-words">
               <div className="font-medium">{label}</div>
               <div className="text-xs text-gray-600 dark:text-gray-300">
@@ -275,14 +293,14 @@ export default function PublicDataHubs() {
               </div>
             </div>
             <button type="button" disabled={added} aria-label={`${added ? "Displayed" : "Add"} ${label}`}
-              className="shrink-0 rounded px-2 py-1 text-blue-700 hover:bg-blue-50 disabled:text-gray-500 dark:text-blue-300 dark:hover:bg-gray-800 dark:disabled:text-gray-400"
+              className={unified ? "ucsc-open" : "shrink-0 rounded px-2 py-1 text-blue-700 hover:bg-blue-50 disabled:text-gray-500 dark:text-blue-300 dark:hover:bg-gray-800 dark:disabled:text-gray-400"}
               onClick={() => onTracksAdded([track])}>
               {added ? "Displayed" : "+ Add"}
             </button>
           </div>
         );
       })}
-      {results.length > limit && <button type="button"
+      {!preview && results.length > limit && <button type="button"
         className="my-2 text-blue-700 dark:text-blue-300 underline"
         onClick={() => setLimit(value => value + PAGE_SIZE)}>Show more tracks</button>}
     </div>
@@ -374,6 +392,20 @@ export default function PublicDataHubs() {
   const addedTrackUrls = useMemo(() => new Set(
     currentSession?.tracks.map(track => track.url || track.name),
   ), [currentSession]);
+
+  if (customPrimary && assemblies.length === 1 && !hubs.length && !publicTracksPool.length) {
+    return <p role="status" className="p-4 text-sm">No public hubs are listed for {genome}. To open a hub by URL, choose Tracks → Remote Tracks → Add Data Hubs.</p>;
+  }
+
+  if (unified && currentSession) return (
+    <div ref={rootRef}>
+      <PublicSearch session={currentSession} query={searchQuery}
+        onSearch={query => changeSearch("hubs", query)}
+        washu={filtered} renderHub={renderHubItem} ucsc={ucscGenomes.length ? ucsc : undefined}
+        loadedCount={results.length} renderLoaded={renderMatches} onAdd={onTracksAdded} />
+      {renderInfoModal()}
+    </div>
+  );
 
   return (
     <div ref={rootRef} className="px-2 pt-1">

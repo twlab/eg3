@@ -1,0 +1,43 @@
+.public-search {
+  padding: 3px 12px 14px;
+  --hub-bg: var(--panel-bg);
+  --hub-text: var(--panel-text);
+  --hub-muted: var(--panel-muted);
+  --hub-group: var(--panel-header);
+  --hub-rule: var(--panel-line);
+}
+.public-search .ucsc-controls { position: sticky; top: 0; z-index: 1; padding: 9px 0; }
+.public-search form, .public-search .public-pages, .public-sources, .public-examples {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.public-search form label { position: relative; flex: 1; min-width: 0; }
+.public-search form svg { width: 17px; position: absolute; left: 9px; color: var(--panel-muted); }
+.public-search input[type=search] { padding-left: 32px; min-width: 0; border-color: var(--panel-border); }
+.public-search .ucsc-section { display: flex; align-items: center; gap: 9px; }
+.public-search .ucsc-links a { display: inline-flex; align-items: center; gap: 3px; }
+.public-search .ucsc-links svg { width: 13px; }
+.public-search .ucsc-total { margin-left: auto; }
+.public-search section { scroll-margin-top: 95px; }
+.public-sources {
+  flex-wrap: wrap;
+  gap: 3px;
+  padding-top: 7px;
+  font-size: 12px;
+}
+.public-sources button { padding: 4px 7px; border-radius: 4px; font-weight: 600; }
+.public-sources button[aria-pressed=true] { background: var(--panel-accent); color: var(--panel-bg); }
+.public-sources button span { font-weight: 400; font-variant-numeric: tabular-nums; }
+.public-search .public-intro { padding: 12px 3px; }
+.public-intro strong { font-size: 15px; }
+.public-search .public-intro p { margin: 6px 0; }
+.public-examples { flex-wrap: wrap; color: var(--panel-muted); margin: 14px 0; }
+.public-examples button { padding: 4px 9px; background: var(--panel-header); border-radius: 4px; }
+.public-search .public-more, .public-search .public-pages { padding: 7px 10px; }
+.public-pages span { color: var(--panel-muted); margin-right: auto; }
+@container (max-width: 500px) {
+  .public-search section { scroll-margin-top: 128px; }
+  .public-sources { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .public-sources button { padding-inline: 3px; }
+}

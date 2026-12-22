@@ -60,4 +60,4 @@ export type Request = ReturnType<typeof collectionSource> | Filters;
 export type Result =
   | { error: string }
   | { assays: string[]; outputs: string[] }
-  | { rows: CollectionRow[]; count: number; page: number };
+  | { rows: CollectionRow[]; count: number; page: number; query: string };

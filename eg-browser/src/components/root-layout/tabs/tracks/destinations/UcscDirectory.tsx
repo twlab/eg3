@@ -41,17 +41,26 @@ export default function UcscDirectory() {
   );
 }
 
-export function UcscResults({ directory, inline = false }: {
+export function UcscResults({ directory, inline = false, limit }: {
   directory: ReturnType<typeof useUcscDirectory>;
   inline?: boolean;
+  limit?: number;
 }) {
   const { ready, failed, retry, sections, loaded, pending, open, error } = directory;
   if (failed) return <div role="alert">
     Could not reach the UCSC directory. <button onClick={retry}>Retry</button>
   </div>;
   if (!ready) return <p role="status">Loading UCSC hubs…</p>;
+  // Apply a preview limit across the whole directory, including comparisons.
+  let remaining = limit ?? Infinity;
+  const visible = sections.flatMap(({ genome, hubs }) => {
+    if (!remaining) return [];
+    const rows = hubs.slice(0, remaining);
+    remaining -= rows.length;
+    return [{ genome, hubs: rows }];
+  });
   return <>
-    {sections.map(({ genome, hubs }) => (
+    {visible.map(({ genome, hubs }) => (
       <section key={genome}>
         <h3 className="ucsc-section">{genome ? (inline ? "UCSC · " : "") + genome : "Other assemblies · open a listed genome to load these hubs"}</h3>
         {hubs.map(hub => {

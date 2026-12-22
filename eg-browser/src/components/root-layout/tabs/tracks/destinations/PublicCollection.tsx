@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { DataHubParser } from "wuepgg3-track";
+import { collectionTracks, fileRecord } from "./collectionTracks";
 import { ArrowTopRightOnSquareIcon, MagnifyingGlassIcon } from "@heroicons/react/20/solid";
 import useExpandedNavigationTab from "@/lib/hooks/useExpandedNavigationTab";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
@@ -51,22 +51,6 @@ function useCatalog(genome: string, category: Category, filters: Filters) {
   return { facets, matches, error, reload: () => { setError(""); retry(attempt + 1); } };
 }
 
-function toTrack(row: CollectionRow) {
-  const { accession, sample, assay, target, output, lab, experiment, replicate, dataset, url, type } = row;
-  const specimen = sample.replace(/^(Homo sapiens|Mus musculus|Drosophila melanogaster|Caenorhabditis elegans) /, "");
-  const shortSample = specimen.length > 24 ? specimen.slice(0, 23) + "…" : specimen;
-  const label = [target || (dataset ? output : assay), shortSample].filter(Boolean).join(" · ");
-  const metadata = {
-    Accession: accession, Sample: sample, Assay: assay, Target: target, Output: output,
-    Lab: lab, Experiment: experiment, Replicate: replicate, Dataset: dataset,
-  };
-  return {
-    name: (label ? label + " · " : "") + accession, type, url,
-    options: type === "bed" ? { unindexedBed: true } : {},
-    metadata: Object.fromEntries(Object.entries(metadata).filter(([, value]) => value)),
-  };
-}
-
 function Picker({ session, project }: { session: BrowserSession; project: Project }) {
   const dispatch = useAppDispatch();
   const genome = session.genomeId;
@@ -90,7 +74,7 @@ function Picker({ session, project }: { session: BrowserSession; project: Projec
 
   function add() {
     if (!pending.length) return;
-    dispatch(addTracks(new DataHubParser().getTracksInHub(pending.map(toTrack), project, genome)));
+    dispatch(addTracks(collectionTracks(pending, project, genome)));
     setMessage("Added " + pending.length + (pending.length === 1 ? " track" : " tracks"));
     setChecked(new Map());
   }
@@ -146,7 +130,6 @@ function Files({ genome, category, present, checked, toggle }: {
     Couldn’t load {categories[category]} for {genome}. {error} <button onClick={reload}>Try again</button>
   </div>;
   const start = (matches?.page ?? 0) * pageSize;
-  const fileBase = encode ? "https://www.encodeproject.org/files/" : "https://data.4dnucleome.org/files-processed/";
   return <>
     <div className="collection-filters">
       <label>
@@ -193,7 +176,7 @@ function Files({ genome, category, present, checked, toggle }: {
                   <small>{[row.target, row.assay, !encode && row.experiment].filter(Boolean).join(" · ")}</small></span>
                 <span>{row.output}<small>{row.replicate}</small></span>
               </label>
-              <span><a href={fileBase + row.accession + "/"} target="_blank" rel="noopener noreferrer">
+              <span><a href={fileRecord(encode ? "ENCODE" : "4DN", row.accession)} target="_blank" rel="noopener noreferrer">
                 {row.accession} <ArrowTopRightOnSquareIcon /></a>
                 <small>{shown ? "Already displayed" : row.lab}</small></span>
             </div>;
