@@ -1,0 +1,88 @@
+1
+00:00:00,340 --> 00:00:02,270
+The WashU Epigenome Browser
+
+2
+00:00:02,290 --> 00:00:05,320
+brings genes and experimental data together
+
+3
+00:00:05,340 --> 00:00:07,090
+in one interactive view.
+
+4
+00:00:07,310 --> 00:00:09,040
+Start with the human genome,
+
+5
+00:00:09,080 --> 00:00:12,150
+or open your own
+sequence and gene annotations.
+
+6
+00:00:12,480 --> 00:00:14,870
+Search by gene symbol or ID.
+
+7
+00:00:15,180 --> 00:00:17,040
+Preview alternative transcripts
+
+8
+00:00:17,060 --> 00:00:18,940
+before jumping to a region.
+
+9
+00:00:19,340 --> 00:00:21,920
+Add your own tracks, or explore public data
+
+10
+00:00:21,940 --> 00:00:25,290
+from ENCODE, 4D Nucleome, and UCSC.
+
+11
+00:00:25,610 --> 00:00:27,490
+Filter by cell type and assay,
+
+12
+00:00:27,510 --> 00:00:29,760
+then add several tracks at once.
+
+13
+00:00:30,280 --> 00:00:33,910
+Zoom in to see how peaks in each signal
+line up with genes.
+
+14
+00:00:34,670 --> 00:00:37,050
+Reorder the tracks, adjust their colors,
+
+15
+00:00:37,080 --> 00:00:39,240
+and export an editable figure.
+
+16
+00:00:40,390 --> 00:00:43,080
+Save your session
+to pick up where you left off.
+
+17
+00:00:43,570 --> 00:00:45,830
+You can even choose which local files
+
+18
+00:00:45,850 --> 00:00:47,760
+to reopen on this device.
+
+19
+00:00:48,650 --> 00:00:50,620
+Share a link, or use Go Live
+
+20
+00:00:50,640 --> 00:00:53,910
+to guide colleagues
+through the region in real time.
+
+21
+00:00:55,150 --> 00:00:58,790
+Explore your data
+in the WashU Epigenome Browser.
