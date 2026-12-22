@@ -316,17 +316,15 @@ class NavigationContext {
         !Number.isSafeInteger(end) || start < 1 || end < start)) return undefined;
 
     if (endChr) {
-      // find features by chromosome name first, then by feature name
-      let startFeature: Feature | undefined = this._featuresForChr[startChr]?.[0];
-      let endFeature: Feature | undefined = this._featuresForChr[endChr]?.[0];
-
-      // Fall back to the name used in a region set.
-      if (!startFeature) {
-        startFeature = this._features.find((f) => f.getName() === startChr);
-      }
-      if (!endFeature) {
-        endFeature = this._features.find((f) => f.getName() === endChr);
-      }
+      // A saved multi-region view uses feature names. A BED label can also
+      // be a chromosome name shared by several different regions in the set.
+      const resolve = (name: string) => {
+        const first = this._featuresForChr[name]?.[0];
+        if (first?.getName() === name) return first;
+        return this._features.find(f => f.getName() === name) ?? first;
+      };
+      const startFeature = resolve(startChr);
+      const endFeature = resolve(endChr);
 
       if (!startFeature || !endFeature) {
         throw new RangeError(

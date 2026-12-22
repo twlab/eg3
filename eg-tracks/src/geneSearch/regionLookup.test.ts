@@ -6,7 +6,7 @@ import { searchNames } from "./indexClient";
 import { loadIsoforms } from "./isoforms";
 import { NameIndex } from "./names";
 import { refBedGene } from "./refBed";
-import { resolveRegionList } from "./regionLookup";
+import { parseRegionLocus, regionListLines, resolveRegionList } from "./regionLookup";
 import type { SearchTab } from "./sources";
 
 vi.mock("./indexClient", () => ({ searchNames: vi.fn() }));
@@ -18,6 +18,7 @@ const source = { label: "Genes", url: "https://example.org/genes.gz", namesUrl: 
 const file = { label: source.label, source };
 const names = new NameIndex([
   "TP53\t1\t100\t400\t-\tG1.1\tT1.2,T2,NM_1.1",
+  "beta protein\t1\t500\t550\t+\tgene:ABC.1\tTX1",
   "MIR-10-11\t1\t600\t700\t+\tG2\tT3",
   "DUP\t1\t810\t830\t+\tG3\tT4",
   "DUP\t1\t850\t880\t+\tG4\tT5",
@@ -112,4 +113,61 @@ it("caps parallel requests and discards late results when canceled before the ne
   await expect(pending).rejects.toMatchObject({ name: "AbortError" });
   expect(searchNames).toHaveBeenCalledTimes(4);
   expect(loadIsoforms).not.toHaveBeenCalled();
+});
+
+it("uses identical one-based ranges and BED boundaries for manual and bulk coordinates", async () => {
+  const assembly = new Genome("custom", [new Chromosome("scaffold-A.1", 2000)]);
+  const rows = [
+    "scaffold-A.1:1,001-2,000",
+    "scaffold-A.1 0 1",
+    "scaffold-A.1\t1\t22\tSample A-3:1",
+    "scaffold-A.1 22 100 Sample2 0",
+    "scaffold-A.1\t100\t200\t.\t.\t.",
+    "scaffold-A.1\t200\t300\tGene-C\t0\t-\t201\t299",
+  ];
+  const bulk = await resolveRegionList(rows, assembly, file, new AbortController().signal);
+  expect(bulk).toEqual(rows.map(row => parseRegionLocus(row, assembly)));
+  expect(bulk).toMatchObject([
+    { name: "scaffold-A.1 1001 2000", strand: "+", locus: { chr: "scaffold-A.1", start: 1000, end: 2000 } },
+    { name: "scaffold-A.1 1 1", strand: "+", locus: { start: 0, end: 1 } },
+    { name: "Sample A-3:1", strand: "+", locus: { start: 1, end: 22 } },
+    { name: "Sample2", strand: "+", locus: { start: 22, end: 100 } },
+    { name: "scaffold-A.1 101 200", strand: "+", locus: { start: 100, end: 200 } },
+    { name: "Gene-C", strand: "-", locus: { start: 200, end: 300 } },
+  ]);
+  expect(searchNames).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("ignores headers without trimming empty BED fields or turning them into gene names", () => {
+  const lines = regionListLines([
+    " # sample", "track name=demo", "browser position chr1:1-9", "", " \t ",
+    "chrom\tchromStart\tchromEnd\tname", "chromosome start end", " TP53 ", "\tTP53", "TP53\t",
+    "chr1\t\t20\t30", "chr1\t0\t20\t\t0\t-",
+  ].join("\r\n"));
+  expect(lines).toEqual(["TP53", "\tTP53", "TP53\t", "chr1\t\t20\t30", "chr1\t0\t20\t\t0\t-"]);
+  expect(parseRegionLocus(lines[4], genome)).toMatchObject({ name: "chr1 1 20", strand: "-" });
+});
+
+it("rejects malformed rows anywhere in a list before sending any reference gene requests", async () => {
+  for (const row of [
+    "chr1:0-150", "chr1:300-200", "chr1:1-2001", "chr1:1,00-300", "chr1:200-", "chr1:1-100junk",
+    "chr2:1-100", "chr1 100", "chr1 200 200", "chr1,100,200,private", "chr1 0 100\nchr1 1 200",
+    "chr1\t\t20\t30", "chr1\tbad\t100\tprivate", "\t\t\tprivate", "TP53\t", "chr1\t0\t20\tA\t0\t?",
+  ]) {
+    expect(() => parseRegionLocus(row, genome)).toThrow(RangeError);
+    await expect(resolve(["TP53", "G2", "G3", "G4", row], { label: "Reference genes" })).rejects.toThrow(RangeError);
+  }
+  expect(fetch).not.toHaveBeenCalled();
+  expect(searchNames).not.toHaveBeenCalled();
+});
+
+it("keeps indexed IDs and symbols distinct from BED rows and rejects duplicate labels", async () => {
+  for (const query of ["beta protein", "gene:ABC.1"]) {
+    expect(await resolve([query], file)).toMatchObject([{ name: "beta protein", strand: "+" }]);
+  }
+  expect(() => parseRegionLocus("MIR-10-11", genome)).toThrow(/coordinates/);
+  await expect(resolve(["chr1\t0\t100\tRepeated", "chr1\t100\t200\tRepeated"], file)).rejects.toThrow(/more than once/);
+  await expect(resolve(["chr1:101-200", "chr1 100 200"], file)).rejects.toThrow(/more than once/);
+  expect(fetch).not.toHaveBeenCalled();
 });

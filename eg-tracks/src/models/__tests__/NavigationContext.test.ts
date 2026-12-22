@@ -23,6 +23,14 @@ describe("navigation on custom contigs (#55)", () => {
     expect(context.parse("unit-42 100 alt-2.1 200")).toMatchObject(expected);
   });
 
+  it("resolves a BED label that matches the chromosome of an earlier region", () => {
+    const set = new NavigationContext("peaks", [
+      new Feature("first", new ChromosomeInterval("chr1", 200, 400), "+"),
+      new Feature("chr1", new ChromosomeInterval("chr1", 500, 700), "-"),
+    ]);
+    expect(set.parse("first:320-chr1:625")).toMatchObject({ start: 120, end: 275 });
+  });
+
   it.each([
     "chr7: 101-20000",
     "chr7:101 - 20000",

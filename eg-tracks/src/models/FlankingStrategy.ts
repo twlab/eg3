@@ -1,6 +1,13 @@
-import Feature from "./Feature";
+import Feature, { FORWARD_STRAND_CHAR } from "./Feature";
 import ChromosomeInterval from "./ChromosomeInterval";
 import Genome from "./Genome";
+import { validBandRange } from "../genome-hub/chromosomeValidation";
+
+// Only the flanking bases may be clipped at a chromosome boundary.
+export function validRegionLocus(locus: ChromosomeInterval, genome: Genome) {
+  return Object.prototype.hasOwnProperty.call(genome._nameToChromosome, locus.chr) &&
+    validBandRange(locus.start, locus.end, genome.getChromosome(locus.chr).getLength());
+}
 
 type FlankingStrategyType = 0 | 1 | 2;
 
@@ -36,10 +43,18 @@ class FlankingStrategy {
     public type: FlankingStrategyType = FlankingStrategy.SURROUND_ALL,
     public upstream: number = 0,
     public downstream: number = 0
-  ) {
-    this.type = type;
-    this.upstream = Math.round(Number(upstream));
-    this.downstream = Math.round(Number(downstream));
+  ) {}
+
+  getValidationError(): string {
+    if (![0, 1, 2].includes(this.type)) return "Choose a flanking strategy.";
+    if (!Number.isSafeInteger(this.upstream) || !Number.isSafeInteger(this.downstream) ||
+        this.upstream < 0 || this.downstream < 0) {
+      return "Enter whole numbers of zero or more for upstream and downstream bases.";
+    }
+    if (this.type !== FlankingStrategy.SURROUND_ALL && !this.upstream && !this.downstream) {
+      return "Add at least one upstream or downstream base around the region start or end.";
+    }
+    return "";
   }
 
   /**
@@ -54,10 +69,14 @@ class FlankingStrategy {
    * @return {IFlankingStrategy}
    */
   static deserialize(object: IFlankingStrategy) {
+    // Older versions accepted numbers saved as strings. Keep fractional and
+    // invalid values visible for correction rather than rounding them.
+    const bases = (value: unknown = 0) => typeof value === "number" ? value
+      : typeof value === "string" && value.trim() ? Number(value) : NaN;
     return new FlankingStrategy(
-      object.type,
-      object.upstream,
-      object.downstream
+      object?.type,
+      bases(object?.upstream),
+      bases(object?.downstream)
     );
   }
 
@@ -88,15 +107,16 @@ class FlankingStrategy {
    * @return {Feature} new Feature whose locus is based off the input Feature
    */
   makeFlankedFeature(feature: Feature, genome: Genome) {
-    const unsafeInterval = this._makeFlankedCoordinates(
-      feature.getLocus(),
-      feature.getIsForwardStrand()
-    );
+    if (this.getValidationError() || !validRegionLocus(feature.getLocus(), genome)) return null;
+    // Older manually added regions have no strand and display forward.
+    const reverse = feature.getIsReverseStrand();
+    const unsafeInterval = this._makeFlankedCoordinates(feature.getLocus(), !reverse);
     const safeInterval = genome.intersectInterval(unsafeInterval);
     if (!safeInterval) {
       return null;
     }
-    return new Feature(feature.getName(), safeInterval, feature.getStrand());
+    return new Feature(feature.getName(), safeInterval,
+      reverse ? feature.getStrand() : FORWARD_STRAND_CHAR);
   }
 
   /**
