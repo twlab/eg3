@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
+import { PagePortalContext } from "wuepgg3-track";
+import { assemblyBrowserLink } from "@/lib/assemblyLink";
 import { CheckCircleIcon } from "@heroicons/react/24/outline";
 import { hubFolder, type HubOptions } from "@/lib/genomeProject/hubOptions";
 import Button from "@/components/ui/button/Button";
@@ -67,15 +69,19 @@ function CopyField({ text, action }: { text: string; action: string }) {
 interface ResultProps { file: string; folder: string; id: string; edit: () => void }
 
 export function HubResult({ file, folder, id, edit }: ResultProps) {
+  const assembly = folder + id + ".json";
+  // A full React embed lives on a host page that doesn't handle Browser links.
+  const base = useContext(PagePortalContext) ? "https://epigenomegateway.wustl.edu/browser/" : window.location.href;
   return <section className="eg-import eg-project eg-hub-result" aria-label="GenomeHub download">
     <h3 role="status"><CheckCircleIcon width={20} aria-hidden />Ready to host</h3>
     <p>Extract <strong>{file}</strong> and upload the contents to <strong>{folder}</strong>.
       Upload <strong>index.json</strong> last. No files have been uploaded yet.</p>
     <div>
       <h4>Share one assembly</h4>
-      <p>After hosting, share this address. Readers can save the JSON file and open it in
-        <strong> Add custom genome → Import JSON</strong>.</p>
-      <CopyField text={folder + id + ".json"} action="Copy assembly URL" />
+      <p>After hosting, send the Browser link to let readers review and open this assembly.</p>
+      <CopyField text={assemblyBrowserLink(assembly, base)} action="Copy Browser link" />
+      <p>Use the JSON address for an embed or to download the assembly.</p>
+      <CopyField text={assembly} action="Copy assembly URL" />
     </div>
     <div>
       <h4>Set up a dedicated mirror</h4>

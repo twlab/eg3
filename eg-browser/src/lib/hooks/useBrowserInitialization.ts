@@ -37,15 +37,20 @@ import { generateUUID } from "wuepgg3-track";
 import { openBrowserHub, type ConnectedHub } from "../ucscConnection";
 import { addCustomTracksPool, connectUcscHub } from "../redux/slices/hubSlice";
 import { refreshLocalGenomes } from "../redux/thunk/genome-hub";
+import type { AssemblyLink } from "../assemblyLink";
 
-export default function useBrowserInitialization(embedded: boolean, sessionId: string | null, persistent: boolean) {
+export default function useBrowserInitialization(
+  embedded: boolean, sessionId: string | null, persistent: boolean, assemblyLink?: AssemblyLink,
+) {
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
+  const [reviewLink, setReviewLink] = useState<AssemblyLink>();
 
   // A fresh direct link may arrive in a tab with a different active session.
   // Keep its ID in storage, but don't mount its navigator or start fetching
   // its tracks while we open the requested genome. Reloads retain edits.
   const [openingGenome, setOpeningGenome] = useState(() => {
+    if (!embedded && assemblyLink) return true;
     if (embedded || !sessionId || readLinkedSessionId()) return false;
     const target = new URLSearchParams(window.location.search).get("genome");
     // Even on the same assembly, a new link can have a different hub.
@@ -83,7 +88,10 @@ export default function useBrowserInitialization(embedded: boolean, sessionId: s
     const handleFragment = () => {
       captureSessionLink();
       const fragment = takeSessionLink();
-      if (fragment) void loadSharedSession(fragment);
+      if (fragment) {
+        setReviewLink(undefined);
+        void loadSharedSession(fragment);
+      }
     };
     window.addEventListener("hashchange", handleFragment);
     return () => window.removeEventListener("hashchange", handleFragment);
@@ -113,6 +121,11 @@ export default function useBrowserInitialization(embedded: boolean, sessionId: s
       void openLegacyBundle(dispatch, store.getState, legacy).catch(error => {
         dispatch(showNotice({ level: "error", message: sessionMessage(error) }));
       });
+      return;
+    }
+    if (assemblyLink) {
+      setReviewLink(assemblyLink);
+      setOpeningGenome(false);
       return;
     }
     const searchParams = new URLSearchParams(window.location.search);
@@ -368,7 +381,7 @@ export default function useBrowserInitialization(embedded: boolean, sessionId: s
     beginSessionOpen(store.getState);
     setOpeningGenome(false);
   }
-  return { openingGenome, keepPreviousSession };
+  return { openingGenome, keepPreviousSession, reviewLink, closeReview: () => setReviewLink(undefined) };
 }
 
 // Which session this tab created from the link in its address bar. Kept in

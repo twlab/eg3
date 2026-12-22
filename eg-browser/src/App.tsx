@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import RootLayout from "./components/root-layout/RootLayout";
+import type { AssemblyLink } from "./lib/assemblyLink";
 import AppProvider from "./lib/redux/AppProvider";
 import { PagePortalContext, type GenomeCoordinate } from "wuepgg3-track";
 import "./index.css";
@@ -48,10 +49,10 @@ export interface AppProps {
 }
 
 /** Website entry point. Keep the existing session library and tab restore behavior. */
-export function StandaloneApp() {
+export function StandaloneApp({ assemblyLink }: { assemblyLink?: AssemblyLink }) {
   return (
     <AppProvider storeConfig={{ storeId: "root", enablePersistence: true }}>
-      <RootLayout standalone showDisclosure={window.self === window.top} />
+      <RootLayout standalone assemblyLink={assemblyLink} showDisclosure={window.self === window.top} />
     </AppProvider>
   );
 }

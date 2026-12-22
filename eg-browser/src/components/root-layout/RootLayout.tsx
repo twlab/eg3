@@ -64,7 +64,8 @@ import {
   checkStorageHeadroom,
   pruneSessionsToTarget,
 } from "@/lib/redux/thunk/storage";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { AssemblyLink } from "@/lib/assemblyLink";
 
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -80,7 +81,9 @@ import { useEmbeddedSession } from "@/lib/hooks/useEmbeddedSession";
 import { AppProps } from "../../App";
 import { shortcutTool } from "./shortcuts";
 
-export default function RootLayout(props: AppProps & { standalone?: boolean }) {
+const OpenHostedAssembly = lazy(() => import("../genome-hub/OpenHostedAssembly"));
+
+export default function RootLayout(props: AppProps & { standalone?: boolean; assemblyLink?: AssemblyLink }) {
   const embedded = !props.standalone;
   const persistent = !embedded || props.storeConfig?.enablePersistence === true;
   const allowPicker = !(props.genomeName || props.tracks || props.viewRegion || props.dataHub || props.dataHubUrl);
@@ -214,7 +217,8 @@ export default function RootLayout(props: AppProps & { standalone?: boolean }) {
     props.darkMode,
   ]);
 
-  const { openingGenome, keepPreviousSession } = useBrowserInitialization(embedded, sessionId, persistent);
+  const { openingGenome, keepPreviousSession, reviewLink, closeReview } =
+    useBrowserInitialization(embedded, sessionId, persistent, props.assemblyLink);
   const hub = useEmbeddedSession(props, sessionId);
 
   useEffect(() => {
@@ -224,7 +228,15 @@ export default function RootLayout(props: AppProps & { standalone?: boolean }) {
     observer.observe(el);
     setNavBarHeight(el.offsetHeight);
     return () => observer.disconnect();
-  }, [workspace, openingGenome]);
+  }, [workspace, openingGenome, reviewLink]);
+
+  if (reviewLink) return (
+    <div className="eg-browser h-screen" data-theme={darkTheme ? "dark" : "light"}>
+      <Suspense fallback={<p role="status">Opening hosted assembly…</p>}>
+        <OpenHostedAssembly link={reviewLink} onClose={closeReview} />
+      </Suspense>
+    </div>
+  );
 
   if (openingGenome) return (
     <div className="flex items-center justify-center gap-4 p-6 text-sm">

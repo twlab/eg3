@@ -45,6 +45,7 @@
   color: var(--panel-accent);
 }
 .eg-hub-result h4 { font-size: 14px; margin-bottom: 3px; }
+.eg-hub-copy + p { margin-top: 12px; }
 .eg-hub-copy {
   display: flex;
   flex-wrap: wrap;

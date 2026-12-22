@@ -3,6 +3,7 @@ import "./index.css";
 import { StandaloneApp as App } from "./App.tsx";
 import { captureLoginCallback, restoreSignIn } from "./lib/accountAuth";
 import { captureLegacyBundle } from "./lib/legacyBundles";
+import { captureAssemblyLink } from "./lib/assemblyLink";
 import { captureSessionLink } from "./lib/onlineSessions";
 import { captureLiveLink } from "./lib/liveApi";
 import LiveViewer from "./components/sessions/LiveViewer";
@@ -41,6 +42,7 @@ if (viewer !== undefined) {
   startVersionCheck();
   void loadSiteConfig().then(async () => {
     captureLegacyBundle();
+    const assemblyLink = captureAssemblyLink();
     const root = document.getElementById("root")!;
     const loading = setTimeout(() => {
       root.textContent = siteConfig.genomeCatalogUrl ? "Opening browser…" : "Restoring sign-in…";
@@ -51,6 +53,6 @@ if (viewer !== undefined) {
       loadGenomeCatalog(siteConfig.genomeCatalogUrl),
     ]);
     clearTimeout(loading);
-    createRoot(root).render(<App />);
+    createRoot(root).render(<App assemblyLink={assemblyLink} />);
   });
 }
