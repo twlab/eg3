@@ -73,6 +73,22 @@ describe("site assembly validation", () => {
     await expect(parseCatalogReplacement({ ...data, name: "hg19" }, expected)).rejects.toThrow(/identity/);
   });
 
+  it("retains validated public FASTA links and rejects ambiguous sequence sources", () => {
+    const url = "https://data.example.org/ref.fa.gz";
+    const publicFasta = { url, fai: url + ".fai", gzi: url + ".gzi" };
+    const config = parseSiteGenome({ ...base, publicFasta }, id);
+    expect(config.publicFasta).toEqual(publicFasta);
+    const genome = GenomeSerializer.serialize(config);
+    expect(genome.publicFasta).toEqual(publicFasta);
+    expect(GenomeSerializer.deserialize(genome).publicFasta).toEqual(publicFasta);
+    expect(() => parseSiteGenome({ ...base, publicFasta, twoBitURL: url + ".2bit" }, id)).toThrow(/publicFasta/);
+    for (const bad of [null, { url: "file:///local" }, { url, fai: url + "?token=secret" }, { url, handle: {} }]) {
+      expect(() => parseSiteGenome({ ...base, publicFasta: bad }, id)).toThrow(/publicFasta/);
+    }
+    // Legacy uploads can still open without contacting an unchecked address.
+    expect(GenomeSerializer.deserialize({ ...genome, publicFasta: { url: url + "?token=x" } }).publicFasta).toBeUndefined();
+  });
+
   it("preserves an explicitly enabled species on a new assembly", () => {
     const snpSearch = { species: "mus_musculus", assembly: "GRCm39" };
     const config = parseSiteGenome({ ...base, snpSearch }, id);

@@ -204,7 +204,7 @@ Use HTTPS links with a public host name or public S3 paths. The Browser excludes
 
 For a temporary URL or a local file you have not [remembered](#remember-local-files), reconnect after a refresh in **Apps → [Fetch Sequence](apps.md#fetch-sequence)**. Select **Choose FASTA** for local files or **Use URL** for a hosted reference. All sequence names and lengths must match the assembly. Use **Replace files** or reconnect a URL to pick up changed data at the same location.
 
-**Detach** disconnects the current reference until you reconnect or refresh. **Forget saved link** removes the link from the assembly on this device. Copies you already downloaded keep their links. Temporary URLs stay out of assembly JSON and project ZIPs. Only a [project ZIP](#genome-project) can include a local FASTA, and only when you choose to include it. Exported figures can show the bases visible on screen.
+**Detach** disconnects the current reference until you reconnect or refresh. **Forget saved link** removes the link from the assembly on this device. Copies you already downloaded keep their links. Temporary URLs stay out of assembly JSON and project ZIPs. Both [project ZIPs](#genome-project) and [GenomeHub exports](../genomehub.md#export-from-browser) can include a local FASTA when you explicitly select it. Exported figures can show the bases visible on screen.
 
 ### Remember local files in a session {#remember-local-files}
 
@@ -225,6 +225,8 @@ To reopen a FASTA or local tracks after a refresh, use **Tracks → Remember Loc
 
 ### Save and open a genome project {#genome-project}
 
+**Local project** creates a ZIP for reopening on a device. To publish a custom assembly on S3 or a web server, choose **[GenomeHub](../genomehub.md#export-from-browser)** and extract the resulting ZIP for hosting.
+
 A project ZIP keeps a custom assembly and its searchable gene tracks together. You can include a small local FASTA so a colleague can search genes and read DNA without a reference server. The Browser creates and opens the ZIP on your device.
 
 **Try a project with DNA**
@@ -240,7 +242,7 @@ A project ZIP keeps a custom assembly and its searchable gene tracks together. Y
 **Save your own project**
 
 1. [Open a FASTA with genes](#fasta-genes), [build a gene track](../tracks/searchable-refbed.md#builder) on a custom assembly or add a local refBed with its `.tbi` and `.names.tsv.gz` indexes in [Local Tracks](../tracks/local-tracks.md).
-2. Go to the region you want to share. Choose **Tracks → Save Genome Project** and select 1–100 searchable local gene tracks.
+2. Go to the region you want to share. Choose **Tracks → Save Genome Project → Local project** and select 1–100 searchable local gene tracks.
 3. To include the connected local reference, check **Include local FASTA in the ZIP**. It starts unchecked. **Anyone with this ZIP can read the entire FASTA, including its headers**, even if you are viewing just one gene. The Browser also includes the `.fai` and, for BGZF, the `.gzi`.
 4. Click **Download project ZIP**. All files together, including indexes and project settings, must fit within **256 MiB**. For a large reference, save the genes and [reconnect the FASTA](#local-fasta) separately.
 

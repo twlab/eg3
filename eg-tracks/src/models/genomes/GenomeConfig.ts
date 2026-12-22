@@ -4,6 +4,7 @@ import CytobandMap from "./CytobandTypes";
 import OpenInterval from "../OpenInterval";
 import TrackModel from "../TrackModel";
 import { GenomeCoordinate } from "../../types/track-container";
+import type { PublicFasta } from "../../genome-hub/publicFasta";
 import type { SnpSearchConfig } from "../../types/genome-hub";
 
 export interface GenomeConfig {
@@ -16,5 +17,6 @@ export interface GenomeConfig {
   publicHubList: any[];
   annotationTracks: any;
   twoBitURL?: string;
+  publicFasta?: PublicFasta;
   snpSearch?: false | SnpSearchConfig;
 }

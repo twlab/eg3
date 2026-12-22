@@ -44,3 +44,14 @@ export function parsePublicFasta(input: unknown): PublicFasta {
   if (keys.includes("gzi") && data.gzi !== undefined) result.gzi = address(data.gzi, ".gzi index");
   return result;
 }
+
+// Older installed assemblies could contain arbitrary unrecognized JSON fields.
+// Never treat a malformed or signed address as a reusable public reference.
+export function savedPublicFasta(input: unknown): PublicFasta | undefined {
+  if (!input) return;
+  try {
+    return parsePublicFasta(input);
+  } catch {
+    return;
+  }
+}

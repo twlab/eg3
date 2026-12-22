@@ -5,6 +5,7 @@ import { GenomeConfig } from "../models/genomes/GenomeConfig";
 import TrackModel from "../models/TrackModel";
 import { IGenome } from "../types/genome-hub";
 import { validateGenomeData } from "./genome-schema";
+import { savedPublicFasta } from "./publicFasta";
 import { validSnpSearch } from "./snpSearch";
 
 export default class GenomeSerializer {
@@ -29,6 +30,7 @@ export default class GenomeSerializer {
       publicHubData: genomeConfig.publicHubData,
       annotationTracks: genomeConfig.annotationTracks,
       twoBitURL: genomeConfig.twoBitURL || "",
+      ...(genomeConfig.publicFasta && { publicFasta: genomeConfig.publicFasta }),
       snpSearch: genomeConfig.snpSearch,
     };
 
@@ -58,6 +60,7 @@ export default class GenomeSerializer {
       publicHubData: object.publicHubData ?? [],
       annotationTracks: object.annotationTracks ?? [],
       twoBitURL: object.twoBitURL ?? "",
+      publicFasta: savedPublicFasta(object.publicFasta),
       // Older local uploads could contain unchecked extra fields.
       snpSearch: validSnpSearch(object.snpSearch, object.id) ? object.snpSearch : undefined,
     };

@@ -1,7 +1,7 @@
 ---
 sidebar_position: 6.2
 sidebar_label: Publish GenomeHubs
-description: Maintain a mirror's assembly files and gene annotations locally, then publish only the changed JSON files.
+description: Export a custom genome with searchable genes for static hosting, or maintain a multi-assembly catalog with the GenomeHub tools.
 ---
 
 import useBaseUrl from '@docusaurus/useBaseUrl';
@@ -9,6 +9,39 @@ import useBaseUrl from '@docusaurus/useBaseUrl';
 # Publish GenomeHubs
 
 A GenomeHub groups assemblies in the [genome picker](./use-the-browser/pick-genome.md#genome-collections). You can maintain each hub, chromosome list and annotation menu in a separate file. The publishing tool combines them into a small picker index and one JSON file per assembly. Visitors download the index and the assemblies they open.
+
+## Export a GenomeHub from the Browser {#export-from-browser}
+
+Use **Tracks → Save Genome Project → GenomeHub** to prepare one custom assembly for S3 or another HTTPS site. The Browser builds a ZIP on your device. You choose when and where to publish it. For a private handoff, use [Local project](./use-the-browser/pick-genome.md#genome-project) and send the intact project ZIP to your colleague.
+
+### Try the example
+
+1. Choose **Add custom genome → FASTA or sizes → Example FASTA + genes**, then **Start at DEMO1**. Set **Assembly ID** to `demo-v1` and **Track label** to `Demo genes`. Click **Save and open**. For your own data, [open a FASTA with a GTF or GFF3](./use-the-browser/pick-genome.md#fasta-genes) and navigate to the region visitors should see first.
+2. Open **Tracks → Save Genome Project → GenomeHub**. Set **Hub name** to `Teaching genomes` and **Species** to `Example species`. The assembly ID determines the JSON filename. Changing it here leaves your local assembly unchanged.
+3. Enter the final **Public folder URL**. Replace `https://data.example.org/genomes/demo-v1/` with a new folder on your site. For S3, use the public HTTPS address of the folder. Leave out `s3://`, filenames, credentials and query parameters. The Browser writes this address into the assembly file without contacting the host.
+4. Keep **Demo genes** selected and check **Include local FASTA in the ZIP** for the example. Click **Download GenomeHub ZIP** to save `demo-v1.genomehub.zip`.
+
+![GenomeHub export with the opening region, public folder, searchable gene track and optional DNA](./use-the-browser/img/genomehub-export.png)
+
+**Review the data before publishing.** You can include up to 100 searchable local refBed tracks or export the assembly alone. Each selected track opens by default and includes both its region and name indexes. Remote tracks and session settings stay out of the ZIP. DNA is off by default. Including a local FASTA makes the full sequence and its headers available to readers.
+
+The combined files must fit within 256 MiB, with a limit of 8 MiB per JSON file. For a larger reference, [save public FASTA and index addresses](./use-the-browser/pick-genome.md#remember-fasta) first and select **Include public FASTA links in the ZIP**. Readers will fetch the sequence from that host.
+
+### Host the files and share the assembly
+
+![Ready to host with buttons to copy the assembly address and the mirror configuration field](./use-the-browser/img/genomehub-ready.png)
+
+1. Extract the ZIP. In your hosting service, open the folder you entered above. Upload the data files and indexes first, then `demo-v1.json` and finally `index.json`. Keep the filenames unchanged and place the files directly in that folder. If the folder address changes, use **Edit export** and download a fresh ZIP.
+2. Check that readers can open the files without signing in. Allow [CORS and byte-range requests](./tracks/file-tracks.md#configure-your-web-server-to-enable-cors) from the Browser site. Serve JSON as `application/json`. Preserve the bytes of compressed files by leaving `Content-Encoding` unset for `.gz` files.
+3. Choose how readers will open the genome.
+
+| Audience | What to share |
+| --- | --- |
+| Colleagues using the regular Browser | Click **Copy assembly URL**. Readers save `demo-v1.json`, choose **Add custom genome → [Import JSON](./use-the-browser/pick-genome.md#import-json)** and review any public FASTA links. Select the reference to enable DNA, import the genome and open it under **Uploaded Custom Genomes**. |
+| A dedicated mirror | Click **Copy setting** and add the field inside the mirror’s [`config.json`](./installation.md#optional-genome-catalog). Reload and choose **Teaching genomes → Example species → demo-v1** in the picker. |
+| A mirror with an existing catalog | Keep your current `genomeCatalogUrl`. [Add the assembly](#assembly) to the existing catalog and [verify it before publishing](#publish). Replacing its index with this one would remove the other assemblies from the picker. |
+
+**Test in a fresh browser profile.** The example opens at `ctgA:11-85`. Click the coordinates and search for `DEMO1`. Both `DEMO_T1` and `DEMO_T2` should appear. With DNA enabled, **Apps → Fetch Sequence → Fetch** returns 75 bases at the opening region.
 
 ## Download the tools
 
@@ -35,7 +68,7 @@ Keep `source` in version control and make future edits there. A build can overwr
 | --- | --- |
 | `index.json` | Ordered hub IDs and the default hub |
 | `hubs/default.json` | Tree of Life label, species, logos and assembly IDs |
-| `assemblies/hg38/genome.json` | Assembly ID, opening region, sequence URL (`twoBitURL`), SNP search and default tracks |
+| `assemblies/hg38/genome.json` | Assembly ID, opening region, sequence source (`twoBitURL` or `publicFasta`), SNP search and default tracks |
 | `assemblies/hg38/chromosomes.json` | Ordered array of chromosome names and lengths |
 | `assemblies/hg38/cytobands.json` | Bands for the chromosome ideogram |
 | `assemblies/hg38/annotationTracks.json` | Track groups in **Annotation Tracks**, including `Genes` |

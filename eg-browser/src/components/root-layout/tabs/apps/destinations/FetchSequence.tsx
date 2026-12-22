@@ -274,7 +274,7 @@ function BatchSequence({ source, region, initialQuery }: SequenceProps & { initi
 export function FetchSequence() {
   useExpandedNavigationTab();
   const session = useAppSelector(selectCurrentSession);
-  const { reference } = useLocalReference(session);
+  const { reference, connecting, reconnect } = useLocalReference(session);
   const genome = useCurrentGenome();
   const config = useMemo(() => genome && GenomeSerializer.deserialize(genome), [genome]);
   const set = session?.selectedRegionSet;
@@ -299,11 +299,19 @@ export function FetchSequence() {
       : !region ? <p className="eg-panel-section" role="alert">Choose a valid region in the browser first.</p>
       : <>
         {session?.customGenome && genome ? <LocalReference session={session} genome={genome} />
+          : session && genome?.publicFasta ? <section className="eg-panel-section">
+            <div className="eg-app-row">
+              <strong role="status">{source ? "GenomeHub FASTA" : connecting ? "Connecting GenomeHub FASTA…" : "GenomeHub FASTA disconnected"}</strong>
+              {!source && !connecting && <button type="button" className="eg-action eg-outline"
+                onClick={() => reconnect(session)}>Reconnect</button>}
+            </div>
+            <PublicFastaDetails reference={genome.publicFasta} />
+          </section>
           : !source && <p className="eg-panel-section" role="status">This assembly has no reference sequence file.</p>}
         <Fragment key={reference?.revision ?? 0}>
           <CurrentSequence key={region.currentRegionAsInput()} source={source} region={region} />
           <BatchSequence source={source} region={region}
-            initialQuery={session?.customGenome ? (region.getWidth() <= SEQ_LIMIT ? region.currentRegionAsInput() : "") : defaultQueryList} />
+            initialQuery={session?.customGenome || genome?.publicFasta ? (region.getWidth() <= SEQ_LIMIT ? region.currentRegionAsInput() : "") : defaultQueryList} />
         </Fragment>
       </>}
   </div>;

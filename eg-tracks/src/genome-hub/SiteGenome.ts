@@ -200,6 +200,11 @@ function parseDefinition(input: unknown, id: string, bundled?: Reference): Genom
   validate(data, bundled);
   if (!validSnpSearch(data.snpSearch, id)) throw new Error("Invalid snpSearch for this assembly");
   const config = GenomeSerializer.deserialize(data);
+  // A catalog may supply an indexed FASTA for a new assembly instead of
+  // a 2bit source. Never fall back to another sequence when it fails.
+  if (data.publicFasta !== undefined && (!config.publicFasta || config.twoBitURL)) {
+    throw new Error("Invalid publicFasta. Use public file URLs and omit twoBitURL.");
+  }
   // Older site catalogs predate snpSearch. Only inherit a default after the
   // full chromosome map matches the bundle. An explicit false wins.
   if (bundled && data.snpSearch === undefined) config.snpSearch = bundled.snpSearch;
