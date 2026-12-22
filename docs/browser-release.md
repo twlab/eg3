@@ -36,6 +36,32 @@ yarn release:browser verify BUILD_ID
 3. Only after AWS passes does it stage the same package privately on WashU, make a verified backup and repeat the switch and checks. Neither host drops previous assets or writes `config.json`.
 4. Open both sites in fresh tabs. Check hg38, public tracks, a linked 3D view, session restoration and sign-in. Refresh the previously open tab using its update prompt and check the region and tracks. Public file checks alone cannot confirm interactive behavior.
 
+## GitHub release
+
+Use one [GitHub Release](https://github.com/twlab/eg3/releases) per published Browser version, starting with v64.9.0. The npm package and catalog have separate schedules. This step uses the maintainer’s GitHub CLI login.
+
+1. Keep the Full archive from preparation. Build and test Basic in the **same clean checkout of the merged commit**. If you already ran these steps on this commit, reuse the tested files. Record the build ID in each `version.json`. Every rebuild gets a new ID.
+
+   ```sh
+   yarn package:basic
+   node scripts/check-basic.mjs
+   node scripts/verify-browser.mjs --basic
+   cat eg-browser/dist/version.json
+   cat eg-browser/dist-basic/version.json
+   ```
+
+2. After both live sites pass, substitute the recorded IDs below. Check that the proposed version has no existing [tag](https://github.com/twlab/eg3/tags), draft or published release.
+
+   ```sh
+   yarn release:browser verify FULL_BUILD_ID
+   yarn release:github FULL_BUILD_ID BASIC_BUILD_ID
+   ```
+
+   The second command works offline. It checks the commit, both deployment receipts, build IDs, files and checksums. It saves the current section of [Version.md](../Version.md) with download instructions to `dist/vVERSION-notes.md` and prints a draft command. Keep the private release folder, site settings and backups out of GitHub.
+
+3. Read the notes and run the printed `gh release create` command. It targets the verified commit and lists four files explicitly. Review the draft on GitHub. Check its version, commit and the two ZIPs with their matching checksums. Leave the draft unpublished if anything differs.
+4. Publish the draft as **Latest**. Check that the tag points to the deployed commit. Download all four assets from the [latest release](https://github.com/twlab/eg3/releases/latest) to an empty directory and compare them with the tested files. Run `shasum -a 256 -c *.sha256` there. The two source archives GitHub adds are separate from the ready-to-serve builds.
+
 ## Recover or resume
 
 - **Login or staging failed.** Fix the connection or permissions and repeat the same publish command. An already verified site is checked again and skipped. A failure on WashU leaves the verified AWS site in place.

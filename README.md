@@ -2,6 +2,8 @@
 
 *(3rd generation since 2025)*
 
+[Download Full or Basic](https://github.com/twlab/eg3/releases/latest) · [@twlab/eg on npm](https://www.npmjs.com/package/@twlab/eg) · [Embedding guide](https://epgg.github.io/embedding)
+
 ## History
 
 ### current generation since 2025
@@ -44,6 +46,8 @@
 * the Browser is now running on your computer at <http://localhost:5173/browser/>
 
 ### Releasing v64
+
+Mirror operators can download a ready-to-serve browser ZIP and its matching checksum from [GitHub Releases](https://github.com/twlab/eg3/releases). Maintainers can [prepare a release from the tested builds](docs/browser-release.md#github-release).
 
 Read the [v64.9.0 release notes](Version.md#6490) and use the [release checklist](docs/release-64.md) to test the candidate, preserve each site's settings and verify the rollout. The [official browser release guide](docs/browser-release.md) covers local preparation, publishing to both hosts and recovery. The [editable WashU GenomeHub catalog](https://github.com/twlab/eg3-genomes) has a separate publication workflow.
 
