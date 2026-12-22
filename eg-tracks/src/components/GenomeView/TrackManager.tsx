@@ -15,7 +15,7 @@ const requestAnimationFrame = window.requestAnimationFrame;
 const cancelAnimationFrame = window.cancelAnimationFrame;
 import DisplayedRegionModel from "../../models/DisplayedRegionModel";
 import OpenInterval from "../../models/OpenInterval";
-import { trackWindow } from "./trackWindow";
+import { figureIntervals, trackWindow } from "./trackWindow";
 import { FeatureSegment } from "../../models/FeatureSegment";
 import ChromosomeInterval from "../../models/ChromosomeInterval";
 import Feature from "../../models/Feature";
@@ -3522,14 +3522,17 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
 
     const width = windowWidthRef.current;
     const { viewWindow, xOffset } = currentTrackWindow(dataIdx.current);
+    const visibleRegion = userViewRegion ?? viewRegion;
 
     setScreenshotData({
+      capturedAt: new Date().toISOString(),
       tracks: captured,
       // Keep Redux from recursively freezing shared renderer data.
       trackData: Object.freeze(trackData),
       skipped,
       genome: genomeConfig.genome.getName(),
-      region: (userViewRegion ?? viewRegion)?.currentRegionAsInput() ?? "",
+      region: visibleRegion?.currentRegionAsInput() ?? "",
+      intervals: figureIntervals(visibleRegion),
       highlights: getHighlightedXs(),
       viewWindow: { start: viewWindow.start, end: viewWindow.end },
       windowWidth: width,

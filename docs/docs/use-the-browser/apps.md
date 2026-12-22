@@ -18,7 +18,7 @@ Scroll or drag the lower-right corner of the panel to see more tools. **Export M
 - [Save and reopen an analysis](#save-and-reopen-an-analysis) covers figures, tables and plot settings.
 - [Session](#session) lets guests save, share and load sessions.
 - [Go Live](./share-settings-help.md#go-live) lets a presenter share a view with read-only followers. Signed-in hosts can also [collaborate on tracks](./share-settings-help.md#collaborate-on-tracks) with approved editors.
-- [Screenshot](#screenshot) exports selected tracks as SVG, PDF or high-resolution PNG.
+- [Screenshot](#screenshot) exports selected tracks as SVG, PDF or high-resolution PNG with an optional [figure record](#save-a-figure-record).
 - [Export Movie](#export-movie) saves a dynamic track as MP4 or animated GIF.
 - [Fetch Sequence](#fetch-sequence) retrieves the genomic sequence of the current view or a list of regions.
 
@@ -214,6 +214,26 @@ SVG and PDF use clipping to show the current region. A vector editor can reveal 
 ![Screenshot preview of mouse CH12 histone marks with six tracks, 160 pixel labels and a 3× PNG download](./img/apps-screenshot.png)
 
 The panel lists rows it could not capture. If a track is still loading or has a fetch error, wait or reload that track, then retake the screenshot. Tracks without a vector view, animated tracks and separate 3D panels are excluded. For an animation, see [Export Movie](#export-movie).
+
+### Save a figure record
+
+To keep a record of how you made a figure, check **Include figure record (ZIP)** and choose **Download SVG**, **Download PDF** or **Download PNG**. Your browser creates a ZIP locally with the image and a matching `.figure.json` file. Leave the box unchecked for an image alone.
+
+![Screenshot panel with the ruler and four CH12 signals, the mark color key and Include figure record checked](./img/apps-screenshot-record.png)
+
+The record describes the preview at export. It lists the browser version, capture time, assembly, intervals, image dimensions and tracks in display order. Each track includes its label, source type, selected display settings and any metadata columns included in the figure. Omitted and unchecked tracks stay out. Use **Retake Screenshot** to pick up changes in the browser.
+
+**Check before sharing.** The record includes coordinates even if you hide them in the image. Labels can contain local filenames. Check the title, labels, source IDs and metadata for sensitive information. The ZIP does not bundle the original track files.
+
+File addresses are off by default. When available, **Include public file URLs** lists the data and index links that will go in the record. Check that every link is public. The browser skips local files and addresses with credentials, query strings or fragments. Retaking the screenshot or changing the track selection clears this choice.
+
+<a href={useBaseUrl('/downloads/CH12-histone-marks.figure.json')} download="CH12-histone-marks.figure.json">Download the example CH12 record</a> with public file URLs enabled. Open it in a text editor to see how to interpret the fields.
+
+- **Region.** The browser displays `chr6:52140000-52280000`. In `view.intervals`, the same span starts at `52139999` and ends just before `52280000` in zero-based coordinates. Region Sets preserve interval order, repeats and strand.
+- **Scale.** Read `axisDomains` for the numerical ranges drawn in the figure, including shared scales. These values retain more precision than the printed tick labels. Rows without a numerical axis have an empty list.
+- **Size.** Layout values and track heights use unscaled pixels. Highlight positions start at the left edge of the plot. For a PNG, `figure.widthPx` and `figure.heightPx` include the chosen scale.
+
+Keep the original data versions if you need to reproduce the figure later. Public files can change. To reopen an interactive view, save a [session](#session) separately.
 
 ### Include metadata in a figure
 

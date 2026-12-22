@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
+import { strFromU8, unzipSync } from "fflate";
 
 // Supply a synthetic microscopy tile when the ruler remounts for Retake.
 // This exercises the normal capture and conversion with no image server.
@@ -44,12 +45,22 @@ export async function checkFigures(page, site) {
   const hub = "https://figures.example.org/";
   const button = name => page.getByRole("button", { name, exact: true });
   const preview = page.getByAltText("Figure preview");
-  const capture = async format => {
+  const capture = async (format, archive = false) => {
     const pending = page.waitForEvent("download");
     await button("Download " + format).click();
     const file = await pending;
-    assert.equal(file.suggestedFilename(), "Sample-1." + format.toLowerCase());
+    assert.equal(file.suggestedFilename(), "Sample-1." + (archive ? "zip" : format.toLowerCase()));
     return readFileSync(await file.path());
+  };
+  const bundle = async format => {
+    const zip = unzipSync(await capture(format, true));
+    const name = "Sample-1." + format.toLowerCase();
+    assert.deepEqual(Object.keys(zip).sort(), ["Sample-1.figure.json", name].sort());
+    const json = strFromU8(zip["Sample-1.figure.json"]);
+    assert.doesNotMatch(json, /private|Pending|slow\.bw|First|lung/);
+    const record = JSON.parse(json);
+    assert.equal(record.figure.file, name);
+    return { record, data: Buffer.from(zip[name]) };
   };
   const pdfRequests = [];
   page.on("request", request => {
@@ -61,7 +72,8 @@ export async function checkFigures(page, site) {
     headers: { "access-control-allow-origin": "*" },
     json: [
       { type: "ruler", name: "First", metadata: { sample: "lung" }, showOnHubLoad: true },
-      { type: "ruler", name: "Second", showOnHubLoad: true,
+      { type: "ruler", name: "Second", showOnHubLoad: true, url: hub + "second.bw",
+        indexUrl: hub + "second.idx?token=private",
         metadata: { sample: { name: "bone", color: "#368991" }, assay: ["signal", "MeDIP"], hidden: "private" } },
       { type: "bigwig", name: "Pending", url: "slow.bw", showOnHubLoad: true },
     ],
@@ -126,6 +138,24 @@ export async function checkFigures(page, site) {
     await metadata.uncheck();
     const plain = (await capture("SVG")).toString();
     assert.doesNotMatch(plain, /metadata-key|sample:|bone|MeDIP/);
+    const withRecord = panel.getByRole("checkbox", { name: /Include figure record/ });
+    const urls = panel.getByRole("checkbox", { name: /Include public file URLs/ });
+    assert.ok(!await withRecord.isChecked());
+    await withRecord.check();
+    assert.ok(!await urls.isChecked());
+    const initial = await bundle("SVG");
+    assert.equal(initial.data.toString(), plain);
+    assert.doesNotMatch(JSON.stringify(initial.record), /https:|bone|MeDIP/);
+    assert.equal(initial.record.view.browserRegion, "chr17:7660000-7690000");
+    assert.equal(initial.record.view.intervalCoordinateSystem, "0-based, half-open");
+    assert.deepEqual(initial.record.tracks.map(t => t.label), ["Second"]);
+    assert.deepEqual(initial.record.view.intervals,
+      [{ chromosome: "chr17", start: 7659999, end: 7690000, strand: "+" }]);
+    await urls.check();
+    await button("All").click();
+    assert.ok(!await urls.isChecked());
+    await button("Use browser selection").click();
+    await withRecord.uncheck();
     await metadata.check();
     const svg = (await capture("SVG")).toString();
     assert.match(svg, /id="metadata-key".*>bone<\/text>.*>MeDIP<\/text>/s);
@@ -173,9 +203,25 @@ export async function checkFigures(page, site) {
       ([, data]) => inflateSync(Buffer.from(data, "latin1")).toString("latin1"));
     assert.ok(streams.some(text => text.includes("(bone) Tj") && text.includes("(assay) Tj")),
       "PDF should preserve metadata labels and key as selectable text");
+    await withRecord.check();
+    await urls.check();
+    assert.deepEqual(await panel.locator(".eg-figure-note li").allTextContents(), [hub + "second.bw"]);
+    const { record, data } = await bundle("PNG");
+    assert.equal(record.capturedAt, initial.record.capturedAt);
+    assert.equal(record.figure.scale, 3);
+    assert.deepEqual([record.figure.widthPx, record.figure.heightPx],
+      [data.readUInt32BE(16), data.readUInt32BE(20)]);
+    assert.equal(record.tracks[0].source.url, hub + "second.bw");
+    assert.deepEqual(record.tracks[0].metadata.map(cell => cell.value), ["bone", "MeDIP"]);
+    assert.equal(record.layout.colorKey, true);
+    const vector = await bundle("PDF");
+    assert.equal(vector.record.figure.scale, 1);
+    assert.equal(vector.data.toString("ascii", 0, 5), "%PDF-");
     await addInlineTile(page);
     await button("Retake Screenshot").click();
     await preview.waitFor();
+    assert.ok(!await urls.isChecked());
+    await withRecord.uncheck();
     assert.equal(await title.inputValue(), "Sample 1");
     assert.equal(await panel.getByLabel("PNG scale").inputValue(), "3");
     checkMixedPdf(await capture("PDF"));
@@ -195,6 +241,11 @@ export async function checkFigures(page, site) {
     const retaken = (await capture("SVG")).toString();
     assert.match(retaken, /assay: MeDIP/);
     assert.doesNotMatch(retaken, /sample: bone|>sample<|>bone</);
+    await withRecord.check();
+    const updated = await bundle("SVG");
+    assert.notEqual(updated.record.capturedAt, record.capturedAt);
+    assert.doesNotMatch(JSON.stringify(updated.record), /bone|second\.bw/);
+    await withRecord.uncheck();
     await button("Metadata").click();
     await button('Remove "assay"').click();
     await button("Metadata").click();
@@ -204,12 +255,14 @@ export async function checkFigures(page, site) {
     assert.equal(await key.count(), 0);
     await button("Keep open").click();
     await button("100%").click();
+    await withRecord.check();
+    await urls.check();
     await page.setViewportSize({ width: 360, height: 780 });
     await page.waitForFunction(() => {
       const form = document.querySelector(".eg-figure");
       return form && form.scrollWidth <= form.clientWidth + 1 && form.clientWidth < 360;
     });
-    console.log("Passed screenshot selection, metadata and color key, retake, SVG, PNG, vector and mixed PDF, font and narrow layout checks.");
+    console.log("Passed screenshot selection, metadata, retake, figure records, URLs, SVG, PNG, vector and mixed PDF, font and narrow layout checks.");
   } finally {
     release();
     await page.setViewportSize({ width: 1380, height: 824 });
