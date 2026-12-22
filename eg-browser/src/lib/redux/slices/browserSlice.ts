@@ -3,8 +3,9 @@ import {
   IGenome,
   IHighlightInterval,
   ITrackModel,
-  RegionSet,
 } from "wuepgg3-track";
+import type { IRegionSet } from "wuepgg3-track/src/models/RegionSet";
+import type { RegionSetMemory } from "../regionSets";
 import {
   createEntityAdapter,
   createSlice,
@@ -29,8 +30,9 @@ export interface BrowserSession {
   customTracksPool?: ITrackModel[];
   highlights: IHighlightInterval[];
   metadataTerms: string[];
-  regionSets: Array<any>;
-  selectedRegionSet: RegionSet | null;
+  regionSets: IRegionSet[];
+  selectedRegionSet: IRegionSet | null;
+  regionSetMemory?: RegionSetMemory;
   overrideViewRegion: GenomeCoordinate | null;
   customGenome?: boolean | null;
   chromosomes?: Array<{ name: string; length: number }> | null;
@@ -122,6 +124,7 @@ export const browserSlice = createSlice({
         }
         const currentSession = state.sessions.entities[state.currentSession];
         if (
+          !("selectedRegionSet" in changes) &&
           changes["viewRegion"] &&
           currentSession &&
           changes["viewRegion"] === currentSession.viewRegion

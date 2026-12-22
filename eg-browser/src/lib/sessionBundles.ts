@@ -41,15 +41,20 @@ export async function onRetrieveSession(id: string) {
       // Keep the wire representation until restorePosition has loaded the
       // selected assembly. Inactive entries may use other chromosome maps.
       const regionSets = state.regionSets ?? [];
+      // A saved list is independent of the active view. Older bundles
+      // identified that view by index, including 0 for the first set.
+      const index = state.regionSetViewIndex;
+      const selected = state.regionSetView ?? state.selectedRegionSet ??
+        (Number.isInteger(index) && index >= 0 ? regionSets[index] : null);
       session.state = {
         ...state,
         genomeId: genome,
         genomeName: genome,
-        viewInterval: state.viewInterval ?? { start: 0, end: 1 },
+        viewInterval: state.viewInterval ?? null,
         chromosomes: state.chromosomes ?? null,
         metadataTerms: state.metadataTerms ?? [],
         regionSets,
-        regionSetView: state.regionSetView || regionSets[0] || null,
+        regionSetView: selected ?? null,
         trackLegendWidth: state.trackLegendWidth || 120,
         layout: {},
         highlights: state.highlights ?? [],

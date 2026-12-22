@@ -1,3 +1,4 @@
+import { changeRegionSet } from "@/lib/redux/regionSets";
 import { editViewTracks } from "@/lib/redux/thunk/trackList";
 import { LocalFileRecoveryContext } from "wuepgg3-track/src/lib/LocalFileRecoveryContext";
 import { LocalFileRecovery } from "./LocalFileRecovery";
@@ -98,14 +99,12 @@ export default memo(function GenomeView() {
     set: RegionSet | null,
     coordinate: GenomeCoordinate | null,
   ) {
-    if (currentSession?.selectedRegionSet || set) {
-      dispatch(
-        updateCurrentSession({
-          selectedRegionSet: set,
-          userViewRegion: coordinate,
-        }),
-      );
-    }
+    if (!currentSession) return;
+    // Adding a 3D selection creates a transient view, even when the starting
+    // set came from the saved list.
+    const view = set ? { ...set.serialize(), id: undefined } : null;
+    if (view && currentSession.customGenome) view.customChromosomes = chromosomes;
+    dispatch(changeRegionSet(currentSession.id, { type: "view", set: view, coordinate }));
   }
 
   if (currentSession && genomeError) {

@@ -10,6 +10,7 @@ import undoable from "redux-undo";
 import isEqual from "lodash/isEqual";
 import omit from "lodash/omit";
 
+import { importRegionSets } from "./regionSets";
 import browserReducer from "./slices/browserSlice";
 import genomeHubReducer from "./slices/genomeHubSlice";
 import navigationReducer from "./slices/navigationSlice";
@@ -88,6 +89,21 @@ const migrations = {
   2: (state: any) => {
     if (state?.settings?.classicLayout === undefined) return state;
     return { ...state, settings: omit(state.settings, "classicLayout") };
+  },
+  // Normalize the same way as imported views, including snapshots reachable
+  // by undo/redo. The stored JSON is freshly decoded before Redux receives it.
+  3: (state: any) => {
+    const history = state?.browser;
+    if (!history?.present) return state;
+    for (const snapshot of [history.present, ...history.past ?? [], ...history.future ?? []]) {
+      for (const id of snapshot?.sessions?.ids ?? []) {
+        const session = snapshot.sessions.entities[id];
+        if (session?.regionSets?.length) {
+          Object.assign(session, importRegionSets(session.regionSets, session.selectedRegionSet));
+        }
+      }
+    }
+    return state;
   },
 };
 
@@ -359,7 +375,7 @@ export function createAppStore(config: StoreConfig = {}) {
     // Even constructing the storage adapter writes a probe on the host origin.
     storage: createStorageWithErrorHandling(createWebStorage("local"), storeRef),
     blacklist: ["navigation", "hub", "genomeHub", "utility", "undoRedo"],
-    version: 2,
+    version: 3,
     migrate: createMigrate(migrations, {
       debug: process.env.NODE_ENV === "development",
     }),

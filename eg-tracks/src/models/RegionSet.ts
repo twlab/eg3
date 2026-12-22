@@ -197,7 +197,9 @@ class RegionSet {
     const flankedFeatures = this.makeFlankedFeatures();
     const error = this.getValidationError(flankedFeatures);
     if (error) throw new RangeError(error);
-    return new NavigationContext(this.name, flankedFeatures);
+    const context = new NavigationContext(this.name, flankedFeatures);
+    context._isRegionSet = true;
+    return context;
   }
 }
 

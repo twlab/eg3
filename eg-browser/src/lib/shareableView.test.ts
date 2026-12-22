@@ -30,6 +30,18 @@ it.each([
 
 vi.mock("wuepgg3-track", () => ({ generateUUID: () => "ruler" }));
 
+it("shares only the active highlights without local return locations or inactive tags", () => {
+  const session = {
+    tracks: [],
+    highlights: [{ start: 1, end: 5, tag: "shown" }],
+    regionSetMemory: { genome: { position: "chr7:100-200", highlights: [{ tag: "private" }] } },
+  } as unknown as BrowserSession;
+  for (const view of [shareableView(session), new AppStateSaver().toObject(session)]) {
+    expect(view).toMatchObject({ highlights: session.highlights });
+    expect(JSON.stringify(view)).not.toMatch(/regionSetMemory|chr7:100-200|private/);
+  }
+});
+
 it("saves the site assembly ID without copying a hosted FASTA into sessions or shared data", () => {
   const url = "https://hosted.example.org/dna.fa";
   const config = parseSiteGenome({

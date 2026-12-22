@@ -278,12 +278,12 @@ export function FetchSequence() {
   const genome = useCurrentGenome();
   const config = useMemo(() => genome && GenomeSerializer.deserialize(genome), [genome]);
   const set = session?.selectedRegionSet;
-  const position = set ? session.userViewRegion : session && sessionPosition(session);
+  const position = set ? session.userViewRegion ?? session.viewRegion : session && sessionPosition(session);
   const region = useMemo(() => {
     if (!config) return;
     try {
-      const context = set && position ? RegionSet.deserialize(set).makeNavContext() : config.navContext;
-      if (set && position) context._isRegionSet = true;
+      if (set && !position) return;
+      const context = set ? RegionSet.deserialize(set).makeNavContext() : config.navContext;
       const interval = context.parse(position || config.defaultRegion);
       if (interval && interval.getLength() > 0) return new DisplayedRegionModel(context, ...interval);
     } catch {

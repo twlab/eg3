@@ -6,8 +6,23 @@ import {
 } from "../../../../../models/FeatureAggregator";
 import type Feature from "../../../../../models/Feature";
 import type DisplayedRegionModel from "../../../../../models/DisplayedRegionModel";
-import { ScaleChoices } from "../../../../../models/ScaleChoices";
+import { numericalPixelWindows } from "../../../../../models/getXSpan/FeaturePlacer";
 import { DEFAULT_OPTIONS } from "./NumericalTrack";
+
+// Use the same pixel edges as aggregation. Smoothing across a join would
+// reintroduce signal from an unrelated locus.
+function smoothRegions(
+  values: (number | null)[],
+  radius: number,
+  viewRegion: DisplayedRegionModel,
+) {
+  if (!radius) return values;
+  const windows = numericalPixelWindows(viewRegion, values.length);
+  if (windows.size <= 1) return Smooth(values, radius);
+  return Array.from(windows.values()).flatMap(({ start, end }) =>
+    Smooth(values.slice(start, end), radius),
+  );
+}
 
 export class NumericalAggregator {
   constructor() {
@@ -28,10 +43,8 @@ export class NumericalAggregator {
       width,
     );
 
-    return [
-      xToFeaturesForward.map(DefaultAggregators.fromId(newAggregatorId)),
-      xToFeaturesReverse.map(DefaultAggregators.fromId(newAggregatorId)),
-    ];
+    const aggregate: (records: Feature[]) => number | null = DefaultAggregators.fromId(newAggregatorId);
+    return [xToFeaturesForward.map(aggregate), xToFeaturesReverse.map(aggregate)];
   }
 
   // Dynamic frames draw one signed value per pixel. Combine the records before
@@ -50,7 +63,7 @@ export class NumericalAggregator {
       return aggregate(negative.length ? positive.concat(negative) : positive);
     });
     const smooth = Number.parseInt(String(options.smooth), 10) || 0;
-    return smooth ? Smooth(values, smooth) : values;
+    return smoothRegions(values, smooth, viewRegion);
   }
 
   xToValueMaker(data, viewRegion, width, options) {
@@ -67,14 +80,8 @@ export class NumericalAggregator {
 
       const smoothNumber = Number.parseInt(smooth) || 0;
 
-      xToValue =
-        smoothNumber === 0
-          ? xToValueBeforeSmooth
-          : Smooth(xToValueBeforeSmooth, smoothNumber);
-      xToValue2 =
-        smoothNumber === 0
-          ? xToValue2BeforeSmooth
-          : Smooth(xToValue2BeforeSmooth, smoothNumber);
+      xToValue = smoothRegions(xToValueBeforeSmooth, smoothNumber, viewRegion);
+      xToValue2 = smoothRegions(xToValue2BeforeSmooth, smoothNumber, viewRegion);
 
       for (let i = 0; i < xToValue.length; i++) {
         if (!hasForward && xToValue[i]) {

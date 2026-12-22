@@ -1,5 +1,6 @@
 import { restorePosition } from "@/lib/restorePosition";
 import { siteConfig } from "@/lib/siteConfig";
+import { importRegionSets } from "../regionSets";
 import type { RootState } from "../createStore";
 import { beginSessionOpen, matchesCustomGenome, sessionGenome } from "@/lib/sessionOpen";
 import { hasSiteGenome, isCustomSessionGenome, siteCatalog } from "@/lib/genomeCatalog";
@@ -83,8 +84,7 @@ export function convertSession(session: any, dispatch: any, site: GenomeConfig |
     highlights: session.highlights ?? [],
     metadataTerms: session.metadataTerms ?? [],
     bundleId: siteConfig.sessionProvider === "firebase" ? session.bundleId || null : null,
-    regionSets: session?.regionSets ? session.regionSets : null,
-    selectedRegionSet: session.regionSetView ?? session.selectedRegionSet ?? null,
+    ...importRegionSets(session.regionSets, session.regionSetView ?? session.selectedRegionSet),
     overrideViewRegion: null,
     chromosomes: site ? null : session.chromosomes ?? null,
   } satisfies BrowserSession;

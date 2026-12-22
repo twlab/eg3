@@ -1,6 +1,5 @@
 import groupBy from "lodash/groupBy";
 import sortedLastIndex from "lodash/sortedLastIndex";
-import sumBy from "lodash/sumBy";
 import OpenInterval from "./OpenInterval";
 import { FeatureSegment } from "./FeatureSegment";
 import ChromosomeInterval from "./ChromosomeInterval";
@@ -260,18 +259,14 @@ class NavigationContext {
    * @return {number} context coordinate if gaps didn't exist
    */
   toGaplessCoordinate(base: number): number {
-    const featureCoordinate = this.convertBaseToFeatureCoordinate(base);
-    const featureIndex = this._features.findIndex(
-      (feature) => feature === featureCoordinate.feature,
-    );
-    const gapFeaturesBefore = this._features
-      .slice(0, featureIndex)
-      .filter(NavigationContext.isGapFeature);
-    let gapBasesBefore = sumBy(gapFeaturesBefore, (feature) =>
-      feature.getLength(),
-    );
-    if (NavigationContext.isGapFeature(featureCoordinate.feature)) {
-      gapBasesBefore += featureCoordinate.relativeStart;
+    // The exclusive right edge is a valid drag endpoint even though there
+    // is no base there. Subtract just the gaps before or crossing the edge.
+    if (!(base >= 0 && base <= this._totalBases)) throw new RangeError("Outside the navigation context");
+    let gapBasesBefore = 0;
+    for (const gap of this._featuresForChr[GAP_CHR] ?? []) {
+      const start = this.getFeatureStart(gap);
+      if (start >= base) break;
+      gapBasesBefore += Math.min(base - start, gap.getLength());
     }
     return base - gapBasesBefore;
   }

@@ -63,7 +63,9 @@ export class SelectableGenomeArea extends React.PureComponent<SelectableGenomeAr
       x -= dragLimits.start;
       const rawBase = drawModel.xToBase(x);
 
-      return navContext.toGaplessCoordinate(Math.round(rawBase));
+      // A pan can leave blank pixels beyond the first or last feature.
+      const boundary = Math.max(0, Math.min(navContext.getTotalBases(), Math.round(rawBase)));
+      return navContext.toGaplessCoordinate(boundary);
     }
   }
   getIsBaseSpanValid(baseSpan: OpenInterval): boolean {

@@ -15,6 +15,7 @@ const requestAnimationFrame = window.requestAnimationFrame;
 const cancelAnimationFrame = window.cancelAnimationFrame;
 import DisplayedRegionModel from "../../models/DisplayedRegionModel";
 import OpenInterval from "../../models/OpenInterval";
+import { clipHighlight, makeHighlight } from "../../models/highlightInterval";
 import { figureIntervals, trackWindow } from "./trackWindow";
 import { FeatureSegment } from "../../models/FeatureSegment";
 import ChromosomeInterval from "../../models/ChromosomeInterval";
@@ -416,7 +417,8 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   });
   const [draw, setDraw] = useState<{ [key: string]: any }>({});
 
-  const [highlightElements, setHighLightElements] = useState<Array<any>>([]);
+  const highlightContext: NavigationContext = (userViewRegion ?? viewRegion)?.getNavigationContext()
+    ?? genomeConfig.navContext;
   const [configMenu, setConfigMenu] = useState<{ [key: string]: any } | null>(
     null,
   );
@@ -440,19 +442,15 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   const genomeAlignMessageQueue = useRef<any>([]);
 
   const curViewWindowRegion = useMemo(() => {
+    // Until the new request starts, the last completed draw still belongs
+    // to the previous position or region set.
+    if (requestedRegion.current !== viewRegion) return userViewRegion ?? viewRegion;
     const key = draw.completedFetchedRegion?.current?.key;
     const region = globalTrackState.current.trackStates?.[key]?.trackState
       ?.genomicFetchCoord?.[genomeConfig.genome.getName()]?.primaryVisData
       ?.viewWindowRegion;
     return objToInstanceAlign(region) ?? userViewRegion;
-  }, [draw, genomeConfig, userViewRegion]);
-
-  useEffect(() => {
-    if (highlights) {
-      let highlightElement = createHighlight(highlights);
-      if (highlightElement) setHighLightElements([...highlightElement]);
-    }
-  }, [curViewWindowRegion]);
+  }, [draw, genomeConfig, userViewRegion, viewRegion]);
 
   const throttleViewRegion = (callback, limit) => {
     let timeoutId: any = null;
@@ -3003,15 +3001,8 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     }
     // adding new highlight region
     else if (toolTitle === Tool.Highlight) {
-      let newHightlight = {
-        start: startbase,
-        end: endbase,
-        display: true,
-        color: "rgba(0, 123, 255, 0.25)",
-        tag: "",
-      };
-      const tmpHighlight = [...highlights, newHightlight];
-      onNewHighlight(tmpHighlight);
+      const highlight = makeHighlight(highlightContext, { start: startbase, end: endbase });
+      if (highlight) onNewHighlight([...highlights, highlight]);
     }
   }
   function convertOldCoordinates(
@@ -3024,70 +3015,6 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
 
     return base + gapBases;
   }
-  function createHighlight(highlightArr: Array<any>) {
-    let resHighlights: Array<any> = [];
-
-    const navBuilds =
-      globalTrackState.current.trackStates?.[
-        draw?.completedFetchedRegion?.current?.key
-      ]?.trackState?.genomicFetchCoord?.[genomeConfig.genome.getName()]
-        ?.navContextBuilder;
-
-    const drawModel = new LinearDrawingModel(
-      curViewWindowRegion,
-      windowWidthRef.current,
-    );
-
-    for (const curhighlight of highlightArr) {
-      let newIntervalEnd;
-      let newIntervalStart;
-
-      if (navBuilds) {
-        newIntervalStart = convertOldCoordinates(
-          curhighlight.start,
-          navBuilds._gaps,
-          navBuilds._cumulativeGapBases,
-        );
-        newIntervalEnd = convertOldCoordinates(
-          curhighlight.end,
-          navBuilds._gaps,
-          navBuilds._cumulativeGapBases,
-        );
-      } else {
-        newIntervalStart = curhighlight.start;
-        newIntervalEnd = curhighlight.end;
-      }
-
-      const xRegion = drawModel.baseSpanToXSpan(
-        new OpenInterval(newIntervalStart, newIntervalEnd),
-      );
-
-      const start =
-        xRegion.start +
-        Math.floor(-getDragX() / windowWidthRef.current) *
-          windowWidthRef.current;
-
-      const end =
-        xRegion.end +
-        Math.floor(-getDragX() / windowWidthRef.current) *
-          windowWidthRef.current;
-      let tmpObj = {
-        xPos: start,
-        width: end - start,
-        side: "right",
-        start: curhighlight.start,
-        end: curhighlight.end,
-        color: curhighlight.color,
-        display: curhighlight.display,
-        tag: curhighlight.tag,
-      };
-
-      resHighlights.push(tmpObj);
-    }
-
-    return resHighlights;
-  }
-
   function toolSelect(toolTitle: string) {
     const newSelectedTool: { [key: string]: any } = {};
     newSelectedTool["isSelected"] = false;
@@ -3340,7 +3267,6 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     rightSectionSize.current = [windowWidthRef.current];
     leftSectionSize.current = [];
 
-    // let highlightElement = createHighlight(highlights);
     globalTrackState.current = {
       rightIdx: 0,
       leftIdx: 1,
@@ -3351,7 +3277,6 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       trackStates: {},
     };
     trackManagerState.current.caches = {};
-    // setHighLightElements([...highlightElement]);
     dataIdx.current = -0;
 
     setConfigMenu(null);
@@ -3436,59 +3361,36 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       }
     }
   }
-  function getHighlightedXs() {
-    let resHighlights: Array<any> = [];
+  // The scroll layer adds a whole-window offset. Figure export applies its
+  // own pan offset, but uses the same clipped intervals and alignment gaps.
+  function getHighlightedXs(offset = 0) {
+    const resHighlights: Array<any> = [];
+    if (!highlights?.length || !curViewWindowRegion?.getWidth() || !windowWidth) return resHighlights;
 
-    const navBuilds =
+    const navBuilds = requestedRegion.current === viewRegion &&
       globalTrackState.current.trackStates?.[
         draw?.completedFetchedRegion?.current?.key
       ]?.trackState?.genomicFetchCoord?.[genomeConfig.genome.getName()]
         ?.navContextBuilder;
 
-    const drawModel = new LinearDrawingModel(
-      curViewWindowRegion,
-      windowWidthRef.current,
-    );
-
-    for (const curhighlight of highlights) {
-      if (!curhighlight.display) continue;
-      let newIntervalEnd;
-      let newIntervalStart;
-
-      if (navBuilds) {
-        newIntervalStart = convertOldCoordinates(
-          curhighlight.start,
-          navBuilds._gaps,
-          navBuilds._cumulativeGapBases,
-        );
-        newIntervalEnd = convertOldCoordinates(
-          curhighlight.end,
-          navBuilds._gaps,
-          navBuilds._cumulativeGapBases,
-        );
-      } else {
-        newIntervalStart = curhighlight.start;
-        newIntervalEnd = curhighlight.end;
-      }
-
+    const drawModel = new LinearDrawingModel(curViewWindowRegion, windowWidth);
+    const toDrawBase = (base: number) => navBuilds
+      ? convertOldCoordinates(base, navBuilds._gaps, navBuilds._cumulativeGapBases)
+      : base;
+    for (const highlight of highlights) {
+      if (!highlight.display) continue;
+      const clipped = clipHighlight(highlightContext, highlight);
+      if (!clipped) continue;
       const xRegion = drawModel.baseSpanToXSpan(
-        new OpenInterval(newIntervalStart, newIntervalEnd),
+        new OpenInterval(toDrawBase(clipped.start), toDrawBase(clipped.end)),
       );
-      const start = xRegion.start;
-
-      const end = xRegion.end;
-      let tmpObj = {
-        xPos: start,
-        width: end - start,
+      resHighlights.push({
+        ...highlight,
+        ...clipped,
+        xPos: xRegion.start + offset,
+        width: xRegion.end - xRegion.start,
         side: "right",
-        start: curhighlight.start,
-        end: curhighlight.end,
-        color: curhighlight.color,
-        display: curhighlight.display,
-        tag: curhighlight.tag,
-      };
-
-      resHighlights.push(tmpObj);
+      });
     }
     return resHighlights;
   }
@@ -4041,8 +3943,6 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
           trackToDrawId,
         });
       }
-      let highlightElement = createHighlight(highlights);
-      setHighLightElements([...highlightElement]);
       parentRectCache.current = null;
     }
   }
@@ -4214,13 +4114,6 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   }
 
   // MARK: useeffects_____________________________________________________________
-
-  useEffect(() => {
-    if (highlights && initialLoad.current === false) {
-      let highlightElement = createHighlight(highlights);
-      setHighLightElements([...highlightElement]);
-    }
-  }, [highlights]);
 
   // MARK: [tracks]
 
@@ -4607,6 +4500,16 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   }
 
   // MARK: render________________________________________
+  // Derive bands in the same render as the active highlight list. A state
+  // update in an effect could briefly paint the previous set's selections.
+  const highlightElements = useMemo(() => {
+    if (!highlights?.length || !windowWidth) return [];
+    const offset = requestedRegion.current === viewRegion
+      ? Math.floor(-getDragX() / windowWidth) * windowWidth
+      : 0;
+    return getHighlightedXs(offset);
+  }, [highlights, curViewWindowRegion, highlightContext, windowWidth, viewRegion]);
+
   return (
     <div
       style={{
@@ -4631,6 +4534,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                 {Toolbar.toolbar && (
                   <Toolbar.toolbar
                     highlights={highlights}
+                    navContext={highlightContext}
                     onNewRegionSelect={onNewRegionSelect ?? (() => {})}
                     windowWidth={windowWidthRef.current}
                     buttonPadding={padding / 2}
@@ -4776,6 +4680,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                         selectedTool={selectedTool}
                       >
                         <div
+                          data-eg-selection-area=""
                           style={{
                             height: block.current
                               ? block.current?.getBoundingClientRect().height
@@ -4858,7 +4763,6 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                       }}
                     >
                       {highlightElements.map((item, index) => {
-                        if (!item.display) return null;
                         return (
                           <div
                             key={index}
