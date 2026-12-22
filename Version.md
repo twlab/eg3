@@ -1,5 +1,14 @@
 # Version history
 
+## 64.9.0
+
+### Reopen and share a custom genome
+
+- Under **Add custom genome → [FASTA or sizes](https://epgg.github.io/use-the-browser/pick-genome#fasta-genes)**, open a FASTA with a GTF or GFF3. To restore the files in this session after a refresh, select **Keep DNA and genes after refresh**. This is off by default. If the FASTA is too large for the 256 MiB session limit, you can keep just the gene track and its indexes. Manage copies under **Tracks → Remember Local Files**.
+- The [reconnect prompt](https://epgg.github.io/tracks/local-tracks#reopen-files-after-a-refresh) now sits in the center of the visible track. For a disconnected searchable refBed, select the original GTF or GFF3 to rebuild the track in place, or choose the data file and both indexes together.
+- Use **Share → [Save project ZIP](https://epgg.github.io/use-the-browser/share-settings-help#share-a-custom-genome)** to send a colleague the assembly, connected searchable gene tracks and optional DNA. A regular view link leaves out local files and requires the same assembly on the other device.
+- Use **Share → [Export for web hosting](https://epgg.github.io/genomehub#export-from-browser)** to prepare a GenomeHub for your own HTTPS site or S3. After uploading the extracted files, send the **Copy Browser link** URL. Readers can [review the sources and open the assembly](https://epgg.github.io/genomehub#open-hosted-assembly) directly.
+
 ## 64.8.0
 
 ### Explore yeast and fruit fly genes

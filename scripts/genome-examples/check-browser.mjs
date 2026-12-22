@@ -15,10 +15,10 @@ const examples = JSON.parse(readFileSync(new URL("./examples.json", import.meta.
 const button = (root, name) => root.getByRole("button", { name, exact: true });
 const field = (root, name) => root.getByLabel(name, { exact: true });
 
-async function openProject(page, { id }) {
+async function openProject(page, { id }, zip = fileURLToPath(new URL(id + ".eg3.zip", downloads))) {
   await button(page, "Open project").click();
   const panel = page.getByRole("region", { name: "Open genome project" });
-  await field(panel, "Choose project ZIP").setInputFiles(fileURLToPath(new URL(id + ".eg3.zip", downloads)));
+  await field(panel, "Choose project ZIP").setInputFiles(zip);
   await button(panel, "Open project").click();
 }
 
@@ -84,7 +84,7 @@ async function openExample(page, { id, title }) {
   await button(panel, "Open project").click();
 }
 
-async function buildFromInputs(page, { id, region, sequences, transcripts, loci }) {
+async function buildFromInputs(page, { id, region, sequences, transcripts, loci }, keep = false) {
   const inputs = unzipSync(readFileSync(new URL(id + "-inputs.zip", downloads)));
   const files = [id + ".fa", id + ".gtf"].map(name => ({
     name, mimeType: "text/plain", buffer: Buffer.from(inputs[name]),
@@ -101,6 +101,9 @@ async function buildFromInputs(page, { id, region, sequences, transcripts, loci 
   await chromosome.selectOption(chrom);
   await field(page, "Start").fill(start);
   await field(page, "End").fill(end);
+  const copies = page.getByRole("checkbox", { name: "Keep DNA and genes after refresh", exact: true });
+  assert.equal(await copies.isChecked(), false);
+  if (keep) await copies.check();
   await button(page, "Save and open").click();
 }
 
@@ -141,6 +144,33 @@ async function verifyView(page, { id, region, geneId, symbol, isoforms, dnaRegio
   }
 }
 
+// Exercise the files a colleague would actually receive. The second profile
+// can only use the downloaded ZIP, even when the sender kept local copies.
+async function checkHandoff(browser, example) {
+  const zip = await inBrowser(browser, dist, async page => {
+    await buildFromInputs(page, example, true);
+    await page.locator(".region-button").waitFor();
+    await page.reload();
+    await verifyView(page, example);
+    await page.keyboard.press("Escape");
+    await button(page, "Share").click();
+    await button(page, "Save project ZIP").click();
+    const dna = field(page, "Include local FASTA in the ZIP");
+    assert.equal(await dna.isChecked(), false);
+    await dna.check();
+    const pending = page.waitForEvent("download");
+    await button(page, "Download project ZIP").click();
+    const download = await pending;
+    return { name: download.suggestedFilename(), mimeType: "application/zip",
+      buffer: readFileSync(await download.path()) };
+  });
+  await inBrowser(browser, dist, async page => {
+    await openProject(page, example, zip);
+    await verifyView(page, example);
+  });
+  console.log("Verified", example.id, "after refresh and ZIP transfer to a fresh offline profile");
+}
+
 const executablePath = process.env.CHROME_PATH;
 const browser = await chromium.launch(executablePath ? { executablePath } : { channel: "chrome" });
 try {
@@ -154,6 +184,7 @@ try {
       console.log("Verified", example.id, "via", open.name, "at", example.region,
         "including", example.geneId, "and", example.dnaRegion);
     }
+    await checkHandoff(browser, example);
   }
 } finally {
   await browser.close();

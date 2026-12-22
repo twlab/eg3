@@ -37,7 +37,7 @@ The combined files must fit within 256 MiB, with a limit of 8 MiB per JSON file.
 
 | Audience | What to share |
 | --- | --- |
-| Colleagues using the Browser | Click **Copy Browser link** and send it to your readers. The link opens the [assembly review](#open-hosted-assembly) on the same Browser site or mirror. |
+| Colleagues using Browser v64.9.0 or later | Click **Copy Browser link** and send it to your readers. The link opens the [assembly review](#open-hosted-assembly) on the same Browser site or mirror. |
 | Older sites, including v64.8.0 | Click **Copy assembly URL**. Readers save `demo-v1.json`, choose **Add custom genome → [Import JSON](./use-the-browser/pick-genome.md#import-json)** and review any public FASTA links. Select the reference to enable DNA, import the genome and open it under [**Manage genomes**](./use-the-browser/pick-genome.md#manage-genomes). |
 | A JavaScript or React panel | In [@twlab/eg 64.2.0 and later](./embedding.md#custom-genomes-in-a-panel), use **Copy assembly URL** for `genomeUrl`. The panel opens the assembly directly. |
 | A dedicated mirror | Click **Copy setting** and add the field inside the mirror’s [`config.json`](./installation.md#optional-genome-catalog). Reload and choose **Teaching genomes → Example species → demo-v1** in the picker. |
