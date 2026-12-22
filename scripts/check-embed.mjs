@@ -89,7 +89,7 @@ const mixed = {genomeName:"tiny",customGenome,tracks:[...tracks,{
 }]};
 root.render(<StrictMode>
   <GenomeHub genomeName="hg38" tracks={tracks} viewRegion="chr17:7660000-7690000" height={300} />
-  <GenomeHub genomeName="mm10" tracks={tracks} viewRegion="chr1:2000000-2030000" height={300} />
+  <GenomeHub genomeName="mm10" tracks={tracks} viewRegion="chr1:2000000-2030000" height={300} showDisclosure />
   <GenomeViewer genomeName="tiny" customGenome={customGenome} />
 </StrictMode>);
 const basicRoot = createRoot(document.querySelector("#basic-react")!);
@@ -201,6 +201,10 @@ try {
   await rulers.last().getByText("2010K", { exact: true }).first().waitFor();
   assert.deepEqual(await page.locator(".region-button").allTextContents(), ["chr17:7660000-7690000", "chr1:2000000-2030000"]);
   assert.equal(await rulers.first().evaluate(el => el.clientHeight), 300);
+  assert.equal(await rulers.first().locator(".browser-footer").count(), 0);
+  const terms = rulers.last().locator(".browser-footer a", { hasText: "Terms" });
+  assert.equal(await terms.getAttribute("href"), "https://github.com/twlab/eg3/blob/main/LICENSE.txt");
+  assert.equal(await terms.getAttribute("target"), "_blank");
   assert.equal(await page.locator("h1").evaluate(el => getComputedStyle(el).fontSize), "32px");
   await page.locator("main .wuepgg-viewer svg").first().waitFor();
   // The host window is desktop-sized, but this embedded browser is narrow.

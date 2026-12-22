@@ -37,7 +37,7 @@ export interface AppProps {
   showNavBar?: boolean;
   /** Show the toolbar controls. */
   showToolBar?: boolean;
-  /** Show the credit and terms footer. */
+  /** Show the credits and Terms of Use footer. Hidden by default in embeds. */
   showDisclosure?: boolean;
   /** Desired app width in pixels. */
   width?: number;
@@ -51,7 +51,7 @@ export interface AppProps {
 export function StandaloneApp() {
   return (
     <AppProvider storeConfig={{ storeId: "root", enablePersistence: true }}>
-      <RootLayout standalone />
+      <RootLayout standalone showDisclosure={window.self === window.top} />
     </AppProvider>
   );
 }

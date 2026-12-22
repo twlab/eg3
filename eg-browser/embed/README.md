@@ -112,6 +112,8 @@ export function BrowserPanel() {
 
 The package root also exports both React components. Use a client component for interaction. Server rendering produces a loading message until the component mounts. Full Browser instances keep sessions in memory by default. For optional 3D tracks, the host must provide `window.$3Dmol`.
 
+`GenomeHub` hides the credits and Terms of Use footer by default. Set `showDisclosure={true}` to display it.
+
 ## Try the included examples
 
 Run `python3 -m http.server 8000` in the extracted example ZIP or in `node_modules/@twlab/eg`. Visit [localhost:8000](http://localhost:8000/), select a gene, then try **Find gene** to explore GENCODE v50 transcripts. Open [the iframe example](http://localhost:8000/iframe.html) to try the hosted Browser without a JavaScript integration.

@@ -41,6 +41,11 @@ try {
   await tracks.waitFor();
   await button("Decline").click();
   await page.waitForLoadState("networkidle");
+  const terms = page.locator(".browser-footer a", { hasText: "Terms" });
+  assert.ok(await terms.isVisible());
+  assert.equal(await terms.getAttribute("href"), "https://github.com/twlab/eg3/blob/main/LICENSE.txt");
+  assert.equal(await terms.getAttribute("target"), "_blank");
+  assert.equal(await terms.getAttribute("rel"), "noopener noreferrer");
   // Make the page just short enough to require scrolling with both controls.
   const height = await page.locator(".browser-footer").evaluate(el =>
     Math.floor(el.getBoundingClientRect().bottom) - 10);
@@ -78,6 +83,18 @@ try {
   await page.setViewportSize({ width: width + 80, height });
   await page.waitForFunction(expected =>
     document.querySelector("[data-eg-scroll-root]").clientWidth === expected, initial.width + 80);
+
+  // The same site in a cross-origin iframe keeps its menus and tracks, without the footer.
+  const host = "https://host.example.test/";
+  await page.route(host, route => route.fulfill({
+    contentType: "text/html",
+    body: `<iframe width="1100" height="650" src="${site}?genome=hg38&amp;position=chr17:7660000-7690000"></iframe>`,
+  }));
+  await page.goto(host);
+  const frame = page.frameLocator("iframe");
+  await frame.locator("[data-eg-scroll-root]").waitFor();
+  await frame.getByRole("button", { name: "Settings", exact: true }).waitFor();
+  assert.equal(await frame.locator(".browser-footer").count(), 0);
   assert.deepEqual(errors, []);
   console.log("Settings toggles preserve track layout and requests. Label and viewport resizing passed.");
 } finally {

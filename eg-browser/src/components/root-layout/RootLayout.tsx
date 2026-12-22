@@ -415,7 +415,7 @@ export default function RootLayout(props: AppProps & { standalone?: boolean }) {
               </div>
             </div>
 
-            {props.showDisclosure !== false && (
+            {props.showDisclosure && (
               <footer className="browser-footer flex shrink-0 flex-wrap items-center justify-center gap-x-3 border-t border-gray-200 px-2 py-1 text-center text-xs leading-4 text-gray-600 dark:border-gray-700 dark:text-gray-300">
                 <span>© 2018–{year} Washington University in St. Louis.</span>
                 <span>
@@ -432,7 +432,9 @@ export default function RootLayout(props: AppProps & { standalone?: boolean }) {
                   </a>
                   <span aria-hidden="true" className="mx-2">·</span>
                   <a
-                    href={embedded ? "https://epigenomegateway.wustl.edu/browser/LICENSE.html" : "LICENSE.html"}
+                    href="https://github.com/twlab/eg3/blob/main/LICENSE.txt"
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className="text-blue-700 hover:underline dark:text-blue-300"
                   >
                     Terms<span className="footer-detail"> and Conditions</span> of Use

@@ -19,6 +19,7 @@ export interface AppProps {
   showGenomeNavigator?: boolean;
   showNavBar?: boolean;
   showToolBar?: boolean;
+  /** Show the credits and Terms of Use footer. Hidden by default in embeds. */
   showDisclosure?: boolean;
   width?: number;
   height?: number;
