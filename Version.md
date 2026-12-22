@@ -6,6 +6,7 @@
 
 - In **Tracks → [Remember Local Files](https://epgg.github.io/use-the-browser/pick-genome#remember-local-files)**, choose which local tracks, indexes and reference DNA to reopen in this session. Save copies up to 256 MiB in total per session or link the original files in supported browsers. Copies and permissions stay on this device, in the same browser profile and site.
 - If a file is unavailable, use **Reconnect** when offered or **[Choose files](https://epgg.github.io/tracks/local-tracks#reopen-files-after-a-refresh)** in its original track row. The row keeps its position, label and display settings.
+- Local text tracks use [PapaParse 5.7.1](https://github.com/advisories/GHSA-2m3w-6mh6-8j3w) to address slow parsing of certain quoted fields.
 
 ### Update and share custom genomes
 

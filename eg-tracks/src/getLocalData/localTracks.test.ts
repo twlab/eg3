@@ -155,6 +155,19 @@ it("keeps explicit naming settings on display-only refBed tracks", async () => {
   expect(fetch).not.toHaveBeenCalled();
 });
 
+it("keeps quoted labels and coordinates together in a local text track", async () => {
+  const text = 'chr1\t10\t20\t"Sample A, ""replicate 1"""\r\nchr1\t40\t50\t"Sample B"\r\n';
+  const track = await readTrack({
+    type: "bed", fileObj: new File([text], "peaks.bed"), isText: true, textConfig: {},
+  });
+  expect(track.errorType).toBeNull();
+  expect(track.result).toMatchObject([{ chr: "chr1", data: [
+    { start: 10, end: 20, 3: 'Sample A, "replicate 1"' },
+    { start: 40, end: 50, 3: "Sample B" },
+  ] }]);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 it("reads tab and space separated longrangecolor text with commas inside the color", async () => {
   const text = "chr1\t10\t20\tchr1:40-50,-7.25\tFeature A\trgb(10, 20, 30)\n" +
     "chr1     40   50    chr1:10-20,2  FeatureB   #A7226E\n";
