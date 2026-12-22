@@ -1,5 +1,19 @@
 # Version history
 
+## 64.7.0
+
+### Keep working after a refresh
+
+- In **Tracks → [Remember Local Files](https://epgg.github.io/use-the-browser/pick-genome#remember-local-files)**, choose which local tracks, indexes and reference DNA to reopen in this session. Save copies up to 256 MiB in total per session or link the original files in supported browsers. Copies and permissions stay on this device, in the same browser profile and site.
+- If a file is unavailable, use **Reconnect** when offered or **[Choose files](https://epgg.github.io/tracks/local-tracks#reopen-files-after-a-refresh)** in its original track row. The row keeps its position, label and display settings.
+
+### Update and share custom genomes
+
+- In **Add custom genome → [Manage genomes](https://epgg.github.io/use-the-browser/pick-genome#manage-genomes)**, edit the display name, opening region and hosted refBed tracks. New sessions use the updated defaults. Existing sessions keep their views.
+- Use **Tracks → [Build Gene Track](https://epgg.github.io/tracks/searchable-refbed#replace-local)** to replace a local gene track and both indexes from a new GTF or GFF3. Keep the row’s appearance and use **Undo** to compare with the previous version. Remember the replacement again to keep it after a refresh.
+- In **Tracks → Save Genome Project → [GenomeHub](https://epgg.github.io/genomehub#export-from-browser)**, download a ZIP for static hosting with one custom assembly and selected searchable gene tracks. Include DNA only if you want readers to access it. You choose where to publish the files.
+- Follow the [worked example](https://epgg.github.io/use-the-browser/custom-genome-example) to compare the same 75 bases and two isoforms using GTF, GFF3 and a saved project.
+
 ## 64.6.0
 
 ### Open a reference and search its genes
