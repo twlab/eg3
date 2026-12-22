@@ -79,6 +79,10 @@ Click the displayed coordinates to search by gene, SNP or region. **Help → Key
 
 **Share** creates a link to the current view. Anyone with the link can read the included track URLs. Local file tracks and composites that depend on them are omitted. Recipients need the same custom genome installed when applicable. Where available, **Create TinyURL** sends the full view link through the site's link service to TinyURL only when selected. Use it only for public data.
 
+### Reproduce a local custom genome workflow
+
+[Try the downloadable example](docs/docs/use-the-browser/custom-genome-example.md) to compare two isoforms and the same 75 bases from a GTF, a GFF3 and a saved project. [Run the benchmarks](scripts/benchmarks/README.md) to measure FASTA preparation, sequence retrieval and gene search in Chrome. The large files are generated locally only for the full benchmark.
+
 ### Continuous integration
 
 GitHub Actions checks pull requests targeting `main` and pushes to `main`. After the frozen install, run the tests and production builds below from the repository root. Use Chrome or set `CHROME_PATH` to a Chromium executable. The refBed and indexed track tests use Python 3 with `pysam` installed. Export `PYTHON` with the path to that interpreter if it differs from `python3`.
@@ -93,6 +97,8 @@ yarn workspace wuepgg3-track typecheck
 yarn workspace wuepgg3-track test
 yarn workspace eg-next test
 yarn package:browser
+node --test scripts/benchmarks/*.test.mjs
+node scripts/benchmarks/run.mjs
 yarn package:basic
 node scripts/check-basic.mjs
 node scripts/check-tools.mjs

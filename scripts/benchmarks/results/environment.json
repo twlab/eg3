@@ -1,0 +1,74 @@
+{
+  "protocol": 1,
+  "profile": "paper",
+  "trials": 54,
+  "source": "9ff53b4ae063b26c7420f62a86a0078a8c9f022f",
+  "build": {
+    "version": "1797907414093",
+    "release": "64.6.0",
+    "edition": "full"
+  },
+  "indexHtmlSha256": "62602912d9df7ebe99e24875af38bb4b98f3362d9e1da4bd6989f8a28a201baa",
+  "node": "v22.16.0",
+  "chrome": "159.0.8154.108",
+  "platform": "darwin",
+  "system": "27.2.1",
+  "arch": "arm64",
+  "cpu": "Apple M3 Pro",
+  "logicalCPUs": 12,
+  "ramBytes": 19327352832,
+  "files": [
+    {
+      "name": "reference-1000000.fa",
+      "bytes": 1012509,
+      "sha256": "46376a3a39070946dcc8076e05a02326aac807234ec88bfa0d403441f696a810"
+    },
+    {
+      "name": "reference-1000000.fa.fai",
+      "bytes": 24,
+      "sha256": "3bb0b8f054638d2d400837d5f2c37a68d1b8e6b6b0b683d2af2519449e7c769e"
+    },
+    {
+      "name": "reference-100000000.fa",
+      "bytes": 101250009,
+      "sha256": "266ac77b885c32c1e1d359ca6d6d3729882f99594dcb4922152bdfec3edc05a5"
+    },
+    {
+      "name": "reference-100000000.fa.fai",
+      "bytes": 26,
+      "sha256": "f817064723fb9ae2b0f17bc27e5a57f33ed5d2125f198caf6899b5a8d75f3f43"
+    },
+    {
+      "name": "annotation-100.gtf",
+      "bytes": 83646,
+      "sha256": "65607224c1c8b2a36c3369135bc80625c72b9c2dac33054e3822316b52c8db63"
+    },
+    {
+      "name": "annotation-5000.gtf",
+      "bytes": 4314446,
+      "sha256": "68a7df7f1c87921e4756fb6b0bce3664f221622f6331870e0f7b8b4952e62eb4"
+    },
+    {
+      "name": "reference-3000000000.fa",
+      "bytes": 3037500009,
+      "sha256": "1abc12b7e370cc91bc249d364e4f8776a5c530de414896e8229954a6bfd197f4"
+    },
+    {
+      "name": "reference-3000000000.fa.fai",
+      "bytes": 27,
+      "sha256": "99a0511f23bb57855bcfc2ecd25197f7f560fb96542e21ba5384ef74e5161d3f"
+    },
+    {
+      "name": "annotation-50000.gtf",
+      "bytes": 43844446,
+      "sha256": "8ba8d1e10adf0c0cbb5db60c06cf0c3af566cc76d32c8907a4ef3e49ee8b133a"
+    }
+  ],
+  "harness": {
+    "inputs.mjs": "5fc1f4d24c3f230f835b212ec78ac6c529ab40e601958e43e6c3a94c36582fc4",
+    "browser.mjs": "291284722b7ab2d31f1e7a5e7f3bd84e4f3a6d3634217f103c931d3fb2a1ab50",
+    "report.mjs": "b299acfef001b234d0ff5455a9e44e073eb607ccfb4a42107d8dcbe6b17ceaca",
+    "run.mjs": "8c3e405769a5115352177df387ac3c6c1ad6087cbe426819c2970ff712445113"
+  },
+  "exampleSha256": "45f1b835e50ff9f0d2497528b8c2273218bd61b407c5e719028ed3a2565dc04b"
+}
