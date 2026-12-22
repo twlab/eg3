@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import ShareTab from "./ShareTab";
 
 const state = vi.hoisted(() => ({
-  session: { genomeId: "hg38", tracks: [], viewRegion: "chr1:10-20" },
+  session: { genomeId: "hg38", tracks: [] as object[], viewRegion: "chr1:10-20", customGenome: false },
   shortLink: "https://tiny.one/eg3-test",
   storedUrl: "",
   tab: "qr",
@@ -38,12 +38,41 @@ function render(tab = "qr") {
 beforeEach(() => {
   state.storedUrl = "";
   state.siteConfig.tinyUrl = true;
-  state.session.viewRegion = "chr1:10-20";
+  state.session = { genomeId: "hg38", tracks: [], viewRegion: "chr1:10-20", customGenome: false };
   vi.stubGlobal("window", { location: new URL("https://mirror.example/browser/") });
   vi.stubGlobal("fetch", vi.fn());
 });
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("offers custom genome exports only when applicable and keeps local data out of the link", () => {
+  const genome = { id: "demo", name: "demo", chromosomes: [{ name: "chr1", length: 100 }] };
+  const files = ["", ".tbi", ".names.tsv.gz"].map(ext => new File(["example"], "local.gz" + ext));
+  const track = { type: "refbed", name: "Private genes", fileObj: files[0], files };
+  state.session.tracks = [track];
+  expect(render("url")).not.toContain("Export for web hosting");
+  state.session.customGenome = true;
+  state.session.genomeId = genome.id;
+  const panel = () => renderToStaticMarkup(<ShareTab genome={genome} />);
+  const html = panel();
+  expect(html).toContain("Save project ZIP");
+  expect(html).toContain("Export for web hosting");
+  expect(html).toContain("Tracks that use local files are omitted.");
+  const url = new URL(html.match(/value="(https:[^"]+\?blob=[^"]+)"/)![1]);
+  const blob = url.searchParams.get("blob")!.replace(/\./g, "+").replace(/_/g, "/").replace(/-/g, "=");
+  expect(JSON.parse(atob(blob)).tracks).toEqual([]);
+
+  for (const unsupported of [
+    { ...track, genome: "other" },
+    { ...track, fileObj: {}, files: [{}, {}, {}] },
+    { type: "refbed", url: "https://example.org/remote.gz" },
+  ]) {
+    state.session.tracks = [unsupported];
+    expect(panel()).not.toContain("Save project ZIP");
+    expect(panel()).toContain("Export for web hosting");
+  }
+  expect(fetch).not.toHaveBeenCalled();
+});
 
 it("only encodes a TinyURL for the exact current view", () => {
   const before = render();

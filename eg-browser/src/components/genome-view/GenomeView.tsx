@@ -8,7 +8,7 @@ import { siteConfig } from "@/lib/siteConfig";
 import { useCurrentGenomeState } from "@/lib/hooks/useCurrentGenome";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
 import { selectCurrentSession, setCurrentSession, updateCurrentSession } from "@/lib/redux/slices/browserSlice";
-import { memo, useEffect } from "react";
+import { memo, useCallback, useEffect } from "react";
 import {
   selectDarkTheme,
   selectIsNavigatorVisible,
@@ -33,8 +33,6 @@ import Toolbar from "./toolbar/Toolbar";
 import { selectCurrentState } from "../../lib/redux/selectors";
 import { fetchBundle } from "@/lib/redux/thunk/session";
 
-const recoverLocalTrack = (id: string) => <LocalFileRecovery id={id} />;
-
 // The view subscribes to its own inputs. Opening a menu or session panel
 // in RootLayout should not send fresh callbacks through every track.
 export default memo(function GenomeView() {
@@ -49,6 +47,9 @@ export default memo(function GenomeView() {
   const toolState = useAppSelector(selectToolState);
 
   const { genome: genomeConfig, error: genomeError } = useCurrentGenomeState();
+  const chromosomes = genomeConfig?.chromosomes;
+  const recoverLocalTrack = useCallback((id: string) =>
+    chromosomes && <LocalFileRecovery id={id} chromosomes={chromosomes} />, [chromosomes]);
   const isNavigatorVisible = useAppSelector(selectIsNavigatorVisible);
   const isToolBarVisible = useAppSelector(selectIsToolBarVisible);
   const isScreenShotOpen = useAppSelector(selectScreenShotOpen);
@@ -111,7 +112,13 @@ export default memo(function GenomeView() {
     return (
       <div role="alert" className="mx-auto max-w-xl p-6 text-center">
         <p>Couldn’t open assembly <strong>{currentSession.genomeId}</strong>.</p>
-        <p className="my-2">Check that the genome is available on this site or in your custom genomes.</p>
+        {currentSession.customGenome
+          ? <p className="my-2">
+              This view needs the same custom genome on this device. Ask the sender for a
+              project ZIP or a hosted GenomeHub link. To open the ZIP, go to{" "}
+              <strong>Choose a genome → Add custom genome → Open project</strong>.
+            </p>
+          : <p className="my-2">Check that the genome is available on this site or in your custom genomes.</p>}
         <button type="button" className="mr-4 underline" onClick={() => window.location.reload()}>Retry</button>
         <button type="button" className="underline" onClick={() => dispatch(setCurrentSession(null))}>Choose a genome</button>
       </div>

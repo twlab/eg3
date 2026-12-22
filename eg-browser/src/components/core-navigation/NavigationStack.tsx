@@ -81,12 +81,15 @@ export default function NavigationStack({
   children,
   destinations = [],
   rootOptions,
+  autoHeightRoot,
   panelCounter,
   onPathChange,
 }: {
   children: React.ReactNode;
   destinations?: NavigationDestination[];
   rootOptions?: NavigationDestinationOptions;
+  /** Let a content-sized panel such as Share grow with its first page. */
+  autoHeightRoot?: boolean;
   panelCounter?: number;
   onPathChange?: (path: NavigationPath) => void;
 }) {
@@ -158,10 +161,9 @@ export default function NavigationStack({
         /> */}
         <div className="relative flex-1 overflow-hidden min-w-[5vw]" ref={ref}>
           <div
-            className="absolute overflow-auto"
+            className={autoHeightRoot ? "h-full overflow-auto" : "absolute overflow-auto"}
             style={{
-              width,
-              height,
+              ...(!autoHeightRoot && { width, height }),
               visibility: path.length ? "hidden" : "visible",
               // transform: path.length > 0 ? "translateX(-33%)" : "translateX(0)",
               // opacity: path.length > 0 ? 0.3 : 1,
@@ -179,8 +181,8 @@ export default function NavigationStack({
 
             return (
               <div
-                key={element.path}
-                className="absolute overflow-auto eg-panel-page"
+                key={idx + ":" + element.path}
+                className="absolute inset-0 overflow-auto eg-panel-page"
                 style={{
                   width,
                   height,

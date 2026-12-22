@@ -649,6 +649,8 @@ const TrackFactory = memo(function TrackFactory({
             style={{
               display: "flex",
               alignItems: "center",
+              justifyContent: "center",
+              textAlign: "center",
               minHeight: RECOVERY_HEIGHT,
               width: plotWidth,
               pointerEvents: "auto",

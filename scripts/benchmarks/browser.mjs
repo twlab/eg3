@@ -110,6 +110,7 @@ export async function trial(page, { reference, mode, annotation }) {
   const summary = await page.locator(".ab-summary p").textContent();
   assert.ok(summary.startsWith(scan ? "FASTA indexed ·" : "FASTA index ·"), summary);
   if (scan) {
+    await page.locator(".ab-downloads summary").click();
     const download = page.waitForEvent("download");
     await button(page, "Download .fai").click();
     assert.deepEqual(readFileSync(await (await download).path()), readFileSync(fai));

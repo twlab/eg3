@@ -12,12 +12,12 @@ A GenomeHub groups assemblies in the [genome picker](./use-the-browser/pick-geno
 
 ## Export a GenomeHub from the Browser {#export-from-browser}
 
-Use **Tracks → Save Genome Project → GenomeHub** to prepare one custom assembly for S3 or another HTTPS site. The Browser builds a ZIP on your device. You choose when and where to publish it. For a private handoff, use [Local project](./use-the-browser/pick-genome.md#genome-project) and send the intact project ZIP to your colleague.
+Use **Share → Export for web hosting** or **Tracks → Save Genome Project → GenomeHub** to prepare one custom assembly for S3 or another HTTPS site. The Browser builds a ZIP on your device. You choose when and where to publish it. To send searchable local genes with the assembly without hosting files, use [Save project ZIP](./use-the-browser/pick-genome.md#genome-project) and send the intact project ZIP to your colleague.
 
 ### Try the example
 
 1. Choose **Add custom genome → FASTA or sizes → Example FASTA + genes**, then **Start at DEMO1**. Set **Assembly ID** to `demo-v1` and **Track label** to `Demo genes`. Click **Save and open**. For your own data, [open a FASTA with a GTF or GFF3](./use-the-browser/pick-genome.md#fasta-genes) and navigate to the region visitors should see first.
-2. Open **Tracks → Save Genome Project → GenomeHub**. Set **Hub name** to `Teaching genomes` and **Species** to `Example species`. The assembly ID determines the JSON filename. Changing it here leaves your local assembly unchanged.
+2. Open **Share → Export for web hosting**. Set **Hub name** to `Teaching genomes` and **Species** to `Example species`. The assembly ID determines the JSON filename. Changing it here leaves your local assembly unchanged.
 3. Enter the final **Public folder URL**. Replace `https://data.example.org/genomes/demo-v1/` with a new folder on your site. For S3, use the public HTTPS address of the folder. Leave out `s3://`, filenames, credentials and query parameters. The Browser writes this address into the assembly file without contacting the host.
 4. Keep **Demo genes** selected and check **Include local FASTA in the ZIP** for the example. Click **Download GenomeHub ZIP** to save `demo-v1.genomehub.zip`.
 

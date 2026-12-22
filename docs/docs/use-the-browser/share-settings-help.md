@@ -10,15 +10,24 @@ Select **Keep open** in the title bar to leave a panel open while you browse. Op
 
 ## Share
 
-To share your current view, open **Share → URL** and click **Copy** beside **Full link**. The link captures the genome, region, displayed tracks and their settings. You can copy it without saving a session remotely or contacting TinyURL.
+To share your current view, open **Share → URL** and click **Copy** beside **Full link**. The [`?blob=` link](../url-params.md#blob) stores the genome ID, region, track URLs and display settings in the URL itself. You can copy it without saving a file or session on a server or contacting TinyURL.
 
 The full link opens an independent copy of the current view. To let collaborators update a shared view for 90 days, use [**Save online**](manage-sessions.md#save-online) in the session panel where available. Signed-in users can give collaborators [view or edit access](manage-sessions.md#share-or-revoke-access) to an online session. The Browser leaves guest and account sharing links out of requests to TinyURL.
 
 :::caution
-Anyone with the link can see the view and its track URLs. Check for private addresses or access tokens before sharing. Where available, **Create TinyURL** and **Create QR code** send the full link through the site's link service to TinyURL. Use it only for public data.
+Anyone with the link can see the view and its track URLs. The Browser host also receives the URL when someone opens it. Check for private addresses or access tokens before sharing. Where available, **Create TinyURL** and **Create QR code** send the full link through the site's link service to TinyURL. Use these options only for public data.
 :::
 
-Recipients need access to the track data. The Browser leaves out tracks that use local files, including composite tracks with a local component. For a custom genome, recipients need to install the same genome.
+Recipients need access to the track data. The link leaves out local files and tracks that depend on them, including composite tracks with a local component.
+
+### Share a custom genome
+
+To use a view link, recipients need the same custom assembly installed. If they need the assembly too, choose how to send it. Both options create a ZIP on your device without uploading files. Neither includes remote tracks.
+
+![Share offers a project ZIP, a web hosting export and a link to the current view](./img/share-custom-genome.png)
+
+- **Share → [Save project ZIP](./pick-genome.md#genome-project)** appears when a searchable local gene track is connected. Choose gene tracks and optionally include the local FASTA. Send the intact ZIP for your colleague to open with **Add custom genome → Open project**.
+- **Share → [Export for web hosting](../genomehub.md#export-from-browser)** prepares a GenomeHub. Extract the ZIP and publish the files on your HTTPS site. Use **Copy Browser link** to send a [`?genomeUrl=` link](../url-params.md#genomeurl) that lets readers review and open the hosted assembly.
 
 ### URL
 

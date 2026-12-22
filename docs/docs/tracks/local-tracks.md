@@ -108,7 +108,10 @@ On a custom genome, you can [save the assembly and its searchable refBed tracks 
 
 To reopen selected tracks automatically, use **Tracks → [Remember Local Files](../use-the-browser/pick-genome.md#remember-local-files)** before refreshing. If your browser asks for read access again, click **Reconnect** in the track row.
 
-If a row says **Local file disconnected**, click **Choose files** in that row. The label, position and display settings stay in place. For Signal A, select the bigWig. For the bedGraph row, select the compressed data and its matching `.tbi` together. For a searchable refBed, include the `.names.tsv.gz` as well. Check that the files belong to the correct sample and assembly.
+If a row says **Local file disconnected**, click **Choose files** in the center of that row. The label, position and display settings stay in place. Check that the files belong to the correct sample and assembly.
+
+- For Signal A, select the bigWig. For the bedGraph row, select the compressed data and its matching `.tbi` together.
+- For a searchable refBed, select the compressed track, `.tbi` and `.names.tsv.gz` together. You can also choose the original GTF or GFF3 alone to rebuild the track and both indexes on this device. If warnings appear, review them before clicking **Use track**.
 
 Choosing replacement files clears an old saved selection for that row. Use **Remember Local Files** again to save the replacement. A [local hub](#view-files-or-a-folder-as-a-data-hub) can open several tracks together in a new view.
 

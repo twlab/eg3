@@ -25,7 +25,14 @@ export async function checkLocalFasta(context, site) {
   const privateData = /example\.fa|ACGTGCTAACgtca|120\\+t24\\+t20\\+t21/;
   const results = page.locator("pre.FetchSequence-seq");
   const letters = 'svg text[dominant-baseline="middle"]';
+  const expandDownloads = async () => {
+    const closed = page.locator(".ab-downloads:not([open]) summary");
+    if (await closed.count()) await closed.click();
+  };
   const downloadIndex = async () => {
+    // The same action is always visible in the Fetch Sequence panel.
+    await button("Download .fai").or(page.locator(".ab-downloads summary")).first().waitFor();
+    await expandDownloads();
     const pending = page.waitForEvent("download");
     await button("Download .fai").click();
     const download = await pending;
@@ -33,6 +40,7 @@ export async function checkLocalFasta(context, site) {
     assert.deepEqual(readFileSync(await download.path()), index.buffer);
   };
   const checkDefinition = async () => {
+    await expandDownloads();
     const pending = page.waitForEvent("download");
     await button("Download JSON").click();
     const definition = readFileSync(await (await pending).path(), "utf8");
