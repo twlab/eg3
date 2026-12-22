@@ -9,7 +9,7 @@ const label = "Workshop genes";
 const button = (page, name) => page.getByRole("button", { name, exact: true });
 const json = bytes => JSON.parse(new TextDecoder().decode(bytes));
 
-async function exportHub(page) {
+async function exportHub(page, site) {
   await button(page, "Add custom genome").click();
   await button(page, "Example FASTA + genes").click();
   await button(page, "Start at DEMO1").click();
@@ -50,6 +50,13 @@ async function exportHub(page) {
   await result.getByText(folder + "index.json").waitFor();
   await button(page, "Edit export").click();
   await dna.check();
+  // Start with unrelated state in the address bar. Keep the real OS clipboard untouched.
+  await page.evaluate(() => {
+    history.replaceState(history.state, "", "?source=private#private");
+    Object.defineProperty(navigator, "clipboard", {
+      value: { async writeText(text) { window.copiedLink = text; } },
+    });
+  });
   const files = await download();
   const [hub] = json(files["index.json"]).hubs;
   assert.equal(hub.label, "Workshop collection");
@@ -57,18 +64,109 @@ async function exportHub(page) {
   assert.deepEqual(hub.species[0].assemblies, [id]);
   assert.equal(json(files[id + ".json"]).defaultRegion, "ctgA:11-85");
   assert.ok(files["reference.fa"] && files["reference.fa.fai"]);
-  return files;
+  await button(result, "Copy Browser link").click();
+  const link = await page.evaluate(() => window.copiedLink);
+  assert.equal(link, site + "?genomeUrl=" + encodeURIComponent(folder + id + ".json"));
+  return { files, link };
 }
 
 async function openHub(page, files, site) {
-  const { requests, ranges } = await serveGenomeHub(page, folder, files);
+  const served = await serveGenomeHub(page, folder, files);
   await page.context().route(site + "config.json", route =>
     route.fulfill({ json: { genomeCatalogUrl: folder + "index.json" } }));
   await page.goto(site);
   await button(page, "Decline").click();
   await button(page, id).waitFor();
-  assert.deepEqual([...requests], ["index.json"]);
+  assert.deepEqual([...served.requests], ["index.json"]);
   await button(page, id).click();
+  await verifyGenome(page, served);
+}
+
+async function openLink(page, files, link) {
+  const hosted = { ...files };
+  const served = await serveGenomeHub(page, folder, hosted);
+  await page.goto(link);
+  const review = page.getByRole("dialog", { name: "Open hosted assembly" });
+  const dna = review.getByRole("checkbox", { name: "Save and connect the public FASTA" });
+  const open = button(review, "Open assembly");
+  assert.equal(await dna.isChecked(), false);
+  assert.equal(page.url(), link.split("?")[0], "The original link should be consumed before review");
+  const assemblyId = review.getByLabel("Assembly ID", { exact: true });
+  await assemblyId.fill("hg38");
+  await review.getByRole("alert").filter({ hasText: /site catalog/ }).waitFor();
+  assert.ok(await open.isDisabled());
+  await assemblyId.fill(id);
+  await dna.check();
+  assert.deepEqual([...served.requests], [id + ".json"], "Review must not fetch the catalog, DNA or tracks");
+  await open.click();
+  await review.waitFor({ state: "hidden" });
+  if (await button(page, "Decline").isVisible()) await button(page, "Decline").click();
+  await verifyGenome(page, served);
+
+  served.requests.clear();
+  await page.reload();
+  await page.locator("[data-eg-scroll-root] svg text").filter({ hasText: /^DEMO1$/ }).first().waitFor();
+  assert.equal(await review.count(), 0);
+  assert.ok(!served.requests.has(id + ".json"), "Refreshing should reuse the approved assembly");
+  await button(page, "Sessions").click();
+  await page.getByText("Switch Session", { exact: true }).click();
+  const rows = page.getByRole("region", { name: "Sessions", exact: true }).locator(".eg-session-row");
+  await rows.first().waitFor();
+  assert.equal(await rows.count(), 1, "Reload must not create another session");
+
+  // A position overrides the initial view without changing the saved definition.
+  const position = "ctgA:1-100";
+  await page.goto(link + "&position=" + encodeURIComponent(position));
+  assert.equal(await assemblyId.inputValue(), id);
+  assert.equal(await dna.isChecked(), false);
+  await review.getByRole("alert").filter({ hasText: /public FASTA/ }).waitFor();
+  assert.ok(await open.isDisabled(), "Reopening must not drop a saved reference");
+  await dna.check();
+  await open.click();
+  await review.waitFor({ state: "hidden" });
+  await page.locator(".region-button").filter({ hasText: position }).waitFor();
+  await page.getByTitle("Back to genome selection").click();
+  const tab = button(page, "Add custom genome");
+  if (await tab.getAttribute("aria-pressed") !== "true") await tab.click();
+  await button(page, "Manage genomes").click();
+  await button(page, "Download JSON for " + id).waitFor();
+  assert.equal(await page.getByRole("button", { name: /^Download JSON for / }).count(), 1);
+
+  // A publisher changing the JSON at the same URL must not overwrite the local copy.
+  hosted[id + ".json"] = Buffer.from(JSON.stringify({ ...json(files[id + ".json"]), defaultRegion: "ctgA:1-50" }));
+  await page.goto(link);
+  await dna.check();
+  await review.getByRole("alert").filter({ hasText: /another ID/ }).waitFor();
+  assert.ok(await open.isDisabled());
+  await assemblyId.fill(id + ".v2");
+  assert.ok(await open.isEnabled());
+  await button(review, "Cancel").click();
+  await review.waitFor({ state: "hidden" });
+  if (await tab.getAttribute("aria-pressed") !== "true") await tab.click();
+  await button(page, "Manage genomes").click();
+  await button(page, "Download JSON for " + id).waitFor();
+  assert.equal(await page.getByRole("button", { name: /^Download JSON for / }).count(), 1);
+}
+
+async function retryWithoutDna(page, files, link) {
+  const hosted = {};
+  const served = await serveGenomeHub(page, folder, hosted);
+  await page.goto(link);
+  const review = page.getByRole("dialog", { name: "Open hosted assembly" });
+  await review.getByRole("alert").filter({ hasText: /CORS/ }).waitFor();
+  Object.assign(hosted, files);
+  await button(review, "Retry").click();
+  await button(review, "Open assembly").click();
+  await review.waitFor({ state: "hidden" });
+  if (await button(page, "Decline").isVisible()) await button(page, "Decline").click();
+  await page.locator("[data-eg-scroll-root] svg text").filter({ hasText: /^DEMO1$/ }).first().waitFor();
+  await page.locator(".region-button").click();
+  await page.getByRole("combobox", { name: "Gene symbol or ID" }).fill("DEMO1");
+  await page.getByRole("option", { name: /DEMO1/ }).waitFor();
+  assert.ok(![...served.requests].some(name => name.startsWith("reference.fa")));
+}
+
+async function verifyGenome(page, { requests, ranges }) {
   await page.locator("[data-eg-scroll-root] svg text").filter({ hasText: /^DEMO1$/ }).first().waitFor();
   assert.deepEqual(await page.locator(".TrackLegend-label").allTextContents(), ["Ruler", label]);
   const region = page.locator(".region-button");
@@ -179,18 +277,20 @@ export async function checkGenomeHubExport(offlineContext, site) {
     }
   }
 
-  const files = await onDevice(async page => {
+  const { files, link } = await onDevice(async page => {
     const contacts = [];
     page.context().on("request", request => {
       if (request.url().startsWith(folder)) contacts.push(request.url());
     });
     await page.goto(site);
     await button(page, "Decline").click();
-    const contents = await exportHub(page);
+    const contents = await exportHub(page, site);
     assert.deepEqual(contacts, [], "Export should not contact the proposed host");
     return contents;
   });
   await onDevice(page => openHub(page, files, site));
+  await onDevice(page => openLink(page, files, link));
+  await onDevice(page => retryWithoutDna(page, files, link));
   await onDevice(page => editGenome(page, files, site));
-  console.log("Passed GenomeHub export, hosted genome picker, searchable genes and FASTA byte ranges.");
+  console.log("Passed GenomeHub export, hosted picker, Browser link review and reload, gene search and FASTA ranges.");
 }

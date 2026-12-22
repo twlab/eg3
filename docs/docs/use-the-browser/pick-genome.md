@@ -274,6 +274,8 @@ Projects with bundled DNA use format version 2. For someone using a Browser that
 
 ### Import JSON
 
+If a colleague sent you a [GenomeHub Browser link](../genomehub.md#open-hosted-assembly), follow it to review the assembly directly. Use the steps below for a JSON file on your device.
+
 Choose **Import JSON** and drop a genome definition onto the box, or click to select a file. You can use a definition from **Download JSON** on another device. **Importing a matching local ID replaces its definition.** To keep both versions, give the incoming genome a different ID first.
 
 ![Import a genome definition into My genomes](./img/pick-genome-custom-upload.png)

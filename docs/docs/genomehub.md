@@ -29,7 +29,7 @@ The combined files must fit within 256 MiB, with a limit of 8 MiB per JSON file.
 
 ### Host the files and share the assembly
 
-![Ready to host with buttons to copy the assembly address and the mirror configuration field](./use-the-browser/img/genomehub-ready.png)
+![Ready to host with separate buttons for the Browser link, assembly URL and mirror setting](./use-the-browser/img/genomehub-ready.png)
 
 1. Extract the ZIP. In your hosting service, open the folder you entered above. Upload the data files and indexes first, then `demo-v1.json` and finally `index.json`. Keep the filenames unchanged and place the files directly in that folder. If the folder address changes, use **Edit export** and download a fresh ZIP.
 2. Check that readers can open the files without signing in. Allow [CORS and byte-range requests](./tracks/file-tracks.md#configure-your-web-server-to-enable-cors) from the Browser site. Serve JSON as `application/json`. Preserve the bytes of compressed files by leaving `Content-Encoding` unset for `.gz` files.
@@ -37,10 +37,21 @@ The combined files must fit within 256 MiB, with a limit of 8 MiB per JSON file.
 
 | Audience | What to share |
 | --- | --- |
-| Colleagues using the regular Browser | Click **Copy assembly URL**. Readers save `demo-v1.json`, choose **Add custom genome → [Import JSON](./use-the-browser/pick-genome.md#import-json)** and review any public FASTA links. Select the reference to enable DNA, import the genome and open it under [**Manage genomes**](./use-the-browser/pick-genome.md#manage-genomes). |
+| Colleagues using the Browser | Click **Copy Browser link** and send it to your readers. The link opens the [assembly review](#open-hosted-assembly) on the same Browser site or mirror. |
+| Older sites, including v64.8.0 | Click **Copy assembly URL**. Readers save `demo-v1.json`, choose **Add custom genome → [Import JSON](./use-the-browser/pick-genome.md#import-json)** and review any public FASTA links. Select the reference to enable DNA, import the genome and open it under [**Manage genomes**](./use-the-browser/pick-genome.md#manage-genomes). |
 | A JavaScript or React panel | In [@twlab/eg 64.2.0 and later](./embedding.md#custom-genomes-in-a-panel), use **Copy assembly URL** for `genomeUrl`. The panel opens the assembly directly. |
 | A dedicated mirror | Click **Copy setting** and add the field inside the mirror’s [`config.json`](./installation.md#optional-genome-catalog). Reload and choose **Teaching genomes → Example species → demo-v1** in the picker. |
 | A mirror with an existing catalog | Keep your current `genomeCatalogUrl`. [Add the assembly](#assembly) to the existing catalog and [verify it before publishing](#publish). Replacing its index with this one would remove the other assemblies from the picker. |
+
+### Open a shared assembly {#open-hosted-assembly}
+
+1. Follow the Browser link. **Open hosted assembly** shows the assembly ID, sequence count and opening region. Expand the source names to check the file addresses. At this point the Browser has requested only the assembly JSON from the publisher.
+2. Check **Save and connect the public FASTA** if you want DNA. Leave it unchecked to use gene search without connecting the reference.
+3. Click **Open assembly** to save the definition in **My genomes** on this device and start a session. The gene tracks load from the listed hosts. **Cancel** leaves your saved assemblies unchanged.
+
+![Reviewing demo-v1 with one searchable gene track and an optional public DNA reference](./use-the-browser/img/genomehub-open.png)
+
+If a matching definition is already saved, you can reuse it with the same FASTA choice. If the publisher changed the assembly or the ID belongs to another genome, enter a different **Assembly ID** to keep both. To open at a specific region, add a [position to the Browser link](./url-params.md#genomeurl).
 
 **Test in a fresh browser profile.** The example opens at `ctgA:11-85`. Click the coordinates and search for `DEMO1`. Both `DEMO_T1` and `DEMO_T2` should appear. With DNA enabled, **Apps → Fetch Sequence → Fetch** returns 75 bases at the opening region.
 

@@ -1,0 +1,12 @@
+.eg-assembly-builder.eg-hosted-assembly { padding: 16px; }
+.eg-hosted-assembly > label { margin: 14px 0 10px; }
+.eg-hosted-assembly > details { margin-top: 8px; }
+.eg-hosted-assembly > details > div { margin: 6px 0; }
+.eg-hosted-assembly a { color: var(--panel-accent); text-decoration: underline; }
+.eg-hosted-note { font-size: 13px; color: var(--panel-muted); }
+.eg-hosted-assembly > .ab-actions {
+  margin-top: 16px;
+  padding-top: 14px;
+  justify-content: flex-end;
+  border-top: 1px solid var(--panel-line);
+}

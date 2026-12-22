@@ -13,7 +13,8 @@ example:
 | parameter | what it does | needs `genome` |
 | --- | --- | --- |
 | [genome](#genome) | opens a genome with its default tracks | |
-| [position](#position) | the region to show | yes |
+| [genomeUrl](#genomeurl) | reviews a hosted GenomeHub assembly | no |
+| [position](#position) | the region to show | `genome` or `genomeUrl` |
 | [hub](#hub) | adds the tracks of a datahub | yes |
 | [noDefaultTracks](#nodefaulttracks) | with `hub`: leaves out the default tracks | yes |
 | [sessionFile](#sessionfile) | restores a session from a session file | no |
@@ -37,6 +38,26 @@ created in this tab, with the changes you made since, instead of building a new 
 `?genome=hg19`
 
 loads the hg19 genome default tracks
+
+## genomeUrl {#genomeurl}
+
+Use **Copy Browser link** after [exporting and hosting a GenomeHub](./genomehub.md#export-from-browser).
+To build a link yourself, replace the example address with the public HTTPS URL of the exported assembly JSON.
+Use the Browser address of your site or mirror.
+
+```js
+const link = new URL("https://epigenomegateway.wustl.edu/browser/");
+link.searchParams.set("genomeUrl", "https://data.example.org/genomes/demo-v1/demo-v1.json");
+link.searchParams.set("position", "ctgA:11-85"); // optional
+```
+
+Share `link.href`. The recipient [reviews the sources](./genomehub.md#open-hosted-assembly) before opening the assembly.
+The Browser clears the link parameters on arrival. Keep the original link to share it again.
+
+- Use a single assembly file from the Browser’s GenomeHub export. The catalog file `index.json` is for mirror settings.
+- The JSON must be at most 8 MiB and allow cross-origin requests. Use a direct public URL without redirects, credentials, a query string or a fragment.
+- The only optional parameter is `position`. Use 1-based inclusive coordinates within one sequence. Omitting it opens the exported region.
+- Sites running v64.8.0 or earlier can use [Import JSON](./use-the-browser/pick-genome.md#import-json).
 
 ## hub
 
@@ -69,9 +90,7 @@ If no track of the hub has `showOnHubLoad` set to `true`, the default tracks are
 
 `?genome=hg19&position=chr1:1-1000`
 
-loads hg19 plus jumping to `chr1:1-1000`
-
-`position` works together with `genome`; it is ignored otherwise.
+This opens hg19 at `chr1:1-1000`. Use `position` with either `genome` or [`genomeUrl`](#genomeurl).
 
 ## sessionFile
 
