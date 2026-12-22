@@ -1,6 +1,6 @@
-# EG3 v64.7.0 release checklist
+# EG3 v64.8.0 release checklist
 
-The [v64.7.0 browser update](../Version.md#6470) can reopen selected local files after a refresh, update saved assemblies and gene tracks, and export a GenomeHub for static hosting. The [catalog](https://github.com/twlab/eg3-genomes), guide and [`@twlab/eg` 64.1.0](https://www.npmjs.com/package/@twlab/eg/v/64.1.0) have separate release schedules. This browser release requires no service migration or npm publication.
+The [v64.8.0 browser update](../Version.md#6480) adds yeast and fly projects to the genome picker, improves searchable refBed tracks and hides the footer in iframes. The [catalog](https://github.com/twlab/eg3-genomes), guide and [`@twlab/eg` 64.2.0](https://www.npmjs.com/package/@twlab/eg/v/64.2.0) have separate release schedules. This browser release requires no service migration or npm publication.
 
 For the two official sites, follow the [browser release guide](browser-release.md). Its preparation command builds and checks the Full archive. Reuse that build for the [preview](#check-the-preview) and skip the duplicate Full build below. Keep the separate Basic and service checks.
 
@@ -25,6 +25,9 @@ node --test scripts/benchmarks/*.test.mjs
 yarn package:browser
 yarn package:basic
 node scripts/benchmarks/run.mjs
+node scripts/genome-examples/build.mjs
+node --test scripts/genome-examples/data.test.mjs
+node scripts/genome-examples/check-browser.mjs
 node scripts/benchmarks/run.mjs --basic
 node scripts/check-basic.mjs
 node scripts/check-tools.mjs
@@ -46,7 +49,9 @@ node scripts/verify-browser.mjs
 node scripts/verify-browser.mjs --basic
 yarn workspace eg3-docs build
 yarn test:embed
+node scripts/genome-examples/check-guide.mjs
 yarn workspace eg3-docs build:site
+node scripts/genome-examples/check-guide.mjs
 ```
 
 Keep the optional `eg3-browser-basic-*.zip` and `eg3-embed-basic.zip` separate from the full release. Check that hg38 opens with no 3D or animation requests, then open a dynamic track and verify **Apps** → **Export Movie** in the full build. Test an animated GIF and, on a browser with AVC encoding, an MP4.
@@ -58,7 +63,7 @@ Immediately before transferring the build, run `node scripts/verify-browser.mjs`
 After transferring the pair, verify the ZIP in a private staging directory. For example, replace `BUILD_ID` below with the number in the filename.
 
 ```sh
-candidate=eg3-browser-64.7.0-BUILD_ID
+candidate=eg3-browser-64.8.0-BUILD_ID
 shasum -a 256 -c "$candidate.sha256" && unzip "$candidate.zip"
 ```
 
@@ -71,6 +76,8 @@ Use separate browser profiles and disposable test data. Keep private links, code
 | Check | Expected result |
 | --- | --- |
 | Startup | With the browser cache disabled, open the picker in a fresh tab. The Network panel shows the catalog index. The track viewer loads after choosing a genome. A direct hg38 link loads the selected assembly. Both paths defer `3Dmol-min.js` until a 3D view opens. |
+| [Example projects](docs/use-the-browser/real-genomes.md) | In Full and Basic, open **Choose a genome → Try a project**. Confirm no ZIP loads until you select a project. Check **DNA included** and choose **Open project**. Find GAL1 with `YBR020W` in yeast and four *ey* transcripts with `FBgn0005558` on fly chromosome 4. |
+| [Browser footer](docs/embedding.md#html-iframe) | Open hg38 directly. Check that **Terms of Use** opens the [license](https://github.com/twlab/eg3/blob/main/LICENSE.txt) in a new tab. Load the same URL in an iframe and verify that the tracks appear without the footer. |
 | Same-tab links | From hg38, follow `?genome=mm10` in the same tab. Only mm10 should load. Reload, open **Sessions → Switch Session**, and confirm that hg38 loads when you switch back. |
 | Region and session | Open `?genome=hg38&position=chr17:7660000-7690000`, rename the local session, reload and check the same region. A full Share link opens an independent copy. |
 | Genes and variants | Search hg38 for `TP53`, open a transcript and inspect its popup. Try `rs7412` on hg19 and hg38. Each shows its own assembly's location. On mm10 the SNP field is absent. |
@@ -84,7 +91,7 @@ Use separate browser profiles and disposable test data. Keep private links, code
 | [Data hub](https://epgg.github.io/datahub#builder) | On hg38, use **Tracks → Build Data Hub → Spreadsheet** with the [Excel example](static/downloads/hub-builder/eg3-hub.xlsx). Confirm three tracks, the GENCODE v50 gene search index and the Assay column. Download the JSON and compare it with the [CSV example](static/downloads/hub-builder/eg3-hub.csv) imported using the same settings. |
 | [Comparative tracks](https://epgg.github.io/use-the-browser/comparative-browsing#show-tracks-of-the-query-genome) | From hg38, use **Annotation Tracks** to add **Query mouse mm10 to hg38 blastz**. Confirm **Assembly** offers both hg38 and mm10 in Remote Tracks and Local Tracks. |
 | [Public tracks](docs/use-the-browser/tracks-menu.md#public-data-hubs) | On hg38, filter the UCSC directory and open a hub. Select a supported track. Search ENCODE ChIP signals for `K562 H3K27ac` and 4DN for `WTC-11 cardiac`. Check the first query in Track Facet Table against a loaded hub. For mirrors using their own catalog, [verify the ENCODE files](docs/installation.md#optional-genome-catalog). |
-| [Indexed genes](docs/tracks/searchable-refbed.md#remote) | On hg38, add GENCODE v50 in Remote Tracks with **Use default**. Check the name index ends in `.names.tsv.gz`. In **Apps → Region Set View**, create a set from `TP53` and `EGFR` using that source. |
+| [Indexed genes](docs/tracks/searchable-refbed.md#remote) | On hg38, add GENCODE v50 in Remote Tracks with **Use default**. Check the name index ends in `.names.tsv.gz` and **Build a name index** opens the [instructions](docs/tracks/searchable-refbed.md#existing). In **Apps → Region Set View**, create a set from `TP53` and `EGFR` using that source. |
 | [Track List](docs/use-the-browser/tracks-menu.md#track-list) | Check tracks from two groups, filter to one group and move the matches. Confirm the other checked rows are excluded from the action. Remove the matches and use **Undo**. Then remove them again and check **Restore matches** puts the rows at the bottom with their settings. |
 | [Variants](docs/tracks/file-tracks.md#vcf) | Open a local compressed VCF and its Tabix index. Check a sample genotype. Open a remote VCF and reload it after replacing both remote files at the same URLs. |
 | [Gene Plot and Scatter Plot](docs/use-the-browser/apps.md#gene-plot) | Compare two signals over a region set. Resize the panel, export Gene Plot as SVG and select points in Scatter Plot before downloading PNG. |
@@ -99,9 +106,9 @@ Use separate browser profiles and disposable test data. Keep private links, code
 | [GenArk](docs/use-the-browser/pick-genome.md#explore-genark) | Search for `giant panda`, open `GCF_002007445.2`, choose a `TP53` transcript and reload. The assembly and position persist. |
 | [HPRC](docs/use-the-browser/pick-genome.md#hprc) | Search for `HG00438`. Open Hap 2 and check CAT genes and ONT methylation. Compare both haplotypes on hg38, then on CHM13 v2.0. Each alignment has its own tracks. Opening from the same reference preserves the single-region position. |
 | Mirrors and outages | First test with `{}`. Then restore `genomeCatalogUrl`, block the catalog index and reload. In both cases, opening hg38 should fetch `/browser/assets/genomes/hg38-<hash>.json` from the same origin. Unblock the catalog and reload to recover the additional collections. |
-| Embedding docs | Open the [embedding guide](https://epgg.github.io/embedding) after documentation publication. Verify the standard and Basic JavaScript ZIPs and the `@twlab/eg` 64.1.0 download. Compare the downloaded archive’s [integrity](../eg-browser/embed/RELEASING.md#verify) with `npm view @twlab/eg@64.1.0 dist.integrity`. Use the published archive for this comparison. Rebuilding the package from newer source can change its contents. In the gene explorer, switch from TP53 to EGFR and select a TP53 transcript with **Find gene**. |
+| Embedding docs | Open the [embedding guide](https://epgg.github.io/embedding) after documentation publication. Verify the standard and Basic JavaScript ZIPs and the `@twlab/eg` 64.2.0 download. Compare the downloaded archive’s [integrity](../eg-browser/embed/RELEASING.md#verify) with `npm view @twlab/eg@64.2.0 dist.integrity`. Use the published archive for this comparison. Rebuilding the package from newer source can change its contents. In the gene explorer, switch from TP53 to EGFR and select a TP53 transcript with **Find gene**. |
 | Update prompt | Simulate a changed build ID with a partly filled Remote Tracks form. Dismiss the refresh notice and check that the form is intact. |
-| Reload an existing view | Keep a tab on the previous build, zoom away from the initial location and record the position and track list. Switch the preview to the new files on the same origin while retaining older assets. Return to the tab, choose **Refresh** and verify the same view opens under v64.7.0. Switching tabs again should leave the notice hidden. |
+| Reload an existing view | Keep a tab on the previous build, zoom away from the initial location and record the position and track list. Switch the preview to the new files on the same origin while retaining older assets. Return to the tab, choose **Refresh** and verify the same view opens under v64.8.0. Switching tabs again should leave the notice hidden. |
 | Online features | With [staging settings](../backend/README.md#connect-a-staging-browser), recheck email sign-in across reloads, guest and private sessions, sharing and revocation, legacy reads, TinyURL and Go Live with a follower. Follow the [service checks](release-63.md#test-in-separate-browser-profiles). Mocked tests cannot confirm email delivery or proxy behavior. |
 
 ## Publish and recover
@@ -110,5 +117,5 @@ Use the [official release commands](browser-release.md#publish-after-approval) f
 
 1. Back up each site's existing assets, page, version file and configuration outside the public web root. Preserve each host's `/browser/config.json`, including its sign-in settings, catalog URL and original [legacy read deadline](docs/installation.md#read-old-links-after-switching-to-aws). Never replace it with the empty build default or a preview configuration.
 2. Follow the existing [AWS mirror procedure](release-63.md#publish-the-aws-mirror) with the tested `eg-browser/dist/` and [WashU transfer order](release-63.md#official-sites) with the extracted ZIP. Skip rebuilding and leave each configuration in place. Copy the entire asset tree recursively, including `assets/genomes/`, and keep `3Dmol-min.js` at the browser root. Preserve the original paths. Publish `index.html` after the assets and `version.json` last. Keep older scripts, styles and genome files available for tabs opened before the update.
-3. Verify one host before updating the next. Compare the 67 public JSON files at their candidate paths against the build checksums. Older hashed copies can coexist on the server. Check [WashU](https://epigenomegateway.wustl.edu/browser/) and the [AWS mirror](https://epigenomegateway.org/browser/) in fresh tabs. Verify that `/browser/version.json` reports `release` equal to `64.7.0`, `edition` equal to `full` and `version` equal to the tested Full build ID. Open hg38, try a public collection and a linked 3D view and verify sign-in and session restoration. In a previously open tab, verify the refresh notice.
+3. Verify one host before updating the next. Compare the 67 public JSON files at their candidate paths against the build checksums. Older hashed copies can coexist on the server. Check [WashU](https://epigenomegateway.wustl.edu/browser/) and the [AWS mirror](https://epigenomegateway.org/browser/) in fresh tabs. Verify that `/browser/version.json` reports `release` equal to `64.8.0`, `edition` equal to `full` and `version` equal to the tested Full build ID. Open an example project from the picker to check the guide download on each host. Open hg38, try a public collection and a linked 3D view and verify sign-in and session restoration. In a previously open tab, verify the refresh notice.
 4. If the upgrade fails, stop the rollout. Restore the affected host's previous assets, page and version file. Verify the site configuration independently and preserve any later settings changes. Invalidate the browser paths on CloudFront for the AWS mirror. Verify the previous build and session links. Keep the catalog, account pool and session storage in place.

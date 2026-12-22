@@ -4830,7 +4830,6 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                             onColorBoxClick={onColorBoxClick}
                             userViewRegion={userViewRegion}
                             messageData={messageData}
-                            Toolbar={Toolbar}
                             handleRetryFetchTrack={handleRetryFetchTrack}
                             initialLoad={initialLoad}
                             selectedRegionSet={selectedRegionSet}

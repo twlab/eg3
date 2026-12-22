@@ -392,6 +392,7 @@ These settings apply to `GenomeHub`. The lightweight React component uses the [J
 | `tracks` | Tracks to display, written the same way as tracks in a [datahub](datahub/datahub.md). |
 | `dataHub` | A remote JSON or JSON5 hub. Tracks marked `showOnHubLoad` appear alongside inline tracks. |
 | `showGenomeNavigator`, `showNavBar`, `showToolBar` | Show the genome navigator, the navigation bar and the toolbar. |
+| `showDisclosure` | Show or hide the credits and Terms of Use footer. Set it explicitly for consistent behavior across versions. |
 | `width`, `height` | Size of the component in pixels. |
 | `darkMode` | Use the dark theme. |
 | `onSessionUpdate` | Function called whenever the session changes (title, view region or tracks), with the session data, or `null` when no session is active. |

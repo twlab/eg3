@@ -16,7 +16,14 @@ The **WashU Epigenome Browser** is a web-based genome browser for exploring geno
 
 This documentation describes the current generation of the Browser, available since 2025 at [https://epigenomegateway.wustl.edu/browser/](https://epigenomegateway.wustl.edu/browser/).
 
-## What's new in v64.7
+## What's new in v64.8
+
+**Explore a genome without preparing any files.** Go to **Choose a genome → [Try a project](use-the-browser/pick-genome.md#try-a-project)**. Select the complete budding yeast genome or fruit fly chromosome 4, then choose **Open project**. Each includes DNA and searchable genes.
+
+- Follow the [yeast and fly walkthrough](use-the-browser/real-genomes.md) to measure the gap between GAL10 and GAL1 or compare four transcripts of the fly gene *ey*.
+- Adding your own [remote refBed](tracks/searchable-refbed.md#remote)? The **Build a name index** link in **Remote Tracks** shows how to prepare the file for gene search.
+
+### Highlights from v64.7
 
 **Pick up where you left off.** Before refreshing, choose **Tracks → [Remember Local Files](use-the-browser/pick-genome.md#remember-local-files)** to save selected tracks and reference DNA for this session on your device. If a file becomes unavailable, use **Reconnect** or **[Choose files](tracks/local-tracks.md#reopen-files-after-a-refresh)** in its track row to keep your settings.
 

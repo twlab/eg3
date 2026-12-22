@@ -18,7 +18,6 @@ const TOP_PADDING = 2;
 import { trackOptionMap } from "./defaultOptionsMap";
 import MetadataIndicator from "./commonComponents/MetadataIndicator";
 import Loading from "./commonComponents/Loading";
-import "./commonComponents/loading.css";
 import { createClickTooltipMap, geneClickToolTipMap as defaultTooltips } from "./renderClickTooltipMap";
 import { LocalFileRecoveryContext, isDisconnectedTrack } from "../../../lib/LocalFileRecoveryContext";
 import { PagePortalContext } from "../../../lib/PortalContext";
@@ -50,7 +49,6 @@ const TrackFactory = memo(function TrackFactory({
   metaSets,
   onColorBoxClick,
   messageData,
-  Toolbar,
   handleRetryFetchTrack,
   initialLoad,
   selectedRegionSet,
@@ -555,6 +553,10 @@ const TrackFactory = memo(function TrackFactory({
   const flipPlot = trackModel.flip && !fetchError.current;
 
   const hiddenCount = recovering || isLoading ? 0 : viewComponent?.numHidden;
+  // Buffered data can span several windows. Keep status messages in the
+  // visible plot, on the layer that stays fixed with the legend during pans.
+  const plotWidth = Math.max(0, windowWidth - 15 * metaSets.terms.length);
+  const showError = !recovering && !isLoading && !!fetchError.current;
 
   // MARK: RENDER
   return (
@@ -648,7 +650,7 @@ const TrackFactory = memo(function TrackFactory({
               display: "flex",
               alignItems: "center",
               minHeight: RECOVERY_HEIGHT,
-              width: Math.max(0, windowWidth - 15 * metaSets.terms.length),
+              width: plotWidth,
               pointerEvents: "auto",
               cursor: "default",
               touchAction: "pan-y",
@@ -658,42 +660,26 @@ const TrackFactory = memo(function TrackFactory({
             {recovery}
           </div>
         )}
-        {isLoading && (
-          <Loading
-            buttonLabel={
-              (viewComponent && dataIdx !== viewComponent.dataIdx) ||
-              !viewComponent
-                ? "Loading View"
-                : "Getting Data"
-            }
-            height={
-              !viewComponent
-                ? 40
-                : getConfigOptions().displayMode === "full"
-                  ? !fetchError.current
-                    ? svgHeight.current
-                    : 40
-                  : !fetchError.current
-                    ? getConfigOptions().height
-                    : 40
-            }
-            color={trackModel.isSelected ? "black" : "var(--font-color)"}
-            legendWidth={legendWidth}
+        {(isLoading || showError) && (
+          <div
+            data-eg-track-status=""
+            style={{
+              position: "absolute",
+              insetBlock: 0,
+              left: legendWidth,
+              width: plotWidth,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
           >
-            <div>
-              {trackModel.id in messageData
-                ? messageData[`${trackModel.id}`].map((item, index) => {
-                    return (
-                      <div key={`${trackModel.index}loading-` + `${index}`}>
-                        {item.genomicLoci
-                          ? item.genomicLoci.map((item) => item.toString())
-                          : ""}{" "}
-                      </div>
-                    );
-                  })
-                : ""}
-            </div>
-          </Loading>
+            {isLoading ? (
+              <Loading
+                label={trackModel.options?.label || trackModel.name || "track"}
+                requests={messageData[trackModel.id]}
+              />
+            ) : viewComponent?.component}
+          </div>
         )}
 
         <div
@@ -733,12 +719,10 @@ const TrackFactory = memo(function TrackFactory({
         </div>
       </div>
 
-      {!recovering && <div
+      {!recovering && !fetchError.current && <div
         style={{
           display: "flex",
-          height: fetchError.current
-            ? 40
-            : getConfigOptions().displayMode === "full" ||
+          height: getConfigOptions().displayMode === "full" ||
                 getConfigOptions().displayMode === "detail" ||
                 (svgHeight.current && getConfigOptions().displayMode === "auto")
               ? svgHeight.current
@@ -756,19 +740,12 @@ const TrackFactory = memo(function TrackFactory({
         <div
           style={{
             position: "absolute",
-            lineHeight: fetchError.current ? "normal" : 0,
+            lineHeight: 0,
 
             transform: `translateX(${viewComponent ? viewComponent.xPos : 0}px)`,
             backgroundColor: getConfigOptions().backgroundColor,
           }}
         >
-          {Toolbar.skeleton && !viewComponent ? (
-            <div style={{}}>
-              <Toolbar.skeleton width={windowWidth} height={40} />
-            </div>
-          ) : (
-            ""
-          )}
           {viewComponent ? (
             <div
               data-track-flipped={flipPlot || undefined}

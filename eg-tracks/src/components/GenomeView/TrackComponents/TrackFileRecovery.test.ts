@@ -13,7 +13,7 @@ function render(trackModel: TrackModel, recover: ((id: string) => React.ReactNod
   const props = {
     id: trackModel.id, trackModel, windowWidth: 320, legendWidth: 120,
     trackManagerState: { current: { caches: {} } }, messageData: {},
-    metaSets: { terms: ["sample"] }, Toolbar: {},
+    metaSets: { terms: ["sample"] },
   } as TrackProps;
   return renderToStaticMarkup(createElement(LocalFileRecoveryContext.Provider,
     { value: recover }, createElement(TrackRow, props)));
@@ -35,9 +35,18 @@ it.each(["bed", "bigwig", "bam", "refbed", "vcf", "hic"])(
     expect(html).toContain("Choose files");
     expect(html).toContain('data-metadata-term="sample"');
     expect(html).toContain('aria-busy="false"');
-    expect(html).not.toMatch(/data-track-flipped|Loading View/);
+    expect(html).not.toMatch(/data-track-flipped|eg-track-spinner/);
   },
 );
+
+it("shows one compact loading indicator before the first track response", () => {
+  const track = new TrackModel({ id: "signal", type: "bigwig", name: "Signal" });
+  const html = render(track, null);
+  expect(html).toContain('aria-busy="true"');
+  expect(html).toContain('aria-label="Loading Signal"');
+  expect(html.match(/class="eg-track-spinner"/g)).toHaveLength(1);
+  expect(html).not.toMatch(/Loading View|Getting Data|data-slot="skeleton"/);
+});
 
 it("keeps normal rendering without a callback, for an unavailable row, or for a live or remote track", () => {
   const file = new File([], "signal");

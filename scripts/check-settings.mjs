@@ -26,6 +26,12 @@ try {
     return route.abort();
   });
 
+  // Hold one track until we have seen the loading state, even on a fast machine.
+  const pending = Promise.withResolvers();
+  await page.route("**/hg38/rmsk16.bb*", async route => {
+    await pending.promise;
+    return route.abort();
+  }, { times: 1 });
   await page.goto(site + "?genome=hg38&position=chr17:7660000-7690000");
   // Force a classic scrollbar even when the host uses overlay scrollbars.
   await page.addStyleTag({ content: "::-webkit-scrollbar { width: 17px; }" });
@@ -40,7 +46,39 @@ try {
   }));
   await tracks.waitFor();
   await button("Decline").click();
+  const repeat = tracks.locator("[data-eg-track-row]").filter({ hasText: "RepeatMasker" });
+  const spinner = repeat.locator(".eg-track-spinner");
+  // This view has no metadata columns. Only the legend reduces the visible plot width.
+  const checkCentered = async (first, last = first) => {
+    await last.waitFor();
+    const [root, legend, start, end] = await Promise.all([
+      tracks.boundingBox(), repeat.getAttribute("data-eg-legend-width"), first.boundingBox(), last.boundingBox(),
+    ]);
+    const center = root.x + (root.width + Number(legend)) / 2;
+    const actual = (start.x + end.x + end.width) / 2;
+    assert.ok(Math.abs(actual - center) <= 2, `Expected track status at ${center}, got ${actual}`);
+  };
+  const checkError = () => checkCentered(repeat.getByRole("status"), repeat.getByRole("link", { name: "CORS setup" }));
+  try {
+    await checkCentered(spinner);
+    assert.equal(await repeat.getAttribute("aria-busy"), "true");
+    assert.equal(await repeat.locator('[data-slot="skeleton"]').count(), 0);
+    assert.doesNotMatch(await repeat.innerText(), /Loading View|Getting Data/);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    assert.equal(await spinner.evaluate(el => getComputedStyle(el).animationName), "none");
+    await page.emulateMedia({ reducedMotion: null });
+  } finally {
+    pending.resolve();
+  }
+  await spinner.waitFor({ state: "detached" });
+  assert.equal(await repeat.getAttribute("aria-busy"), "false");
   await page.waitForLoadState("networkidle");
+  await checkError();
+  const terms = page.locator(".browser-footer a", { hasText: "Terms" });
+  assert.ok(await terms.isVisible());
+  assert.equal(await terms.getAttribute("href"), "https://github.com/twlab/eg3/blob/main/LICENSE.txt");
+  assert.equal(await terms.getAttribute("target"), "_blank");
+  assert.equal(await terms.getAttribute("rel"), "noopener noreferrer");
   // Make the page just short enough to require scrolling with both controls.
   const height = await page.locator(".browser-footer").evaluate(el =>
     Math.floor(el.getBoundingClientRect().bottom) - 10);
@@ -78,6 +116,19 @@ try {
   await page.setViewportSize({ width: width + 80, height });
   await page.waitForFunction(expected =>
     document.querySelector("[data-eg-scroll-root]").clientWidth === expected, initial.width + 80);
+  await checkError();
+
+  // The same site in a cross-origin iframe keeps its menus and tracks, without the footer.
+  const host = "https://host.example.test/";
+  await page.route(host, route => route.fulfill({
+    contentType: "text/html",
+    body: `<iframe width="1100" height="650" src="${site}?genome=hg38&amp;position=chr17:7660000-7690000"></iframe>`,
+  }));
+  await page.goto(host);
+  const frame = page.frameLocator("iframe");
+  await frame.locator("[data-eg-scroll-root]").waitFor();
+  await frame.getByRole("button", { name: "Settings", exact: true }).waitFor();
+  assert.equal(await frame.locator(".browser-footer").count(), 0);
   assert.deepEqual(errors, []);
   console.log("Settings toggles preserve track layout and requests. Label and viewport resizing passed.");
 } finally {

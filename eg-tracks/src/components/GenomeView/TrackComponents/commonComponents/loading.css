@@ -1,7 +1,44 @@
-.popover-root {
-  display: inline-block;
+.eg-track-loading {
+  position: relative;
   z-index: 10;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: min(100%, 40px);
+  color: var(--panel-accent, var(--font-color, #145b99));
+  pointer-events: none;
 }
+.eg-track-loading > button {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  color: inherit;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.eg-track-loading > button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+.eg-track-spinner {
+  display: block;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: eg-track-spin 0.85s linear infinite;
+}
+@keyframes eg-track-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .eg-track-spinner { animation: none; }
+}
+
 .popover-btn {
   align-items: center;
   appearance: none;
@@ -16,40 +53,9 @@
   vertical-align: top;
   white-space: nowrap;
 }
-.popover-root .popover-btn {
-  gap: 5px;
-  padding: 0 5px;
-  background: var(--panel-header, var(--bg-color, white));
-  border: 1px solid var(--panel-line, #dce2e8);
-  color: var(--panel-accent, var(--font-color, #145b99));
-  font: 11px/1.2 system-ui, sans-serif;
-}
-.popover-root .popover-btn:hover,
-.popover-root .popover-btn[aria-expanded="true"] {
-  background: var(--panel-hover, var(--bg-color, white));
-  border-color: var(--panel-border, #aebac7);
-}
 .popover-btn:focus-visible {
   outline: 2px solid var(--panel-accent, currentColor);
   outline-offset: -2px;
-}
-.eg-loading-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.popover-root .loader {
-  flex: none;
-  width: 10px;
-  height: 10px;
-  box-sizing: border-box;
-  border: 2px solid currentColor;
-  border-right-color: transparent;
-  border-radius: 50%;
-  animation: eg-track-spin 0.85s linear infinite;
-}
-@keyframes eg-track-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) {
-  .popover-root .loader { animation: none; }
 }
 .popover-arrow {
   flex: none;
@@ -61,10 +67,12 @@
   transform: rotate(-45deg);
 }
 .popover-btn[aria-expanded="true"] .popover-arrow { transform: rotate(45deg); }
-.popover-root .popover-panel {
+.eg-track-loading .popover-panel {
+  pointer-events: auto;
   position: absolute;
   top: 100%;
-  left: 0;
+  left: 50%;
+  transform: translateX(-50%);
   width: max-content;
   max-width: min(300px, calc(100vw - 32px));
   max-height: min(200px, 50vh);

@@ -45,7 +45,7 @@
 
 ### Releasing v64
 
-Read the [v64.7.0 release notes](Version.md#6470) and use the [release checklist](docs/release-64.md) to test the candidate, preserve each site's settings and verify the rollout. The [official browser release guide](docs/browser-release.md) covers local preparation, publishing to both hosts and recovery. The [editable WashU GenomeHub catalog](https://github.com/twlab/eg3-genomes) has a separate publication workflow.
+Read the [v64.8.0 release notes](Version.md#6480) and use the [release checklist](docs/release-64.md) to test the candidate, preserve each site's settings and verify the rollout. The [official browser release guide](docs/browser-release.md) covers local preparation, publishing to both hosts and recovery. The [editable WashU GenomeHub catalog](https://github.com/twlab/eg3-genomes) has a separate publication workflow.
 
 ### Running a mirror
 
@@ -81,6 +81,8 @@ Click the displayed coordinates to search by gene, SNP or region. **Help → Key
 
 ### Reproduce a local custom genome workflow
 
+On **Choose a genome → [Try a project](docs/docs/use-the-browser/pick-genome.md#try-a-project)**, open the complete budding yeast genome or fruit fly chromosome 4 with DNA and searchable genes. [Rebuild the examples](scripts/genome-examples/README.md) to compare the results against the original FASTA and GTF files.
+
 [Try the downloadable example](docs/docs/use-the-browser/custom-genome-example.md) to compare two isoforms and the same 75 bases from a GTF, a GFF3 and a saved project. [Run the benchmarks](scripts/benchmarks/README.md) to measure FASTA preparation, sequence retrieval and gene search in Chrome. The large files are generated locally only for the full benchmark.
 
 ### Continuous integration
@@ -99,6 +101,9 @@ yarn workspace eg-next test
 yarn package:browser
 node --test scripts/benchmarks/*.test.mjs
 node scripts/benchmarks/run.mjs
+node scripts/genome-examples/build.mjs
+node --test scripts/genome-examples/data.test.mjs
+node scripts/genome-examples/check-browser.mjs
 yarn package:basic
 node scripts/check-basic.mjs
 node scripts/check-tools.mjs
@@ -120,7 +125,9 @@ node scripts/verify-browser.mjs
 node scripts/verify-browser.mjs --basic
 yarn workspace eg3-docs build
 yarn test:embed
+node scripts/genome-examples/check-guide.mjs
 yarn workspace eg3-docs build:site
+node scripts/genome-examples/check-guide.mjs
 ```
 
 The panel check reports the JavaScript requested on startup for the genome picker and hg38. It sums the gzip size of each distinct script in the production build, excluding assembly data, styles and images. The Hi-C and VCF checks use synthetic files and exercise both local and remote tracks.

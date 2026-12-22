@@ -43,7 +43,6 @@ export interface TrackProps {
   metaSets: any;
   onColorBoxClick: any;
   messageData: any;
-  Toolbar: { [key: string]: any };
   handleRetryFetchTrack: (trackIdx: number) => void;
   initialLoad: any;
   selectedRegionSet: any;

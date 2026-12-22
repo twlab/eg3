@@ -295,6 +295,8 @@ To show the picker, render `<GenomeHub height={600} />` without a genome, positi
 
 Each full embed starts with independent in-memory state. Explicitly reuse a `storeConfig.storeId` to share a store. Set `storeConfig={{ storeId: "my-project", enablePersistence: true }}` only if you want local session storage on the host's origin. This may store track URLs. Use `onSessionUpdate` to observe the current assembly, region and tracks. It can receive `null` before a session opens.
 
+To hide the credits and Terms of Use footer in `@twlab/eg` 64.2.0, set `showDisclosure={false}` on `GenomeHub`. Current source builds hide it by default. Set `showDisclosure={true}` to show it.
+
 ## HTML iframe
 
 For a public locus, paste this HTML into a page. No package installation or additional script is required. The iframe has its own menus, visitor preferences and network requests. The host page cannot directly read a different site's browser state.
@@ -304,5 +306,7 @@ For a public locus, paste this HTML into a page. No package installation or addi
   src="https://epigenomegateway.wustl.edu/browser/?genome=hg38&amp;position=chr17:7660000-7690000"
   style="width:100%;height:650px;border:0"></iframe>
 ```
+
+Starting with Browser v64.8.0, the iframe leaves out the site footer. Opening the same URL in a separate tab shows the footer and its [Terms of Use](https://github.com/twlab/eg3/blob/main/LICENSE.txt) link.
 
 The [standard viewer ZIP](#without-a-bundler) also includes `iframe.html` with a click-to-load button. See [URL parameters](url-params.md) for other public regions and data hubs.

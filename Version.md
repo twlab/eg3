@@ -1,5 +1,20 @@
 # Version history
 
+## 64.8.0
+
+### Explore yeast and fruit fly genes
+
+- On **Choose a genome → [Try a project](https://epgg.github.io/use-the-browser/pick-genome#try-a-project)**, select **Budding yeast · GAL1** for the full yeast genome or **Fruit fly chr4 · ey** for chromosome 4 only. The Browser downloads just the selected project. Review its DNA and searchable gene track, then choose **Open project**.
+- Follow the [walkthrough](https://epgg.github.io/use-the-browser/real-genomes) to measure the 668-base gap between GAL10 and GAL1 or find the extra 180-base exon in a fly transcript. Download the project ZIP to reopen it offline or rebuild it from FASTA and GTF.
+
+### Load gene tracks and embed the Browser
+
+- Each track shows a small spinner or an error message in the center of its visible plot. When region details are available, click the spinner to see which intervals are loading.
+- For refBed in **Tracks → Remote Tracks**, **Use default** fills in the expected gene search index URL. The file must already exist. Follow [Build a name index](https://epgg.github.io/tracks/searchable-refbed#existing) to create one or clear the field for display only.
+- Searchable remote refBed tracks now match chromosome names such as `1` and `chr1` when the assembly and annotation use different spellings.
+- The [Terms of Use](https://github.com/twlab/eg3/blob/main/LICENSE.txt) link opens in a new tab. The Browser hides its footer inside an [iframe](https://epgg.github.io/embedding#html-iframe).
+- The separately released [`@twlab/eg` 64.2.0](https://epgg.github.io/embedding#custom-genomes-in-a-panel) lets JavaScript and React panels open a hosted GenomeHub assembly or a local project ZIP.
+
 ## 64.7.0
 
 ### Keep working after a refresh

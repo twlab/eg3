@@ -56,7 +56,7 @@ try {
   assert.equal(await root.locator("canvas").count(), count);
   if (await button("Drag").getAttribute("aria-pressed") !== "true") await button("Drag").click();
 
-  const loaders = await root.locator(".loader").count();
+  const loaders = await root.locator(".eg-track-spinner").count();
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Performance.enable");
   const taskTime = async () => (await cdp.send("Performance.getMetrics")).metrics

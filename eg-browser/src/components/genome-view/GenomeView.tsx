@@ -30,7 +30,6 @@ import InteractionHost from "./interactions/InteractionHost";
 import TrackContainerRepresentable from "./TrackRenderer";
 import Toolbar from "./toolbar/Toolbar";
 
-import { TrackPlaceHolder } from "../root-layout/tabs/tracks/destinations/TrackPlaceHolder";
 import { selectCurrentState } from "../../lib/redux/selectors";
 import { fetchBundle } from "@/lib/redux/thunk/session";
 
@@ -162,7 +161,7 @@ export default memo(function GenomeView() {
         viewRegion={currentSession?.viewRegion}
         userViewRegion={currentSession.userViewRegion}
         tool={toolState}
-        Toolbar={{ toolbar: Toolbar, skeleton: TrackPlaceHolder }}
+        Toolbar={{ toolbar: Toolbar }}
         selectedRegionSet={currentSession?.selectedRegionSet}
         setScreenshotData={setScreenshotData}
         isScreenShotOpen={isScreenShotOpen}
