@@ -8,6 +8,8 @@ export interface SnpSearchConfig {
 export interface IGenome {
   id: uuid;
   name: string;
+  // A local picker label. Track coordinates and remembered files still use name/id.
+  displayName?: string;
   group?: string;
   chromosomes: { name: string; length: number }[];
   cytobands?: any;

@@ -52,6 +52,38 @@ export async function checkGeneBuilder(page) {
   assert.match(await region.innerText(), /^chr1:\d+-\d+$/);
   await page.keyboard.press("Escape");
 
+  // Replace all three files in one edit, including a same-name gene index.
+  const legends = page.locator(".TrackLegend-label");
+  const initial = await legends.allTextContents();
+  await button("Tracks").click();
+  await button("Build Gene Track").click();
+  await file.setInputFiles({
+    name: "Example genes.gtf", mimeType: "text/plain",
+    buffer: Buffer.from('chr1\tExample\texon\t10001\t85000\t.\t+\t.\tgene_id "NEW_G"; transcript_id "NEW_T"; gene_name "NEW1";\n'),
+  });
+  await button("Build track").click();
+  const destination = builder.getByLabel("Track destination");
+  assert.equal(await destination.inputValue(), "");
+  await destination.selectOption({ index: 1 });
+  const label = builder.getByLabel("Track label");
+  assert.equal(await label.inputValue(), "Example genes");
+  await label.fill("Revised genes");
+  await button("Replace track").click();
+  await builder.getByText(/Track replaced/).waitFor();
+  await page.keyboard.press("Escape");
+  const changed = legends.filter({ hasText: "Revised genes" });
+  await changed.waitFor();
+  assert.deepEqual(await legends.allTextContents(), initial.map(t => t === "Example genes" ? "Revised genes" : t));
+  await button("Undo").click();
+  await legends.filter({ hasText: "Example genes" }).waitFor();
+  assert.deepEqual(await legends.allTextContents(), initial);
+  await button("Redo").click();
+  await changed.waitFor();
+  await region.click();
+  await page.getByRole("combobox", { name: "Gene symbol or ID" }).fill("NEW1");
+  await page.getByRole("option", { name: /NEW1/ }).click();
+  await transcripts.filter({ hasText: "NEW_T" }).waitFor();
+
   // Fresh document, new File objects. A restored track cannot still offer
   // its old search cache or a competing tab.
   await page.reload();
@@ -68,6 +100,6 @@ export async function checkGeneBuilder(page) {
   await page.keyboard.press("Escape");
   await lookup("DEMO_T2");
   await page.getByText(/Example_genes\.refbed\.gz · chr1:10001-85000/).first().waitFor();
-  console.log("Passed local gene build, mismatch guard, ZIP, isoform jump and offline re-import.");
+  console.log("Passed local gene build, mismatch guard, ZIP, isoform jump, replacement, undo, redo and offline re-import.");
   return files;
 }

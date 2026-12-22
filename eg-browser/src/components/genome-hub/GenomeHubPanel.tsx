@@ -1,253 +1,148 @@
+import { useEffect, useState } from "react";
+import type { IGenome } from "wuepgg3-track";
+import { ArrowDownTrayIcon, MagnifyingGlassIcon, PencilSquareIcon, TrashIcon } from "@heroicons/react/24/outline";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
 import { createSession } from "@/lib/redux/slices/browserSlice";
-import {
-  selectCustomGenomes,
-  selectCustomGenomesLoadStatus,
-} from "@/lib/redux/slices/genomeHubSlice";
-import {
-  clearAllGenomes,
-  refreshLocalGenomes,
-  deleteCustomGenome,
-} from "@/lib/redux/thunk/genome-hub";
-import { IGenome } from "wuepgg3-track";
-import {
-  ChevronRightIcon,
-  ExclamationTriangleIcon,
-} from "@heroicons/react/16/solid";
-import { motion } from "framer-motion";
-import { useEffect, useMemo, useState } from "react";
-import { XMarkIcon } from "@heroicons/react/24/outline";
-import ClearAllButton from "../sessions/ClearAllButton";
-import EmptyView from "../ui/empty/EmptyView";
-import Progress from "../ui/progress/Progress";
+import { genomeLabel, selectCustomGenomes, selectCustomGenomesLoadStatus } from "@/lib/redux/slices/genomeHubSlice";
+import { addCustomCollection, addGenomeToCollection, removeAssembliesFromAllCollections,
+  selectCustomCollections } from "@/lib/redux/slices/settingsSlice";
+import { setFocusCollection, setGenomePickerTab } from "@/lib/redux/slices/navigationSlice";
+import { clearAllGenomes, refreshLocalGenomes, deleteCustomGenome } from "@/lib/redux/thunk/genome-hub";
+import { prepareTracks } from "../genome-view/TrackRenderer";
+import PanelDialog from "../ui/panel/PanelDialog";
+import { downloadGenome } from "./downloadGenome";
+import EditGenome from "./EditGenome";
+import "./genomeManager.css";
 
-type GroupedGenomes = {
-  [key: string]: IGenome[];
-};
-
-type SortedGroupEntry = [string, IGenome[]];
-
-export default function GenomeHubPanel() {
-  const dispatch = useAppDispatch();
-  const customGenomes = useAppSelector(selectCustomGenomes);
-  const customGenomesLoadStatus = useAppSelector(selectCustomGenomesLoadStatus);
-
-  const { hasGroups, groupedGenomes } = useMemo(() => {
-    const hasGroups = customGenomes.some(
-      (genome) => genome.group !== undefined,
-    );
-
-    if (!hasGroups) {
-      return { hasGroups: false, groupedGenomes: {} };
-    }
-
-    const grouped = customGenomes.reduce<GroupedGenomes>((acc, genome) => {
-      const groupName = genome.group || "Other";
-      if (!acc[groupName]) {
-        acc[groupName] = [];
-      }
-      acc[groupName].push(genome);
-      return acc;
-    }, {});
-
-    return { hasGroups: true, groupedGenomes: grouped };
-  }, [customGenomes]);
-
-  const sortedGroups = useMemo<SortedGroupEntry[]>(() => {
-    if (!hasGroups) return [];
-
-    return Object.entries(groupedGenomes).sort(([groupNameA], [groupNameB]) => {
-      if (groupNameA === "Other") return 1;
-      if (groupNameB === "Other") return -1;
-      return groupNameA.localeCompare(groupNameB);
-    });
-  }, [hasGroups, groupedGenomes]);
-
-  useEffect(() => {
-    if (customGenomesLoadStatus === "idle") {
-      dispatch(refreshLocalGenomes());
-    }
-  }, [dispatch, customGenomesLoadStatus]);
-
-  return (
-    <div className="flex flex-col">
-      <div className="flex items-center justify-between">
-        <div>
-          <ClearAllButton
-            onClearAll={() => dispatch(clearAllGenomes())}
-            compact
-            title={"Clear All Custom Genomes"}
-          />
-        </div>
-      </div>
-      {customGenomes.length === 0 ? (
-        <EmptyView
-          title="No Custom Genomes"
-          description="Custom genomes are stored locally in your browser. Add a custom genome and it will appear here."
-        />
-      ) : hasGroups ? (
-        <div className="flex flex-col gap-6 mt-4">
-          {sortedGroups.map(([groupName, genomes]) => (
-            <div key={groupName} className="flex flex-col gap-4">
-              <h2 className="text-md font-semibold">{groupName}</h2>
-              {genomes.map((genome) => (
-                <GenomeHubItem key={genome.id} genome={genome} />
-              ))}
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="flex flex-col gap-4 mt-4">
-          {customGenomes.map((genome) => (
-            <GenomeHubItem key={genome.id} genome={genome} />
-          ))}
-        </div>
-      )}
-    </div>
-  );
+interface Props {
+  collection: string;
+  onClose: () => void;
 }
 
-function GenomeHubItem({ genome }: { genome: IGenome }) {
+export default function GenomeHubPanel({ collection, onClose }: Props) {
   const dispatch = useAppDispatch();
-  const [isHovered, setIsHovered] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
-  const handleClick = () => {
-    setLoading(true);
-    setTimeout(() => {
-      // TODO: preload the genome
-      dispatch(createSession({ genome }));
-    }, 0);
-  };
+  const genomes = useAppSelector(selectCustomGenomes);
+  const status = useAppSelector(selectCustomGenomesLoadStatus);
+  const collections = useAppSelector(selectCustomCollections);
+  const [query, setQuery] = useState("");
+  const [editing, setEditing] = useState<IGenome>();
+  const [deleting, setDeleting] = useState<IGenome | "all">();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
 
   useEffect(() => {
-    let timeoutId: NodeJS.Timeout;
-    if (isConfirmingDelete) {
-      timeoutId = setTimeout(() => {
-        setIsConfirmingDelete(false);
-      }, 2000);
-    }
-    return () => {
-      if (timeoutId) clearTimeout(timeoutId);
-    };
-  }, [isConfirmingDelete]);
+    if (status === "idle") dispatch(refreshLocalGenomes());
+  }, [dispatch, status]);
 
-  const handleDelete = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!isConfirmingDelete) {
-      setIsConfirmingDelete(true);
-      return;
-    }
-    setLoading(true);
+  const term = query.toLowerCase().trim();
+  const rows = genomes.filter(g => genomeLabel(g).toLowerCase().includes(term) || g.id.toLowerCase().includes(term));
+
+  function add(genome: IGenome) {
+    dispatch(addCustomCollection(collection));
+    dispatch(addGenomeToCollection({
+      collectionName: collection, assemblyName: genome.id,
+      genome: { name: genomeLabel(genome), assemblies: [], logoUrl: "", color: "white" },
+    }));
+    setMessage("Added " + genomeLabel(genome) + " to " + collection + ".");
+  }
+
+  async function remove() {
+    if (!deleting || busy) return;
+    setBusy(true);
+    setError("");
     try {
-      await dispatch(deleteCustomGenome(genome.id)).unwrap();
-    } catch (err) {
-      console.error(err);
+      if (deleting === "all") await dispatch(clearAllGenomes()).unwrap();
+      else await dispatch(deleteCustomGenome(deleting.id)).unwrap();
+      dispatch(removeAssembliesFromAllCollections(deleting === "all" ? genomes : [deleting]));
+      setDeleting(undefined);
+      setMessage(deleting === "all" ? "Removed all custom genomes." : "Removed " + genomeLabel(deleting) + ".");
+    } catch {
+      setError("Could not delete the saved genome. Check browser storage and try again.");
     } finally {
-      setLoading(false);
-      setIsConfirmingDelete(false);
+      setBusy(false);
     }
-  };
+  }
 
-  const shouldExpand = isHovered && !loading;
+  if (editing) return <EditGenome genome={editing} onBack={saved => {
+    if (saved) {
+      setMessage("Saved " + genomeLabel(saved) + ". Open it to start a new session.");
+      setQuery("");
+    }
+    setEditing(undefined);
+  }} />;
 
-  return (
-    <motion.div
-      onClick={handleClick}
-      onHoverStart={() => setIsHovered(true)}
-      onHoverEnd={() => setIsHovered(false)}
-      className="flex flex-col bg-secondary dark:bg-dark-secondary p-4 rounded-xl cursor-pointer overflow-hidden"
-      initial={{ height: "auto" }}
-      animate={{ height: shouldExpand ? "auto" : "auto" }}
-      transition={{ duration: 0.2, ease: "easeInOut" }}
-    >
-      <div className="flex flex-row justify-between items-center">
-        <div className="flex flex-col gap-2">
-          <h1 className="text-xl">{genome.name}</h1>
-          <p className="text-sm">
-            Chromosomes:{" "}
-            {genome.chromosomes.length > 0
-              ? genome.chromosomes
-                  .slice(0, 3)
-                  .map((chr) => chr.name)
-                  .join(", ") +
-                (genome.chromosomes.length > 3
-                  ? ` +${genome.chromosomes.length - 3} more`
-                  : "")
-              : "None"}
-          </p>
+  if (deleting) {
+    const cancel = () => { if (!busy) { setDeleting(undefined); setError(""); } };
+    return <PanelDialog title={deleting === "all" ? "Delete all custom genomes?" : "Delete genome?"} onClose={cancel}>
+      <div className="eg-genome-manager">
+        <p>This removes <strong>{deleting === "all" ? "all " + genomes.length + " custom genomes" :
+          genomeLabel(deleting) + " (" + deleting.id + ")"}</strong> and the associated collection shortcuts on this device.
+          Sessions that use a removed assembly need its definition to reopen.</p>
+        {error && <p role="alert" className="gm-error">{error}</p>}
+        <div className="gm-footer">
+          <button type="button" autoFocus className="eg-action eg-outline" disabled={busy} onClick={cancel}>Cancel</button>
+          <button type="button" className="eg-action gm-danger" disabled={busy} onClick={remove}>
+            {deleting === "all" ? "Delete all" : "Delete genome"}
+          </button>
         </div>
-        {loading ? (
-          <div>
-            <Progress size={36} />
-          </div>
-        ) : (
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handleDelete}
-              onMouseDown={(e) => e.stopPropagation()}
-              className={`p-1 rounded-md text-red-600 transition-colors duration-150 ${isConfirmingDelete ? "bg-alert text-white" : "hover:bg-red-100 dark:hover:bg-red-700"}`}
-              aria-label={`Delete ${genome.name}`}
-              title={
-                isConfirmingDelete
-                  ? `Confirm delete ${genome.name}`
-                  : `Delete ${genome.name}`
-              }
-            >
-              {isConfirmingDelete ? (
-                <ExclamationTriangleIcon className="w-5 h-5" />
-              ) : (
-                <XMarkIcon className="w-5 h-5" />
-              )}
-            </button>
-            <motion.div
-              animate={{ rotate: shouldExpand ? 90 : 0 }}
-              transition={{ duration: 0.2 }}
-            >
-              <ChevronRightIcon className="size-6" />
-            </motion.div>
-          </div>
-        )}
       </div>
+    </PanelDialog>;
+  }
 
-      <motion.div
-        initial={{ opacity: 0, height: 0 }}
-        animate={{
-          opacity: shouldExpand ? 1 : 0,
-          height: shouldExpand ? "auto" : 0,
-          marginTop: shouldExpand ? "1rem" : 0,
-        }}
-        transition={{ duration: 0.2 }}
-        className="text-sm text-primary dark:text-dark-primary"
-      >
-        <div className="flex flex-col gap-2 pt-2 border-t border-primary">
-          <p>Default region: {genome.defaultRegion}</p>
-          <p>Chromosomes: {genome.chromosomes.length}</p>
-          <p>Default tracks: {genome.defaultTracks?.length || 0}</p>
-          {genome.chromosomes.length > 0 && (
-            <div>
-              <p>Chromosomes:</p>
-              <div className="flex flex-wrap gap-1 mt-1">
-                {genome.chromosomes.slice(0, 5).map((chr, i) => (
-                  <span
-                    key={i}
-                    className="bg-primary/10 px-2 py-1 rounded-md text-xs"
-                  >
-                    {chr.name} ({(chr.length / 1000000).toFixed(1)}Mb)
-                  </span>
-                ))}
-                {genome.chromosomes.length > 5 && (
-                  <span className="bg-primary/10 px-2 py-1 rounded-md text-xs">
-                    +{genome.chromosomes.length - 5} more
-                  </span>
-                )}
-              </div>
-            </div>
-          )}
-          <p>Unique ID:</p>
-          <p>{genome.id}</p>
+  return <PanelDialog title="Manage genomes" width="43rem" onClose={onClose}>
+    <div className="eg-genome-manager">
+      {status === "failed" ? <div role="alert">Could not load genomes from this browser.{" "}
+        <button className="gm-link" onClick={() => dispatch(refreshLocalGenomes())}>Retry</button>
+      </div> : status !== "success" ? <p role="status">Loading saved genomes…</p> :
+      !genomes.length ? <p>There are no custom genomes on this device. Open a project, import JSON or save an assembly from FASTA or sizes.</p> : <>
+        <div className="gm-filter">
+          <MagnifyingGlassIcon width={17} aria-hidden />
+          <input type="search" aria-label="Find a saved genome" value={query} placeholder="Find by name or assembly ID"
+            onChange={e => { setQuery(e.target.value); setMessage(""); }} />
+          <span className="gm-note">{term && rows.length + " of "}{genomes.length} on this device</span>
         </div>
-      </motion.div>
-    </motion.div>
-  );
+        {message && <p className="gm-status" role="status">{message}</p>}
+        {!rows.length && <p>No genomes match this search.</p>}
+        <ul>
+          {rows.map(genome => {
+            const name = genomeLabel(genome);
+            const groups = Object.entries(collections ?? {}).filter(([, entries]) =>
+              entries.some(entry => entry.name === name && entry.assemblies.includes(genome.id)));
+            const count = genome.chromosomes.length;
+            return <li key={genome.id} className="gm-row">
+              <div className="gm-details">
+                <div><strong>{name}</strong>{name !== genome.id && <code>{genome.id}</code>}</div>
+                <p className="gm-note">{count.toLocaleString()} {count === 1 ? "sequence" : "sequences"} · {genome.defaultRegion}</p>
+                <div className="gm-collections">
+                  {groups.map(([group]) => <button key={group} type="button" className="gm-link"
+                    title={"View " + group} onClick={() => {
+                      dispatch(setFocusCollection(group));
+                      dispatch(setGenomePickerTab("picker"));
+                    }}>{group}</button>)}
+                  {!groups.some(([group]) => group === collection) &&
+                    <button className="gm-link" type="button" onClick={() => add(genome)}>+ Add to {collection}</button>}
+                </div>
+              </div>
+              <div className="gm-actions">
+                <button type="button" className="eg-action eg-outline" aria-label={"Open " + genome.id}
+                  onClick={() => { prepareTracks(); dispatch(createSession({ genome })); }}>Open</button>
+                <button type="button" className="eg-action eg-outline" aria-label={"Edit " + genome.id}
+                  onClick={() => setEditing(genome)}><PencilSquareIcon width={16} aria-hidden />Edit</button>
+                <button type="button" className="eg-panel-icon" onClick={() => downloadGenome(genome)}
+                  title="Download JSON" aria-label={"Download JSON for " + genome.id}><ArrowDownTrayIcon width={17} aria-hidden /></button>
+                <button type="button" className="eg-panel-icon" onClick={() => setDeleting(genome)}
+                  title="Delete genome" aria-label={"Delete " + genome.id}><TrashIcon width={17} aria-hidden /></button>
+              </div>
+            </li>;
+          })}
+        </ul>
+        <div className="gm-footer">
+          <span className="gm-note">JSON includes saved links. Local data files stay on this device.</span>
+          {genomes.length > 1 && !term && <button type="button" className="gm-link gm-delete"
+            onClick={() => setDeleting("all")}>Delete all genomes</button>}
+        </div>
+      </>}
+    </div>
+  </PanelDialog>;
 }

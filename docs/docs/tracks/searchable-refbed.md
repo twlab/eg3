@@ -28,6 +28,21 @@ With a searchable **refBed** track, you can find a gene by symbol or ID, compare
 
 The example is synthetic. It scales to the first sequence with at least 1,000 bases. On the example assembly it spans `chr1:10001-85000`. You can inspect the same two transcripts as a <a href={useBaseUrl('/downloads/local/example-genes.gtf')} download="example-genes.gtf">GTF file</a> or a <a href={useBaseUrl('/downloads/local/example-genes.gff3')} download="example-genes.gff3">GFF3 file</a>.
 
+### Replace a local gene track {#replace-local}
+
+Use this when a new GTF or GFF3 describes the same assembly and you want to keep a track’s position, color, height and orientation.
+
+1. Open the session with your existing searchable local refBed. If the row says **Local file disconnected**, reconnect the files first.
+2. In **Tracks → Build Gene Track**, choose the updated annotation, click **Build track** and check the preview.
+3. Under **Track destination**, select the row to replace. Check the row number if two tracks have the same name. To compare releases side by side, keep **Add as a new track** selected.
+4. Review the label and click **Replace track**. The Browser replaces the data file and both indexes together. Search for an updated gene to verify the result. You can use **Undo** to restore the prior track.
+
+![Choosing an existing local gene track as the destination of a new build](./img/replace-genes.png)
+
+To reopen the new files automatically, choose **Tracks → [Remember Local Files](../use-the-browser/pick-genome.md#remember-local-files)**, select the replacement and uncheck the old copy if it is listed. Click **Remember selected**. Otherwise, save a new ZIP before refreshing. The existing ZIP and your original files stay unchanged.
+
+To update hosted refBed links for a custom assembly, use [Manage genomes](../use-the-browser/pick-genome.md#manage-genomes).
+
 ### Reopen or share the track
 
 **With a custom assembly**, click **Add to browser** and then **Tracks → Save Genome Project** to [save the assembly and its searchable tracks together](../use-the-browser/pick-genome.md#genome-project). Check **Include local FASTA in the ZIP** to take a small reference and its indexes with the genes. Open the intact project ZIP from **Add custom genome → Open project**. To host the assembly and selected tracks together, [export a GenomeHub](../genomehub.md#export-from-browser).

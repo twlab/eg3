@@ -80,3 +80,66 @@ it("refuses signed URLs before accessing storage", async () => {
   await expect(manager.updatePublicFasta(genome, { url: reference.url + "?token=secret" })).rejects.toThrow(/public HTTPS/);
   expect(transaction).not.toHaveBeenCalled();
 });
+
+const edits = { name: "  Lab assembly  ", defaultRegion: " seq:7-7 " };
+
+it("edits display and requested annotations only, without changing the original track identity", async () => {
+  const original = {
+    ...genome, name: "Stable", publicFasta: reference, group: "Group",
+    defaultTracks: [{ type: "ruler", name: "Ruler" }],
+    annotationTracks: { Genes: [] },
+  };
+  const { manager, store, read, tx, transaction } = await setup(original);
+  const annotationTracks = { Genes: [{ type: "refbed", name: "Genes", genome: "Stable" }] };
+  // Only the permitted fields in changes may be written.
+  const changes = { ...edits, id: "different", chromosomes: [], publicFasta: undefined, annotationTracks };
+  const pending = manager.updateGenome({ ...original, customGenome: true }, changes);
+  await vi.waitFor(() => expect(store.get).toHaveBeenCalledWith(genome.id));
+  read.onsuccess();
+  const expected = { ...original, defaultRegion: "seq:7-7", displayName: "Lab assembly", annotationTracks };
+  expect(transaction).toHaveBeenCalledExactlyOnceWith("genomes", "readwrite");
+  expect(store.put).toHaveBeenCalledWith(expected);
+  expect(manager.isGenomeCached(genome.id)).toBe(false);
+  tx.oncomplete();
+  await expect(pending).resolves.toEqual([expected]);
+  expect(manager.getGenomeFromCache(genome.id)).toEqual(expected);
+});
+
+it("allows resetting the label on older imports with a fallback name and grouped coordinates", async () => {
+  const older = { id: "demo", displayName: "Old", chromosomes: [{ name: "HG#1-2", length: 1200 }] };
+  const { manager, store, read, tx } = await setup(older as IGenome);
+  const pending = manager.updateGenome({ ...older, name: older.id, customGenome: true }, {
+    name: "demo", defaultRegion: "HG#1-2:1,001-1,200", defaultTracks: [],
+  });
+  await vi.waitFor(() => expect(store.get).toHaveBeenCalledOnce());
+  read.onsuccess();
+  tx.oncomplete();
+  await expect(pending).resolves.toEqual([{
+    id: "demo", chromosomes: older.chromosomes, defaultRegion: "HG#1-2:1001-1200", defaultTracks: [],
+  }]);
+});
+
+it.each([
+  undefined, { ...genome, displayName: "Changed" }, { ...genome, publicFasta: reference },
+  { ...genome, annotationTracks: { Genes: [] } }, { ...genome, chromosomes: [{ name: "seq", length: 201 }] },
+])("rejects edits after a concurrent change or deletion", async stored => {
+  const { manager, store, read, tx } = await setup(stored);
+  const pending = manager.updateGenome(genome, edits);
+  await vi.waitFor(() => expect(store.get).toHaveBeenCalledOnce());
+  read.onsuccess();
+  await expect(pending).rejects.toThrow(/changed or was removed/);
+  expect(tx.abort).toHaveBeenCalledOnce();
+  expect(store.put).not.toHaveBeenCalled();
+  expect(manager.isGenomeCached(genome.id)).toBe(false);
+});
+
+it("refuses blank or invalid labels and out-of-range coordinates before accessing storage", async () => {
+  const { manager, transaction } = await setup(genome);
+  for (const name of [" ", "a".repeat(121), "a\nb", "a\0"]) {
+    await expect(manager.updateGenome(genome, { ...edits, name })).rejects.toThrow(/display name/);
+  }
+  for (const defaultRegion of ["", "seq:0-10", "seq:2-1", "seq:1-201", "other:1-10", "seq:1-1,2"]) {
+    await expect(manager.updateGenome(genome, { ...edits, defaultRegion })).rejects.toThrow(/opening region/);
+  }
+  expect(transaction).not.toHaveBeenCalled();
+});

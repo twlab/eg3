@@ -1,0 +1,47 @@
+.eg-annotation-editor {
+  color: var(--panel-text);
+  container-type: inline-size;
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.eg-annotation-editor .gae-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.eg-annotation-editor .gae-title > :first-child { flex: 1 1 10em; min-width: 0; }
+.eg-annotation-editor :is(h3, strong) { font-size: 14px; font-weight: 600; margin: 0; }
+.eg-annotation-editor p { font-size: 13px; color: var(--panel-muted); margin: 2px 0 0; }
+.eg-annotation-editor [role=alert] { margin-top: 8px; background: #fff3ed; color: #a4311d; padding: 7px 10px; border-radius: 5px; }
+.eg-annotation-editor button:focus-visible { outline: 2px solid var(--panel-accent); outline-offset: 2px; }
+.eg-annotation-editor .gae-track {
+  background: var(--panel-header);
+  border: 1px solid var(--panel-line);
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin-top: 8px;
+}
+.eg-annotation-editor .gae-fields {
+  margin-top: 8px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+.eg-annotation-editor .gae-fields > :nth-child(-n+4) { grid-column: 1 / -1; }
+.eg-annotation-editor .gae-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+  font-weight: 550;
+  min-width: 0;
+}
+.eg-annotation-editor .gae-fields input:not([type=checkbox]) { font-weight: 400; }
+.eg-annotation-editor .gae-flags { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.eg-annotation-editor .gae-flags label { flex-direction: row; align-items: center; gap: 6px; cursor: pointer; }
+@container (max-width: 430px) {
+  .eg-annotation-editor .gae-fields { grid-template-columns: minmax(0, 1fr); }
+  .eg-annotation-editor .gae-track .gae-title > :first-child { flex-basis: 100%; }
+}

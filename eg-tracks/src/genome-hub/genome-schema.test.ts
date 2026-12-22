@@ -24,6 +24,13 @@ function withBands(chrom: string, changes: object = {}) {
 }
 
 describe("custom genome validation", () => {
+  it("accepts a local display name independently of the underlying assembly name", () => {
+    expect(validateGenomeData({ ...genome, displayName: "Sample A" }).valid).toBe(true);
+    for (const displayName of ["", "   ", 7, "A\nB", "a".repeat(121)]) {
+      expect(validateGenomeData({ ...genome, displayName }).valid).toBe(false);
+    }
+  });
+
   it("accepts only an explicit Ensembl species and assembly or a disabled search", () => {
     const human = { species: "homo_sapiens", assembly: "GRCh37" };
     for (const snpSearch of [false, human, { species: "species_1", assembly: "Abc-1.0_v2" }]) {

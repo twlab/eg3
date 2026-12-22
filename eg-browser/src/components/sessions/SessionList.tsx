@@ -1,3 +1,4 @@
+import { genomeLabel } from "@/lib/redux/slices/genomeHubSlice";
 import { sessionPosition, sessionRegionLabel } from "@/lib/sessionPosition";
 import { siteConfig } from "@/lib/siteConfig";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
@@ -797,7 +798,7 @@ function SessionListItem({
               ·
             </span>
             <span className="min-w-0 truncate">
-              {_genomeConfig?.name ?? session.genomeId}
+              {_genomeConfig ? genomeLabel(_genomeConfig) : session.genomeId}
             </span>
             {siteConfig.sessionProvider === "firebase" && (
               <>

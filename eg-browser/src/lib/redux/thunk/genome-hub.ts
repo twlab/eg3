@@ -1,6 +1,10 @@
 import { GenomeHubManager, IGenome } from "wuepgg3-track";
+import type { GenomeEdits } from "wuepgg3-track/src/genome-hub/LocalGenomeRepository";
 import { createAsyncThunk } from "@reduxjs/toolkit";
+import type { RootState } from "../createStore";
+import { renameAssemblyInCollections, selectCustomCollections } from "../slices/settingsSlice";
 import {
+  genomeLabel,
   setCustomGenomes,
   setCustomGenomesLoadStatus,
 } from "../slices/genomeHubSlice";
@@ -44,6 +48,37 @@ export const createLocalGenome = createAsyncThunk(
     }
     thunkApi.dispatch(localGenomes(genomes));
     thunkApi.dispatch(setCustomGenomesLoadStatus("success"));
+  },
+);
+
+export const updateLocalGenome = createAsyncThunk(
+  "genome-hub/update",
+  async ({ genome, changes }: { genome: IGenome; changes: GenomeEdits }, thunkApi) => {
+    const previous = genomeLabel(genome);
+    const name = changes.name.trim();
+    const collections = selectCustomCollections(thunkApi.getState() as RootState);
+    // A personal shortcut resolves by name and ID. Taking an existing pair
+    // would silently redirect a site shortcut to this local assembly.
+    if (previous !== name && Object.values(collections ?? {}).some(group =>
+      group.some(entry => entry.name === name && entry.assemblies.includes(genome.id))
+    )) {
+      throw new Error("A collection already uses that name for this assembly ID. Choose a different display name.");
+    }
+    let genomes: IGenome[];
+    try {
+      genomes = await GenomeHubManager.getInstance().updateGenome(genome, changes);
+    } catch (error) {
+      if (error instanceof Error && error.name === "QuotaExceededError") {
+        throw new Error("There is not enough browser storage to save these changes. Free some space and try again.");
+      }
+      if (error instanceof Error && error.name === "Error") throw error;
+      throw new Error("Could not update this local assembly. Allow browser storage for this site and try again.");
+    }
+    thunkApi.dispatch(localGenomes(genomes));
+    if (previous !== name) {
+      thunkApi.dispatch(renameAssemblyInCollections({ id: genome.id, previous, name }));
+    }
+    return genomes.find(g => g.id === genome.id)!;
   },
 );
 

@@ -122,6 +122,25 @@ async function exercise(page, linkedFile, dir) {
     await page.getByRole("alert").filter({ hasText: /Could not restore.*modification date differs/ }).waitFor();
   } else {
     await checkGenes();
+    // A new display name and opening region must not change the keys of
+    // remembered files or reset an existing session to its new defaults.
+    await page.getByTitle("Back to genome selection").click();
+    const tab = button("Add custom genome");
+    if (await tab.getAttribute("aria-pressed") !== "true") await tab.click();
+    await button("Manage genomes").click();
+    await page.getByRole("dialog").getByRole("button", { name: /^Edit / }).click();
+    await page.getByLabel("Display name", { exact: true }).fill("Renamed example");
+    await page.getByLabel("Opening region", { exact: true }).fill("ctgB:1-50");
+    await button("Save changes").click();
+    await page.getByText(/Saved Renamed example/).waitFor();
+    await page.keyboard.press("Escape");
+    await page.reload();
+    await page.getByRole("button", { name: /Previous sessions/ }).click();
+    const previous = page.locator(".eg-session-row").filter({ hasText: "Renamed example" });
+    await previous.getByRole("button", { name: /^Open / }).first().click();
+    await region.filter({ hasText: "ctgA:11-85" }).waitFor();
+    await checkDna();
+    await checkGenes();
     await settings();
     await button("Forget all").click();
     await page.getByText("Forgot the saved files.", { exact: true }).waitFor();

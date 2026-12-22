@@ -1,5 +1,6 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 import { RootState } from "../createStore";
+import { genomeLabel } from "./genomeHubSlice";
 
 export type SessionSortPreference = "createdAt" | "updatedAt";
 /** Newest first ("desc") or oldest first ("asc"). */
@@ -135,14 +136,41 @@ export const settingsSlice = createSlice({
         );
       }
     },
+    renameAssemblyInCollections: (
+      state,
+      action: PayloadAction<{ id: string; previous: string; name: string }>,
+    ) => {
+      const { id, previous, name } = action.payload;
+      if (!state.customCollections || previous === name) return;
+      for (const collection of Object.values(state.customCollections)) {
+        // An entry may group several assemblies. Only move the local one.
+        const index = collection.findIndex(g => g.name === previous && g.assemblies.includes(id));
+        if (index < 0) continue;
+        const source = collection[index];
+        const target = collection.find(g => g.name === name);
+        if (!target && source.assemblies.length === 1) {
+          source.name = name;
+          continue;
+        }
+        source.assemblies = source.assemblies.filter(a => a !== id);
+        if (!source.assemblies.length) collection.splice(index, 1);
+        if (target) {
+          if (!target.assemblies.includes(id)) target.assemblies.push(id);
+        } else {
+          collection.push({ name, assemblies: [id], logoUrl: "", color: "white" });
+        }
+      }
+    },
     removeAssembliesFromAllCollections: (
       state,
-      action: PayloadAction<Array<{ id: string; name?: string }>>,
+      action: PayloadAction<Array<{ id: string; name?: string; displayName?: string }>>,
     ) => {
       if (!state.customCollections) return;
       // Match the picker by ID and display name. An uploaded hg38 and a
       // shortcut to the site's Human/hg38 can coexist in the same collection.
-      const names = new Map(action.payload.map(({ id, name }) => [id, name || id]));
+      const names = new Map(action.payload.map(({ id, displayName, name }) =>
+        [id, genomeLabel({ id, displayName, name: name || id })]
+      ));
       for (const collectionName of Object.keys(state.customCollections)) {
         state.customCollections[collectionName] = state.customCollections[
           collectionName
@@ -178,6 +206,7 @@ export const {
   addGenomeToCollection,
   removeGenomeFromCollection,
   removeAssemblyFromCollection,
+  renameAssemblyInCollections,
   removeAssembliesFromAllCollections,
   setSelectedCollections,
   resetSettings,

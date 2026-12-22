@@ -61,7 +61,7 @@ async function exportHub(page) {
 
 // Serve the downloaded bytes unmodified from another origin. Context routes
 // include the workers that read the name index, Tabix blocks and reference.
-async function openHub(page, files, site) {
+async function serveFiles(page, files) {
   const requests = new Set();
   const ranges = new Set();
   const headers = {
@@ -83,6 +83,11 @@ async function openHub(page, files, site) {
     return route.fulfill({ status: 206, body: body.subarray(start, end + 1),
       headers: { ...headers, "content-range": "bytes " + start + "-" + end + "/" + body.length } });
   });
+  return { requests, ranges };
+}
+
+async function openHub(page, files, site) {
+  const { requests, ranges } = await serveFiles(page, files);
   await page.context().route(site + "config.json", route =>
     route.fulfill({ json: { genomeCatalogUrl: folder + "index.json" } }));
   await page.goto(site);
@@ -113,6 +118,77 @@ async function openHub(page, files, site) {
   assert.ok([...requests].some(name => name.endsWith(".names.tsv.gz")));
 }
 
+// Another reader saves the assembly JSON locally and changes its defaults.
+// No requests should reach the data host while editing or downloading JSON.
+async function editGenome(page, files, site) {
+  const assembly = json(files[id + ".json"]);
+  const updated = "genes-v2.refbed.gz";
+  const { requests } = await serveFiles(page, { ...files,
+    ...Object.fromEntries(["", ".tbi", ".names.tsv.gz"].map(suffix =>
+      [updated + suffix, files["track-001.refbed.gz" + suffix]])),
+  });
+  const click = name => button(page, name).click();
+  const field = name => page.getByRole("dialog").getByLabel(name, { exact: true });
+  await page.goto(site);
+  await click("Decline");
+  await click("Add custom genome");
+  await click("Import JSON");
+  await page.locator('input[type=file][accept=".json"]').setInputFiles({
+    name: id + ".json", mimeType: "application/json", buffer: Buffer.from(files[id + ".json"]),
+  });
+  await page.getByLabel("Remember public FASTA for " + id).check();
+  await click("Import genome");
+  await button(page, "View").waitFor();
+  await click("Manage genomes");
+  await click("Edit " + id);
+  await field("Display name").fill("Teaching assembly");
+  await field("Opening region").fill("ctgA:1-9999");
+  assert.ok(await button(page, "Save changes").isDisabled());
+  await field("Opening region").fill("ctgA:1-100");
+  await click("Edit " + label);
+  await field("Track label").fill("Demo genes v2");
+  await field("refBed URL").fill(folder + updated + "?secret=value");
+  assert.ok(await button(page, "Save changes").isDisabled());
+  await field("refBed URL").fill(folder + updated);
+  await click("Save changes");
+  await page.getByText(/Saved Teaching assembly/).waitFor();
+  await page.reload();
+  const tab = button(page, "Add custom genome");
+  if (await tab.getAttribute("aria-pressed") !== "true") await tab.click();
+  await click("Manage genomes");
+  await field("Find a saved genome").fill("teaching");
+  const pending = page.waitForEvent("download");
+  await click("Download JSON for " + id);
+  const saved = json(readFileSync(await (await pending).path()));
+  assert.equal(saved.id, id);
+  assert.equal(saved.name, assembly.name);
+  assert.equal(saved.displayName, "Teaching assembly");
+  assert.equal(saved.customGenome, undefined);
+  assert.deepEqual(saved.publicFasta, assembly.publicFasta);
+  assert.deepEqual(saved.chromosomes, assembly.chromosomes);
+  assert.equal(saved.annotationTracks.Genes[0].url, folder + updated);
+  assert.equal(saved.defaultTracks[1].indexUrl, folder + updated + ".tbi");
+  assert.equal(saved.defaultTracks[1].options.searchIndex, folder + updated + ".names.tsv.gz");
+  await click("Edit " + id);
+  await click("Remove Demo genes v2");
+  await click("Cancel");
+  await click("Discard");
+  await page.getByRole("dialog").getByRole("button", { name: "My genomes" }).click();
+  await page.getByText("Teaching assembly", { exact: true }).first().waitFor();
+  assert.equal(requests.size, 0);
+  await click(id);
+  await page.locator(".TrackLegend-label").filter({ hasText: "Demo genes v2" }).waitFor();
+  const region = page.locator(".region-button");
+  assert.equal(await region.innerText(), "ctgA:1-100");
+  await region.click();
+  await page.getByRole("combobox", { name: "Gene symbol or ID" }).fill("DEMO1");
+  await page.getByRole("option", { name: /DEMO1/ }).click();
+  await page.getByText("2 isoforms", { exact: true }).waitFor();
+  assert.ok(requests.has(updated + ".names.tsv.gz"));
+  assert.ok(!requests.has("track-001.refbed.gz.names.tsv.gz"));
+  console.log("Passed custom genome edit, saved FASTA, collection rename, discard and updated gene search.");
+}
+
 export async function checkGenomeHubExport(offlineContext, site) {
   async function onDevice(run) {
     const context = await offlineContext();
@@ -141,5 +217,6 @@ export async function checkGenomeHubExport(offlineContext, site) {
     return contents;
   });
   await onDevice(page => openHub(page, files, site));
+  await onDevice(page => editGenome(page, files, site));
   console.log("Passed GenomeHub export, hosted genome picker, searchable genes and FASTA byte ranges.");
 }

@@ -1,18 +1,11 @@
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
-import {
-  addCustomGenome,
-  deleteCustomGenome,
-  clearAllGenomes,
-  refreshLocalGenomes,
-} from "@/lib/redux/thunk/genome-hub";
-import { PlusIcon } from "@heroicons/react/24/outline";
+import { addCustomGenome } from "@/lib/redux/thunk/genome-hub";
+import { AdjustmentsHorizontalIcon, PlusIcon } from "@heroicons/react/24/outline";
 import {
   ChevronRightIcon,
   XMarkIcon,
-  CheckIcon,
-  ExclamationTriangleIcon,
   ArrowTopRightOnSquareIcon,
   RectangleStackIcon,
 } from "@heroicons/react/24/outline";
@@ -21,7 +14,6 @@ import { GenomeSerializer, type IGenome } from "wuepgg3-track";
 import { PublicFastaChoice } from "./PublicFastaChoice";
 import GenomeSchemaView from "./GenomeSchemaView";
 import PanelDialog from "@/components/ui/panel/PanelDialog";
-import { selectCustomGenomesLoadStatus } from "@/lib/redux/slices/genomeHubSlice";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   addCustomCollection,
@@ -29,7 +21,6 @@ import {
   addGenomeToCollection,
   removeGenomeFromCollection,
   removeAssemblyFromCollection,
-  removeAssembliesFromAllCollections,
   selectCustomCollections,
   type CustomGenomeEntry,
 } from "@/lib/redux/slices/settingsSlice";
@@ -39,17 +30,18 @@ import {
   setGenomePickerTab,
   setFocusCollection,
 } from "@/lib/redux/slices/navigationSlice";
-import { selectCustomGenomes } from "@/lib/redux/slices/genomeHubSlice";
+import { genomeLabel, selectCustomGenomes } from "@/lib/redux/slices/genomeHubSlice";
 import GenomePicker from "../genome-picker/GenomePicker";
 import { type SpeciesInfo } from "wuepgg3-track";
 
 const panels = { build: "FASTA or sizes", project: "Open project", upload: "Import JSON", existing: "Add existing genome" } as const;
+const GenomeHubPanel = lazy(() => import("./GenomeHubPanel"));
 const OpenGenomeProject = lazy(() => import("./OpenGenomeProject"));
 const AssemblyBuilderForm = lazy(() => import("./AssemblyBuilderForm"));
 
 // Shared control styling so every header button is the same height/shape.
 const CTRL_BASE =
-  "h-9 inline-flex items-center gap-2 px-3 rounded-lg text-sm font-medium whitespace-nowrap transition-colors focus:outline-none focus:ring-2 focus:ring-tint cursor-pointer";
+  "h-9 inline-flex items-center gap-1.5 px-2 rounded-md text-sm font-medium whitespace-nowrap transition-colors focus:outline-none focus:ring-2 focus:ring-tint cursor-pointer";
 const CTRL_SECONDARY = `${CTRL_BASE} border border-gray-300 dark:border-gray-600 bg-white dark:bg-dark-surface text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700`;
 const CTRL_PRIMARY = `${CTRL_BASE} bg-tint text-white border border-tint hover:opacity-90`;
 
@@ -60,12 +52,10 @@ export default function AddCustomGenome() {
   const hasCollections = collectionKeys.length > 0;
   const openNewCollectionForm = useAppSelector(selectOpenNewCollectionForm);
   const customGenomes = useAppSelector(selectCustomGenomes) ?? [];
-  const customGenomesLoadStatus = useAppSelector(selectCustomGenomesLoadStatus);
 
   const [review, setReview] = useState<IGenome[]>();
   const [allowed, setAllowed] = useState(new Set<number>());
   const importId = useRef(0);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [validationErrors, setValidationErrors] = useState<ReturnType<
     typeof GenomeSerializer.validateGenomeObject
   > | null>(null);
@@ -114,45 +104,6 @@ export default function AddCustomGenome() {
       7000,
     );
   };
-
-  // Add an uploaded custom genome to the current collection, or tell the user
-  // (via toast) if it's already there.
-  const addCustomGenomeToCollection = (genome: IGenome) => {
-    if (!hasCollections) dispatch(addCustomCollection(selectedCollection));
-    const already = (customCollections[selectedCollection] ?? []).some(
-      (entry) => entry.name === (genome.name || genome.id) && entry.assemblies.includes(genome.id),
-    );
-    if (already) {
-      showToast(selectedCollection, true);
-      return;
-    }
-    const entry: CustomGenomeEntry = {
-      name: genome.name || genome.id,
-      logoUrl: "",
-      assemblies: [],
-      color: "white",
-    };
-    dispatch(
-      addGenomeToCollection({
-        collectionName: selectedCollection,
-        genome: entry,
-        assemblyName: genome.id,
-      }),
-    );
-    showToast(selectedCollection, false);
-  };
-
-  // Refresh custom genomes from IndexedDB when panel opens
-  useEffect(() => {
-    if (hubPanelOpen && customGenomesLoadStatus === "idle") {
-      dispatch(refreshLocalGenomes());
-    }
-  }, [hubPanelOpen, customGenomesLoadStatus, dispatch]);
-
-  // Reset confirm-delete when panel closes
-  useEffect(() => {
-    if (!hubPanelOpen) setConfirmDeleteId(null);
-  }, [hubPanelOpen]);
 
   // Consume the "open new collection form" flag dispatched from GenomePicker
   useEffect(() => {
@@ -274,7 +225,7 @@ export default function AddCustomGenome() {
       if (!hasCollections) dispatch(addCustomCollection(selectedCollection));
       for (const genome of genomes) {
         const entry: CustomGenomeEntry = {
-          name: genome.name || genome.id, logoUrl: "", assemblies: [], color: "white",
+          name: genomeLabel(genome), logoUrl: "", assemblies: [], color: "white",
         };
         dispatch(addGenomeToCollection({ collectionName: selectedCollection, genome: entry, assemblyName: genome.id }));
       }
@@ -436,7 +387,7 @@ export default function AddCustomGenome() {
           >
             <span>
               {toast.already ? "Already in " : "Added to "}
-              <span className="font-semibold text-tint">
+              <span className="font-semibold">
                 "{toast.collection}"
               </span>
             </span>
@@ -460,6 +411,11 @@ export default function AddCustomGenome() {
           </motion.div>
         )}
       </AnimatePresence>
+      {hubPanelOpen && (
+        <Suspense fallback={<p role="status">Loading saved genomes…</p>}>
+          <GenomeHubPanel collection={selectedCollection} onClose={() => setHubPanelOpen(false)} />
+        </Suspense>
+      )}
       {showSchema && (
         <PanelDialog title="Custom genome JSON schema" width="72rem" onClose={() => setShowSchema(false)}>
           <div className="eg-panel-section">
@@ -480,7 +436,7 @@ export default function AddCustomGenome() {
                       <div className="inline-flex items-stretch h-9 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-dark-surface overflow-hidden">
                         <button
                           onClick={() => setCollectionDropdownOpen((o) => !o)}
-                          className="inline-flex items-center gap-2 px-3 text-sm font-semibold text-tint hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-none cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-2 text-sm font-semibold text-tint hover:bg-gray-50 dark:hover:bg-gray-700 focus:outline-none cursor-pointer"
                         >
                           <span>
                             {selectedCollection}
@@ -497,7 +453,7 @@ export default function AddCustomGenome() {
                         {hasCollections && (
                           <button
                             onClick={() => setGenomesExpanded((e) => !e)}
-                            className="inline-flex items-center gap-1.5 px-2.5 border-l border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-dark-background text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 focus:outline-none cursor-pointer"
+                            className="inline-flex items-center gap-1 px-2 border-l border-gray-200 dark:border-gray-600 bg-gray-50 dark:bg-dark-background text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 focus:outline-none cursor-pointer"
                             title="View genomes in this collection"
                           >
                             <RectangleStackIcon className="w-3.5 h-3.5 text-tint" />
@@ -566,7 +522,13 @@ export default function AddCustomGenome() {
                     </div>}
 
                     {/* Actions grouped to the right */}
-                    <div className="flex items-center gap-2 sm:ml-auto">
+                    <div className="flex items-center flex-wrap gap-1.5 sm:ml-auto">
+                      <button type="button" className={CTRL_SECONDARY} aria-haspopup="dialog"
+                        onClick={() => setHubPanelOpen(true)}>
+                        <AdjustmentsHorizontalIcon className="w-4 h-4" aria-hidden />
+                        Manage genomes
+                        {customGenomes.length > 0 && <span className="text-xs tabular-nums" aria-hidden>({customGenomes.length})</span>}
+                      </button>
                       {/* Open the current collection in the Genome Picker */}
                       {hasCollections && (
                         <button
@@ -821,292 +783,6 @@ export default function AddCustomGenome() {
                               {renderValidationErrors()}
                             </>
                           )}
-                          {/* Genome Hub Panel accordion */}
-                          <div>
-                            <button
-                              onClick={() => setHubPanelOpen((o) => !o)}
-                              className="flex items-center justify-between w-full py-3 text-sm text-gray-800 dark:text-gray-100 hover:text-tint dark:hover:text-tint border-b border-gray-200 dark:border-gray-700"
-                            >
-                              <span className="flex items-center gap-2">
-                                Uploaded Custom Genomes
-                                <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-tint/15 text-tint text-xs font-semibold">
-                                  {customGenomes.length}
-                                </span>
-                              </span>
-                              <motion.div
-                                animate={{ rotate: hubPanelOpen ? 90 : 0 }}
-                                transition={{
-                                  duration: 0.2,
-                                  ease: "easeInOut",
-                                }}
-                              >
-                                <ChevronRightIcon className="w-5 h-5" />
-                              </motion.div>
-                            </button>
-                            <AnimatePresence initial={false}>
-                              {hubPanelOpen && (
-                                <motion.div
-                                  key="hub-panel"
-                                  initial={{ height: 0, opacity: 0 }}
-                                  animate={{ height: "auto", opacity: 1 }}
-                                  exit={{ height: 0, opacity: 0 }}
-                                  transition={{
-                                    duration: 0.22,
-                                    ease: "easeInOut",
-                                  }}
-                                  style={{ overflow: "hidden" }}
-                                >
-                                  <div className="py-3 flex flex-col gap-2">
-                                    {/* Header: clear all */}
-                                    {customGenomes.length > 0 && (
-                                      <div className="flex justify-end">
-                                        <button
-                                          onClick={() => {
-                                            dispatch(
-                                              removeAssembliesFromAllCollections(
-                                                customGenomes.map(({ id, name }) => ({ id, name })),
-                                              ),
-                                            );
-                                            dispatch(clearAllGenomes());
-                                          }}
-                                          className="text-xs text-red-400 hover:text-red-500 cursor-pointer"
-                                        >
-                                          Clear all custom genomes
-                                        </button>
-                                      </div>
-                                    )}
-
-                                    {customGenomes.length === 0 ? (
-                                      <div className="flex flex-col items-center gap-2 py-6 text-gray-400">
-                                        <ExclamationTriangleIcon className="w-8 h-8 opacity-40" />
-                                        <p className="text-sm font-medium">
-                                          No Custom Genomes
-                                        </p>
-                                        <p className="text-xs text-center max-w-xs">
-                                          Custom genomes are stored locally in
-                                          your browser. Upload a genome file
-                                          above and it will appear here.
-                                        </p>
-                                      </div>
-                                    ) : (
-                                      customGenomes.map((genome) => {
-                                        const isInCollection =
-                                          selectedCollection
-                                            ? (
-                                                customCollections[
-                                                  selectedCollection
-                                                ] ?? []
-                                              ).some((entry) =>
-                                                entry.name === (genome.name || genome.id) &&
-                                                entry.assemblies.includes(
-                                                  genome.id,
-                                                ),
-                                              )
-                                            : false;
-                                        // Every collection this genome belongs to
-                                        const containingCollections =
-                                          Object.entries(customCollections)
-                                            .filter(([, entries]) =>
-                                              (entries ?? []).some((entry) =>
-                                                entry.name === (genome.name || genome.id) &&
-                                                entry.assemblies.includes(
-                                                  genome.id,
-                                                ),
-                                              ),
-                                            )
-                                            .map(([name]) => name);
-                                        // Collections other than the current one
-                                        const otherCollections =
-                                          containingCollections.filter(
-                                            (c) => c !== selectedCollection,
-                                          );
-                                        const isConfirming =
-                                          confirmDeleteId === genome.id;
-                                        return (
-                                          <div
-                                            key={genome.id}
-                                            className={`flex flex-row justify-between items-center gap-3 p-3 rounded-xl border transition-colors ${
-                                              isInCollection
-                                                ? "bg-tint/5 border-tint/20"
-                                                : "bg-secondary dark:bg-dark-secondary border-transparent"
-                                            }`}
-                                          >
-                                            {/* Left: genome info */}
-                                            <div className="flex flex-col gap-1 min-w-0">
-                                              <div className="flex items-center gap-2 flex-wrap">
-                                                <span className="text-sm font-medium">
-                                                  {genome.name}
-                                                </span>
-                                                {isInCollection &&
-                                                  selectedCollection && (
-                                                    <button
-                                                      onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        dispatch(
-                                                          setFocusCollection(
-                                                            selectedCollection,
-                                                          ),
-                                                        );
-                                                        dispatch(
-                                                          setGenomePickerTab(
-                                                            "picker",
-                                                          ),
-                                                        );
-                                                      }}
-                                                      className="inline-flex items-center gap-1 text-xs text-tint font-semibold px-2 py-0.5 rounded-full bg-tint/10 hover:bg-tint/20 transition-colors cursor-pointer"
-                                                      title={`Go to "${selectedCollection}" in Choose a genome`}
-                                                    >
-                                                      <CheckIcon className="w-3.5 h-3.5" />
-                                                      In "{selectedCollection}"
-                                                    </button>
-                                                  )}
-                                              </div>
-                                              <span className="text-xs text-gray-400">
-                                                {genome.chromosomes.length > 0
-                                                  ? genome.chromosomes
-                                                      .slice(0, 3)
-                                                      .map((c) => c.name)
-                                                      .join(", ") +
-                                                    (genome.chromosomes.length >
-                                                    3
-                                                      ? ` +${
-                                                          genome.chromosomes
-                                                            .length - 3
-                                                        } more`
-                                                      : "")
-                                                  : "No chromosomes"}
-                                              </span>
-                                              {otherCollections.length > 0 && (
-                                                <div className="flex items-center gap-1 flex-wrap text-xs text-gray-400">
-                                                  <span>Also in:</span>
-                                                  {otherCollections.map(
-                                                    (col) => (
-                                                      <button
-                                                        key={col}
-                                                        onClick={(e) => {
-                                                          e.stopPropagation();
-                                                          dispatch(
-                                                            setFocusCollection(
-                                                              col,
-                                                            ),
-                                                          );
-                                                          dispatch(
-                                                            setGenomePickerTab(
-                                                              "picker",
-                                                            ),
-                                                          );
-                                                        }}
-                                                        className="inline-flex items-center px-2 py-0.5 rounded-full bg-tint/10 text-tint hover:bg-tint/20 transition-colors cursor-pointer"
-                                                        title={`Go to "${col}" in Choose a genome`}
-                                                      >
-                                                        {col}
-                                                      </button>
-                                                    ),
-                                                  )}
-                                                </div>
-                                              )}
-                                            </div>
-
-                                            {/* Right: actions */}
-                                            <div className="flex items-center gap-2 shrink-0">
-                                              <button
-                                                onClick={(e) => {
-                                                  e.stopPropagation();
-                                                  addCustomGenomeToCollection(
-                                                    genome,
-                                                  );
-                                                }}
-                                                disabled={!selectedCollection}
-                                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
-                                                  !selectedCollection
-                                                    ? "bg-gray-100 dark:bg-dark-background text-gray-400 cursor-not-allowed"
-                                                    : isInCollection
-                                                      ? "bg-tint/10 text-tint cursor-pointer hover:bg-tint/20"
-                                                      : "bg-tint text-white cursor-pointer hover:opacity-90"
-                                                }`}
-                                                title={
-                                                  !selectedCollection
-                                                    ? "Select a collection first"
-                                                    : isInCollection
-                                                      ? `Already in "${selectedCollection}"`
-                                                      : `Add to "${selectedCollection}"`
-                                                }
-                                              >
-                                                {isInCollection ? (
-                                                  <>
-                                                    <CheckIcon className="w-3.5 h-3.5" />
-                                                    In collection
-                                                  </>
-                                                ) : (
-                                                  <>
-                                                    <PlusIcon className="w-3.5 h-3.5" />
-                                                    Add
-                                                  </>
-                                                )}
-                                              </button>
-                                              <button
-                                                onClick={async (e) => {
-                                                  e.stopPropagation();
-                                                  if (!isConfirming) {
-                                                    setConfirmDeleteId(
-                                                      genome.id,
-                                                    );
-                                                    setTimeout(
-                                                      () =>
-                                                        setConfirmDeleteId(
-                                                          (id) =>
-                                                            id === genome.id
-                                                              ? null
-                                                              : id,
-                                                        ),
-                                                      2000,
-                                                    );
-                                                    return;
-                                                  }
-                                                  setConfirmDeleteId(null);
-                                                  await dispatch(
-                                                    deleteCustomGenome(
-                                                      genome.id,
-                                                    ),
-                                                  ).unwrap();
-                                                  dispatch(
-                                                    removeAssembliesFromAllCollections(
-                                                      [{ id: genome.id, name: genome.name }],
-                                                    ),
-                                                  );
-                                                }}
-                                                className={`p-1 rounded-md transition-colors ${
-                                                  isConfirming
-                                                    ? "bg-red-500 text-white"
-                                                    : "text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20"
-                                                }`}
-                                                aria-label={
-                                                  isConfirming
-                                                    ? `Confirm delete ${genome.name}`
-                                                    : `Delete ${genome.name}`
-                                                }
-                                                title={
-                                                  isConfirming
-                                                    ? "Click again to confirm"
-                                                    : "Delete genome"
-                                                }
-                                              >
-                                                {isConfirming ? (
-                                                  <ExclamationTriangleIcon className="w-4 h-4" />
-                                                ) : (
-                                                  <XMarkIcon className="w-4 h-4" />
-                                                )}
-                                              </button>
-                                            </div>
-                                          </div>
-                                        );
-                                      })
-                                    )}
-                                  </div>
-                                </motion.div>
-                              )}
-                            </AnimatePresence>
-                          </div>
                         </motion.div>
                       ) : (
                         <motion.div
