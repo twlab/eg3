@@ -179,9 +179,13 @@ const CHIP_SIDE_OF_BASE = 0.12;
     lays each track's bottom border over it (eg-browser/src/index.css,
     .Track-border-container: absolute over the track, z-index 5,
     border-bottom 1px lightgray). A variant's boxes stop that much higher,
-    so its outline shows as thick under them as over them. On a row
-    inside a lane ("+N copies" shown) the outline under them is that much
-    thicker. */
+    so its outline shows as thick under them as over them; and a reverse
+    block's outline runs that much higher at its foot, so it shows there,
+    over the ticks and chips inside the block as along its top (the user,
+    2026-12-21: "if there are inverse areas that overlaps, then the overlap
+    area gets the outline color of the inverse"; its foot was under the
+    border, never seen, until then). On a row inside a lane ("+N copies"
+    shown) both stand a pixel above the bar's foot. */
 const BAR_FOOT = 1;
 /** The most of the bar's height a written base's letter may take (the
     font's size; its ink is some two thirds of that, inside the box the
@@ -739,13 +743,15 @@ function paintBar({ ctx, pw, ph, sx, sy }: FittedCanvas, paint: BarPaint): WordB
     }
   }
 
-  /* Each block's outline, over what is drawn inside it. */
+  /* Each block's outline, over what is drawn inside it: where a chip
+     crosses it, the outline's colour. Its foot above the track's border. */
   if (raster.runs.length) {
     const ring = blockRingWidth(sx);
+    const seen = tall - Math.round(BAR_FOOT * sy);
     ctx.strokeStyle = blockRing(color);
     ctx.lineWidth = ring;
     eachRun(raster.parts, isRun, sx, pw, (from, to) => {
-      if (to - from > ring && tall > ring) ctx.strokeRect(from + ring / 2, top + ring / 2, to - from - ring, tall - ring);
+      if (to - from > ring && seen > ring) ctx.strokeRect(from + ring / 2, top + ring / 2, to - from - ring, seen - ring);
     });
   }
 
@@ -1149,9 +1155,12 @@ function paintOver(
  * (paintOver). Each is one pass over the parts or over the tiers.
  */
 function paintBins(ctx: CanvasRenderingContext2D, raster: BarRaster, tiers: BarTiers, color: string, box: BarBox, show?: VariantShow) {
-  const { pw, sx, top, tall } = box;
+  const { pw, sx, sy, top, tall } = box;
   const clip = (a: number, b: number): [number, number] => [Math.max(0, a), Math.min(pw, b)];
-  /* The bar's middle half, where mid zoom draws its chips. */
+  /* The ticks and the big variants' chips take the bar's full height, as
+     a written variant does (the user, 2026-12-21: "make the zoomed out
+     ticks full height too"); the middle half until then. The stripes stay
+     in the middle half: not asked. */
   const midTop = Math.round(top + tall * 0.25);
   const midTall = Math.round(top + tall * 0.75) - midTop;
 
@@ -1184,9 +1193,9 @@ function paintBins(ctx: CanvasRenderingContext2D, raster: BarRaster, tiers: BarT
      nested should go back to looking like nested and no shade"): their
      lines down the rows say where they are (siteLines.ts). */
 
-  /* The grey stripes, in the middle half and only where the bar is
-     filled: one rect per run of bins of one class, its edges rounded once
-     from the axis every bar shares, so they line up from lane to lane. */
+  /* The stripes, in the middle half and only where the bar is filled:
+     one rect per run of bins of one class, its edges rounded once from the
+     axis every bar shares, so they line up from lane to lane. */
   const stripes = tiers.stripes;
   /* A stripe's colour: its bin's commonest kind's (the user, 2026-12-07:
      "instead every variant being black or shades of it ... shade the
@@ -1245,8 +1254,8 @@ function paintBins(ctx: CanvasRenderingContext2D, raster: BarRaster, tiers: BarT
   /* A small variant's tick: its kind's colour (tickInk) over its own bases
      at their true width, at least a screen pixel (the user, 2026-12-08:
      "try to show their true pixel width for subs when zoomed out you keep
-     them as always one bp"; a CSS pixel until then), in the middle half,
-     as mid zoom draws a mismatch. A big
+     them as always one bp"; a CSS pixel until then), the bar's full
+     height, as mid zoom draws a mismatch. A big
      MNV's or deletion-insertion's mismatched bases keep their chips, each
      at least as wide. On top of the whites, so a small variant beside a
      gap stays seen, and of the hatching, as mid zoom paints its chips
@@ -1259,7 +1268,7 @@ function paintBins(ctx: CanvasRenderingContext2D, raster: BarRaster, tiers: BarT
     ctx.fillStyle = tickInk(tick.kind);
     const x = Math.round(tick.x * sx);
     const [a, b] = clip(x, Math.max(x + 1, Math.round(tick.right * sx)));
-    if (b > a) ctx.fillRect(a, midTop, b - a, midTall);
+    if (b > a) ctx.fillRect(a, top, b - a, tall);
   }
   for (const big of tiers.big) {
     if (big.kind !== "MNV" && big.kind !== "deletion-insertion") continue;
@@ -1269,7 +1278,7 @@ function paintBins(ctx: CanvasRenderingContext2D, raster: BarRaster, tiers: BarT
       ctx.fillStyle = CHIP_FILL[part.chip ?? "SNV"];
       const x = Math.round(part.left * sx);
       const [a, b] = clip(x, Math.max(x + tickWide, Math.round(part.right * sx)));
-      if (b > a) ctx.fillRect(a, midTop, b - a, midTall);
+      if (b > a) ctx.fillRect(a, top, b - a, tall);
     }
   }
 
@@ -1284,15 +1293,17 @@ function paintBins(ctx: CanvasRenderingContext2D, raster: BarRaster, tiers: BarT
   for (const run of tiers.arrowRuns) strand(() => arrows(ctx, run.left * sx, run.right * sx, top, tall, sx));
   for (const glyph of tiers.arrowGlyphs) strand(() => arrow(ctx, glyph.x * sx, top, tall, sx));
 
-  /* Each block's outline, over what is drawn inside it. */
+  /* Each block's outline, over what is drawn inside it: where a tick
+     crosses it, the outline's colour. Its foot above the track's border. */
   if (raster.runs.length) {
     const ring = blockRingWidth(sx);
+    const seen = tall - Math.round(BAR_FOOT * sy);
     ctx.strokeStyle = blockRing(color);
     ctx.lineWidth = ring;
     for (const run of raster.runs) {
       if (!blockShown(show, run)) continue;
       const [a, b] = clip(Math.round(run.left * sx), Math.round(run.right * sx));
-      if (b - a > ring && tall > ring) ctx.strokeRect(a + ring / 2, top + ring / 2, b - a - ring, tall - ring);
+      if (b - a > ring && seen > ring) ctx.strokeRect(a + ring / 2, top + ring / 2, b - a - ring, seen - ring);
     }
   }
 }
