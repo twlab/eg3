@@ -251,7 +251,7 @@ async function fetchFromSource(regionData: any) {
     ) {
       throw new Error(ZOOM_REQUIRED);
     }
-    return await fetchInstance.getData(regionData.nav, regionData.basesPerPixel, options);
+    return await fetchInstance.getData(regionData.nav, regionData.basesPerPixel, options, regionData.fullResolution);
   } catch (error) {
     if (cachedFetchInstance[key] === fetchInstance) delete cachedFetchInstance[key];
     throw error;

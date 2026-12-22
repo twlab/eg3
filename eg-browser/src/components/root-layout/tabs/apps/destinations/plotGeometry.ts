@@ -1,14 +1,35 @@
-import { ascending, bisectLeft, bisectRight, extent, max, type ScaleLinear } from "d3";
+import { ascending, bisectLeft, bisectRight, extent, max, pathRound, type ScaleLinear } from "d3";
 import type { GenePlotData, PlotProps } from "./plotData";
 
 export type Pair = [number, number];
 export type View = { x: Pair; y: Pair };
 export type Scale = ScaleLinear<number, number>;
 
+export function isMeasured(value: number | null | undefined): value is number {
+  return Number.isFinite(value);
+}
+
+// Use one path per region, including dots for isolated measurements. A lone
+// move-to in an SVG line can disappear when the chart is exported.
+export function linePath(values: (number | null)[], x: Scale, y: Scale) {
+  const path = pathRound(3);
+  values.forEach((value, i) => {
+    if (!isMeasured(value)) return;
+    const px = x(i + 1), py = y(value);
+    if (isMeasured(values[i - 1])) path.lineTo(px, py);
+    else if (isMeasured(values[i + 1])) path.moveTo(px, py);
+    else {
+      path.moveTo(px + 1, py);
+      path.arc(px, py, 1, 0, 2 * Math.PI);
+    }
+  });
+  return path.toString();
+}
+
 // Preserve the original Gene Plot's linear quantiles (Hyndman–Fan type 5).
 // d3.quantileSorted uses type 7, which gives different boxes for small sets.
-export function boxSummary(values: number[]) {
-  const sorted = values.filter(Number.isFinite).sort(ascending);
+export function boxSummary(values: (number | null | undefined)[]) {
+  const sorted = values.filter(isMeasured).sort(ascending);
   if (!sorted.length) return null;
   function quantile(p: number) {
     const index = Math.max(0, Math.min(sorted.length - 1, sorted.length * p - 0.5));
@@ -37,8 +58,8 @@ export function summarizeBins(rows: GenePlotData["rows"]) {
   return Array.from({ length: count }, (_, i) => boxSummary(rows.map((row) => row.values[i])));
 }
 
-function padded(values: Iterable<number>): Pair {
-  const [min, max] = extent(values);
+function padded(values: Iterable<number | null>): Pair {
+  const [min, max] = extent(values, v => isMeasured(v) ? v : undefined);
   if (min === undefined || max === undefined) return [0, 1];
   const margin = (max - min || Math.abs(max) || 1) * 0.07;
   return [min - margin, max + margin];

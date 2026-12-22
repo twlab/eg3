@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { boxSummary, constrain, plotExtent, summarizeBins, zoomAxis } from "./plotGeometry";
+import { scaleLinear } from "d3";
+import { describe, expect, it, vi } from "vitest";
+import { boxSummary, constrain, linePath, plotExtent, summarizeBins, zoomAxis } from "./plotGeometry";
+import { hoverLabel, type Chart } from "./plotLabels";
+
+vi.mock("wuepgg3-track", () => ({ COLORS: ["blue"] }));
 
 describe("Gene Plot box statistics", () => {
   it("uses the original linear quartiles for odd and even sample sizes", () => {
@@ -21,11 +25,45 @@ describe("Gene Plot box statistics", () => {
   it("ignores absent bins and non-finite values without treating them as zeros", () => {
     const bins = summarizeBins([
       { name: "a", values: [0, 4, NaN] },
-      { name: "b", values: [1] },
+      { name: "b", values: [1, null, null] },
+      { name: "c", values: [null] },
     ]);
     expect(bins[0]?.median).toBe(0.5);
     expect(bins[1]).toMatchObject({ count: 1, low: 4, high: 4, median: 4 });
     expect(bins[2]).toBeNull();
+  });
+});
+
+describe("Uncovered gene bins", () => {
+  const scale = scaleLinear();
+  const rows = [{ name: "Region A", values: [null, 0, null, 6, 7], coveredBases: [0, 12, 0, 10, 8] }];
+
+  it("keeps gaps out of the signal domain, including when every bin is missing", () => {
+    const y = (values: (number | null)[]) => plotExtent({
+      kind: "line", color: "blue", rows: [{ name: "A", values }],
+    }).y;
+    expect(y([4, null, 5])).toEqual(y([4, 5]));
+    expect(y([4, 0, 5])[0]).toBeLessThan(0);
+    expect(y([null, null])).toEqual([0, 1]);
+  });
+
+  it("breaks lines at gaps and draws isolated measurements as dots", () => {
+    expect(linePath([1, 2, null, 5, 6], scale, scale)).toBe("M1,1L2,2M4,5L5,6");
+    expect(linePath(rows[0].values, scale, scale)).toMatch(/^M3,0A[^M]+M4,6L5,7$/);
+    expect(linePath([null], scale, scale)).toBe("");
+  });
+
+  it("distinguishes no coverage, a measured zero and space beyond a row in tooltips", () => {
+    for (const kind of ["heatmap", "line", "box"] as const) {
+      const chart: Chart = {
+        data: { kind, rows, color: "blue" }, boxes: summarizeBins(rows),
+        x: scale, y: scale, hidden: new Set(), selected: new Set(),
+      };
+      expect(hoverLabel(chart, [1, 0])).toContain("No coverage");
+      expect(hoverLabel(chart, [2, 0])).toContain(kind === "box" ? "Median  0" : "Bin 2 · 0");
+      if (kind !== "box") expect(hoverLabel(chart, [2, 0])).toContain("12 bp");
+      expect(hoverLabel(chart, [6, 0])).toBe("");
+    }
   });
 });
 

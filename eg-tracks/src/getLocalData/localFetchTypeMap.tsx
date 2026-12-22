@@ -96,7 +96,10 @@ async function getTextData(regionData: any) {
 
   let fetchInstance = cachedLocalFetchInstance[`${regionData.trackModel.id}`];
 
-  return await fetchInstance.getData(regionData.nav);
+  return await fetchInstance.getData(
+    regionData.nav,
+    regionData.fullResolution ? regionData.trackModel.options : undefined,
+  );
 }
 
 async function fetchLocalSource(regionData: any) {
@@ -131,5 +134,6 @@ async function fetchLocalSource(regionData: any) {
   return await fetchInstance.getData(
     regionData.nav,
     regionData.trackModel.options,
+    regionData.fullResolution,
   );
 }

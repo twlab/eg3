@@ -90,6 +90,7 @@ class TabixSource {
     loci: IChromosomeInterval[],
     _basesPerPixel: number,
     options?: { ensemblStyle?: boolean; searchIndex?: string },
+    fullResolution = false,
   ) => {
     const searchable = this.trackType === "refbed" && !!options?.searchIndex && !options.ensemblStyle;
     const isEnsembl = !searchable && (options?.ensemblStyle ?? await this.detectChromosomeNaming());
@@ -105,7 +106,7 @@ class TabixSource {
         }
         let chrom = isEnsembl ? locus.chr.replace("chr", "") : locus.chr;
         if (chrom === "M") chrom = "MT";
-        return this.getDataForLocus(tabix, chrom, locus.start, locus.end);
+        return this.getDataForLocus(tabix, chrom, locus.start, locus.end, undefined, fullResolution);
       }));
     });
 
@@ -132,10 +133,12 @@ class TabixSource {
     start: number,
     end: number,
     displayChr?: string,
+    fullResolution = false,
   ) => {
     const rawlines: string[] = [];
     await tabix.getLines(chr, start, end, (line) => rawlines.push(line));
-    return ensureMaxListLength(rawlines, this.dataLimit).map(line => this._parseLine(line, displayChr));
+    const lines = fullResolution ? rawlines : ensureMaxListLength(rawlines, this.dataLimit);
+    return lines.map(line => this._parseLine(line, displayChr));
   };
 
   /**

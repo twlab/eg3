@@ -93,3 +93,48 @@ describe("plot sources", () => {
     }
   });
 });
+
+describe("covered-base analyses", () => {
+  const weighted = { ...gene, version: 2, method: "covered-bases", view: undefined,
+    values: [[null, 0]], coveredBases: [[0, 1]] };
+
+  it("round-trips blank bins and measured zeros, with coverage in display order", () => {
+    const result = read(weighted);
+    expect(JSON.parse(analysisJSON(result))).toEqual(weighted);
+    expect(chartData(result)).toMatchObject({ rows: [{ name: "A", values: [null, 0] }] });
+    expect(read(gene)).toEqual(gene);
+  });
+
+  it("validates the correct terminal bin width on the reverse strand", () => {
+    const values = [Array(45).fill(3)];
+    const coveredBases = [Array(45).fill(4)];
+    coveredBases[0][0] = 3;
+    const partial = { ...weighted, regions: [{ ...gene.regions[0], start: 10, end: 189 }], values, coveredBases };
+    expect(read(partial)).toMatchObject({ values, coveredBases });
+    coveredBases[0].reverse();
+    expect(() => read(partial)).toThrow();
+    const unstranded = { ...partial, regions: [{ ...partial.regions[0], strand: "." }] };
+    expect(read(unstranded)).toMatchObject({ values, coveredBases });
+  });
+
+  it.each([
+    { method: "records" }, { method: undefined }, { version: 1 }, { coveredBases: [] }, { coveredBases: [[0]] },
+    { coveredBases: [[1, 1]] }, { coveredBases: [[0, 0]] }, { coveredBases: [[0, 1.5]] },
+    { values: [[null, null]], coveredBases: [[0, 0]] },
+  ])("rejects an inconsistent analysis %j", change => {
+    expect(() => read({ ...weighted, ...change })).toThrow();
+  });
+
+  it("preserves the covered lengths for both tracks and rejects missing counts", () => {
+    const means = [{ x: 0, y: 2, xBases: 1, yBases: 2 }, { x: null, y: 3, xBases: 0, yBases: 1 }];
+    const data = { ...weighted, kind: "scatter", tracks: [gene.tracks[0], gene.tracks[0]],
+      regions: [gene.regions[0], gene.regions[0]], size: 10, hidden: [], means };
+    const readScatter = (value: unknown) => readAnalysis(JSON.stringify(value), true, "test", genome);
+    const restored = readScatter(data);
+    expect(JSON.parse(analysisJSON(restored))).toMatchObject({ version: 2, method: "covered-bases", means });
+    expect(chartData(restored)).toMatchObject({ points: [{ x: 0, y: 2 }] });
+    for (const change of [{ xBases: 0 }, { yBases: 3 }, { yBases: -1 }, { xBases: undefined }]) {
+      expect(() => readScatter({ ...data, means: [{ ...means[0], ...change }, means[1]] })).toThrow();
+    }
+  });
+});

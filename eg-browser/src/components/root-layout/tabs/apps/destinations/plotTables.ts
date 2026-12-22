@@ -37,25 +37,31 @@ export function plotTables(analysis: PlotAnalysis, delimiter: "," | "\t"): Recor
   };
 
   if (analysis.kind === "scatter") {
-    write(...headers, "x_track", "y_track", "x", "y", "paired", "selected");
+    write(...headers, "x_track", "y_track", "x", "y", "paired", "selected",
+      ...(analysis.version === 2 ? ["method", "x_covered_bp", "y_covered_bp"] : []));
     const selected = new Set(analysis.selected);
     // Point indices skip incomplete pairs. Region IDs always count every row.
     let point = 0;
     analysis.means.forEach((mean, i) => {
       const paired = isPair(mean);
-      write(...regionFields(i), labels[0], labels[1], mean.x, mean.y, paired, paired && selected.has(point));
+      write(...regionFields(i), labels[0], labels[1], mean.x, mean.y, paired, paired && selected.has(point),
+        ...(analysis.version === 2 ? [analysis.method, analysis.means[i].xBases, analysis.means[i].yBases] : []));
       if (paired) point++;
     });
   } else {
-    write(...headers, "track", "bin", "bin_start", "bin_end", "value", "hidden");
+    write(...headers, "track", "bin", "bin_start", "bin_end", "value", "hidden",
+      ...(analysis.version === 2 ? ["method", "covered_bp"] : []));
     const hidden = new Set(analysis.hidden);
     analysis.values.forEach((values, i) => {
       const { start, end, strand } = regions[i];
       const fields = regionFields(i);
-      const { lefts, rights, genomicIndex } = genePlotBins(start, end, analysis.dataPoints, strand === "+");
+      // Old analyses reversed unstranded rows. Keep their original bin coordinates.
+      const forward = analysis.version === 1 ? strand === "+" : strand !== "-";
+      const { lefts, rights, genomicIndex } = genePlotBins(start, end, analysis.dataPoints, forward);
       values.forEach((value, bin) => {
         const index = genomicIndex(bin);
-        write(...fields, labels[0], bin + 1, lefts[index], rights[index], value, hidden.has(i));
+        write(...fields, labels[0], bin + 1, lefts[index], rights[index], value, hidden.has(i),
+          ...(analysis.version === 2 ? [analysis.method, analysis.coveredBases[i][bin]] : []));
       });
     });
   }
@@ -67,6 +73,7 @@ export function plotTables(analysis: PlotAnalysis, delimiter: "," | "\t"): Recor
     const rows = analysis.values.map((values, i) => ({ name: regions[i].name, values }));
     summarizeBins(rows).forEach((box, i) => {
       if (box) write(i + 1, box.count, box.low, box.q1, box.median, box.q3, box.high, box.outliers.length);
+      else if (analysis.version === 2) write(i + 1, 0, null, null, null, null, null, 0);
     });
     result["summary." + extension] = lines.join("");
   }

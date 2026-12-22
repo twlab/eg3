@@ -1,4 +1,4 @@
-// Run both plot tools offline with a real region set and two indexed bedGraph tracks.
+// Run both plot tools offline with a real region set and indexed bedGraph tracks.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -11,19 +11,23 @@ import { chromium } from "playwright-core";
 const dist = path.resolve("eg-browser/dist");
 const site = "https://epigenomegateway.wustl.edu/browser/";
 const starts = [7661000, 7662000, 7663000];
-const tracks = { Alpha: [1, 2, 3], Beta: [3, 1, 2] };
+const tracks = { Alpha: [1, 2, 3], Beta: [3, 1, 2], Sparse: [] };
 const chrome = process.env.CHROME_PATH;
 const browser = await chromium.launch(chrome ? { executablePath: chrome } : { channel: "chrome" });
 const temp = mkdtempSync(path.join(tmpdir(), "eg-plots-"));
 
 try {
-  // One record per default Gene Plot bin. Region means give Pearson r = -0.5.
+  // Alpha and Beta have one record per default Gene Plot bin. Their means give Pearson r = -0.5.
   execFileSync(process.env.PYTHON || "python3", ["-c", `
 import json, os, pysam, sys
 starts, tracks = json.loads(sys.argv[2])
 for name, means in tracks.items():
     path = os.path.join(sys.argv[1], name + ".gz")
     with pysam.BGZFile(path, "wb") as output:
+        if name == "Sparse":
+            # Left overhang across two bins, a gap, a half-bin zero, a whole zero region, then no data.
+            a, b, _ = starts
+            output.write(f"chr17\\t{a-4}\\t{a+8}\\t5\\nchr17\\t{a+12}\\t{a+14}\\t0\\nchr17\\t{b}\\t{b+200}\\t0\\n".encode())
         for start, mean in zip(starts, means):
             for i in range(50):
                 x = start + i * 4
@@ -49,7 +53,7 @@ for name, means in tracks.items():
       }));
       return route.fulfill({ json });
     }
-    if (/^(Alpha|Beta)\.gz(\.tbi)?$/.test(name)) {
+    if (/^(Alpha|Beta|Sparse)\.gz(\.tbi)?$/.test(name)) {
       trackReads++;
       return route.fulfill({ body: readFileSync(path.join(temp, name)) });
     }
@@ -78,6 +82,7 @@ for name, means in tracks.items():
 
   await button("Gene Plot").click();
   await select("Region set", "Example");
+  assert.equal(await panel.getByLabel("Average").inputValue(), "bases");
   await select("Numerical track", "Alpha");
   await button("Plot").click();
   const svg = kind => panel.locator('.eg-region-plot[data-kind="' + kind + '"] svg.eg-plot-svg');
@@ -122,7 +127,7 @@ for name, means in tracks.items():
   // A bundle captures the chart, the source matrix and the actual box statistics.
   const zip = unzipSync(await download("ZIP"));
   const text = name => Buffer.from(zip[name]).toString("utf8");
-  assert.ok(text("README.txt").length > 0);
+  assert.match(text("README.txt"), /Method: covered-bases/);
   assert.match(text("figure.svg"), /<svg\b/);
   checkPng(zip["figure.png"], 3);
   assert.equal(text("values.tsv"), (await download("TSV")).toString());
@@ -136,6 +141,8 @@ for name, means in tracks.items():
   assert.equal(summary.length, 50);
   assert.deepEqual([+summary[0].count, +summary[0].median], [3, 1.5]);
   const box = JSON.parse(text("analysis.json"));
+  assert.deepEqual([box.version, box.method], [2, "covered-bases"]);
+  assert.ok(values.every(row => row.method === box.method && row.covered_bp === "4"));
   assert.deepEqual([box.kind, box.genome, box.setName, box.dataPoints], ["box", "hg38", "Example", 50]);
   assert.deepEqual(box.regions.map(r => r.start), starts);
   assert.deepEqual(box.values.flat(), values.map(row => +row.value));
@@ -167,6 +174,7 @@ for name, means in tracks.items():
   const restored = JSON.parse(await download("JSON"));
   assert.deepEqual(restored.view, line.view);
   assert.deepEqual(restored.values, box.values);
+  assert.deepEqual(restored.coveredBases, box.coveredBases);
   assert.equal(trackReads, beforeRestore);
 
   await select("Plot type", "Heatmap");
@@ -177,12 +185,40 @@ for name, means in tracks.items():
   const raster = Buffer.from(encoded[1], "base64");
   assert.deepEqual([raster.readUInt32BE(16), raster.readUInt32BE(20)], [50, 3]);
 
+  // The weighted heatmap and its exports must distinguish a gap from a measured zero.
+  await select("Numerical track", "Sparse");
+  await tool("Plot").click();
+  await svg("heatmap").getByText("No data", { exact: true }).waitFor();
+  await panel.getByText(/1 partial · 1 without data of 3/).waitFor();
+  const sparseFile = await download("JSON");
+  const sparse = JSON.parse(sparseFile);
+  assert.deepEqual(sparse.values[0].slice(0, 4), [5, 5, null, 0]);
+  assert.deepEqual(sparse.coveredBases[0].slice(0, 4), [4, 4, 0, 2]);
+  assert.ok(sparse.values[1].every(v => v === 0));
+  assert.ok(sparse.values[2].every(v => v === null));
+  const cells = csvParse((await download("CSV")).toString());
+  assert.deepEqual(cells.slice(0, 4).map(c => [c.value, c.covered_bp]), [
+    ["5", "4"], ["5", "4"], ["", "0"], ["0", "2"],
+  ]);
+  await select("Average", "Record ends (legacy)");
+  await svg("heatmap").waitFor({ state: "detached" });
+  await tool("Plot").click();
+  await svg("heatmap").locator("image").waitFor();
+  const legacy = JSON.parse(await download("JSON"));
+  assert.equal(legacy.version, 1);
+  assert.deepEqual(legacy.values[0].slice(0, 4), [0, 15, 0, 0]);
+  await openAnalysis(sparseFile);
+  await svg("heatmap").getByText("No data", { exact: true }).waitFor();
+  assert.equal(await panel.getByLabel("Average").inputValue(), "bases");
+  assert.deepEqual(JSON.parse(await download("JSON")).coveredBases, sparse.coveredBases);
+
   await button("Back").click();
   await button("Scatter Plot").click();
   await openAnalysis(lineFile);
   await panel.getByRole("alert").waitFor();
   assert.equal(await panel.locator(".eg-region-plot").count(), 0);
   await select("Region set", "Example");
+  assert.equal(await panel.getByLabel("Average").inputValue(), "bases");
   await select("Numerical track (X-axis)", "Alpha");
   await select("Numerical track (Y-axis)", "Beta");
   await panel.getByLabel("Marker size").fill("12");
@@ -195,6 +231,7 @@ for name, means in tracks.items():
   await points.first().hover();
   await tooltip.filter({ hasText: "chr17 7661001 7661200" }).waitFor();
   assert.match(await tooltip.innerText(), /X\s+1\s+Y\s+3/);
+  assert.match(await tooltip.innerText(), /200 bp per track/);
   await tool("Box select").click();
   const mark = await points.first().boundingBox();
   await page.mouse.move(mark.x - 2, mark.y - 2);
@@ -234,6 +271,31 @@ for name, means in tracks.items():
   assert.deepEqual(rerun.means, scatter.means);
   assert.deepEqual(rerun.regions, scatter.regions);
 
+  // Independent coverage on the two axes. Only complete pairs enter the correlation.
+  await select("Numerical track (X-axis)", "Sparse");
+  await tool("Plot").click();
+  await panel.getByText(/1 partial · 1 unpaired of 3/).waitFor();
+  assert.equal(await points.count(), 2);
+  assert.match(await svg("scatter").textContent(), /R = 1\.0000/);
+  const sparsePairs = csvParse((await download("CSV")).toString());
+  assert.deepEqual(sparsePairs.map(p => [p.x, p.y, p.x_covered_bp, p.y_covered_bp, p.paired]), [
+    ["4", "3", "10", "200", "true"], ["0", "1", "200", "200", "true"], ["", "2", "0", "200", "false"],
+  ]);
+  await select("Average", "Records (legacy)");
+  await tool("Plot").click();
+  await points.first().waitFor();
+  const recordFile = await download("JSON");
+  const records = JSON.parse(recordFile);
+  assert.equal(records.version, 1);
+  assert.deepEqual(records.means.map(p => p.x), [2.5, 0, null]);
+  await select("Average", "Covered bases");
+  await openAnalysis(recordFile);
+  await points.first().waitFor();
+  assert.equal(await panel.getByLabel("Average").inputValue(), "legacy");
+  await tool("Plot").click();
+  await points.first().waitFor();
+  assert.deepEqual(JSON.parse(await download("JSON")).means, records.means);
+
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForFunction(() => {
     const preview = document.querySelector(".eg-menu-anchor .eg-app-preview");
@@ -256,6 +318,7 @@ for name, means in tracks.items():
     await freshButton("Open analysis").click();
     await (await chooser).setFiles("docs/static/downloads/plots/hg38-promoters-" + kind + ".json");
     await fresh.getByText(/Showing saved values/).waitFor();
+    assert.equal(await fresh.getByLabel("Average").inputValue(), "legacy");
   };
   await openExample("Gene Plot", "gene");
   assert.equal(await fresh.locator(".eg-plot-box").count(), 50);

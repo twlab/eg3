@@ -13,6 +13,7 @@ Open **Apps** in the top bar and choose a tool. Use the back arrow to return to 
 Scroll or drag the lower-right corner of the panel to see more tools. **Export Movie** is available in the full browser. **Go Live** appears on sites that support presentations.
 
 - [Region Set View](#region-set-view) displays genes or regions side by side.
+- [Choose how to average signal](#choose-how-to-average-signal) explains how both plot tools handle gaps and measured zeros.
 - [Gene Plot](#gene-plot) summarizes a numerical track over a gene or region set.
 - [Scatter Plot](#scatter-plot) compares two numerical tracks over a gene or region set.
 - [Save and reopen an analysis](#save-and-reopen-an-analysis) covers figures, tables and plot settings.
@@ -127,6 +128,16 @@ To return to the normal genome view, click **Exit** beside the region count. If 
 
 The return position and highlights from inactive views stay on this device. A session download or shared link includes the active highlights. If a colleague opens the session directly in a set, exiting takes them to the genome’s default position.
 
+## Choose how to average signal
+
+For new plots, **Average** defaults to **Covered bases**. Each base with a score counts equally. Gene Plot averages each bin separately. Scatter Plot averages each track over the region using that track’s own covered bases.
+
+For example, suppose a 100 bp window has 60 bases scored 5, 20 scored 0 and 20 with no data. The mean is `(60 × 5 + 20 × 0) / 80 = 3.75`. The 80 covered bases include the measured zeros and exclude the gap. A record spanning a boundary contributes only the bases inside each bin or region.
+
+If coverage is incomplete, **Coverage** counts regions with partial data and those without data. In Scatter Plot, a region is **unpaired** if either track has no data. A paired region counts as partial if either track covers only part of it. Hover over a point, line or heatmap cell to see how many bases contributed to the value.
+
+**Covered bases** reads the original records. If records overlap within a track, resolve the overlap so each base has at most one score. If a track exceeds 1,000,000 records across the selected regions, try fewer or shorter regions.
+
 ## Gene Plot
 
 Gene Plot divides each region, including its [flanking sequence](#edit-the-set), into bins. It reads each region 5′ to 3′ relative to its strand and averages the signal in each bin. Bin widths round to whole bases, so the number of bins can vary slightly when region lengths differ. Choose a bigWig or bedGraph track from the current view.
@@ -134,7 +145,9 @@ Gene Plot divides each region, including its [flanking sequence](#edit-the-set),
 1. Open **Apps** > **Gene Plot**. If you have no region sets, [create one](#create-a-set) in the same panel.
 2. Choose your **Region set** and **Numerical track**. For this example, choose **Example promoters** and the H3K4me3 signal.
 3. Choose a **Plot type** (**Box**, **Line** or **Heatmap**) and set **Data points** to the number of bins per region (50 to 100). With 50 bins across each 4 kb window, each bin covers 80 bases.
-4. Click **Plot**. The plot appears below the controls when the data finish loading.
+4. Under **Average**, keep [**Covered bases**](#choose-how-to-average-signal) for a new analysis. To reproduce the screenshots and GAPDH value below, choose **Record ends (legacy)**. Click **Plot**.
+
+With **Covered bases**, a bin with no data leaves a gap in the line, uses the **No data** color in the heatmap and drops out of the box statistics for that position.
 
 The **Box** plot shows the distribution of track values across regions in each bin. Hover over a bin to read the median, quartiles and whiskers. Points beyond the whiskers are outliers. Use **Box color** to change the color after plotting.
 
@@ -148,7 +161,7 @@ The **Heatmap** shows one row per region. Hover over the same bin in the GAPDH r
 
 ![H3K4me3 heatmap with a strong signal in the GAPDH row](./img/apps-gene-plot-heatmap.png)
 
-Changing the plot type redraws the same data. Click **Plot** again after changing the set, track or number of data points. The chart fits the panel as you resize it.
+Changing the plot type redraws the same data. Click **Plot** again after changing the set, track, average or number of data points. The chart fits the panel as you resize it.
 
 Drag a rectangle to zoom in, or use **+** and **−**. Choose **Pan** to move around the enlarged plot. Double-click the plot or choose **Reset axes** to return to the full view.
 
@@ -162,7 +175,7 @@ Each point represents one region. Its horizontal and vertical positions show the
 2. Choose your **Region set**, for example **Example promoters**.
 3. Choose a bigWig or bedGraph track from the current view for **Numerical track (X-axis)** and another for **Numerical track (Y-axis)**. The example uses H3K4me3 on the X-axis and H3K27ac on the Y-axis.
 4. Set the **Marker size** and **Marker color**. The example uses size 10.
-5. Click **Plot**.
+5. Under **Average**, keep [**Covered bases**](#choose-how-to-average-signal) for a new analysis. To reproduce the screenshot and correlation below, choose **Records (legacy)**. Click **Plot**.
 
 ![H3K4me3 and H3K27ac across 12 promoters with the GAPDH point highlighted](./img/apps-scatter-plot.png)
 
@@ -192,7 +205,9 @@ Click **Export** above either chart. Zooming, hiding a line or selecting points 
 
 If you saved a ZIP, extract it first. In the original assembly, choose **Apps → Gene Plot** or **Apps → Scatter Plot**, then **Open analysis** and select the JSON. Opening reads the saved values locally. It leaves the current session alone and makes no requests to the track URLs in the file.
 
-To repeat the calculation, keep the **Saved** region set selected. Check the numerical tracks and click **Plot**. The browser preselects a remote track only when its address, type, index and chromosome naming match a single track in the current view. Add missing tracks or reopen local files first. The saved intervals already include the flanks. Updated source files can produce different values.
+Opening a file also restores **Average**. Version 1 files, including both promoter examples, use the legacy method for that tool. Version 2 files store the `covered-bases` method and the number of covered bases behind each value.
+
+To repeat the calculation, keep the **Saved** region set selected. Check the numerical tracks and click **Plot**. To compare methods on the same intervals, change **Average** and click **Plot** again. The browser preselects a remote track only when its address, type, index and chromosome naming match a single track in the current view. Add missing tracks or reopen local files first. The saved intervals already include the flanks. Updated source files can produce different values.
 
 Review the region names, coordinates, values, track labels and URLs before sharing. The JSON can include public file addresses. It omits local file contents and URLs with query strings. Saving and reopening an analysis supports up to 10,000 regions and a 32 MiB JSON file.
 
@@ -200,10 +215,19 @@ Review the region names, coordinates, values, track labels and URLs before shari
 
 Each region has a one-based `region_id` in input order. Coordinates include the flanks and use zero-based starts and exclusive ends. Text that a spreadsheet might treat as a formula starts with an extra apostrophe.
 
-- **Gene Plot** numbers bins from 1 in strand order. Use `bin_start` and `bin_end` for the genomic bounds. In genomic order, each overlapping record contributes its value times its full length to the first bin ending at or beyond the record end, or to the last bin if it extends farther. The total is divided by bin width. Empty bins are zero. The `hidden` column marks lines hidden in the legend. Box plots use type 5 sample quantiles and whiskers extending to the outermost values within 1.5 interquartile ranges.
-- **Scatter Plot** takes the unweighted mean of each track’s records in each region. Missing values are blank and measured zeros remain zero. Only rows with `paired=true` contribute to the plot and Pearson correlation. The `selected` column marks highlighted points.
+For **Covered bases**, the TSV and CSV exports include a `method` column. Missing measurements are blank in the table and `null` in JSON. A measured zero remains `0`. A box plot bin without data has a count of zero and blank statistics.
 
-For dense indexed bedGraph tracks, the reader can sample intervals containing more than 100,000 records. Use smaller intervals if every record must contribute.
+- **Gene Plot** numbers bins from 1 in strand order. Use `bin_start` and `bin_end` for the genomic bounds and `covered_bp` for the number of measured bases. The `hidden` column marks lines hidden in the legend. Box plots use type 5 sample quantiles and whiskers extending to the outermost values within 1.5 interquartile ranges.
+- **Scatter Plot** reports `x_covered_bp` and `y_covered_bp` separately. Only rows with `paired=true` contribute to the plot and Pearson correlation. The `selected` column marks highlighted points.
+
+### Reproduce legacy plots
+
+Legacy exports use version 1 JSON and omit the method and coverage columns from the tables.
+
+- **Record ends (legacy)** in Gene Plot assigns each overlapping record’s score times its full length to the first bin in genomic order ending at or beyond the record end, or to the last bin if it extends farther. It divides the total by bin width. Empty bins are zero.
+- **Records (legacy)** in Scatter Plot gives each overlapping record equal weight, regardless of its length.
+
+Both legacy methods can sample dense indexed bedGraph intervals containing more than 100,000 records.
 
 ## Session
 

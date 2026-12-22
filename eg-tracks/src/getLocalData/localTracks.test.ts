@@ -2,7 +2,7 @@ import { deflateSync, gzipSync } from "node:zlib";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { fetchGenomicData } from "../getRemoteData/fetchFunctions";
 import TrackModel from "../models/TrackModel";
-import { releaseLocalReader } from "./localFetchTypeMap";
+import { releaseLocalReader, textFetchTypeMap } from "./localFetchTypeMap";
 
 vi.hoisted(() => {
   vi.stubGlobal("self", globalThis);
@@ -166,6 +166,28 @@ it("keeps explicit naming settings on display-only refBed tracks", async () => {
   expect(track.errorType).toBeNull();
   expect(track.result).toEqual([{ chr: "chr1", data: [] }]);
   expect(fetch).not.toHaveBeenCalled();
+});
+
+it("honors an explicit chromosome alias in a full-resolution local text query", async () => {
+  const trackModel = {
+    id: "alias", type: "bedgraph", textConfig: {}, options: { ensemblStyle: true },
+    fileObj: new File(["chr2\t1\t2\t1\n1\t10\t20\t0\n"], "mixed.bedgraph"),
+  };
+  const groups = await textFetchTypeMap.bedgraph({ nav: [locus], trackModel, fullResolution: true });
+  expect(groups).toMatchObject([{ chr: "chr1", data: [{ chr: "1", start: 10, end: 20, 3: "0" }] }]);
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("reads local mitochondrial bedGraph from MT while preferring an explicit M", async () => {
+  for (const alt of [false, true]) {
+    const trackModel = {
+      id: "mito-" + alt, type: "bedgraph", textConfig: {}, options: { ensemblStyle: true },
+      fileObj: new File(["MT\t10\t20\t4\n" + (alt ? "M\t10\t20\t7\n" : "")], "m.bedgraph"),
+    };
+    const nav = [{ ...locus, chr: "chrM" }];
+    const groups = await textFetchTypeMap.bedgraph({ nav, trackModel, fullResolution: true });
+    expect(groups).toMatchObject([{ chr: "chrM", data: [{ 3: alt ? "7" : "4" }] }]);
+  }
 });
 
 it("keeps quoted labels and coordinates together in a local text track", async () => {

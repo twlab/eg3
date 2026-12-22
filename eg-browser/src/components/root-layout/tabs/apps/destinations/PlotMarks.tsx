@@ -1,8 +1,11 @@
-import { format, line, rgb, scaleLinear } from "d3";
+import { format, rgb, scaleLinear } from "d3";
 import { memo, useId, useMemo } from "react";
 import type { GenePlotData } from "./plotData";
-import type { Scale } from "./plotGeometry";
+import { isMeasured, linePath, type Scale } from "./plotGeometry";
 import { ink, lineColor, valueText, type Chart } from "./plotLabels";
+
+const missing = rgb("#acbac7");
+const missingPixel = [missing.r, missing.g, missing.b, 255];
 
 // Encode one pixel per bin, keeping large sets out of the DOM. The raster is
 // embedded in the SVG so downloaded heatmaps never need an external resource.
@@ -10,11 +13,14 @@ function heatmap(rows: GenePlotData["rows"]) {
   let cols = 0,
     low = 0,
     high = 0;
-  let hasValues = false;
+  let hasValues = false, hasMissing = false;
   for (const { values } of rows) {
     cols = Math.max(cols, values.length);
     for (const v of values) {
-      if (!Number.isFinite(v)) continue;
+      if (!isMeasured(v)) {
+        hasMissing = true;
+        continue;
+      }
       hasValues = true;
       low = Math.min(low, v);
       high = Math.max(high, v);
@@ -35,15 +41,18 @@ function heatmap(rows: GenePlotData["rows"]) {
     if (!ctx) return unavailable;
     const image = ctx.createImageData(cols, rows.length);
     const pixels = image.data;
-    // Interpolate directly in sRGB. Unfilled cells stay transparent, including
-    // the ends of shorter rows. The first region sits at the bottom of the axis.
+    // A gap in coverage gets its own color. Only the space beyond the end
+    // of a shorter row stays transparent. The first region is at the bottom.
     rows.forEach(({ values }, i) => {
       const offset = 4 * (rows.length - 1 - i) * cols;
       values.forEach((v, j) => {
-        if (!Number.isFinite(v)) return;
+        const p = offset + 4 * j;
+        if (!isMeasured(v)) {
+          pixels.set(missingPixel, p);
+          return;
+        }
         const end = v < middle ? blue : red;
         const t = v === middle ? 0 : (v - middle) / ((v < middle ? low : high) - middle);
-        const p = offset + 4 * j;
         pixels[p] = neutral.r + (end.r - neutral.r) * t;
         pixels[p + 1] = neutral.g + (end.g - neutral.g) * t;
         pixels[p + 2] = neutral.b + (end.b - neutral.b) * t;
@@ -53,7 +62,7 @@ function heatmap(rows: GenePlotData["rows"]) {
     ctx.putImageData(image, 0, 0);
     const url = canvas.toDataURL();
     if (!url.startsWith("data:image/png")) return unavailable;
-    return { url, cols, low, high, middle, blue, neutral, red };
+    return { url, cols, low, high, middle, blue, neutral, red, hasMissing };
   } catch {
     return unavailable;
   }
@@ -75,8 +84,9 @@ export const Heatmap = memo(function Heatmap({
         {image.error}
       </text>
     );
-  const { url, cols, low, high, middle, blue, neutral, red } = image;
-  const legend = scaleLinear().domain([low, high]).range([bottom, top]);
+  const { url, cols, low, high, middle, blue, neutral, red, hasMissing } = image;
+  const legendBottom = hasMissing ? bottom - 2.3 * font : bottom;
+  const legend = scaleLinear().domain([low, high]).range([legendBottom, top]);
   const ticks = low === high ? [low] : legend.ticks(5);
   const tickText = format(".3~s");
   return (
@@ -100,7 +110,13 @@ export const Heatmap = memo(function Heatmap({
             <stop offset={1} stopColor={red.formatHex()} />
           </linearGradient>
         </defs>
-        <rect y={top} width="14" height={bottom - top} fill={`url(#${id})`} />
+        <rect y={top} width="14" height={legendBottom - top} fill={`url(#${id})`} />
+        {hasMissing && (
+          <g transform={`translate(0,${bottom - 7})`}>
+            <rect y="-7" width="14" height="14" fill={missing.formatHex()} />
+            <text x="22" dy="0.32em" fontSize={font * 0.84}>No data</text>
+          </g>
+        )}
         {ticks.map((tick) => (
           <g key={tick} transform={`translate(0,${legend(tick)})`}>
             <line x1="14" x2="18" stroke="currentColor" />
@@ -134,10 +150,6 @@ export const PlotMarks = memo(function PlotMarks({ data, x, y, boxes, hidden, se
       </>
     );
   if (data.kind === "line") {
-    const path = line<number>()
-      .defined(Number.isFinite)
-      .x((_, i) => x(i + 1))
-      .y((value) => y(value));
     return (
       <>
         {data.rows.map(
@@ -146,7 +158,7 @@ export const PlotMarks = memo(function PlotMarks({ data, x, y, boxes, hidden, se
               <path
                 key={i}
                 className="eg-plot-line"
-                d={path(row.values) ?? ""}
+                d={linePath(row.values, x, y)}
                 fill="none"
                 stroke={lineColor(i)}
                 strokeWidth="2.25"

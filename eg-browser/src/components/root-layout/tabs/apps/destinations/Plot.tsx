@@ -171,6 +171,9 @@ export default function Plot({ analysis }: { analysis: PlotAnalysis }) {
           role="group"
           aria-label={label}
         >
+          <desc>{analysis.version === 2
+            ? "Mean over covered bases. Gaps excluded, measured zeros included."
+            : scatter ? "Legacy record mean." : "Legacy record-end binning."}</desc>
           <defs>
             <clipPath id={clip}>
               <rect x={left} y={top} width={right - left} height={bottom - top} />
