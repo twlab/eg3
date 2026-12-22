@@ -9,12 +9,12 @@ class BinIndexer {
   dataArray: any;
   formatFunc: any;
   dataStartIndex: number;
-  indexer: {};
+  indexer: Record<string, Record<string, any[]>>;
   constructor(dataArray, formatFunc, dataStartIndex = 0) {
     this.dataArray = dataArray;
     this.formatFunc = formatFunc;
     this.dataStartIndex = dataStartIndex;
-    this.indexer = {};
+    this.indexer = Object.create(null);
   }
 
   /**
@@ -43,10 +43,10 @@ class BinIndexer {
       return;
     }
     const binIndex = reg2bin(record.start, record.end);
-    if (!this.indexer.hasOwnProperty(record.chr)) {
+    if (!this.indexer[record.chr]) {
       this.indexer[record.chr] = {};
     }
-    if (!this.indexer[record.chr].hasOwnProperty(binIndex)) {
+    if (!this.indexer[record.chr][binIndex]) {
       this.indexer[record.chr][binIndex] = [];
     }
     this.indexer[record.chr][binIndex].push(record);
@@ -60,14 +60,12 @@ class BinIndexer {
    */
   get(chr, start, end) {
     const result: Array<any> = [];
-    if (!this.indexer.hasOwnProperty(chr)) {
+    if (!this.indexer[chr]) {
       return result;
     }
-    const indexes = reg2bins(start, end);
+    const indexes = reg2bins(start, end) ?? Object.keys(this.indexer[chr]);
     for (const index of indexes) {
-      if (this.indexer[chr].hasOwnProperty(index)) {
-        this.indexer[chr][index].forEach((ele) => result.push(ele));
-      }
+      this.indexer[chr][index]?.forEach((ele) => result.push(ele));
     }
     return result;
   }

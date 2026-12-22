@@ -5,83 +5,45 @@
  * @author: Daofeng Li
  */
 
-function* xrange(start, stop, step: any = undefined) {
-  if (stop === undefined) {
-    stop = start;
-    start = 0;
-  }
+// Keep the original hierarchy within each block of 2^29 bases.
+// Use arithmetic for absolute positions to avoid signed 32-bit truncation.
+// Intervals spanning blocks go in the shared root, which is queried once.
+const blockSize = 2 ** 29;
+const binsPerBlock = 37448;
+const levels = [[1, 26], [9, 23], [73, 20], [585, 17], [4681, 14]];
 
-  if (step === undefined) {
-    step = 1;
-  }
-
-  for (let i = start; start < stop ? i < stop : i > stop; i += step) {
-    yield i;
-  }
-}
-
-/**
- *convert region to bin
- *
- * @export
- * @param {*} beg
- * @param {*} end
- * @returns
- */
-export function reg2bin(beg, end) {
-  end -= 1;
-  if (beg >> 14 === end >> 14) {
-    return 4681 + (beg >> 14);
-  }
-  if (beg >> 17 === end >> 17) {
-    return 585 + (beg >> 17);
-  }
-  if (beg >> 20 === end >> 20) {
-    return 73 + (beg >> 20);
-  }
-  if (beg >> 23 === end >> 23) {
-    return 9 + (beg >> 23);
-  }
-  if (beg >> 26 === end >> 26) {
-    return 1 + (beg >> 26);
+export function reg2bin(beg: number, end: number): number {
+  const block = Math.floor(beg / blockSize);
+  if (beg < 0 || end <= beg || Math.floor((end - 1) / blockSize) !== block) return 0;
+  const left = beg - block * blockSize;
+  const right = end - 1 - block * blockSize;
+  for (let i = levels.length - 1; i >= 0; i--) {
+    const [offset, shift] = levels[i];
+    if ((left >> shift) === (right >> shift)) {
+      return block * binsPerBlock + offset + (left >> shift);
+    }
   }
   return 0;
 }
 
-/**
- *convert region to bins
- *
- * @export
- * @param {*} beg
- * @param {*} end
- * @returns
- */
-export function reg2bins(beg, end) {
-  let lst: Array<any> = [];
-  lst.push(0);
-  if (beg >= end) {
-    return lst;
+// For very wide queries scan occupied bins instead of allocating a list
+// proportional to the chromosome length. Callers filter candidate records.
+export function reg2bins(beg: number, end: number): number[] | null {
+  beg = Math.max(0, Math.floor(beg));
+  end = Math.ceil(end);
+  if (!Number.isSafeInteger(beg) || !Number.isSafeInteger(end) || beg >= end) return [];
+  if (end - beg > blockSize) return null;
+  const bins = [0];
+  for (let block = Math.floor(beg / blockSize); block <= Math.floor((end - 1) / blockSize); block++) {
+    const left = Math.max(0, beg - block * blockSize);
+    const right = Math.min(blockSize - 1, end - 1 - block * blockSize);
+    for (const [offset, shift] of levels) {
+      for (let k = left >> shift; k <= (right >> shift); k++) {
+        bins.push(block * binsPerBlock + offset + k);
+      }
+    }
   }
-  if (end >= 1 << 29) {
-    end = 1 << 29;
-  }
-  end -= 1;
-  for (let k of xrange(1 + (beg >> 26), 1 + (end >> 26) + 1)) {
-    lst.push(k);
-  }
-  for (let k of xrange(9 + (beg >> 23), 9 + (end >> 23) + 1)) {
-    lst.push(k);
-  }
-  for (let k of xrange(73 + (beg >> 20), 73 + (end >> 20) + 1)) {
-    lst.push(k);
-  }
-  for (let k of xrange(585 + (beg >> 17), 585 + (end >> 17) + 1)) {
-    lst.push(k);
-  }
-  for (let k of xrange(4681 + (beg >> 14), 4681 + (end >> 14) + 1)) {
-    lst.push(k);
-  }
-  return lst;
+  return bins;
 }
 
 /**
