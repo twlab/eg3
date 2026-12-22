@@ -1,5 +1,14 @@
 # Version history
 
+## 64.10.0
+
+### Find public data, compare regions and save a figure record
+
+- Use **Tracks → [Search Public Data](https://epgg.github.io/use-the-browser/tracks-menu#search-public-data)** to find WashU and UCSC hubs, tracks in hubs you have opened, and ENCODE and 4DN files. Try `heart` on hg38. If one source fails, retry it while browsing the other results.
+- In **Apps → [Region Set View](https://epgg.github.io/use-the-browser/apps#region-set-view)**, paste BED rows, coordinates, gene symbols or transcript IDs. Check strand and flanks before saving. Older sets with a missing strand need the affected rows added again from their original source.
+- Follow each region’s display direction in the navigator. Zoom in to reveal crowded labels, jump to the exact copy you highlighted and exit to restore your previous view. Signal smoothing stops at region boundaries.
+- In **Apps → [Screenshot](https://epgg.github.io/use-the-browser/apps#save-a-figure-record)**, choose **Include figure record** to save an SVG, PDF or PNG with its assembly, ordered intervals, selected tracks and display settings in a ZIP. File URLs are optional and off by default. Review coordinates, labels and metadata before sharing.
+
 ## 64.9.0
 
 ### Reopen and share a custom genome

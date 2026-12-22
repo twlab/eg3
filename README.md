@@ -57,7 +57,7 @@ https://github.com/user-attachments/assets/a461ef19-b62d-4184-a420-77fdf8f4d119
 
 Mirror operators can download a ready-to-serve browser ZIP and its matching checksum from [GitHub Releases](https://github.com/twlab/eg3/releases). Maintainers can [prepare a release from the tested builds](docs/browser-release.md#github-release).
 
-Read the [v64.9.0 release notes](Version.md#6490) and use the [release checklist](docs/release-64.md) to test the candidate, preserve each site's settings and verify the rollout. The [official browser release guide](docs/browser-release.md) covers local preparation, publishing to both hosts and recovery. The [editable WashU GenomeHub catalog](https://github.com/twlab/eg3-genomes) has a separate publication workflow.
+Read the [v64.10.0 release notes](Version.md#64100) and use the [release checklist](docs/release-64.md) to test the candidate, preserve each site's settings and verify the rollout. The [official browser release guide](docs/browser-release.md) covers local preparation, publishing to both hosts and recovery. The [editable WashU GenomeHub catalog](https://github.com/twlab/eg3-genomes) has a separate publication workflow.
 
 ### Running a mirror
 
