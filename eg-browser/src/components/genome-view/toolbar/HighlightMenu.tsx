@@ -1,39 +1,18 @@
 import React, { useContext } from "react";
-import { PortalContext } from "wuepgg3-track";
+import { ColorPicker, PortalContext, type IHighlightInterval } from "wuepgg3-track";
 import "./HighlightMenu.css";
-import { navigationInput } from "wuepgg3-track/src/models/navigationInput";
+import type NavigationContext from "wuepgg3-track/src/models/NavigationContext";
+import { clipHighlight, highlightCoordinates } from "wuepgg3-track/src/models/highlightInterval";
 import ResizablePanel from "../../ui/panel/ResizablePanel";
 import {
   selectCurrentSession,
   updateCurrentSession,
 } from "@/lib/redux/slices/browserSlice";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
-import { ColorPicker } from "wuepgg3-track";
 import { createPortal } from "react-dom";
 
-export class HighlightInterval {
-  start: number;
-  end: number;
-  display: boolean;
-  color: string;
-  tag: string;
-  constructor(
-    start: number,
-    end: number,
-    tag: string = "",
-    color: string = "rgba(255,255,0, 0.3)",
-    display: boolean = true,
-  ) {
-    this.start = start;
-    this.end = end;
-    this.tag = tag;
-    this.color = color;
-    this.display = display;
-  }
-}
-
 interface HighlightMenuProps {
-  genomeConfig: any;
+  navContext: NavigationContext;
   selectedTool: any;
   onNewRegion: (start: number, end: number) => void;
   handleToolClick: (tool: any) => void;
@@ -44,42 +23,20 @@ interface HighlightMenuProps {
 const HighlightMenu: React.FC<HighlightMenuProps> = ({
   onNewRegion,
   handleToolClick,
-  genomeConfig,
+  navContext,
   anchorEl,
 }) => {
   const dispatch = useAppDispatch();
   const portalTarget = useContext(PortalContext);
   const currentSession = useAppSelector(selectCurrentSession);
 
-  const handleHighlightIntervalUpdate = (
-    doDelete: boolean,
-    index: number,
-    interval?: HighlightInterval,
-  ): void => {
+  function updateHighlight(index: number, change?: Partial<IHighlightInterval>) {
     if (!currentSession) return;
-
-    if (doDelete) {
-      const newIntervals = [
-        ...currentSession.highlights.slice(0, index),
-        ...currentSession.highlights.slice(
-          index + 1,
-          currentSession.highlights.length,
-        ),
-      ];
-
-      dispatch(updateCurrentSession({ highlights: newIntervals }));
-    } else {
-      const newIntervals: any = [...currentSession.highlights];
-      newIntervals.splice(index, 1, interval);
-
-      dispatch(updateCurrentSession({ highlights: newIntervals }));
-    }
-  };
-
-  const handleViewRegionJump = (interval: HighlightInterval): void => {
-    const { start, end } = interval;
-    onNewRegion(start, end);
-  };
+    const highlights = [...currentSession.highlights];
+    if (change) highlights[index] = { ...highlights[index], ...change };
+    else highlights.splice(index, 1);
+    dispatch(updateCurrentSession({ highlights }));
+  }
 
   const handleCloseModal = () => {
     handleToolClick(null);
@@ -89,17 +46,19 @@ const HighlightMenu: React.FC<HighlightMenuProps> = ({
   const panelTop = anchorRect ? Math.round(anchorRect.bottom) + 8 : 90;
   const panelLeft = anchorRect ? Math.round(anchorRect.left) : 100;
 
-  const highlightElements = currentSession?.highlights?.length ? (
+  const invalidSet = currentSession?.selectedRegionSet && !navContext._isRegionSet;
+  const highlightElements = invalidSet ? (
+    <p className="eg-panel-section" role="alert">Edit or exit the invalid region set to view highlights.</p>
+  ) : currentSession?.highlights?.length ? (
     <ol>
       {currentSession.highlights.map(
-        (item: HighlightInterval, index: number) => (
+        (item, index) => (
           <HighlightItem
             key={index}
             interval={item}
-            index={index}
-            onHandleHighlightIntervalUpdate={handleHighlightIntervalUpdate}
-            onHandleViewRegionJump={handleViewRegionJump}
-            genomeConfig={genomeConfig}
+            onUpdate={change => updateHighlight(index, change)}
+            onNewRegion={onNewRegion}
+            navContext={navContext}
           />
         ),
       )}
@@ -131,7 +90,7 @@ const HighlightMenu: React.FC<HighlightMenuProps> = ({
         header
         excludeRefs={anchorEl ? [anchorEl] : []}
       >
-        {(currentSession?.highlights?.length ?? 0) > 0 && (
+        {!invalidSet && (currentSession?.highlights?.length ?? 0) > 0 && (
           <div className="eg-tool-actions">
             <button
               type="button"
@@ -150,74 +109,50 @@ const HighlightMenu: React.FC<HighlightMenuProps> = ({
 };
 
 interface HighlightItemProps {
-  interval: HighlightInterval;
-  onHandleHighlightIntervalUpdate: (
-    doDelete: boolean,
-    index: number,
-    interval?: HighlightInterval,
-  ) => void;
-  onHandleViewRegionJump: (interval: HighlightInterval) => void;
-  index: number;
-
-  genomeConfig: any;
+  interval: IHighlightInterval;
+  onUpdate: (change?: Partial<IHighlightInterval>) => void;
+  onNewRegion: HighlightMenuProps["onNewRegion"];
+  navContext: NavigationContext;
 }
 
 const HighlightItem: React.FC<HighlightItemProps> = ({
   interval,
-  index,
-  onHandleHighlightIntervalUpdate,
-  onHandleViewRegionJump,
-  genomeConfig,
+  onUpdate,
+  onNewRegion,
+  navContext,
 }) => {
-  const navContext = genomeConfig.navContext;
+  const clipped = clipHighlight(navContext, interval);
+  const label = clipped && highlightCoordinates(navContext, clipped);
 
   return (
     <li className="eg-tool-entry eg-highlight-entry" style={{ borderLeftColor: interval.color }}>
-      <span>
-        {navContext.getLociInInterval(interval.start, interval.end)
-          .map((locus: { toString(): string }) => navigationInput(locus.toString()))
-          .join(", ")}
-      </span>
+      <span>{label || "Outside this view"}</span>
       <div className="eg-highlight-actions">
         <ColorPicker
           color={interval.color}
           disableAlpha={false}
           onChange={(color: any) => {
             const newColor = `rgba(${color.rgb.r}, ${color.rgb.g}, ${color.rgb.b}, ${0.15})`;
-            const newInterval = new HighlightInterval(
-              interval.start,
-              interval.end,
-              interval.tag,
-              newColor,
-            );
-            onHandleHighlightIntervalUpdate(false, index, newInterval);
+            onUpdate({ color: newColor });
           }}
         />
         <button
-          onClick={() => onHandleHighlightIntervalUpdate(true, index)}
+          onClick={() => onUpdate()}
           type="button"
           className="eg-panel-link"
         >
           Delete
         </button>
         <button
-          onClick={() => {
-            const newInterval = new HighlightInterval(
-              interval.start,
-              interval.end,
-              interval.tag,
-              interval.color,
-              !interval.display,
-            );
-            onHandleHighlightIntervalUpdate(false, index, newInterval);
-          }}
+          onClick={() => onUpdate({ display: !interval.display })}
           type="button"
           className="eg-panel-link"
         >
           {interval.display ? "Hide" : "Show"}
         </button>
         <button
-          onClick={() => onHandleViewRegionJump(interval)}
+          disabled={!label}
+          onClick={() => clipped && onNewRegion(clipped.start, clipped.end)}
           type="button"
           className="eg-panel-link"
         >

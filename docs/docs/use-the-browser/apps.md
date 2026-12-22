@@ -104,7 +104,11 @@ Click **Enter View** next to a set. Its row now shows **Active view**, and **Exi
 
 ![A region set in use as the current view](./img/apps-region-set-active.png)
 
-Close the panel to see the regions side by side in set order. The navigator labels each region above the tracks.
+Close the panel to see the regions side by side in set order. The navigator labels each region above the tracks. For bigWig and bedGraph tracks, smoothing stops at each region boundary so signal from one window cannot change its neighbor.
+
+Use **Highlight** to mark part of a window. The **Highlight list** shows genomic coordinates. **Jump** returns to the copy you marked, even when the same locus appears twice. Switching sets hides the previous set’s marks. Switch back to see them again.
+
+Renaming a set preserves the zoom and highlights. Changing its regions, flanks or display direction clears that set’s highlights because they may no longer line up. **Undo** restores the previous set and view together, including after deletion.
 
 To reproduce the view and plots below, add **GENCODE v50** from [**Annotation Tracks**](tracks-menu.md#annotation-tracks). In [**Tracks → ENCODE → ChIP signals**](tracks-menu.md#find-an-encode-signal), search for each file accession and add both liver bigWig tracks. The examples use shortened labels.
 
@@ -115,7 +119,9 @@ To reproduce the view and plots below, add **GENCODE v50** from [**Annotation Tr
 
 ![GENCODE v50, H3K4me3 and H3K27ac across twelve promoter windows from ALB to MYOD1](./img/apps-region-set-view.png)
 
-To return to the normal genome view, open **Apps → Region Set View** and click **Exit region set view**. You can still plot the saved set after you exit.
+To return to the normal genome view, open **Apps → Region Set View** and click **Exit region set view**. The browser returns to the position and highlights you had before entering the first set, even if you switched sets. You can still plot the saved set after you exit.
+
+The return position and highlights from inactive views stay on this device. A session download or shared link includes the active highlights. If a colleague opens the session directly in a set, exiting takes them to the genome’s default position.
 
 ## Gene Plot
 

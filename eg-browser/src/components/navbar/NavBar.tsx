@@ -58,6 +58,7 @@ import {
 } from "wuepgg3-track";
 import RegionsPanel from "./RegionsPanel";
 import type { GenomeCoordinate } from "wuepgg3-track";
+import { makeHighlight } from "wuepgg3-track/src/models/highlightInterval";
 import { deferredTab } from "./deferredTab";
 
 const TracksTab = deferredTab(() => import("../root-layout/tabs/tracks/TracksTab"));
@@ -199,54 +200,18 @@ export default function NavBar(props: NavBarProps) {
   }, [currentTab]);
 
   const currentDisplayRegionModel = useMemo(() => {
-    if (currentSession && genomeConfig) {
-      let newViewRegion;
-      try {
-        const userViewRegion = currentSession?.userViewRegion;
-        const selectedRegionSet: any = currentSession?.selectedRegionSet;
-        const overrideViewRegion = selectedRegionSet
-          ? currentSession.overrideViewRegion
-          : sessionPosition(currentSession);
-        if (userViewRegion) {
-          if (selectedRegionSet) {
-            let setNavContext;
-            if (typeof selectedRegionSet === "object") {
-              const newRegionSet = RegionSet.deserialize(selectedRegionSet);
-              setNavContext = newRegionSet.makeNavContext();
-            } else {
-              setNavContext = selectedRegionSet.makeNavContext();
-            }
-            setNavContext._isRegionSet = true;
-
-            const contextCoord = setNavContext.parse(
-              userViewRegion as GenomeCoordinate,
-            );
-
-            return new DisplayedRegionModel(setNavContext, ...contextCoord);
-          } else {
-            newViewRegion = genomeConfig.navContext.parse(
-              userViewRegion as GenomeCoordinate,
-            );
-          }
-        } else if (overrideViewRegion) {
-          newViewRegion = genomeConfig.navContext.parse(
-            overrideViewRegion as GenomeCoordinate,
-          );
-        } else {
-          newViewRegion = genomeConfig.navContext.parse(
-            genomeConfig.defaultRegion,
-          );
-        }
-
-        if (newViewRegion) {
-          return new DisplayedRegionModel(
-            genomeConfig.navContext,
-            ...newViewRegion,
-          );
-        }
-      } catch (e) {
-        return new DisplayedRegionModel(genomeConfig.navContext);
+    if (!currentSession || !genomeConfig) return;
+    try {
+      if (currentSession.selectedRegionSet) {
+        const context = RegionSet.deserialize(currentSession.selectedRegionSet).makeNavContext();
+        return DisplayedRegionModel.fromRegionSet(context, currentSession.userViewRegion ?? currentSession.viewRegion);
       }
+      const interval = genomeConfig.navContext.parse(sessionPosition(currentSession) || genomeConfig.defaultRegion);
+      if (interval) return new DisplayedRegionModel(genomeConfig.navContext, ...interval);
+    } catch {
+      const context = genomeConfig.navContext;
+      const fallback = context.parse(genomeConfig.defaultRegion);
+      return new DisplayedRegionModel(context, fallback?.start, fallback?.end);
     }
   }, [
     currentSession?.userViewRegion,
@@ -261,45 +226,20 @@ export default function NavBar(props: NavBarProps) {
       coordinate: GenomeCoordinate | string,
       highlightSearch?: boolean | undefined,
     ) => {
-      if (!genomeConfig || !coordinate) return;
-      if (highlightSearch && currentSession) {
-        let contextCoord: any;
-        if (currentSession.selectedRegionSet) {
-          let setNavContext: any;
-          if (typeof currentSession.selectedRegionSet === "object") {
-            const newRegionSet = RegionSet.deserialize(
-              currentSession.selectedRegionSet,
-            );
-            setNavContext = newRegionSet.makeNavContext();
-          } else {
-            setNavContext = (
-              currentSession.selectedRegionSet as RegionSet
-            ).makeNavContext();
-          }
-          contextCoord = setNavContext.parse(coordinate as GenomeCoordinate);
-        } else {
-          contextCoord = genomeConfig.navContext.parse(coordinate);
-        }
-
-        const newHightlight = {
-          start: contextCoord.start,
-          end: contextCoord.end,
-          display: true,
-          color: "rgba(0, 123, 255, 0.25)",
-          tag: "",
-        };
-        const tmpHighlight = [...currentSession.highlights, newHightlight];
-        dispatch(updateCurrentSession({ highlights: tmpHighlight }));
-      }
-
+      if (!currentDisplayRegionModel || !currentSession || !coordinate) return;
+      const context = currentDisplayRegionModel.getNavigationContext();
+      const interval = highlightSearch && (!currentSession.selectedRegionSet || context._isRegionSet)
+        && context.parse(coordinate);
+      const highlight = interval && makeHighlight(context, interval);
       dispatch(
         updateCurrentSession({
           viewRegion: coordinate as GenomeCoordinate,
           userViewRegion: coordinate as GenomeCoordinate,
+          ...(highlight && { highlights: [...currentSession.highlights, highlight] }),
         }),
       );
     },
-    [genomeConfig, currentSession, dispatch],
+    [currentDisplayRegionModel, currentSession, dispatch],
   );
 
   const openTab = (tab: NavigationRoute, e: React.MouseEvent) => {

@@ -11,7 +11,7 @@ import {
 // Local Component
 import RegionSetConfig from "./RegionSetConfig";
 import Button from "@/components/ui/button/Button";
-import { generateUUID, GenomeCoordinate } from "wuepgg3-track";
+import type { IRegionSet } from "wuepgg3-track/src/models/RegionSet";
 // wuepgg3-track Imports
 import {
   RegionSet,
@@ -22,10 +22,8 @@ import {
 
 // Redux Imports
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
-import {
-  selectCurrentSession,
-  updateCurrentSession,
-} from "@/lib/redux/slices/browserSlice";
+import { selectCurrentSession } from "@/lib/redux/slices/browserSlice";
+import { changeRegionSet } from "@/lib/redux/regionSets";
 
 // Custom Hooks
 import useCurrentGenome from "@/lib/hooks/useCurrentGenome";
@@ -36,7 +34,7 @@ import useMidSizeNavigationTab from "@/lib/hooks/useMidSizeNavigationTab";
 const RegionSetSelector: React.FC = () => {
   useMidSizeNavigationTab()
   const [showCreate, setShowCreate] = useState(false);
-  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [editingSet, setEditingSet] = useState<IRegionSet | null>(null);
   const createSectionRef = useRef<HTMLDivElement>(null);
 
   const currentSession = useAppSelector(selectCurrentSession);
@@ -51,6 +49,9 @@ const RegionSetSelector: React.FC = () => {
     [currentSession?.regionSets, genomeConfig],
   );
   const errors = React.useMemo(() => sets.map(set => set.getValidationError()), [sets]);
+  React.useEffect(() => {
+    if (editingSet && !currentSession?.regionSets?.includes(editingSet)) setEditingSet(null);
+  }, [currentSession?.regionSets, editingSet]);
   if (!currentSession || !_genomeConfig || !genomeConfig) {
     return null;
   }
@@ -60,81 +61,34 @@ const RegionSetSelector: React.FC = () => {
     currentSession.genomeId, !!currentSession.customGenome, defaultTracks);
   const editorKey = JSON.stringify([currentSession.id, currentSession.genomeId, genome.getName()]);
 
-  // Use the raw stored id for comparison to avoid object-reference issues
-  const selectedId = (currentSession?.selectedRegionSet as any)?.id ?? null;
-
+  const selectedId = currentSession.selectedRegionSet?.id;
+  const fullRegion = (set: RegionSet) => new DisplayedRegionModel(set.makeNavContext()).currentRegionAsInput();
   const setConfigured = (newSet: RegionSet) => {
-    if (currentSession.customGenome) {
-      newSet.customChromosomes = _genomeConfig.chromosomes;
-    }
-    if (editingIndex !== null && editingIndex >= 0 && editingIndex < sets.length) {
-      replaceSet(editingIndex, newSet);
-      setEditingIndex(null);
-    } else {
-      addSet(newSet);
-      setShowCreate(false);
-    }
+    const set = newSet.serialize();
+    if (currentSession.customGenome) set.customChromosomes = _genomeConfig.chromosomes;
+    dispatch(changeRegionSet(currentSession.id, {
+      type: "save", set, original: editingSet, coordinate: fullRegion(newSet),
+    }));
+    setEditingSet(null);
+    setShowCreate(false);
   };
 
-  const addSet = (newSet: RegionSet) => {
-    (newSet as any).id = generateUUID();
-    dispatch(
-      updateCurrentSession({
-        regionSets: [...(currentSession?.regionSets ?? []), newSet],
-      }),
-    );
-  };
-  function onSetSelected(set: RegionSet | null) {
-    let coordinate: GenomeCoordinate | null = null;
-    if (set) {
-      coordinate = new DisplayedRegionModel(set.makeNavContext()).currentRegionAsInput();
-    } else {
-      if (genomeConfig) {
-        coordinate = genomeConfig.defaultRegion;
-      }
-    }
-    dispatch(
-      updateCurrentSession({
-        selectedRegionSet: set,
-        userViewRegion: coordinate,
-      }),
-    );
-  }
-  function onSetsChanged(newSets: Array<RegionSet>) {
-    dispatch(
-      updateCurrentSession({
-        regionSets: newSets,
-      }),
-    );
-  }
-  const replaceSet = (index: number, replacement: RegionSet) => {
-    const nextSets: Array<any> = sets.slice();
-    nextSets[index] = replacement;
-    onSetsChanged(nextSets);
-    handleSetChangeSideEffects(index, replacement);
+  const onSetSelected = (index: number | null) => {
+    dispatch(changeRegionSet(currentSession.id, {
+      type: "view",
+      set: index === null ? null : currentSession.regionSets[index],
+      coordinate: index === null ? genomeConfig.defaultRegion : fullRegion(sets[index]),
+    }));
   };
 
   const deleteSet = (index: number) => {
-    const nextSets = sets.filter((_, i) => i !== index);
-    if (nextSets.length !== sets.length) {
-      onSetsChanged(nextSets);
-      handleSetChangeSideEffects(index, null);
-      if (editingIndex === index) setEditingIndex(null);
-    }
-  };
-
-  const handleSetChangeSideEffects = (
-    changedIndex: number,
-    newSet: RegionSet | null,
-  ) => {
-    const oldSet = sets[changedIndex];
-    if (selectedId && (oldSet as any).id === selectedId) {
-      onSetSelected(newSet);
-    }
+    dispatch(changeRegionSet(currentSession.id, {
+      type: "delete", original: currentSession.regionSets[index], coordinate: genomeConfig.defaultRegion,
+    }));
   };
 
   const handleAddNewSet = () => {
-    setEditingIndex(null);
+    setEditingSet(null);
     setShowCreate(true);
     setTimeout(() => {
       createSectionRef.current?.scrollIntoView({
@@ -146,14 +100,15 @@ const RegionSetSelector: React.FC = () => {
 
   const handleEditToggle = (index: number) => {
     setShowCreate(false);
-    setEditingIndex(editingIndex === index ? null : index);
+    const set = currentSession.regionSets[index];
+    setEditingSet(editingSet === set ? null : set);
   };
 
   return (
     <div className="eg-app-form">
       <div className="eg-app-heading">
         <h3>Gene and region sets</h3>
-        {selectedId && (
+        {currentSession.selectedRegionSet && (
           <Button outlined onClick={() => onSetSelected(null)}>
             Exit region set view
           </Button>
@@ -161,13 +116,13 @@ const RegionSetSelector: React.FC = () => {
       </div>
 
       {sets.map((set, index) => {
-        const isCurrentView = !!selectedId && (set as any).id === selectedId;
-        const isEditing = editingIndex === index;
+        const isCurrentView = !!selectedId && set.id === selectedId;
+        const isEditing = editingSet === currentSession.regionSets[index];
         const numRegions = set.features.length;
         const name = set.name || `Unnamed set of ${numRegions} region(s)`;
 
         return (
-          <div key={(set as any).id ?? index} className="eg-set-item">
+          <div key={set.id ?? index} className="eg-set-item">
             <div className="eg-app-row eg-set-row" aria-current={isCurrentView}>
               <div>
                 <strong>{name}</strong>
@@ -180,7 +135,7 @@ const RegionSetSelector: React.FC = () => {
               </div>
               <div className="eg-app-row">
                 {!isCurrentView && (
-                  <Button outlined onClick={() => onSetSelected(set)} disabled={!!errors[index]}>
+                  <Button outlined onClick={() => onSetSelected(index)} disabled={!!errors[index]}>
                     Enter View
                   </Button>
                 )}
@@ -209,7 +164,7 @@ const RegionSetSelector: React.FC = () => {
                 <div className="eg-app-heading eg-set-edit">
                   <h4 className="eg-panel-heading">Editing &ldquo;{name}&rdquo;</h4>
                   <button
-                    onClick={() => setEditingIndex(null)}
+                    onClick={() => setEditingSet(null)}
                     className="eg-app-icon"
                     aria-label="Close editor"
                   >
@@ -221,7 +176,7 @@ const RegionSetSelector: React.FC = () => {
                   tabs={tabs}
                   set={set}
                   onSetConfigured={setConfigured}
-                  onClose={() => setEditingIndex(null)}
+                  onClose={() => setEditingSet(null)}
                   genome={genome}
                 />
               </>

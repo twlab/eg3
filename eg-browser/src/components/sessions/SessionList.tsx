@@ -666,6 +666,8 @@ function SessionListItem({
     }
     const sessionData = JSON.stringify({
       ...session,
+      // Never export positions or tagged highlights from other views.
+      regionSetMemory: undefined,
       genomeName: session.genomeId,
       viewRegion: position,
       viewInterval,

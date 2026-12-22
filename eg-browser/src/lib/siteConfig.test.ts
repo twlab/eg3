@@ -261,12 +261,18 @@ describe("mirror configuration", () => {
       val: () => ({ sessionsInBundle: {
         s: { state: { name: "hg38" } },
         inactive: { state: { name: "mm10", regionSets: [{ genomeName: "mm10", name: "Saved" }] } },
+        active: { state: { name: "hg38", regionSets: [{ name: "Peaks" }], regionSetViewIndex: 0 } },
+        other: { state: { name: "hg38", regionSets: [{ name: "A" }, { name: "B" }], regionSetViewIndex: 1 } },
       } }),
     });
     const bundle = await onRetrieveSession("bundle-1");
     expect(firebase.get).toHaveBeenCalledWith("sessions/bundle-1");
     expect(bundle.sessionsInBundle.s.state.genomeName).toBe("hg38");
     expect(bundle.sessionsInBundle.inactive.state.regionSets).toEqual([{ genomeName: "mm10", name: "Saved" }]);
+    expect(bundle.sessionsInBundle.inactive.state.regionSetView).toBeNull();
+    expect(bundle.sessionsInBundle.inactive.state.viewInterval).toBeNull();
+    expect(bundle.sessionsInBundle.active.state.regionSetView.name).toBe("Peaks");
+    expect(bundle.sessionsInBundle.other.state.regionSetView.name).toBe("B");
     expect(firebase.set).not.toHaveBeenCalled();
     await expect(saveBundle("a/b", {})).rejects.toThrow("Invalid");
     await expect(deleteBundleSession("a", "/")).rejects.toThrow("Invalid");

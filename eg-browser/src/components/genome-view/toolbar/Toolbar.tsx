@@ -1,16 +1,16 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useRef } from "react";
 import {
   ArrowUturnLeftIcon, ArrowUturnRightIcon, ArrowsUpDownIcon, BarsArrowDownIcon,
   BoltIcon, BookOpenIcon, HandRaisedIcon, MagnifyingGlassPlusIcon,
 } from "@heroicons/react/24/outline";
 import { ChevronLeftIcon, ChevronRightIcon } from "@heroicons/react/20/solid";
 import cloneDeep from "lodash/cloneDeep";
-import { GenomeSerializer, Tool, TOGGLE_TOOLS } from "wuepgg3-track";
+import { Tool, TOGGLE_TOOLS } from "wuepgg3-track";
+import type NavigationContext from "wuepgg3-track/src/models/NavigationContext";
 import { useAppSelector, useAppDispatch, useUndoRedo } from "@/lib/redux/hooks";
 import { selectToolState, setToggleTool, dispatchAction } from "@/lib/redux/slices/utilitySlice";
 import { selectCurrentState } from "@/lib/redux/selectors";
 import { selectCurrentSession, updateCurrentSession } from "@/lib/redux/slices/browserSlice";
-import useCurrentGenome from "@/lib/hooks/useCurrentGenome";
 import { shortcuts } from "@/components/root-layout/shortcuts";
 import History from "../../navbar/History";
 import HighlightMenu from "./HighlightMenu";
@@ -18,6 +18,7 @@ import ReorderMany from "./ReorderMany";
 import "./Toolbar.css";
 
 interface ToolbarProps {
+  navContext: NavigationContext;
   onNewRegionSelect: (start: number, end: number, highlightSearch?: boolean) => void;
   windowWidth?: number;
 }
@@ -56,14 +57,12 @@ function buttonInfo(tool: Tool, label: string, hint = label) {
   };
 }
 
-export default function Toolbar({ onNewRegionSelect, windowWidth = 400 }: ToolbarProps) {
+export default function Toolbar({ navContext, onNewRegionSelect, windowWidth = 400 }: ToolbarProps) {
   const dispatch = useAppDispatch();
   const { tool } = useAppSelector(selectToolState);
   const session = useAppSelector(selectCurrentSession);
   const currentState = useAppSelector(selectCurrentState);
   const { undo, redo, canUndo, canRedo, jumpToPast, jumpToFuture, clearHistory } = useUndoRedo();
-  const genome = useCurrentGenome();
-  const genomeConfig = useMemo(() => genome ? GenomeSerializer.deserialize(genome) : null, [genome]);
   const reorderButton = useRef<HTMLButtonElement>(null);
   const highlightButton = useRef<HTMLButtonElement>(null);
   const historyButton = useRef<HTMLButtonElement>(null);
@@ -123,9 +122,9 @@ export default function Toolbar({ onNewRegionSelect, windowWidth = 400 }: Toolba
         </button>
       </div>
 
-      {tool === Tool.highlightMenu && genomeConfig && <HighlightMenu
+      {tool === Tool.highlightMenu && navContext && <HighlightMenu
         selectedTool={tool} onNewRegion={onNewRegionSelect} handleToolClick={choose}
-        genomeConfig={genomeConfig} windowWidth={windowWidth} anchorEl={highlightButton} />}
+        navContext={navContext} windowWidth={windowWidth} anchorEl={highlightButton} />}
       {tool === Tool.ReorderMany && <ReorderMany tracks={tracks}
         handleToolClick={choose} windowWidth={windowWidth} anchorEl={reorderButton} />}
       {tool === Tool.History && <History

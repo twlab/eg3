@@ -1,5 +1,4 @@
 import {
-  GenomeCoordinate,
   ITrackContainerRepresentableProps,
   ITrackModel,
 } from "../types";
@@ -7,7 +6,6 @@ import { SequenceSourceContext } from "../lib/SequenceSourceContext";
 import GenomeRoot from "../components/GenomeView/GenomeRoot";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { TrackModel } from "../models/TrackModel";
-import NavigationContext from "../models/NavigationContext";
 import DisplayedRegionModel from "../models/DisplayedRegionModel";
 import GenomeSerializer from "../genome-hub/GenomeSerializer";
 import RegionSet from "../models/RegionSet";
@@ -160,98 +158,44 @@ export function TrackContainerRepresentable({
 
   // MARK: View Region
 
-  const convertedViewRegion = useMemo(() => {
+  // Use the same feature order and orientation for the requested location,
+  // the visible tracks and the coordinates sent back during a pan or zoom.
+  const setContext = useMemo(() => {
+    if (!selectedRegionSet) return null;
     try {
-      if (!viewRegion) {
-        if (userViewRegion) {
-          const navContext = genomeConfig.navContext as NavigationContext;
-          const parsed: any = navContext.parse(userViewRegion);
-          if (parsed) {
-            const { start, end } = parsed;
-            return new DisplayedRegionModel(
-              genomeConfig.navContext,
-              start,
-              end,
-            );
-          }
-        } else {
-          const parsed = genomeConfig.navContext.parse(
-            genomeConfig.defaultRegion,
-          );
-          if (parsed) {
-            return new DisplayedRegionModel(genomeConfig.navContext, ...parsed);
-          } else {
-            return new DisplayedRegionModel(genomeConfig.navContext);
-          }
-        }
-      } else {
-        const navContext = genomeConfig.navContext as NavigationContext;
-        const parsed = navContext.parse(viewRegion);
-        if (parsed) {
-          const { start, end } = parsed;
-          return new DisplayedRegionModel(genomeConfig.navContext, start, end);
-        }
-      }
-    } catch (e) {
-      // console.error(e);
-
-      const parsed = genomeConfig.navContext.parse(genomeConfig.defaultRegion);
-      if (parsed) {
-        return new DisplayedRegionModel(genomeConfig.navContext, ...parsed);
-      } else {
-        return new DisplayedRegionModel(genomeConfig.navContext);
-      }
+      return RegionSet.deserialize(selectedRegionSet).makeNavContext();
+    } catch {
+      // Keep a broken legacy set editable from the normal genome.
+      return null;
     }
-  }, [viewRegion, genomeConfig, selectedRegionSet]);
+  }, [selectedRegionSet, genomeConfig]);
+
+  // A pan updates userViewRegion only. It must not restart track loading.
+  const convertedViewRegion = useMemo(() => {
+    if (setContext) return DisplayedRegionModel.fromRegionSet(setContext, viewRegion);
+    const context = genomeConfig.navContext;
+    try {
+      const interval = context.parse(viewRegion || userViewRegion || genomeConfig.defaultRegion);
+      if (interval) return new DisplayedRegionModel(context, ...interval);
+    } catch {
+      // A saved feature name may not exist on the current assembly.
+    }
+    const fallback = context.parse(genomeConfig.defaultRegion);
+    return new DisplayedRegionModel(context, fallback?.start, fallback?.end);
+  }, [viewRegion, genomeConfig, setContext]);
 
   const convertedUserViewRegion = useMemo(() => {
-    let newViewRegion;
+    if (setContext) return DisplayedRegionModel.fromRegionSet(setContext, userViewRegion ?? viewRegion);
+    const context = genomeConfig.navContext;
     try {
-      if (userViewRegion) {
-        if (selectedRegionSet) {
-          let setNavContext;
-          if (typeof selectedRegionSet === "object") {
-            const newRegionSet = RegionSet.deserialize(selectedRegionSet);
-            setNavContext = newRegionSet.makeNavContext();
-          } else {
-            setNavContext = selectedRegionSet.makeNavContext();
-          }
-          setNavContext._isRegionSet = true;
-
-          try {
-            const contextCoord = setNavContext.parse(
-              userViewRegion as GenomeCoordinate,
-            );
-
-            return new DisplayedRegionModel(setNavContext, ...contextCoord);
-          } catch (e) {
-            return new DisplayedRegionModel(setNavContext);
-          }
-        } else {
-          newViewRegion = genomeConfig.navContext.parse(
-            userViewRegion as GenomeCoordinate,
-          );
-        }
-      } else if (overrideViewRegion) {
-        newViewRegion = genomeConfig.navContext.parse(
-          overrideViewRegion as GenomeCoordinate,
-        );
-      } else {
-        newViewRegion = genomeConfig.navContext.parse(
-          genomeConfig.defaultRegion,
-        );
-      }
-
-      if (newViewRegion) {
-        return new DisplayedRegionModel(
-          genomeConfig.navContext,
-          ...newViewRegion,
-        );
-      }
-    } catch (e) {
-      return new DisplayedRegionModel(genomeConfig.navContext);
+      const interval = context.parse(userViewRegion || overrideViewRegion || genomeConfig.defaultRegion);
+      if (interval) return new DisplayedRegionModel(context, ...interval);
+    } catch {
+      // The requested view already has a safe assembly fallback.
     }
-  }, [userViewRegion, genomeConfig, overrideViewRegion, selectedRegionSet]);
+    return convertedViewRegion;
+  }, [userViewRegion, genomeConfig, overrideViewRegion, setContext, viewRegion, convertedViewRegion]);
+
   const handleTracksChange = useCallback(
     (selectedTracks: TrackModel[]) => {
       onTracksChange(
@@ -275,12 +219,10 @@ export function TrackContainerRepresentable({
   // splitting the interval into features and producing a navigation string.
   const regionForInput = useCallback(
     (start: number, end: number) => {
-      const context = selectedRegionSet
-        ? RegionSet.deserialize(selectedRegionSet).makeNavContext()
-        : genomeConfig.navContext;
+      const context = setContext ?? genomeConfig.navContext;
       return new DisplayedRegionModel(context, start, end);
     },
-    [genomeConfig, selectedRegionSet],
+    [genomeConfig, setContext],
   );
   const handleNewRegion = useCallback(
     (start: number, end: number) => {
@@ -333,23 +275,21 @@ export function TrackContainerRepresentable({
     <GenomeRoot
       tracks={convertedTracks}
       getGeneTabs={getGeneTabs}
-      highlights={highlights}
+      highlights={selectedRegionSet && !setContext ? [] : highlights}
       genomeConfig={modifiedGenomeConfig}
       legendWidth={legendWidth}
       showGenomeNav={showGenomeNav}
       showToolBar={showToolBar}
       onNewRegion={!onNewRegion ? () => {} : handleNewRegion}
-      onNewHighlight={!onNewHighlight ? () => {} : onNewHighlight}
+      onNewHighlight={!onNewHighlight || (selectedRegionSet && !setContext) ? () => {} : onNewHighlight}
       onTracksChange={!onTracksChange ? () => {} : handleTracksChange}
       onNewRegionSelect={!onNewRegionSelect ? () => {} : handleNewRegionSelect}
       onSetSelected={!onSetSelected ? () => {} : handleSetRegion}
       viewRegion={convertedViewRegion}
-      userViewRegion={
-        convertedUserViewRegion ? convertedUserViewRegion : convertedViewRegion
-      }
+      userViewRegion={convertedUserViewRegion}
       tool={tool}
       Toolbar={Toolbar}
-      selectedRegionSet={selectedRegionSet}
+      selectedRegionSet={setContext ? selectedRegionSet : null}
       setScreenshotData={setScreenshotData}
       isScreenShotOpen={isScreenShotOpen}
       currentState={history}

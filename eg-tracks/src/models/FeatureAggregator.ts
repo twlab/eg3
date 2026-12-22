@@ -174,7 +174,7 @@ export class FeatureAggregator {
     width = Math.round(width); // Sometimes it's juuust a little bit off from being an int
 
     // NUMERICAL mode writes each feature into every pixel bucket its span covers,
-    // so it needs a dense per-pixel array (sortPlacedFeatureIntoXMap pushes
+    // so it needs a dense per-pixel array (addToPixelBins pushes
     // without a key-existence check).
     const xToFeaturesForward = Array(width).fill(null);
     for (let x = 0; x < width; x++) {

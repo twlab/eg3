@@ -23,7 +23,7 @@ export async function checkRegionSets(page, site) {
   const button = name => page.getByRole("button", { name, exact: true });
   const save = button("Save changes");
   const flip = panel.locator("#flip");
-  const checkView = async strand => {
+  const checkView = async (strand, marked = false) => {
     await panel.getByText("Active view", { exact: true }).waitFor();
     await button("Back").click();
     await button("Screenshot").click();
@@ -33,8 +33,10 @@ export async function checkRegionSets(page, site) {
     const zip = unzipSync(readFileSync(await file.path()));
     const name = Object.keys(zip).find(entry => entry.endsWith(".figure.json"));
     assert.ok(name, "Missing figure record");
-    const { view } = JSON.parse(strFromU8(zip[name]));
+    const { view, layout } = JSON.parse(strFromU8(zip[name]));
     assert.equal(view.regionSet, true);
+    assert.equal(layout.highlights.length, marked ? 1 : 0);
+    if (marked) assert.ok(layout.highlights[0].x > layout.plotWidth * 2 / 3);
     assert.deepEqual(view.intervals, [
       { chromosome: "chr17", start: 10270, end: 10420, strand },
       { chromosome: "chr1", start: 880, end: 1030, strand: "+" },
@@ -43,7 +45,8 @@ export async function checkRegionSets(page, site) {
     await button("Back").click();
   };
   try {
-    await page.goto(site + "?genome=hg38&noDefaultTracks=1&hub=" + encodeURIComponent(hub));
+    const position = "chr7:420001-450000";
+    await page.goto(site + "?genome=hg38&position=" + position + "&noDefaultTracks=1&hub=" + encodeURIComponent(hub));
     await page.locator(".TrackLegend-label").filter({ hasText: "Ruler" }).waitFor();
     await button("Apps").click();
     await button("Region Set View").click();
@@ -100,8 +103,66 @@ export async function checkRegionSets(page, site) {
     await flip.uncheck();
     await checkEditor();
     await save.click();
-    await checkView("-");
-    console.log("Passed region set input, strand-aware promoters, display direction and exported intervals.");
+    await panel.getByText("Active view", { exact: true }).waitFor();
+    const close = async () => {
+      await panel.getByRole("button", { name: "Close", exact: true }).click();
+      await panel.waitFor({ state: "hidden" });
+    };
+    const open = async () => {
+      await button("Apps").click();
+      await button("Region Set View").click();
+    };
+    await close();
+
+    // Drag over the last occurrence of the repeated locus. The list must
+    // show genome coordinates, while Jump must keep that same occurrence.
+    await button("Highlight").click();
+    const area = page.locator("[data-eg-selection-area]");
+    await area.waitFor();
+    const frame = await area.boundingBox();
+    const legend = await page.locator(".TrackLegend-wrap").first().boundingBox();
+    const x = fraction => legend.x + legend.width + fraction * (frame.width - legend.width);
+    await page.mouse.move(x(0.75), frame.y + 8);
+    await page.mouse.down();
+    await page.mouse.move(x(0.88), frame.y + 8, { steps: 8 });
+    await page.mouse.up();
+    const marks = page.getByRole("region", { name: "Highlights", exact: true });
+    await button("Highlight list").click();
+    const label = await marks.getByText(/^chr1:\d+-\d+$/).innerText();
+    await marks.getByRole("button", { name: "Jump" }).click();
+    const location = page.locator(".region-button");
+    await location.filter({ hasText: label.replace("chr1:", "Twin:") }).waitFor();
+    await page.keyboard.press("Escape");
+    await button("Undo").click();
+    await location.filter({ hasText: "NEG:" }).waitFor();
+    await open();
+    await checkView("-", true);
+
+    // An active deletion and its history entry must include both the saved
+    // list and the visible set. The original position survives a set switch.
+    await button("Region Set View").click();
+    await button("Add New Set").click();
+    await entries.fill("chr2:201-400");
+    await button("Add").click();
+    await save.click();
+    await button("Enter View").click();
+    await close();
+    await button("Highlight list").click();
+    await marks.getByText("No highlights", { exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    await open();
+    await button("Enter View").click();
+    await panel.locator(".eg-set-row[aria-current=true]").getByTitle("Delete set").click();
+    await location.filter({ hasText: position }).waitFor();
+    await close();
+    await button("Undo").click();
+    await open();
+    await panel.locator(".eg-set-row[aria-current=true]").getByText("Promoters").waitFor();
+    await checkView("-", true);
+    await button("Region Set View").click();
+    await button("Exit region set view").click();
+    await location.filter({ hasText: position }).waitFor();
+    console.log("Passed region set input, direction, repeated highlights, jump, undo, exit and figure exports.");
   } finally {
     await page.unroute(hub);
     await page.unroute(service);

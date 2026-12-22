@@ -1,4 +1,5 @@
 import { restorePosition } from "@/lib/restorePosition";
+import { importRegionSets } from "@/lib/redux/regionSets";
 import { sessionPosition } from "@/lib/sessionPosition";
 import { useAppDispatch, useAppSelector } from "../../../../../lib/redux/hooks";
 import {
@@ -94,7 +95,7 @@ const Session: React.FC<{ tab?: boolean; downloadsOnly?: boolean }> = ({
     const tracks = currentSession.tracks;
     const selectedRegionSet = currentSession?.selectedRegionSet;
     const userViewRegion = selectedRegionSet
-      ? currentSession.userViewRegion
+      ? currentSession.userViewRegion ?? currentSession.viewRegion
       : sessionPosition(currentSession);
 
     const genomeConfig = GenomeSerializer.deserialize(_genomeConfig);
@@ -211,8 +212,9 @@ const Session: React.FC<{ tab?: boolean; downloadsOnly?: boolean }> = ({
       })),
       highlights: sessionBundle.highlights ?? [],
       metadataTerms: sessionBundle.metadataTerms ?? [],
-      selectedRegionSet: sessionBundle.regionSetView ?? sessionBundle.selectedRegionSet ?? null,
-      regionSets: sessionBundle.regionSets ?? [],
+      ...importRegionSets(sessionBundle.regionSets, sessionBundle.regionSetView ?? sessionBundle.selectedRegionSet),
+      regionSetMemory: undefined,
+      overrideViewRegion: null,
     };
 
     dispatch(updateCurrentSession(session));

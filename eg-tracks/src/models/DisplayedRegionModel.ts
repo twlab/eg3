@@ -39,6 +39,22 @@ class DisplayedRegionModel {
     this.setRegion(start, end); // Sets this._startBase and this._endBase
   }
 
+  // An older session may have saved the genome location before entering a
+  // set. If it no longer identifies a window, keep the full set in view.
+  static fromRegionSet(context: NavigationContext, position?: string | null) {
+    if (position) {
+      try {
+        const interval = context.parse(position);
+        if (interval && interval.getLength() > 0) {
+          return new DisplayedRegionModel(context, interval.start, interval.end);
+        }
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+      }
+    }
+    return new DisplayedRegionModel(context);
+  }
+
   /**
    * Makes copy of this object such that no methods on the copy will modify the original.
    *

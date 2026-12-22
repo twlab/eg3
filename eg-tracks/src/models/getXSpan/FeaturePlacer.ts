@@ -109,16 +109,60 @@ export interface PlaceFeaturesOptions {
   xToWindowMap?: { [x: number]: Feature[] }; // Output map for boxplot
 }
 
-function sortPlacedFeatureIntoXMap(
-  placedFeature: PlacedFeature,
-  xToFeatures: Feature[][],
+// Round each shared edge once. A pixel straddling two unrelated regions
+// belongs to only one of them, even when one is a reversed or repeated locus.
+export function numericalPixelWindows(
+  viewRegion: DisplayedRegionModel,
   width: number,
 ) {
-  const startX = Math.max(0, Math.floor(placedFeature.xSpan.start));
-  const endX = Math.min(width - 1, Math.ceil(placedFeature.xSpan.end));
+  const windows = new Map<Feature, OpenInterval>();
+  const view = viewRegion.getContextCoordinates();
+  if (!view.getLength()) return windows;
 
-  for (let x = startX; x <= endX; x++) {
-    xToFeatures[x].push(placedFeature.feature);
+  // Avoid scanning the entire chromosome list for every numerical track
+  // when an ordinary view is contained in one contig.
+  const context = viewRegion.getNavigationContext();
+  const first = context.convertBaseToFeatureCoordinate(view.start).feature;
+  if (context.getFeatureStart(first) + first.getLength() >= view.end) {
+    windows.set(first, new OpenInterval(0, width));
+    return windows;
+  }
+
+  let bases = 0;
+  let start = 0;
+  for (const segment of viewRegion.getFeatureSegments()) {
+    bases += segment.getLength();
+    const end = Math.round((bases * width) / view.getLength());
+    windows.set(segment.feature, new OpenInterval(start, end));
+    start = end;
+  }
+  return windows;
+}
+
+function addToPixelBins(
+  bins: Feature[][],
+  feature: Feature,
+  location: OpenInterval,
+  view: OpenInterval,
+  window: OpenInterval,
+  useCenter: boolean,
+) {
+  if (window.start === window.end) return;
+  // Multiply before dividing so exact integer edges remain integer edges.
+  const start = ((location.start - view.start) * bins.length) / view.getLength();
+  const end = ((location.end - view.start) * bins.length) / view.getLength();
+  if (useCenter) {
+    const center = Math.round((start + end) / 2);
+    bins[Math.max(window.start, Math.min(window.end - 1, center))].push(feature);
+    return;
+  }
+
+  // Signal intervals are half-open. Within a window, retain every record
+  // that overlaps a pixel, including records narrower than one pixel.
+  const first = Math.max(window.start, Math.floor(start));
+  const limit = Math.min(window.end, Math.ceil(end));
+  for (let x = first; x < limit; x++) {
+    bins[x].push(feature);
   }
 }
 
@@ -224,6 +268,12 @@ export class FeaturePlacer {
     const placementsReverse: Array<PlacedFeature | PlacedFeatureGroup> = [];
     let numHidden = 0;
     const isAnnotationMode = mode === PlacementMode.ANNOTATION;
+    const pixelWindows = mode === PlacementMode.NUMERICAL
+      ? numericalPixelWindows(viewRegion, width)
+      : undefined;
+    const singleWindow = pixelWindows?.size === 1
+      ? pixelWindows.values().next().value
+      : undefined;
 
     // The 3 stitched region entries can point to the *same* underlying data
     // array (raw tracks cache one fetch across all 3 dataIdx slots). Skip an
@@ -293,6 +343,23 @@ export class FeaturePlacer {
           }
           seenSpans.add(spanKey);
 
+          const value = getFeatureValue(feature) ?? feature.values;
+          // Only genuinely negative values go in the negative bins. A reversed
+          // region changes the order of the signal, never its sign.
+          const negative = !Array.isArray(value) && value < 0;
+          if (pixelWindows) {
+            const bins = negative ? xToFeaturesReverse : xToFeaturesForward;
+            if (bins) {
+              const window = singleWindow ?? pixelWindows.get(
+                navContext.convertBaseToFeatureCoordinate(contextLocation.start).feature,
+              );
+              if (window) {
+                addToPixelBins(bins, feature, contextLocation, viewRegionBounds, window, useCenter);
+              }
+            }
+            continue;
+          }
+
           const xSpan = useCenter
             ? drawModel.baseSpanToXCenter(contextLocation)
             : drawModel.baseSpanToXSpan(contextLocation);
@@ -311,26 +378,8 @@ export class FeaturePlacer {
             isReverse,
           };
 
-          const featureValue =
-            getFeatureValue(feature) ?? feature.values ?? undefined;
-
-          // Only genuinely negative values render on the reverse strand. undefined
-          // and NaN (e.g. raw bed annotation records whose column 3 is a name, not
-          // a number) must go forward — otherwise `arrange`, which returns only the
-          // forward placements, would drop every annotation.
-          if (!(featureValue < 0) || Array.isArray(featureValue)) {
-            if (mode === PlacementMode.NUMERICAL && xToFeaturesForward) {
-              sortPlacedFeatureIntoXMap(placement, xToFeaturesForward, width);
-            } else {
-              tmpPlacementForward.push(placement);
-            }
-          } else {
-            if (mode === PlacementMode.NUMERICAL && xToFeaturesReverse) {
-              sortPlacedFeatureIntoXMap(placement, xToFeaturesReverse, width);
-            } else {
-              tmpPlacementReverse.push(placement);
-            }
-          }
+          // Raw annotation names can yield NaN. Keep them in the forward list.
+          (negative ? tmpPlacementReverse : tmpPlacementForward).push(placement);
         }
 
         if (mode === PlacementMode.NUMERICAL) {
