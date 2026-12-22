@@ -8,6 +8,14 @@ Most users only need the public Browser at [https://epigenomegateway.wustl.edu/b
 
 Both [Full](#build-and-deploy) and [Basic](#basic-builds) run on a static web server. Choose Full for a general-purpose mirror. Choose Basic for a smaller distribution if your users only need standard tracks. To put a gene panel on an existing page, see [Embed the Browser](embedding.md).
 
+## Download a tested browser {#download}
+
+1. Open the [latest GitHub Release](https://github.com/twlab/eg3/releases/latest) and expand **Assets**. Choose the Full ZIP (`eg3-browser-<version>-<build>.zip`) or [Basic](#basic-builds) ZIP (`eg3-browser-basic-<version>-<build>.zip`). Download the matching `.sha256` file as well. The separate **Source code** archives are for building from source.
+2. Save the pair together, keeping both filenames unchanged. In that folder, run `shasum -a 256 -c FILENAME.sha256` on macOS or `sha256sum -c FILENAME.sha256` on Linux. Replace `FILENAME.sha256` with the checksum filename. Continue only if the ZIP reports `OK`.
+3. Extract the ZIP and [serve the included browser directory](#serve). These builds are ready to use without Node.js or Yarn.
+
+For an interactive panel inside an existing site, use [@twlab/eg on npm](https://www.npmjs.com/package/@twlab/eg) and the [embedding guide](embedding.md). The npm package has its own version numbers.
+
 ## Run the Browser locally
 
 We recommend [Node.js](https://nodejs.org/) 22 and [Yarn Classic](https://classic.yarnpkg.com/) 1.22.22. The repository uses a single `yarn.lock` for all three workspaces.
@@ -47,7 +55,9 @@ From a Git checkout with dependencies installed, run one of these commands at th
 | Full | `yarn package:browser` | `eg3-browser-<version>-<build>.zip` |
 | Basic | `yarn package:browser --basic` | `eg3-browser-basic-<version>-<build>.zip` |
 
-1. Verify the ZIP using its adjacent `.sha256` file, then extract it. Both archives contain a `browser/` directory. For a local test, run `python3 -m http.server 8000 --bind 127.0.0.1` from its **parent directory** and visit [hg38 in the local mirror](http://localhost:8000/browser/?genome=hg38).
+### Serve the browser directory {#serve}
+
+1. [Verify and extract the ZIP](#download) if needed. Both archives contain a `browser/` directory. For a local test, run `python3 -m http.server 8000 --bind 127.0.0.1` from its **parent directory** and visit [hg38 in the local mirror](http://localhost:8000/browser/?genome=hg38).
 2. Serve the extracted directory at `/browser/` on your web server. The base path is set in `eg-browser/vite.config.ts`. Copy the entire directory, including `assets/genomes/` and all JavaScript and CSS files. Full also ships `3Dmol-min.js` and `movie-notices.txt`.
 3. Keep the site's [`/browser/config.json`](#optional-settings) when upgrading or switching editions. Both ZIPs omit this file. Publish assets before replacing `index.html` and keep old assets available for open tabs. The Browser checks `version.json` periodically and offers to reload when a new build appears.
 
