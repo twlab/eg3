@@ -64,6 +64,22 @@ function sample(t) {
   return { source, out };
 }
 
+test('public FASTA metadata survives split and build, while signed URLs fail validation', t => {
+  const { out } = sample(t);
+  const file = join(out, 'A.1.json');
+  const publicFasta = { url: 'https://example.org/reference.fa', fai: 'https://example.org/reference.fai' };
+  write(file, { ...read(file), publicFasta });
+  const editable = join(dirname(out), 'editable');
+  cli('split', out, editable);
+  const source = join(editable, 'assemblies/A.1/genome.json');
+  assert.deepEqual(read(source).publicFasta, publicFasta);
+  const rebuilt = join(dirname(out), 'rebuilt');
+  cli('build', editable, rebuilt);
+  assert.deepEqual(read(join(rebuilt, 'A.1.json')).publicFasta, publicFasta);
+  write(source, { ...read(source), publicFasta: { url: publicFasta.url + '?token=test' } });
+  assert.throws(() => cli('check', editable), /publicFasta/);
+});
+
 test('a split and rebuild keeps an implicit default hub without replacing the index', t => {
   const { out } = sample(t);
   const index = join(out, 'index.json');

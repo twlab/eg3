@@ -165,7 +165,7 @@ export default function TracksTab({ panelCounter, onNavigationPathChange }: { pa
         {memory.enabled && session && (session.customGenome || memory.groups.length > 0 || session.tracks.some(t => t.fileObj || (Array.isArray(t.files) && t.files.length))) &&
           <DescriptiveNavigationLink compact icon={ComputerDesktopIcon} path="remember-local-files" title="Remember Local Files" description="Reopen local tracks and DNA after refreshing this session" />}
         <DescriptiveNavigationLink compact icon={DocumentPlusIcon} path="build-gene-track" title="Build Gene Track" description="Convert GTF or GFF3 into a searchable refBed track" />
-        {session?.customGenome && <DescriptiveNavigationLink compact icon={ArchiveBoxArrowDownIcon} path="save-genome-project" title="Save Genome Project" description="Download this assembly and its searchable local gene tracks together" />}
+        {session?.customGenome && <DescriptiveNavigationLink compact icon={ArchiveBoxArrowDownIcon} path="save-genome-project" title="Save Genome Project" description="Download a local project or export a GenomeHub for web hosting" />}
         <DescriptiveNavigationLink compact icon={QueueListIcon} path="build-data-hub" title="Build Data Hub" description="Create a WashU hub from track URLs, a spreadsheet, this view or local files" />
         <DescriptiveNavigationLink compact icon={DocumentTextIcon} path="local-text-tracks" title="Local Text Tracks" description="Create and edit simple text-based genomic tracks" />
         <div role="separator" className="eg-menu-separator" />

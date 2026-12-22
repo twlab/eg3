@@ -26,3 +26,41 @@
 .eg-project-list label:hover { background: var(--panel-hover); }
 .eg-project-list input { accent-color: var(--panel-accent); }
 .eg-project-list .eg-import-hint { margin-left: auto; white-space: nowrap; }
+
+.eg-project > .eg-public-fasta-choice { margin-block: 0; }
+.eg-hub-export {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.eg-hub-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(152px, 100%), 1fr));
+  gap: 10px;
+}
+.eg-hub-result h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--panel-accent);
+}
+.eg-hub-result h4 { font-size: 14px; margin-bottom: 3px; }
+.eg-hub-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px 10px;
+  margin-top: 8px;
+  background: var(--panel-header);
+  border: 1px solid var(--panel-line);
+  border-radius: 6px;
+}
+.eg-hub-copy code {
+  flex: 1 1 280px;
+  min-width: 0;
+  user-select: all;
+  color: var(--panel-accent);
+  white-space: pre-wrap;
+}
+.eg-hub-result .eg-import-actions a { margin-right: auto; }

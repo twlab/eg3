@@ -6,6 +6,9 @@ import { PublicFastaChoice } from "@/components/genome-hub/PublicFastaChoice";
 import { suggestAssemblyId } from "@/components/genome-hub/assemblyBuilder";
 import { useNavigation } from "@/components/core-navigation/NavigationStack";
 import Button from "@/components/ui/button/Button";
+import TabView from "@/components/ui/tab-view/TabView";
+import { HubFields, HubResult } from "./GenomeHubExport";
+import { hubProblem, hubFolder, type HubOptions } from "@/lib/genomeProject/hubOptions";
 import { fileSize } from "@/lib/fileSize";
 import { useRememberedFiles } from "@/lib/rememberedFiles/useFileMemory";
 import { useLocalReference } from "@/lib/localReferences";
@@ -37,19 +40,28 @@ export default function SaveGenomeProject() {
   }
   // Reset consent and cancel any pending export if the attached file changes.
   const key = session.id + ":" + (local ? reference?.revision : "none");
-  return <ProjectForm key={key} session={session} genome={genome} local={local} />;
+  // Separate forms prevent a local ZIP's FASTA consent from carrying over to hosting.
+  const props = { session, genome, local };
+  return <TabView key={key} tabs={[
+    { label: "Local project", value: "project", component: <ProjectForm key="local" {...props} hosted={false} /> },
+    { label: "GenomeHub", value: "hub", component: <ProjectForm key="hub" {...props} hosted /> },
+  ]} />;
 }
 
-function ProjectForm({ session, genome, local }: { session: BrowserSession; genome: IGenome; local?: LocalFastaFiles }) {
+type FormProps = { session: BrowserSession; genome: IGenome; local?: LocalFastaFiles; hosted: boolean };
+
+function ProjectForm({ session, genome, local, hosted }: FormProps) {
   const { push } = useNavigation();
   const memory = useRememberedFiles();
   const job = useProjectJob();
   const [excluded, setExcluded] = useState(new Set<string | number>());
   const [saved, setSaved] = useState("");
   const publicFasta = savedPublicFasta(genome.publicFasta);
-  const [mode, setMode] = useState<"none" | "public" | "local">(publicFasta && !local ? "public" : "none");
+  const [mode, setMode] = useState<"none" | "public" | "local">(!hosted && publicFasta && !local ? "public" : "none");
   const needsId = !isSiteAssemblyId(genome.id);
   const [id, setId] = useState(() => needsId ? suggestAssemblyId(genome.id) : genome.id);
+  const [hub, setHub] = useState<HubOptions>({ label: "My GenomeHub", species: genome.name || id, folder: "" });
+  const problem = hosted ? hubProblem(id, hub) : "";
   const tracks = session.tracks.flatMap(t => {
     const track = projectTrack(t, genome);
     return track ? [{ id: t.id, track, bytes: track.files.reduce((sum, file) => sum + file.size, 0) }] : [];
@@ -72,10 +84,10 @@ function ProjectForm({ session, genome, local }: { session: BrowserSession; geno
   }
 
   function download() {
-    if (busy || limit) return;
+    if (busy || limit || problem) return;
     setSaved("");
     const { name, chromosomes, cytobands } = genome;
-    job.run({ project: {
+    job.run({ hub: hosted ? hub : undefined, project: {
       genome: {
         id, name, chromosomes, cytobands, defaultRegion: openingRegion(genome),
         ...(mode === "public" && publicFasta && { publicFasta }),
@@ -86,30 +98,36 @@ function ProjectForm({ session, genome, local }: { session: BrowserSession; geno
       if (!("archive" in result)) return;
       const link = document.createElement("a");
       link.href = URL.createObjectURL(result.archive);
-      link.download = id + ".eg3.zip";
+      link.download = id + (hosted ? ".genomehub.zip" : ".eg3.zip");
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 30000);
       setSaved(link.download);
     });
   }
 
-  return <section className="eg-import eg-project" aria-label="Save genome project">
+  if (hosted && saved) {
+    return <HubResult file={saved} folder={hubFolder(hub.folder)} id={id} edit={() => setSaved("")} />;
+  }
+
+  return <section className="eg-import eg-project" aria-label={hosted ? "Export GenomeHub" : "Save genome project"}>
     <div>
       <h3>{genome.id} <span className="eg-import-hint">· {genome.chromosomes.length.toLocaleString()} {genome.chromosomes.length === 1 ? "sequence" : "sequences"}</span></h3>
       <p className="eg-import-hint">Opens at <strong>{region}</strong>{!current && " (assembly default)"}</p>
     </div>
-    {tracks.length ? <>
-      {needsId && <label className="eg-import-field">
+    {hosted || tracks.length ? <>
+      {hosted ? <HubFields id={id} hub={hub} disabled={busy} problem={problem}
+        onId={value => { setId(value); change(excluded); }}
+        onChange={value => { setHub(value); change(excluded); }} /> : needsId && <label className="eg-import-field">
         <span>Project assembly ID</span>
         <input maxLength={128} value={id} disabled={busy} spellCheck={false}
           onChange={e => { setId(e.target.value); change(excluded); }} aria-invalid={!isSiteAssemblyId(id)} />
         <span className="eg-import-hint">Choose a filename-safe ID for the ZIP. The local assembly keeps its original ID.</span>
         {!isSiteAssemblyId(id) && <span role="alert" className="eg-import-error">Start with a letter or number. Use only letters, numbers, dots, hyphens and underscores. Avoid reserved names.</span>}
       </label>}
-      <fieldset disabled={busy}>
+      {tracks.length > 0 ? <fieldset disabled={busy}>
         <div className="eg-project-heading">
           <h4>Searchable gene tracks · {selected.length} of {tracks.length}</h4>
-          {tracks.length > 1 && <button type="button" className="eg-import-link"
+          {(hosted || tracks.length > 1) && <button type="button" className="eg-import-link"
             onClick={() => change(selected.length === tracks.length ? new Set(tracks.map(t => t.id)) : new Set())}>
             {selected.length === tracks.length ? "Clear all" : "Select all"}
           </button>}
@@ -126,7 +144,9 @@ function ProjectForm({ session, genome, local }: { session: BrowserSession; geno
             <span className="eg-import-hint">{fileSize(bytes)}</span>
           </label>)}
         </div>
-      </fieldset>
+      </fieldset> : <p className="eg-import-hint">This GenomeHub will open with a ruler. To include searchable genes, use{" "}
+        <button type="button" className="eg-import-link" disabled={busy} onClick={() => push({ path: "build-gene-track" })}>Build Gene Track</button>
+        {" "}or add a local refBed with both indexes.</p>}
       {local && <div className="eg-public-fasta-choice">
         <label>
           <input type="checkbox" checked={includeLocal} disabled={busy || (tooLarge && !includeLocal)}
@@ -135,28 +155,34 @@ function ProjectForm({ session, genome, local }: { session: BrowserSession; geno
         </label>
         <p><strong>{local.fasta.name}</strong> · {fileSize(referenceBytes)} with {local.gzi ? ".fai and .gzi" : ".fai"}</p>
         <p>{referenceBytes >= MAX_PROJECT_BYTES
-          ? "This reference exceeds the 256 MiB project limit. Save the genes here and reconnect the FASTA separately." + (memory.enabled ? " To keep a local link, see Tracks → Remember Local Files." : "")
+          ? hosted ? "For larger references, host the FASTA and its indexes separately and remember the public link in Apps → Fetch Sequence."
+            : "This reference exceeds the 256 MiB project limit. Save the genes here and reconnect the FASTA separately." + (memory.enabled ? " To keep a local link, see Tracks → Remember Local Files." : "")
           : tooLarge
             ? "These files exceed the 256 MiB project limit. Save without DNA or choose fewer tracks."
             : "Anyone with this ZIP can read the full DNA sequence and FASTA headers."}</p>
       </div>}
       {publicFasta && <PublicFastaChoice reference={publicFasta} checked={mode === "public"} disabled={busy}
         label="Include public FASTA links in the ZIP"
-        hint={local ? "Choose the saved links or the local DNA. A project can include only one reference."
+        hint={hosted ? "The assembly will load these public links from the original host. The ZIP can include only one reference."
+          : local ? "Choose the saved links or the local DNA. A project can include only one reference."
           : "Anyone with the ZIP can see these saved links. Temporary URLs stay in this session."}
         onChange={checked => { setMode(checked ? "public" : "none"); change(excluded); }} />}
-      <p className="eg-import-hint">{includeLocal
-        ? "The ZIP includes chromosome sizes, local gene tracks, DNA and indexes for offline use."
-        : "The ZIP includes chromosome sizes, local gene data and both indexes. DNA sequence stays on its original device or host."}
+      <p className="eg-import-hint">{hosted
+        ? "The ZIP includes the catalog, the assembly and the selected files. Nothing is uploaded."
+        : includeLocal
+          ? "The ZIP includes chromosome sizes, local gene tracks, DNA and indexes for offline use."
+          : "The ZIP includes chromosome sizes, local gene data and both indexes. DNA sequence stays on its original device or host."}
         {" "}Remote tracks and session settings stay out of the ZIP.
         {other > 0 && " " + other + (other === 1 ? " other track is" : " other tracks are") + " excluded."}</p>
       {(limit || job.error) && <p role="alert" className="eg-import-error">{job.error || "Choose up to 100 tracks and 256 MiB of files per project."}</p>}
       {saved && <p role="status">Keep <strong>{saved}</strong> to restore these files after a reload. Go to Add custom genome → Open project.</p>}
       <div className="eg-import-actions">
-        {local && !busy && <span className="eg-import-hint">Data · {fileSize(bytes + (includeLocal ? referenceBytes : 0))} of 256 MiB</span>}
+        {(local || hosted) && !busy && <span className="eg-import-hint">Data · {fileSize(bytes + (includeLocal ? referenceBytes : 0))} of 256 MiB</span>}
         {busy && <><span role="status">{job.status}</span><button type="button" className="eg-import-link" onClick={job.cancel}>Cancel</button></>}
         <Button backgroundColor="tint" leftIcon={<ArrowDownTrayIcon width={16} aria-hidden />}
-          disabled={busy || limit || !selected.length || !isSiteAssemblyId(id)} onClick={download}>Download project ZIP</Button>
+          disabled={busy || limit || (hosted ? !!problem : !selected.length || !isSiteAssemblyId(id))} onClick={download}>
+          {hosted ? "Download GenomeHub ZIP" : "Download project ZIP"}
+        </Button>
       </div>
     </> : <>
       <p>Add a searchable gene track to this assembly. Use a GTF or GFF3 file, or open a local refBed file with its .tbi and .names.tsv.gz indexes.</p>

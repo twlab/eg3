@@ -95,6 +95,8 @@ If you host your own catalog, also copy the [ENCODE collection files](https://gi
 
 A version 2 hub can enable [on-demand UCSC GenArk search](./genomehub.md#genark-directory) with `"ucscGenArk": true`. This adds an **Explore UCSC GenArk** button. The directory loads only when a user explores it or opens a directory-only assembly. Add [HPRC sample pairs](./genomehub.md#hprc) to the same hub to enable the **HPRC Pangenome** collection and optional epigenome comparisons. Mirror operators can omit both fields to use only the curated catalog.
 
+For a dedicated mirror with one custom assembly, [export a GenomeHub in the Browser](./genomehub.md#export-from-browser). Upload the extracted files and use **Copy setting** for the catalog address. A configured assembly with `publicFasta` connects to its public reference when opened.
+
 For regular updates to your own catalog, [download the GenomeHub tools](./genomehub.md) to edit hubs, chromosomes and annotation tracks in separate files. You can start with your existing catalog or export the built-in assemblies. The tools package needs only Node.js 22. Once you have the generated `genomes` directory, continue at step 2 below.
 
 1. From the repository root after installing dependencies, run the [exporter](https://github.com/twlab/eg3/blob/main/scripts/export-genomes.mjs) with a new destination directory.

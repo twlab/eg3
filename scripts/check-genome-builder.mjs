@@ -6,6 +6,7 @@ import { checkGeneBuilder } from "./check-gene-builder.mjs";
 import { checkIndexedFasta } from "./check-indexed-fasta.mjs";
 import { checkLocalFasta } from "./check-local-fasta.mjs";
 import { checkGenomeProject } from "./check-genome-project.mjs";
+import { checkGenomeHubExport } from "./check-genomehub-export.mjs";
 import { checkRememberedFiles } from "./check-remembered-files.mjs";
 
 // Exercise the installed mirror with empty storage and local files only.
@@ -151,5 +152,6 @@ export async function checkGenomeBuilder(browser, dist, site) {
   await checkLocalFasta(await offlineContext(browser, dist, site), site);
   await checkIndexedFasta(await offlineContext(browser, dist, site), site);
   await checkGenomeProject(() => offlineContext(browser, dist, site), site);
+  await checkGenomeHubExport(() => offlineContext(browser, dist, site), site);
   await checkRememberedFiles(() => offlineContext(browser, dist, site), site);
 }
