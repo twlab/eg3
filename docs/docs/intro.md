@@ -16,7 +16,14 @@ The **WashU Epigenome Browser** is a web-based genome browser for exploring geno
 
 This documentation describes the current generation of the Browser, available since 2025 at [https://epigenomegateway.wustl.edu/browser/](https://epigenomegateway.wustl.edu/browser/).
 
-## What's new in v64.9
+## What's new in v64.10
+
+**Find a dataset and compare it across regions.** On hg38, choose **Tracks → [Search Public Data](use-the-browser/tracks-menu.md#search-public-data)** and try `heart`. Browse WashU and UCSC hubs alongside ENCODE and 4DN files. Open a hub to search the tracks inside it.
+
+- **Compare promoters.** Try the [12 human promoters](use-the-browser/apps.md#region-set-view). Check the direction of each window, zoom in on a region and use **Exit** to return to your previous view.
+- **Record a figure.** In **Apps → Screenshot**, select [Include figure record](use-the-browser/apps.md#save-a-figure-record) to download the image with its coordinates and track settings. Review the record before sharing it, even if you leave out file URLs.
+
+### Highlights from v64.9
 
 **Bring your own genome and share it with a colleague.** Open a [FASTA with a GTF or GFF3](use-the-browser/pick-genome.md#fasta-genes). To return to the same session after a refresh, select **Keep DNA and genes after refresh**. This optional copy stays in your browser profile on this device.
 
