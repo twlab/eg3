@@ -13,9 +13,11 @@ How far apart are two yeast genes? Which fruit fly transcript includes an extra 
 
 **To try it here**, choose **Explore here** under either example. Use **Find gene** to search by ID, **Show 40 bases** to check the DNA and **Reset view** to return to the starting region. Each viewer loads its project only when you open it.
 
-**To start with a saved view in the full Browser**, download a **Project ZIP** below and keep it intact. In the [WashU Browser](https://epigenomegateway.wustl.edu/browser/), choose **Add custom genome → Open project → Choose project ZIP**. Select the file, confirm that **DNA included** appears and click **Open project**. The Browser reads the files on your device.
+**To use the full [WashU Browser](https://epigenomegateway.wustl.edu/browser/)**, go to **Choose a genome** and select the [yeast or fly project](./pick-genome.md#try-a-project) under **Try a project**. Check that **DNA included** appears and click **Open project**.
 
-**To build it yourself**, download **FASTA + GTF** instead and [follow the steps below](#rebuild). The two routes give the same gene models, search results and bases.
+**For offline use or a Browser without the example buttons**, download a **Project ZIP** below and keep it intact. Choose **Add custom genome → Open project → Choose project ZIP**, select the saved file and click **Open project**.
+
+**To build it yourself**, download **FASTA + GTF** instead and [follow the steps below](#rebuild). The rebuilt project has the same gene models, search results and reference bases.
 
 ## Budding yeast · Measure the gap between two genes
 
@@ -76,4 +78,4 @@ The inputs come from the [Ensembl release 115 archive](https://ftp.ensembl.org/p
 - **Yeast** · R64-1-1 (`GCA_000146045.2`). The [reference FASTA](https://ftp.ensembl.org/pub/release-115/fasta/saccharomyces_cerevisiae/dna/Saccharomyces_cerevisiae.R64-1-1.dna.toplevel.fa.gz) and [SGD annotation](https://ftp.ensembl.org/pub/release-115/gtf/saccharomyces_cerevisiae/Saccharomyces_cerevisiae.R64-1-1.115.gtf.gz) are complete.
 - **Fly** · BDGP6.54 (`GCA_000001215.4`). The example retains the `4` record from the [reference FASTA](https://ftp.ensembl.org/pub/release-115/fasta/drosophila_melanogaster/dna/Drosophila_melanogaster.BDGP6.54.dna.toplevel.fa.gz), the header and every row for `4` from the [FlyBase annotation](https://ftp.ensembl.org/pub/release-115/gtf/drosophila_melanogaster/Drosophila_melanogaster.BDGP6.54.115.gtf.gz).
 
-The <a href={useBaseUrl('/downloads/genomes/manifest.json')}>download manifest</a> lists source URLs, SHA-256 checksums and expected results. The [build and validation scripts](https://github.com/twlab/eg3/tree/main/scripts/genome-examples) compare the projects with the original annotations and test both import routes in Chrome.
+The <a href={useBaseUrl('/downloads/genomes/manifest.json')}>download manifest</a> lists source URLs, SHA-256 checksums and expected results. The [build and validation scripts](https://github.com/twlab/eg3/tree/main/scripts/genome-examples) compare the projects with the original annotations and check all three ways to open each example in the full Browser.

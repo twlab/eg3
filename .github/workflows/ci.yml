@@ -74,7 +74,7 @@ jobs:
           node --test scripts/benchmarks/*.test.mjs
           node scripts/benchmarks/run.mjs
 
-      - name: Rebuild real genome examples and verify the four import paths offline
+      - name: Rebuild real genome examples and verify all six import paths offline
         run: |
           node scripts/genome-examples/build.mjs
           node --test scripts/genome-examples/data.test.mjs

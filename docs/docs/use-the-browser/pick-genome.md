@@ -10,13 +10,13 @@ import exampleProject from './img/example.eg3.zip';
 
 When you open the Browser without a link to a particular view, the start page offers three tabs.
 
-- **Choose a genome** lists the available genomes.
+- **Choose a genome** lists the available genomes and lets you [try a project](#try-a-project).
 - **Add custom genome** lets you [open your FASTA and gene annotations together](#fasta-genes), [open a genome project](#genome-project) and group genomes into collections.
 - **Load a session** opens a [saved session file](manage-sessions.md).
 
 In the top bar, **Open 2022 browser** opens the previous version in a new tab. Use the theme switch for dark mode and **Previous sessions** to find local sessions. If you sign in, use **My sessions**.
 
-![The start page of the Browser](./img/pick-genome-start.png)
+![Choose a genome with the yeast and fly examples above the species cards](./img/pick-genome-start.png)
 
 ## Choose a genome
 
@@ -31,6 +31,18 @@ Here, typing `mm` finds mouse assemblies.
 :::tip
 You can also open a genome directly with a link, for example `?genome=hg38`. See [URL parameters](../url-params.md).
 :::
+
+### Try a project
+
+On **Choose a genome**, clear the search box to see **Try a project**. Select **Budding yeast · GAL1** for the complete yeast reference or **Fruit fly chr4 · ey** for chromosome 4 only. The Browser downloads just the selected ZIP from the guide. No sign-in is needed.
+
+Review the assembly ID, opening coordinates, DNA and gene track. Close the dialog to leave your collections unchanged. Choose **Open project** to save the assembly definition in **Example projects** on this device and open a new session. If the ID belongs to a different assembly, enter an unused ID.
+
+![Budding yeast project review showing 17 sequences, the opening region, included DNA and the searchable SGD track](./img/pick-genome-example.png)
+
+Click the coordinates and search for `YBR020W` (GAL1) or `FBgn0005558` (ey). The [walkthrough](./real-genomes.md) shows how to measure the gap between yeast genes or find an extra exon in a fly transcript.
+
+To reopen the example with its DNA and annotations, select it again. For offline use, download a **Project ZIP** from the [walkthrough](./real-genomes.md) while connected and [open the ZIP](#genome-project) from your computer.
 
 ## Genome collections
 
