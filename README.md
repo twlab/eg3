@@ -8,7 +8,7 @@
 
 See how to find a gene, compare ENCODE tracks on the human genome, export a figure and share a view with Go Live.
 
-https://github.com/user-attachments/assets/40522aab-68d7-47b1-874a-0dea293688f9
+https://github.com/user-attachments/assets/a461ef19-b62d-4184-a420-77fdf8f4d119
 
 [Open the Browser](https://epigenomegateway.wustl.edu/browser/) · [English subtitles (SRT)](docs/browser-tour.srt)
 
