@@ -13,6 +13,12 @@ For a production-mode preview of the current source, run `yarn workspace eg3-doc
 
 Both previews and the public guide rebuild the [yeast and fly downloads](../scripts/genome-examples/README.md) offline from the checked-in FASTA and GTF files. The guide offers in-page exploration when its embed package supports project ZIPs (64.2.0 or later).
 
+## Updating the HTML parser dependencies
+
+Docusaurus still uses selectors that call `domutils.isTag`. [domutils 4](https://github.com/fb55/domutils/blob/v4.1.2/src/index.ts) no longer exports it. Four Yarn resolutions in the [workspace manifest](../package.json) route these documentation dependencies through a [private adapter](compat/domutils/index.js). It re-exports the pinned npm package and supplies `isTag` from `domhandler`.
+
+Keep the adapter version distinct from its upstream dependency, using the `-eg3.1` suffix. Yarn Classic can merge identical versions into a single lockfile entry. Check that `yarn.lock` retains a separate npm tarball and integrity hash for `domutils`. Both guide builds run [the selector and SVG checks](scripts/check-domutils.mjs). Remove the adapter and resolutions once the upstream packages support domutils 4 directly.
+
 ## Publishing
 
 1. Open an EG3 PR and review the preview. Merge into `main` after [CI](https://github.com/twlab/eg3/actions/workflows/ci.yml) passes.
