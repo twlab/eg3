@@ -2,6 +2,7 @@ import type { IGenome, ITrackModel } from "wuepgg3-track";
 import { parsePublicFasta } from "wuepgg3-track/src/genome-hub/publicFasta";
 import { refBedUrls } from "wuepgg3-track/src/geneSearch/sources";
 import { isSiteAssemblyId, reserved, validBandRange, validChromosomeName } from "wuepgg3-track/src/genome-hub/chromosomeValidation";
+import type { LocalFastaFiles } from "../fastaBytes";
 import { buildAssembly } from "@/components/genome-hub/assemblyBuilder";
 
 export interface ProjectTrack {
@@ -14,6 +15,7 @@ export interface Project {
   genome: IGenome;
   region: string;
   tracks: ProjectTrack[];
+  reference?: LocalFastaFiles;
 }
 
 export function record(value: unknown): value is Record<string, unknown> {

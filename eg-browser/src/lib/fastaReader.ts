@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { SequenceSource } from "wuepgg3-track";
 import { SequenceData } from "wuepgg3-track/src/models/SequenceData";
-import type { Chromosomes, ReferenceInput } from "./fastaBytes";
+import type { Chromosomes, LocalFastaFiles, ReferenceInput } from "./fastaBytes";
 import type { AssemblyInput, ParsedAssembly, Request } from "./fasta.worker";
 import FastaWorker from "./fasta.worker?worker";
 
@@ -12,6 +12,14 @@ export interface FastaReader extends SequenceSource {
   readonly remote: boolean;
   generatedIndex?: File;
   dispose(): void;
+}
+
+// Associate local files only with their live reader, outside the serializable
+// session, genome definition and track model. Remote URLs never enter this map.
+const localFiles = new WeakMap<FastaReader, LocalFastaFiles>();
+
+export function projectFasta(source?: FastaReader) {
+  return source && localFiles.get(source);
 }
 
 // One worker owns the index, byte cache and any outstanding reads for a
@@ -53,10 +61,12 @@ class ReferenceJob {
 
 function reader(job: ReferenceJob, input: ReferenceInput): FastaReader {
   return {
-    // Keep private URLs and the original FASTA inside the worker.
     filename: "url" in input ? "Remote FASTA" : input.fasta.name,
     remote: "url" in input,
-    dispose: () => job.stop(),
+    dispose() {
+      localFiles.delete(this);
+      job.stop();
+    },
     async getData(region) {
       const intervals = region.getGenomeIntervals();
       const loci = intervals.map(({ chr, start, end }) => ({ chr, start, end }));
@@ -120,6 +130,13 @@ export function useFastaJob() {
         const generated = await worker.run<File | undefined>({ type: "open", input, chromosomes, indexText });
         const source = reader(worker, input);
         if (generated) source.generatedIndex = generated;
+        if ("fasta" in input) {
+          // The builder also accepts pasted index text.
+          const index = typeof input.index === "string"
+            ? new File([input.index], "reference.fa.fai")
+            : input.index ?? generated;
+          if (index) localFiles.set(source, { fasta: input.fasta, index, gzi: input.gzi });
+        }
         return source;
       }, true),
   };

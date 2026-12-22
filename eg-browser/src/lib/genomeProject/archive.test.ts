@@ -76,10 +76,10 @@ it("refuses ambiguous, path-like or reserved names on import and export", async 
 });
 
 it("limits file counts and payload bytes before allocating space for entries", async () => {
-  const members = new Map(Array.from({ length: 304 }, (_, i) => [String(i), member] as const));
-  await expect(writeArchive(members)).rejects.toThrow(/303/);
-  members.delete("303");
-  expect((await readArchive(project(await writeArchive(members)))).size).toBe(303);
+  const members = new Map(Array.from({ length: 307 }, (_, i) => [String(i), member] as const));
+  await expect(writeArchive(members)).rejects.toThrow(/306/);
+  members.delete("306");
+  expect((await readArchive(project(await writeArchive(members)))).size).toBe(306);
   const tooBig = { size: MAX_PROJECT_BYTES + 1 } as File;
   await expect(writeArchive(new Map([["one", tooBig]]))).rejects.toThrow(/256 MiB/);
   await expect(readArchive({ size: MAX_PROJECT_BYTES + 1024 * 1024 } as File)).rejects.toThrow(/256 MiB/);

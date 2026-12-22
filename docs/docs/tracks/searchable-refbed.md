@@ -30,7 +30,7 @@ The example is synthetic. It scales to the first sequence with at least 1,000 ba
 
 ### Reopen or share the track
 
-**With a custom assembly**, click **Add to browser** and then **Tracks → Save Genome Project** to [save the assembly and its searchable tracks together](../use-the-browser/pick-genome.md#genome-project). Open the intact project ZIP from **Add custom genome → Open project**.
+**With a custom assembly**, click **Add to browser** and then **Tracks → Save Genome Project** to [save the assembly and its searchable tracks together](../use-the-browser/pick-genome.md#genome-project). Check **Include local FASTA in the ZIP** to take a small reference and its indexes with the genes. Open the intact project ZIP from **Add custom genome → Open project**.
 
 **For a single track**, use the **Download ZIP** button in **Build Gene Track**. After a refresh, remove any unavailable local row. Extract the track ZIP once and leave its contents compressed. In **Tracks → Local Tracks → Add Local Track**, choose **refBed**, select all three files together and click **Add Track**. For an input named `genes.gtf`, expect these three files.
 

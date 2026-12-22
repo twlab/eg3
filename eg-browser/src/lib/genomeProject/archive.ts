@@ -2,16 +2,16 @@ import { Zip, ZipPassThrough } from "fflate";
 
 import { MAX_PROJECT_BYTES, MAX_PROJECT_TRACKS } from "./limits";
 
-const maxFiles = 3 + MAX_PROJECT_TRACKS * 3;
+const maxFiles = 3 + MAX_PROJECT_TRACKS * 3 + 3; // JSON, gene tracks and an optional BGZF reference
 const maxName = 255;
 const zipOverhead = 22 + maxFiles * (30 + 46 + 16 + 2 * maxName);
-const tooLarge = "A genome project can contain up to 256 MiB of files. Choose fewer tracks.";
+const tooLarge = "A genome project can contain up to 256 MiB of files. Choose fewer tracks or omit the reference.";
 const damaged = "This project ZIP is incomplete or damaged. Choose the original download.";
 const unsupported = "Choose the original EG3 project ZIP. Encrypted, compressed or repacked ZIPs are unsupported.";
 
 function checkCount(count: number) {
   if (!count) throw new Error("The project ZIP is empty.");
-  if (count > maxFiles) throw new Error("A genome project can contain at most 303 files.");
+  if (count > maxFiles) throw new Error("A genome project can contain at most " + maxFiles + " files.");
 }
 
 function checkName(name: string, seen: Set<string>) {
@@ -35,7 +35,7 @@ async function feed(file: Blob, entry: ZipPassThrough) {
   entry.push(new Uint8Array(0), true);
 }
 
-export async function writeArchive(entries: Map<string, File>): Promise<Blob> {
+export function checkEntries(entries: Map<string, File>) {
   checkCount(entries.size);
   const names = new Set<string>();
   let size = 0;
@@ -44,7 +44,10 @@ export async function writeArchive(entries: Map<string, File>): Promise<Blob> {
     size += file.size;
     if (size > MAX_PROJECT_BYTES) throw new Error(tooLarge);
   }
+}
 
+export async function writeArchive(entries: Map<string, File>): Promise<Blob> {
+  checkEntries(entries);
   const parts: Blob[] = [];
   const zip = new Zip((error, bytes) => {
     if (error) throw error;
@@ -86,6 +89,7 @@ export async function readArchive(file: File): Promise<Map<string, File>> {
   const dir = await read(file, start, length);
   const names = new Set<string>();
   const files = new Map<string, File>();
+  const checksums = new Map<string, number>();
   let cursor = 0, offset = 0, total = 0;
   for (let i = 0; i < count; i++) {
     if (cursor + 46 > length || dir.getUint32(cursor, true) !== 0x02014b50) throw new Error(damaged);
@@ -126,14 +130,17 @@ export async function readArchive(file: File): Promise<Map<string, File>> {
       }
       offset += 16;
     }
-    const member = new File([file.slice(payload, payload + size)], name);
-    const entry = new ZipPassThrough(name);
-    entry.ondata = () => {};
-    await feed(member, entry);
-    if ((entry.crc >>> 0) !== dir.getUint32(cursor + 16, true)) throw new Error(damaged);
-    files.set(name, member);
+    files.set(name, new File([file.slice(payload, payload + size)], name));
+    checksums.set(name, dir.getUint32(cursor + 16, true));
     cursor = next;
   }
   if (cursor !== length || offset !== start) throw new Error(damaged);
+  // Validate the complete directory and combined size before reading payloads.
+  for (const [name, member] of files) {
+    const entry = new ZipPassThrough(name);
+    entry.ondata = () => {};
+    await feed(member, entry);
+    if ((entry.crc >>> 0) !== checksums.get(name)) throw new Error(damaged);
+  }
   return files;
 }

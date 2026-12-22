@@ -6,7 +6,12 @@ export const MAX_INDEX_BYTES = 32 * 1024 * 1024;
 export type Chromosomes = IGenome["chromosomes"];
 export type Locus = { chr: string; start: number; end: number };
 export type RemoteReference = { url: string; fai?: string; gzi?: string };
+export type LocalFastaFiles = { fasta: File; index: File; gzi?: File };
 export type ReferenceInput = RemoteReference | { fasta: File; index?: File | string; gzi?: File };
+
+export function localFastaSize({ fasta, index, gzi }: LocalFastaFiles) {
+  return fasta.size + index.size + (gzi?.size ?? 0);
+}
 
 export function fastaFiles(files: FileList | File[]) {
   const entries = Array.from(files);

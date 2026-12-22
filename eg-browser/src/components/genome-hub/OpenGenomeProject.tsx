@@ -6,6 +6,11 @@ import { isSiteAssemblyId } from "wuepgg3-track/src/genome-hub/chromosomeValidat
 import type { Project } from "@/lib/genomeProject/model";
 import { samePublicFasta, savedPublicFasta } from "@/lib/savedPublicFasta";
 import useProjectJob from "@/lib/genomeProject/useProjectJob";
+import { useFastaJob, type FastaReader } from "@/lib/fastaReader";
+import { localFastaSize } from "@/lib/fastaBytes";
+import { fileSize } from "@/lib/fileSize";
+import { useLocalReference } from "@/lib/localReferences";
+import { selectCurrentSession } from "@/lib/sessionPosition";
 import type { RootState } from "@/lib/redux/createStore";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
 import { createSession } from "@/lib/redux/slices/browserSlice";
@@ -28,6 +33,8 @@ export default function OpenGenomeProject({ collection }: { collection: string }
     return () => { mounted.current = false; };
   }, []);
   const job = useProjectJob();
+  const fasta = useFastaJob();
+  const { setReference } = useLocalReference();
   const [project, setProject] = useState<Project>();
   const [filename, setFilename] = useState("");
   const [id, setId] = useState("");
@@ -55,9 +62,10 @@ export default function OpenGenomeProject({ collection }: { collection: string }
     });
   }
 
-  async function open({ genome, tracks, region }: Project) {
+  async function open({ genome, tracks, region, reference }: Project) {
     if (saving || problem) return;
     const active = beginSessionOpen(store.getState);
+    let reader: FastaReader | undefined;
     setSaving(true);
     setError("");
     try {
@@ -72,6 +80,12 @@ export default function OpenGenomeProject({ collection }: { collection: string }
         type: "refbed", name: files[0].name, url: "", label, options: { ...options, label },
         flip, files, fileObj: files[0], metadata: { genome: assembly.name || id },
       }));
+      // Attach only to the new session. A matching, already installed
+      // assembly keeps its saved reference, even if the ZIP carries DNA.
+      if (reference) {
+        reader = await fasta.open(reference, assembly.chromosomes);
+        if (!reader || !mounted.current || !active()) return;
+      }
       if (local) {
         // Another tab may have replaced the local definition during review.
         const all = await GenomeHubManager.getInstance().listCustomGenomes();
@@ -97,10 +111,16 @@ export default function OpenGenomeProject({ collection }: { collection: string }
           title: id + " project", viewRegion: region as GenomeCoordinate,
           additionalTracks: [new TrackModel({ type: "ruler", name: "Ruler" }), ...genes],
         }));
+        const session = selectCurrentSession(store.getState());
+        if (reader && session) {
+          setReference(session, reader);
+          reader = undefined;
+        }
       }
     } catch (e) {
       setError((e as { message?: string })?.message ?? "Could not open this project.");
     } finally {
+      reader?.dispose();
       setSaving(false);
     }
   }
@@ -124,11 +144,19 @@ export default function OpenGenomeProject({ collection }: { collection: string }
         {problem ? <div className="ab-error" role="alert">{problem}</div> : local
           ? <p>This assembly is already on this device. A new session will use it without replacing it.</p>
           : <p>This assembly will be saved in <strong>{collection}</strong> on this device.</p>}
-        {!problem && local && installedFasta && <PublicFastaChoice reference={installedFasta}
+        {!problem && project.reference && <div className="ab-summary ab-dna">
+          <CheckCircleIcon aria-hidden />
+          <div>
+            <strong>DNA included · {project.reference.gzi ? "BGZF FASTA" : "FASTA"} · {fileSize(localFastaSize(project.reference))} with indexes</strong>
+            <p>Opens from the ZIP for this session.{(installedFasta || local?.twoBitURL) &&
+              " Your saved reference stays unchanged and will reconnect on refresh."}</p>
+          </div>
+        </div>}
+        {!problem && !project.reference && local && installedFasta && <PublicFastaChoice reference={installedFasta}
           label="Use the public FASTA saved on this device"
           hint="Opening this assembly connects to its saved reference. Enter a new ID to open offline."
           disabled checked onChange={() => {}} />}
-        {!problem && local?.twoBitURL && !installedFasta &&
+        {!problem && !project.reference && local?.twoBitURL && !installedFasta &&
           <p>This assembly uses its saved 2bit reference. Enter a new ID to open offline.</p>}
         {!problem && project.genome.publicFasta && !samePublicFasta(project.genome.publicFasta, installedFasta) &&
           <PublicFastaChoice reference={project.genome.publicFasta}
@@ -142,16 +170,17 @@ export default function OpenGenomeProject({ collection }: { collection: string }
         </ul>
       </fieldset>
       <div className="ab-bottom">
-        <p>Keep the ZIP to reopen the tracks after a refresh. Only the assembly stays on this device.</p>
+        <p>Keep the ZIP to reopen {project.reference ? "the DNA and tracks" : "the tracks"} after a refresh. Only the assembly stays on this device.</p>
         <div className="ab-actions">
+          {fasta.busy && <button type="button" onClick={fasta.cancel}>Cancel</button>}
           <button type="button" className="ab-primary" disabled={saving || !!problem} onClick={() => void open(project)}>
-            {saving ? "Opening…" : "Open project"}
+            {fasta.busy ? "Connecting DNA…" : saving ? "Opening…" : "Open project"}
           </button>
         </div>
       </div>
     </> : <>
       <h2>Open an assembly with its gene tracks</h2>
-      <p>Use the ZIP from Tracks → Save Genome Project. Your files stay in this browser.</p>
+      <p>Use the ZIP from Tracks → Save Genome Project. If it includes DNA, the reference opens offline too.</p>
       {job.status ? <div className="ab-bottom">
         <p role="status">{job.status}</p>
         <button type="button" onClick={job.cancel}>Cancel</button>

@@ -77,6 +77,7 @@
   .ab-region { grid-template-columns: 1fr 1fr; }
   .ab-region label:first-child { grid-column: 1 / -1; }
 }
+.ab-dna { margin-top: 12px; }
 .ab-project-tracks { max-height: 25vh; overflow-y: auto; }
 .ab-project-tracks li { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
 .ab-project-tracks svg { color: var(--panel-accent); }

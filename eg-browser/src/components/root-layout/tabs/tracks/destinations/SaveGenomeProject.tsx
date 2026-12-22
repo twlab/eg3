@@ -7,6 +7,9 @@ import { suggestAssemblyId } from "@/components/genome-hub/assemblyBuilder";
 import { useNavigation } from "@/components/core-navigation/NavigationStack";
 import Button from "@/components/ui/button/Button";
 import { fileSize } from "@/lib/fileSize";
+import { useLocalReference } from "@/lib/localReferences";
+import { projectFasta } from "@/lib/fastaReader";
+import { localFastaSize, type LocalFastaFiles } from "@/lib/fastaBytes";
 import { MAX_PROJECT_BYTES, MAX_PROJECT_TRACKS } from "@/lib/genomeProject/limits";
 import { interval, openingRegion, projectTrack } from "@/lib/genomeProject/model";
 import useProjectJob from "@/lib/genomeProject/useProjectJob";
@@ -24,22 +27,25 @@ export default function SaveGenomeProject() {
   useMidSizeNavigationTab();
   const session = useAppSelector(selectCurrentSession);
   const genome = useCurrentGenome();
+  const { reference } = useLocalReference(session);
+  const local = projectFasta(reference?.source);
   if (!session?.customGenome) return <p className="eg-import">Open a custom genome to save a project.</p>;
   if (!genome) return <p className="eg-import" role="status">Loading genome…</p>;
   if (!matchesCustomGenome(genome, session.chromosomes)) {
     return <p className="eg-import" role="alert">This assembly has changed. Open the matching genome before saving a project.</p>;
   }
-  return <ProjectForm key={session.id} session={session} genome={genome} />;
+  // Reset consent and cancel any pending export if the attached file changes.
+  const key = session.id + ":" + (local ? reference?.revision : "none");
+  return <ProjectForm key={key} session={session} genome={genome} local={local} />;
 }
 
-function ProjectForm({ session, genome }: { session: BrowserSession; genome: IGenome }) {
+function ProjectForm({ session, genome, local }: { session: BrowserSession; genome: IGenome; local?: LocalFastaFiles }) {
   const { push } = useNavigation();
   const job = useProjectJob();
   const [excluded, setExcluded] = useState(new Set<string | number>());
   const [saved, setSaved] = useState("");
-  const [includeFasta, setIncludeFasta] = useState(true);
-  // A replacement or a signed link attached in this session is never exported.
   const publicFasta = savedPublicFasta(genome.publicFasta);
+  const [mode, setMode] = useState<"none" | "public" | "local">(publicFasta && !local ? "public" : "none");
   const needsId = !isSiteAssemblyId(genome.id);
   const [id, setId] = useState(() => needsId ? suggestAssemblyId(genome.id) : genome.id);
   const tracks = session.tracks.flatMap(t => {
@@ -51,7 +57,10 @@ function ProjectForm({ session, genome }: { session: BrowserSession; genome: IGe
   const other = session.tracks.filter(t => t.type !== "ruler").length - tracks.length;
   const current = !session.selectedRegionSet && interval(sessionRegionLabel(sessionPosition(session)), genome.chromosomes);
   const region = current || openingRegion(genome);
-  const limit = selected.length > MAX_PROJECT_TRACKS || bytes > MAX_PROJECT_BYTES;
+  const referenceBytes = local ? localFastaSize(local) : 0;
+  const tooLarge = bytes + referenceBytes >= MAX_PROJECT_BYTES;
+  const includeLocal = mode === "local" && !!local;
+  const limit = selected.length > MAX_PROJECT_TRACKS || bytes >= MAX_PROJECT_BYTES || (includeLocal && tooLarge);
   const busy = !!job.status;
 
   function change(next: Set<string | number>) {
@@ -61,13 +70,15 @@ function ProjectForm({ session, genome }: { session: BrowserSession; genome: IGe
   }
 
   function download() {
+    if (busy || limit) return;
     setSaved("");
     const { name, chromosomes, cytobands } = genome;
     job.run({ project: {
       genome: {
         id, name, chromosomes, cytobands, defaultRegion: openingRegion(genome),
-        ...(includeFasta && publicFasta && { publicFasta }),
+        ...(mode === "public" && publicFasta && { publicFasta }),
       },
+      ...(includeLocal && { reference: local }),
       region, tracks: selected.map(t => t.track),
     } }, result => {
       if (!("archive" in result)) return;
@@ -114,15 +125,33 @@ function ProjectForm({ session, genome }: { session: BrowserSession; genome: IGe
           </label>)}
         </div>
       </fieldset>
-      {publicFasta && <PublicFastaChoice reference={publicFasta} checked={includeFasta} disabled={busy}
+      {local && <div className="eg-public-fasta-choice">
+        <label>
+          <input type="checkbox" checked={includeLocal} disabled={busy || (tooLarge && !includeLocal)}
+            onChange={e => { setMode(e.target.checked ? "local" : "none"); change(excluded); }} />
+          <span>Include local FASTA in the ZIP</span>
+        </label>
+        <p><strong>{local.fasta.name}</strong> · {fileSize(referenceBytes)} with {local.gzi ? ".fai and .gzi" : ".fai"}</p>
+        <p>{referenceBytes >= MAX_PROJECT_BYTES
+          ? "This reference exceeds the 256 MiB project limit. Save the genes here and reconnect the FASTA separately."
+          : tooLarge
+            ? "These files exceed the 256 MiB project limit. Save without DNA or choose fewer tracks."
+            : "Anyone with this ZIP can read the full DNA sequence and FASTA headers."}</p>
+      </div>}
+      {publicFasta && <PublicFastaChoice reference={publicFasta} checked={mode === "public"} disabled={busy}
         label="Include public FASTA links in the ZIP"
-        hint="Anyone with the ZIP can see these saved links. Temporary references stay in this session."
-        onChange={checked => { setIncludeFasta(checked); setSaved(""); }} />}
-      <p className="eg-import-hint">The ZIP includes chromosome sizes, local gene data and both indexes. DNA sequence, remote tracks and session settings stay out of the ZIP.
+        hint={local ? "Choose the saved links or the local DNA. A project can include only one reference."
+          : "Anyone with the ZIP can see these saved links. Temporary URLs stay in this session."}
+        onChange={checked => { setMode(checked ? "public" : "none"); change(excluded); }} />}
+      <p className="eg-import-hint">{includeLocal
+        ? "The ZIP includes chromosome sizes, local gene tracks, DNA and indexes for offline use."
+        : "The ZIP includes chromosome sizes, local gene data and both indexes. DNA sequence stays on its original device or host."}
+        {" "}Remote tracks and session settings stay out of the ZIP.
         {other > 0 && " " + other + (other === 1 ? " other track is" : " other tracks are") + " excluded."}</p>
       {(limit || job.error) && <p role="alert" className="eg-import-error">{job.error || "Choose up to 100 tracks and 256 MiB of files per project."}</p>}
       {saved && <p role="status">Keep <strong>{saved}</strong> to restore these files after a reload. Go to Add custom genome → Open project.</p>}
       <div className="eg-import-actions">
+        {local && !busy && <span className="eg-import-hint">Data · {fileSize(bytes + (includeLocal ? referenceBytes : 0))} of 256 MiB</span>}
         {busy && <><span role="status">{job.status}</span><button type="button" className="eg-import-link" onClick={job.cancel}>Cancel</button></>}
         <Button backgroundColor="tint" leftIcon={<ArrowDownTrayIcon width={16} aria-hidden />}
           disabled={busy || limit || !selected.length || !isSiteAssemblyId(id)} onClick={download}>Download project ZIP</Button>

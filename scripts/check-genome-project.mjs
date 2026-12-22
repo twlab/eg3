@@ -81,6 +81,7 @@ async function checkPublicFastaProject(page, zip) {
   files["project.json"] = Buffer.from(JSON.stringify({ ...project, region: "chr1:1-40" }));
   const bases = "ACgt".repeat(10);
   const fasta = Buffer.from(">chr1\n" + bases.repeat(2500) + "\n>chr2\n" + "N".repeat(20000) + "\n");
+  const index = "chr1\t100000\t6\t100000\t100001\nchr2\t20000\t100013\t20000\t20001\n";
   const requests = new Set();
   await page.context().route("https://example.org/**", route => {
     const req = route.request();
@@ -89,7 +90,7 @@ async function checkPublicFastaProject(page, zip) {
     if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
     requests.add(req.url());
     if (req.url() === reference.fai) {
-      return route.fulfill({ headers, body: "chr1\t100000\t6\t100000\t100001\nchr2\t20000\t100013\t20000\t20001\n" });
+      return route.fulfill({ headers, body: index });
     }
     const range = /^bytes=(\d+)-(\d+)$/.exec(req.headers().range);
     if (req.url() !== reference.url || !range) return route.abort();
@@ -135,7 +136,35 @@ async function checkPublicFastaProject(page, zip) {
     assert.deepEqual(JSON.parse(new TextDecoder().decode(copy["genome.json"])).publicFasta, expected);
   }
   assert.deepEqual(requests, new Set([reference.url, reference.fai]));
-  console.log("Passed public FASTA project consent, reconnect, same-ID reuse and optional ZIP export.");
+  // A bundled reference takes priority for this session. The installed link
+  // stays available, but must not be requested or included by default.
+  await button(page, "Close").click();
+  await page.getByTitle("Back to genome selection").click();
+  requests.clear();
+  files["project.json"] = Buffer.from(JSON.stringify({ ...project, version: 2, region: "chr1:1-40", reference: "reference.fa" }));
+  const localBases = "TTga".repeat(10);
+  files["reference.fa"] = Buffer.from(fasta.toString().replace(bases, localBases));
+  files["reference.fa.fai"] = Buffer.from(index);
+  await review();
+  await panel.getByText(/saved reference stays unchanged/).waitFor();
+  await button(panel, "Open project").click();
+  await page.waitForFunction(text => Array.from(document.querySelectorAll('svg text[dominant-baseline="middle"]'),
+    node => node.textContent).join("").includes(text), localBases);
+  await button(page, "Tracks").click();
+  await button(page, "Save Genome Project").click();
+  const local = page.getByRole("checkbox", { name: /Include local FASTA in the ZIP/ });
+  assert.ok(!await include.isChecked() && !await local.isChecked());
+  await include.check();
+  await local.check();
+  assert.ok(!await include.isChecked());
+  await include.check();
+  assert.ok(!await local.isChecked());
+  assert.equal(requests.size, 0);
+  await page.reload();
+  await page.waitForFunction(text => Array.from(document.querySelectorAll('svg text[dominant-baseline="middle"]'),
+    node => node.textContent).join("").includes(text), bases);
+  assert.deepEqual(requests, new Set([reference.url, reference.fai]));
+  console.log("Passed FASTA consent, reconnect, same-ID reuse, offline priority and exclusive ZIP export.");
 }
 
 export async function checkGenomeProject(offlineContext, site) {
