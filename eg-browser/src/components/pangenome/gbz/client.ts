@@ -3,8 +3,9 @@ import type { IntervalQuery, SubgraphJson } from "./subgraph";
 
 export type GraphSummary = { name: string; haplotypes: HaplotypeSummary[] };
 type Reference = Pick<PathBounds, "sample" | "contig" | "haplotype">;
+export type GraphInput = File | { url: string };
 interface Operations {
-  open: [File, GraphSummary];
+  open: [GraphInput, GraphSummary];
   bounds: [Reference, PathBounds | null];
   query: [IntervalQuery, SubgraphJson];
 }
@@ -57,7 +58,7 @@ export function createGraphReader() {
       stop("Another graph was opened.");
       instance = start();
     }
-    if (!instance) throw new Error("Reopen the local graph to continue.");
+    if (!instance) throw new Error("Reopen the graph to continue.");
     const worker = instance;
     const id = ++token;
     const reply = await new Promise<Reply>((finish, reject) => {
@@ -77,7 +78,7 @@ export function createGraphReader() {
   }
 
   return {
-    open: (file: File) => request("open", file),
+    open: (input: GraphInput) => request("open", input),
     bounds: (path: Reference) => request("bounds", path),
     query: (interval: IntervalQuery) => request("query", interval),
     dispose() {
