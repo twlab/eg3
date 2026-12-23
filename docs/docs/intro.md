@@ -16,7 +16,14 @@ The **WashU Epigenome Browser** is a web-based genome browser for exploring geno
 
 This documentation describes the current generation of the Browser, available since 2025 at [https://epigenomegateway.wustl.edu/browser/](https://epigenomegateway.wustl.edu/browser/).
 
-## What's new in v64.10
+## What's new in v64.11
+
+**Compare signals across 12 human promoters.** Open hg38 and try the [two-track heatmap example](use-the-browser/apps.md#compare-and-cluster-heatmaps) in **Apps → Gene Plot**. Cluster the rows by H3K4me3 and see how H3K27ac varies across the same promoters. Save one cluster as a new region set or [select points in Scatter Plot](use-the-browser/apps.md#create-a-set-from-selected-points).
+
+- **Calculate a new track.** Follow the [mouse *Pvalb* example](use-the-browser/apps.md#compare-two-signals-at-pvalb) to compare ATAC-seq signals in **Apps → Track Calculations**. Add the result to the view or download a bedGraph.
+- **Check what went into a mean.** New Gene Plot and Scatter Plot analyses average over [covered bases](use-the-browser/apps.md#choose-how-to-average-signal). Measured zeros count and missing bases are excluded. Older saved analyses keep their original method.
+
+### Highlights from v64.10
 
 **Find a dataset and compare it across regions.** On hg38, choose **Tracks → [Search Public Data](use-the-browser/tracks-menu.md#search-public-data)** and try `heart`. Browse WashU and UCSC hubs alongside ENCODE and 4DN files. Open a hub to search the tracks inside it.
 

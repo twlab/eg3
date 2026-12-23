@@ -1,5 +1,14 @@
 # Version history
 
+## 64.11.0
+
+### Calculate signal tracks and compare regions
+
+- In **Apps → [Track Calculations](https://epgg.github.io/use-the-browser/apps#track-calculations)**, combine bigWig or bedGraph signals in the current view or a saved region set. Calculate a difference, ratio, log₂ fold change, replicate mean, z-score or smoothed signal. Add the result as a local track or download it as bedGraph. The result keeps the coordinates you calculated.
+- New Gene Plot and Scatter Plot analyses default to **[Covered bases](https://epgg.github.io/use-the-browser/apps#choose-how-to-average-signal)**. Each base with data counts equally, including measured zeros. Gaps are excluded. Hover to check coverage. Older saved analyses keep their original averaging method.
+- In **Apps → Gene Plot**, [compare up to four heatmaps](https://epgg.github.io/use-the-browser/apps#compare-and-cluster-heatmaps) with aligned rows and synchronized zoom. Sort or cluster regions by the first track and save a cluster as a new region set.
+- In **Apps → Scatter Plot**, [select points with a box or lasso](https://epgg.github.io/use-the-browser/apps#create-a-set-from-selected-points) and choose **Create region set** to inspect those intervals in the Browser.
+
 ## 64.10.0
 
 ### Find public data, compare regions and save a figure record
