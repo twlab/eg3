@@ -99,7 +99,18 @@ On **Choose a genome → [Try a project](docs/docs/use-the-browser/pick-genome.m
 
 ### Continuous integration
 
-GitHub Actions checks pull requests targeting `main` and pushes to `main`. After the frozen install, run the tests and production builds below from the repository root. Use Chrome or set `CHROME_PATH` to a Chromium executable. The refBed and indexed track tests use Python 3 with `pysam` installed. Export `PYTHON` with the path to that interpreter if it differs from `python3`.
+GitHub Actions runs four [CI jobs](.github/workflows/ci.yml) in parallel on every pull request targeting `main` and every push to `main`. The combined **Tests, types and builds** check requires all four to pass.
+
+| Job | What it checks |
+| --- | --- |
+| Unit tests and types | Backend, conversion and release tools, GenomeHub, track and browser tests, and the TypeScript comparison with the base revision |
+| Full browser | Full build, benchmark, real genome imports, browser features and ZIP verification |
+| Basic browser and viewer | Basic build, standalone viewer, supported tracks and ZIP verification |
+| Guide and embedded browser | Local and published guide builds, downloads and packaged browser examples |
+
+Each job has its own checkout. Each browser job tests the files it packaged and compares them with its ZIP. Full runs up to two independent Chrome checks at once, with the benchmark and scrolling check running separately. The RGB peak and indexed annotation scripts test both editions by default. Pass `--full` or `--basic` to either script to reproduce just one job's check.
+
+After the frozen install, run the tests and production builds below from the repository root. Use Chrome or set `CHROME_PATH` to a Chromium executable. The refBed and indexed track tests use Python 3 with `pysam` installed. Export `PYTHON` with the path to that interpreter if it differs from `python3`.
 
 ```bash
 node --test backend/test/*.test.mjs

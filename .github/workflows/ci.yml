@@ -15,27 +15,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  verify:
-    name: Tests, types and builds
+  tests:
+    name: Unit tests and types
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    defaults:
+    defaults: &current
       run:
         working-directory: current
     steps:
-      - name: Check out the proposed code
+      - &checkout
+        name: Check out the proposed code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: current
           persist-credentials: false
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.x
           cache: yarn
           cache-dependency-path: current/yarn.lock
 
-      - name: Install the locked workspace dependencies
+      - &install
+        name: Install the locked workspace dependencies
         run: |
           corepack enable
           yarn install --frozen-lockfile --non-interactive
@@ -43,13 +46,17 @@ jobs:
       - name: Test the serverless stack offline
         run: node --test backend/test/*.test.mjs
 
-      - name: Test the refBed conversion, release and search tools
+      - &python
+        name: Install the pinned refBed test dependency
         run: |
           python3.12 -m venv "$RUNNER_TEMP/refbed"
-          source "$RUNNER_TEMP/refbed/bin/activate"
-          python -m pip install --only-binary=:all: --require-hashes --no-deps -r scripts/refbed-ci.txt
-          python -B -m unittest discover -s scripts
-          python -B scripts/package_refbed.py --check
+          "$RUNNER_TEMP/refbed/bin/python" -m pip install --only-binary=:all: --require-hashes --no-deps -r scripts/refbed-ci.txt
+          echo "PYTHON=$RUNNER_TEMP/refbed/bin/python" >> "$GITHUB_ENV"
+
+      - name: Test the refBed conversion, release and search tools
+        run: |
+          "$PYTHON" -B -m unittest discover -s scripts
+          "$PYTHON" -B scripts/package_refbed.py --check
 
       - name: Test the GenomeHub publishing tools
         run: node --test scripts/genomehub.test.mjs scripts/genark.test.mjs
@@ -66,81 +73,6 @@ jobs:
       - name: Run browser tests
         run: yarn workspace eg-next test
 
-      - name: Build and verify the browser upgrade ZIP
-        run: yarn package:browser
-
-      - name: Check the custom genome example and benchmark protocol
-        run: |
-          node --test scripts/benchmarks/*.test.mjs
-          node scripts/benchmarks/run.mjs
-
-      - name: Rebuild real genome examples and verify all six import paths offline
-        run: |
-          node scripts/genome-examples/build.mjs
-          node --test scripts/genome-examples/data.test.mjs
-          node scripts/genome-examples/check-browser.mjs
-
-      - name: Test toolbar actions and layout in Chrome
-        run: node scripts/check-tools.mjs
-
-      - name: Test many-track scrolling and offscreen export in Chrome
-        run: node scripts/check-many-tracks.mjs
-
-      - name: Package the basic browser and viewer and test basic browsing
-        run: yarn package:basic && node scripts/check-basic.mjs
-
-      - name: Test local RGB peak tracks and SVG export in both builds
-        run: node scripts/check-rgbpeak.mjs
-
-      - name: Test indexed segment and 4DN tracks in both builds
-        run: PYTHON="$RUNNER_TEMP/refbed/bin/python" node scripts/check-indexed-annotations.mjs
-
-      - name: Test on-demand Hi-C and VCF readers in both builds
-        run: |
-          export PYTHON="$RUNNER_TEMP/refbed/bin/python"
-          node scripts/check-hic.mjs
-          node scripts/check-hic.mjs --basic
-          node scripts/check-vcf.mjs
-          node scripts/check-vcf.mjs --basic
-
-      - name: Test Gene Plot and Scatter Plot in Chrome
-        run: PYTHON="$RUNNER_TEMP/refbed/bin/python" node scripts/check-app-plots.mjs
-
-      - name: Test dynamic track creation and playback in Chrome
-        run: node scripts/check-dynamic.mjs
-
-      - name: Test Circlet and Chord interaction views in Chrome
-        run: |
-          node scripts/check-interactions.mjs
-          node scripts/check-interactions.mjs --basic
-
-      - name: Test browser panels in Chrome
-        run: node scripts/check-panels.mjs
-
-      - name: Test linked genome and 3D panels in Chrome
-        run: node scripts/check-linked-views.mjs
-
-      - name: Test navigator and toolbar toggles in Chrome
-        run: node scripts/check-settings.mjs
-
-      - name: Compare tested mirror builds with the release ZIPs
-        run: |
-          node scripts/verify-browser.mjs
-          node scripts/verify-browser.mjs --basic
-
-      - name: Build the documentation
-        run: yarn workspace eg3-docs build
-
-      - name: Test packaged browser in Chrome
-        run: |
-          yarn test:embed
-          node scripts/genome-examples/check-guide.mjs
-
-      - name: Verify the published documentation downloads
-        run: |
-          yarn workspace eg3-docs build:site
-          node scripts/genome-examples/check-guide.mjs
-
       # Compare with the actual base of the PR or push, including its own lockfile.
       - name: Check out the previous revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -155,3 +87,128 @@ jobs:
 
       - name: Check for new browser TypeScript errors
         run: node .github/scripts/check-browser-types.mjs ../base
+
+  full:
+    name: Full browser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults: *current
+    steps:
+      - *checkout
+      - *node
+      - *install
+      - *python
+
+      - name: Build and verify the browser upgrade ZIP
+        run: yarn package:browser
+
+      - name: Check the custom genome example and benchmark protocol
+        run: |
+          node --test scripts/benchmarks/*.test.mjs
+          node scripts/benchmarks/run.mjs
+
+      - name: Rebuild and verify the real genome examples
+        run: |
+          node scripts/genome-examples/build.mjs
+          node --test scripts/genome-examples/data.test.mjs
+
+      # Read-only checks use separate Chrome processes. Keep the benchmark
+      # and scrolling measurements outside the concurrent group.
+      - name: Test panels, genome imports, toolbar, navigation and linked views in Chrome
+        run: |
+          node --test --test-concurrency=2 --test-reporter=spec \
+            scripts/check-panels.mjs scripts/genome-examples/check-browser.mjs \
+            scripts/check-settings.mjs scripts/check-tools.mjs scripts/check-linked-views.mjs
+
+      - name: Test many-track scrolling and offscreen export in Chrome
+        run: node scripts/check-many-tracks.mjs
+
+      - name: Test RGB peaks, indexed segments and 4DN tracks
+        run: |
+          node scripts/check-rgbpeak.mjs --full
+          node scripts/check-indexed-annotations.mjs --full
+
+      - name: Test on-demand Hi-C and VCF readers
+        run: |
+          node scripts/check-hic.mjs
+          node scripts/check-vcf.mjs
+
+      - name: Test Gene Plot and Scatter Plot in Chrome
+        run: node scripts/check-app-plots.mjs
+
+      - name: Test dynamic track creation and playback in Chrome
+        run: node scripts/check-dynamic.mjs
+
+      - name: Test Circlet and Chord interaction views in Chrome
+        run: node scripts/check-interactions.mjs
+
+      - name: Compare the tested Full build with its release ZIP
+        run: node scripts/verify-browser.mjs
+
+  basic:
+    name: Basic browser and viewer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults: *current
+    steps:
+      - *checkout
+      - *node
+      - *install
+      - *python
+
+      - name: Package the basic browser and viewer and test basic browsing
+        run: yarn package:basic && node scripts/check-basic.mjs
+
+      - name: Test RGB peaks, indexed segments and 4DN tracks
+        run: |
+          node scripts/check-rgbpeak.mjs --basic
+          node scripts/check-indexed-annotations.mjs --basic
+
+      - name: Test on-demand Hi-C and VCF readers
+        run: |
+          node scripts/check-hic.mjs --basic
+          node scripts/check-vcf.mjs --basic
+
+      - name: Test Circlet and Chord interaction views in Chrome
+        run: node scripts/check-interactions.mjs --basic
+
+      - name: Compare the tested Basic build with its release ZIP
+        run: node scripts/verify-browser.mjs --basic
+
+  guide:
+    name: Guide and embedded browser
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults: *current
+    steps:
+      - *checkout
+      - *node
+      - *install
+
+      - name: Build the documentation
+        run: yarn workspace eg3-docs build
+
+      - name: Test packaged browser in Chrome
+        run: |
+          yarn test:embed
+          node scripts/genome-examples/check-guide.mjs
+
+      - name: Verify the published documentation downloads
+        run: |
+          yarn workspace eg3-docs build:site
+          node scripts/genome-examples/check-guide.mjs
+
+  # Keep the existing combined check. A missing or skipped job must not pass.
+  verify:
+    name: Tests, types and builds
+    runs-on: ubuntu-24.04
+    needs: [tests, full, basic, guide]
+    if: always()
+    timeout-minutes: 2
+    steps:
+      - name: Require all four jobs to pass
+        run: |
+          test "${{ needs.tests.result }}" = success
+          test "${{ needs.full.result }}" = success
+          test "${{ needs.basic.result }}" = success
+          test "${{ needs.guide.result }}" = success
