@@ -15,7 +15,7 @@ On smaller screens, scroll or drag the lower-right corner of the panel to see mo
 - [Region Set View](#region-set-view) displays genes or regions side by side.
 - [Track Calculations](#track-calculations) combines signals into a new track or a downloadable bedGraph.
 - [Choose how to average signal](#choose-how-to-average-signal) explains how both plot tools handle gaps and measured zeros.
-- [Gene Plot](#gene-plot) summarizes a numerical track over a gene or region set.
+- [Gene Plot](#gene-plot) summarizes signal over regions and [compares up to four heatmaps](#compare-and-cluster-heatmaps).
 - [Scatter Plot](#scatter-plot) compares two numerical tracks over a gene or region set.
 - [Save and reopen an analysis](#save-and-reopen-an-analysis) covers figures, tables and plot settings.
 - [Session](#session) lets guests save, share and load sessions.
@@ -196,6 +196,23 @@ Drag a rectangle to zoom in, or use **+** and **−**. Choose **Pan** to move ar
 
 Choose [**Export**](#save-and-reopen-an-analysis) to save the figure, values or complete analysis.
 
+### Compare and cluster heatmaps
+
+To try the controls without loading any tracks, open **hg38**, download the <a href={useBaseUrl('/downloads/plots/hg38-promoters-comparison.json')} download="hg38-promoters-comparison.json">12-promoter heatmap comparison</a> and choose **Apps → Gene Plot → Open analysis**. This example uses the H3K4me3 and H3K27ac signals listed above, with 50 bins per promoter and **Covered bases** averaging.
+
+![Aligned heatmaps of 12 promoters in three groups from the H3K4me3 track, with H3K27ac alongside on a shared scale](./img/apps-promoter-comparison.png)
+
+To compare your own signals, choose a region set, the first numerical track and **Heatmap**. Click **Compare track** for each additional signal, up to four tracks total. Choose the tracks and click **Plot**.
+
+- Each row follows the same interval across all panels. Zoom or pan in one panel to move them together. Hover over a bin to read every track at that position.
+- Each track starts with its own color scale. Choose **Shared scale** to compare magnitudes when the tracks use comparable units. Gray marks bins with no data.
+- **Rows** changes the order across every panel using the first track. Choose **Highest mean first** or **Lowest mean first** to rank regions by signal. Covered bases weight each bin by its coverage. Legacy mode weights bins equally. **Peak position** sorts by the first maximum from 5′ to 3′. Rows with no data come last.
+- **Cluster by signal** groups similar profiles. Choose two to six clusters. In the example, cluster 1 contains GAPDH and cluster 2 contains MYC and TP53. The second track follows that order and does not influence the groups.
+
+The Browser runs deterministic k-means locally on the first track’s bin scores, using Euclidean distance without rescaling each row. Only profiles with data in every bin and the most common complete row length participate. Ties favor the longer length. Other rows appear as **Unassigned**. Identical profiles or small sets can yield fewer groups than requested.
+
+Choose **Create region set** to save the full order or a single group under **Save rows**. Enter a name, click **Save set**, then **Enter View** to inspect the tracks. Saving uses the plotted intervals including flanks, so the new set starts with zero additional flanking bases. Zooming does not remove rows. The source set stays unchanged.
+
 ## Scatter Plot
 
 Each point represents one region. Its horizontal and vertical positions show the mean values of the two selected tracks in that region. The plot displays their Pearson correlation as `R`.
@@ -212,6 +229,14 @@ Hover over a point to see its two values and the region name. In this example th
 
 Use **Box select** or **Lasso select** to highlight a group of points. The selection count appears above the plot. The correlation still describes all plotted pairs. **Reset axes** clears the selection and restores the full view. Choose **Export → PNG** to save the current view.
 
+### Create a set from selected points
+
+Choose **Box select** or **Lasso select** and drag around the points you want. Click **Create region set**, review the selected names, enter a new name and click **Save set**. Choose **Enter View** to inspect those intervals or find the set later in **Apps → Region Set View**. **Clear selection** keeps your zoom level.
+
+![The GAPDH point selected for a new region set in Scatter Plot](./img/apps-scatter-region-set.png)
+
+The new set keeps the plotted windows, strands and original region order. Regions without both measurements have no point to select. Duplicate region names get unique suffixes. Saving a set leaves the original plot and its correlation intact.
+
 ## Save and reopen an analysis
 
 Try the 12-promoter example without loading any tracks. Download the <a href={useBaseUrl('/downloads/plots/hg38-promoters-gene.json')} download="hg38-promoters-gene.json">Gene Plot analysis</a> or <a href={useBaseUrl('/downloads/plots/hg38-promoters-scatter.json')} download="hg38-promoters-scatter.json">Scatter Plot analysis</a>. Open **hg38**, choose the matching tool under **Apps**, click **Open analysis** and select the downloaded JSON. You should see 50 boxes or 12 points with `R = 0.7825`.
@@ -224,9 +249,9 @@ Click **Export** above either chart. Zooming, hiding a line or selecting points 
 
 | Format | What you get |
 | --- | --- |
-| SVG | Editable axes, labels and marks. The heatmap cells form one embedded image. |
+| SVG | Editable axes, labels and marks. Each heatmap panel embeds its own image. |
 | PNG | The current view at 1× to 4×. The default 3× gives 2700 × 1800 pixels. |
-| TSV or CSV | All bin values or regional means with names, intervals, strand and track labels. |
+| TSV or CSV | All bin values or regional means with names, intervals, strand and track labels. Heatmap tables follow the displayed order and include the original region ID, display row, track ID and cluster. |
 | JSON | The plotted values, assembly, intervals, tracks, settings, zoom and selections for **Open analysis**. |
 | ZIP | `figure.svg`, `figure.png`, `values.tsv`, `analysis.json` and a `README.txt` describing the calculation. Box plots also include `summary.tsv` with quartiles, whiskers and outlier counts. |
 
@@ -234,7 +259,9 @@ Click **Export** above either chart. Zooming, hiding a line or selecting points 
 
 If you saved a ZIP, extract it first. In the original assembly, choose **Apps → Gene Plot** or **Apps → Scatter Plot**, then **Open analysis** and select the JSON. Opening reads the saved values locally. It leaves the current session alone and makes no requests to the track URLs in the file.
 
-Opening a file also restores **Average**. Version 1 files, including both promoter examples, use the legacy method for that tool. Version 2 files store the `covered-bases` method and the number of covered bases behind each value.
+Opening a file also restores **Average**. Version 1 files, including the original box and scatter examples, use the legacy method for that tool. Version 2 files store the `covered-bases` method and the number of covered bases behind each value.
+
+A saved heatmap comparison restores all panels, row order, cluster assignments and color scales. New heatmaps start at the top. Older files without row settings keep their original bottom-first orientation until you choose a new order. In a clustered table, group 0 means unassigned.
 
 To repeat the calculation, keep the **Saved** region set selected. Check the numerical tracks and click **Plot**. To compare methods on the same intervals, change **Average** and click **Plot** again. The browser preselects a remote track only when its address, type, index and chromosome naming match a single track in the current view. Add missing tracks or reopen local files first. The saved intervals already include the flanks. Updated source files can produce different values.
 

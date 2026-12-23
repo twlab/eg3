@@ -7,6 +7,7 @@ import { isLiveUrl } from "../../../../../../../backend/api/live/view.mjs";
 import { version } from "../../../../../../package.json";
 import { genePlotBins, isPair, scatterFromMeans, type PlotProps, type ScatterMean } from "./plotData";
 import { plotExtent, type Pair, type View } from "./plotGeometry";
+import { clusterWidth, type ProfileOrder } from "./profileOrder";
 
 export const binCounts = [50, 60, 70, 80, 90, 100];
 export const fileLimit = 32 * 1024 * 1024;
@@ -30,6 +31,11 @@ type Interval = {
   strand: string;
 };
 
+// Matrices and group assignments stay in input order. A heatmap's indices
+// describe its top-to-bottom order, shared across all tracks.
+export type HeatLayout = { order: ProfileOrder; k: number; indices: number[]; groups: number[]; shared?: boolean };
+export type HeatMatrix = { values: (number | null)[][]; coveredBases?: number[][] };
+
 export type PlotAnalysis = {
   format: "eg3-plot";
   browserVersion: string;
@@ -44,6 +50,8 @@ export type PlotAnalysis = {
   selected: number[];
   hidden: number[];
   page: number;
+  layout?: HeatLayout;
+  comparisons?: HeatMatrix[];
 } & (
   | { version: 1; kind: GeneKind; dataPoints: number; values: number[][] }
   | { version: 1; kind: "scatter"; size: number; means: ScatterMean[] }
@@ -132,8 +140,12 @@ export function chartData(a: PlotAnalysis): PlotProps {
 
 export function analysisJSON(a: PlotAnalysis) {
   if (a.regions.length > maxRegions) throw new Error("Save up to 10,000 regions per analysis or download the table.");
-  if (a.kind !== "scatter" && a.values.some(row => row.some(v => !(a.version === 2 && v === null) && !Number.isFinite(v)))) {
-    throw new Error("A bin has a non-finite value. Check the source track.");
+  if (a.kind !== "scatter") {
+    for (const matrix of [a, ...(a.comparisons ?? [])]) {
+      if (matrix.values.some(row => row.some(v => !(a.version === 2 && v === null) && !Number.isFinite(v)))) {
+        throw new Error("A bin has a non-finite value. Check the source track.");
+      }
+    }
   }
   const text = JSON.stringify(a, null, a.version === 1 ? 2 : undefined) + "\n";
   if (new Blob([text]).size > fileLimit) throw new Error("This analysis exceeds 32 MiB. Use a smaller set or save the table.");
@@ -200,6 +212,28 @@ function indices(value: unknown, count: number) {
   return ids;
 }
 
+function readLayout(value: unknown, count: number): HeatLayout {
+  const layout = record(value);
+  const { order, shared } = layout;
+  check(shared === undefined || typeof shared === "boolean");
+  check(order === "original" || order === "high" || order === "low" || order === "peak" || order === "cluster");
+  const k = integer(layout.k, 2, 6);
+  const rows = indices(list(layout.indices, count), count);
+  if (order === "original") check(rows.every((id, i) => id === i));
+  const groups = list(layout.groups, count).map(g => integer(g, 0, order === "cluster" ? k : 0));
+  if (order === "cluster") {
+    // The figure labels contiguous groups from 1 through the number of
+    // occupied clusters. Unassigned rows come last, even if all are missing.
+    let previous = 0;
+    for (const i of rows) {
+      const group = groups[i];
+      check(!group || (previous <= group && group <= previous + 1));
+      previous = group || k + 1;
+    }
+  }
+  return { order, k, indices: rows, groups, ...(shared !== undefined && { shared }) };
+}
+
 function readAxis(value: unknown, [lo, hi]: Pair): Pair {
   const [a, b] = list(value, 2);
   const tolerance = (hi - lo) * 1e-8;
@@ -244,9 +278,14 @@ export function readAnalysis(raw: string, scatter: boolean, genomeId: string, ge
   check(type === 0 || type === 1 || type === 2);
   const flanking: IFlankingStrategy = { type, upstream: integer(f.upstream, Number.MIN_SAFE_INTEGER),
     downstream: integer(f.downstream, Number.MIN_SAFE_INTEGER) };
+  check(kind === "heatmap" || (a.layout === undefined && a.comparisons === undefined));
+  const layout = a.layout === undefined ? undefined : readLayout(a.layout, regions.length);
+  const extra = a.comparisons === undefined ? [] : list(a.comparisons);
+  check(extra.length <= 3 && (!extra.length || layout));
   const common = {
     format: analysisHeader.format, browserVersion: text(a.browserVersion), genome: genomeId, regions,
-    tracks: list(a.tracks, scatter ? 2 : 1).map(readTrack), setName: text(a.setName),
+    tracks: list(a.tracks, scatter ? 2 : 1 + extra.length).map(readTrack), setName: text(a.setName),
+    ...(layout && { layout }),
     flanking, color: paint(a.color), page: integer(a.page, 0, kind === "line" ? regions.length - 1 : 0),
     hidden: indices(a.hidden, kind === "line" ? regions.length : 0),
   };
@@ -275,33 +314,48 @@ export function readAnalysis(raw: string, scatter: boolean, genomeId: string, ge
     const dataPoints = integer(a.dataPoints);
     check(binCounts.includes(dataPoints));
     const selected = indices(a.selected, 0);
-    const rows = list(a.values, regions.length);
+    const sources = [a, ...extra.map(record)];
     if (a.version === 1) {
-      const values = rows.map((item, i) => {
-        const { start, end } = regions[i];
-        const row = list(item, genePlotBins(start, end, dataPoints).lefts.length);
-        check(row.every(v => typeof v === "number" && Number.isFinite(v)));
-        return row as number[];
+      const [primary, ...comparisons] = sources.map(source => {
+        check(source.coveredBases === undefined);
+        const values = list(source.values, regions.length).map((item, i) => {
+          const { start, end } = regions[i];
+          const row = list(item, genePlotBins(start, end, dataPoints).lefts.length);
+          check(row.every(v => typeof v === "number" && Number.isFinite(v)));
+          return row as number[];
+        });
+        return { values };
       });
-      result = { ...common, version: 1, kind, values, dataPoints, selected };
+      result = { ...common, version: 1, kind, ...primary, dataPoints, selected,
+        ...(comparisons.length > 0 && { comparisons }) };
     } else {
-      const counts = list(a.coveredBases, regions.length);
-      const coveredBases: number[][] = [];
-      const values = rows.map((item, i) => {
-        const { start, end, strand } = regions[i];
-        const { lefts, rights, genomicIndex } = genePlotBins(start, end, dataPoints, strand !== "-");
-        const row = list(item, lefts.length);
-        const bases = list(counts[i], lefts.length);
-        coveredBases.push(row.map((v, b) => {
-          check(v === null || (typeof v === "number" && Number.isFinite(v)));
-          const k = genomicIndex(b);
-          return coverage(v, bases[b], rights[k] - lefts[k]);
-        }));
-        return row as (number | null)[];
+      const [primary, ...comparisons] = sources.map(source => {
+        const counts = list(source.coveredBases, regions.length);
+        const coveredBases: number[][] = [];
+        const values = list(source.values, regions.length).map((item, i) => {
+          const { start, end, strand } = regions[i];
+          const { lefts, rights, genomicIndex } = genePlotBins(start, end, dataPoints, strand !== "-");
+          const row = list(item, lefts.length);
+          const bases = list(counts[i], lefts.length);
+          coveredBases.push(row.map((v, b) => {
+            check(v === null || (typeof v === "number" && Number.isFinite(v)));
+            const k = genomicIndex(b);
+            return coverage(v, bases[b], rights[k] - lefts[k]);
+          }));
+          return row as (number | null)[];
+        });
+        check(coveredBases.some(row => row.some(n => n > 0)));
+        return { values, coveredBases };
       });
-      check(coveredBases.some(row => row.some(n => n > 0)));
-      result = { ...common, version: 2, method: "covered-bases", kind, values, coveredBases, dataPoints, selected };
+      result = { ...common, version: 2, method: "covered-bases", kind, ...primary, dataPoints, selected,
+        ...(comparisons.length > 0 && { comparisons }) };
     }
+  }
+  if (layout?.order === "cluster" && result.kind === "heatmap") {
+    const lengths = result.values.map(row => row.some(v => v === null) ? 0 : row.length);
+    const width = clusterWidth(lengths);
+    check(lengths.every((length, i) => (length > 0 && length === width) === (layout.groups[i] > 0)),
+      "The saved clusters do not match the measured heatmap profiles.");
   }
   if (a.view !== undefined) {
     const view = record(a.view);

@@ -105,3 +105,24 @@
 .eg-plot-downloads button[aria-label="Download ZIP"]:hover { background: #125282; }
 .eg-plot-downloads button:disabled { opacity: .6; cursor: progress; }
 .eg-plot-export p { font-size: 12px; margin: 0; }
+.eg-plot-regions {
+  display: grid;
+  gap: 6px;
+  padding: 7px 12px;
+  background: var(--panel-header);
+  border-bottom: 1px solid var(--panel-line);
+}
+.eg-plot-regions > label, .eg-plot-regions > .eg-app-row > label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  font-weight: 600;
+}
+.eg-plot-regions select { min-width: 0; font-weight: 400; }
+.eg-plot-regions > .eg-app-row > button:last-child { margin-left: auto; }
+.eg-plot-regions input[type=checkbox] { width: 15px; height: 15px; }
+.eg-plot-regions p { font-size: 12px; }
+.eg-plot-regions form { padding: 8px 0 3px; border-top: 1px solid var(--panel-line); }
+.eg-plot-regions form p { margin: 6px 0 0; }
+.eg-plot-regions .eg-plot-clear { color: var(--panel-accent); cursor: pointer; }

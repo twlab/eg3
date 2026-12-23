@@ -53,3 +53,27 @@ it("exports tables without reading the SVG and sanitizes the source name only in
   expect(file.type).toBe("text/csv;charset=utf-8");
   expect(await file.text()).toContain("hg38,β / cells,");
 });
+
+it("includes the row and cluster conventions in a comparison archive and rejects a missing raster", async () => {
+  const heat: PlotAnalysis = {
+    ...scatter, kind: "heatmap", selected: [], dataPoints: 50,
+    layout: { order: "cluster", k: 2, indices: [2, 1, 0], groups: [2, 1, 1], shared: true },
+    values: [1, 2, 3].map(n => Array(50).fill(n)), comparisons: [{ values: [4, 5, 6].map(n => Array(50).fill(n)) }],
+  };
+  vi.mocked(pngBlob).mockResolvedValueOnce(new Blob());
+  const zip = await plotArchive(heat, "<svg/>", { svg: "<svg/>", width: 900, height: 600 });
+  const files = unzipSync(new Uint8Array(await zip.arrayBuffer()));
+  const readme = strFromU8(files["README.txt"]);
+  expect(readme).toContain("Deterministic k-means");
+  expect(readme).toContain("Color scales are shared");
+  expect(readme).toContain("Cluster 0 means unassigned");
+  expect(readme).toContain("display_row starts at 1 at the top");
+  expect(strFromU8(files["values.tsv"]).trim().split("\n")).toHaveLength(301);
+  const svg = {
+    cloneNode: () => ({
+      removeAttribute() {}, setAttribute() {},
+      querySelectorAll: (selector: string) => selector.startsWith("image") ? [{}] : [],
+    }),
+  } as unknown as SVGSVGElement;
+  await expect(downloadPlot(svg, heat, "svg", 1)).rejects.toThrow(/could not be drawn/);
+});

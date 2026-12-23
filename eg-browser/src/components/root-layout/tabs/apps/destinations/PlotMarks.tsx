@@ -9,7 +9,7 @@ const missingPixel = [missing.r, missing.g, missing.b, 255];
 
 // Encode one pixel per bin, keeping large sets out of the DOM. The raster is
 // embedded in the SVG so downloaded heatmaps never need an external resource.
-function heatmap(rows: GenePlotData["rows"]) {
+function heatmap(rows: GenePlotData["rows"], domain?: [number, number]) {
   let cols = 0,
     low = 0,
     high = 0;
@@ -28,6 +28,7 @@ function heatmap(rows: GenePlotData["rows"]) {
   }
   if (!hasValues) return { error: "No signal values to display." };
 
+  if (domain) [low, high] = domain;
   const middle = low < 0 && high > 0 ? 0 : (low + high) / 2;
   const neutral = rgb("#fff9eb");
   const blue = low === high ? neutral : rgb("#18479b");
@@ -73,9 +74,11 @@ export const Heatmap = memo(function Heatmap({
   x,
   y,
   font,
-}: GenePlotData & { x: Scale; y: Scale; font: number }) {
+  domain,
+  compact,
+}: GenePlotData & { x: Scale; y: Scale; font: number; domain?: [number, number]; compact?: boolean }) {
   const id = `eg-heatmap-${useId().replace(/:/g, "")}`;
-  const image = useMemo(() => heatmap(rows), [rows]);
+  const image = useMemo(() => heatmap(rows, domain), [rows, domain]);
   const [left, right] = x.range();
   const [bottom, top] = y.range();
   if (!image.url)
@@ -102,14 +105,20 @@ export const Heatmap = memo(function Heatmap({
           height={y(-0.5) - y(rows.length - 0.5)}
         />
       </svg>
-      <g transform={`translate(${right + 16},0)`}>
-        <defs>
-          <linearGradient id={id} x1="0%" x2="0%" y1="100%" y2="0%" colorInterpolation="sRGB">
-            <stop offset={0} stopColor={blue.formatHex()} />
-            <stop offset={low === high ? 0.5 : (middle - low) / (high - low)} stopColor={neutral.formatHex()} />
-            <stop offset={1} stopColor={red.formatHex()} />
-          </linearGradient>
-        </defs>
+      <defs>
+        <linearGradient id={id} x1="0%" x2={compact ? "100%" : "0%"} y1={compact ? "0%" : "100%"} y2="0%" colorInterpolation="sRGB">
+          <stop offset={0} stopColor={blue.formatHex()} />
+          <stop offset={low === high ? 0.5 : (middle - low) / (high - low)} stopColor={neutral.formatHex()} />
+          <stop offset={1} stopColor={red.formatHex()} />
+        </linearGradient>
+      </defs>
+      {compact ? <g fontSize={font * 0.86}>
+        <rect x={left} y={top - 15} width={right - left} height={7} fill={`url(#${id})`} />
+        <text x={left} y={top - 20}>{tickText(low)}</text>
+        {low < 0 && high > 0 && Math.abs(low / (high - low)) > 0.3 && Math.abs(high / (high - low)) > 0.3 &&
+          <text x={left + (right - left) * (-low / (high - low))} y={top - 20} textAnchor="middle">0</text>}
+        {low !== high && <text x={right} y={top - 20} textAnchor="end">{tickText(high)}</text>}
+      </g> : <g transform={`translate(${right + 16},0)`}>
         <rect y={top} width="14" height={legendBottom - top} fill={`url(#${id})`} />
         {hasMissing && (
           <g transform={`translate(0,${bottom - 7})`}>
@@ -125,7 +134,7 @@ export const Heatmap = memo(function Heatmap({
             </text>
           </g>
         ))}
-      </g>
+      </g>}
     </>
   );
 });

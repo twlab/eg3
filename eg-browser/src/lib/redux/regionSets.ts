@@ -98,7 +98,9 @@ export const changeRegionSet = (sessionId: string, change: Change) =>
     }
     if (!change.original) {
       if (change.type === "save") {
-        dispatch(updateCurrentSession({ regionSets: [...sets, { ...change.set, id: generateUUID() }] }));
+        const id = generateUUID();
+        dispatch(updateCurrentSession({ regionSets: [...sets, { ...change.set, id }] }));
+        return id;
       }
       return;
     }

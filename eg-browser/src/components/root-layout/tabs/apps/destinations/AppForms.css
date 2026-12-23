@@ -106,3 +106,6 @@
 .eg-calc-preview caption { text-align: left; color: var(--panel-muted); padding-bottom: 5px; }
 .eg-calc-preview :is(td,th) { text-align: right; border-bottom: 1px solid var(--panel-line); padding: 3px 8px; }
 .eg-calc-preview :is(td,th):first-child { text-align: left; }
+.eg-plot-track { display: flex; flex: 1 1 190px; min-width: 0; gap: 2px; align-items: end; }
+.eg-plot-track .eg-app-field { flex: 1; }
+.eg-plot-track .eg-app-icon { flex: none; }

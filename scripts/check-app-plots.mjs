@@ -185,6 +185,67 @@ for name, means in tracks.items():
   const raster = Buffer.from(encoded[1], "base64");
   assert.deepEqual([raster.readUInt32BE(16), raster.readUInt32BE(20)], [50, 3]);
 
+  // Sort the first signal once and keep companion tracks aligned, including
+  // uncovered rows. The second panel's tooltip must use its own coordinates.
+  await select("Numerical track", "Alpha");
+  await tool("Compare track").click();
+  await select("Comparison 1", "Beta");
+  await tool("Compare track").click();
+  await select("Comparison 2", "Sparse");
+  await tool("Plot").click();
+  const heat = svg("heatmap");
+  await heat.locator("image").nth(2).waitFor();
+  const beforeOrdering = trackReads;
+  await select("Rows", "Highest mean first");
+  await heat.getByText("Highest mean first", { exact: true }).waitFor();
+  const sorted = JSON.parse(await download("JSON"));
+  assert.deepEqual(sorted.layout.indices, [2, 1, 0]);
+  assert.equal(sorted.comparisons.length, 2);
+  assert.equal(sorted.comparisons[1].values[2][0], null);
+  const firstPair = await heat.locator(".eg-plot-area").nth(1).locator("rect[fill=transparent]").boundingBox();
+  await page.mouse.move(firstPair.x + firstPair.width / 100, firstPair.y + firstPair.height / 6);
+  await tooltip.filter({ hasText: /Sparse\s+No coverage/ }).waitFor();
+  assert.match(await tooltip.innerText(), /Alpha\s+2\.5.+[\s\S]*Beta\s+1\.5/);
+  await page.mouse.move(firstPair.x + 8, firstPair.y + 18);
+  await page.mouse.down();
+  await page.mouse.move(firstPair.x + firstPair.width / 2, firstPair.y + firstPair.height / 2, { steps: 4 });
+  await page.mouse.up();
+  const widths = await heat.locator("image").evaluateAll(nodes => nodes.map(n => Number(n.getAttribute("width"))));
+  assert.ok(widths[0] > 1.9 * firstPair.width * 900 / (await heat.boundingBox()).width);
+  assert.equal(new Set(widths).size, 1);
+  await tool("Reset axes").click();
+  const orderedTable = csvParse((await download("CSV")).toString());
+  assert.equal(orderedTable.length, 450);
+  assert.deepEqual([0, 50, 100].map(i => [orderedTable[i].display_row, orderedTable[i].region_id,
+    orderedTable[i].track_id, orderedTable[i].value]), [["1", "3", "1", "2.5"], ["1", "3", "2", "1.5"], ["1", "3", "3", ""]]);
+  await select("Rows", "Cluster by signal");
+  await panel.getByText(/K-means uses/).waitFor();
+  await panel.getByLabel("Shared scale").check();
+  const composite = unzipSync(await download("ZIP"));
+  const grouped = JSON.parse(Buffer.from(composite["analysis.json"]));
+  assert.equal(grouped.layout.shared, true);
+  assert.deepEqual(grouped.layout.groups, [3, 2, 1]);
+  assert.equal(Buffer.from(composite["figure.svg"]).toString().match(/<image /g).length, 3);
+  checkPng(composite["figure.png"], 3);
+  await select("Rows", "Lowest mean first");
+  await heat.getByText("Lowest mean first", { exact: true }).waitFor();
+  await openAnalysis(Buffer.from(composite["analysis.json"]));
+  await panel.getByText(/K-means uses/).waitFor();
+  assert.deepEqual(JSON.parse(await download("JSON")), grouped);
+  assert.equal(trackReads, beforeOrdering);
+  await tool("Create region set").click();
+  await panel.getByRole("combobox", { name: "Save rows" }).selectOption("1");
+  await panel.getByLabel("New set name").fill("High signal");
+  await tool("Save set").click();
+  await panel.getByText(/Saved “High signal”/).waitFor();
+  await tool("Remove comparison 2").click();
+  await tool("Remove comparison 1").click();
+  await select("Region set", "High signal");
+  await tool("Plot").click();
+  await heat.locator("image").waitFor();
+  assert.deepEqual(JSON.parse(await download("JSON")).regions, [sorted.regions[2]]);
+  await select("Region set", "Example");
+
   // The weighted heatmap and its exports must distinguish a gap from a measured zero.
   await select("Numerical track", "Sparse");
   await tool("Plot").click();
@@ -265,11 +326,26 @@ for name, means in tracks.items():
   await openAnalysis(scatterFile);
   await panel.locator(".eg-plot-tools").getByText(/1 selected/).waitFor();
   assert.equal(trackReads, beforeScatter);
+  await tool("Create region set").click();
+  await panel.getByLabel("New set name").fill("Example");
+  await tool("Save set").click();
+  await panel.getByText(/name is in use/).waitFor();
+  await panel.getByLabel("New set name").fill("Selected point");
+  await tool("Save set").click();
+  await panel.getByText(/Saved “Selected point”/).waitFor();
+  await tool("Clear selection").click();
+  assert.equal(await tool("Create region set").count(), 0);
   await tool("Plot").click();
   await points.first().waitFor();
   const rerun = JSON.parse(await download("JSON"));
   assert.deepEqual(rerun.means, scatter.means);
   assert.deepEqual(rerun.regions, scatter.regions);
+
+  await select("Region set", "Selected point");
+  await tool("Plot").click();
+  await points.first().waitFor();
+  assert.deepEqual(JSON.parse(await download("JSON")).regions, [scatter.regions[0]]);
+  await select("Region set", "Example");
 
   // Independent coverage on the two axes. Only complete pairs enter the correlation.
   await select("Numerical track (X-axis)", "Sparse");
@@ -322,6 +398,26 @@ for name, means in tracks.items():
   };
   await openExample("Gene Plot", "gene");
   assert.equal(await fresh.locator(".eg-plot-box").count(), 50);
+  const chooser = fresh.waitForEvent("filechooser");
+  await freshButton("Open analysis").click();
+  await (await chooser).setFiles("docs/static/downloads/plots/hg38-promoters-comparison.json");
+  await fresh.getByText(/K-means uses/).waitFor();
+  assert.equal(await fresh.locator(".eg-plot-svg image").count(), 2);
+  const regions = fresh.locator(".eg-plot-regions");
+  await freshButton("Create region set").click();
+  await regions.getByRole("combobox", { name: "Save rows" }).selectOption("2");
+  await regions.getByText(/MYC, TP53/).waitFor();
+  await fresh.setViewportSize({ width: 390, height: 844 });
+  await freshButton("Save set").scrollIntoViewIfNeeded();
+  assert.ok(await regions.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  await freshButton("Save set").click();
+  await freshButton("Enter View").click();
+  await fresh.locator(".eg-set-window").nth(1).waitFor();
+  const titles = await fresh.locator(".eg-set-window").evaluateAll(nodes => nodes.map(n => n.title));
+  assert.equal(titles.length, 2);
+  assert.match(titles[0], /^MYC /);
+  assert.match(titles[1], /^TP53 /);
+  await fresh.setViewportSize({ width: 1360, height: 960 });
   await freshButton("Back").click();
   await openExample("Scatter Plot", "scatter");
   await fresh.getByText("R = 0.7825", { exact: true }).waitFor();
@@ -418,7 +514,7 @@ for name, means in tracks.items():
     ["chr17", a, a + 8, 5], ["chr17", a + 12, a + 14, 0], ["chr17", b, b + 200, 0],
   ]);
   assert.deepEqual(errors, []);
-  console.log("Passed Gene Plot, Scatter Plot and Track Calculations, including bedGraph download and reuse.");
+  console.log("Passed aligned heatmaps, clustering, selected region sets, plot exports and track calculations.");
 } finally {
   await browser.close();
   rmSync(temp, { recursive: true, force: true });

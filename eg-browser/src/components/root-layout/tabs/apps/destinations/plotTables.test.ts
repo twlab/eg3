@@ -119,3 +119,26 @@ it("exports covered bases beside values, keeping zeros and blanks distinct", () 
     ["true", "false", "covered-bases", "1", "2"], ["false", "false", "covered-bases", "1", "0"],
   ]);
 });
+
+it("keeps stable input IDs and writes each track's bins, gaps and coverage in display order", () => {
+  const heat: PlotAnalysis = {
+    ...common, kind: "heatmap", version: 2, method: "covered-bases", dataPoints: 50,
+    tracks: [track, { ...track, label: "=control" }], regions: [first, { ...first, strand: "-" }],
+    layout: { order: "cluster", k: 2, indices: [1, 0], groups: [0, 1] },
+    values: [[null, 0], [3, 4]], coveredBases: [[0, 1], [1, 1]],
+    comparisons: [{ values: [[1, 0], [null, 5]], coveredBases: [[1, 1], [0, 1]] }],
+  };
+  const rows = csvParseRows(plotTables(heat, ",")["values.csv"]);
+  expect(rows).toEqual(tsvParseRows(plotTables(heat, "\t")["values.tsv"]));
+  expect(rows.map(r => [r[2], r[8], r[10], r[12], ...r.slice(-4)])).toEqual([
+    ["region_id", "track", "bin_start", "value", "covered_bp", "display_row", "cluster", "track_id"],
+    ["2", "Signal", "11", "3", "1", "1", "1", "1"],
+    ["2", "Signal", "10", "4", "1", "1", "1", "1"],
+    ["2", "'=control", "11", "", "0", "1", "1", "2"],
+    ["2", "'=control", "10", "5", "1", "1", "1", "2"],
+    ["1", "Signal", "10", "", "0", "2", "0", "1"],
+    ["1", "Signal", "11", "0", "1", "2", "0", "1"],
+    ["1", "'=control", "10", "1", "1", "2", "0", "2"],
+    ["1", "'=control", "11", "0", "1", "2", "0", "2"],
+  ]);
+});

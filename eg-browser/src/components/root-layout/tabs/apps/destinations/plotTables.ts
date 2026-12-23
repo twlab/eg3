@@ -1,5 +1,5 @@
 import { dsvFormat } from "d3";
-import type { PlotAnalysis } from "./plotAnalysis";
+import type { HeatMatrix, PlotAnalysis } from "./plotAnalysis";
 import { genePlotBins, isPair } from "./plotData";
 import { summarizeBins } from "./plotGeometry";
 
@@ -49,19 +49,28 @@ export function plotTables(analysis: PlotAnalysis, delimiter: "," | "\t"): Recor
       if (paired) point++;
     });
   } else {
+    const { layout } = analysis;
     write(...headers, "track", "bin", "bin_start", "bin_end", "value", "hidden",
-      ...(analysis.version === 2 ? ["method", "covered_bp"] : []));
+      ...(analysis.version === 2 ? ["method", "covered_bp"] : []),
+      ...(layout ? ["display_row", "cluster", "track_id"] : []));
     const hidden = new Set(analysis.hidden);
-    analysis.values.forEach((values, i) => {
+    const matrices: HeatMatrix[] = [analysis, ...(analysis.comparisons ?? [])];
+    // A shared region ID refers to the same interval across all matrices
+    // and stays stable even if display order or cluster assignments change.
+    const indices = layout?.indices ?? regions.map((_, i) => i);
+    indices.forEach((i, display) => {
       const { start, end, strand } = regions[i];
       const fields = regionFields(i);
       // Old analyses reversed unstranded rows. Keep their original bin coordinates.
       const forward = analysis.version === 1 ? strand === "+" : strand !== "-";
       const { lefts, rights, genomicIndex } = genePlotBins(start, end, analysis.dataPoints, forward);
-      values.forEach((value, bin) => {
-        const index = genomicIndex(bin);
-        write(...fields, labels[0], bin + 1, lefts[index], rights[index], value, hidden.has(i),
-          ...(analysis.version === 2 ? [analysis.method, analysis.coveredBases[i][bin]] : []));
+      matrices.forEach(({ values, coveredBases }, t) => {
+        const order = layout ? [display + 1, layout.order === "cluster" ? layout.groups[i] : null, t + 1] : [];
+        values[i].forEach((value, bin) => {
+          const index = genomicIndex(bin);
+          write(...fields, labels[t], bin + 1, lefts[index], rights[index], value, hidden.has(i),
+            ...(analysis.version === 2 ? [analysis.method, coveredBases![i][bin]] : []), ...order);
+        });
       });
     });
   }

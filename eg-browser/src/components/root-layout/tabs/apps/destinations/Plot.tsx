@@ -10,6 +10,9 @@ import {
   PlusIcon,
   StopIcon,
 } from "@heroicons/react/24/outline";
+import type { Genome } from "wuepgg3-track";
+import { clusterBands, heatLabel, heatPanels, heatRange, heatTitle } from "./plotHeat";
+import PlotRegionTools, { orderLabels } from "./PlotRegionTools";
 import { chartData, type PlotAnalysis } from "./plotAnalysis";
 import { downloadPlot, type PlotFormat } from "./plotDownload";
 import PlotExport from "./PlotExport";
@@ -25,11 +28,23 @@ const title = { box: "Box plot", line: "Line plot", heatmap: "Heatmap", scatter:
 const tick = format(".4~s");
 const truncate = (label: string, n: number) => (label.length > n ? label.slice(0, n - 1) + "…" : label);
 
-export default function Plot({ analysis }: { analysis: PlotAnalysis }) {
-  const data = useMemo(() => chartData(analysis), [analysis]);
+export default function Plot({ analysis, genome }: { analysis: PlotAnalysis; genome: Genome }) {
+  const [layout, setLayout] = useState(analysis.layout);
+  const [ordering, setOrdering] = useState(false);
+  const panels = useMemo(() => heatPanels(analysis, layout), [analysis, layout]);
+  const multi = panels.length > 1;
+  const clustered = layout?.order === "cluster";
+  const colors = useMemo(() => multi ? heatRange(panels) : null, [panels, multi]);
+  const bands = useMemo(() => clustered ? clusterBands(panels[0].rows) : [], [panels, clustered]);
+  const data = useMemo(() => panels.length
+    ? { kind: "heatmap" as const, rows: panels[0].rows, color: analysis.color }
+    : chartData(analysis), [analysis, panels]);
   const svg = useRef<SVGSVGElement>(null);
   const clip = useId().replace(/:/g, "");
-  const [font, setFont] = useState(15);
+  const [preferredFont, setFont] = useState(15);
+  // Keep the smallest four-panel view legible without letting the labels
+  // and gutters consume the plot itself on narrow screens.
+  const font = panels.length === 4 ? Math.min(24, preferredFont) : preferredFont;
   const [exporting, setExporting] = useState(false);
   const [hidden, setHidden] = useState(() => new Set(analysis.hidden));
   const [page, setPage] = useState(analysis.page);
@@ -41,13 +56,16 @@ export default function Plot({ analysis }: { analysis: PlotAnalysis }) {
   const bounds = useMemo(() => plotExtent(data), [data]);
   const boxRows = data.kind === "box" ? data.rows : null;
   const boxes = useMemo(() => (boxRows ? summarizeBins(boxRows) : []), [boxRows]);
-  const left = (heat ? 9 : 5.9) * font;
-  const right = width - (data.kind === "line" ? 10.5 : heat ? 6.5 : 2.6) * font;
-  const top = Math.max(52, 2.7 * font),
+  const left = (heat ? 9 : 5.9) * font + (clustered ? 2.6 * font : 0);
+  const edge = width - (data.kind === "line" ? 10.5 : multi ? 1.25 : heat ? 6.5 : 2.6) * font;
+  const gap = 1.35 * font;
+  const stride = (edge - left + gap) / Math.max(1, panels.length);
+  const right = multi ? left + stride - gap : edge;
+  const top = multi ? 6.9 * font : Math.max(52, 2.7 * font),
     bottom = height - font * 3.2;
   const x = useMemo(() => scaleLinear((view ?? bounds).x, [left, right]), [view, bounds, left, right]);
   const y = useMemo(() => scaleLinear((view ?? bounds).y, [bottom, top]), [view, bounds, bottom, top]);
-  const { handlers, hover, mode, setMode, zoom, reset, selected, drag } = usePlotGestures(
+  const { handlers, hover, panel, mode, setMode, zoom, reset, selected, clearSelection, drag } = usePlotGestures(
     data,
     bounds,
     x,
@@ -56,19 +74,22 @@ export default function Plot({ analysis }: { analysis: PlotAnalysis }) {
     analysis.selected,
   );
   const marks = { data, x, y, boxes, hidden, selected };
-  const tooltip = hover && hoverLabel(marks, hover);
+  const tooltip = hover && (multi ? heatLabel(panels, Math.round(y.invert(hover[1])), Math.round(x.invert(hover[0])))
+    : hoverLabel(marks, hover));
+  const tooltipX = hover ? hover[0] + panel * stride : 0;
   const [start, end] = drag ?? [];
   const perPage = Math.floor((bottom - top) / (font * 1.62));
   const pages = Math.ceil(source.length / perPage);
   const first = Math.min(page, pages - 1) * perPage;
   const xTicks = x.ticks(Math.floor((right - left) / (font * (scatter ? 4.4 : 3))));
   const capacity = Math.floor((bottom - top) / (font * 1.45));
+  const [lo, hi] = y.domain();
   const yTicks =
-    heat && y.domain()[1] - y.domain()[0] <= capacity
-      ? Array.from({ length: count }, (_, i) => i).filter((i) => y(i) >= top && y(i) <= bottom)
+    heat && hi - lo <= capacity
+      ? Array.from({ length: Math.floor(hi) - Math.ceil(lo) + 1 }, (_, i) => i + Math.ceil(lo))
       : y.ticks(heat ? Math.floor(capacity * 0.85) : Math.floor((bottom - top) / (font * 3.3)));
   const heading = analysis.setName + " · " + analysis.genome + " · n = " + count;
-  const headingWidth = (right - left) / font - (scatter ? 9 : heat ? 8 : 0);
+  const headingWidth = (edge - left) / font - (scatter ? 9 : multi ? 11 : heat ? 8 : 0);
   const label = `${title[data.kind]} · ${count} ${count === 1 ? "region" : "regions"}`;
   useEffect(() => {
     const observer = new ResizeObserver(([entry]) => {
@@ -88,7 +109,7 @@ export default function Plot({ analysis }: { analysis: PlotAnalysis }) {
   const save = async (format: PlotFormat, scale: number) => {
     if (!svg.current) return;
     await downloadPlot(svg.current, {
-      ...analysis, hidden: [...hidden], selected: [...selected], view, page: Math.floor(first / perPage),
+      ...analysis, layout, hidden: [...hidden], selected: [...selected], view, page: Math.floor(first / perPage),
     }, format, scale);
   };
 
@@ -151,13 +172,19 @@ export default function Plot({ analysis }: { analysis: PlotAnalysis }) {
         <button type="button" title="Reset axes" aria-label="Reset axes" onClick={reset}>
           <ArrowPathIcon />
         </button>
-        <button type="button" className="eg-plot-save" aria-expanded={exporting} onClick={() => setExporting(!exporting)}>
+        <button type="button" className="eg-plot-save" disabled={ordering} aria-expanded={exporting} onClick={() => setExporting(!exporting)}>
           <ArrowDownTrayIcon aria-hidden />
           Export
           <ChevronDownIcon aria-hidden />
         </button>
       </div>
-      {exporting && <PlotExport box={data.kind === "box"} save={save} />}
+      {(scatter || heat) && <PlotRegionTools analysis={analysis} genome={genome} layout={layout} onOrdering={setOrdering}
+        selected={selected} clearSelection={clearSelection}
+        arrange={next => {
+          if (next?.indices !== layout?.indices) reset();
+          setLayout(next);
+        }} />}
+      {exporting && !ordering && <PlotExport box={data.kind === "box"} save={save} />}
       <div className="eg-plot-frame">
         <svg
           ref={svg}
@@ -184,13 +211,17 @@ export default function Plot({ analysis }: { analysis: PlotAnalysis }) {
             {truncate(heading, Math.max(4, Math.floor(headingWidth * 1.45)))}
             <title>{heading}</title>
           </text>
-          {heat && (
+          {multi && colors?.missing && <g transform={`translate(${edge - 6 * font},${font * 1.85})`}>
+            <rect y={-font * 0.7} width={font * 0.8} height={font * 0.8} fill="#acbac7" />
+            <text x={font * 1.15} fontSize={font * 0.9}>No data</text>
+          </g>}
+          {heat && !multi && (
             <text x={right + 14} y={Math.max(32, font * 1.5)} textAnchor="end" fontWeight="bold">
               {truncate(analysis.tracks[0].label, 12)}
               <title>{analysis.tracks[0].label}</title>
             </text>
           )}
-          {xTicks
+          {!multi && xTicks
             .filter((v) => scatter || (Number.isInteger(v) && v >= 1))
             .map((v) => (
               <g key={v}>
@@ -207,16 +238,16 @@ export default function Plot({ analysis }: { analysis: PlotAnalysis }) {
               return (
                 <g key={v}>
                   <line x1={left} x2={right} y1={y(v)} y2={y(v)} stroke={v === 0 ? "#9dafc0" : "#e1e9f0"} />
-                  <text x={left - 10} y={y(v) + font * 0.32} textAnchor="end">
+                  <text x={left - (clustered ? 16 : 10)} y={y(v) + font * 0.32} textAnchor="end">
                     {heat ? truncate(name, 14) : name}
                     <title>{name}</title>
                   </text>
                 </g>
               );
             })}
-          <path d={`M${left} ${top}V${bottom}H${right}`} stroke="#90a2b4" fill="none" />
+          <path d={`M${left} ${top}V${bottom}H${edge}`} stroke="#90a2b4" fill="none" />
           <text
-            x={(left + right) / 2}
+            x={(left + edge) / 2}
             y={height - 9}
             textAnchor="middle"
             fontWeight="bold"
@@ -278,39 +309,67 @@ export default function Plot({ analysis }: { analysis: PlotAnalysis }) {
               })}
             </g>
           )}
-          <g className="eg-plot-area" data-mode={mode} {...handlers}>
-            <rect x={left} y={top} width={right - left} height={bottom - top} fill="transparent" />
-            {heat ? (
-              <Heatmap rows={data.rows} x={x} y={y} font={font} />
-            ) : (
-              <g clipPath={`url(#${clip})`}>
-                <PlotMarks {...marks} />
-              </g>
-            )}
-            {start && end && (
-              <g data-overlay="" stroke="#18649a" fill="#267fc9" fillOpacity={0.15}>
-                {mode === "lasso" ? (
-                  <polygon points={drag?.join(" ")} />
+          {layout && <text x={12} y={font * 1.85} fill="#425b70" fontSize={font * 0.86}>
+            {clustered ? "K-means" : layout.order === "peak" ? "Peak position" : orderLabels[layout.order]}
+          </text>}
+          {bands.map(({ group, start, end }) => {
+            const from = Math.max(top, y(end - 0.5));
+            const to = Math.min(bottom, y(start - 0.5));
+            if (to <= from) return null;
+            return <g key={group}>
+              <rect x={left - 10} y={from} width={7} height={to - from}
+                fill={["#96a0ad", "#006e76", "#b24e21", "#7754a2", "#427529", "#a83769", "#216398"][group]} />
+              {to - from >= font && <text x={8} y={(from + to) / 2} dy="0.32em" fontWeight="bold"
+                fontSize={font * 0.86}>{group ? "C" + group : "—"}</text>}
+            </g>;
+          })}
+          {Array.from({ length: panels.length || 1 }, (_, i) => (
+            <g key={i} transform={`translate(${i * stride},0)`}>
+              {multi && <>
+                <text x={(left + right) / 2} y={font * 3.45} textAnchor="middle" fontWeight="bold">
+                  {heatTitle(panels[i].label, Math.floor((right - left) / font * 1.55)).map((line, j) =>
+                    <tspan key={j} x={(left + right) / 2} dy={j ? "1.06em" : "0"}>{line}</tspan>)}
+                  <title>{panels[i].label}</title>
+                </text>
+                {xTicks.filter(v => Number.isInteger(v) && v >= 1).map(v =>
+                  <text key={v} x={x(v)} y={bottom + font * 1.35} textAnchor="middle">{v}</text>)}
+              </>}
+              <g className="eg-plot-area" data-mode={mode} data-panel={i} {...handlers}>
+                <rect x={left} y={top} width={right - left} height={bottom - top} fill="transparent" />
+                {heat ? (
+                  <Heatmap rows={panels[i].rows} x={x} y={y} font={font} compact={multi}
+                    domain={layout?.shared ? colors?.domain : undefined} />
                 ) : (
-                  <rect
-                    x={Math.min(start[0], end[0])}
-                    y={Math.min(start[1], end[1])}
-                    width={Math.abs(start[0] - end[0])}
-                    height={Math.abs(start[1] - end[1])}
-                  />
+                  <g clipPath={`url(#${clip})`}>
+                    <PlotMarks {...marks} />
+                  </g>
+                )}
+                {start && end && (
+                  <g data-overlay="" stroke="#18649a" fill="#267fc9" fillOpacity={0.15}>
+                    {mode === "lasso" ? (
+                      <polygon points={drag?.join(" ")} />
+                    ) : (
+                      <rect
+                        x={Math.min(start[0], end[0])}
+                        y={Math.min(start[1], end[1])}
+                        width={Math.abs(start[0] - end[0])}
+                        height={Math.abs(start[1] - end[1])}
+                      />
+                    )}
+                  </g>
                 )}
               </g>
-            )}
-          </g>
+            </g>
+          ))}
         </svg>
         {hover && tooltip && (
           <div
             className="eg-plot-tooltip"
             role="tooltip"
             style={{
-              left: `${(hover[0] * 100) / width}%`,
+              left: `${(tooltipX * 100) / width}%`,
               top: `${(hover[1] * 100) / height}%`,
-              transform: `translate(${hover[0] > width / 2 ? "calc(-100% - 10px)" : "10px"}, ${hover[1] > height / 2 ? "-100%" : "0"})`,
+              transform: `translate(${tooltipX > width / 2 ? "calc(-100% - 10px)" : "10px"}, ${hover[1] > height / 2 ? "-100%" : "0"})`,
             }}
           >
             {tooltip}
