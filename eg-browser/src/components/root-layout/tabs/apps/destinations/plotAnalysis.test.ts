@@ -138,3 +138,59 @@ describe("covered-base analyses", () => {
     }
   });
 });
+
+describe("aligned heatmaps", () => {
+  const layout = { order: "cluster" as const, k: 2, indices: [1, 0], groups: [2, 1], shared: true };
+  const heat = {
+    ...gene, kind: "heatmap" as const, version: 2 as const, method: "covered-bases" as const, hidden: [],
+    view: { x: [1, 2], y: [0, 1] } as const, layout,
+    regions: [gene.regions[0], { ...gene.regions[0], name: "B", start: 50, end: 52 }],
+    tracks: [gene.tracks[0], { ...gene.tracks[0], label: "B" }],
+    values: [[1, 2], [4, 4]], coveredBases: [[1, 1], [1, 1]],
+    comparisons: [{ values: [[null, 0], [3, 1]], coveredBases: [[0, 1], [1, 1]] }],
+  };
+
+  it("round-trips order, scales, zoom and each track’s coverage without copying foreign fields", () => {
+    const saved = read({ ...heat, layout: { ...layout, token: "ignore" },
+      comparisons: [{ ...heat.comparisons[0], file: "ignore" }] });
+    expect(JSON.parse(analysisJSON(saved))).toEqual(heat);
+    expect(() => analysisJSON({ ...saved, comparisons: [{ values: [[NaN, 0], [0, 0]] }] })).toThrow(/non-finite/);
+    const single = { ...heat, layout: { ...layout, shared: false }, comparisons: undefined, tracks: [heat.tracks[0]] };
+    expect(read(single)).toEqual(single);
+  });
+
+  it("handles multiple legacy matrices without fabricating coverage", () => {
+    const legacy = { ...heat, version: 1, method: undefined, coveredBases: undefined,
+      comparisons: [{ values: [[0, 1], [4, 3]] }] };
+    expect(read(legacy)).toEqual(legacy);
+    expect(() => read({ ...legacy, comparisons: heat.comparisons })).toThrow();
+    expect(() => read({ ...legacy, comparisons: [{ values: [[0, null], [4, 3]] }] })).toThrow();
+  });
+
+  it("requires a complete permutation and legal group assignments", () => {
+    for (const change of [{ order: "unknown" }, { k: 7 }, { k: 1 }, { indices: [0, 0] },
+      { indices: [1] }, { indices: [1, 2] }, { groups: [0] }, { groups: [1, 3] },
+      { groups: [1, 0] }, { groups: [1, 2] },
+      { order: "high", groups: [1, 1] }, { shared: "false" }]) {
+      expect(() => read({ ...heat, layout: { ...layout, ...change } })).toThrow();
+    }
+    expect(() => read({ ...gene, layout })).toThrow();
+  });
+
+  it("rejects saved clusters that include gaps or drop complete rows", () => {
+    expect(() => read({ ...heat, values: [[1, null], [4, 4]], coveredBases: [[1, 0], [1, 1]] })).toThrow(/profiles/);
+    expect(() => read({ ...heat, layout: { ...layout, groups: [0, 1] } })).toThrow(/profiles/);
+  });
+
+  it("validates matrix counts, source addresses, bin dimensions and per-track coverage", () => {
+    for (const change of [
+      { layout: undefined }, { tracks: [heat.tracks[0]] }, { comparisons: [] },
+      { comparisons: Array(4).fill(heat.comparisons[0]), tracks: Array(5).fill(heat.tracks[0]) },
+      { tracks: [heat.tracks[0], { ...heat.tracks[1], url: "https://example.org/b?key=secret" }] },
+      { comparisons: [{ values: heat.values }] },
+      { comparisons: [{ values: [[1, 2]], coveredBases: heat.coveredBases }] },
+      { comparisons: [{ values: [[1], [2, 3]], coveredBases: [[1], [1, 1]] }] },
+      { comparisons: [{ ...heat.comparisons[0], coveredBases: heat.coveredBases }] },
+    ]) expect(() => read({ ...heat, ...change })).toThrow();
+  });
+});

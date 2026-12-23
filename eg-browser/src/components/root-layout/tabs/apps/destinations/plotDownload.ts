@@ -7,7 +7,7 @@ export type PlotFormat = "svg" | "png" | "tsv" | "csv" | "json" | "zip";
 
 // Freeze one frame before waiting for PNG decoding or loading the ZIP writer.
 // Keep the axes, clipping paths, legend, selection opacity and heatmap raster.
-function staticPlot(svg: SVGSVGElement, kind: PlotAnalysis["kind"]) {
+function staticPlot(svg: SVGSVGElement, analysis: PlotAnalysis) {
   const copy = svg.cloneNode(true) as SVGSVGElement;
   copy.removeAttribute("class");
   copy.setAttribute("role", "img");
@@ -16,7 +16,7 @@ function staticPlot(svg: SVGSVGElement, kind: PlotAnalysis["kind"]) {
   copy.querySelectorAll('[role="button"]').forEach(el => {
     for (const attr of ["role", "tabindex", "aria-pressed"]) el.removeAttribute(attr);
   });
-  if (kind === "heatmap" && !copy.querySelector('image[href^="data:image/png"]')) {
+  if (analysis.kind === "heatmap" && copy.querySelectorAll('image[href^="data:image/png"]').length !== analysis.tracks.length) {
     throw new Error("The heatmap could not be drawn. Download the values or try fewer regions.");
   }
   // Set intrinsic dimensions before decoding the SVG so PNG text and marks
@@ -65,7 +65,33 @@ function method(a: PlotAnalysis) {
     "Whiskers extend to the outermost values within 1.5 interquartile ranges of the box.",
   );
   if (a.kind === "line") lines.push("The hidden flag marks lines switched off in the legend.");
-  if (a.kind === "heatmap") lines.push("The SVG embeds the heatmap as one raster image. The first row is at the bottom.");
+  if (a.kind === "heatmap") {
+    if (!a.layout) {
+      lines.push("The SVG embeds the heatmap as one raster image. The first row is at the bottom.");
+    } else {
+      const { order, k, shared } = a.layout;
+      const description = {
+        original: "input order",
+        high: "highest mean first",
+        low: "lowest mean first",
+        peak: "position of the first maximum from 5′ to 3′",
+        cluster: "clustered profiles",
+      }[order];
+      lines.push(
+        "The SVG embeds one raster per track. Color scales are " + (shared ? "shared." : "independent."),
+        "display_row starts at 1 at the top. track_id starts at 1 in the track list above.",
+        "All tracks follow the first track's row order (" + description + ").",
+      );
+      if (order === "high" || order === "low") lines.push(a.version === 2
+        ? "Each mean weights bins by their covered bases, with missing rows last."
+        : "Each mean gives every bin equal weight.");
+      if (order === "cluster") lines.push(
+        "Deterministic k-means uses the first track's unscaled scores and requests " + k + " clusters.",
+        "Only complete rows with the most common bin count among complete rows participate. Ties favor more bins.",
+        "No gaps are imputed. Cluster 0 means unassigned. Clusters are ordered by decreasing mean signal.",
+      );
+    }
+  }
   return lines;
 }
 
@@ -88,7 +114,8 @@ function readme(a: PlotAnalysis, png: Figure) {
     "",
     "Read the results",
     "figure.svg and figure.png (" + png.width + " × " + png.height + " px) show the current view.",
-    "values.tsv contains all regions in input order, even after zooming. Region IDs start at 1.",
+    a.layout ? "values.tsv follows display order, even after zooming. region_id starts at 1 in input order."
+      : "values.tsv contains all regions in input order, even after zooming. Region IDs start at 1.",
     "Coordinates include flanks and use zero-based starts and exclusive ends.",
     "Text that could be a spreadsheet formula is prefixed with an apostrophe.",
     ...(a.version === 1 && a.tracks.some(t => t.type === "bedgraph")
@@ -127,7 +154,7 @@ export async function downloadPlot(
     const tables = plotTables(analysis, format === "csv" ? "," : "\t");
     return downloadBlob(new Blob([tables["values." + format]], { type: mime + ";charset=utf-8" }), filename);
   }
-  const frame = staticPlot(svg, analysis.kind);
+  const frame = staticPlot(svg, analysis);
   if (format === "svg") return downloadFigure(frame(1), "svg", base, 1);
   if (format === "png") return downloadFigure(frame(scale), "png", base, 1);
   downloadBlob(await plotArchive(analysis, frame(1).svg, frame(scale)), filename);

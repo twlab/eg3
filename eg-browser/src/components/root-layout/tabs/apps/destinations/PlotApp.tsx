@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FolderOpenIcon } from "@heroicons/react/24/outline";
+import { FolderOpenIcon, PlusIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { ColorPicker, Feature, GenomeSerializer, HELP_LINKS, RegionSet, type Genome } from "wuepgg3-track";
 import Button from "@/components/ui/button/Button";
 import useCurrentGenome from "@/lib/hooks/useCurrentGenome";
@@ -10,10 +10,11 @@ import { PlotReadError, plotRegions, readPlotSignal } from "@/lib/regionPlot";
 import RegionSetSelector from "./region-set/RegionSetSelector";
 import {
   analysisHeader, weightedHeader, analysisRegions, binCounts, fileLimit, matchingTrack, plotTracks, readAnalysis, trackSource,
-  type GeneKind, type PlotAnalysis,
+  type GeneKind, type PlotAnalysis, type HeatMatrix,
 } from "./plotAnalysis";
 import { genePlotRows, isPair, scatterMeans, weightedGenePlotRows, weightedScatterMeans, PlotSignalError } from "./plotData";
 import Plot from "./Plot";
+import { inputLayout } from "./plotHeat";
 import "./AppForms.css";
 
 const descriptions = {
@@ -35,26 +36,24 @@ type SavedInputs = Pick<PlotAnalysis, "version" | "regions" | "flanking" | "setN
 
 function Coverage({ result }: { result: PlotAnalysis }) {
   if (result.version !== 2) return;
-  let partial = 0;
-  let missing = 0;
-  if (result.kind === "scatter") {
-    result.means.forEach(({ xBases, yBases }, i) => {
+  const totals = result.kind === "scatter" ? [result.means.map(({ xBases, yBases }) => Math.min(xBases, yBases))]
+    : [result, ...(result.comparisons ?? [])].map(matrix =>
+      matrix.coveredBases!.map(row => row.reduce((total, bases) => total + bases, 0)));
+  const notes = totals.flatMap((track, index) => {
+    let partial = 0, missing = 0;
+    track.forEach((count, i) => {
       const { start, end } = result.regions[i];
-      if (!xBases || !yBases) missing++;
-      else if (xBases < end - start || yBases < end - start) partial++;
+      if (!count) missing++;
+      else if (count < end - start) partial++;
     });
-  } else {
-    result.coveredBases.forEach((row, i) => {
-      const { start, end } = result.regions[i];
-      const n = row.reduce((total, bases) => total + bases, 0);
-      if (!n) missing++;
-      else if (n < end - start) partial++;
-    });
-  }
-  if (!partial && !missing) return;
+    if (!partial && !missing) return [];
+    const label = totals.length > 1 ? result.tracks[index].label + " · " : "";
+    return [label + partial + " partial · " + missing + (result.kind === "scatter" ? " unpaired" : " without data")
+      + " of " + result.regions.length + " regions."];
+  });
+  if (!notes.length) return;
   return <p role="status" className="eg-plot-coverage">
-    <strong>Coverage</strong> · {partial} partial · {missing} {result.kind === "scatter" ? "unpaired" : "without data"}
-    {" "}of {result.regions.length} regions. See covered bases in the table.
+    <strong>Coverage</strong> · {notes.join(" ")} See covered bases in the table.
   </p>;
 }
 
@@ -64,6 +63,7 @@ function AnalysisForm({ session, genome, scatter }: { session: BrowserSession; g
   const [setId, setSetId] = useState("");
   const [trackIds, setTrackIds] = useState(scatter ? ["", ""] : [""]);
   const [kind, setKind] = useState<GeneKind>("box");
+  const heat = !scatter && kind === "heatmap";
   const [weighted, setWeighted] = useState(true);
   const [bins, setBins] = useState(50);
   const [size, setSize] = useState(12);
@@ -75,6 +75,8 @@ function AnalysisForm({ session, genome, scatter }: { session: BrowserSession; g
   const input = useRef<HTMLInputElement>(null);
   const [revision, setRevision] = useState(0);
 
+  const plotted = useMemo(() => result && (result.kind === "scatter"
+    ? { ...result, size, color } : { ...result, color }), [result, size, color]);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
 
@@ -115,8 +117,13 @@ function AnalysisForm({ session, genome, scatter }: { session: BrowserSession; g
   }
 
   async function run() {
-    const x = tracks.find(track => String(track.id) === trackIds[0]);
-    const y = tracks.find(track => String(track.id) === trackIds[1]);
+    const inputs = trackIds.map(id => tracks.find(track => String(track.id) === id)).filter(t => !!t);
+    const x = inputs[0];
+    const y = scatter ? inputs[1] : undefined;
+    if (heat && (inputs.length !== trackIds.length || new Set(trackIds).size !== trackIds.length)) {
+      setError("Choose a different numerical track for each heatmap.");
+      return;
+    }
     if (!setId || !x || (scatter && !y)) {
       setError("Select a region set and " + (scatter ? "both numerical tracks." : "a numerical track."));
       return;
@@ -126,7 +133,12 @@ function AnalysisForm({ session, genome, scatter }: { session: BrowserSession; g
     request.current = controller;
     setBusy(true);
     try {
-      const set = setId === "saved" ? saved : RegionSet.deserialize(sets[Number(setId)]);
+      const source = sets.find(set => "set:" + set.id === setId);
+      const set = setId === "saved" ? saved : source && RegionSet.deserialize(source);
+      if (set instanceof RegionSet && set.genomeName !== genome.getName()) {
+        setError("Choose a region set from this assembly.");
+        return;
+      }
       // Imported intervals have already been flanked and clipped. Do not
       // reapply the strategy or look up a live set that happens to share a name.
       const regions = set instanceof RegionSet ? plotRegions(set, genome) :
@@ -140,7 +152,7 @@ function AnalysisForm({ session, genome, scatter }: { session: BrowserSession; g
       const settings = {
         genome: session.genomeId, setName: set instanceof RegionSet ? set.name : set.setName,
         flanking: { type, upstream, downstream }, regions: analysisRegions(regions, genome),
-        tracks: (y ? [x, y] : [x]).map(trackSource), color, selected: [], hidden: [], page: 0,
+        tracks: inputs.map(trackSource), color, selected: [], hidden: [], page: 0,
       };
       const first = await readPlotSignal(regions, x, weighted, controller.signal);
       if (y) {
@@ -167,6 +179,29 @@ function AnalysisForm({ session, genome, scatter }: { session: BrowserSession; g
           setError("No signal values found in these regions. Try another track or region set.");
           return;
         }
+        if (heat && inputs.length > 1) {
+          // Read sequentially so the full-resolution records for the comparison
+          // tracks can be released between panels. Reuse the same clipped loci.
+          const comparisons: HeatMatrix[] = [];
+          for (const track of inputs.slice(1)) {
+            const signal = await readPlotSignal(regions, track, weighted, controller.signal);
+            controller.signal.throwIfAborted();
+            let matrix: HeatMatrix;
+            if (weighted) {
+              const rows = weightedGenePlotRows(regions, signal, bins);
+              matrix = { values: rows.map(row => row.values), coveredBases: rows.map(row => row.coveredBases) };
+            } else {
+              matrix = { values: genePlotRows(regions, signal, bins).map(row => row.values) };
+            }
+            if (!matrix.values.length) {
+              setError("No signal in " + track.label + " for these regions. Choose a different comparison.");
+              return;
+            }
+            comparisons.push(matrix);
+          }
+          next.comparisons = comparisons;
+        }
+        if (heat) next.layout = inputLayout(next.regions);
         display(next);
       }
     } catch (error) {
@@ -202,6 +237,8 @@ function AnalysisForm({ session, genome, scatter }: { session: BrowserSession; g
     <RegionSetSelector />
   </>;
 
+  const extraTrack = heat && trackIds.length < 4 && tracks.length > trackIds.length
+    ? tracks.find(t => !trackIds.includes(String(t.id))) : undefined;
   const usingSaved = saved && setId === "saved";
   const reopened = usingSaved && result?.regions === saved.regions;
   return <div className="eg-app-form">
@@ -216,27 +253,40 @@ function AnalysisForm({ session, genome, scatter }: { session: BrowserSession; g
           }}>
             <option value="">Select region set</option>
             {saved && <option value="saved">Saved · {saved.setName}</option>}
-            {sets.map((set, index) => <option key={index} value={index}>{set.name}</option>)}
+            {sets.map(set => <option key={set.id} value={"set:" + set.id}>{set.name}</option>)}
           </select>
         </label>
         {trackIds.map((id, index) => (
-          <label className="eg-app-field" key={index}>
-            {scatter ? "Numerical track (" + (index ? "Y" : "X") + "-axis)" : "Numerical track"}
-            <select value={id} disabled={busy} onChange={e => {
-              setTrackIds(trackIds.map((value, i) => i === index ? e.target.value : value));
-              clearResult();
-            }}>
-              <option value="">{usingSaved ? "Choose track to rerun" : "Select track"}</option>
-              {tracks.map(track => <option key={track.id} value={track.id}>{track.label}</option>)}
-            </select>
-          </label>
+          <div className="eg-plot-track" key={index}>
+            <label className="eg-app-field">
+              {scatter ? "Numerical track (" + (index ? "Y" : "X") + "-axis)" : index ? "Comparison " + index : "Numerical track"}
+              <select value={id} disabled={busy} onChange={e => {
+                setTrackIds(trackIds.map((value, i) => i === index ? e.target.value : value));
+                clearResult();
+              }}>
+                <option value="">{usingSaved ? "Choose track to rerun" : "Select track"}</option>
+                {tracks.map(track => <option key={track.id} value={track.id}>{track.label}</option>)}
+              </select>
+            </label>
+            {heat && index > 0 && <button type="button" className="eg-app-icon" aria-label={"Remove comparison " + index}
+              disabled={busy} onClick={() => { setTrackIds(trackIds.filter((_, i) => i !== index)); clearResult(); }}>
+              <XMarkIcon width={17} />
+            </button>}
+          </div>
         ))}
+        {extraTrack &&
+          <Button outlined disabled={busy || !trackIds[0]} leftIcon={<PlusIcon width={15} />} onClick={() => {
+            setTrackIds([...trackIds, String(extraTrack.id)]);
+            clearResult();
+          }}>Compare track</Button>}
       </div>
       {usingSaved ? <p>
         {reopened ? "Showing saved values" : "Saved intervals"} from <strong>{saved.tracks.map(t => t.label).join(" × ")}</strong>.
         {" "}Choose tracks in this view and click Plot to recompute using the saved intervals.
       </p> : <p>
-        {scatter ? "Choose two" : "Choose a"} bigWig or bedGraph {scatter ? "tracks" : "track"} from your current view.{" "}
+        {heat ? "Compare up to four bigWig or bedGraph tracks. The first track determines row order."
+          : scatter ? "Choose two bigWig or bedGraph tracks from your current view."
+          : "Choose a bigWig or bedGraph track from your current view."}{" "}
         <a href={HELP_LINKS.numerical} target="_blank" rel="noopener noreferrer">Numerical track guide</a>
       </p>}
     </div>
@@ -252,8 +302,10 @@ function AnalysisForm({ session, genome, scatter }: { session: BrowserSession; g
             <select value={kind} disabled={busy} onChange={e => {
               const next = e.target.value as GeneKind;
               setKind(next);
+              if (next !== "heatmap") setTrackIds(trackIds.slice(0, 1));
               if (result && result.kind !== "scatter") {
-                setResult({ ...result, kind: next, hidden: [], page: 0, view: undefined });
+                setResult({ ...result, kind: next, tracks: result.tracks.slice(0, 1), comparisons: undefined,
+                  layout: next === "heatmap" ? inputLayout(result.regions) : undefined, hidden: [], page: 0, view: undefined });
               }
             }}>
               <option value="box">Box</option>
@@ -293,9 +345,8 @@ function AnalysisForm({ session, genome, scatter }: { session: BrowserSession; g
         {message}
       </div>
     </div>
-    {result && <div className="eg-app-preview">
-      <Plot key={revision + result.kind} analysis={result.kind === "scatter"
-        ? { ...result, size, color } : { ...result, color }} />
+    {plotted && <div className="eg-app-preview">
+      <Plot key={revision + plotted.kind} analysis={plotted} genome={genome} />
     </div>}
   </div>;
 }

@@ -8,7 +8,7 @@ type Drag = { points: Pair[]; x: Scale; y: Scale };
 type Event = PointerEvent<SVGGElement>;
 
 function coordinates(event: Event, x: Scale, y: Scale): Pair {
-  const [px, py] = pointer(event.nativeEvent, event.currentTarget.ownerSVGElement);
+  const [px, py] = pointer(event.nativeEvent, event.currentTarget);
   const [left, right] = x.range();
   const [bottom, top] = y.range();
   return [Math.max(left, Math.min(px, right)), Math.max(top, Math.min(py, bottom))];
@@ -17,6 +17,7 @@ function coordinates(event: Event, x: Scale, y: Scale): Pair {
 export function usePlotGestures(data: PlotProps, bounds: View, x: Scale, y: Scale, setView: (v?: View) => void, initialSelection: number[]) {
   const [mode, setMode] = useState<Mode>("zoom");
   const [drag, setDrag] = useState<Drag>();
+  const [panel, setPanel] = useState(0);
   const [hover, setHover] = useState<Pair>();
   const [selected, setSelected] = useState(() => new Set(initialSelection));
   const reset = useCallback(() => {
@@ -41,6 +42,7 @@ export function usePlotGestures(data: PlotProps, bounds: View, x: Scale, y: Scal
       if (!event.isPrimary) return;
       const p = coordinates(event, x, y);
       if (!drag) {
+        setPanel(Number(event.currentTarget.dataset.panel ?? 0));
         setHover(p);
         return;
       }
@@ -68,6 +70,7 @@ export function usePlotGestures(data: PlotProps, bounds: View, x: Scale, y: Scal
         bottom = Math.max(sy, ey);
       if (mode === "zoom") {
         if (right - left < 4 || bottom - top < 4) {
+          setPanel(Number(event.currentTarget.dataset.panel ?? 0));
           setHover([ex, ey]);
           return;
         }
@@ -99,5 +102,5 @@ export function usePlotGestures(data: PlotProps, bounds: View, x: Scale, y: Scal
     },
     onDoubleClick: reset,
   };
-  return { handlers, hover, mode, setMode, zoom, reset, selected, drag: drag?.points };
+  return { handlers, hover, panel, mode, setMode, zoom, reset, selected, clearSelection: () => setSelected(new Set()), drag: drag?.points };
 }
