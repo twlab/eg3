@@ -5,7 +5,7 @@ import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
 import { selectCurrentSession, updateCurrentSession } from "@/lib/redux/slices/browserSlice";
 import { sessionPosition, sessionRegionLabel } from "@/lib/sessionPosition";
 import useCurrentGenome from "@/lib/hooks/useCurrentGenome";
-import { createGraphReader, type GraphReader } from "./gbz/client";
+import { createGraphReader, type GraphInput, type GraphReader } from "./gbz/client";
 import { displayRegion, examplesFor, type Locus } from "./comparison";
 import GraphComparison, { type OpenGraph } from "./GraphComparison";
 import exampleUrl from "./example/micb-kir3dl1.gbz.db?url";
@@ -43,6 +43,7 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
   }, [config, position, regionSet]);
 
   const [graph, setGraph] = useState<OpenGraph>();
+  const [remote, setRemote] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [minimized, setMinimized] = useState(false);
@@ -69,8 +70,9 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
     }
   }
 
-  async function open(input: File | "MICB" | "KIR3DL1") {
+  async function open(input: GraphInput | "MICB" | "KIR3DL1") {
     disconnect();
+    setRemote(typeof input !== "string" && "url" in input);
     setProblem("");
     setGraph(undefined);
     setBusy(true);
@@ -120,7 +122,7 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
       <span className="eg-graph-caption">{graph ? graph.example ? "HPRC release 1" : graph.summary.name : ""}</span>
       <span className="eg-graph-location"><LinkIcon width={14} aria-hidden="true" />{assembly}{locus && " · " + displayRegion(locus)}</span>
       {graph && !minimized && <button type="button" className="eg-graph-button" onClick={() => {
-        disconnect(); setGraph(undefined); setSize(undefined);
+        disconnect(); setGraph(undefined); setSize(undefined); setRemote(false);
       }}>Change graph</button>}
       <button type="button" className="eg-panel-icon" aria-label={minimized ? "Expand pangenome" : "Collapse pangenome"}
         onClick={() => setMinimized(!minimized)}>
@@ -129,19 +131,38 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
         <XMarkIcon width={18} /></button>
     </header>
     <div className="eg-graph-content" hidden={minimized}>
-      {busy ? <p role="status">Opening graph…</p>
+      {busy ? <div className="eg-graph-message"><span role="status">Opening graph…</span>
+        <button type="button" className="eg-graph-button" onClick={() => {
+          disconnect(); setBusy(false);
+        }}>Cancel</button></div>
         : graph ? <GraphComparison graph={graph} assembly={assembly} lengths={lengths}
           jump={jump} jumpExample={examples && !regionSet ? gene => jump(examples[gene]) : undefined}
           locus={locus} />
         : <>
           {problem && <p role="alert">{problem}</p>}
-          <div className="eg-graph-start">
+          {remote ? <form className="eg-graph-remote" onSubmit={event => {
+            event.preventDefault();
+            const url = new FormData(event.currentTarget).get("url");
+            if (typeof url === "string" && url.trim()) void open({ url: url.trim() });
+          }}>
+            <label>Public graph URL
+              <input name="url" type="url" required autoFocus autoComplete="off" spellCheck={false}
+                placeholder="https://example.org/graph.gbz.db" />
+            </label>
+            <button type="submit" className="eg-graph-button primary">Connect</button>
+            <button type="button" className="eg-graph-button" onClick={() => { setRemote(false); setProblem(""); }}>Back</button>
+            <p>Use a direct HTTPS link with byte ranges. For files over 8 MiB, expose Content-Range and ETag.
+              {" "}<a href="https://epgg.github.io/tracks/file-tracks#configure-your-web-server-to-enable-cors"
+                target="_blank" rel="noopener noreferrer">CORS setup</a></p>
+          </form> : <div className="eg-graph-start">
             <div>
               <strong>Compare haplotypes at the current locus</strong>
-              <p>Open a local GBZ-base file (.gbz.db). It stays in this tab.</p>
+              <p>Choose a GBZ-base file (.gbz.db). It stays in this tab.</p>
             </div>
             <button type="button" className="eg-graph-button primary" onClick={() => file.current?.click()}>
-              <FolderOpenIcon aria-hidden="true" width={16} />Open graph</button>
+              <FolderOpenIcon aria-hidden="true" width={16} />Open file</button>
+            <button type="button" className="eg-graph-button" onClick={() => { setRemote(true); setProblem(""); }}>
+              <LinkIcon aria-hidden="true" width={16} />Open URL</button>
             <input type="file" hidden ref={file} accept=".db" aria-label="Local graph database"
               onChange={e => {
                 const data = e.target.files?.[0];
@@ -155,7 +176,7 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
                   title={"Move the browser to " + displayRegion(examples[gene])}
                   onClick={() => { jump(examples[gene]); void open(gene); }}>{gene}</button>)}
             </div>}
-          </div>
+          </div>}
           {regionSet && <p role="status">Leave Region Set View to follow a chromosome interval.</p>}
           {!examples && <p>For a built-in example, open hg38 or CHM13 v2.0.</p>}
         </>}

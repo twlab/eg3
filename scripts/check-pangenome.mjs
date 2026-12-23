@@ -72,6 +72,7 @@ export async function checkPangenome(browser, dist, site) {
     await pane.getByLabel("Graph reference").selectOption("GRCh38#0");
     await button("Link to hg38").click();
     await visible("888542–891741");
+    await checkRemoteGraph(page, pane);
     await button("Close pangenome").click();
     await pane.waitFor({ state: "detached" });
     assert.ok(!requests.some(name => name.includes("private-test")));
@@ -87,4 +88,75 @@ export async function checkPangenome(browser, dist, site) {
   } finally {
     await page.close();
   }
+}
+
+// Serve a real indexed graph across origins. Padding the SQLite file with
+// unused pages makes an accidental full download observable in this test.
+async function checkRemoteGraph(page, pane) {
+  const { execFileSync } = await import("node:child_process");
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { DatabaseSync } = await import("node:sqlite");
+  const dir = mkdtempSync(path.join(tmpdir(), "eg-remote-graph-"));
+  let bytes;
+  try {
+    const target = path.join(dir, "indexed.db");
+    execFileSync(process.execPath, ["scripts/index-pangenome.mjs",
+      "eg-browser/src/components/pangenome/example/micb-kir3dl1.gbz.db", target]);
+    const db = new DatabaseSync(target);
+    try {
+      db.exec("CREATE TABLE padding (value BLOB); INSERT INTO padding VALUES(zeroblob(9437184)); DROP TABLE padding;");
+    } finally {
+      db.close();
+    }
+    bytes = readFileSync(target);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  const button = name => pane.getByRole("button", { name, exact: true });
+  const address = "https://graphs.example.test/region.gbz.db";
+  const ranges = [];
+  let behavior = "ignore";
+  await page.route(address, route => {
+    const range = route.request().headers().range;
+    ranges.push(range);
+    const [, a, b] = range.match(/^bytes=(\d+)-(\d+)$/).map(Number);
+    const headers = {
+      "access-control-allow-origin": "*", "access-control-expose-headers": "Content-Range, ETag",
+      "content-range": "bytes " + a + "-" + b + "/" + bytes.length,
+      "etag": behavior === "replace" && a > 0 ? '"two"' : '"one"',
+    };
+    if (behavior === "ignore") return route.fulfill({ status: 200, headers, body: "not a range" });
+    return route.fulfill({ status: 206, headers, body: bytes.subarray(a, b + 1) });
+  });
+  const connect = async value => {
+    await pane.getByLabel("Public graph URL").fill(value);
+    await button("Connect").click();
+  };
+  await button("Change graph").click();
+  await button("Open URL").click();
+  await connect(address + "?key=private");
+  await pane.getByRole("alert").filter({ hasText: "public HTTPS" }).waitFor();
+  assert.equal(ranges.length, 0);
+  await connect(address);
+  await pane.getByRole("alert").filter({ hasText: "ignored the byte range" }).waitFor();
+  assert.deepEqual(ranges, ["bytes=0-65535"]);
+  behavior = "replace";
+  await connect(address);
+  await pane.getByRole("alert").filter({ hasText: "graph changed" }).waitFor();
+  behavior = "valid";
+  ranges.length = 0;
+  await connect(address);
+  await pane.getByLabel("Graph reference").selectOption("GRCh38#0");
+  await button("Link to hg38").click();
+  await pane.getByText("888542–891741", { exact: true }).waitFor();
+  const count = ranges.length;
+  await button("Tube").click();
+  await pane.locator(".eg-pg-tube").waitFor();
+  assert.equal(ranges.length, count);
+  assert.ok(count > 1 && count * 65536 < bytes.length / 2);
+  assert.equal(new Set(ranges).size, count);
+  const stored = await page.evaluate(() => JSON.stringify([sessionStorage, localStorage]));
+  assert.doesNotMatch(stored, /graphs\.example\.test|key=private/);
+  console.log("Remote indexed graph passed with", count, "ranges for", bytes.length, "bytes.");
 }
