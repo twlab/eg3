@@ -15,6 +15,7 @@
   "dependencies": {
     "@heroicons/react": "^2.2.0",
     "@reduxjs/toolkit": "^2.3.0",
+    "@sqlite.org/sqlite-wasm": "3.53.4-build2",
     "clsx": "^2.1.1",
     "d3": "^7.9.0",
     "fflate": "^0.8.1",

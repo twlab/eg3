@@ -1,6 +1,26 @@
 # Phase 19A · Comparing haplotypes in EG3
 
-**Proposal for review.** Keep the current browser on its reference and open a linked graph panel at the same locus. Start with one sample and two haplotypes. Give each row its own contig, coordinates, strand and matching epigenome tracks. Let the user add samples or switch from **Linear** to **Tube** or **Variants** without reopening the region.
+This prototype lives on `codex/phase19a-pangenome`. It reuses the graph traversal from Chad’s [IntegratePb](https://github.com/twlab/eg3/tree/bae567f73e5cb2777aec0ed4fea56b05f27b7409) in a separate, resizable panel below the reference tracks. The Full browser loads the panel on demand. Basic and embedded viewers keep their existing controls.
+
+## Try it on this branch
+
+1. Open **hg38** or **CHM13 v2.0** in the Full browser and select **Apps → Pangenome**.
+2. Choose **MICB** or **KIR3DL1**. This moves the reference browser to a covered interval and opens the [bundled HPRC release 1 example](../eg-browser/src/components/pangenome/example/README.md). You can start without preparing any files.
+3. Compare the two HG00438 haplotypes or choose another pair. The ruler follows the reference. Each row reports its own contig, coordinates and orientation. Coordinates shown in the panel are one-based and inclusive.
+4. Pan or zoom using the main browser. Choose **Linear** to see aligned blocks, **Tube** to see where paths diverge, or **Variants** to inspect sequence differences between shared anchors. Only the selected paths contribute to the display. A blank interval does not establish that the samples have identical sequences.
+5. Drag the top edge to resize, or focus it and use the up and down arrow keys. Collapse the panel to keep the comparison open. Closing it or switching sessions releases the graph.
+
+## Open a local graph
+
+Choose **Open graph** and select a GBZ-base SQLite database (`.gbz.db`). Choose the indexed reference built from the exact assembly in the main view and confirm the match. A contig named `chr6` can refer to different sequences in different assemblies. The reader opens the file read-only in a worker and keeps it out of saved sessions and share links. Reopen the file after reloading.
+
+- Convert raw `.gbz` files with GBZ-base first. For small standard version 4 databases up to 8 MiB, the worker can build a temporary in-memory index, subject to limits on paths, visits and decoded data. Larger databases require the populated `Nodes.path_handles` index used by IntegratePb. An empty index is an error.
+- Use a single reference interval up to 150 kb within one covered graph fragment. If the window extends beyond the graph, the panel offers a covered region. Leave Region Set View to follow a single chromosome.
+- Local files and the two examples are supported. Remote graph URLs, saved graph sessions and independent assay tracks for each haplotype remain future work. The release 1 example cannot establish a coordinate match for the Year 2 assay catalog. The reference tracks stay in their original coordinate system.
+
+## How to test
+
+Run `node eg-browser/scripts/package-browser.mjs` from the workspace root, then `node scripts/check-panels.mjs` with Chrome available. The [panel test](../scripts/check-pangenome.mjs) checks loading on demand, reference changes, alignment with the main ruler, pan and zoom, all three displays, invalid files and reopening a local graph. Use `node eg-browser/scripts/package-browser.mjs --basic` to check that the graph viewer, example and SQLite runtime stay out of Basic.
 
 ## What Chad built
 
@@ -8,7 +28,7 @@
 
 The most recent common ancestor of this branch and [v64.11.0](https://github.com/twlab/eg3/commit/9f156b2502153e8b6482e9100f79725956b3bf0a) is [v62.0.0](https://github.com/twlab/eg3/commit/adf4c7cfdb85ad82cd6cabc2ca359a55dffc7a12). Chad’s branch has 83 commits beyond that ancestor. A trial merge reported conflicts in 29 files, including the track manager and alignment calculator. More importantly, the [graph layout](https://github.com/twlab/eg3/blob/bae567f73e5cb2777aec0ed4fea56b05f27b7409/eg-tracks/src/components/GenomeView/TrackComponents/PangenomeComponents/fetchPangenomeData.ts#L60-L74) assumes it has exclusive control of horizontal positions. EG3 already uses that space for [HPRC pairwise alignments](../eg-browser/src/lib/hprcTracks.ts).
 
-## What worked in Chrome
+## Original IntegratePb evaluation in Chrome
 
 The unmodified EG3 branch built with Vite. Building the upstream converter on Rust 1.90 required temporary compatibility edits for text decoding and file naming. Its SQLite writer was unchanged. The two preset URLs returned HTTP 403 to range requests from the test network and failed in Chrome. The following results use the small public [MICB/KIR3DL1 example](https://github.com/jltsiren/gbz-base/tree/2b230632b370ec3fb4a789059abd26960f44cd88/test-data). Whole-genome performance and live HPRC assay overlays remain unverified.
 
@@ -19,7 +39,7 @@ The unmodified EG3 branch built with Vite. Building the upstream converter on Ru
 | Copy with sampled path positions | Linear, Tube and Variants rendered. Three of the four test haplotypes ran in reverse. The four linear coordinate labels matched a second copy indexed at every node visit. |
 | Same file served through simulated cross-origin HTTP 206 responses | All three modes rendered. The linear coordinate labels matched the local file. |
 
-## How to reproduce the example
+## Reproduce the original IntegratePb comparison
 
 Use Node 22.16 or newer with the EG3 workspace dependencies installed. Start at the EG3 repository root. The [fixture builder](../scripts/prepare-pangenome-example.mjs) reads Chad’s two decoder files from the pinned Git commit. Fetch that history once if missing. Generate the original database with a current Rust toolchain or use an existing copy made from the same example.
 
@@ -51,9 +71,8 @@ Open the preview’s `/browser/` page. Choose **Pangenome Browser → Load data 
 CHM13#0#chr6:31355500-31358700 | HG00438#1 HG00438#2 HG00621#1 HG00621#2
 ```
 
-## Recommended integration order
+## Next steps before broader use
 
-1. **Verify the graph and track coordinates.** Get the exact database builder revision and anchor format used for the HPRC release. Validate a named release, reference, sample, haplotype and contig together before attaching an assay. A shared sample name alone cannot establish a coordinate match. Check for an unsupported schema or missing index before opening a session.
-2. **Start with a linked linear view.** Load the reader and [visualizations](https://github.com/twlab/eg3/tree/bae567f73e5cb2777aec0ed4fea56b05f27b7409/eg-tracks/src/components/GenomeView/TrackComponents/PangenomeComponents/Visualization) on demand in Full. Reuse the [linked panel layout](../eg-tracks/src/components/GenomeView/LinkedViews.tsx). The main viewport drives queries. Show mapped segments and explicit gaps. Offer reverse navigation only for unique mappings. For Region Sets or multi-contig views, ask which interval to inspect.
-3. **Test coordinate failures before enabling overlays.** Preserve `sample#haplotype#contig` through the [range cache](https://github.com/twlab/eg3/blob/bae567f73e5cb2777aec0ed4fea56b05f27b7409/eg-browser/src/components/pangenome-home/useContigRanges.ts#L19-L20), session and worker. A selected `#1` can currently fall back to `#0`. Reject the exact gap `[100,200)` between pieces `[0,100)` and `[200,300)`. Test reversed and split loci in every mode. [Tube and Variants](https://github.com/twlab/eg3/blob/bae567f73e5cb2777aec0ed4fea56b05f27b7409/eg-tracks/src/components/GenomeView/TrackComponents/PangenomeComponents/fetchPangenomeData.ts#L280-L309) can fetch several pieces while placing annotations on only the longest piece.
-4. **Measure and protect real sessions.** Test repeated pans, stale request cancellation and peak memory before changing the 150 kb Linear/Tube limit. The current per-source cache ceilings are 2 GiB of file blocks plus 256 MiB of decoded records. Use versioned public manifests for sharing. Keep local handles and private URLs out of persisted links and prompt for reconnection on reload.
+1. Verify the original builder and index format against a named HPRC graph release. Test remote range reads, peak memory, repeated pans and recovery on chromosome-scale data before recommending larger graphs.
+2. Match assays by graph release, assembly, sample, haplotype and contig. Keep all mapped fragments, including reversed segments and gaps. In the original [range cache](https://github.com/twlab/eg3/blob/bae567f73e5cb2777aec0ed4fea56b05f27b7409/eg-browser/src/components/pangenome-home/useContigRanges.ts#L19-L20), a selected `#1` could fall back to `#0`. The original [Tube and Variants layouts](https://github.com/twlab/eg3/blob/bae567f73e5cb2777aec0ed4fea56b05f27b7409/eg-tracks/src/components/GenomeView/TrackComponents/PangenomeComponents/fetchPangenomeData.ts#L280-L309) could fetch several pieces while placing annotations only on the longest one.
+3. Consider navigation from a haplotype back to the reference only for unambiguous mappings. Use versioned public manifests for sharing and keep local handles and private URLs out of persisted links.

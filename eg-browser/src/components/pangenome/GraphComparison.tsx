@@ -1,0 +1,82 @@
+import { useMemo, useState } from "react";
+import type { GraphReader, GraphSummary } from "./gbz/client";
+import { graphChoices, initialLanes, type Example, type Locus } from "./comparison";
+import LinkedPlot, { modes, type Mode } from "./LinkedPlot";
+
+export type OpenGraph = {
+  reader: GraphReader;
+  summary: GraphSummary;
+  example?: string;
+};
+
+interface Props {
+  graph: OpenGraph;
+  assembly: string;
+  lengths: Map<string, number>;
+  locus?: Locus;
+  jump: (locus: Locus) => void;
+  jumpExample?: (name: Example) => void;
+}
+
+export default function GraphComparison({ graph, lengths, assembly, locus, jump, jumpExample }: Props) {
+  const { refs, all } = useMemo(() => graphChoices(graph.summary.haplotypes, lengths), [graph, lengths]);
+  const [chosen, setChosen] = useState(graph.example ?? "");
+  const [reference, setReference] = useState<string | undefined>(graph.example);
+  const [mode, setMode] = useState<Mode>("linear");
+  const [selected, setSelected] = useState<string[]>();
+  const options = useMemo(() => {
+    // A second indexed path can itself be a comparison lane, e.g. CHM13
+    // in an hg38 view. Keep diploid samples first in the initial selection.
+    return [...all.filter(key => !refs.has(key)), ...all.filter(key => key !== reference && refs.has(key))];
+  }, [all, reference, refs]);
+  const defaults = useMemo(() => initialLanes(options), [options]);
+  const lanes = selected ?? defaults;
+  const paths = reference && refs.get(reference);
+  if (!refs.size) return <p role="alert">No indexed reference shares a contig with {assembly}. Check the assembly or open another graph.</p>;
+  // A shared contig name does not establish assembly identity.
+  if (!reference || !paths) return <div className="eg-graph-start">
+    <div><strong>Match the graph to {assembly}</strong>
+      <p>Choose the path built from this exact assembly. Other paths can use different coordinates.</p></div>
+    <select aria-label="Graph reference" value={chosen} onChange={e => setChosen(e.target.value)}>
+      <option value="">Choose a reference</option>
+      {Array.from(refs.keys(), key => <option key={key}>{key}</option>)}
+    </select>
+    <button type="button" className="eg-graph-button primary" disabled={!chosen}
+      onClick={() => setReference(chosen)}>Link to {assembly}</button>
+  </div>;
+
+  const path = (locus && paths.get(locus.contig)) || paths.values().next().value;
+  const controls = (index: number) => <select aria-label={"Haplotype " + (index + 1)}
+    value={lanes[index] ?? ""} onChange={e => {
+      const next = [...lanes];
+      if (e.target.value) next[index] = e.target.value;
+      else next.splice(index, 1);
+      setSelected(next);
+    }}>
+    {index === 1 && <option value="">One haplotype</option>}
+    {options.map(key => <option key={key} value={key} disabled={lanes[1 - index] === key}>{key}{refs.has(key) ? " (reference)" : ""}</option>)}
+  </select>;
+  return <>
+    <div className="eg-graph-controls">
+      {graph.example
+        ? <div className="eg-graph-group" role="group" aria-label="Example region">
+          {(["MICB", "KIR3DL1"] as const).map(gene => <button key={gene} type="button"
+            aria-pressed={locus?.contig === (gene === "MICB" ? "chr6" : "chr19")}
+            disabled={!jumpExample} onClick={() => jumpExample?.(gene)}>{gene}</button>)}
+        </div>
+        : <button type="button" className="eg-graph-button" title="Change reference"
+          onClick={() => { setReference(undefined); setSelected(undefined); }}>{reference} · Change</button>}
+      {options.length > 0 && <div className="eg-graph-pair">
+        {controls(0)}{options.length > 1 && <><span>vs</span>{controls(1)}</>}
+      </div>}
+      <div className="eg-graph-group" role="group" aria-label="Graph display">
+        {modes.map(name => <button key={name} type="button" aria-pressed={mode === name}
+          onClick={() => setMode(name)}>{name[0].toUpperCase() + name.slice(1)}</button>)}
+      </div>
+    </div>
+    {!locus ? <p role="status">Choose a single chromosome interval in the main browser to follow it here.</p>
+      : !path || !lanes.length ? <p role="status">This graph has no other haplotype to compare.</p>
+      : <LinkedPlot reader={graph.reader} path={path} length={lengths.get(path.contig)!} locus={locus}
+        jump={jump} mode={mode} lanes={lanes} />}
+  </>;
+}

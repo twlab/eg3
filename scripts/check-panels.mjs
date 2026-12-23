@@ -8,6 +8,7 @@ import { checkRegionSets } from "./check-region-sets.mjs";
 import { checkSubmenus } from "./check-submenus.mjs";
 import { checkGenomeBuilder } from "./check-genome-builder.mjs";
 import { checkStartup } from "./check-startup.mjs";
+import { checkPangenome } from "./check-pangenome.mjs";
 
 const dist = path.resolve("eg-browser/dist");
 const site = "https://epigenomegateway.wustl.edu/browser/";
@@ -16,6 +17,7 @@ const browser = await chromium.launch(chrome ? { executablePath: chrome } : { ch
 
 try {
   await checkStartup(browser, dist, site);
+  await checkPangenome(browser, dist, site);
   await checkGenomeBuilder(browser, dist, site);
   const page = await browser.newPage({ viewport: { width: 1380, height: 824 }, serviceWorkers: "block" });
   page.setDefaultTimeout(10000);

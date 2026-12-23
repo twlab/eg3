@@ -9,6 +9,12 @@ const types = {
   ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".json": "application/json",
   ".png": "image/png", ".ico": "image/x-icon", ".txt": "text/plain", ".svg": "image/svg+xml",
 };
+function contentType(name) {
+  // Only the two versioned graph assets belong in the Full build.
+  if (/^assets\/sqlite3-[\w-]{8}\.wasm$/.test(name)) return "application/wasm";
+  if (/^assets\/micb-kir3dl1\.gbz-[\w-]{8}\.db$/.test(name)) return "application/octet-stream";
+  return types[extname(name)];
+}
 const digest = bytes => createHash("sha256").update(bytes).digest("hex");
 const cli = (...args) => execFileSync("aws", args, {
   stdio: ["ignore", "pipe", "inherit"], maxBuffer: 64 * 1024 * 1024,
@@ -44,7 +50,7 @@ export function aws(run = cli) {
       if (old[name]?.sha !== hash) throw new Error("Public site differs from S3 for " + name);
     }
     for (const [name, hash] of Object.entries(ctx.files)) {
-      if (!types[extname(name)] || name === "config.json") throw new Error("Unexpected release file " + name);
+      if (!contentType(name) || name === "config.json") throw new Error("Unexpected release file " + name);
       if (old[name] && old[name].sha !== hash) {
         const meta = JSON.parse(run("s3api", "head-object", "--bucket", bucket, "--key", "browser/" + name));
         if (meta.ContentEncoding || meta.WebsiteRedirectLocation || !meta.ContentType) {
@@ -68,7 +74,7 @@ export function aws(run = cli) {
     const names = [...Object.keys(ctx.files).filter(name => !last.includes(name)), ...last];
     const changes = [];
     for (const name of names) {
-      if (name === "config.json" || !types[extname(name)]) throw new Error("Unexpected release file " + name);
+      if (name === "config.json" || !contentType(name)) throw new Error("Unexpected release file " + name);
       const prior = old[name];
       const sha = ctx.files[name];
       if (restoring && (!prior || (!last.includes(name) && prior.sha === sha))) continue; // Keep new assets for open tabs.
@@ -84,7 +90,7 @@ export function aws(run = cli) {
         if (prior?.sha === sha) continue;
       }
       changes.push({ name, tag, hash: restoring ? prior.sha : sha,
-        type: restoring ? prior.type : types[extname(name)],
+        type: restoring ? prior.type : contentType(name),
         cache: restoring ? prior.cache : last.includes(name) ? "no-cache" : undefined });
     }
     function guard() {

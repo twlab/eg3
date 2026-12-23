@@ -129,3 +129,31 @@ test("recovers a partial page switch but refuses later builds and damaged backup
   assert.deepEqual(f.writes.slice(count), ["3Dmol-min.js", "index.html", "invalidate", "wait"]);
   assert.equal(f.live["version.json"], "1");
 });
+
+test("only the bundled example and SQLite worker assets get graph content types", t => {
+  const f = fixture(t);
+  const expected = {
+    "assets/sqlite3-Con_VOcu.wasm": "application/wasm",
+    "assets/micb-kir3dl1.gbz-CvgZ8aN-.db": "application/octet-stream",
+  };
+  for (const name of Object.keys(expected)) {
+    writeFileSync(join(f.ctx.site, name), "fixture");
+    f.ctx.files[name] = digest("fixture");
+  }
+  f.prepare(f.ctx);
+  const seen = {};
+  aws((service, action, ...args) => {
+    if (action === "put-object") {
+      const name = args[args.indexOf("--key") + 1].slice("browser/".length);
+      if (name in expected) seen[name] = args[args.indexOf("--content-type") + 1];
+    }
+    return f.run(service, action, ...args);
+  }).publish(f.ctx);
+  assert.deepEqual(seen, expected);
+  for (const name of ["assets/private.db", "assets/other-deadbeef.wasm", "micb-kir3dl1.gbz-deadbeef.db"]) {
+    const bad = fixture(t);
+    bad.ctx.files[name] = digest("private");
+    assert.throws(() => bad.prepare(bad.ctx), /Unexpected release file/);
+    assert.deepEqual(bad.writes, []);
+  }
+});
