@@ -7,6 +7,7 @@ import {
   ChartBarIcon,
   CodeBracketIcon,
   MapIcon,
+  ShareIcon,
   PresentationChartLineIcon,
   SignalIcon,
 } from "@heroicons/react/24/outline";
@@ -46,10 +47,14 @@ function ExportMovie() {
 
 export default function AppsTab({
   signedIn,
+  onPangenome,
+  graphOpen,
   panelCounter,
   onNavigationPathChange,
 }: {
   signedIn: boolean;
+  onPangenome?: () => void;
+  graphOpen?: boolean;
   panelCounter?: number;
   onNavigationPathChange?: (path: NavigationPath) => void;
 }) {
@@ -125,6 +130,9 @@ export default function AppsTab({
     <NavigationStack destinations={destinations} panelCounter={panelCounter} onPathChange={onNavigationPathChange}>
       <div className="flex flex-col">
         <DescriptiveNavigationLink compact icon={MapIcon} path="region-set-view" title="Region Set View" description="View and analyze sets of genomic regions" />
+        {onPangenome && <DescriptiveNavigationLink compact icon={ShareIcon} onClick={onPangenome}
+          title={graphOpen ? "Close Pangenome" : "Pangenome"}
+          description="Compare graph haplotypes at the current location" />}
         <DescriptiveNavigationLink compact icon={CalculatorIcon} path="track-calculations" title="Track Calculations" description="Combine signals and download a bedGraph" />
         <DescriptiveNavigationLink compact icon={ChartBarIcon} path="gene-plot" title="Gene Plot" description="Create and customize gene-centric visualizations" />
         <DescriptiveNavigationLink compact icon={PresentationChartLineIcon} path="scatter-plot" title="Scatter Plot" description="Generate scatter plots for genomic data analysis" />

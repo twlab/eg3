@@ -248,6 +248,17 @@
   .eg-panel-icon, .eg-panel-pin, .eg-panel-dock { min-height: 32px; }
 }
 
+/* Keep the graph below the scrolling tracks. Docked menus can stay open. */
+.eg-workspace:has(> .eg-graph-dock) > .eg-main {
+  flex: 1;
+  min-height: 120px;
+  overflow: auto;
+}
+.eg-workspace:has(.eg-menu-anchor[data-docked]) > .eg-graph-dock {
+  margin-right: var(--dock-width);
+}
+.eg-graph-dock { flex: none; min-width: 0; }
+
 /* Size linked views from the space left by navigation, the footer and any
    tool dock. The linear panel scrolls independently of the 3D structure. */
 .eg-workspace > .eg-main:has(.eg-linked-views) {

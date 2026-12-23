@@ -36,11 +36,13 @@ const genomes = new Set();
 for (const item of output) {
   const name = item.fileName;
   if (omit(name)) continue;
+  if (basic) assert.doesNotMatch(name, /(?:sqlite3-.*\.wasm|\.gbz-.*\.db|PangenomePanel-)/i);
   if (basic && item.type === "chunk") {
     // A lazy import may be bundled into a generic chunk such as index.js.
     for (const [id, module] of Object.entries(item.modules)) {
       if (!module.renderedLength) continue;
       const file = id.replaceAll("\\", "/");
+      assert.doesNotMatch(file, /\/components\/pangenome\//, "Full-only graph in basic build: " + file);
       assert.doesNotMatch(file, /\/node_modules\/(?:pixi\.js|@pixi|mediabunny|gifenc|3dmol)\//i,
         "Full-only dependency in basic build: " + file);
       assert.doesNotMatch(file, /\/(?:ThreedmolContainer|load3Dmol|DynamicRenderers|ExportMovie|DynamicRecord|movieEncoder)\.[jt]sx?\b/i,

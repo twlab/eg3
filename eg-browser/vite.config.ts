@@ -32,8 +32,11 @@ const standalone = !process.env.VITEST;
 
 export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss(), versionFile(mode === "basic"), genomeValidator(), checkLodash(), pdfExportOnly(), standalone && genomeAssets()],
+  // Resolve SQLite’s WASM URL relative to its module worker.
+  optimizeDeps: { exclude: ["@sqlite.org/sqlite-wasm"] },
   // Inspect the actual worker bundle, including transitive dependencies.
   worker: {
+    format: "es",
     plugins: () => [checkLodash(), {
       name: "check-worker-readers",
       renderChunk(_, chunk) {
@@ -46,6 +49,7 @@ export default defineConfig(({ mode }) => ({
     }],
   },
   define: {
+    __EG3_GRAPH_PANEL__: JSON.stringify(mode !== "basic"),
     __EG3_BASIC__: JSON.stringify(mode === "basic"),
     global: "globalThis",
     "process.env": "{}",

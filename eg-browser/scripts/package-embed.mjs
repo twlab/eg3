@@ -34,6 +34,8 @@ const defines = {
   "process.env": "{}",
   __BUILD_VERSION__: JSON.stringify(manifest.version),
   __EG3_BASIC__: "false",
+  // Exclude the standalone graph import at build time, including @twlab/eg/browser.
+  __EG3_GRAPH_PANEL__: "false",
 };
 
 // Check the actual Rollup graph, including inline workers, before minification.

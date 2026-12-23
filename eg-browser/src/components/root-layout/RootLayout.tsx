@@ -21,6 +21,7 @@ import ClosePanelButton from "../sessions/ClosePanelButton";
 
 import GenomeView from "../genome-view/GenomeView";
 import NavBar from "../navbar/NavBar";
+import { deferredTab } from "../navbar/deferredTab";
 import Workspace, { type WorkspaceStart } from "../sessions/collaboration/Workspace";
 import { LivePresenter } from "./tabs/apps/destinations/GoLive";
 import { siteConfig } from "@/lib/siteConfig";
@@ -81,6 +82,11 @@ import { useEmbeddedSession } from "@/lib/hooks/useEmbeddedSession";
 import { AppProps } from "../../App";
 import { shortcutTool } from "./shortcuts";
 
+// Only the standalone Full build defines this flag. Do not include graph
+// assets in the Basic mirror or in package builds.
+const PangenomePanel = typeof __EG3_GRAPH_PANEL__ !== "undefined" && __EG3_GRAPH_PANEL__
+  ? deferredTab(() => import("../pangenome/PangenomePanel")) : null;
+
 const OpenHostedAssembly = lazy(() => import("../genome-hub/OpenHostedAssembly"));
 
 export default function RootLayout(props: AppProps & { standalone?: boolean; assemblyLink?: AssemblyLink }) {
@@ -95,6 +101,9 @@ export default function RootLayout(props: AppProps & { standalone?: boolean; ass
   const dispatch = useAppDispatch();
   const sessionId = useAppSelector(selectCurrentSessionId);
   const sessionCount = useAppSelector(selectSessionCount);
+  const [graphSession, setGraphSession] = useState<string | null>(null);
+  const graphOpen = !!sessionId && graphSession === sessionId;
+  const closeGraph = useCallback(() => setGraphSession(null), []);
   const darkTheme = useAppSelector(selectDarkTheme);
   const toolbarVisible = useAppSelector(selectIsToolBarVisible);
   const browserRef = useRef<HTMLDivElement>(null);
@@ -151,10 +160,11 @@ export default function RootLayout(props: AppProps & { standalone?: boolean; ass
   // Reset state when session is cleared
   useEffect(() => {
     setSessionPanel(null);
+    closeGraph();
     dispatch(resetState());
     dispatch(resetUtility());
     clearHistory();
-  }, [sessionId]);
+  }, [sessionId, closeGraph]);
 
   // Making room when localStorage is full happens here, not in the persist
   // layer: writes fail on a timer, so pruning from there would delete sessions
@@ -288,6 +298,11 @@ export default function RootLayout(props: AppProps & { standalone?: boolean; ass
                     localPanelOpen={sessionPanel === "local"}
                     onOpenLocal={() => setSessionPanel("local")}
                     onOpenAccount={() => setSessionPanel("account")}
+                    onPangenome={!embedded && PangenomePanel && sessionId ? () => {
+                      dispatch(setNavigationTab(null));
+                      setGraphSession(graphOpen ? null : sessionId);
+                    } : undefined}
+                    graphOpen={graphOpen}
                     sessionCount={sessionCount}
                     isPackageMode={embedded}
                     allowPicker={allowPicker}
@@ -426,6 +441,12 @@ export default function RootLayout(props: AppProps & { standalone?: boolean; ass
             /> */}
               </div>
             </div>
+
+            {PangenomePanel && graphOpen && !embedded && (
+              <div className="eg-graph-dock">
+                <PangenomePanel key={sessionId} onClose={closeGraph} />
+              </div>
+            )}
 
             {props.showDisclosure && (
               <footer className="browser-footer flex shrink-0 flex-wrap items-center justify-center gap-x-3 border-t border-gray-200 px-2 py-1 text-center text-xs leading-4 text-gray-600 dark:border-gray-700 dark:text-gray-300">

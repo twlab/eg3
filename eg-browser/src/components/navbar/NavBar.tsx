@@ -74,6 +74,8 @@ const menuItems = [
 ] as const;
 
 type NavBarProps = {
+  onPangenome?: () => void;
+  graphOpen?: boolean;
   isPackageMode: boolean;
   allowPicker: boolean;
   signedIn: boolean;
@@ -523,7 +525,7 @@ export default function NavBar(props: NavBarProps) {
                 onPinChange={currentTab === "regions" ? setKeepSearch : undefined}
                 initialWidth={currentTab === "regions" || currentTab === "share" ? 550 : 280}
                 initialHeight={currentTab === "regions" || currentTab === "share" || currentTab === "tracks" ? "auto"
-                  : currentTab === "apps" ? 364 : currentTab === "help" ? 326 : currentTab === "settings" ? 250 : 300}
+                  : currentTab === "apps" ? (props.onPangenome ? 402 : 364) : currentTab === "help" ? 326 : currentTab === "settings" ? 250 : 300}
                 onClose={() => dispatch(setNavigationTab(null))}
                 onIncrement={incrementPanelCounter}
                 navigationPath={navigationPath}
@@ -563,6 +565,8 @@ export default function NavBar(props: NavBarProps) {
                 {currentTab === "apps" && (
                   <AppsTab
                     signedIn={signedIn}
+                    onPangenome={props.onPangenome}
+                    graphOpen={props.graphOpen}
                     panelCounter={panelCounter}
                     onNavigationPathChange={handleNavigationPathChange}
                   />
