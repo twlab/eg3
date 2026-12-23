@@ -5,7 +5,9 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { browserBuilds } from "./browser-builds.mjs";
 
+const builds = browserBuilds();
 const site = "https://epigenomegateway.wustl.edu/browser/";
 const examples = path.resolve("docs/static/downloads/segments");
 const chrome = process.env.CHROME_PATH;
@@ -22,7 +24,7 @@ with pysam.BGZFile(sys.argv[1], "wb") as output:
 pysam.tabix_index(sys.argv[1], preset="bed")
 `, path.join(temp, "images.gz")]);
 
-  for (const build of ["dist", "dist-basic"]) {
+  for (const build of builds) {
     const dist = path.resolve("eg-browser", build);
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, serviceWorkers: "block" });
     page.setDefaultTimeout(12000);

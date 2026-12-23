@@ -3,14 +3,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
+import { browserBuilds } from "./browser-builds.mjs";
 
+const builds = browserBuilds();
 const site = "https://epigenomegateway.wustl.edu/browser/";
 const example = path.resolve("docs/static/downloads/rgbpeak/example.bb");
 const chrome = process.env.CHROME_PATH;
 const browser = await chromium.launch(chrome ? { executablePath: chrome } : { channel: "chrome" });
 
 try {
-  for (const build of ["dist", "dist-basic"]) {
+  for (const build of builds) {
     const dist = path.resolve("eg-browser", build);
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, serviceWorkers: "block" });
     page.setDefaultTimeout(12000);
