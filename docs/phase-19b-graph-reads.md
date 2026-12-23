@@ -38,7 +38,15 @@ For S3 or another static host, use a versioned, direct HTTPS object URL. Serve t
 
 SQLite requests a byte offset and a byte count through its virtual file system (VFS). EG3's [read-only VFS](../eg-browser/src/components/pangenome/gbz/fileVfs.ts) translates these into aligned 64 KiB blocks. For a local file, the worker calls `File.slice()` and reads the result with `FileReaderSync`. The synchronous read blocks only that worker. The VFS copies the requested portion of each block into SQLite's WebAssembly memory.
 
-The example contains 42 SQLite pages of 4 KiB each. After the initial 16-byte signature check, a trace of the example showed three block reads of 64, 40 and 64 KiB at byte offsets 0, 131072 and 65536 respectively. These were reads from the already fetched file. The database fits in the cache, so subsequent queries can reuse all three blocks.
+The example contains 42 SQLite pages of 4 KiB each. After the initial 16-byte signature check, the bundled example required three block reads from the already fetched file. The database fits in the cache, so subsequent queries can reuse all three blocks.
+
+| Read order | File bytes, inclusive | SQLite pages | Contents in this file |
+| --- | --- | --- | --- |
+| 1 | 0–65,535 | 1–16 | Schema, tags and part of the node table |
+| 2 | 131,072–172,031 | 33–42 | More nodes, the path table, reference checkpoints and their index |
+| 3 | 65,536–131,071 | 17–32 | Remaining node pages |
+
+SQLite can look up the reference near the end of this file before fetching nodes in the middle. The page numbers depend on how the database was built. A genomic coordinate alone cannot tell us the corresponding byte range.
 
 | Layer | What EG3 retains | Limit |
 | --- | --- | --- |
@@ -111,6 +119,16 @@ The [projection](../eg-browser/src/components/pangenome/plot/projection.ts) comp
 | HG00438#2 | `JAHBCA010000042.1:24915964-24919165` | Reverse | 3,202 | 3 |
 
 When two walks diverge and rejoin, EG3 compares their intervening bases in reference orientation and trims identical prefixes and suffixes. It classifies the remainder as a substitution, insertion, deletion or replacement. For example, hovering over the first marker for HG00438#1 in **Variants** shows **G → A at chr6:31,502,371**. A count of 15 differences can correspond to a net length change of just one base.
+
+Here is that first marker traced through the [original GFA](https://github.com/jltsiren/gbz-base/blob/2b230632b370ec3fb4a789059abd26960f44cd88/test-data/micb-kir3dl1.gfa). The numbers are node IDs. Both sample contigs run in reverse, so the diagram shows them in increasing hg38 order.
+
+```text
+GRCh38#0    232 ── 233 (G) ── 235
+HG00438#1   232 ── 234 (A) ── 235
+HG00438#2   232 ── 233 (G) ── 235
+```
+
+Node 232 ends at reference base 31,502,370 and node 235 starts at 31,502,372. The intervening base on HG00438#1 is position 24,789,924 on `JAHBCB010000040.1`. Its T on the contig's forward strand becomes A in reference orientation. This is why the panel can place the marker on the hg38 ruler while keeping the sample contig's own coordinates.
 
 For an independent check, we applied the plotted differences back to the visible reference sequence in ascending reference orientation. The result matched the corresponding walk in the original GFA, reverse-complemented where necessary, in all 16 tested windows (two references, two loci, two donors and two haplotypes). This comparison checks these windows only.
 
