@@ -5,8 +5,10 @@
   "scripts": {
     "docusaurus": "docusaurus",
     "start": "node ../scripts/genome-examples/build.mjs && node ../scripts/package-genomehub.mjs && node ../eg-browser/scripts/package-embed.mjs && docusaurus start --config docusaurus.preview.config.js",
+    "prebuild": "node scripts/check-domutils.mjs",
     "build": "node ../scripts/genome-examples/build.mjs && node ../scripts/package-genomehub.mjs && node ../eg-browser/scripts/package-embed.mjs && docusaurus build --config docusaurus.preview.config.js",
     "swizzle": "docusaurus swizzle",
+    "prebuild:site": "node scripts/check-domutils.mjs",
     "build:site": "node ../scripts/genome-examples/build.mjs && node ../scripts/package-genomehub.mjs && docusaurus build && node scripts/site-embed.mjs",
     "clear": "docusaurus clear",
     "serve": "docusaurus serve",
