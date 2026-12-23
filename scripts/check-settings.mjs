@@ -26,12 +26,12 @@ try {
     return route.abort();
   });
 
-  // Hold one track until we have seen the loading state, even on a fast machine.
+  // Hold every initial request for this track, including any replacement after layout.
   const pending = Promise.withResolvers();
   await page.route("**/hg38/rmsk16.bb*", async route => {
     await pending.promise;
     return route.abort();
-  }, { times: 1 });
+  });
   await page.goto(site + "?genome=hg38&position=chr17:7660000-7690000");
   // Force a classic scrollbar even when the host uses overlay scrollbars.
   await page.addStyleTag({ content: "::-webkit-scrollbar { width: 17px; }" });
@@ -49,18 +49,33 @@ try {
   const repeat = tracks.locator("[data-eg-track-row]").filter({ hasText: "RepeatMasker" });
   const spinner = repeat.locator(".eg-track-spinner");
   // This view has no metadata columns. Only the legend reduces the visible plot width.
-  const checkCentered = async (first, last = first) => {
-    await last.waitFor();
-    const [root, legend, start, end] = await Promise.all([
-      tracks.boundingBox(), repeat.getAttribute("data-eg-legend-width"), first.boundingBox(), last.boundingBox(),
-    ]);
-    const center = root.x + (root.width + Number(legend)) / 2;
-    const actual = (start.x + end.x + end.width) / 2;
+  const checkCentered = async loading => {
+    // As region details arrive, React can replace the spinner's wrapper.
+    // Read the current elements and all geometry in a single animation frame.
+    const view = await page.waitForFunction(({ id, loading }) => {
+      const row = document.querySelector(`[data-eg-track-row="${CSS.escape(id)}"]`);
+      if (row?.getAttribute("aria-busy") !== String(loading)) return;
+      const status = row.querySelector("[data-eg-track-status]");
+      const first = status?.querySelector(loading ? ".eg-track-spinner" : '[role="status"]');
+      const last = loading ? first : status?.querySelector("a");
+      const root = row.closest("[data-eg-scroll-root]")?.getBoundingClientRect();
+      const start = first?.getBoundingClientRect();
+      const end = last?.getBoundingClientRect();
+      if (!root?.width || !start?.width || !end?.width) return;
+      const center = root.left + (root.width + Number(row.dataset.egLegendWidth)) / 2;
+      return { center, actual: (start.left + end.right) / 2 };
+    }, { id: await repeat.getAttribute("data-eg-track-row"), loading });
+    const { center, actual } = await view.jsonValue();
+    await view.dispose();
     assert.ok(Math.abs(actual - center) <= 2, `Expected track status at ${center}, got ${actual}`);
   };
-  const checkError = () => checkCentered(repeat.getByRole("status"), repeat.getByRole("link", { name: "CORS setup" }));
+  const checkError = async () => {
+    await repeat.getByRole("link", { name: "CORS setup" }).waitFor();
+    await checkCentered(false);
+  };
   try {
-    await checkCentered(spinner);
+    await spinner.waitFor();
+    await checkCentered(true);
     assert.equal(await repeat.getAttribute("aria-busy"), "true");
     assert.equal(await repeat.locator('[data-slot="skeleton"]').count(), 0);
     assert.doesNotMatch(await repeat.innerText(), /Loading View|Getting Data/);

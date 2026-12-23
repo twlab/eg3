@@ -1,7 +1,7 @@
 // Exercise the downloads exactly as a host site would. All data requests are intercepted.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { build } from "esbuild";
@@ -25,6 +25,11 @@ assert.equal(manifest.name, "@twlab/eg");
 assert.equal(manifest.version, version);
 assert.ok(!manifest.private && !manifest.scripts);
 assert.equal(manifest.publishConfig.access, "public");
+// The standalone site's graph panel and its worker have no host-package entry.
+for (const file of await readdir(pkg, { recursive: true })) {
+  assert.doesNotMatch(path.basename(file), /^(?:PangenomePanel-|sqlite3-|micb-kir3dl1\.gbz-)/,
+    "Unexpected standalone graph asset in @twlab/eg: " + file);
+}
 for (const peer of ["react", "react-dom"]) {
   assert.equal(manifest.peerDependenciesMeta[peer].optional, true);
 }
