@@ -523,7 +523,7 @@ export default function NavBar(props: NavBarProps) {
                 onPinChange={currentTab === "regions" ? setKeepSearch : undefined}
                 initialWidth={currentTab === "regions" || currentTab === "share" ? 550 : 280}
                 initialHeight={currentTab === "regions" || currentTab === "share" || currentTab === "tracks" ? "auto"
-                  : currentTab === "help" ? 326 : currentTab === "settings" ? 250 : 300}
+                  : currentTab === "apps" ? 364 : currentTab === "help" ? 326 : currentTab === "settings" ? 250 : 300}
                 onClose={() => dispatch(setNavigationTab(null))}
                 onIncrement={incrementPanelCounter}
                 navigationPath={navigationPath}
