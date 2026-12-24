@@ -1676,7 +1676,7 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
       if (big.has(index)) return "drawn as itself";
       if (ticked.has(index)) return "drawn as a tick at its base";
       const stripe = variant.bin !== null ? stripeOf.get(variant.bin) : undefined;
-      if (stripe && variant.counted) return `in a grey stripe: small variants are dense here, ${tiers.cells[stripe.cell].rate.toFixed(1)} per kb`;
+      if (stripe && variant.counted) return `in a stripe: small variants are dense here, ${tiers.cells[stripe.cell].rate.toFixed(1)} per kb`;
       return null;
     };
     /* Rule D zoomed out: a variant whose site the haplotypes counted read

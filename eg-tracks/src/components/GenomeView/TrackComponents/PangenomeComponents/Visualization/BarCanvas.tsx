@@ -1157,12 +1157,11 @@ function paintOver(
 function paintBins(ctx: CanvasRenderingContext2D, raster: BarRaster, tiers: BarTiers, color: string, box: BarBox, show?: VariantShow) {
   const { pw, sx, sy, top, tall } = box;
   const clip = (a: number, b: number): [number, number] => [Math.max(0, a), Math.min(pw, b)];
-  /* The ticks and the big variants' chips take the bar's full height, as
-     a written variant does (the user, 2026-12-21: "make the zoomed out
-     ticks full height too"); the middle half until then. The stripes stay
-     in the middle half: not asked. */
-  const midTop = Math.round(top + tall * 0.25);
-  const midTall = Math.round(top + tall * 0.75) - midTop;
+  /* The ticks, the big variants' chips and the stripes take the bar's full
+     height, as a written variant does (the user, 2026-12-21: "make the
+     zoomed out ticks full height too"; the stripes since 2026-12-23: "you
+     didn't apply the new variant shade style taking the whole height to
+     zoomed out view"); the middle half until then. */
 
   /* The haplotype's colour over its parts, joined across a gap narrower
      than a screen pixel, or than the 0.5 px a white needs to be drawn
@@ -1193,15 +1192,16 @@ function paintBins(ctx: CanvasRenderingContext2D, raster: BarRaster, tiers: BarT
      nested should go back to looking like nested and no shade"): their
      lines down the rows say where they are (siteLines.ts). */
 
-  /* The stripes, in the middle half and only where the bar is filled:
+  /* The stripes, the bar's full height and only where the bar is filled:
      one rect per run of bins of one class, its edges rounded once from the
      axis every bar shares, so they line up from lane to lane. */
   const stripes = tiers.stripes;
-  /* A stripe's colour: its bin's commonest kind's (the user, 2026-12-07:
-     "instead every variant being black or shades of it ... shade the
-     variants the colors that we give each of them"), or its cell's grey
-     where the bin's variants are mostly none of the coloured kinds. */
-  const stripeInk = (stripe: BarTiers["stripes"][number]) => (STRIPES_BY_KIND && stripe.kind ? tickInk(stripe.kind) : STRIPE_INKS[stripe.cls - 1]);
+  /* A stripe's colour: the commoner of its bin's substitutions and delins
+     (the user, 2026-12-07: "instead every variant being black or shades of
+     it ... shade the variants the colors that we give each of them").
+     Every stripe has one since 2026-12-23 (barTiers.ts: a bin of deletions
+     only has no stripe); the cell's grey only with STRIPES_BY_KIND off. */
+  const stripeInk = (stripe: BarTiers["stripes"][number]) => (STRIPES_BY_KIND ? tickInk(stripe.kind) : STRIPE_INKS[stripe.cls - 1]);
   let f = 0;
   for (let i = 0; i < stripes.length; ) {
     const ink = stripeInk(stripes[i]);
@@ -1215,7 +1215,7 @@ function paintBins(ctx: CanvasRenderingContext2D, raster: BarRaster, tiers: BarT
     for (let k = f; k < filled.length && filled[k][0] < b; k++) {
       const from = Math.max(a, filled[k][0]);
       const to = Math.min(b, filled[k][1]);
-      if (to > from) ctx.fillRect(from, midTop, to - from, midTall);
+      if (to > from) ctx.fillRect(from, top, to - from, tall);
     }
   }
 

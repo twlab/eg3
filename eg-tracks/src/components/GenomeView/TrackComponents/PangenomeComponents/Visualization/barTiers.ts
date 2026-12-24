@@ -41,7 +41,12 @@ import type { LinearModel, OutOfBand, PlacedPart, Row } from "./linearModel";
      has 10 or more of them per kb, and they are ticks elsewhere; once bins
      are 1 kb or more, every bin with a small variant gets the stripe. A
      deletion is never a tick: it is a gap, or counted in the legend, but
-     it counts toward the rate.
+     it counts toward the rate. Since 2026-12-23 it makes no stripe either:
+     a bin gets one only where it holds a small substitution or delins.
+     Until then a bin of deletions only got a grey stripe in a dense cell,
+     over the white gaps that already say them (the user, of the grey
+     marks on one-base deletions: "I thought they were suppose to be
+     inversion but they not").
    - The stripe's grey is a class of its cell's rate: small variants per kb
      of the cell's bases that have data, less the bases under big
      variants' gaps, taken over at least half a cell, so a cell mostly
@@ -217,14 +222,15 @@ export interface Stripe extends PxSpan {
       in. */
   cell: number;
   cls: number;
-  /** The kind most of the bin's small variants are, as a tick's kind:
-      "SNV" (a substitution) or "MNV" (a delins of either kind); null
-      where most are neither (deletions, an inversion found from bases).
-      On a tie the rarer kind is kept in sight: delins, then
-      substitution. The stripe takes this kind's colour (BarCanvas.tsx;
-      the user, 2026-12-07: "instead every variant being black or shades
-      of it"). An insertion is no part of a stripe: it is its marker. */
-  kind: "SNV" | "MNV" | null;
+  /** The commoner of the bin's small substitutions ("SNV") and delins
+      ("MNV": a delins of either kind, and an inversion found from bases,
+      which is in the delins colour as its tick is), as a tick's kind. On
+      a tie the rarer kind is kept in sight: delins. The stripe takes this
+      kind's colour (BarCanvas.tsx; the user, 2026-12-07: "instead every
+      variant being black or shades of it"). A deletion does not choose
+      the colour, and a bin with deletions only has no stripe. An
+      insertion is no part of a stripe: it is its marker. */
+  kind: "SNV" | "MNV";
 }
 
 /** What a row draws zoomed out, at one zoom. */
@@ -485,27 +491,30 @@ export function barTiers(grid: BinGrid, bins: Bins, row: TierRow, axis: TierAxis
     i = j;
   }
 
-  /* What most of each bin's small variants are, for its stripe's colour:
-     substitution, delins, or neither. */
+  /* Each bin's small substitutions, delins and others (deletions), for
+     its stripe's colour. A counted inversion is one found from bases
+     (bins.ts): with the delins, as its tick's colour is (tickInk). */
   const kinds = new Int32Array(grid.count * 3);
   list.forEach((variant, i) => {
     if (variant.bin === null || !variant.counted || big[i] || !seen(variant.kind)) return;
-    const k = variant.kind === "SNV" ? 0 : variant.kind === "MNV" || variant.kind === "deletion-insertion" ? 1 : 2;
+    const k = variant.kind === "SNV" ? 0 : variant.kind === "MNV" || variant.kind === "deletion-insertion" || variant.kind === "inversion" ? 1 : 2;
     kinds[variant.bin * 3 + k] += 1;
   });
-  const kindOf = (bin: number): Stripe["kind"] => {
-    const [sub, delins, other] = kinds.subarray(bin * 3, bin * 3 + 3);
-    const most = Math.max(sub, delins, other);
-    return delins === most ? "MNV" : sub === most ? "SNV" : null;
+  const kindOf = (bin: number): Stripe["kind"] | null => {
+    const [sub, delins] = kinds.subarray(bin * 3, bin * 3 + 2);
+    return delins > 0 && delins >= sub ? "MNV" : sub > 0 ? "SNV" : null;
   };
 
-  /* The grey stripes: each bin with a small variant, in its cell's class,
-     where bins are a cell or wider or the cell is dense. */
+  /* The stripes: each bin with a small substitution or delins, in its
+     cell's class, where bins are a cell or wider or the cell is dense. A
+     bin whose small variants are deletions only has none: its white gaps
+     say them. */
   const striped = new Uint8Array(grid.count);
   const stripes: Stripe[] = [];
   for (let i = 0; i < grid.count; i++) {
     const cell = cellOf[i];
-    if (!small[i] || (B < CELL_BP && cells[cell].rate < DENSE_PER_KB)) continue;
+    const kind = kindOf(i);
+    if (!small[i] || kind === null || (B < CELL_BP && cells[cell].rate < DENSE_PER_KB)) continue;
     const k = grid.first + i;
     /* One stripe a bin; with the gaps shown, one for each stretch a gap
        cuts the bin into, so no stripe runs across a gap. */
@@ -517,7 +526,7 @@ export function barTiers(grid: BinGrid, bins: Bins, row: TierRow, axis: TierAxis
         small: small[i],
         cell,
         cls: cells[cell].cls,
-        kind: kindOf(i),
+        kind,
       });
     }
     striped[i] = 1;
