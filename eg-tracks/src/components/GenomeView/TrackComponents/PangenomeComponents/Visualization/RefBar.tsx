@@ -5,11 +5,11 @@ import type { LinearModel } from "./linearModel";
 import type { LinearAxis } from "./linearAxis";
 import { backingSize, fitCanvas, useScreenSize } from "./canvasScreen";
 import type { FittedCanvas } from "./canvasScreen";
-import { CardBody, HoverCard, cardKeptOpen, cardSequence } from "./Cards";
+import { CardBody, HoverCard, cardFloor, cardFloorHeight, cardKeptOpen, cardSequence } from "./Cards";
 import type { CardContent, CardItem, HoverCardHandle } from "./Cards";
 import KeptPanel from "./KeptPanel";
 import { GRAPH_BAR_H, REF_STRIP_H } from "./laneLayout";
-import SiteLines, { setSiteHot } from "./SiteLinesLayer";
+import SiteLines, { setSiteHot, setSiteKept } from "./SiteLinesLayer";
 import { clickWasDrag, hoverHeld, onPress, pressId } from "./dragGuard";
 import { sectionsOf, siteLinesOf } from "./siteLines";
 import { siteShown, useVariantShow } from "./variantShow";
@@ -17,15 +17,12 @@ import type { SiteLine } from "./siteLines";
 import { baseChecks } from "./baseChecks";
 import { fillDashed, gapDash } from "./gapDash";
 import { limitWords, readingOf, readingText, unitWords } from "./copyStretch";
-import { siteReadingOf, versionSeqOf } from "./nestedMarks";
-import type { SiteDrawingData, SiteRow } from "./siteDrawing";
-import { cardSize } from "./cardSize";
-import type { Step } from "./alignment";
+import { siteCardOf } from "./siteCard";
 
 /** How far down the strip a site's two lines meet: the point of its "/\".
     No number is written over it (the user, 2026-12-06: "Remove the number
     above the nested and multi section"; the count of alleles stood there
-    that morning). The site's card, on the pointer, lists its alleles. */
+    that morning). The site's card, on a click, lists its alleles. */
 const STRIP_APEX = 4;
 /** The least width of a site's stretch of the strip that takes the pointer. */
 const STRIP_SITE_MIN_PX = 10;
@@ -226,6 +223,12 @@ function RefBar({ model, axis, onZoomTo }: RefBarProps) {
   const [card, setCard] = useState<KeptCard | null>(null);
   const [openItems, setOpenItems] = useState<Set<string>>(new Set());
   useEffect(() => setOpenItems(new Set()), [card]);
+  /* A site's card, or a copies stretch's, kept open from its roof: its
+     lines stay lit in every drawing until it closes (SiteLinesLayer.tsx). */
+  const keptOwner = useRef({}).current;
+  const keptSite = card?.key.startsWith("site:") ? card.key.slice("site:".length) : null;
+  useEffect(() => setSiteKept(keptOwner, keptSite), [keptOwner, keptSite]);
+  useEffect(() => () => setSiteKept(keptOwner, null), [keptOwner]);
   /* A press outside the kept card closes it, unless it is pinned:
      KeptPanel.tsx. */
   const toggleItem = (key: string) =>
@@ -435,59 +438,11 @@ function RefBar({ model, axis, onZoomTo }: RefBarProps) {
     else if (target) setCard({ ...target.build(), x: event.clientX, y: event.clientY, box: target.box, key: target.key });
   };
 
-  /* A site's card from its count or its roof in the strip (the user,
-     2026-12-06: "hovering the top part of multi or nested show the popup
-     too"): the same drawing a row's bullet shows, with no row marked as
-     this walk's. From the band's tally (nestedMarks.ts siteReadingOf). */
-  const siteCard = (key: string): CardContent | null => {
-    const reading = siteReadingOf(model.carriers, key);
-    const site = model.sites.find((one) => one.key === key);
-    if (!reading || !site) return null;
-    const [left, right] = key.split(">");
-    const k0 = model.refSteps.findIndex((s) => s.id === left);
-    const k1 = k0 < 0 ? -1 : model.refSteps.findIndex((s, k) => k > k0 && s.id === right);
-    if (k0 < 0 || k1 < 0) return null;
-    const versionSeq = versionSeqOf(model.graph.seq, model.carriers?.versionNodes);
-    const seqOf = (s: Step): string | null => versionSeq(s) || null;
-    /* The walks on screen that read each allele, as a row's card names
-       them (LinearView.tsx versionsCard). */
-    const handles = (steps: Step[]) => steps.map((s) => `${s.id}${s.reverse ? "-" : "+"}`).join(" ");
-    const readBy = new Map<string, string[]>();
-    for (const lane of model.allLanes ?? model.lanes) {
-      if (lane.isReference) continue;
-      const keys = new Set<string>();
-      for (const r of lane.rows) {
-        const a = r.steps.findIndex((s) => s.node === left);
-        const b = a < 0 ? -1 : r.steps.findIndex((s, i) => i > a && s.node === right);
-        if (b > a && a >= 0) {
-          keys.add(handles(r.steps.slice(a + 1, b).map((s) => ({ id: s.node, reverse: !!s.reverse }))));
-          continue;
-        }
-        const c = r.steps.findIndex((s) => s.node === right);
-        const d = c < 0 ? -1 : r.steps.findIndex((s, i) => i > c && s.node === left);
-        if (d > c && c >= 0) keys.add(handles(r.steps.slice(c + 1, d).reverse().map((s) => ({ id: s.node, reverse: !s.reverse }))));
-      }
-      for (const one of keys) readBy.set(one, [...(readBy.get(one) ?? []), lane.label]);
-    }
-    const refNodes = model.refSteps.slice(k0 + 1, k1);
-    const rows: SiteRow[] = [
-      { key: "ref", nodes: refNodes, count: reading.straight, mine: false, commonest: false, ref: true, names: readBy.get(handles(refNodes)) ?? [], ...(reading.straightWho ? { readers: reading.straightWho } : {}) },
-      ...reading.alleles.map((v, i) => ({ key: `v${i}`, nodes: v.nodes, count: v.count, mine: false, commonest: i === 0, ref: false, names: readBy.get(handles(v.nodes)) ?? [], ...(v.who ? { readers: v.who } : {}) })),
-    ];
-    const drawing: SiteDrawingData = {
-      refNodes,
-      anchors: [model.refSteps[k0], model.refSteps[k1]],
-      rows,
-      total: reading.total,
-      partial: reading.partial,
-      seqOf,
-      maxWidth: Math.max(220, cardSize().width - 40),
-      refName: referenceName,
-      at: [where(site.refAt), (site.refAt + site.refLen).toLocaleString()],
-      nested: reading.nested,
-    };
-    return { title: "", fit: true, lines: [], groups: [], drawing };
-  };
+  /* A site's card from its roof in the strip (siteCard.ts): on a click
+     only since 2026-12-23 (the user: "nested/multi popup will only open if
+     we click the boundry line or the triangle area above the ruler remove
+     hover"). A hover showed it from 2026-12-06 until then. */
+  const siteCard = (key: string): CardContent | null => siteCardOf(model, key);
   /* A copies stretch's card from its roof (copyStretch.ts): what repeats
      and where, then what each haplotype on screen reads there, the readings
      that differ from the reference's first. A row is listed only where its
@@ -545,7 +500,9 @@ function RefBar({ model, axis, onZoomTo }: RefBarProps) {
       return;
     }
     setSiteHot(line.key);
-    if (cardKeptOpen()) {
+    /* A site's roof lights its lines and shows no card: a click opens it.
+       A copies stretch's keeps its hover card. */
+    if (cardKeptOpen() || line.kind !== "copies") {
       hideHover();
       return;
     }
@@ -571,7 +528,7 @@ function RefBar({ model, axis, onZoomTo }: RefBarProps) {
     <>
     <div className="pgv-refstrip" style={{ width, height: REF_STRIP_H }}>
       <SiteLines lines={siteLines} width={width} height={REF_STRIP_H} apex={STRIP_APEX} />
-      {/* A site's stretch of the strip and its roof: the pointer on it lights the site and shows its card. The widest first, so a site inside another, or one that starts where a longer one does, is on top and can be reached. */}
+      {/* A site's stretch of the strip and its roof: the pointer on it lights the site, and a click opens its card (a copies stretch's shows on a hover too). The widest first, so a site inside another, or one that starts where a longer one does, is on top and can be reached. */}
       {[...siteLines].sort((a, b) => b.right - b.left - (a.right - a.left)).map((line) => {
         const wide = Math.max(STRIP_SITE_MIN_PX, line.right - line.left);
         return (
@@ -602,7 +559,7 @@ function RefBar({ model, axis, onZoomTo }: RefBarProps) {
         {card && <AeroOutline kind="kept" box={{ x: card.box.x, y: 0, width: Math.max(1, card.box.width), height }} />}
       </svg>
       {card && (
-        <KeptPanel x={card.x} y={card.y} onClose={closeCard}>
+        <KeptPanel x={card.x} y={card.y} floor={cardFloor(card)} floorHeight={cardFloorHeight(card)} onClose={closeCard}>
           <CardBody card={card} openItems={openItems} onToggle={toggleItem} kept />
         </KeptPanel>
       )}

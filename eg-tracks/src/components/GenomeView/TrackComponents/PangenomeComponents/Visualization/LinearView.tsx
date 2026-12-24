@@ -8,8 +8,8 @@ import { binBpAt, modelBins } from "./bins";
 import type { BinVariant, Bins, ModelBins, VariantKind } from "./bins";
 import { barTiers, hiddenWhites, rowOf } from "./barTiers";
 import type { BarTiers, TierAxis, TierWhite } from "./barTiers";
-import BarCanvas, { MARK_BAND, MARK_SMALL_HALF, MARK_SMALL_TALL, MULTIALLELIC_INK, NESTED_INK } from "./BarCanvas";
-import SiteLines, { setSiteHot } from "./SiteLinesLayer";
+import BarCanvas, { MARK_BAND, MARK_SMALL_HALF, MARK_SMALL_TALL } from "./BarCanvas";
+import SiteLines, { setSiteHot, setSiteKept } from "./SiteLinesLayer";
 import { heldAt, onPress, pressId } from "./dragGuard";
 import { sectionsOf, siteLinesOf } from "./siteLines";
 import { allShown, kindShown, markShown, siteShown, useVariantShow } from "./variantShow";
@@ -18,10 +18,9 @@ import { baseChecks } from "./baseChecks";
 import { limitWords, readingOf, readingText, unitWords } from "./copyStretch";
 import { kindCount, kindWord } from "./baseNames";
 import type { BarTarget } from "./BarCanvas";
-import { CardBody, HoverCard, cardFloor, cardKeptOpen, cardSequence } from "./Cards";
+import { CardBody, HoverCard, cardFloor, cardFloorHeight, cardKeptOpen, cardSequence } from "./Cards";
 import type { CardContent, CardItem, CardZoom, HoverCardHandle } from "./Cards";
 import KeptPanel from "./KeptPanel";
-import { cardSize } from "./cardSize";
 import { laneLayout, rowHeightOf, rowTop } from "./laneLayout";
 import { PAIR_H } from "./pairRow";
 import { visibleOwn } from "./legendRows";
@@ -33,9 +32,7 @@ import { deletionSize } from "./pangenomeModel";
 import type { NodeLetters } from "./letters";
 import type { BrowserClass } from "./alignment";
 import type { NestedMark } from "./nestedMarks";
-import { siteReadingOf, versionSeqOf } from "./nestedMarks";
-import type { SiteDrawingData, SiteRow } from "./siteDrawing";
-import type { Step } from "./alignment";
+import { siteCardOf } from "./siteCard";
 import { stepSeq } from "./alignment";
 import { chunkSpan, reverseAlignment, segAt, segSpan, spanInBlock } from "./reverseAlign";
 import type { AlignSeg, ReverseAlignment } from "./reverseAlign";
@@ -116,7 +113,10 @@ type CardTarget =
   | { kind: "mark"; row: string; glyph: number }
   | { kind: "white"; row: string; white: number }
   | { kind: "end"; row: string; cap: number }
-  | { kind: "bin"; row: string; from: number; to: number };
+  | { kind: "bin"; row: string; from: number; to: number }
+  /* A multiallelic or nested site, from a click on one of its lines in any
+     row: the card is the site's, no row's. */
+  | { kind: "site"; key: string };
 
 interface KeptCard extends CardContent {
   x: number;
@@ -277,6 +277,12 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
   const [card, setCard] = useState<KeptCard | null>(null);
   const [openItems, setOpenItems] = useState<Set<string>>(new Set());
   useEffect(() => setOpenItems(new Set()), [card]);
+  /* A site's card kept open: the site's lines stay lit in every drawing
+     until it closes (SiteLinesLayer.tsx). */
+  const keptOwner = useRef({}).current;
+  const keptSite = card?.target.kind === "site" ? card.target.key : null;
+  useEffect(() => setSiteKept(keptOwner, keptSite), [keptOwner, keptSite]);
+  useEffect(() => () => setSiteKept(keptOwner, null), [keptOwner]);
   /* A press anywhere but on the kept card closes it, unless it is pinned:
      KeptPanel.tsx. */
   const toggleItem = (key: string) =>
@@ -854,192 +860,6 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
     return { title: `${lane.label}${node ? ` · node ${node.id}` : ""}`, zoom: zoomOf(zoom, row.contig), lines, groups: [] };
   };
 
-  /** Rule D: what a card says of a site with more than one version among
-      the haplotypes in the band (nestedMarks.ts): the versions, each with
-      its count, then the straight readers
-      and those anchoring other nodes, and where inside the site the
-      versions differ. */
-  /** Bases in plain words: "13 T" for a run of one letter, the letters when
-      short, else the length; "nothing" for none; "? bp" when not sent. */
-  /** The site card (PLAN-card.md, 2026-11-10; the user: "very wordy, too
-      technical"): the site's reference stretch and this walk's own, the
-      two anchors, and the readings drawn as rows (siteDrawing.tsx), this
-      walk's row outlined and its nested part shaded. Nothing where no
-      part is a nested site. */
-  const versionsCard = (parts: RasterPart[], bar: BarRow): { lines: ReactNode[]; drawing?: SiteDrawingData } => {
-    const { lane, row } = bar;
-    /* The part that carries the site's reading: the bullet's own, or, for
-       a bullet on a further variant of the row inside the site, the row's
-       part that does. */
-    const siteKey = parts.map((p) => p.nested?.site ?? p.inSite?.key).find(Boolean);
-    const part = parts.find((p) => p.nested) ?? (siteKey ? bar.raster.parts.find((p) => p.nested?.site === siteKey) : undefined);
-    const info = part?.nested ?? null;
-    if (!part || !info) return { lines: [] };
-    const [left, right] = info.site.split(">");
-    const k0 = model.refSteps.findIndex((s) => s.id === left);
-    const k1 = k0 < 0 ? -1 : model.refSteps.findIndex((s, k) => k > k0 && s.id === right);
-    /* The site starts after its left anchor node; the mark sits at the first base that differs, which may lie further in. */
-    const siteStart = refNodeAt.has(left) ? refNodeAt.get(left)! + (model.graph.seq.get(left)?.length ?? 0) : part.ref;
-    const siteEnd = siteStart + info.refLen;
-    /* This walk's own stretch between the two anchors: between the two
-       anchor steps nearest the part, in whichever order the walk reads
-       them (a flipped pass reads the right anchor first). */
-    const at = part.own?.from ?? null;
-    const near = (id: string) => {
-      let best = -1;
-      row.steps.forEach((s, i) => {
-        if (s.node !== id) return;
-        if (best < 0 || at === null || Math.abs(s.start - at) < Math.abs(row.steps[best].start - at)) best = i;
-      });
-      return best;
-    };
-    const iL = near(left);
-    const iR = near(right);
-    const own =
-      iL >= 0 && iR >= 0 && iL !== iR
-        ? iL < iR
-          ? { from: row.steps[iL].end, to: row.steps[iR].start, reverse: false }
-          : { from: row.steps[iR].end, to: row.steps[iL].start, reverse: true }
-        : null;
-    /* What the mark says (PLAN-site-marks.md, 2026-11-15): nested, multiallelic, or both, a dot
-       in each one's colour. */
-    const dot = (ink: string) => (
-      <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: "50%", background: ink, marginRight: 6 }} />
-    );
-    const pairAt = (q: { refAt: number; refLen: number }) => (q.refLen ? span(q.refAt, q.refAt + q.refLen) : `after ${where(q.refAt)}`);
-    const firstNested = info.nestedPairs[0];
-    /* Step 2's line: a sealed site inside this walk's allele and how the haplotypes read it. */
-    const readingWords = (r: { seq: string | null; bases: number }) =>
-      r.seq === null ? `${r.bases.toLocaleString()} bp` : !r.seq.length ? "nothing" : r.seq.length <= 12 ? r.seq : `${r.bases.toLocaleString()} bp`;
-    const readingsText = (site: NestedMark["inner"][number]) =>
-      `${site.readings.length} ways: ${site.readings.map((r) => `${readingWords(r)} in ${r.count.toLocaleString()}`).join(", ")}`;
-    const kindLines: ReactNode[] = [
-      ...(info.kind === "nested" && firstNested
-        ? [
-            <>
-              {dot(NESTED_INK)}
-              <b>Nested</b>:{" "}
-              {info.nestedPairs.length === 1
-                ? `this walk differs inside a smaller sealed site at ${pairAt(firstNested)}, within this one`
-                : `this walk differs inside ${info.nestedPairs.length} smaller sealed sites within this one, the first at ${pairAt(firstNested)}`}
-            </>,
-          ]
-        : []),
-      ...(info.inner.length
-        ? [
-            <>
-              {dot(NESTED_INK)}
-              <b>Nested</b>:{" "}
-              {info.inner.length === 1
-                ? `this walk's allele holds a smaller sealed site, read ${readingsText(info.inner[0])}`
-                : `this walk's allele holds ${info.inner.length} smaller sealed sites, the first read ${readingsText(info.inner[0])}`}
-            </>,
-          ]
-        : []),
-      ...(info.versions >= 2
-        ? [
-            <>
-              {dot(MULTIALLELIC_INK)}
-              <b>Multiallelic</b>: {info.versions.toLocaleString()} alleles here besides {referenceName}'s{info.sealed ? "" : " · not a sealed site"}
-            </>,
-          ]
-        : []),
-    ];
-    const lines: ReactNode[] = [
-      ...kindLines,
-      <>
-        {referenceName} {refCoord(info.refLen ? span(siteStart, siteEnd) : `after ${where(siteStart)}`)} ({info.refLen ? `${info.refLen.toLocaleString()} bp` : "insertion site, no reference base"}) ·{" "}
-        {lane.label}{" "}
-        {own ? (
-          <>
-            {altCoord(own.to > own.from ? `${row.contig}:${own.from.toLocaleString()}–${own.to.toLocaleString()}` : `${row.contig}: after ${own.from.toLocaleString()}`)} ({own.to > own.from ? `${(own.to - own.from).toLocaleString()} bp` : "nothing"}){own.reverse ? " · read on the reverse strand" : ""}
-          </>
-        ) : (
-          "reaches only one of the two anchors here"
-        )}
-      </>,
-      <>
-        anchors {contig} · node {left} → node {right} · {info.refLen.toLocaleString()} bp between
-      </>,
-    ];
-    if (k0 < 0 || k1 < 0) return { lines };
-    /* A node's bases from the band, or from the worker's extra nodes for
-       versions other haplotypes read (versionNodes); null where neither
-       has them. */
-    const versionSeq = versionSeqOf(model.graph.seq, model.carriers?.versionNodes);
-    const seqOf = (s: Step): string | null => versionSeq(s) || null;
-    /* The walks on screen that read each allele: what each reads between
-       the two anchors, in its own steps (a flipped pass reads the right
-       anchor first, on the other strand). */
-    const handles = (steps: Step[]) => steps.map((s) => `${s.id}${s.reverse ? "-" : "+"}`).join(" ");
-    const readBy = new Map<string, string[]>();
-    for (const other of lanesOnScreen) {
-      if (other.isReference) continue;
-      const keys = new Set<string>();
-      for (const r of other.rows) {
-        const a = r.steps.findIndex((s) => s.node === left);
-        const b = a < 0 ? -1 : r.steps.findIndex((s, i) => i > a && s.node === right);
-        if (b > a && a >= 0) {
-          keys.add(handles(r.steps.slice(a + 1, b).map((s) => ({ id: s.node, reverse: !!s.reverse }))));
-          continue;
-        }
-        const c = r.steps.findIndex((s) => s.node === right);
-        const d = c < 0 ? -1 : r.steps.findIndex((s, i) => i > c && s.node === left);
-        if (d > c && c >= 0) keys.add(handles(r.steps.slice(c + 1, d).reverse().map((s) => ({ id: s.node, reverse: !s.reverse }))));
-      }
-      for (const key of keys) readBy.set(key, [...(readBy.get(key) ?? []), other.label]);
-    }
-    /* The walk under the pointer first on its own row. */
-    /* A lane whose passes read different alleles keeps its name on each
-       (it was taken off every row but this walk's). */
-    const namesOf = (nodes: Step[], mine: boolean) => {
-      const names = readBy.get(handles(nodes)) ?? [];
-      return mine ? [lane.label, ...names.filter((name) => name !== lane.label)] : names;
-    };
-    const refNodes = model.refSteps.slice(k0 + 1, k1);
-    /* Who reads each allele, in the whole graph: listed when its count is
-       clicked (siteDrawing.tsx), where the band's tally has the names. */
-    const reading = siteReadingOf(model.carriers, info.site);
-    const readersBy = new Map<string, string[]>();
-    for (const allele of reading?.alleles ?? []) if (allele.who) readersBy.set(handles(allele.nodes), allele.who);
-    const readers = (list: string[] | undefined) => (list ? { readers: list } : {});
-    const rows: SiteRow[] = [
-      { key: "ref", nodes: refNodes, count: info.straight, mine: false, commonest: false, ref: true, names: namesOf(refNodes, false), ...readers(reading?.straightWho) },
-      ...info.list.map((v, i) => ({ key: `v${i}`, nodes: v.nodes, count: v.count, mine: v.mine, commonest: v.commonest, ref: false, names: namesOf(v.nodes, v.mine), ...(v.untallied ? { untallied: true } : readers(readersBy.get(handles(v.nodes)))) })),
-    ];
-    const drawing: SiteDrawingData = {
-      refNodes,
-      anchors: [model.refSteps[k0], model.refSteps[k1]],
-      rows,
-      total: info.total,
-      partial: info.merged?.partial ?? 0,
-      seqOf,
-      /* The room a card has for it (cardPlace.ts): wider, it scrolls. */
-      maxWidth: Math.max(220, cardSize().width - 40),
-      refName: referenceName,
-      at: [where(siteStart), siteEnd.toLocaleString()],
-      ...(own
-        ? {
-            own: {
-              name: lane.label,
-              where: `${own.to > own.from ? `${row.contig}:${own.from.toLocaleString()}–${own.to.toLocaleString()}` : `${row.contig}: after ${own.from.toLocaleString()}`}${own.reverse ? " · reverse strand" : ""}`,
-            },
-          }
-        : {}),
-      /* The smaller sealed sites inside: those the site's alleles hold
-         (every allele's, not this walk's alone), and the sealed pairs
-         inside a merged site. */
-      nested: [
-        ...info.innerSites,
-        ...(info.merged?.inside ?? []).map((site) => {
-          const [from, to] = site.key.split(">");
-          return { from, to };
-        }),
-      ],
-    };
-    return { lines, drawing };
-  };
-
   /** A copies stretch in a card's words (copyStretch.ts): what repeats and
       where, what this row reads there where that is exact (the user,
       2026-12-07: "otherwise don't try to count them"), and the limit the
@@ -1069,68 +889,12 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
         groups: [],
       };
     }
-    /* A site glyph on letters or on a deletion's white: the site's
-       readings are the card. An insertion at a site goes on below: its
-       card keeps one title line with its size, which its bullet does not
-       say. */
-    if (glyph.site !== undefined && parts.length === 1 && parts[0].kind !== "mark") {
-      const part = parts[0];
-      const versions = versionsCard(parts, bar);
-      /* The site's card is its drawing alone (the user, 2026-12-06:
-         "delete all the top wording, remove pass of"): the walks' names,
-         the anchors and the site's places are in it. */
-      if (versions.drawing) return { title: "", fit: true, lines: [], groups: [], drawing: versions.drawing, width };
-      return {
-        title: `${lane.label} · ${part.len.toLocaleString()} bp · ${where(part.ref)}`,
-        lines: [`the letters on the bar are this walk's bases against ${referenceName}'s`, ...versions.lines, rowLine(lane, row)],
-        groups: [],
-      };
-    }
-    /* A glyph several marks share may hold sites that add no bases (an SNV
-       or MNV with more than one allele among the haplotypes): they are
-       sites, not insertions (the user, 2026-12-06, at MHC:4074313-4074764:
-       "+0 & 1 more" on SNVs), listed apart and never counted as inserted
-       bases. */
+    /* An insertion's card is the same inside a multiallelic or nested site
+       as at none (the user, 2026-12-23: "Insertion marker inside just
+       displays a normal insertion popup"): the site's own card opens from
+       its lines or its roof alone (siteCard.ts). Until then a marker
+       inside a site opened the site's drawing. */
     const inserts = parts.filter((part) => part.kind === "mark");
-    /* One line a site: several parts of the row may lie inside the same
-       one, and the site's reading is on the row's part that carries it. */
-    const carried = (part: RasterPart) => part.nested ?? (part.inSite ? raster.parts.find((p) => p.nested?.site === part.inSite!.key)?.nested : undefined);
-    const seenSites = new Set<string>();
-    const sites = parts.filter((part) => {
-      if (part.kind === "mark") return false;
-      /* A change in a copies stretch alone is at no site. */
-      if (!part.nested && !part.inSite) return false;
-      const key = part.nested?.site ?? part.inSite?.key ?? `part ${part.index}`;
-      if (seenSites.has(key)) return false;
-      seenSites.add(key);
-      return true;
-    });
-    const siteItems: CardItem[] = sites.map((part) => {
-      const info = carried(part);
-      const refLen = info?.refLen ?? 0;
-      const reads = !info ? "" : !info.seq.length ? "nothing" : info.seq.length <= 12 ? info.seq : `${info.seq.length.toLocaleString()} bp`;
-      return {
-        key: `site ${part.index}`,
-        line: (
-          <>
-            {refLen ? `${refLen.toLocaleString()} bp of ${referenceName}` : "no reference base"} at {refCoord(where(part.ref))}
-            {reads ? ` · this walk reads ${reads}` : ""}
-            {info?.label ? ` (${info.label} bp)` : ""}
-          </>
-        ),
-        details: info && info.versions >= 2 ? [`${info.versions.toLocaleString()} alleles here besides ${referenceName}'s`] : [],
-      };
-    });
-    if (!inserts.length && sites.length) {
-      return {
-        title: `${lane.label} · ${plural(sites.length, "site")} with more than one allele, from ${where(sites[0].ref)}`,
-        lines: [
-          `close together, drawn as one mark; no bases are inserted here. The letters on the bar are this walk's bases against ${referenceName}'s. Zoom in to see each site's alleles`,
-          rowLine(lane, row),
-        ],
-        groups: [{ head: `Sites (${sites.length})`, items: siteItems }],
-      };
-    }
     const items: CardItem[] = inserts.map((part) => {
       const bubble = part.bubble !== null ? row.bubbles[part.bubble] : null;
       const side = part.ref <= (row.anchored?.[0] ?? -Infinity) ? "left" : "right";
@@ -1177,25 +941,11 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
         ],
       };
     });
-    /* Rule D: a mark at an insertion site with more than one version among
-       the haplotypes counted (nestedMarks.ts). */
-    const nested = versionsCard(parts, bar);
     /* Several insertions close together share the glyph: the title names
        the largest, where it goes in, as the glyph's label does, and how
        many more. */
-    /* From the parts, not the glyph: the glyph sizes only its plain
-       insertions (barRaster.ts), and an insertion at a multiallelic or
-       nested site, whose bullet carries no number, says its size here. */
     const insertedBp = inserts.reduce((n, part) => n + part.len, 0);
     const largest = inserts.reduce((best, part) => (part.len > best.len ? part : best), inserts[0] ?? parts[0]);
-    /* One insertion at a site that is drawn: its size, then the site's
-       drawing, nothing between. */
-    if (inserts.length === 1 && parts.length === 1 && nested.drawing) {
-      /* The drawing alone, as every site's card is (the user, 2026-12-06,
-         asked whether the words above it should go: "Yes"). Until then it
-         had a title with the size and the insertion's lines. */
-      return { title: "", fit: true, lines: [], groups: [], drawing: nested.drawing, width };
-    }
     return {
       title:
         inserts.length > 1
@@ -1210,16 +960,9 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
         ...(inserts.length > 1 ? [`${inserts.length} insertions close together, ${insertedBp.toLocaleString()} bp in all, drawn as one mark`] : []),
         /* The copies stretch the insertions are inside, each stretch once. */
         ...[...new Set(inserts.map((part) => part.inCopies).filter((key): key is string => key !== undefined))].flatMap((key) => copiesLines(key, row)),
-        /* A site's words only where it could not be drawn. */
-        ...(nested.drawing ? [] : nested.lines),
         rowLine(lane, row),
       ],
-      groups: [
-        { head: inserts.length > 1 ? `Insertions (${inserts.length})` : "Insertion", items },
-        ...(siteItems.length ? [{ head: `Sites with more than one allele (${siteItems.length})`, items: siteItems }] : []),
-      ],
-      drawing: nested.drawing,
-      width: nested.drawing ? width : undefined,
+      groups: [{ head: inserts.length > 1 ? `Insertions (${inserts.length})` : "Insertion", items }],
     };
   };
 
@@ -1325,9 +1068,9 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
   const describeWhite = (bar: BarRow, white: WhiteRun): CardContent => {
     const { lane, row } = bar;
     const skipped = white.open === null ? referenceBases(white.refFrom, white.refTo) : "";
-    /* Rule D at a deletion: the site's versions, where the band reads it
-       more than one way. */
-    const versions = white.part !== null ? versionsCard([bar.raster.parts[white.part]], bar) : { lines: [] };
+    /* The same card inside a multiallelic or nested site as at none (the
+       user, 2026-12-23: "same with hovering deletion area inside"): the
+       site's alleles are on the site's own card (siteCard.ts). */
     /* A replacement is drawn as its deletion and its insertion: the white
        says the insertion is at the same site (alignment.ts placeClosed). */
     const bubble = white.part !== null ? row.bubbles[bar.raster.parts[white.part]?.bubble ?? -1] : undefined;
@@ -1349,12 +1092,9 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
               ? `the haplotype reads the reference at ${where(white.refFrom - 1)}${white.node ? ` (node ${white.node})` : ""}, before the band, and next at ${where(white.refTo)}`
               : <>reference reads {cardSequence(skipped)}; the haplotype reads nothing here</>,
         ...sitesSkipped(white, lane),
-        ...versions.lines,
         rowLine(lane, row),
       ],
       groups: [],
-      drawing: versions.drawing,
-      width: versions.drawing ? width : undefined,
     };
   };
 
@@ -1868,7 +1608,7 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
     const sides = span ? spanInBlock(part, axis.px(span[0]), axis.pxEnd(span[1]), BLOCK_PIECE_MIN_PX) : { x: part.left, width: part.right - part.left };
     return { ...sides, y: bar.top + barTop, height: barHeight(bar) };
   };
-  const boxOf = (bar: BarRow, target: BarTarget) => {
+  const boxOf = (bar: BarRow, target: Exclude<BarTarget, { kind: "site" }>) => {
     if (target.kind === "block") return blockBox(bar, target.part, blockSpan(bar, target.part, target.bp));
     if (target.kind === "base") return { x: target.part.left, y: bar.top + barTop, width: target.part.right - target.part.left, height: barHeight(bar) };
     if (target.kind === "mark") return markBox(bar, target.glyph);
@@ -1880,6 +1620,16 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
     if (!target || cardKeptOpen()) {
       outline(null);
       hideHover();
+      return;
+    }
+    /* A site's line: no card and no outline on a hover (the user,
+       2026-12-23: "nested/multi popup will only open if we click the
+       boundry line or the triangle area above the ruler remove hover").
+       Its lines are lit in every lane, which says what a click opens. */
+    if (target.kind === "site") {
+      outline(null);
+      hoverCard.current?.hide();
+      setSiteHot(target.key);
       return;
     }
     outline(boxOf(bar, target), bar.top);
@@ -1894,8 +1644,9 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
       showHover(`block:${bar.key}:${part.index}:${bp}`, () => describeBlock(bar, part, bp), target.x, target.y);
     } else if (target.kind === "mark") {
       showHover(`mark:${bar.key}:${target.glyph.x}`, () => describeMark(bar, target.glyph), target.x, target.y);
-      /* The bullet's site, its lines lit in every lane. */
-      setSiteHot(target.glyph.site ?? target.glyph.parts.map((index) => bar.raster.parts[index].nested?.site ?? bar.raster.parts[index].inSite?.key).find(Boolean) ?? target.glyph.copies ?? null);
+      /* A copies stretch's marker lights the stretch's lines. An
+         insertion inside a site lights nothing: it is a plain insertion. */
+      setSiteHot(target.glyph.copies ?? null);
     } else if (target.kind === "end") {
       showHover(`end:${bar.key}:${target.cap.x}`, () => describeEnd(bar, target.cap), target.x, target.y);
     } else if (target.kind === "bin") {
@@ -1909,7 +1660,10 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
     }
   };
   const onBarPick = (bar: BarRow, target: BarTarget) => {
-    if (target.kind === "base") {
+    if (target.kind === "site") {
+      /* The site's card, the same from any row and from its roof. */
+      keep(siteCardOf(model, target.key), { kind: "site", key: target.key }, target.x, target.y);
+    } else if (target.kind === "base") {
       keep(describeBase(bar, target.part, target.offset, target.bp, target.zoom), { kind: "base", row: bar.key, part: target.part.index }, target.x, target.y);
     } else if (target.kind === "block") {
       /* Kept on the piece clicked (zoomed out, the chunk): a click on
@@ -1934,7 +1688,8 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
   /* What a kept card is about, outlined where it is drawn. */
   const kept = card?.target ?? null;
   const keptBox = (() => {
-    if (!kept) return null;
+    /* A site's card is no row's: its lines are what it is about. */
+    if (!kept || kept.kind === "site") return null;
     const bar = rowByKey.get(kept.row);
     if (!bar) return null;
     if (kept.kind === "base") {
@@ -2085,11 +1840,11 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
         ))}
         <AeroDefs />
         <AeroOutline kind="hover" groupRef={hoverBoxRef} />
-        {keptBox && <AeroOutline kind="kept" box={keptBox} canvasTop={kept ? (rowByKey.get(kept.row)?.top ?? 0) : 0} />}
+        {keptBox && <AeroOutline kind="kept" box={keptBox} canvasTop={kept && kept.kind !== "site" ? (rowByKey.get(kept.row)?.top ?? 0) : 0} />}
       </svg>
 
       {card && (
-        <KeptPanel x={card.x} y={card.y} floor={cardFloor(card)} onClose={closeCard}>
+        <KeptPanel x={card.x} y={card.y} floor={cardFloor(card)} floorHeight={cardFloorHeight(card)} onClose={closeCard}>
           <CardBody card={card} openItems={openItems} onToggle={toggleItem} kept />
         </KeptPanel>
       )}

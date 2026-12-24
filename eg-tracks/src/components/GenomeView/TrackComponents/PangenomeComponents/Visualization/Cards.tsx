@@ -5,6 +5,8 @@ import { cardBox, placeCard } from "./cardPlace";
 import { useCardSize } from "./cardSize";
 import { SiteDrawing } from "./siteDrawing";
 import type { SiteDrawingData } from "./siteDrawing";
+import { SiteGraph } from "./SiteGraphView";
+import type { SiteGraphCard } from "./SiteGraphView";
 import { ReverseAlign } from "./ReverseAlignCard";
 import type { ReverseAlignProps } from "./ReverseAlignCard";
 
@@ -58,16 +60,23 @@ export interface CardContent {
   /** A block's alignment: the reference forward and the stretch read on
       the other strand flipped under it (ReverseAlignCard.tsx), under the lines. */
   alignment?: Omit<ReverseAlignProps, "kept">;
-  /** A drawing's width, in pixels. Read for an alignment only: see
-      cardFloor. */
+  /** A multiallelic or nested site drawn as a graph, each node once, under
+      its row of options (SiteGraphView.tsx). */
+  graph?: SiteGraphCard;
+  /** A drawing's width, in pixels, and for a site's graph its height. Read
+      for an alignment and a graph only: see cardFloor. */
   width?: number;
+  height?: number;
 }
 
 /** The width a card is at least drawn at, whatever the size kept
     (cardPlace.ts): a reverse-strand alignment's, which is drawn at one
-    width and neither wraps nor, in the hover card, scrolls. A site's
-    drawing scrolls sideways in the card and asks for none. */
-export const cardFloor = (card: CardContent): number | undefined => (card.alignment ? card.width : undefined);
+    width and neither wraps nor, in the hover card, scrolls; and a site's
+    graph's, which is fitted to the window before the card opens. */
+export const cardFloor = (card: CardContent): number | undefined => (card.alignment || card.graph ? card.width : undefined);
+/** The height a card is at least drawn at: a site's graph's, with its row
+    of options. */
+export const cardFloorHeight = (card: CardContent): number | undefined => (card.graph ? card.height : undefined);
 
 export function CardBody({
   card,
@@ -103,6 +112,7 @@ export function CardBody({
         </div>
       ))}
       {card.drawing && <SiteDrawing data={card.drawing} kept={kept} />}
+      {card.graph && <SiteGraph key={card.graph.data.key} {...card.graph} />}
       {card.alignment && <ReverseAlign {...card.alignment} kept={kept} />}
       {kept && card.action && (
         <button type="button" className="pgv-card-action" onClick={card.action.run}>

@@ -87,11 +87,12 @@ export function parseCardSize(text: string | null | undefined): CardSize {
 }
 
 /** The box a card is drawn in: the size kept, no narrower than `floor`
-    (a drawing's width) and no larger than the window lets it be. */
-export function cardBox(size: CardSize, floor: number | undefined, windowWidth: number, windowHeight: number): CardSize {
+    (a drawing's width), no lower than `floorHeight` (a site's graph with
+    its options) and no larger than the window lets it be. */
+export function cardBox(size: CardSize, floor: number | undefined, windowWidth: number, windowHeight: number, floorHeight?: number): CardSize {
   return {
     width: Math.max(0, Math.min(Math.max(size.width, floor ?? 0), windowWidth - 2 * CARD_EDGE)),
-    height: Math.max(0, Math.min(size.height, windowHeight - 2 * CARD_EDGE)),
+    height: Math.max(0, Math.min(Math.max(size.height, floorHeight ?? 0), windowHeight - 2 * CARD_EDGE)),
   };
 }
 

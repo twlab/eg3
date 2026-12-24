@@ -136,14 +136,11 @@ export const blockShown = (show: VariantShow | undefined, part: { byBases?: true
     checks. */
 export const siteShown = (show: VariantShow, kind: "multiallelic" | "nested" | "copies"): boolean => kind === "copies" || shown(show, kind);
 
-/** A marker over a bar (barRaster.ts MarkGlyph). An insertion's by the
-    insertion switch, at a site or not. One in a site's colour (changed
-    bases inside the site) and a site's red deletion marker by their
-    site's switch: they are drawn only because of the site. A copies
-    stretch's marker has no switch here. */
-export function markShown(show: VariantShow, glyph: Pick<MarkGlyph, "tone" | "kind">): boolean {
-  if (glyph.tone === "insertion") return shown(show, "insertion");
-  if (glyph.tone === "multiallelic" || glyph.tone === "nested") return shown(show, glyph.tone);
-  if (glyph.tone === "deletion") return glyph.kind ? shown(show, glyph.kind) : true;
-  return true;
+/** A marker over a bar (barRaster.ts MarkGlyph): an insertion's by the
+    insertion switch, at a site or not. A copies stretch's markers have no
+    switch here. Until 2026-12-23 a marker in a site's colour and a site's
+    red deletion marker went by their site's switch; neither is drawn any
+    more. */
+export function markShown(show: VariantShow, glyph: Pick<MarkGlyph, "tone">): boolean {
+  return glyph.tone === "insertion" ? shown(show, "insertion") : true;
 }

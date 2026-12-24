@@ -2,7 +2,7 @@ import { memo, useCallback, useLayoutEffect, useRef } from "react";
 import type { BarHit, BarRaster, EndCap, MarkGlyph, MarkTone, RasterPart, WhiteRun } from "./barRaster";
 import { capAt, hitAt, lettersAround, markAt, ownOf, whiteAt } from "./barRaster";
 import { GAP_MIN_PX } from "./barTiers";
-import { markCutter, wordsOnLines } from "./siteLines";
+import { markCutter, siteLineAt, wordsOnLines } from "./siteLines";
 import { blockShown, chipShown } from "./variantShow";
 import type { VariantShow } from "./variantShow";
 import { clickWasDrag, hoverHeld } from "./dragGuard";
@@ -78,7 +78,11 @@ export type BarTarget =
   /** A stretch read on the other strand, one block: the run, and the
       reference base under the pointer. */
   | { kind: "block"; part: RasterPart; bp: number; x: number; y: number; at: number }
-  | { kind: "bin"; from: number; to: number; x: number; y: number; at: number };
+  | { kind: "bin"; from: number; to: number; x: number; y: number; at: number }
+  /** A multiallelic or nested site's line down the row (siteLines.ts
+      siteLineAt), by the site's key. A click on it opens the site's card;
+      a hover shows none (the user, 2026-12-23). */
+  | { kind: "site"; key: string; x: number; y: number; at: number };
 
 export interface BarCanvasProps {
   raster: BarRaster;
@@ -205,17 +209,14 @@ const STRAND_INK = "rgba(0, 0, 0, 0.55)";
 const ARROW_WIDTH = 5;
 const ARROW_SEPARATION = 16;
 const ARROW_HEIGHT = 13;
-/* A mark: a small glossy bullet in the band above the bar, as the orb in a
-   haplotype's label (LaneLabels.css), and beside a plain insertion its
-   size. Its colour says what it is (PLAN-site-bullets.md, the user,
-   2026-12-06; barRaster.ts MarkTone): green an insertion, red a deletion
-   (both also at a multiallelic or nested site, where the row's allele has
-   more or fewer bases than the reference's: no number there, the site's
-   lines say which site it is), and where the row's allele at a site has as
-   many bases, the site's own colour: salmon at a multiallelic site, violet
-   at a nested one, where an allele holds a smaller sealed site (rule D,
-   nestedMarks.ts siteKind). Until
-   then triangles, a site's in dusty rose or lavender with "+6" or "−4". */
+/* A mark: a small triangle over the bar, and above an insertion's its
+   size. Its colour says what it is (barRaster.ts MarkTone): green an
+   insertion, at a site or not; inside a copies stretch a deletion's is
+   red and changed bases' the stretch's cyan. Since 2026-12-23 nothing
+   inside a multiallelic or nested site has a marker but an insertion (the
+   user: "remove the purple, yellow marks, deletion marks, inside
+   nested/multi"). From 2026-12-06 until then a deletion there had a red
+   one and changed bases one in the site's colour. */
 /* An insertion's green. Blue for some hours of 2026-12-07, then the user:
    "change insertion color back to its previous". */
 export const MARK_INK = "#16a34a";
@@ -387,7 +388,7 @@ function BarCanvas({
     const y = event.clientY - box.top;
     const x = event.clientX;
     const clientY = event.clientY;
-    if (tiers) return zoomedOutTarget(raster, tiers, binAt, { at, y, x, clientY });
+    if (tiers) return zoomedOutTarget(raster, tiers, binAt, siteLines, { at, y, x, clientY });
     /* A mark's small triangle is over the bar, its tip on the bar's top
        line: the pointer on it means it, the nearest where two overlap.
        Above it, its number's band answers for it too. */
@@ -404,6 +405,10 @@ function BarCanvas({
       const glyph = markAt(raster, at);
       if (glyph) return { kind: "mark", glyph, x, y: clientY, at };
     }
+    /* A site's line, after the markers, which are drawn over it, and
+       before everything the line runs across. */
+    const line = siteLineAt(siteLines ?? [], at);
+    if (line) return { kind: "site", key: line.key, x, y: clientY, at };
     /* A stretch read on the other strand is one block: the pointer reads
        it whole, its whites included, and the card shows the place. */
     const run = raster.runs.find((part) => at >= part.left && at < part.right);
@@ -473,7 +478,8 @@ function BarCanvas({
  * after an SNV: about four SNVs in five could not be pointed at one by
  * one. So the pointer reads the bin round it (`binAt`), whose card lists
  * them. A variant drawn as itself keeps its own card, as at mid zoom,
- * checked in this order: a kept mark's glyph in the marks' band, a cap, a
+ * checked in this order: a kept mark's glyph in the marks' band, a site's
+ * line (a click on it opens the site's card), a cap, a
  * stretch read on the other strand (one block at every zoom: its card
  * shows it flipped, at the place under the pointer), a white gap and a
  * big deletion-insertion's hatching. A bin holding none of the row's bases is nothing (binAt
@@ -483,12 +489,15 @@ function zoomedOutTarget(
   raster: BarRaster,
   tiers: BarTiers,
   binAt: BarCanvasProps["binAt"],
+  lines: SiteLine[] | undefined,
   { at, y, x, clientY }: { at: number; y: number; x: number; clientY: number },
 ): BarTarget | null {
   if (y < MARK_BAND + 2) {
     const glyph = markAt(raster, at);
     if (glyph) return { kind: "mark", glyph, x, y: clientY, at };
   }
+  const line = siteLineAt(lines ?? [], at);
+  if (line) return { kind: "site", key: line.key, x, y: clientY, at };
   const cap = capAt(raster, at);
   if (cap) return { kind: "end", cap, x, y: clientY, at };
   const inserted = roomedAt(raster, at);
@@ -581,8 +590,6 @@ export const tickInk = (kind: BarTiers["ticks"][number]["kind"]): string =>
 export const TONE_INK: Record<MarkTone, string> = {
   insertion: MARK_INK,
   deletion: DELETION_WORDS,
-  multiallelic: MULTIALLELIC_INK,
-  nested: NESTED_INK,
   copies: COPIES_INK,
 };
 
@@ -1008,8 +1015,8 @@ function paintOver(
         const x = glyph.x * sx;
         if (x < -half || x > pw + half) continue;
         ctx.fillStyle = TONE_INK[glyph.tone];
-        /* Zoomed out the only lines are a copies stretch's, and a mark
-           does not say which stretch it is in: drawn whole. */
+        /* Zoomed out a mark does not say which site or stretch it is in:
+           drawn whole. */
         const room = glyph.triangle ? { tick: false, at: glyph.x, from: glyph.x - MARK_SMALL_HALF, to: glyph.x + MARK_SMALL_HALF } : cutOf(glyph.x, MARK_SMALL_HALF, glyph.site ?? glyph.copies);
         if (room.tick) {
           const tickX = Math.round(room.at * sx - tickWide / 2);

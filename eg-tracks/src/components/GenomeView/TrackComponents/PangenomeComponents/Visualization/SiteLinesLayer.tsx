@@ -20,6 +20,11 @@ import type { SiteLine, WordBox } from "./siteLines";
    every lane and the reference bar are separate drawings: the bullet or
    the count under the pointer sets it, and every drawing lights that
    site's lines.
+
+   The site a kept card is about stays lit the same way while the card is
+   open, wherever the pointer is (the user, 2026-12-23, agreed to "Keep
+   the open site lit": a site's card opens on a click only and floats
+   beside the view, so its lines say which site it is about).
    ══════════════════════════════════════════════════════════════════════════ */
 
 let hot: string | null = null;
@@ -37,6 +42,24 @@ export function setSiteHot(key: string | null): void {
   listeners.forEach((listener) => listener());
 }
 export const useSiteHot = (): string | null => useSyncExternalStore(subscribe, () => hot, () => null);
+
+/* The sites that kept cards are about: one a drawing that keeps a card
+   (each lane's view and the reference bar hold their own), by the
+   drawing. Read as one string, the keys a line each, so a drawing is
+   worked out again only when the set changes. */
+const keptBy = new Map<object, string>();
+let keptKeys = "";
+/** The site (or copies stretch) the card kept by `owner` is about, by its
+    key, or none: `owner` is the drawing that keeps the card. */
+export function setSiteKept(owner: object, key: string | null): void {
+  if (key === null) keptBy.delete(owner);
+  else keptBy.set(owner, key);
+  const next = [...new Set(keptBy.values())].sort().join("\n");
+  if (next === keptKeys) return;
+  keptKeys = next;
+  listeners.forEach((listener) => listener());
+}
+const useSiteKept = (): string => useSyncExternalStore(subscribe, () => keptKeys, () => "");
 
 /** A crisp 1 px line: on the pixel's middle. */
 const crisp = (x: number) => Math.round(x) + 0.5;
@@ -73,6 +96,7 @@ interface SiteLinesProps {
 
 function SiteLines({ lines, width, height, apex, breaks }: SiteLinesProps) {
   const hotKey = useSiteHot();
+  const keptKey = useSiteKept();
   const widths = useLineWidths();
   /* The straight lines down the rows; a roof's slants are smoothed, at their CSS width. */
   const thin = apex === undefined ? { strokeWidth: widths.thin } : undefined;
@@ -114,6 +138,11 @@ function SiteLines({ lines, width, height, apex, breaks }: SiteLinesProps) {
     };
   }, [lines, height, apex, breaks]);
   const hotLine = hotKey ? lines.find((line) => line.key === hotKey) : undefined;
+  const keptLines = useMemo(() => {
+    if (!keptKey) return [];
+    const keys = new Set(keptKey.split("\n"));
+    return lines.filter((line) => keys.has(line.key));
+  }, [lines, keptKey]);
   if (!lines.length) return null;
   const look = apex !== undefined ? "pgv-site-line pgv-site-roof" : "pgv-site-line";
   return (
@@ -121,7 +150,10 @@ function SiteLines({ lines, width, height, apex, breaks }: SiteLinesProps) {
       {paths.copies && <path className={`${look} pgv-site-line-copies`} style={thin} d={paths.copies} />}
       {paths.multiallelic && <path className={`${look} pgv-site-line-multiallelic`} style={thin} d={paths.multiallelic} />}
       {paths.nested && <path className={`${look} pgv-site-line-nested`} style={thin} d={paths.nested} />}
-      {hotLine && <path className={`${look} pgv-site-line-${hotLine.kind} pgv-site-line-hot`} style={thick} d={apex !== undefined ? roof(hotLine) : down(hotLine.xs)} />}
+      {keptLines.map((line) => (
+        <path key={line.key} className={`${look} pgv-site-line-${line.kind} pgv-site-line-hot pgv-site-line-kept`} style={thick} d={apex !== undefined ? roof(line) : down(line.xs)} />
+      ))}
+      {hotLine && !keptLines.includes(hotLine) && <path className={`${look} pgv-site-line-${hotLine.kind} pgv-site-line-hot`} style={thick} d={apex !== undefined ? roof(hotLine) : down(hotLine.xs)} />}
     </svg>
   );
 }

@@ -1163,3 +1163,522 @@
   font: 10px/15px Consolas, "Cascadia Mono", Menlo, ui-monospace, monospace;
   white-space: nowrap;
 }
+
+/* ══════════════════════════════════════════════════════════════════════
+   The card of a multiallelic or nested site: a row of options and the
+   site drawn as a graph, each node once (SiteGraphView.tsx, siteGraph.ts;
+   PLAN-site-click.md in eg3/claude-memory, section 3). The drawing is an
+   SVG string, so its classes are plain names under .pgv-sg.
+   ══════════════════════════════════════════════════════════════════════ */
+.pgv-sg {
+  position: relative;
+}
+.pgv-sg .pgv-sg-opts,
+.pgv-sg .pgv-sg-opts *,
+.pgv-sg .pgv-sg-scroll,
+.pgv-sg .pgv-sg-scroll * {
+  user-select: none;
+}
+
+/* The row of options: the haplotypes on screen as tags, then the finder. */
+.pgv-sg-opts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 10px;
+  margin-bottom: 6px;
+}
+.pgv-sg-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.pgv-sg-tag {
+  --c: #888;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  box-sizing: border-box;
+  padding: 0 7px 0 6px;
+  font: 600 11px/1 ui-monospace, "SFMono-Regular", Consolas, monospace;
+  color: #d9dce0;
+  background: transparent;
+  border: 1px solid #3c424b;
+  border-radius: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.pgv-sg-tag:hover {
+  border-color: #6b7380;
+}
+.pgv-sg-tag i {
+  display: inline-block;
+  width: 12px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--c);
+  flex: none;
+}
+.pgv-sg-tag.on {
+  color: #fff;
+  border-color: var(--c);
+  background: color-mix(in srgb, var(--c) 24%, transparent);
+}
+.pgv-sg-tag.ref {
+  cursor: default;
+  color: #8ab8ff;
+  border-color: transparent;
+  padding-left: 2px;
+}
+.pgv-sg-tag.ref:hover {
+  border-color: transparent;
+}
+.pgv-sg-tag.none {
+  cursor: default;
+  border-style: dashed;
+  color: #8a8f97;
+}
+.pgv-sg-tag.none i {
+  opacity: 0.45;
+}
+.pgv-sg-tag small {
+  font: 400 10px/1 system-ui, "Segoe UI", sans-serif;
+  color: #8a8f97;
+}
+.pgv-sg-tag.on small {
+  color: #d9dce0;
+}
+.pgv-sg-tag .pgv-sg-x {
+  margin: 0 -3px 0 1px;
+  padding: 0 2px;
+  font: 13px/1 system-ui, sans-serif;
+  color: #b6babf;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.pgv-sg-tag .pgv-sg-x:hover {
+  color: #fff;
+}
+.pgv-sg-sep {
+  width: 1px;
+  height: 14px;
+  background: #3c424b;
+  margin: 0 2px;
+}
+
+.pgv-sg-finder {
+  position: relative;
+}
+/* How the selected haplotypes are drawn: on, those that pass the same
+   nodes share one line; off, each has its own line, side by side. */
+.pgv-sg-merge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  box-sizing: border-box;
+  padding: 0 9px 0 6px;
+  font: 600 11px/1 system-ui, "Segoe UI", sans-serif;
+  color: #aab1bd;
+  background: transparent;
+  border: 1px solid #3c424b;
+  border-radius: 11px;
+  cursor: pointer;
+}
+.pgv-sg-merge i {
+  width: 20px;
+  height: 11px;
+  border-radius: 6px;
+  background: #3c424b;
+  position: relative;
+  flex: none;
+}
+.pgv-sg-merge i::after {
+  content: "";
+  position: absolute;
+  left: 1.5px;
+  top: 1.5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #aab1bd;
+}
+.pgv-sg-merge[aria-pressed="true"] {
+  color: #e8ebf0;
+  border-color: #5b6370;
+}
+.pgv-sg-merge[aria-pressed="true"] i {
+  background: #3b5bdb;
+}
+.pgv-sg-merge[aria-pressed="true"] i::after {
+  left: 10.5px;
+  background: #ffffff;
+}
+.pgv-sg-find {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  box-sizing: border-box;
+  padding: 0 3px 0 7px;
+  background: #262a30;
+  border: 1px solid #3c424b;
+  border-radius: 11px;
+}
+.pgv-sg-find:focus-within {
+  border-color: #60a5fa;
+}
+.pgv-sg-find svg {
+  color: #8a8f97;
+  flex: none;
+}
+.pgv-sg .pgv-sg-find input {
+  width: 116px;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: none;
+  outline: none;
+  box-shadow: none;
+  background: none;
+  font: 11px ui-monospace, "SFMono-Regular", Consolas, monospace;
+  color: #f2f3f4;
+  user-select: text;
+}
+.pgv-sg .pgv-sg-find input::placeholder {
+  color: #8a8f97;
+  font-family: system-ui, "Segoe UI", sans-serif;
+}
+.pgv-sg-find button {
+  height: 16px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 8px;
+  background: #353a42;
+  color: #d9dce0;
+  font: 600 10px/16px system-ui, "Segoe UI", sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.pgv-sg-find button:hover,
+.pgv-sg-find button[aria-expanded="true"] {
+  background: #3b5bdb;
+  color: #fff;
+}
+.pgv-sg-list {
+  position: absolute;
+  z-index: 5;
+  top: 26px;
+  left: 0;
+  width: 250px;
+  max-height: 196px;
+  overflow-y: auto;
+  padding: 3px 0;
+  background: #22262c;
+  border: 1px solid #3c424b;
+  border-radius: 6px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+}
+.pgv-sg-lrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+}
+.pgv-sg-lrow:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+.pgv-sg-lrow b {
+  flex: 1;
+  font: 600 11px ui-monospace, "SFMono-Regular", Consolas, monospace;
+  color: #e8ebf0;
+}
+.pgv-sg-pill {
+  --c: #888;
+  min-width: 26px;
+  height: 17px;
+  padding: 0 5px;
+  font: 600 10px/15px ui-monospace, "SFMono-Regular", Consolas, monospace;
+  color: #d9dce0;
+  background: transparent;
+  border: 1px solid #4a505a;
+  border-radius: 9px;
+  cursor: pointer;
+}
+.pgv-sg-pill:hover,
+.pgv-sg-pill.lit {
+  border-color: #60a5fa;
+}
+.pgv-sg-pill.on {
+  background: var(--c);
+  border-color: var(--c);
+  color: #1b1d21;
+}
+.pgv-sg-pill.none {
+  border-style: dashed;
+  color: #6b7380;
+}
+.pgv-sg-pill.none.on {
+  background: transparent;
+  border-color: var(--c);
+  color: #d9dce0;
+}
+.pgv-sg-lnone {
+  padding: 6px 8px;
+  color: #8a8f97;
+}
+
+/* The drawing: scrolls sideways inside the card. */
+.pgv-sg-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+}
+.pgv-sg svg.draw {
+  display: block;
+}
+/* A node is clicked for what the drawing does not write on it: a note by
+   the node with how many haplotypes read it, its id and size, and its
+   site's place. */
+.pgv-sg svg g.node {
+  cursor: pointer;
+}
+.pgv-sg svg .n-picked {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 1.6;
+  pointer-events: none;
+}
+.pgv-sg svg .note {
+  pointer-events: none;
+}
+.pgv-sg svg .note-box {
+  fill: #0f1114;
+  stroke: #5b6370;
+  stroke-width: 1;
+}
+.pgv-sg svg .note-lead {
+  font: 700 11px ui-monospace, "SFMono-Regular", Consolas, monospace;
+  fill: #f2f3f4;
+}
+.pgv-sg svg .note-line {
+  font: 10px ui-monospace, "SFMono-Regular", Consolas, monospace;
+  fill: #aab1bd;
+}
+/* A node: its ground, then its bases' cells, then its border over them,
+   so the border hugs the cells. The reference's nodes have a blue border,
+   the other alleles' a grey one; no node has a tint. */
+.pgv-sg svg .n-shared,
+.pgv-sg svg .n-refal,
+.pgv-sg svg .n-alt {
+  fill: #1b1d21;
+  stroke: none;
+}
+.pgv-sg svg .n-edge {
+  fill: none;
+  stroke-width: 1;
+  pointer-events: none;
+}
+.pgv-sg svg .n-edge.n-shared,
+.pgv-sg svg .n-edge.n-refal {
+  fill: none;
+  stroke: #30afff;
+}
+.pgv-sg svg .n-edge.n-alt {
+  fill: none;
+  stroke: #8a93a3;
+}
+/* A run of nodes folded to one piece: a dotted grey border. */
+.pgv-sg svg .n-chain {
+  fill: #1b1d21;
+  stroke: #8a93a3;
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+/* A written base: a cell in the ruler's colour for that base, its letter
+   white and bold, as in the zoomed-in view's bars. The "…" of a shortened
+   node has no cell. */
+.pgv-sg svg .bases {
+  font: 700 11.5px ui-monospace, "SFMono-Regular", Consolas, monospace;
+  fill: #ffffff;
+  text-anchor: middle;
+  pointer-events: none;
+}
+.pgv-sg svg .bases.more {
+  font-weight: 400;
+  font-size: 10px;
+  fill: #8a93a3;
+}
+.pgv-sg svg .cell {
+  pointer-events: none;
+}
+.pgv-sg svg .bp {
+  font: 10px ui-monospace, "SFMono-Regular", Consolas, monospace;
+  fill: #8a93a3;
+  text-anchor: middle;
+}
+.pgv-sg svg .pos {
+  font: 600 10px ui-monospace, "SFMono-Regular", Consolas, monospace;
+  fill: #b6babf;
+  text-anchor: middle;
+}
+.pgv-sg svg .arclbl {
+  font: 600 10.5px system-ui, "Segoe UI", sans-serif;
+  fill: #d9dce0;
+  text-anchor: middle;
+}
+.pgv-sg svg .edge {
+  fill: none;
+  stroke: #7d8695;
+  stroke-width: 1.4;
+}
+.pgv-sg svg .walk {
+  fill: none;
+  stroke: #30afff;
+  stroke-width: 2.5;
+}
+.pgv-sg svg .walk-gap {
+  fill: none;
+  stroke: #30afff;
+  stroke-width: 2.5;
+  stroke-dasharray: 2 5;
+}
+.pgv-sg svg .trace {
+  fill: none;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+/* A dark edge under every traced line, so a pale colour stays apart from
+   a yellow border or a line beside it. */
+.pgv-sg svg .casing {
+  fill: none;
+  stroke: #0b0d10;
+  stroke-width: 4.4;
+  stroke-linecap: round;
+}
+.pgv-sg svg .trace-gap {
+  fill: none;
+  stroke-width: 2.2;
+  stroke-dasharray: 3 4;
+  stroke-opacity: 0.75;
+}
+/* Where two or more traced haplotypes share a node or a link: one line in
+   a neutral light grey, and how many where the bundle starts. */
+.pgv-sg svg .bundle {
+  fill: none;
+  stroke: #d6dae0;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.pgv-sg svg .bundle.gap {
+  stroke-width: 2.4;
+  stroke-dasharray: 3 4;
+  stroke-opacity: 0.8;
+}
+.pgv-sg svg .bcount {
+  font: 600 9px ui-monospace, "SFMono-Regular", Consolas, monospace;
+  fill: #d6dae0;
+  paint-order: stroke;
+  stroke: #1b1d21;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.pgv-sg svg .bdot {
+  stroke: #1b1d21;
+  stroke-width: 0.8;
+}
+/* One haplotype lit from its tag: its whole path in its colour over
+   everything; the other lines dim while it is lit. */
+.pgv-sg svg .lit {
+  display: none;
+  pointer-events: none;
+}
+.pgv-sg svg .lit.on {
+  display: inline;
+}
+.pgv-sg svg .lit .casing {
+  stroke-width: 5.6;
+}
+.pgv-sg svg .lit .trace {
+  stroke-width: 3.6;
+}
+.pgv-sg svg.dim .trace:not(.lit-line),
+.pgv-sg svg.dim .bundle,
+.pgv-sg svg.dim .casing:not(.lit-line),
+.pgv-sg svg.dim .trace-gap:not(.lit-line),
+.pgv-sg svg.dim .bcount,
+.pgv-sg svg.dim .bdot,
+.pgv-sg svg.dim .hidden-marker {
+  opacity: 0.22;
+}
+/* A site's area: no border where it has two alleles; the view's own
+   colours where it is multiallelic (yellow) or nested (a violet brighter
+   than the view's #6a3db8, which is dim on the dark card). The border
+   alone says the kind. */
+.pgv-sg svg .area {
+  stroke-width: 1.2;
+  stroke-dasharray: 4 3;
+}
+.pgv-sg svg .area-plain {
+  fill: none;
+  stroke: none;
+}
+.pgv-sg svg .area-multi {
+  fill: none;
+  stroke: #ffc400;
+}
+.pgv-sg svg .area-nested {
+  fill: none;
+  stroke: #a78bfa;
+  stroke-width: 1.6;
+}
+.pgv-sg svg .pos-multi {
+  fill: #ffc400;
+}
+.pgv-sg svg .pos-nested {
+  fill: #a78bfa;
+}
+/* A label written on an area's border: the card's colour round its
+   letters breaks the dashes. */
+.pgv-sg svg .on-edge {
+  paint-order: stroke;
+  stroke: #1b1d21;
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+.pgv-sg svg .pos .kind {
+  font: 600 10px system-ui, "Segoe UI", sans-serif;
+}
+.pgv-sg svg .refold {
+  cursor: pointer;
+}
+.pgv-sg svg .refold path {
+  fill: none;
+  stroke: #60a5fa;
+  stroke-width: 1.2;
+}
+.pgv-sg svg .refold circle {
+  fill: #1b1d21;
+  stroke: #60a5fa;
+  stroke-width: 1.2;
+}
+.pgv-sg svg .refold path.minus {
+  stroke-width: 1.6;
+}
+.pgv-sg svg .refold:hover circle {
+  fill: #3b5bdb;
+}
+.pgv-sg svg .fold {
+  fill: transparent;
+  cursor: pointer;
+}
+.pgv-sg svg .fold:hover {
+  fill: rgba(96, 165, 250, 0.1);
+}
+.pgv-sg svg .hidden-marker {
+  fill: #1b1d21;
+  stroke-width: 1.6;
+}

@@ -38,8 +38,8 @@ interface Opened {
   place: CardPlace;
 }
 
-const openAt = (n: number, x: number, y: number, floor: number | undefined): Opened => {
-  const box = cardBox(cardSize(), floor, window.innerWidth, window.innerHeight);
+const openAt = (n: number, x: number, y: number, floor: number | undefined, floorHeight: number | undefined): Opened => {
+  const box = cardBox(cardSize(), floor, window.innerWidth, window.innerHeight, floorHeight);
   return { n, box, place: placeCard(x, y, box, window.innerWidth, window.innerHeight) };
 };
 
@@ -47,6 +47,7 @@ export default function KeptPanel({
   x,
   y,
   floor,
+  floorHeight,
   className,
   onClose,
   children,
@@ -56,6 +57,9 @@ export default function KeptPanel({
   y: number;
   /** A drawing's width the card is at least as wide as. */
   floor?: number;
+  /** A drawing's height, with what is over it, the card is at least as
+      tall as. */
+  floorHeight?: number;
   /** Added to the card's body. */
   className?: string;
   onClose: () => void;
@@ -64,7 +68,7 @@ export default function KeptPanel({
   const Panel = useContext(CardPanelContext);
   const root = useRef<HTMLDivElement>(null);
   const pinned = useRef(false);
-  const [opened, setOpened] = useState<Opened>(() => openAt(0, x, y, floor));
+  const [opened, setOpened] = useState<Opened>(() => openAt(0, x, y, floor, floorHeight));
 
   /* A click somewhere else: there, unless the user pinned it here. */
   const first = useRef(true);
@@ -74,8 +78,8 @@ export default function KeptPanel({
       return;
     }
     if (pinned.current) return;
-    setOpened((was) => openAt(was.n + 1, x, y, floor));
-  }, [x, y, floor]);
+    setOpened((was) => openAt(was.n + 1, x, y, floor, floorHeight));
+  }, [x, y, floor, floorHeight]);
 
   const close = useRef(onClose);
   close.current = onClose;

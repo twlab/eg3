@@ -150,6 +150,34 @@ export function siteLinesOf(sites: SectionSpan[], px: (bp: number) => number, px
   return out.sort((a, b) => a.left - b.left || a.right - b.right);
 }
 
+/** How near a site's line the pointer still means it, in pixels either
+    side of the line's middle: a click there opens the site's card. */
+export const SITE_LINE_HIT_PX = 2;
+
+/** The multiallelic or nested site whose line the pointer is on, or null
+    (the user, 2026-12-23: "nested/multi popup will only open if we click
+    the boundry line or the triangle area above the ruler"). The nearest
+    line within reach; where sites share a line, the narrowest of them, so
+    a site inside another can be reached, as in the strip above the
+    reference bar (RefBar.tsx). A copies stretch's line is no site's. */
+export function siteLineAt(lines: SiteLine[], at: number): SiteLine | null {
+  let best: SiteLine | null = null;
+  let bestAway = Infinity;
+  for (const line of lines) {
+    if (line.kind === "copies") continue;
+    for (const x of line.xs) {
+      /* A line is drawn on the pixel after its rounded place. */
+      const away = Math.abs(Math.round(x) + 0.5 - at);
+      if (away > SITE_LINE_HIT_PX) continue;
+      if (away < bestAway - 1e-6 || (Math.abs(away - bestAway) <= 1e-6 && best && line.right - line.left < best.right - best.left)) {
+        best = line;
+        bestAway = away;
+      }
+    }
+  }
+  return best;
+}
+
 /** Each place a line is drawn at, once, with its colour: nested's where
     sites of both kinds share it. Pixels, rounded. */
 export function siteLineXs(lines: SiteLine[]): Array<{ x: number; kind: SectionKind }> {

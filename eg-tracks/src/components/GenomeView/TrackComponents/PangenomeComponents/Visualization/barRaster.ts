@@ -4,8 +4,6 @@ import type { Graph } from "./alignment";
 import { deletionText } from "./pangenomeModel";
 import { coveredBases } from "./letters";
 import type { NodeLetters } from "./letters";
-import type { SiteMarkKind } from "./nestedMarks";
-import type { SectionKind } from "./siteLines";
 import { gapRoom, takesRoom } from "./gapAxis";
 import type { AxisGap } from "./gapAxis";
 import { pairRow } from "./pairRow";
@@ -74,27 +72,35 @@ export interface RasterGaps {
 
 /** A mark's glyph: one or more marks within a glyph's width of each other,
     drawn as one. Its label names the largest of them (markLabel). */
-/** What a mark's bullet says by its colour (PLAN-site-bullets.md, the
-    user, 2026-12-06): green an insertion, red a deletion, and at a site
-    where the row's allele has as many bases as the reference's, the
-    site mark's own colour: multiallelic or nested. */
-export type MarkTone = "insertion" | "deletion" | "multiallelic" | "nested" | "copies";
+/** What a marker says by its colour: green an insertion, wherever it is.
+    Inside a copies stretch, at no site, a deletion's is red and changed
+    bases' the stretch's own colour (copyStretch.ts).
 
-/** A mark's tone by what the part is: an insertion green, at a site or
-    not; inside a site (its kind given) a deletion red, and an SNV, an MNV
-    or any other letters in the site's own colour, as its lines and its
-    count say it. */
-export const toneOf = (kind: PlacedPart["kind"], site: SectionKind | null | undefined): MarkTone =>
-  kind === "mark" || !site ? "insertion" : kind === "white" ? "deletion" : site;
+    Since 2026-12-23 nothing takes a site's colour (the user: "remove the
+    purple, yellow marks, deletion marks, inside nested/multi. Insertion
+    marker inside just displays a normal insertion popup"). From
+    2026-12-06 until then every change of a row inside a multiallelic or
+    nested site had a marker: an SNV's or MNV's in the site's colour, a
+    deletion's red, none with a number. */
+export type MarkTone = "insertion" | "deletion" | "copies";
 
-/** The parts that get a bullet inside a site. */
+/** A marker's tone by what the part is: an insertion green; inside a
+    copies stretch (`copies`) a deletion red and any other letters the
+    stretch's colour. */
+export const toneOf = (kind: PlacedPart["kind"], copies: boolean): MarkTone =>
+  kind === "mark" || !copies ? "insertion" : kind === "white" ? "deletion" : "copies";
+
+/** The parts that get a marker inside a copies stretch. */
 const SITE_KINDS = new Set<PlacedPart["kind"]>(["mark", "white", "mismatch", "replaced"]);
 
 export interface MarkGlyph {
   /** An insertion's place; any other bullet's, over its part: the middle
       of what is on screen. */
   x: number;
-  /** The site it is inside, by its key (nestedMarks.ts SiteSpan), if any. */
+  /** An insertion inside a multiallelic or nested site: the site, by its
+      key (nestedMarks.ts SiteSpan). Read only where the marker is cut at
+      the sites' lines (siteLines.ts markCutter): it keeps inside its own.
+      Its colour, its size and its card are a plain insertion's. */
   site?: string;
   /** The copies stretch it is inside, by its key (copyStretch.ts CopySpan),
       where it is at no site: its changes are marked as a site's are (the
@@ -105,34 +111,22 @@ export interface MarkGlyph {
   /** Zoomed out: drawn as a triangle with its label beside it, as before
       the bullets. */
   triangle?: boolean;
-  /** Its plain insertions' bases: those at no multiallelic or nested
-      site. Only they are sized in the label. */
+  /** Its insertions' bases, at a site or not. They are what the label
+      sizes. */
   bp: number;
-  /** Its largest plain insertion's bases. */
+  /** Its largest insertion's bases. */
   largest: number;
-  /** How many of its marks are plain insertions. A mark at a site says by
-      its colour what the row has there and carries no number (the site's
-      lines say which site it is), so it is not counted in the label. */
+  /** How many of its marks are insertions. A marker on changed bases or a
+      deletion (inside a copies stretch) carries no number. */
   sized: number;
-  /** The bullet's colour. Several marks sharing it: green with any plain
-      insertion; else what they all are; else their site mark's kind. */
+  /** The marker's colour. Several marks sharing it: green with any
+      insertion; else what they all are; else the copies stretch's. */
   tone: MarkTone;
   /** The parts it stands for, as indices into `parts`. */
   parts: number[];
-  /** Rule D: any of its marks is at an insertion site with two or more versions
-      among the haplotypes counted (nestedMarks.ts): drawn in the nested
-      ink and font. */
-  nested: boolean;
-  /** What its site mark says, where it has one (PLAN-site-marks.md): teal when any of its marks
-      is nested, else violet. */
-  kind?: SiteMarkKind;
-  /** What the label says: a plain insertion's "+6"; several drawn as one,
-      the largest and how many more (markLabel); nothing at a site. */
+  /** What the label says: an insertion's "+6"; several drawn as one, the
+      largest (markLabel); nothing where it holds no insertion. */
   label: string;
-  /** A site glyph on a deletion-insertion's or a substitution's letters
-      (PLAN-bubble-sites.md): the reference between the site's anchors, in
-      bases. Absent on an insertion's mark. */
-  refLen?: number;
 }
 
 /** White on the bar: a deletion inside the band, or one running out of it. */
@@ -301,29 +295,24 @@ export function rasteriseBar(
   for (const part of parts) if (part.kind !== "inverted") paint(part);
 
   /* Marks: one glyph per cluster within a glyph's width, of the marks
-     kept. A nested site on letters (rule D at any bubble,
-     PLAN-bubble-sites.md: a deletion-insertion's or a substitution's
-     first part) gets a site glyph at its start in place of its bubble's
-     plain surplus mark, zoomed in and at mid zoom; a deletion's white gets
-     none, its card listing the versions. */
+     kept. An insertion has its marker with its size, at a site or not.
+     Nothing else inside a multiallelic or nested site has one (the user,
+     2026-12-23: "remove the purple, yellow marks, deletion marks, inside
+     nested/multi"): the site's lines say where it is, and a click on them
+     opens its card. Inside a copies stretch, at no site, every change of
+     the row keeps its marker (the user, 2026-12-07: "label everything
+     accordingly in the hap in the copy stretch"). Zoomed out only the
+     kept insertions are drawn. */
   const zoomedOut = !!keep.keepMark;
-  /* A site's bullets (round 3; the user, 2026-12-06: "if its an snv or mnv
-     still have a bullet the color of the multi or nested"): every part of
-     the row that differs inside a multiallelic or nested site has its own
-     bullet, over itself: an insertion's green, a deletion's red, an SNV's
-     or MNV's in the site's colour. None carries a number; a plain
-     insertion, at no site, keeps its size. Zoomed out none of this is
-     drawn: only the kept insertions, as before the bullets (the user: "the
-     bullets shouldnt show for zoomed out, change zoomed out back to
-     default"). */
-  const siteOf = (part: RasterPart): { key: string; kind: SiteMarkKind } | null =>
-    zoomedOut ? null : (part.inSite ?? (part.nested ? { key: part.nested.site, kind: part.nested.siteKind } : null));
+  /* The site a part is inside. Zoomed out a marker is not cut at the
+     sites' lines, so none is asked for. */
+  const siteOf = (part: RasterPart): string | null => (zoomedOut ? null : (part.inSite?.key ?? part.nested?.site ?? null));
   /* An inversion found from bases (baseNames.ts) is a change of the row's
      like its letters: its block has the marker. */
-  const siteParts = zoomedOut
+  const copiesParts = zoomedOut
     ? []
-    : parts.filter((part) => part.kind !== "mark" && (SITE_KINDS.has(part.kind) || (part.kind === "inverted" && !!part.byBases)) && (!!siteOf(part) || part.inCopies !== undefined));
-  /* A bullet's place: an insertion's own; any other's over the part, the
+    : parts.filter((part) => part.kind !== "mark" && (SITE_KINDS.has(part.kind) || (part.kind === "inverted" && !!part.byBases)) && !siteOf(part) && part.inCopies !== undefined);
+  /* A marker's place: an insertion's own; any other's over the part, the
      middle of what is on screen (a wide deletion's middle may be far off
      it). */
   const placeOf = (part: RasterPart): number => {
@@ -332,23 +321,18 @@ export function rasteriseBar(
     const to = Math.min(part.right, w);
     return to > from ? (from + to) / 2 : (part.left + part.right) / 2;
   };
-  const markParts = [...parts.filter((part) => part.kind === "mark" && (keep.keepMark?.(part.index) ?? true)), ...siteParts]
+  const markParts = [...parts.filter((part) => part.kind === "mark" && (keep.keepMark?.(part.index) ?? true)), ...copiesParts]
     .map((part) => ({ part, x: placeOf(part) }))
     .sort((a, b) => a.x - b.x || a.part.index - b.part.index);
   const marks: MarkGlyph[] = [];
   for (const { part, x } of markParts) {
     const at = siteOf(part);
-    /* Zoomed out, as before the bullets: a kept insertion that carries a
-       site's mark is drawn in the site's colour with the mark's label. */
-    const info = zoomedOut ? (part.nested ?? null) : null;
     /* At no site, the copies stretch it is inside, if any. */
     const inCopies = at || zoomedOut ? undefined : part.inCopies;
-    /* Only a plain insertion is sized: one at no site, in a copies
-       stretch or not. */
-    const plain = !at && part.kind === "mark";
+    /* Every insertion is sized, at a site or not. */
+    const plain = part.kind === "mark";
     const bp = plain ? part.len : 0;
-    const tone = toneOf(part.kind, at?.kind ?? (inCopies !== undefined ? "copies" : null));
-    const kind = at?.kind ?? info?.siteKind;
+    const tone = toneOf(part.kind, inCopies !== undefined);
     const last = marks[marks.length - 1];
     /* Marks on the same pixel share a glyph: they would be one dot, and
        the second could not be pointed at. Its card lists them all. */
@@ -356,14 +340,12 @@ export function rasteriseBar(
       last.bp += bp;
       last.largest = Math.max(last.largest, bp);
       last.parts.push(part.index);
-      last.nested = last.nested || !!kind;
-      if (kind && (kind === "nested" || !last.kind)) last.kind = kind;
-      if (at && !last.site) last.site = at.key;
+      if (at && !last.site) last.site = at;
       if (inCopies !== undefined && last.copies === undefined) last.copies = inCopies;
       if (plain) {
         last.sized += 1;
         last.tone = "insertion";
-      } else if (!last.sized && last.tone !== tone) last.tone = last.kind ?? (last.copies !== undefined ? "copies" : "insertion");
+      } else if (!last.sized && last.tone !== tone) last.tone = "copies";
       last.label = markLabel(last);
       continue;
     }
@@ -374,12 +356,9 @@ export function rasteriseBar(
       sized: plain ? 1 : 0,
       tone,
       parts: [part.index],
-      nested: !!kind,
-      ...(kind ? { kind } : {}),
-      ...(at ? { site: at.key } : {}),
+      ...(at ? { site: at } : {}),
       ...(inCopies !== undefined ? { copies: inCopies } : {}),
-      label: info ? info.label : plain ? `+${bp.toLocaleString()}` : "",
-      ...(part.nested && part.nested.refLen > 0 ? { refLen: part.nested.refLen } : {}),
+      label: plain ? `+${bp.toLocaleString()}` : "",
       ...(zoomedOut ? { triangle: true } : {}),
     });
   }
@@ -494,8 +473,7 @@ export function markSize(bp: number): string {
 /** What a mark's glyph says. One mark: its bases, "+2,040". Several on
     the same pixel: the largest's, since their sum would match no insertion
     the haplotype has; the card lists them all ("& 2 more" until
-    2026-12-06, when the user had it removed). Only plain insertions count:
-    a mark at a site says nothing. */
+    2026-12-06, when the user had it removed). Only insertions count. */
 export function markLabel(glyph: Pick<MarkGlyph, "bp" | "largest" | "parts"> & { sized?: number }): string {
   const sized = glyph.sized ?? glyph.parts.length;
   if (sized === 0) return "";
