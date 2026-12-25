@@ -242,6 +242,12 @@ const MARK_SMALL_FONT = 8;
     CSS pixels. Until then "+N" was one word in one font. */
 const PLUS_OF_FONT = 0.7;
 const PLUS_GAP_PX = 0.4;
+/** The number over an insertion's marker (the user, 2026-12-24: "dont draw
+    the + for insertion markers. Don't draw a number if insertion < 5"): no
+    "+" before it, and none at all under this many bases; the green marker
+    alone says a small insertion, its card the size. */
+const MARK_PLUS = false;
+const MARK_NUMBER_FROM_BP = 5;
 /** The user, 2026-12-06 night: "try FFF2A5 but darker and easier to see on
     white for the multi": that yellow's hue, deep enough to hold as a 1 px
     line and a 6 px marker on white (salmon FF8882 that afternoon, teal
@@ -1088,8 +1094,9 @@ function paintOver(
       const kept = piece ? [piece[0] * sx, piece[1] * sx] : null;
       for (const glyph of sized) {
         const x = Math.round(glyph.x * sx);
-        const signed = glyph.label.startsWith("+");
-        const number = signed ? glyph.label.slice(1) : glyph.label;
+        const number = glyph.label.startsWith("+") ? glyph.label.slice(1) : glyph.label;
+        const signed = MARK_PLUS && glyph.label.startsWith("+");
+        if (Number(number.replace(/,/g, "")) < MARK_NUMBER_FROM_BP) continue;
         ctx.font = numberFont;
         const digits = ctx.measureText(number);
         const numberInk = digits.actualBoundingBoxLeft + digits.actualBoundingBoxRight;

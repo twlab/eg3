@@ -1,6 +1,8 @@
 import { axisOf, overBubble, readsSite, siteReads, stepsBetweenOf } from "./pointer";
 import { clustersOf, handleOf, leaksInGraph, linksOf, placeStops, sealedPlaces } from "./sites";
 import { plainSets } from "./sets";
+import { graphPanelOf } from "./graphPanel";
+import type { GraphPanelData } from "./graphPanel";
 import type { PlainSets, SetRead, TraceTables } from "./sets";
 import {
   edgeIsCanonical,
@@ -52,6 +54,11 @@ export interface IntervalQuery {
       wide band's query) and with a `tally` number that asks for them
       afterwards, so the rows can be drawn first (PLAN-rows-first.md). */
   tally?: "later";
+  /** Only the graph panel's data (graphPanel.ts): the reply has no rows and
+      no tally, and `graphPanel` in their place. Asked with no shown
+      haplotype (`haplotypes: []`) and no walk followed on, so that every
+      haplotype is counted alike. */
+  graphPanel?: boolean;
 }
 
 /** A link out of a node, listed under the node it leaves - see
@@ -150,6 +157,9 @@ export interface SubgraphJson {
   /** With `tally: "later"` asked for: there are no `carriers` yet, and this
       number asks for them (`tallyOf`; the worker's "tally" request). */
   tally?: number;
+  /** With `graphPanel` asked for: the band's nodes, links and sites with
+      their haplotype counts, and nothing else. */
+  graphPanel?: GraphPanelData;
 }
 
 /* ── Carriers ──────────────────────────────────────────────────────────
@@ -698,6 +708,13 @@ export function queryInterval(
   const beyond = query.walkOn && extracted.refId !== null ? referenceBeyond(cache, source, path, extracted.paths[extracted.refId], [query.start, query.end], kept, referenceAt) : undefined;
   const traced = { tables: extracted.tables, written: out.written, light: out.light, touched };
   const everyWalk = json.paths;
+  if (query.graphPanel) {
+    /* The graph panel's own request: its data is read off the walks as the
+       tally holds them, and the tally itself is not run. */
+    const panel: { data?: GraphPanelData } = {};
+    countCarriers(everyWalk, band, kept, [], cache, false, referenceAt, traced, panel);
+    return { nodes: {}, edges: {}, paths: [], ...(panel.data ? { graphPanel: panel.data } : {}) };
+  }
   const tally = () => countCarriers(everyWalk, band, kept, around ? Object.keys(around.lengths) : [], cache, Number(source.tags?.().chains ?? 0) > 0, referenceAt, traced);
   if (query.tally === "later") {
     /* The rows do not wait for the tally (PLAN-rows-first.md): it is kept
@@ -1031,6 +1048,9 @@ function countCarriers(
      `touched` the walks changed after they were traced. Without it every
      walk is read by the pointer, one at a time. */
   traced?: { tables: TraceTables<PathInfo>; written: Map<PathInfo, JsonPath>; light: Map<JsonPath, PathInfo>; touched: (info: PathInfo) => boolean },
+  /* Given: the graph panel's data is put in it and the tally is not run
+     (queryInterval, `graphPanel`). */
+  panel?: { data?: GraphPanelData },
 ): Carriers {
   const reference = everyWalk.find((path) => path.is_reference);
 
@@ -1227,6 +1247,21 @@ function countCarriers(
       const walk = plain ? rankOfPath.get(path)! : 0;
       for (let sub = 0; sub < reads.bubbles.length; sub++) allPairs.push({ k0: reads.bubbles[sub].k0, k1: reads.bubbles[sub].k1, walk, sub });
     }
+  }
+  if (panel) {
+    panel.data = graphPanelOf({
+      sets: plain,
+      axis,
+      refPos,
+      seq: (id) => band.seq(id),
+      hapOfTrace,
+      hapKeys: [...byHaplotype.keys()],
+      walksRead,
+      readsOf,
+      keyOf: haplotypeKey,
+      refSample,
+    });
+    return { total: byHaplotype.size, nodes: {} };
   }
   if (plain) {
     /* The pairs the sets' walks read: a walk read by sets comes to its pairs in rising order. */

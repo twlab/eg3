@@ -39,6 +39,8 @@ import type { ViewMode } from "./TrackComponents/PangenomeComponents/Visualizati
 import { GRAPH_PART } from "./TrackComponents/PangenomeComponents/Visualization/VisualizationContainer";
 import { OUTLINE_ROOM } from "./TrackComponents/PangenomeComponents/Visualization/AeroOutline";
 import PangenomeViewSwitch from "./TrackComponents/PangenomeComponents/PangenomeViewSwitch";
+import GraphPanel from "./TrackComponents/PangenomeComponents/GraphPanel/GraphPanel";
+import type { PanelView } from "./TrackComponents/PangenomeComponents/GraphPanel/GraphPanel";
 import { trackGlobalState } from "./TrackComponents/CommonTrackStateChangeFunctions.tsx/trackGlobalState";
 import {
   panRemainder,
@@ -850,6 +852,51 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       );
     }
     return dragX.current;
+  }
+
+  /* Where the view is now on the reference contig, for the graph panel under
+     the navigator: asked on every frame of a pan, so nothing is rounded.
+     The view's stretch is taken as even from its left edge to its right
+     (with "Show gaps" a band is not: the panel then shows the same stretch,
+     not the gaps' places). */
+  function graphPanelView(): PanelView | null {
+    const w = windowWidthRef.current;
+    const nav = curGenomeConfig.current?.navContext;
+    if (!(w > 0) || !nav) return null;
+    const x = getDragX();
+    let start: number;
+    let bases: number;
+    const held = useFineModeNav.current
+      ? globalTrackState.current.trackStates?.[Math.ceil(x / w)]?.trackState
+          ?.genomicFetchCoord?.[genomeConfig.genome.getName()]?.primaryVisData
+          ?.viewWindowRegion
+      : null;
+    if (held && held._endBase > held._startBase) {
+      bases = held._endBase - held._startBase;
+      const into = panRemainder(x, w) - (x > 0 ? w : 0);
+      start = held._startBase - (bases / w) * into;
+    } else {
+      bases = bpRegionSize.current;
+      start = leftStartCoord.current + -x * basePerPixel.current;
+    }
+    if (!(bases > 0) || !Number.isFinite(start)) return null;
+    /* The navigation context's bases to the contig's own: the piece of the
+       genome most of the view is on. */
+    const total = nav.getTotalBases();
+    const pieces = nav.getFeaturesInInterval(
+      Math.max(0, Math.floor(start)),
+      Math.min(total, Math.max(1, Math.ceil(start + bases))),
+      false,
+    );
+    let most: any = null;
+    for (const piece of pieces) {
+      if (!most || piece.getLength() > most.getLength()) most = piece;
+    }
+    if (!most) return null;
+    const locus = most.getLocus();
+    const pieceAt = nav.getFeatureStart(most.feature) + most.relativeStart;
+    const onContig = locus.start + (start - pieceAt);
+    return { contig: locus.chr, start: onContig, end: onContig + bases };
   }
 
   function releaseScrollGuard() {
@@ -5608,6 +5655,25 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     }
   }
 
+  /* The pangenome the graph panel draws: the graph tracks' database and
+     reference sample (every row of a pangenome holds the same). */
+  const graphTrackOptions: any = isPangenome
+    ? tracks.find((track: any) => track.type === PANGENOME_TRACK_TYPE)?.options
+    : null;
+  const graphPanelKey = graphTrackOptions?.database
+    ? JSON.stringify([
+        graphTrackOptions.database,
+        graphTrackOptions.url ?? null,
+        graphTrackOptions.sample,
+        graphTrackOptions.range ?? null,
+      ])
+    : "";
+  const graphPanelOf = useMemo(() => {
+    if (!graphPanelKey) return null;
+    const [database, url, sample, range] = JSON.parse(graphPanelKey);
+    return { database, url: url ?? undefined, sample, range: range ?? undefined };
+  }, [graphPanelKey]);
+
   // MARK: render________________________________________
   const content = (
     <div
@@ -5623,6 +5689,16 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
           genomeConfig={genomeConfig}
           windowWidth={windowWidthRef.current + columnWidth}
           onRegionSelected={onRegionSelected}
+        />
+      )}
+      {graphPanelOf && windowWidthRef.current > 0 && userViewRegion && (
+        <GraphPanel
+          pangenome={graphPanelOf}
+          width={windowWidthRef.current}
+          legendWidth={columnWidth}
+          darkTheme={darkTheme}
+          getView={graphPanelView}
+          scrollRoot={scrollRootRef}
         />
       )}
       <OutsideClickDetector onOutsideClick={checkOutsideClick}>

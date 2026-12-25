@@ -109,7 +109,7 @@ interface PangenomeOptions {
 /* A database opened from a URL can be opened again; one from disk cannot.
    Reopened once per URL, and the new id remembered. */
 const reopened = new Map<string, Promise<string>>();
-async function liveDatabase(options: PangenomeOptions): Promise<string> {
+export async function liveDatabase(options: Pick<PangenomeOptions, "database" | "url">): Promise<string> {
   if (getLocalDatabase(options.database)) return options.database;
   if (options.url) {
     let id = reopened.get(options.url);
@@ -131,7 +131,7 @@ async function liveDatabase(options: PangenomeOptions): Promise<string> {
 
 /* The part of each path the graph has: a band can run past either end. */
 const boundsOf = new Map<string, Promise<{ start: number; end: number } | null>>();
-function pathBounds(database: string, sample: string, contig: string) {
+export function pathBounds(database: string, sample: string, contig: string) {
   const key = `${database}|${sample}|${contig}`;
   let bounds = boundsOf.get(key);
   if (!bounds) {

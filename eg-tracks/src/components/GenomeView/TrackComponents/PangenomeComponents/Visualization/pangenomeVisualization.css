@@ -1226,15 +1226,6 @@
   border-color: var(--c);
   background: color-mix(in srgb, var(--c) 24%, transparent);
 }
-.pgv-sg-tag.ref {
-  cursor: default;
-  color: #8ab8ff;
-  border-color: transparent;
-  padding-left: 2px;
-}
-.pgv-sg-tag.ref:hover {
-  border-color: transparent;
-}
 .pgv-sg-tag.none {
   cursor: default;
   border-style: dashed;
@@ -1272,8 +1263,8 @@
 .pgv-sg-finder {
   position: relative;
 }
-/* How the selected haplotypes are drawn: on, those that pass the same
-   nodes share one line; off, each has its own line, side by side. */
+/* How the selected haplotypes are drawn: on, those that take the same
+   connector share one strand; off, each has its own, side by side. */
 .pgv-sg-merge {
   display: inline-flex;
   align-items: center;
@@ -1431,11 +1422,19 @@
   color: #8a8f97;
 }
 
-/* The drawing: scrolls sideways inside the card. */
+/* The drawing: scrolls sideways inside the card, and is dragged with the
+   mouse where there is more of it than shows ("wide"). */
 .pgv-sg-scroll {
   overflow-x: auto;
   overflow-y: hidden;
   max-width: 100%;
+}
+.pgv-sg-scroll.wide {
+  cursor: grab;
+}
+.pgv-sg-scroll.dragging,
+.pgv-sg-scroll.dragging * {
+  cursor: grabbing !important;
 }
 .pgv-sg svg.draw {
   display: block;
@@ -1530,53 +1529,56 @@
   fill: #d9dce0;
   text-anchor: middle;
 }
+/* A connector between two nodes, where no selected haplotype takes it:
+   thin and dim, so the nodes and the selected haplotypes' strands stand
+   out (the user, 2026-12-24); the reference's own too, until it is
+   selected. Dotted through a stretch left out. */
 .pgv-sg svg .edge {
   fill: none;
-  stroke: #7d8695;
-  stroke-width: 1.4;
+  stroke: #4a505b;
+  stroke-width: 0.9;
 }
-.pgv-sg svg .walk {
-  fill: none;
-  stroke: #30afff;
-  stroke-width: 2.5;
-}
-.pgv-sg svg .walk-gap {
-  fill: none;
-  stroke: #30afff;
-  stroke-width: 2.5;
+.pgv-sg svg .edge.gap {
+  stroke: #6b7380;
+  stroke-width: 1.6;
   stroke-dasharray: 2 5;
 }
+/* A selected haplotype's strand of a connector, in its colour in place of
+   the grey one (its colour and width are set on it: strands that share a
+   connector are thinner); it ends square where the node's box begins. A
+   dark edge under each, so a pale colour stays apart from a yellow border
+   or the strand beside it. Dashed through a stretch left out. Merged, a
+   shared strand is light grey, with how many where the bundle starts. */
+.pgv-sg svg .strand {
+  fill: none;
+  stroke-linecap: butt;
+}
+.pgv-sg svg .strand-casing {
+  fill: none;
+  stroke: #0b0d10;
+  stroke-linecap: butt;
+}
+.pgv-sg svg .strand.gap {
+  stroke-dasharray: 3 4;
+  stroke-opacity: 0.85;
+}
+/* The lit haplotype's connectors (below). */
 .pgv-sg svg .trace {
   fill: none;
   stroke-width: 2.6;
-  stroke-linecap: round;
+  stroke-linecap: butt;
 }
-/* A dark edge under every traced line, so a pale colour stays apart from
-   a yellow border or a line beside it. */
 .pgv-sg svg .casing {
   fill: none;
   stroke: #0b0d10;
   stroke-width: 4.4;
-  stroke-linecap: round;
+  stroke-linecap: butt;
 }
 .pgv-sg svg .trace-gap {
   fill: none;
   stroke-width: 2.2;
   stroke-dasharray: 3 4;
   stroke-opacity: 0.75;
-}
-/* Where two or more traced haplotypes share a node or a link: one line in
-   a neutral light grey, and how many where the bundle starts. */
-.pgv-sg svg .bundle {
-  fill: none;
-  stroke: #d6dae0;
-  stroke-width: 3;
-  stroke-linecap: round;
-}
-.pgv-sg svg .bundle.gap {
-  stroke-width: 2.4;
-  stroke-dasharray: 3 4;
-  stroke-opacity: 0.8;
 }
 .pgv-sg svg .bcount {
   font: 600 9px ui-monospace, "SFMono-Regular", Consolas, monospace;
@@ -1590,8 +1592,8 @@
   stroke: #1b1d21;
   stroke-width: 0.8;
 }
-/* One haplotype lit from its tag: its whole path in its colour over
-   everything; the other lines dim while it is lit. */
+/* One haplotype lit from its tag: the connectors it takes, thicker in its
+   colour over everything; the others' strands dim while it is lit. */
 .pgv-sg svg .lit {
   display: none;
   pointer-events: none;
@@ -1605,10 +1607,8 @@
 .pgv-sg svg .lit .trace {
   stroke-width: 3.6;
 }
-.pgv-sg svg.dim .trace:not(.lit-line),
-.pgv-sg svg.dim .bundle,
-.pgv-sg svg.dim .casing:not(.lit-line),
-.pgv-sg svg.dim .trace-gap:not(.lit-line),
+.pgv-sg svg.dim .strand,
+.pgv-sg svg.dim .strand-casing,
 .pgv-sg svg.dim .bcount,
 .pgv-sg svg.dim .bdot,
 .pgv-sg svg.dim .hidden-marker {
@@ -1634,6 +1634,11 @@
   fill: none;
   stroke: #a78bfa;
   stroke-width: 1.6;
+}
+/* The whole site's place, where it holds smaller sites: no border, the
+   reference's blue. */
+.pgv-sg svg .pos-outer {
+  fill: #7dd3fc;
 }
 .pgv-sg svg .pos-multi {
   fill: #ffc400;

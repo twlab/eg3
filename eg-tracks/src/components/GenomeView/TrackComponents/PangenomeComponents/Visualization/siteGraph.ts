@@ -8,9 +8,11 @@ import { BASE_COLORS } from "../../GenomeAlignComponents/Sequence";
    nested/multi inside the popup ... I want the nodes and its bp just drawn
    once"; PLAN-site-click.md in eg3/claude-memory, sections 2 and 3).
 
-   The reference's walk between the site's two anchors runs along the top,
-   blue; a node only other alleles read sits under the reference node it
-   stands for. A stretch where no haplotype of interest leaves the
+   The reference's nodes between the site's two anchors run along the top,
+   blue-edged; a node only other alleles read sits under the reference node
+   it stands for. The connectors between nodes are grey; one a selected
+   haplotype takes (the reference is selected like any other) is drawn in
+   that haplotype's colour instead, a strand for each that takes it. A stretch where no haplotype of interest leaves the
    reference's walk is folded to a dotted piece that a click opens. A
    smaller site inside with three or more ways through it has a yellow
    dashed border, the whole of a nested site a violet one.
@@ -66,7 +68,10 @@ export interface SiteGraphData {
 }
 
 export const SITE_REF_COLOR = "#30afff";
-export const siteHapColor = (data: SiteGraphData, name: string): string => data.colors[name] ?? pastelColor(name);
+/** A haplotype's colour; the reference's is its blue. */
+export const siteHapColor = (data: SiteGraphData, name: string): string => (name === data.refName ? SITE_REF_COLOR : (data.colors[name] ?? pastelColor(name)));
+/** The alleles a haplotype reads, by index; the reference reads its own (-1). */
+export const siteHapReads = (data: SiteGraphData, name: string): number[] | undefined => (name === data.refName ? [-1] : data.hapReads[name]);
 
 /** The site `key` of the model, or null where the band has no tally of it
     or the reference does not read both its anchors. */
@@ -537,9 +542,13 @@ const TEXT_H = 24;
 const PITCH = 4.5;
 const LANE_GAP = 46;
 const PAD = 10;
-/** Areas opened without a click, at the most, when the card has room. */
-const BUDGET_MOST = 60;
 const BUNDLE_INK = "#d6dae0";
+/* A traced haplotype's strand of a connector: its width, and the most room
+   the strands of one connector take together (less on an arc, whose
+   neighbours run 16 px over and under it). */
+const STRAND_W = 2.6;
+const SPREAD = 18;
+const SPREAD_ARC = 11;
 
 const fmt = (n: number) => n.toLocaleString("en-US");
 const esc = (t: unknown) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
@@ -584,7 +593,7 @@ interface Layout {
   interest: Set<number>;
 }
 
-function layoutOf(s: SiteGraphData, P: SiteGraphPrep, ui: SiteGraphUi, budget: number): Layout {
+function layoutOf(s: SiteGraphData, P: SiteGraphPrep, ui: SiteGraphUi): Layout {
   const compact = !P.small;
   /* A one-base node is a cell wide: the gap keeps room for the lines that
      turn between two columns. */
@@ -593,52 +602,51 @@ function layoutOf(s: SiteGraphData, P: SiteGraphPrep, ui: SiteGraphUi, budget: n
   /* One line an allele a traced haplotype reads (one whose walks read the
      site two ways has two). */
   const traced: Traced[] = [];
-  for (const name of ui.selected) for (const ri of s.hapReads[name] ?? []) traced.push({ name, color: siteHapColor(s, name), ri, slot: traced.length, seen: [], up: 0, down: 0, segs: [] });
+  for (const name of ui.selected) for (const ri of siteHapReads(s, name) ?? []) traced.push({ name, color: siteHapColor(s, name), ri, slot: traced.length, seen: [], up: 0, down: 0, segs: [] });
   const m = traced.length;
 
-  /* The areas open: all of a small site; else where the traced haplotypes
-     (with none, the rows on screen) leave the reference's walk, where they
-     read it unlike each other first, `budget` of them; and any the reader
-     opened. */
+  /* The areas open, by the site alone (the user, 2026-12-24): all of a
+     small site; else every multiallelic or nested area. A plain area (the
+     reference's way and one other) and a stretch every haplotype reads one
+     way are shortened. Neither the haplotypes traced nor the card's width
+     has a say: tracing one more draws its line and moves nothing, and a
+     drawing wider than the card scrolls. The reader opens the rest. */
   const open = new Set<number>();
-  let candidates = 0;
-  if (P.small) P.regions.forEach((_, k) => open.add(k));
-  else {
-    const focus = m ? traced.map((t) => t.ri) : s.inView.flatMap((name) => s.hapReads[name] ?? []);
-    const score = P.regions.map((_, k) => ({ k, S: 0, ways: new Set<string>() }));
-    for (const ri of focus) {
-      P.regions.forEach((_, k) => {
-        const w = ri >= 0 ? P.depart[ri].get(k) : undefined;
-        if (w) score[k].S++;
-        score[k].ways.add(w ?? "ref");
-      });
-    }
-    const cands = score.filter((x) => x.S > 0).sort((x, y) => Number(y.ways.size > 1) - Number(x.ways.size > 1) || y.S - x.S || x.k - y.k);
-    candidates = cands.length;
-    cands.slice(0, budget).forEach((x) => open.add(x.k));
-  }
+  P.regions.forEach((_, k) => {
+    if (P.small || P.regionKind[k] !== "neither") open.add(k);
+  });
+  const candidates = open.size;
   const inRange = (k: number) => k >= 0 && k < P.regions.length;
   const groups = ui.opened.map((ks, idx) => ({ idx, ks: ks.filter((k) => inRange(k) && !open.has(k)) })).filter((g) => g.ks.length);
   for (const ks of ui.opened) for (const k of ks) if (inRange(k)) open.add(k);
   const shownRef = new Set([0, n]);
   for (const k of open) for (let i = P.regions[k].a; i <= P.regions[k].b; i++) shownRef.add(i);
-  /* A long bracket: drawn where a traced haplotype takes it, where it is
-     the whole site, and where it has nodes of its own; of many of those
-     (a telomere's site has hundreds), only the ones a haplotype of
-     interest reads, and none but the traced ones once the drawing is
-     being folded to fit. */
+  /* A long bracket (a long deletion, or a long stretch read another way):
+     drawn where it is the whole site, and, by the site alone, every one
+     where they are few; of many (a telomere's site has hundreds), only
+     those a row on screen reads. The rows on screen are the same for as
+     long as the card is open, so this too holds still while haplotypes
+     are traced. */
   const longShown = new Set<number>();
-  const interest = new Set([...traced.map((t) => t.ri), ...[...s.inView, ...ui.lightable].flatMap((name) => s.hapReads[name] ?? [])]);
+  const interest = new Set([...traced.map((t) => t.ri), ...[...s.inView, ...ui.lightable].flatMap((name) => siteHapReads(s, name) ?? [])]);
   const readBy = (bi: number) => {
     for (const ri of interest) if (ri >= 0 && P.brSet[ri].has(bi)) return true;
     return false;
   };
-  const fewLongs = !compact || P.longsWithNodes <= LONGS_ALL;
+  const onScreen = new Set(s.inView.flatMap((name) => s.hapReads[name] ?? []));
+  const readOnScreen = (bi: number) => {
+    for (const ri of onScreen) if (ri >= 0 && P.brSet[ri].has(bi)) return true;
+    return false;
+  };
+  const counted = new Set<number>();
+  s.readings.forEach((r, ri) => {
+    if (r.count) for (const bi of P.brOf[ri]) counted.add(bi);
+  });
+  const fewLongs = !compact || P.brs.filter((br, bi) => br.long && counted.has(bi)).length <= LONGS_ALL;
   P.brs.forEach((br, bi) => {
     if (!br.long) return;
-    const taken = traced.some((t) => t.ri >= 0 && P.brSet[t.ri].has(bi));
-    const read = fewLongs || (budget === Infinity && readBy(bi));
-    if ((br.pend.length && read) || taken || (br.a === 0 && br.b === n)) {
+    const read = fewLongs ? counted.has(bi) : readOnScreen(bi);
+    if (read || (br.a === 0 && br.b === n)) {
       shownRef.add(br.a);
       shownRef.add(br.b);
       longShown.add(bi);
@@ -855,9 +863,9 @@ function layoutOf(s: SiteGraphData, P: SiteGraphPrep, ui: SiteGraphUi, budget: n
     f.x1 = items.get(s.refPath[f.j])!.x0;
   }
 
-  /* The band under a node's bases: one line where the traced haplotypes
-     that share a node share a line, else a line each. */
-  const H = TEXT_H + (m ? (ui.merge ? 1 : m) * PITCH + 5 : 0);
+  /* A node is as tall as its bases: a traced haplotype has no line of its
+     own under them (the user, 2026-12-24), so tracing one moves nothing. */
+  const H = TEXT_H;
   /* How each edge runs: straight to the next column, an S between lanes,
      an arc over what lies between two reference nodes, or along the gap
      between lanes. */
@@ -907,71 +915,56 @@ const KIND_CLASS: Record<SiteGraphKind, string> = { nested: "nested", multiallel
     folding more can keep it so. */
 export function drawSiteGraph(s: SiteGraphData, ui: SiteGraphUi, maxW: number): SiteGraphDrawing {
   const P = prepSiteGraph(s);
-  /* Fit the card: every area open where a traced haplotype (with none, a
-     row on screen) leaves the reference's walk; while that is wider than
-     the card can be, fewer, the most telling first. The rest stay folded,
-     and a ring on a traced line says it leaves the walk inside. */
-  let Lo = layoutOf(s, P, ui, Infinity);
-  let budget: number | null = null;
-  const most = Math.min(Lo.candidates, BUDGET_MOST) - 1;
-  if (!P.small && Lo.width > maxW && most >= 1) {
-    Lo = layoutOf(s, P, ui, 1);
-    budget = 1;
-    let lo = 2;
-    let hi = Lo.width <= maxW ? most : 0;
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1;
-      const one = layoutOf(s, P, ui, mid);
-      if (one.width <= maxW) {
-        Lo = one;
-        budget = mid;
-        lo = mid + 1;
-      } else hi = mid - 1;
-    }
-  }
+  /* What is open is the site's own matter (layoutOf): nothing is shortened
+     further to fit the card, which scrolls when the drawing is wider. A
+     ring on a traced line says it leaves the walk inside a shortened
+     stretch. */
+  void maxW;
+  const Lo = layoutOf(s, P, ui);
+  const budget: number | null = null;
   const { traced, items, folds, kinds, arcs, H, laneTop, width, colGap } = Lo;
   const n = P.n;
-  const m = ui.merge ? (traced.length ? 1 : 0) : traced.length;
   const mid = (lane: number) => laneTop(lane) + TEXT_H / 2;
   /* A folded run stands for its nodes: their bases together, and as many
      haplotypes as read its first. */
   const lenOf = (it: Item) => P.chains.get(it.id)?.bp ?? s.len[it.id] ?? 0;
   const cntOf = (it: Item) => s.cnt[P.chains.get(it.id)?.first ?? it.id] ?? 0;
-  const band = (lane: number, i: number) => laneTop(lane) + TEXT_H + 3 + i * PITCH + PITCH / 2;
-  const yOf = (it: Item, i: number | null) => (i === null ? mid(it.lane) : band(it.lane, i));
+  /* A connector leaves and reaches a node at the middle of its bases. A
+     strand of it runs `off` pixels under that line (over it, negative);
+     null for the plain connector. */
+  const yOf = (it: Item, off: number | null) => mid(it.lane) + (off ?? 0);
   /* A blocked edge runs in the gap between lanes next to its lower end. */
-  const corridor = (u: Item, v: Item, i: number | null) => {
+  const corridor = (u: Item, v: Item, off: number | null) => {
     const lane = u.lane === v.lane ? u.lane : Math.max(u.lane, v.lane) - 1;
-    const y0 = laneTop(lane) + H + LANE_GAP / 2 + 3;
-    return i === null ? y0 : y0 + (i - (m - 1) / 2) * PITCH;
+    return laneTop(lane) + H + LANE_GAP / 2 + 3 + (off ?? 0);
   };
-  const apexOf = (a: Edge, i: number | null) => laneTop(0) - 14 - a.depth * 16 + (i === null ? 0 : 3 + (i + 1) * PITCH);
-  /* Where a line turns up or down: lines side by side turn one after the
-     other, as on a tube map. */
-  const turn = (x: number, i: number | null, down: boolean, lo: number, hi: number) => (i === null ? x : Math.max(lo, Math.min(hi, x + (down ? -1 : 1) * (i - (m - 1) / 2) * PITCH)));
-  /** One edge's path; `i` a traced line's slot, null for the grey edge. */
-  const route = (e: Pick<Edge, "u" | "v" | "kind" | "depth">, i: number | null): string => {
+  const apexOf = (a: Edge, off: number | null) => laneTop(0) - 14 - a.depth * 16 + (off ?? 0);
+  /* Where a strand turns up or down: strands side by side turn one after
+     the other, as on a tube map. */
+  const turn = (x: number, off: number | null, down: boolean, lo: number, hi: number) => (off === null ? x : Math.max(lo, Math.min(hi, x + (down ? -1 : 1) * off)));
+  /** One edge's path; `off` a strand's offset, null for the plain connector. */
+  const route = (e: Pick<Edge, "u" | "v" | "kind" | "depth">, off: number | null): string => {
     const { u, v, kind } = e;
-    const yu = yOf(u, i);
-    const yv = yOf(v, i);
+    const yu = yOf(u, off);
+    const yv = yOf(v, off);
     const x1 = u.x1;
     const x2 = v.x0;
     if (kind === "straight") return `M${x1},${yu} L${x2},${yv}`;
     if (kind === "s") {
-      const mx = turn((x1 + x2) / 2, i, yv > yu, x1 + 3, x2 - 3);
+      const mx = turn((x1 + x2) / 2, off, yv > yu, x1 + 3, x2 - 3);
       return `M${x1},${yu} C${mx},${yu} ${mx},${yv} ${x2},${yv}`;
     }
     if (kind === "arc") {
       /* Up beside the node it leaves, across flat, down beside the node
          it reaches: clear of everything drawn under it. */
-      const apex = apexOf(e as Edge, i);
+      const apex = apexOf(e as Edge, off);
       const rr = Math.min(34, (x2 - x1) / 2);
       return `M${x1},${yu} C${x1 + rr * 0.55},${yu} ${x1 + rr * 0.45},${apex} ${x1 + rr},${apex} L${x2 - rr},${apex} C${x2 - rr * 0.45},${apex} ${x2 - rr * 0.55},${yv} ${x2},${yv}`;
     }
-    const yc = corridor(u, v, i);
+    const yc = corridor(u, v, off);
     const g = colGap - 4;
-    const a = turn(x1 + g / 2, i, yc > yu, x1 + 2, x1 + g - 2);
-    const b = turn(x2 - g / 2, i, yv > yc, x2 - g + 2, x2 - 2);
+    const a = turn(x1 + g / 2, off, yc > yu, x1 + 2, x1 + g - 2);
+    const b = turn(x2 - g / 2, off, yv > yc, x2 - g + 2, x2 - 2);
     return `M${x1},${yu} C${a},${yu} ${a},${yc} ${a + g / 2},${yc} L${b - g / 2},${yc} C${b},${yc} ${b},${yv} ${x2},${yv}`;
   };
   const linkOf = (a: Item, b: Item): Pick<Edge, "u" | "v" | "kind" | "depth"> => kinds.get(`${a.key}>${b.key}`) ?? { u: a, v: b, kind: a.lane === b.lane ? "straight" : "s", depth: 0 };
@@ -1019,33 +1012,6 @@ export function drawSiteGraph(s: SiteGraphData, ui: SiteGraphUi, maxW: number): 
   const areaSlot = parts.length;
   push("");
 
-  /* Grey edges: every edge between two nodes drawn, but the walk's own. */
-  const refNext = new Set<string>();
-  for (let t = 0; t + 1 < Lo.refShown.length; t++) refNext.add(`${s.refPath[Lo.refShown[t]]}>${s.refPath[Lo.refShown[t + 1]]}`);
-  const deleted = (e: Edge) => s.refStarts[e.v.k] - (s.refStarts[e.u.k] + s.len[e.u.id]);
-  for (const e of kinds.values()) {
-    if (refNext.has(e.key) && e.kind !== "arc") continue;
-    const c = P.edgeCount.get(e.key) ?? 0;
-    let tip = `${fmt(c)} of ${fmt(s.total)} haplotypes take this edge`;
-    if (e.u.kind === "ref" && e.v.kind === "ref" && e.v.k > e.u.k + 1) tip += ` · ${fmt(deleted(e))} bp deleted`;
-    push(`<path class="edge" d="${route(e, null)}"><title>${esc(tip)}</title></path>`);
-  }
-  for (const a of arcs) {
-    if (a.u.kind !== "ref" || a.v.kind !== "ref") continue;
-    const bp = deleted(a);
-    /* On a long arc, near its left end, where the card opens. */
-    const far = a.v.x0 - a.u.x1 > 520;
-    if (bp >= 50) push(`<text class="arclbl" x="${far ? a.u.x1 + 46 : (a.u.x1 + a.v.x0) / 2}" y="${apexOf(a, null) - 6}"${far ? ' style="text-anchor:start"' : ""}>${fmt(bp)} bp deleted</text>`);
-  }
-  /* The reference's walk: solid through the nodes drawn, dotted through
-     a stretch left out. */
-  for (let t = 0; t + 1 < Lo.refShown.length; t++) {
-    const u = items.get(s.refPath[Lo.refShown[t]])!;
-    const v = items.get(s.refPath[Lo.refShown[t + 1]])!;
-    const folded = folds.find((f) => f.i === Lo.refShown[t]);
-    push(`<path class="${folded ? "walk-gap" : "walk"}" d="M${u.x1},${mid(0)} L${v.x0},${mid(0)}"/>`);
-  }
-
   /* An allele's walk through what is drawn: a node, or the fold that holds it. */
   let broken = 0;
   const seenOf = (ri: number): string[] => {
@@ -1079,12 +1045,107 @@ export function drawSiteGraph(s: SiteGraphData, ui: SiteGraphUi, maxW: number): 
   }
   const brokenTraced = broken;
   /* Side by side: those that climb over arcs on top, those that go deepest
-     at the bottom, so a line leaving the others need not cross them. */
+     at the bottom, so a strand leaving the others need not cross them. */
   if (ui.merge) for (const t of traced) t.slot = 0;
   else [...traced].sort((p, q) => q.up - p.up || p.down - q.down || p.slot - q.slot).forEach((t, k) => (t.slot = k));
-  /* A node is as tall as the lines through it need. */
-  const passed = new Set(traced.flatMap((t) => t.seen));
-  const boxH = (it: Item) => (passed.has(it.key) ? H : TEXT_H);
+
+  /* The connectors the traced haplotypes take (the user, 2026-12-24: "a
+     hap path should just change the grey to the hap path if it uses that
+     connector, if there are more than one hap using the connector, do a
+     another strand of the hap color"). A haplotype has no line of its own:
+     a connector it takes is drawn in its colour in place of the grey
+     one; a connector several take is as many strands side by side, each in
+     its haplotype's colour. The reference is one of them: its path is
+     drawn, blue, only while it is selected ("the ref path should have to
+     be selected too to be shown"). Nothing runs
+     through a node, so a haplotype's path is its coloured connectors, not
+     one unbroken line. Merged: one strand a connector, a shared one light
+     grey with "×N". A connector is a link between two nodes drawn, or a
+     stretch left out (`b` undefined). */
+  interface Use {
+    a: Item;
+    b?: Item;
+    members: number[];
+  }
+  interface Strand {
+    names: string[];
+    color: string;
+    off: number;
+    w: number;
+  }
+  const uses = new Map<string, Use>();
+  const useOf = (key: string, a: Item, b: Item | undefined, ti: number) => {
+    let use = uses.get(key);
+    if (!use) uses.set(key, (use = { a, b, members: [] }));
+    if (!use.members.includes(ti)) use.members.push(ti);
+  };
+  traced.forEach((t, ti) => {
+    for (let q = 0; q < t.seen.length; q++) {
+      const it = items.get(t.seen[q])!;
+      if (it.kind === "fold") useOf(`F${it.key}`, it, undefined, ti);
+      if (q + 1 < t.seen.length) {
+        const nx = items.get(t.seen[q + 1])!;
+        if (it.kind !== "fold" && nx.kind !== "fold") useOf(`${it.key}>${nx.key}`, it, nx, ti);
+      }
+    }
+  });
+  /* A connector's strands: one a haplotype (a haplotype whose walks read
+     the site two ways has one where they share a connector), in the order
+     of their slots, about the connector's middle line; closer and thinner
+     where many share it, so they stay within a node's height. */
+  const strandsOf = new Map<string, Strand[]>();
+  for (const [key, use] of uses) {
+    const names = [...new Set([...use.members].sort((p, q) => traced[p].slot - traced[q].slot || p - q).map((ti) => traced[ti].name))];
+    if (ui.merge) {
+      strandsOf.set(key, [{ names, color: names.length > 1 ? BUNDLE_INK : siteHapColor(s, names[0]), off: 0, w: names.length > 1 ? 3 : STRAND_W }]);
+      continue;
+    }
+    const arc = !!use.b && linkOf(use.a, use.b).kind === "arc";
+    const pitch = Math.min(PITCH, (arc ? SPREAD_ARC : SPREAD) / names.length);
+    const w = Math.max(1, Math.min(STRAND_W, pitch - 1.3));
+    strandsOf.set(
+      key,
+      names.map((name, j) => ({ names: [name], color: siteHapColor(s, name), off: (j - (names.length - 1) / 2) * pitch, w })),
+    );
+  }
+  /** How far a connector's strands reach from its middle line. */
+  const reachOf = (key: string) => Math.max(0, ...(strandsOf.get(key) ?? []).map((st) => Math.abs(st.off) + st.w / 2));
+  const offOf = (key: string, name: string) => strandsOf.get(key)?.find((st) => st.names.includes(name))?.off ?? 0;
+
+  /* The plain connectors, where no traced haplotype takes them: grey.
+     First every edge between two nodes drawn but the walk's own. */
+  const refNext = new Set<string>();
+  for (let t = 0; t + 1 < Lo.refShown.length; t++) refNext.add(`${s.refPath[Lo.refShown[t]]}>${s.refPath[Lo.refShown[t + 1]]}`);
+  const deleted = (e: Edge) => s.refStarts[e.v.k] - (s.refStarts[e.u.k] + s.len[e.u.id]);
+  const tipOf = (e: Edge) => {
+    const c = P.edgeCount.get(e.key) ?? 0;
+    let tip = `${fmt(c)} of ${fmt(s.total)} haplotypes take this edge`;
+    if (e.u.kind === "ref" && e.v.kind === "ref" && e.v.k > e.u.k + 1) tip += ` · ${fmt(deleted(e))} bp deleted`;
+    return tip;
+  };
+  for (const e of kinds.values()) {
+    if (refNext.has(e.key) && e.kind !== "arc") continue;
+    if (uses.has(e.key)) continue;
+    push(`<path class="edge" d="${route(e, null)}"><title>${esc(tipOf(e))}</title></path>`);
+  }
+  for (const a of arcs) {
+    if (a.u.kind !== "ref" || a.v.kind !== "ref") continue;
+    const bp = deleted(a);
+    /* On a long arc, near its left end, where the card opens. */
+    const far = a.v.x0 - a.u.x1 > 520;
+    if (bp >= 50) push(`<text class="arclbl" x="${far ? a.u.x1 + 46 : (a.u.x1 + a.v.x0) / 2}" y="${apexOf(a, null) - 6 - reachOf(a.key)}"${far ? ' style="text-anchor:start"' : ""}>${fmt(bp)} bp deleted</text>`);
+  }
+  /* Then the walk's own, where no traced haplotype takes them: grey like
+     the others, dotted through a stretch left out. */
+  for (let t = 0; t + 1 < Lo.refShown.length; t++) {
+    const u = items.get(s.refPath[Lo.refShown[t]])!;
+    const v = items.get(s.refPath[Lo.refShown[t + 1]])!;
+    const folded = folds.find((f) => f.i === Lo.refShown[t]);
+    if (uses.has(folded ? `F${folded.key}` : `${u.key}>${v.key}`)) continue;
+    const real = folded ? undefined : kinds.get(`${u.key}>${v.key}`);
+    push(`<path class="${folded ? "edge gap" : "edge"}" d="M${u.x1},${mid(0)} L${v.x0},${mid(0)}">${real ? `<title>${esc(tipOf(real))}</title>` : ""}</path>`);
+  }
+  const boxH = (it: Item) => (it.kind === "fold" ? H : TEXT_H);
 
   /* The nodes: the ground, the bases' cells, the border over them. No id
      and no count on them: a click on a node says both (the note below). */
@@ -1122,141 +1183,161 @@ export function drawSiteGraph(s: SiteGraphData, ui: SiteGraphUi, maxW: number): 
     push(`<text class="bp" x="${(f.x0 + f.x1) / 2}" y="${laneTop(0) + H + 12}">${words}</text>`);
   }
 
-  /* The traced lines. Merged ("trunk and branches"; the user, 2026-12-23:
-     "the popup gets a bit busy and clutter when we add more hap"): one line
-     a node and one a link, whoever passes it; one haplotype's in its
-     colour, a shared one grey with "×N" where the bundle starts. Apart: a
-     line an allele in its own slot. All the dark edges first, then all the
-     lines, so no joint and no node border breaks a line ("the path lines
-     should be one line above the borders"). */
-  const segs = new Map<string, Seg>();
-  const segOf = (key: string, kind: Seg["kind"], a: Item, b: Item | undefined, t: Traced, ti: number): Seg => {
-    const own = ui.merge ? key : `${ti}:${key}`;
-    let seg = segs.get(own);
-    if (!seg) {
-      seg = { key: own, kind, a, b, members: [], slot: ui.merge ? 0 : t.slot };
-      segs.set(own, seg);
-    }
-    return seg;
-  };
-  traced.forEach((t, ti) => {
-    for (let q = 0; q < t.seen.length; q++) {
-      const it = items.get(t.seen[q])!;
-      t.segs.push(segOf(`N${it.key}`, it.kind === "fold" ? "fold" : "node", it, undefined, t, ti));
-      if (q + 1 < t.seen.length) {
-        const nx = items.get(t.seen[q + 1])!;
-        if (it.kind === "fold" || nx.kind === "fold") continue;
-        t.segs.push(segOf(`E${it.key}>${nx.key}`, "link", it, nx, t, ti));
+  /* The traced haplotypes' strands, over the nodes: all the dark edges
+     first, then all the strands, so none is broken by the one beside it. A
+     strand ends where the node's box begins. Through a stretch left out it
+     is dashed, with a ring where its haplotype leaves the reference's walk
+     inside. */
+  const casings: string[] = [];
+  const strokes: string[] = [];
+  let lineCount = 0;
+  let bundleCount = 0;
+  for (const [key, use] of uses) {
+    const list = strandsOf.get(key)!;
+    list.forEach((st, j) => {
+      lineCount++;
+      const many = st.names.length > 1;
+      if (many) bundleCount++;
+      const who = many ? `${st.names.length}: ${st.names.join(", ")}` : st.names[0];
+      if (!use.b) {
+        const y = mid(0) + st.off;
+        strokes.push(`<path class="strand gap" stroke="${st.color}" stroke-width="${Math.max(1, st.w - 0.4)}" d="M${use.a.x0},${y} L${use.a.x1},${y}"><title>${esc(who)}</title></path>`);
+        const leave = use.members
+          .filter((ti) => st.names.includes(traced[ti].name))
+          .map((ti) => ({ t: traced[ti], n: use.a.regionKs.filter((k) => traced[ti].ri >= 0 && P.depart[traced[ti].ri].has(k)).length }))
+          .filter((x) => x.n);
+        if (leave.length) {
+          const says = leave.map((x) => `${x.t.name} leaves the reference's walk at ${x.n} site${x.n > 1 ? "s" : ""}`).join("\n");
+          const cx = (use.a.x0 + use.a.x1) / 2 + (j - (list.length - 1) / 2) * 7;
+          strokes.push(`<circle class="hidden-marker" stroke="${many ? BUNDLE_INK : st.color}" cx="${cx}" cy="${y}" r="${st.w >= 2 ? 3.2 : 2.6}"><title>${esc(says)} in this stretch</title></circle>`);
+        }
+        return;
       }
-    }
-    for (const sg of new Set(t.segs)) sg.members.push(ti);
-  });
-  const segPath = (sg: Seg) => {
-    if (sg.kind === "link") return route(linkOf(sg.a, sg.b!), sg.slot);
-    const y = band(sg.a.lane, sg.slot);
-    return `M${sg.a.x0},${y} L${sg.a.x1},${y}`;
-  };
-  const namesOf = (sg: Seg) => sg.members.map((ti) => traced[ti].name);
-  const lines = [...segs.values()];
-  for (const sg of lines) if (sg.kind !== "fold") push(`<path class="casing" d="${segPath(sg)}"/>`);
-  for (const sg of lines) {
-    const many = sg.members.length > 1;
-    const title = `<title>${esc(many ? `${sg.members.length}: ${namesOf(sg).join(", ")}` : namesOf(sg)[0])}</title>`;
-    const col = traced[sg.members[0]].color;
-    if (sg.kind === "fold") {
-      push(`<path class="${many ? "bundle gap" : "trace-gap"}"${many ? "" : ` stroke="${col}"`} d="${segPath(sg)}">${title}</path>`);
-      const who = sg.members.map((ti) => ({ t: traced[ti], n: sg.a.regionKs.filter((k) => traced[ti].ri >= 0 && P.depart[traced[ti].ri].has(k)).length })).filter((x) => x.n);
-      if (who.length) {
-        const says = who.map((x) => `${x.t.name} leaves the reference's walk at ${x.n} site${x.n > 1 ? "s" : ""}`).join("\n");
-        push(`<circle class="hidden-marker" stroke="${who.length === 1 ? who[0].t.color : BUNDLE_INK}" cx="${(sg.a.x0 + sg.a.x1) / 2}" cy="${band(0, sg.slot)}" r="3.2"><title>${esc(says)} in this stretch</title></circle>`);
-      }
-    } else push(`<path class="${many ? "bundle" : "trace"}"${many ? "" : ` stroke="${col}"`} d="${segPath(sg)}">${title}</path>`);
+      const e = linkOf(use.a, use.b);
+      const d = route(e, st.off);
+      const real = kinds.get(key);
+      casings.push(`<path class="strand-casing" stroke-width="${st.w + 1.6}" d="${d}"/>`);
+      strokes.push(`<path class="strand" stroke="${st.color}" stroke-width="${st.w}" d="${d}"><title>${esc(who)}${real ? `\n${esc(tipOf(real))}` : ""}</title></path>`);
+    });
   }
-  /* "×N" on a bundle where it starts: at the start of the walk, after a
-     fold where its members changed, where it parts from a larger bundle,
-     and where single lines join into a bundle that is not the whole trunk;
-     the last two with a dot in each member's colour. Not where the trunk
-     only loses or regains one coloured line. */
-  const sameSet = (p: Seg, q: Seg) => p.members.length === q.members.length && p.members.every((x) => q.members.includes(x));
-  const inOf = new Map<string, Set<Seg>>();
-  const outOf = new Map<string, Set<Seg>>();
-  const addTo = (map: Map<string, Set<Seg>>, key: string, sg: Seg) => (map.get(key) ?? map.set(key, new Set()).get(key)!).add(sg);
-  for (const t of traced) {
-    for (let q = 1; q < t.segs.length; q++) {
-      const prev = t.segs[q - 1];
-      const sg = t.segs[q];
-      if (prev.kind === "node" && sg.kind !== "node") addTo(outOf, prev.a.key, sg);
-      if (sg.kind === "node" && prev.kind !== "node") addTo(inOf, sg.a.key, prev);
-    }
-  }
-  for (const t of traced) {
-    for (let q = 1; q < t.segs.length; q++) {
-      const prev = t.segs[q - 1];
-      const sg = t.segs[q];
-      if (prev.kind !== "node" || sg.kind === "node") continue;
-      const node = ui.merge ? segs.get(`N${prev.a.key}`) : undefined;
-      if (!node || sg.members.length < 2) continue;
-      const outs = [...(outOf.get(prev.a.key) ?? [])];
-      const ins = inOf.get(prev.a.key) ?? new Set<Seg>();
-      const top = Math.max(...outs.map((o) => o.members.length), 0);
-      const unique = outs.filter((o) => o.members.length === top).length === 1;
-      const behind = q >= 2 ? t.segs[q - 2] : null;
-      if (q === 1 || (behind && behind.kind === "fold" && !sameSet(behind, sg))) sg.label = true;
-      if (!sameSet(node, sg) && !(unique && sg.members.length === top)) {
-        sg.label = true;
-        sg.dots = true;
-      }
-      if (ins.size > 1 && sameSet(node, sg) && sg.members.length * 2 <= traced.length) {
-        sg.label = true;
-        sg.dots = true;
-      }
-      if (sg.label && sg.kind === "link" && (sg.b!.kind === "alt" || kinds.get(`${sg.a.key}>${sg.b!.key}`)?.kind === "arc")) sg.dots = true;
-    }
-  }
+  for (const one of casings) push(one);
+  for (const one of strokes) push(one);
+
+  /* Merged: "×N" on a shared strand where it starts: at the start of the
+     walk, after a stretch left out where its members changed, where it
+     parts from a larger bundle, and where single strands join into a bundle
+     that is not the whole trunk; the last two with a dot in each member's
+     colour. Not where the trunk only loses or regains one coloured strand.
+     Written over the node row, since the strand runs at the bases' height. */
   const bcounts: string[] = [];
-  for (const sg of lines) {
-    if (!sg.label || sg.done) continue;
-    sg.done = true;
-    let x = sg.a.x1 + 3;
-    let y = band(sg.a.lane, 0) - 4;
-    if (sg.kind === "fold") {
-      x = sg.a.x0 + 3;
-      y = band(0, 0) - 4;
-    } else {
-      const e = kinds.get(`${sg.a.key}>${sg.b!.key}`);
-      if (e && e.kind === "arc") {
-        x = sg.a.x1 + Math.min(34, (sg.b!.x0 - sg.a.x1) / 2) + 4;
-        y = apexOf(e, 0) - 4;
+  if (ui.merge) {
+    const segs = new Map<string, Seg>();
+    const segOf = (key: string, kind: Seg["kind"], a: Item, b: Item | undefined): Seg => {
+      let seg = segs.get(key);
+      if (!seg) {
+        seg = { key, kind, a, b, members: [], slot: 0 };
+        segs.set(key, seg);
+      }
+      return seg;
+    };
+    traced.forEach((t, ti) => {
+      for (let q = 0; q < t.seen.length; q++) {
+        const it = items.get(t.seen[q])!;
+        t.segs.push(segOf(`N${it.key}`, it.kind === "fold" ? "fold" : "node", it, undefined));
+        if (q + 1 < t.seen.length) {
+          const nx = items.get(t.seen[q + 1])!;
+          if (it.kind === "fold" || nx.kind === "fold") continue;
+          t.segs.push(segOf(`E${it.key}>${nx.key}`, "link", it, nx));
+        }
+      }
+      for (const sg of new Set(t.segs)) sg.members.push(ti);
+    });
+    const namesOf = (sg: Seg) => sg.members.map((ti) => traced[ti].name);
+    const sameSet = (p: Seg, q: Seg) => p.members.length === q.members.length && p.members.every((x) => q.members.includes(x));
+    const inOf = new Map<string, Set<Seg>>();
+    const outOf = new Map<string, Set<Seg>>();
+    const addTo = (map: Map<string, Set<Seg>>, key: string, sg: Seg) => (map.get(key) ?? map.set(key, new Set()).get(key)!).add(sg);
+    for (const t of traced) {
+      for (let q = 1; q < t.segs.length; q++) {
+        const prev = t.segs[q - 1];
+        const sg = t.segs[q];
+        if (prev.kind === "node" && sg.kind !== "node") addTo(outOf, prev.a.key, sg);
+        if (sg.kind === "node" && prev.kind !== "node") addTo(inOf, sg.a.key, prev);
       }
     }
-    let mark = `<text class="bcount" x="${x}" y="${y}">×${sg.members.length}<title>${esc(namesOf(sg).join(", "))}</title></text>`;
-    if (sg.dots) {
-      sg.members.forEach((ti, j) => {
-        mark += `<circle class="bdot" cx="${x + 15 + j * 5.5}" cy="${y - 3}" r="2.3" fill="${traced[ti].color}"><title>${esc(traced[ti].name)}</title></circle>`;
-      });
+    for (const t of traced) {
+      for (let q = 1; q < t.segs.length; q++) {
+        const prev = t.segs[q - 1];
+        const sg = t.segs[q];
+        if (prev.kind !== "node" || sg.kind === "node") continue;
+        const node = segs.get(`N${prev.a.key}`);
+        if (!node || sg.members.length < 2) continue;
+        const outs = [...(outOf.get(prev.a.key) ?? [])];
+        const ins = inOf.get(prev.a.key) ?? new Set<Seg>();
+        const top = Math.max(...outs.map((o) => o.members.length), 0);
+        const unique = outs.filter((o) => o.members.length === top).length === 1;
+        const behind = q >= 2 ? t.segs[q - 2] : null;
+        if (q === 1 || (behind && behind.kind === "fold" && !sameSet(behind, sg))) sg.label = true;
+        if (!sameSet(node, sg) && !(unique && sg.members.length === top)) {
+          sg.label = true;
+          sg.dots = true;
+        }
+        if (ins.size > 1 && sameSet(node, sg) && sg.members.length * 2 <= traced.length) {
+          sg.label = true;
+          sg.dots = true;
+        }
+        if (sg.label && sg.kind === "link" && (sg.b!.kind === "alt" || kinds.get(`${sg.a.key}>${sg.b!.key}`)?.kind === "arc")) sg.dots = true;
+      }
     }
-    bcounts.push(mark);
+    for (const sg of segs.values()) {
+      if (!sg.label || sg.done) continue;
+      sg.done = true;
+      let x = sg.a.x1 + 2;
+      let y = laneTop(sg.a.lane) - 3;
+      if (sg.kind === "fold") {
+        x = sg.a.x0 + 3;
+        y = laneTop(0) - 3;
+      } else {
+        const e = kinds.get(`${sg.a.key}>${sg.b!.key}`);
+        if (e && e.kind === "arc") {
+          x = sg.a.x1 + Math.min(34, (sg.b!.x0 - sg.a.x1) / 2) + 4;
+          y = apexOf(e, null) - 4;
+        }
+      }
+      let mark = `<text class="bcount" x="${x}" y="${y}">×${sg.members.length}<title>${esc(namesOf(sg).join(", "))}</title></text>`;
+      if (sg.dots) {
+        sg.members.forEach((ti, j) => {
+          mark += `<circle class="bdot" cx="${x + 15 + j * 5.5}" cy="${y - 3}" r="2.3" fill="${traced[ti].color}"><title>${esc(traced[ti].name)}</title></circle>`;
+        });
+      }
+      bcounts.push(mark);
+    }
   }
-  /* Each haplotype's whole path, end to end in its own colour, ready to
-     be lit while its tag is pointed at: traced or not. */
+  /* Each haplotype's connectors, thicker in its own colour, ready to be
+     lit while its tag is pointed at: traced or not. A traced one's lie on
+     its own strands; another's on the connectors' middle lines. */
   const lit: string[] = [];
   for (const name of ui.lightable) {
-    const reads = s.hapReads[name];
+    const reads = siteHapReads(s, name);
     if (!reads) continue;
     const ds: string[] = [];
     const gaps: string[] = [];
+    const done = new Set<string>();
     for (const ri of reads) {
       const seen = seenOf(ri);
-      const own = traced.find((t) => t.name === name && t.ri === ri);
-      const sl = ui.merge ? 0 : own ? own.slot : (m - 1) / 2;
       for (let q = 0; q < seen.length; q++) {
         const it = items.get(seen[q])!;
-        if (it.kind === "fold") gaps.push(`M${it.x0},${band(0, sl)} L${it.x1},${band(0, sl)}`);
-        else ds.push(`M${it.x0},${band(it.lane, sl)} L${it.x1},${band(it.lane, sl)}`);
+        if (it.kind === "fold" && !done.has(`F${it.key}`)) {
+          done.add(`F${it.key}`);
+          const y = mid(0) + offOf(`F${it.key}`, name);
+          gaps.push(`M${it.x0},${y} L${it.x1},${y}`);
+        }
         if (q + 1 < seen.length) {
           const nx = items.get(seen[q + 1])!;
-          if (it.kind === "fold" || nx.kind === "fold") continue;
-          ds.push(route(linkOf(it, nx), sl));
+          const key = `${it.key}>${nx.key}`;
+          if (it.kind === "fold" || nx.kind === "fold" || done.has(key)) continue;
+          done.add(key);
+          ds.push(route(linkOf(it, nx), offOf(key, name)));
         }
       }
     }
@@ -1287,12 +1368,11 @@ export function drawSiteGraph(s: SiteGraphData, ui: SiteGraphUi, maxW: number): 
     const cx = it.x0 + it.w / 2;
     if (it.shortened) taken.push({ x0: cx - 18, x1: cx + 18, y0: laneTop(it.lane) + boxH(it) + 3, y1: laneTop(it.lane) + boxH(it) + 14 });
   }
-  const onArc = new Set(traced.flatMap((t) => t.seen.slice(1).map((key, q) => `${t.seen[q]}>${key}`)));
   for (const a of arcs) {
     const rr = Math.min(34, (a.v.x0 - a.u.x1) / 2);
-    const lowest = onArc.has(a.key) ? apexOf(a, Math.max(0, m - 1)) : apexOf(a, null);
-    const top = apexOf(a, null) - 3;
-    taken.push({ x0: a.u.x1 + rr * 0.6, x1: a.v.x0 - rr * 0.6, y0: top, y1: lowest + 3 });
+    const reach = reachOf(a.key);
+    const top = apexOf(a, null) - 3 - reach;
+    taken.push({ x0: a.u.x1 + rr * 0.6, x1: a.v.x0 - rr * 0.6, y0: top, y1: apexOf(a, null) + 3 + reach });
     taken.push({ x0: a.u.x1, x1: a.u.x1 + rr, y0: top, y1: laneTop(0) });
     taken.push({ x0: a.v.x0 - rr, x1: a.v.x0, y0: top, y1: laneTop(0) });
   }
@@ -1340,16 +1420,15 @@ export function drawSiteGraph(s: SiteGraphData, ui: SiteGraphUi, maxW: number): 
   for (const nt of notes) push(`<text class="bp more-alleles" x="${nt.x}" y="${nt.y + 3.5}">${nt.text}<title>Not drawn here: find a haplotype to see its allele</title></text>`);
   for (const lb of labels) push(`<text class="pos pos-${lb.ar.cls} on-edge" x="${lb.cx}" y="${lb.y + 3.5}">${lb.place}${lb.word ? ` <tspan class="kind">${lb.word}</tspan>` : ""}</text>`);
   const bottom = Math.max(laneTop(Lo.maxLane) + H + 24, ...areas.map((ar) => ar.yb + 4), ...labels.map((lb) => lb.y + 6), ...notes.map((nt) => nt.y + 6)) + 6;
-  /* The borders, behind everything: the site's own extent where it holds
-     smaller sites, its place and kind on its top border; then each area's. */
+  /* The borders, behind everything: each area's. The site's own extent,
+     where it holds smaller sites, has no border (the user, 2026-12-24:
+     first "only the insides bordered as nested", then "remove the outer
+     border"); its place is written over its left end. */
   const borders: string[] = [];
   if (Lo.outer) {
     const L0 = items.get(P.L)!;
-    const R0 = items.get(P.R)!;
     const top = laneTop(0) - 14 - Lo.maxDepth * 16 - (Lo.anyArcLabel ? 22 : 10);
-    const cls = KIND_CLASS[s.kind];
-    borders.push(`<rect class="area area-${cls}" x="${L0.x1 + 3}" y="${top}" width="${Math.max(0, R0.x0 - L0.x1 - 6)}" height="${bottom - top}" rx="8"/>`);
-    push(`<text class="pos pos-${cls} on-edge" x="${L0.x1 + 14}" y="${top + 3.5}" style="text-anchor:start">${placeOf(0, n)}${s.kind !== "neither" ? ` <tspan class="kind">${s.kind}</tspan>` : ""}</text>`);
+    push(`<text class="pos pos-outer" x="${L0.x1 + 14}" y="${top + 3.5}" style="text-anchor:start">${placeOf(0, n)}</text>`);
   }
   for (const ar of areas) borders.push(`<rect class="area area-${ar.cls}" x="${ar.xa}" y="${ar.ya}" width="${ar.xb - ar.xa}" height="${ar.yb - ar.ya}" rx="6"><title>${ar.text} · ${P.ways[ar.k]} alleles</title></rect>`);
   parts[areaSlot] = borders.join("");
@@ -1414,8 +1493,8 @@ export function drawSiteGraph(s: SiteGraphData, ui: SiteGraphUi, maxW: number): 
       traced: traced.length,
       budget,
       chains: [...items.values()].filter((it) => it.chain).length,
-      lines: lines.length,
-      bundles: lines.filter((sg) => sg.members.length > 1).length,
+      lines: lineCount,
+      bundles: bundleCount,
       broken: brokenTraced,
       boxes,
     },

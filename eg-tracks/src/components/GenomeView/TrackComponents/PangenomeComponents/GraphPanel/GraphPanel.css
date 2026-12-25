@@ -1,0 +1,114 @@
+/* The graph panel under the genome navigator. Its legend cell follows the tracks' legend column:
+   the page's font, 10 px, from the top. */
+.graph-panel {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  margin-top: 2px;
+  color: var(--font-color, #17202e);
+}
+
+.graph-panel-legend {
+  flex: none;
+  box-sizing: border-box;
+  padding: 2px 4px;
+  font-size: 10px;
+  line-height: 1.3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  overflow: hidden;
+}
+
+.graph-panel-name {
+  font-weight: 700;
+}
+
+.graph-panel-from {
+  opacity: 0.65;
+}
+
+.graph-panel-toggle {
+  font: inherit;
+  font-size: 10px;
+  padding: 0 4px;
+  border: 1px solid rgba(128, 128, 128, 0.5);
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.graph-panel-chip {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(128, 128, 128, 0.25);
+}
+
+/* The canvas sits on the box's bottom: the reference line keeps its place when the box grows. */
+.graph-panel-box {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.graph-panel-dark .graph-panel-box {
+  background: #373737;
+}
+
+.graph-panel-canvas {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  display: block;
+}
+
+.graph-panel-note {
+  position: absolute;
+  left: 8px;
+  top: 6px;
+  right: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  pointer-events: none;
+}
+
+.graph-panel-note button {
+  pointer-events: auto;
+  font: inherit;
+  padding: 1px 8px;
+  border: 1px solid rgba(128, 128, 128, 0.6);
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.graph-panel-warn {
+  color: #b45309;
+}
+
+.graph-panel-card {
+  position: fixed;
+  /* Over the toolbar and the tracks under the panel. */
+  z-index: 10000;
+  max-width: 280px;
+  padding: 6px 8px;
+  border: 1px solid rgba(128, 128, 128, 0.5);
+  border-radius: 4px;
+  background: var(--bg-color, #ffffff);
+  color: var(--font-color, #17202e);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+  font-size: 11px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.graph-panel-card-title {
+  font-weight: 700;
+}

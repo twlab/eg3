@@ -1,0 +1,195 @@
+/* Paints a frame of the graph panel on a canvas. Source page: claude-memory/diagrams/graph-view-play/index.html (the Combined row). */
+import { BLUE, DASH, DOT_R, GROUNDS, LABEL_FONT, RULER_FONT, RULER_H, STROKE, THEME } from "./constants";
+import type { GroundColours } from "./constants";
+import { fmt } from "./geometry";
+import type { Pt } from "./geometry";
+import type { Frame } from "./layout";
+
+/** A label width measure for layoutFrame, from a canvas. */
+export function canvasMeasure(ctx: CanvasRenderingContext2D): (text: string) => number {
+  return (text: string) => {
+    ctx.font = LABEL_FONT;
+    return ctx.measureText(text).width;
+  };
+}
+
+/** A deletion's bow from (ax, ay) to (bx, by): up over its shoulders, flat across, down. */
+function traceSkipBow(p: CanvasRenderingContext2D, ax: number, ay: number, bx: number, by: number): void {
+  const span = Math.abs(bx - ax),
+    amp = Math.min(64, Math.max(16, span * 0.22)),
+    dir = Math.sign(bx - ax) || 1;
+  const peakY = Math.min(ay, by) - amp,
+    shoulder = Math.min(span * 0.42, 90),
+    run = Math.min(amp * 0.577, shoulder * 0.6);
+  const x1 = ax + dir * shoulder,
+    x2 = bx - dir * shoulder;
+  p.quadraticCurveTo(ax + dir * run, peakY, x1, peakY);
+  p.lineTo(x2, peakY);
+  p.quadraticCurveTo(bx - dir * run, peakY, bx, by);
+}
+
+/** The ruler under the line: a tick at every minor step (3 px), a number at every step of 150 px or
+    more (1, 2 or 5 times a power of ten), its tick 6 px. */
+function drawRuler(ctx: CanvasRenderingContext2D, f: Frame, dpr: number, y0: number, G: GroundColours): void {
+  const W = f.width,
+    vs = f.view.start,
+    bw = f.view.bases,
+    k = f.k;
+  const X = (p: number) => (p - vs) * k;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, y0 * dpr);
+  ctx.fillStyle = G.ground;
+  ctx.fillRect(0, 0, W, RULER_H);
+  let step = 1;
+  for (const m of [1, 2, 5])
+    for (let e = 0; e < 10; e++) {
+      const s = m * Math.pow(10, e);
+      if (s * k >= 150 && (step === 1 || s < step)) step = s;
+    }
+  const minor = (step / 5) * k >= 4 ? step / 5 : step;
+  ctx.fillStyle = G.tick;
+  for (let p = Math.ceil(vs / minor) * minor; p <= vs + bw; p += minor) ctx.fillRect(Math.round(X(p) * 2) / 2 - 0.5, 0, 1, 3);
+  ctx.font = RULER_FONT;
+  ctx.textBaseline = "top";
+  for (let p = Math.ceil(vs / step) * step; p <= vs + bw; p += step) {
+    const x = X(p);
+    ctx.fillStyle = G.tick;
+    ctx.fillRect(Math.round(x * 2) / 2 - 0.5, 0, 1, 6);
+    const t = fmt(p),
+      tw = ctx.measureText(t).width;
+    ctx.fillStyle = G.text;
+    ctx.fillText(t, Math.min(W - tw - 2, Math.max(2, x - tw / 2)), 8);
+  }
+}
+
+function polyline(ctx: CanvasRenderingContext2D, pts: Pt[]): void {
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+}
+
+/** A ring round a stroke under the pointer: the ring's colour, the ground, the stroke 1.6 times as thick. */
+function paintRing(ctx: CanvasRenderingContext2D, pts: Pt[], col: string, G: GroundColours): void {
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  if (pts.length === 1) ctx.lineTo(pts[0][0] + 0.01, pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.strokeStyle = G.ring;
+  ctx.lineWidth = STROKE * 1.6 + 3;
+  ctx.stroke();
+  ctx.strokeStyle = G.ground;
+  ctx.lineWidth = STROKE * 1.6 + 1;
+  ctx.stroke();
+  ctx.strokeStyle = col;
+  ctx.lineWidth = STROKE * 1.6;
+  ctx.stroke();
+}
+
+/** Paint the frame. The caller sizes the canvas to round(width * dpr) x round(frame.height * dpr).
+    Order: ground, ruler, then inside the panel's clip grey links, dashed bows, the reference, the ridge,
+    loops under their true size, strokes at true size, the ring; then labels and the note. */
+export function drawFrame(ctx: CanvasRenderingContext2D, frame: Frame, dpr: number): void {
+  const f = frame,
+    W = f.width,
+    base = f.base;
+  const theme = THEME[f.ground],
+    G = GROUNDS[f.ground];
+  ctx.save();
+  /* the defaults the drawing counts on */
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = "source-over";
+  ctx.setLineDash([]);
+  ctx.lineDashOffset = 0;
+  ctx.shadowBlur = 0;
+  ctx.shadowColor = "rgba(0, 0, 0, 0)";
+  ctx.textAlign = "start";
+  ctx.textBaseline = "alphabetic";
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = G.ground;
+  ctx.fillRect(0, 0, W, f.height);
+  if (f.ruler) {
+    drawRuler(ctx, f, dpr, base + STROKE, G);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, W, base + STROKE);
+  ctx.clip();
+  /* grey links under the strokes */
+  ctx.strokeStyle = theme.linkStrong;
+  ctx.lineWidth = 1.25;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  for (const l of f.links) polyline(ctx, l);
+  ctx.stroke();
+  /* deletions: dashed bows */
+  ctx.setLineDash(DASH);
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (const b of f.bows) {
+    if (b.bx < -40 || b.ax > W + 40) continue;
+    ctx.moveTo(b.ax, base);
+    traceSkipBow(ctx, b.ax, base, b.bx, base);
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+  /* the reference */
+  ctx.strokeStyle = BLUE;
+  ctx.lineWidth = STROKE;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  for (const [a, b] of f.refSegs) {
+    ctx.moveTo(a, base);
+    ctx.lineTo(b, base);
+  }
+  ctx.stroke();
+  /* the ridge: a yellow band lying on the line */
+  const lineTop = base - STROKE / 2;
+  ctx.fillStyle = "rgb(" + theme.low.join(",") + ")";
+  ctx.beginPath();
+  ctx.moveTo(0, lineTop + 0.5);
+  for (let x = 0; x < W; x++) ctx.lineTo(x + 0.5, f.ridge[x] > 0 ? lineTop - f.ridge[x] + 0.5 : lineTop + 0.5);
+  ctx.lineTo(W, lineTop + 0.5);
+  ctx.closePath();
+  ctx.fill();
+  /* loops under their true size: one stroke each */
+  ctx.lineWidth = STROKE;
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  for (const s of f.sprites) {
+    ctx.strokeStyle = s.colour;
+    ctx.beginPath();
+    polyline(ctx, s.pts);
+    ctx.stroke();
+  }
+  /* strokes at true size; one too short is a dot */
+  for (const s of f.strands) {
+    if (s.dot) {
+      ctx.fillStyle = s.colour;
+      ctx.beginPath();
+      ctx.arc(s.pts[0][0], s.pts[0][1], DOT_R, 0, 2 * Math.PI);
+      ctx.fill();
+      continue;
+    }
+    ctx.strokeStyle = s.colour;
+    ctx.lineWidth = STROKE;
+    ctx.beginPath();
+    polyline(ctx, s.pts);
+    ctx.stroke();
+  }
+  for (const r of f.rings) paintRing(ctx, r.pts, r.colour, G);
+  ctx.restore();
+  /* labels */
+  ctx.font = LABEL_FONT;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = theme.note;
+  for (const l of f.labels) ctx.fillText(l.text, l.x, l.y);
+  if (f.note) {
+    ctx.font = LABEL_FONT;
+    ctx.textAlign = "right";
+    ctx.fillStyle = theme.note;
+    ctx.fillText(f.note, W - 8, 12);
+  }
+  ctx.restore();
+}

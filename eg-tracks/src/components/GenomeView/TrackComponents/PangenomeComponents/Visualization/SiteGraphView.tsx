@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, KeyboardEvent, MouseEvent } from "react";
-import { SITE_REF_COLOR, drawSiteGraph, prepSiteGraph, siteHapColor } from "./siteGraph";
+import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent as ReactPointerEvent } from "react";
+import { drawSiteGraph, prepSiteGraph, siteHapColor, siteHapReads } from "./siteGraph";
 import type { SiteGraphData } from "./siteGraph";
 
 /* ══════════════════════════════════════════════════════════════════════
@@ -10,19 +10,21 @@ import type { SiteGraphData } from "./siteGraph";
 
    A row of options, then the site drawn as a graph, each node once
    (siteGraph.ts):
-   - the reference, and a tag for each haplotype of the rows on screen: a
-     click traces that haplotype's path through the nodes in the row's
-     colour (the user, 2026-12-23: "Use the color of the hap to trace the
-     path through the node if they are selected"), pointing at a tag lights
-     its whole path;
+   - a tag for the reference and for each haplotype of the rows on screen:
+     a click draws the connectors that haplotype takes in the row's colour
+     (the user, 2026-12-23: "Use the color of the hap to trace the path
+     through the node if they are selected"; 2026-12-24: in place of the
+     grey connector, a strand a haplotype, and the reference selected like
+     the others: "the ref path should have to be selected too to be
+     shown"), pointing at a tag lights its whole path;
    - a finder for every other haplotype with a walk here: the field is
      always shown, the list opens under it ("the list area is closed until
      the user opens it to see but search bar is shown");
-   - "Merge same paths": on, haplotypes that pass the same nodes share one
-     line; off, each has its own ("allow the user to compact the path that
-     are the same nodes or hap are their own path drawing").
+   - "Merge same paths": on, haplotypes that take the same connector share
+     one strand; off, each has its own ("allow the user to compact the path
+     that are the same nodes or hap are their own path drawing").
    A click on a node says how many haplotypes read it, its id and size; a
-   click on a dotted stretch opens it.
+   click on a dotted stretch opens it; the drawing is dragged sideways.
 
    The drawing is one SVG string, set whole: the card it replaces made an
    element a base an allele and took 0.6 to 0.9 s to open on a 6,183 bp
@@ -39,8 +41,27 @@ export interface SiteGraphCard {
     wide and never wider than the window. */
 export const siteGraphRoom = (): number => Math.max(240, Math.min(1400, (typeof window === "undefined" ? 1400 : window.innerWidth) - 24) - 36);
 
-/** The switch as it was last left, for the next card of the visit. */
-let mergeKept = true;
+/** The switch as it was last left, for the next card of the visit. Off
+    to begin with: each traced haplotype its own line (the user,
+    2026-12-24). */
+let mergeKept = false;
+
+/** How far the pointer moves, held down on the drawing, before it drags it. */
+const DRAG_FROM_PX = 4;
+
+/** The nearest box, from the drawing's own out to the card's panel
+    (KeptPanel.tsx) and no further, that scrolls that way and has more to
+    show: the view behind the card is never dragged. */
+function scrollerOf(from: HTMLElement, axis: "x" | "y"): HTMLElement | null {
+  const last = from.closest<HTMLElement>(".pgv-kept-panel") ?? from;
+  for (let el: HTMLElement | null = from; el; el = el === last ? null : el.parentElement) {
+    const more = axis === "x" ? el.scrollWidth > el.clientWidth + 1 : el.scrollHeight > el.clientHeight + 1;
+    if (!more) continue;
+    const style = getComputedStyle(el);
+    if (/auto|scroll/.test(axis === "x" ? style.overflowX : style.overflowY)) return el;
+  }
+  return null;
+}
 
 export function SiteGraph({ data, maxWidth }: SiteGraphCard) {
   const P = useMemo(() => prepSiteGraph(data), [data]);
@@ -56,8 +77,8 @@ export function SiteGraph({ data, maxWidth }: SiteGraphCard) {
      and the keyboard each put out only their own light. */
   const [lit, setLit] = useState<{ name: string; by: "pointer" | "focus" } | null>(null);
 
-  const order = useMemo(() => [...data.inView, ...picked].filter((name) => selected.has(name)), [data, picked, selected]);
-  const lightable = useMemo(() => [...new Set([...data.inView, ...picked])], [data, picked]);
+  const order = useMemo(() => [data.refName, ...data.inView, ...picked].filter((name) => selected.has(name)), [data, picked, selected]);
+  const lightable = useMemo(() => [...new Set([data.refName, ...data.inView, ...picked])], [data, picked]);
   const drawing = useMemo(() => drawSiteGraph(data, { selected: order, lightable, opened, node, merge }, maxWidth), [data, order, lightable, opened, node, merge, maxWidth]);
 
   /* The lit path: ready in the drawing for every tag, shown by a class. */
@@ -142,10 +163,60 @@ export function SiteGraph({ data, maxWidth }: SiteGraphCard) {
     }
   };
 
+  /* The drawing is dragged with the mouse (the user, 2026-12-24: "the
+     node/bp area can you make it draggable"), where it is larger than what
+     shows of it: sideways in its own box, and whichever way the panel the
+     card is in scrolls. A press that moves under DRAG_FROM_PX is a click
+     as before; the click that ends a drag does nothing. */
+  const drag = useRef<{ id: number; x: number; y: number; moved: boolean; across: HTMLElement | null; down: HTMLElement | null; left: number; top: number } | null>(null);
+  const dragged = useRef(false);
+  const markWide = () => {
+    const el = scroll.current;
+    if (el) el.classList.toggle("wide", !!scrollerOf(el, "x") || !!scrollerOf(el, "y"));
+  };
+  useLayoutEffect(markWide, [drawing.svg, maxWidth]);
+  const onDragStart = (event: ReactPointerEvent<HTMLDivElement>) => {
+    dragged.current = false;
+    const el = event.currentTarget;
+    if (event.button !== 0 || event.pointerType === "touch") return;
+    const across = scrollerOf(el, "x");
+    const down = scrollerOf(el, "y");
+    if (!across && !down) return;
+    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false, across, down, left: across?.scrollLeft ?? 0, top: down?.scrollTop ?? 0 };
+  };
+  const onDragMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d || d.id !== event.pointerId) return;
+    const el = event.currentTarget;
+    const dx = event.clientX - d.x;
+    const dy = event.clientY - d.y;
+    if (!d.moved) {
+      if (Math.abs(dx) < DRAG_FROM_PX && Math.abs(dy) < DRAG_FROM_PX) return;
+      d.moved = true;
+      dragged.current = true;
+      el.setPointerCapture(d.id);
+      el.classList.add("dragging");
+    }
+    if (d.across) d.across.scrollLeft = d.left - dx;
+    if (d.down) d.down.scrollTop = d.top - dy;
+  };
+  const onDragEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d || d.id !== event.pointerId) return;
+    drag.current = null;
+    const el = event.currentTarget;
+    el.classList.remove("dragging");
+    if (el.hasPointerCapture(d.id)) el.releasePointerCapture(d.id);
+  };
+
   /* A click anywhere in the card: on a node, its note; on a dotted
      stretch, it opens; on its bracket, it folds again; elsewhere the note
      and the finder's list close. */
   const onClick = (event: MouseEvent<HTMLDivElement>) => {
+    if (dragged.current) {
+      dragged.current = false;
+      return;
+    }
     const target = event.target as Element;
     const hit = target.closest<SVGGElement>("g.node[data-node]");
     if (hit) {
@@ -178,7 +249,7 @@ export function SiteGraph({ data, maxWidth }: SiteGraphCard) {
   };
 
   const tag = (name: string, isPicked: boolean) => {
-    const reads = data.hapReads[name];
+    const reads = siteHapReads(data, name);
     const style = { "--c": siteHapColor(data, name) } as CSSProperties;
     const x = isPicked ? (
       <button
@@ -209,6 +280,7 @@ export function SiteGraph({ data, maxWidth }: SiteGraphCard) {
         key={name}
         className={`pgv-sg-tag${on ? " on" : ""}`}
         style={style}
+        title={name === data.refName ? "The reference" : undefined}
         role="button"
         tabIndex={0}
         aria-pressed={on}
@@ -237,11 +309,8 @@ export function SiteGraph({ data, maxWidth }: SiteGraphCard) {
     <div ref={root} className="pgv-sg" onClick={onClick}>
       <div className="pgv-sg-opts">
         <div className="pgv-sg-tags" onMouseMove={pointAt} onMouseLeave={() => setLit((was) => (was?.by === "pointer" ? null : was))}>
-          <span className="pgv-sg-tag ref" title="The reference: its walk is the blue line">
-            <i style={{ background: SITE_REF_COLOR }} />
-            {data.refName}
-          </span>
-          {data.inView.map((name) => tag(name, false))}
+          {tag(data.refName, false)}
+          {data.inView.filter((name) => name !== data.refName).map((name) => tag(name, false))}
           {picked.length > 0 && <span className="pgv-sg-sep" />}
           {picked.map((name) => tag(name, true))}
         </div>
@@ -314,7 +383,7 @@ export function SiteGraph({ data, maxWidth }: SiteGraphCard) {
           type="button"
           className="pgv-sg-merge"
           aria-pressed={merge}
-          title="On: haplotypes that pass the same nodes share one line. Off: each haplotype has its own line."
+          title="On: haplotypes that take the same connector share one strand. Off: each haplotype has its own strand."
           onClick={() => {
             mergeKept = !merge;
             setMerge(!merge);
@@ -324,7 +393,7 @@ export function SiteGraph({ data, maxWidth }: SiteGraphCard) {
           Merge same paths
         </button>
       </div>
-      <div ref={scroll} className="pgv-sg-scroll" dangerouslySetInnerHTML={{ __html: drawing.svg }} />
+      <div ref={scroll} className="pgv-sg-scroll" onPointerEnter={markWide} onPointerDown={onDragStart} onPointerMove={onDragMove} onPointerUp={onDragEnd} onPointerCancel={onDragEnd} dangerouslySetInnerHTML={{ __html: drawing.svg }} />
     </div>
   );
 }
