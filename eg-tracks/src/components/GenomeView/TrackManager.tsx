@@ -854,11 +854,10 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     return dragX.current;
   }
 
-  /* Where the view is now on the reference contig, for the graph panel under
-     the navigator: asked on every frame of a pan, so nothing is rounded.
-     The view's stretch is taken as even from its left edge to its right
-     (with "Show gaps" a band is not: the panel then shows the same stretch,
-     not the gaps' places). */
+  /* Where the view is now on the reference contig, for the graph panel (the
+     pangenome view's navigator), which draws it as a box: asked on every
+     frame of a pan, so nothing is rounded. With it the contig's own stretch
+     in the genome, which the panel shows whole to begin with. */
   function graphPanelView(): PanelView | null {
     const w = windowWidthRef.current;
     const nav = curGenomeConfig.current?.navContext;
@@ -896,7 +895,14 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     const locus = most.getLocus();
     const pieceAt = nav.getFeatureStart(most.feature) + most.relativeStart;
     const onContig = locus.start + (start - pieceAt);
-    return { contig: locus.chr, start: onContig, end: onContig + bases };
+    const whole = most.feature.getLocus();
+    return {
+      contig: locus.chr,
+      start: onContig,
+      end: onContig + bases,
+      contigStart: whole.start,
+      contigEnd: whole.end,
+    };
   }
 
   function releaseScrollGuard() {
@@ -5683,7 +5689,10 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
         marginBottom: "10px",
       }}
     >
-      {windowWidthRef.current > 0 && userViewRegion && showGenomeNav && (
+      {/* In the pangenome view the graph panel is the navigator (the user,
+          2026-12-24: "this will basically replaced the genome navigator in
+          pangenome view"). */}
+      {windowWidthRef.current > 0 && userViewRegion && showGenomeNav && !graphPanelOf && (
         <GenomeNavigator
           selectedRegion={userViewRegion}
           genomeConfig={genomeConfig}
@@ -5698,6 +5707,9 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
           legendWidth={columnWidth}
           darkTheme={darkTheme}
           getView={graphPanelView}
+          onSelect={(contig, start, end) =>
+            commitPangenomeRegion(start, end, contig)
+          }
           scrollRoot={scrollRootRef}
         />
       )}

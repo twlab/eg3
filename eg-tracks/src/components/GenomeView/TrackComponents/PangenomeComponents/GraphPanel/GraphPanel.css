@@ -1,5 +1,5 @@
-/* The graph panel under the genome navigator. Its legend cell follows the tracks' legend column:
-   the page's font, 10 px, from the top. */
+/* The graph panel: the pangenome view's navigator. Its legend cell follows the tracks' legend
+   column: the page's font, 10 px, from the top. */
 .graph-panel {
   display: flex;
   flex-direction: row;
@@ -52,6 +52,8 @@
   flex: none;
   overflow: hidden;
   background: #ffffff;
+  cursor: crosshair;
+  touch-action: none;
 }
 
 .graph-panel-dark .graph-panel-box {
@@ -65,6 +67,65 @@
   display: block;
 }
 
+/* The tracks' view on the panel: the genome navigator's green box. */
+.graph-panel-view {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: none;
+  box-sizing: border-box;
+  border: 1px solid #009900;
+  background: rgba(0, 255, 0, 0.22);
+  pointer-events: none;
+}
+
+/* A stretch being selected with the left button, and its size. */
+.graph-panel-selection {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: none;
+  box-sizing: border-box;
+  border: 1px solid #1d4ed8;
+  background: rgba(59, 130, 246, 0.2);
+  color: #1e3a8a;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  padding-top: 2px;
+  overflow: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.graph-panel-dark .graph-panel-selection {
+  color: #dbeafe;
+}
+
+/* The view has left the panel: an arrow at that edge brings the panel to it. */
+.graph-panel-goto {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  font: inherit;
+  font-size: 11px;
+  font-style: italic;
+  padding: 6px 8px;
+  border: 1px solid #009900;
+  border-radius: 3px;
+  background: rgba(0, 255, 0, 0.25);
+  color: inherit;
+  cursor: pointer;
+}
+
+.graph-panel-goto-left {
+  left: 2px;
+}
+
+.graph-panel-goto-right {
+  right: 2px;
+}
+
 .graph-panel-note {
   position: absolute;
   left: 8px;
@@ -76,6 +137,11 @@
   gap: 8px;
   font-size: 11px;
   pointer-events: none;
+}
+
+/* The same note where the panel still draws something: out of the loops' way. */
+.graph-panel-note-low {
+  opacity: 0.8;
 }
 
 .graph-panel-note button {
