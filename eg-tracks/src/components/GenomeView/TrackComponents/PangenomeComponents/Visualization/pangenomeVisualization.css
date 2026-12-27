@@ -752,29 +752,54 @@
   pointer-events: none;
 }
 
-/* The letters under the pointer, at the head of a card. */
-.pgv-section-card .pgv-card-zoom {
-  display: block;
-  margin: 3px 0 4px;
-  padding: 0 0 4px;
-  border-top: none;
+/* The bases round the pointer, at the head of a card: the reference's row
+   over the haplotype's, one row each, as eg3's genomealign popup lays its
+   two genomes out (PairAlignView.tsx). Never wrapped. */
+.pgv-pair {
+  margin: 3px 0 5px;
+  padding: 0 0 5px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.12);
 }
 
-/* Broken between any two letters, so the lines fill: breaking only where
-   it could left the leading "…" on a line of its own. */
-.pgv-section-card .pgv-zoom-seq {
-  color: #b6babf;
-  word-break: break-all;
+.pgv-pair-rows {
+  display: grid;
+  grid-template-columns: max-content max-content max-content;
+  column-gap: 8px;
+  align-items: center;
+  margin: 2px 0;
 }
 
-.pgv-section-card .pgv-zoom-at {
-  color: #0b1220;
-  background: #22d3ee;
+/* The font named here, not by the view's variable: the hover card is
+   drawn on the page's body, outside the view, where the variable is not
+   set, and the columns of the three rows must fall under each other. */
+.pgv-pair-seq {
+  font-family: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono",
+    monospace;
+  font-size: 15px;
+  line-height: 17px;
+  white-space: pre;
+  color: #e6e8eb;
 }
 
-.pgv-section-card .pgv-zoom-where {
+/* The bases under the pointer's pixel, down the three rows: genomealign's
+   coral. */
+.pgv-pair-at {
+  display: inline-block;
+  height: 17px;
+  color: #1a0f0a;
+  background: coral;
+}
+
+.pgv-pair-num {
+  font-family: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono",
+    monospace;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
   color: #8f959c;
+}
+
+.pgv-pair-num-left {
+  text-align: right;
 }
 
 /* What a kept card is about, outlined where it is drawn, in the hover's

@@ -68,10 +68,18 @@ const DEFAULT_CONTEXT_BP = 32;
 
 /** The widest view, in bases, the linear view draws haplotypes for, and
     the tube view, which is drawn from the same fetch (tubeModel.ts). Past it
-    the band is not fetched: a 150 kb view already takes about 11 s, most of
-    it the fetch, and a 1 Mb view ran the tab out of memory. Each haplotype's
-    row says to zoom in instead (PangenomeTrackView). */
-export const PANGENOME_MAX_VIEW_BP = 150_000;
+    the band is not fetched, and each haplotype's row says to zoom in
+    instead (PangenomeTrackView).
+
+    500 kb since 2026-12-26 (150 kb before; the user: "currently its like
+    150 kb and too small to see"), from views timed in the app with two
+    haplotypes (testing/tools/browser/viewLimit.mjs, the database read from
+    this machine, so no network in the times). The MHC on CHM13, the densest
+    stretch there is: 16 s at 150 kb, 13 s at 300 kb, 16 s at 500 kb, the
+    page's memory 0.5 GB; at 1 Mb it was not done after 4 minutes. A plain
+    stretch of chr20 on GRCh38: 1.2 s at 150 kb, 2.6 s at 500 kb, 4.6 s at
+    1 Mb; at 2 Mb not done after 4 minutes. */
+export const PANGENOME_MAX_VIEW_BP = 500_000;
 /** The limit in force. In development a test may set another on the window, to time wider
     views (testing/tools/browser/viewLimit.mjs). */
 const maxViewBp = (): number =>

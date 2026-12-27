@@ -9,7 +9,7 @@ import type { BinVariant, Bins, ModelBins, VariantKind } from "./bins";
 import { barTiers, hiddenWhites, rowOf } from "./barTiers";
 import type { BarTiers, TierAxis, TierWhite } from "./barTiers";
 import BarCanvas, { MARK_BAND, MARK_SMALL_HALF, MARK_SMALL_TALL } from "./BarCanvas";
-import SiteLines, { setSiteHot, setSiteKept } from "./SiteLinesLayer";
+import SiteLines, { setSiteHot } from "./SiteLinesLayer";
 import { heldAt, onPress, pressId } from "./dragGuard";
 import { sectionsOf, siteLinesOf } from "./siteLines";
 import { allShown, kindShown, markShown, siteShown, useVariantShow } from "./variantShow";
@@ -19,7 +19,10 @@ import { limitWords, readingOf, readingText, unitWords } from "./copyStretch";
 import { kindCount, kindWord } from "./baseNames";
 import type { BarTarget } from "./BarCanvas";
 import { CardBody, HoverCard, cardFloor, cardFloorHeight, cardKeptOpen, cardSequence } from "./Cards";
-import type { CardContent, CardItem, CardZoom, HoverCardHandle } from "./Cards";
+import type { CardContent, CardItem, HoverCardHandle } from "./Cards";
+import { PAIR_COLS, pairWindow } from "./pairAlign";
+import type { PairCard } from "./PairAlignView";
+import { coveredBases } from "./letters";
 import KeptPanel from "./KeptPanel";
 import { laneLayout, rowHeightOf, rowTop } from "./laneLayout";
 import { PAIR_H } from "./pairRow";
@@ -29,10 +32,8 @@ import { hiddenRows, passEnds } from "./rowsShown";
 import type { PassEnd } from "./rowsShown";
 import { AeroDefs, AeroOutline, placeOutline } from "./AeroOutline";
 import { deletionSize } from "./pangenomeModel";
-import type { NodeLetters } from "./letters";
 import type { BrowserClass } from "./alignment";
 import type { NestedMark } from "./nestedMarks";
-import { siteCardOf } from "./siteCard";
 import { stepSeq } from "./alignment";
 import { chunkSpan, reverseAlignment, segAt, segSpan, spanInBlock } from "./reverseAlign";
 import type { AlignSeg, ReverseAlignment } from "./reverseAlign";
@@ -113,10 +114,7 @@ type CardTarget =
   | { kind: "mark"; row: string; glyph: number }
   | { kind: "white"; row: string; white: number }
   | { kind: "end"; row: string; cap: number }
-  | { kind: "bin"; row: string; from: number; to: number }
-  /* A multiallelic or nested site, from a click on one of its lines in any
-     row: the card is the site's, no row's. */
-  | { kind: "site"; key: string };
+  | { kind: "bin"; row: string; from: number; to: number };
 
 interface KeptCard extends CardContent {
   x: number;
@@ -277,12 +275,6 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
   const [card, setCard] = useState<KeptCard | null>(null);
   const [openItems, setOpenItems] = useState<Set<string>>(new Set());
   useEffect(() => setOpenItems(new Set()), [card]);
-  /* A site's card kept open: the site's lines stay lit in every drawing
-     until it closes (SiteLinesLayer.tsx). */
-  const keptOwner = useRef({}).current;
-  const keptSite = card?.target.kind === "site" ? card.target.key : null;
-  useEffect(() => setSiteKept(keptOwner, keptSite), [keptOwner, keptSite]);
-  useEffect(() => () => setSiteKept(keptOwner, null), [keptOwner]);
   /* A press anywhere but on the kept card closes it, unless it is pinned:
      KeptPanel.tsx. */
   const toggleItem = (key: string) =>
@@ -763,23 +755,45 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
       </>
     );
   };
-  const zoomOf = (zoom: NodeLetters | null | undefined, contigName: string): CardZoom | undefined => {
-    if (!zoom) return undefined;
-    const marked = Math.max(0, Math.min(zoom.at, zoom.letters.length - 1));
-    const after = marked + Math.max(1, Math.min(zoom.span, zoom.letters.length - marked));
+  /** The bases round the pointer on a part of a row, as a comparison: the
+      reference's row over the haplotype's, PAIR_COLS columns in one row
+      each (pairAlign.ts; the user, 2026-12-26: "look like the genomealign
+      ... theres a set amount of alleles visible in the popup ... top shows
+      the ref region its alleles and end, and bottom row shows the hap").
+      The highlighted bases are the ones the pointer's pixel covers: one
+      from a pixel a base up, and zoomed out as many as a pixel holds, as
+      genomealign marks round(basesPerPixel). Its two name lines say the
+      places, the reference's and the haplotype's own. Undefined where a
+      pixel holds more bases than the block has columns. */
+  const pairOf = (bar: BarRow, part: RasterPart, offset: number, at: number): PairCard | undefined => {
+    const { lane, row } = bar;
+    const perBase = part.len > 0 ? (part.right - part.left) / part.len : 0;
+    const bases = perBase > 0 && perBase < 1 ? Math.max(1, Math.round(1 / perBase)) : 1;
+    if (bases > PAIR_COLS) return undefined;
+    const { first } = coveredBases({ sequence: "", length: part.len, left: part.left, right: part.right, start: 0, offset, pixel: Math.round(at) });
+    const from = part.ref + first;
+    const data = pairWindow(row.parts, from, from + bases, bandBases, [model.origin, model.end]);
+    if (!data) return undefined;
+    const sized = (range: [number, number]) => (range[1] > range[0] ? ` · ${(range[1] - range[0] + 1).toLocaleString()} bp` : "");
+    const backward = !!data.ownEnds && data.ownEnds[0] > data.ownEnds[1];
     return {
-      before: zoom.letters.slice(0, marked).join(""),
-      at: zoom.letters.slice(marked, after).join(""),
-      after: zoom.letters.slice(after).join(""),
-      where: (
+      data,
+      refLine: (
         <>
-          under the pointer: alt{" "}
-          {altCoord(
-            zoom.markTo > zoom.markFrom
-              ? `${contigName}:${zoom.markFrom.toLocaleString()}–${(zoom.markTo + 1).toLocaleString()} · ${zoom.markTo - zoom.markFrom + 1} bp`
-              : `${contigName}:${zoom.markFrom.toLocaleString()}`,
-          )}
-          {zoom.reverse ? " · on the reverse strand, counting down" : ""}
+          {coordLabel(`Reference (${referenceName})`)} {data.refMark ? refCoord(span(data.refMark[0], data.refMark[1] + 1) + sized(data.refMark)) : null}
+        </>
+      ),
+      hapLine: (
+        <>
+          {coordLabel(`Alt path (${lane.label})`)}{" "}
+          {data.ownMark
+            ? altCoord(
+                (data.ownMark[1] > data.ownMark[0]
+                  ? `${row.contig}:${data.ownMark[0].toLocaleString()}–${(data.ownMark[1] + 1).toLocaleString()}`
+                  : `${row.contig}:${data.ownMark[0].toLocaleString()}`) + sized(data.ownMark),
+              )
+            : "no bases of this walk here"}
+          {part.own?.reverse || backward ? " · read on the reverse strand: own coordinates count down left to right" : ""}
         </>
       ),
     };
@@ -830,7 +844,7 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
     return lines;
   };
 
-  const describeBase = (bar: BarRow, part: RasterPart, offset: number, bp: number, zoom: NodeLetters | null): CardContent => {
+  const describeBase = (bar: BarRow, part: RasterPart, offset: number, bp: number, at: number): CardContent => {
     const { lane, row } = bar;
     const step = Number.isFinite(bp) ? stepAtOwn(row, bp) : null;
     const node = step ? model.nodes.get(step.node) ?? null : null;
@@ -838,14 +852,20 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
     const bubble = part.bubble !== null ? row.bubbles[part.bubble] : null;
     /* The node the row leaves the reference by, for good. */
     const openEnd = step ? row.openEnds.find((end) => end.from === step.node) : undefined;
+    /* The two places are the comparison's name lines; without it, lines. */
+    const pair = pairOf(bar, part, offset, at);
     const lines: ReactNode[] = [
-      <>
-        {coordLabel(`Alt path (${lane.label})`)} {altCoord(Number.isFinite(bp) ? `${row.contig}:${bp.toLocaleString()}` : row.contig)}
-        {part.own?.reverse ? " · read on the reverse strand: own coordinates count down left to right" : ""}
-      </>,
-      <>
-        {coordLabel(`Reference (${referenceName})`)} {refCoord(where(refAt))}
-      </>,
+      ...(pair
+        ? []
+        : [
+            <>
+              {coordLabel(`Alt path (${lane.label})`)} {altCoord(Number.isFinite(bp) ? `${row.contig}:${bp.toLocaleString()}` : row.contig)}
+              {part.own?.reverse ? " · read on the reverse strand: own coordinates count down left to right" : ""}
+            </>,
+            <>
+              {coordLabel(`Reference (${referenceName})`)} {refCoord(where(refAt))}
+            </>,
+          ]),
       ...(bubble ? [bubbleLine(bubble, row)] : []),
       ...(part.byBases ? [BY_BASES_LINE] : part.inverted || part.kind === "inverted" ? flippedLines(lane, row) : []),
       ...(step ? [<>node {step.node} · {(step.end - step.start).toLocaleString()} bp · reads {cardSequence(model.graph.seq.get(step.node) ?? "")}</>] : []),
@@ -857,7 +877,7 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
       rowLine(lane, row),
       ...row.jumps.map((jump) => jumpLine(jump)),
     ];
-    return { title: `${lane.label}${node ? ` · node ${node.id}` : ""}`, zoom: zoomOf(zoom, row.contig), lines, groups: [] };
+    return { title: `${lane.label}${node ? ` · node ${node.id}` : ""}`, ...(pair ? { pair } : {}), lines, groups: [] };
   };
 
   /** A copies stretch in a card's words (copyStretch.ts): what repeats and
@@ -1522,8 +1542,11 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
         })),
       });
     }
+    /* The bases round the pointer's pixel, while it holds few enough. */
+    const pair = hit ? pairOf(bar, hit.part, hit.offset, at) : undefined;
     return {
       title: `${lane.label} · ${span(from, to)}`,
+      ...(pair ? { pair } : {}),
       lines,
       ...(onZoomTo ? { action: { label: "Zoom in here", run: () => zoomTo(from, to) } } : {}),
       groups,
@@ -1608,7 +1631,7 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
     const sides = span ? spanInBlock(part, axis.px(span[0]), axis.pxEnd(span[1]), BLOCK_PIECE_MIN_PX) : { x: part.left, width: part.right - part.left };
     return { ...sides, y: bar.top + barTop, height: barHeight(bar) };
   };
-  const boxOf = (bar: BarRow, target: Exclude<BarTarget, { kind: "site" }>) => {
+  const boxOf = (bar: BarRow, target: BarTarget) => {
     if (target.kind === "block") return blockBox(bar, target.part, blockSpan(bar, target.part, target.bp));
     if (target.kind === "base") return { x: target.part.left, y: bar.top + barTop, width: target.part.right - target.part.left, height: barHeight(bar) };
     if (target.kind === "mark") return markBox(bar, target.glyph);
@@ -1622,21 +1645,13 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
       hideHover();
       return;
     }
-    /* A site's line: no card and no outline on a hover (the user,
-       2026-12-23: "nested/multi popup will only open if we click the
-       boundry line or the triangle area above the ruler remove hover").
-       Its lines are lit in every lane, which says what a click opens. */
-    if (target.kind === "site") {
-      outline(null);
-      hoverCard.current?.hide();
-      setSiteHot(target.key);
-      return;
-    }
+    /* A site's line down the row is not pointed at: the row's own card
+       shows there too (BarCanvas.tsx; the user, 2026-12-26). */
     outline(boxOf(bar, target), bar.top);
     if (target.kind !== "mark") setSiteHot(null);
     if (target.kind === "base") {
-      const { part, offset, bp, zoom } = target;
-      showHover(`base:${bar.key}:${part.index}:${offset}`, () => describeBase(bar, part, offset, bp, zoom), target.x, target.y);
+      const { part, offset, bp, at } = target;
+      showHover(`base:${bar.key}:${part.index}:${offset}`, () => describeBase(bar, part, offset, bp, at), target.x, target.y);
     } else if (target.kind === "block") {
       /* Built again for each base the pointer moves to: the card follows
          the pointer along the block. */
@@ -1660,11 +1675,8 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
     }
   };
   const onBarPick = (bar: BarRow, target: BarTarget) => {
-    if (target.kind === "site") {
-      /* The site's card, the same from any row and from its roof. */
-      keep(siteCardOf(model, target.key), { kind: "site", key: target.key }, target.x, target.y);
-    } else if (target.kind === "base") {
-      keep(describeBase(bar, target.part, target.offset, target.bp, target.zoom), { kind: "base", row: bar.key, part: target.part.index }, target.x, target.y);
+    if (target.kind === "base") {
+      keep(describeBase(bar, target.part, target.offset, target.bp, target.at), { kind: "base", row: bar.key, part: target.part.index }, target.x, target.y);
     } else if (target.kind === "block") {
       /* Kept on the piece clicked (zoomed out, the chunk): a click on
          another piece of the block opens that piece's card, one on the
@@ -1688,8 +1700,7 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
   /* What a kept card is about, outlined where it is drawn. */
   const kept = card?.target ?? null;
   const keptBox = (() => {
-    /* A site's card is no row's: its lines are what it is about. */
-    if (!kept || kept.kind === "site") return null;
+    if (!kept) return null;
     const bar = rowByKey.get(kept.row);
     if (!bar) return null;
     if (kept.kind === "base") {
@@ -1840,7 +1851,7 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
         ))}
         <AeroDefs />
         <AeroOutline kind="hover" groupRef={hoverBoxRef} />
-        {keptBox && <AeroOutline kind="kept" box={keptBox} canvasTop={kept && kept.kind !== "site" ? (rowByKey.get(kept.row)?.top ?? 0) : 0} />}
+        {keptBox && <AeroOutline kind="kept" box={keptBox} canvasTop={kept ? (rowByKey.get(kept.row)?.top ?? 0) : 0} />}
       </svg>
 
       {card && (

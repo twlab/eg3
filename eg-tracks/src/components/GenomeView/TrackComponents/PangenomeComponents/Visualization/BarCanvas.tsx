@@ -1,14 +1,13 @@
 import { memo, useCallback, useLayoutEffect, useRef } from "react";
 import type { BarHit, BarRaster, EndCap, MarkGlyph, MarkTone, RasterPart, WhiteRun } from "./barRaster";
-import { capAt, hitAt, lettersAround, markAt, ownOf, whiteAt } from "./barRaster";
+import { capAt, hitAt, markAt, ownOf, whiteAt } from "./barRaster";
 import { GAP_MIN_PX } from "./barTiers";
-import { markCutter, siteLineAt, wordsOnLines } from "./siteLines";
+import { markCutter, wordsOnLines } from "./siteLines";
 import { blockShown, chipShown } from "./variantShow";
 import type { VariantShow } from "./variantShow";
 import { clickWasDrag, hoverHeld } from "./dragGuard";
 import type { SiteLine, WordBox } from "./siteLines";
 import type { BarTiers } from "./barTiers";
-import type { NodeLetters } from "./letters";
 import { sequenceFit } from "./nodeDetail";
 import { PAIR_H, PAIR_REF_H } from "./pairRow";
 import type { PairRow } from "./pairRow";
@@ -71,18 +70,21 @@ export const MARK_BAND = 14;
     from `from` to before `to` in reference bases, where it is on no
     variant drawn as itself. */
 export type BarTarget =
-  | { kind: "base"; part: RasterPart; offset: number; bp: number; zoom: NodeLetters | null; x: number; y: number; at: number }
+  | { kind: "base"; part: RasterPart; offset: number; bp: number; x: number; y: number; at: number }
   | { kind: "mark"; glyph: MarkGlyph; x: number; y: number; at: number }
   | { kind: "white"; white: WhiteRun; x: number; y: number; at: number }
   | { kind: "end"; cap: EndCap; x: number; y: number; at: number }
   /** A stretch read on the other strand, one block: the run, and the
       reference base under the pointer. */
   | { kind: "block"; part: RasterPart; bp: number; x: number; y: number; at: number }
-  | { kind: "bin"; from: number; to: number; x: number; y: number; at: number }
-  /** A multiallelic or nested site's line down the row (siteLines.ts
-      siteLineAt), by the site's key. A click on it opens the site's card;
-      a hover shows none (the user, 2026-12-23). */
-  | { kind: "site"; key: string; x: number; y: number; at: number };
+  | { kind: "bin"; from: number; to: number; x: number; y: number; at: number };
+/* A multiallelic or nested site's line down the row is nothing to point
+   at: the pointer on it means what the row has there, and the site's card
+   opens from its roof above the reference bar alone (the user, 2026-12-26:
+   "boundry line blocks the hover can you make it not clickable only from
+   the top and let hover work at the boundries"). From 2026-12-23 until
+   then a click on the line opened the site's card and a hover on it
+   showed nothing. */
 
 export interface BarCanvasProps {
   raster: BarRaster;
@@ -130,10 +132,6 @@ export interface BarCanvasProps {
       leaves them clear. */
   onWords?: (words: WordBox[]) => void;
 }
-
-/** How many bases of the haplotype the card shows either side of what
-    the pointer covers. */
-const LETTER_HALF = 48;
 
 /* Ivory hatching on the haplotype's pastel; see pastelColor. */
 const HATCH_INK = "#fffff0";
@@ -394,7 +392,7 @@ function BarCanvas({
     const y = event.clientY - box.top;
     const x = event.clientX;
     const clientY = event.clientY;
-    if (tiers) return zoomedOutTarget(raster, tiers, binAt, siteLines, { at, y, x, clientY });
+    if (tiers) return zoomedOutTarget(raster, tiers, binAt, { at, y, x, clientY });
     /* A mark's small triangle is over the bar, its tip on the bar's top
        line: the pointer on it means it, the nearest where two overlap.
        Above it, its number's band answers for it too. */
@@ -411,10 +409,6 @@ function BarCanvas({
       const glyph = markAt(raster, at);
       if (glyph) return { kind: "mark", glyph, x, y: clientY, at };
     }
-    /* A site's line, after the markers, which are drawn over it, and
-       before everything the line runs across. */
-    const line = siteLineAt(siteLines ?? [], at);
-    if (line) return { kind: "site", key: line.key, x, y: clientY, at };
     /* A stretch read on the other strand is one block: the pointer reads
        it whole, its whites included, and the card shows the place. */
     const run = raster.runs.find((part) => at >= part.left && at < part.right);
@@ -431,7 +425,6 @@ function BarCanvas({
         part: hit.part,
         offset: hit.offset,
         bp: hit.bp,
-        zoom: lettersAround(raster, hit, LETTER_HALF),
         x,
         y: clientY,
         at,
@@ -484,8 +477,7 @@ function BarCanvas({
  * after an SNV: about four SNVs in five could not be pointed at one by
  * one. So the pointer reads the bin round it (`binAt`), whose card lists
  * them. A variant drawn as itself keeps its own card, as at mid zoom,
- * checked in this order: a kept mark's glyph in the marks' band, a site's
- * line (a click on it opens the site's card), a cap, a
+ * checked in this order: a kept mark's glyph in the marks' band, a cap, a
  * stretch read on the other strand (one block at every zoom: its card
  * shows it flipped, at the place under the pointer), a white gap and a
  * big deletion-insertion's hatching. A bin holding none of the row's bases is nothing (binAt
@@ -495,15 +487,12 @@ function zoomedOutTarget(
   raster: BarRaster,
   tiers: BarTiers,
   binAt: BarCanvasProps["binAt"],
-  lines: SiteLine[] | undefined,
   { at, y, x, clientY }: { at: number; y: number; x: number; clientY: number },
 ): BarTarget | null {
   if (y < MARK_BAND + 2) {
     const glyph = markAt(raster, at);
     if (glyph) return { kind: "mark", glyph, x, y: clientY, at };
   }
-  const line = siteLineAt(lines ?? [], at);
-  if (line) return { kind: "site", key: line.key, x, y: clientY, at };
   const cap = capAt(raster, at);
   if (cap) return { kind: "end", cap, x, y: clientY, at };
   const inserted = roomedAt(raster, at);
@@ -517,7 +506,7 @@ function zoomedOutTarget(
   const hit = ownPartAt(raster, tiers, at);
   if (hit) {
     const { part, offset, bp } = hit;
-    return { kind: "base", part, offset, bp, zoom: lettersAround(raster, hit, LETTER_HALF), x, y: clientY, at };
+    return { kind: "base", part, offset, bp, x, y: clientY, at };
   }
   const bin = binAt?.(at);
   return bin ? { kind: "bin", from: bin.from, to: bin.to, x, y: clientY, at } : null;

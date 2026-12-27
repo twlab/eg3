@@ -9,25 +9,19 @@ import { SiteGraph } from "./SiteGraphView";
 import type { SiteGraphCard } from "./SiteGraphView";
 import { ReverseAlign } from "./ReverseAlignCard";
 import type { ReverseAlignProps } from "./ReverseAlignCard";
+import { PAIR_CARD_WIDTH, PairAlign } from "./PairAlignView";
+import type { PairCard } from "./PairAlignView";
 
 /* ══════════════════════════════════════════════════════════════════════════
    The cards of the linear view: what a hover shows and a click keeps.
 
-   A card is a title, the letters under the pointer when there are any, some
-   lines, a button when the card has something to do, and headed lists of
+   A card is a title, the bases round the pointer when there are any (the
+   reference's over the haplotype's: PairAlignView.tsx), some lines, a button when the card has something to do, and headed lists of
    items that open on a click. The hover card follows the pointer and is
    drawn again only when what it is about changes; the kept card
    (KeptPanel) stays where it was clicked. Only there can the button be
    pressed, so only there is it shown.
    ══════════════════════════════════════════════════════════════════════════ */
-
-/** The letters round the pointer, with the ones it covers picked out. */
-export interface CardZoom {
-  before: string;
-  at: string;
-  after: string;
-  where: ReactNode;
-}
 
 /** One item of a card's list: its line, and what opening it says. */
 export interface CardItem {
@@ -45,7 +39,9 @@ export interface CardContent {
       the kept size (2026-12-04: a pass-end mark's four lines, and a blank
       stretch's seven, stood in a box of 460 x 300). */
   fit?: boolean;
-  zoom?: CardZoom;
+  /** The bases round the pointer: the reference's row over the
+      haplotype's, one row each (pairAlign.ts), under the title. */
+  pair?: PairCard;
   lines: ReactNode[];
   /** What the card can do, as a button under its lines: "Zoom in here",
       on a zoomed-out bar's bin. On the kept card only. */
@@ -71,9 +67,10 @@ export interface CardContent {
 
 /** The width a card is at least drawn at, whatever the size kept
     (cardPlace.ts): a reverse-strand alignment's, which is drawn at one
-    width and neither wraps nor, in the hover card, scrolls; and a site's
-    graph's, which is fitted to the window before the card opens. */
-export const cardFloor = (card: CardContent): number | undefined => (card.alignment || card.graph ? card.width : undefined);
+    width and neither wraps nor, in the hover card, scrolls; a site's
+    graph's, which is fitted to the window before the card opens; and the
+    two rows of bases round the pointer, which do not wrap. */
+export const cardFloor = (card: CardContent): number | undefined => (card.alignment || card.graph ? card.width : card.pair ? PAIR_CARD_WIDTH : undefined);
 /** The height a card is at least drawn at: a site's graph's, with its row
     of options. */
 export const cardFloorHeight = (card: CardContent): number | undefined => (card.graph ? card.height : undefined);
@@ -96,16 +93,7 @@ export function CardBody({
     <>
       {/* A site's card has no words above its drawing (siteDrawing.tsx). */}
       {card.title && <div className="pgv-tooltip-title">{card.title}</div>}
-      {card.zoom && (
-        <div className="pgv-zoom pgv-card-zoom">
-          <div className="pgv-zoom-seq">
-            {card.zoom.before}
-            <span className="pgv-zoom-at">{card.zoom.at}</span>
-            {card.zoom.after}
-          </div>
-          <div className="pgv-zoom-where">{card.zoom.where}</div>
-        </div>
-      )}
+      {card.pair && <PairAlign {...card.pair} />}
       {card.lines.map((line, index) => (
         <div key={index} className="pgv-section-line">
           {line}

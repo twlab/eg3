@@ -57,6 +57,29 @@ function send(
   });
 }
 
+/* The view's own work in the worker: its rows' band and their site tally.
+   The worker answers one request at a time, so anything else asked of it
+   holds these back: the graph panel's band, which is megabases of graph
+   and seconds of work, waits until the view has had none for a while
+   (viewQuietFor; the user, 2026-12-26: "why does loading view and counting
+   take so long now?"). */
+let viewWork = 0;
+let viewWorkEnded = 0;
+async function viewTask<T>(run: () => Promise<T>): Promise<T> {
+  viewWork += 1;
+  try {
+    return await run();
+  } finally {
+    viewWork -= 1;
+    viewWorkEnded = performance.now();
+  }
+}
+/** How long, in milliseconds, the worker has had none of the view's own
+    work: 0 while a band of the rows or a tally is on its way. */
+export function viewQuietFor(): number {
+  return viewWork > 0 ? 0 : performance.now() - viewWorkEnded;
+}
+
 function unwrap(response: GbzResponse): GbzResponse {
   if (!response.ok) throw new Error(response.error);
   return response;
@@ -133,7 +156,8 @@ export async function queryLocalInterval(
   id: string,
   query: IntervalQuery,
 ): Promise<SubgraphJson> {
-  const response = unwrap(await send({ type: "interval", id, query }));
+  /* The graph panel's band is not the view's work: it waits for it. */
+  const response = unwrap(query.graphPanel ? await send({ type: "interval", id, query }) : await viewTask(() => send({ type: "interval", id, query })));
   if (response.ok && response.type === "interval") return response.result;
   throw new Error("Unexpected reply to an interval query");
 }
@@ -145,7 +169,7 @@ export async function queryLocalTally(
   id: string,
   tally: number,
 ): Promise<Carriers | null> {
-  const response = unwrap(await send({ type: "tally", id, tally }));
+  const response = unwrap(await viewTask(() => send({ type: "tally", id, tally })));
   /* Sent packed; each allele's node list is made when first read. */
   if (response.ok && response.type === "tally") return response.carriers ? unpackCarriers(response.carriers) : null;
   throw new Error("Unexpected reply to a tally query");

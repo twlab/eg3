@@ -2,16 +2,31 @@
    PLAN-graph-panel.md). Close in: a band of the graph from the worker, the panel's own request
    with a wider reach than the rows'. Zoomed out: a stretch of the files made ahead.
    No React here: the panel asks `sourceFor` on every frame and is told when something new came. */
-import { queryLocalInterval } from "../../../../../getRemoteData/gbz/worker/gbzClient";
+import { queryLocalInterval, viewQuietFor } from "../../../../../getRemoteData/gbz/worker/gbzClient";
 import { liveDatabase, pathBounds } from "../fetchPangenomeData";
 import { GraphFiles, hostedGraphFiles, pickedGraphFiles } from "./graphFilesSource";
 import type { FileSites, GraphBand, GraphSource } from "./types";
 
-/** The widest view drawn from the graph itself; wider ones are drawn from the files. */
+/** The widest view drawn from the graph itself where the graph files are there; wider ones are
+    drawn from the files, which is at once. */
 export const GRAPH_LIVE_MAX_BP = 150_000;
+/** With no graph files the graph itself is all there is to draw from: the widest stretch drawn
+    from it then. 150 kb, as with the files. For some hours of 2026-12-26 it was 1 Mb (the user:
+    "currently its like 150 kb and too small to see"), and the user the same day: "why does
+    loading view and counting take so long now?". The band asked is three times the stretch, and
+    the worker answers one request at a time: 3 Mb of graph kept it 5 to 11 s (and 24 to 34 MB
+    of a hosted database), and on the MHC the rows' sites were counted after 13 s where it had
+    been 6 (testing/tools/browser/viewLimit.mjs). A wider stretch belongs to the graph files. */
+export const GRAPH_NO_FILES_MAX_BP = 150_000;
+/** The panel's band is asked only once the worker has had none of the view's own work (its
+    rows' band, their tally) for this long, and looks again this often. */
+const VIEW_QUIET_MS = 400;
+const VIEW_LOOK_MS = 150;
 /** The limit in force. In development a test may set another on the window, to time wider
     stretches (testing/tools/browser/viewLimit.mjs). */
-export const graphLiveMaxBp = (): number => ((import.meta as any).env?.DEV && typeof window !== "undefined" && (window as unknown as { __pgvGraphLiveMaxBp?: number }).__pgvGraphLiveMaxBp) || GRAPH_LIVE_MAX_BP;
+const testLimit = (): number | undefined => ((import.meta as any).env?.DEV && typeof window !== "undefined" && (window as unknown as { __pgvGraphLiveMaxBp?: number }).__pgvGraphLiveMaxBp) || undefined;
+export const graphLiveMaxBp = (): number => testLimit() ?? GRAPH_LIVE_MAX_BP;
+export const graphNoFilesMaxBp = (): number => testLimit() ?? GRAPH_NO_FILES_MAX_BP;
 /** How far off the reference the panel's band reaches, in bases. The rows' fetch reaches 32: a
     hidden haplotype's long insertion is cut there and would be missing from the panel. */
 export const GRAPH_REACH_BP = 5_000;
@@ -87,6 +102,7 @@ export class GraphPanelData {
   private gone = false;
   /** What the timer will ask for; replaced as the view moves. */
   private wanted: (() => Promise<void>) | null = null;
+  private wantedAfterView = false;
 
   constructor(
     private pangenome: PanelPangenome,
@@ -124,7 +140,9 @@ export class GraphPanelData {
   sourceFor(start: number, end: number, width: number): PanelSource {
     const bases = end - start;
     if (!(bases > 0) || !(width > 0)) return { state: "loading", source: null, fromFiles: false };
-    return Math.round(bases) > graphLiveMaxBp() ? this.fromFiles(start, end, bases / width) : this.fromBand(start, end);
+    /* With no files (looked for and not found) the graph is asked for wider stretches too. */
+    const limit = this.files === null ? graphNoFilesMaxBp() : graphLiveMaxBp();
+    return Math.round(bases) > limit ? this.fromFiles(start, end, bases / width) : this.fromBand(start, end);
   }
 
   /* ── Close in: a band from the worker ───────────────────────────────────── */
@@ -139,7 +157,7 @@ export class GraphPanelData {
       return { state: "ready", source: covering.band, fromFiles: false };
     }
     if (hi <= lo && this.bounds) return { state: "ready", source: null, fromFiles: false };
-    const asked = this.ask(ASK_AFTER_MS, `band ${Math.round(start)}-${Math.round(end)}`, () => this.fetchBand(Math.floor(start - bases), Math.ceil(end + bases)));
+    const asked = this.ask(ASK_AFTER_MS, `band ${Math.round(start)}-${Math.round(end)}`, () => this.fetchBand(Math.floor(start - bases), Math.ceil(end + bases)), true);
     /* Meanwhile: the kept band that holds most of the view. */
     let best: KeptBand | null = null;
     let most = 0;
@@ -244,9 +262,11 @@ export class GraphPanelData {
 
   /* ── One request at a time, the latest wish only ────────────────────────── */
   /* False when nothing is asked: the view's own request was the last one made. */
-  private ask(after: number, view: string, run: () => Promise<void>): boolean {
+  /** `afterView`: what is asked is the worker's to do, and waits for the view's own work. */
+  private ask(after: number, view: string, run: () => Promise<void>, afterView = false): boolean {
     if (this.failed && view === this.failedView) return false;
     if (!this.busy && view === this.doneView) return false;
+    this.wantedAfterView = afterView;
     this.wanted = async () => {
       this.failedView = view;
       await run();
@@ -262,6 +282,11 @@ export class GraphPanelData {
     this.timer = null;
     const run = this.wanted;
     if (!run || this.busy || this.gone) return;
+    /* The rows first, and their count: the panel looks again shortly. */
+    if (this.wantedAfterView && viewQuietFor() < VIEW_QUIET_MS) {
+      this.timer = setTimeout(() => void this.runWanted(), VIEW_LOOK_MS);
+      return;
+    }
     this.wanted = null;
     this.busy = true;
     try {

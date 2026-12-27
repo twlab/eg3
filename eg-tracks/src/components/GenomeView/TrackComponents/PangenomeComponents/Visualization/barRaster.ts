@@ -1,9 +1,7 @@
 import type { OpenEnd, OutOfBand, PlacedPart, RowStep } from "./linearModel";
-import { reverseComplement, stepSeq } from "./alignment";
+import { stepSeq } from "./alignment";
 import type { Graph } from "./alignment";
 import { deletionText } from "./pangenomeModel";
-import { coveredBases } from "./letters";
-import type { NodeLetters } from "./letters";
 import { gapRoom, takesRoom } from "./gapAxis";
 import type { AxisGap } from "./gapAxis";
 import { pairRow } from "./pairRow";
@@ -181,7 +179,7 @@ export interface BarRaster {
       ticks between the two (pairRow.ts). Null otherwise. */
   pair: PairRow | null;
   /** The row's own sequence, in its own order, and its first base's
-      coordinate - for the letters round the pointer. */
+      coordinate. */
   own: () => { seq: string; from: number };
 }
 
@@ -531,58 +529,4 @@ export function capAt(raster: BarRaster, at: number): EndCap | null {
       (cap) => Math.abs(at - cap.x) <= END_HIT_PX || (at >= cap.left && at < cap.right),
     ) ?? null
   );
-}
-
-/**
- * The haplotype's own sequence round the pointer, `half` bases either side
- * of what its pixel covers, read through the whole row rather than
- * stopping at the part: a part is the alignment's business, not the
- * reader's, and a window that stopped at the edge of an allele cut a word
- * in half. Left to right along the bar: a stretch read on the reverse
- * strand is shown on the reference's strand with its own coordinates
- * counting down, as the bar draws it.
- */
-export function lettersAround(raster: BarRaster, hit: BarHit, half: number): NodeLetters | null {
-  const { part } = hit;
-  if (!part.own || !part.seq && part.kind !== "match" && part.kind !== "inverted") return null;
-  const reading = raster.own();
-  const { first, last } = coveredBases({
-    sequence: "",
-    length: part.len,
-    left: part.left,
-    right: part.right,
-    start: 0,
-    offset: hit.offset,
-    pixel: hit.pixel,
-  });
-  /* The marked bases in the haplotype's own coordinates, lowest first. */
-  const a = ownOf(part, first);
-  const b = ownOf(part, last);
-  const markFrom = Math.min(a, b);
-  const markTo = Math.max(a, b);
-  const i0 = markFrom - reading.from;
-  const i1 = markTo - reading.from + 1;
-  if (!(i0 >= 0) || i1 > reading.seq.length) return null;
-  const before = reading.seq.slice(Math.max(0, i0 - half), i0);
-  const marked = reading.seq.slice(i0, i1);
-  const after = reading.seq.slice(i1, i1 + half);
-  const reverse = part.own.reverse;
-  /* Along the bar: a reversed stretch's own order runs right to left, so
-     what is shown is the other strand of it, back to front. */
-  const shown = reverse
-    ? [reverseComplement(after), reverseComplement(marked), reverseComplement(before)]
-    : [before, marked, after];
-  return {
-    letters: shown.join("").split(""),
-    at: shown[0].length,
-    span: marked.length,
-    from: reading.from + Math.max(0, i0 - half),
-    to: reading.from + Math.min(reading.seq.length, i1 + half) - 1,
-    markFrom,
-    markTo,
-    ...(reverse ? { reverse } : {}),
-    clippedLeft: (reverse ? after : before).length >= half,
-    clippedRight: (reverse ? before : after).length >= half,
-    length: reading.seq.length,
-  };
 }

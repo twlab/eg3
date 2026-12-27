@@ -10,11 +10,12 @@
    the wheel zooms the panel in and out about the pointer, a drag with the left button selects a
    stretch that the tracks then show, a drag with the right button moves the panel, and an arrow
    at the edge brings the panel back to a view that left it.
-   Up to graphLiveMaxBp() it is drawn from the graph itself, wider from the files made ahead. */
+   Up to graphLiveMaxBp() it is drawn from the graph itself, wider from the files made ahead; with
+   no files, up to graphNoFilesMaxBp() from the graph and nothing wider. */
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { GROUNDS, PANEL_H } from "./constants";
 import { fmt, sizeText } from "./geometry";
-import { graphLiveMaxBp, GraphPanelData } from "./graphPanelData";
+import { graphNoFilesMaxBp, GraphPanelData } from "./graphPanelData";
 import type { PanelPangenome, PanelState } from "./graphPanelData";
 import { canvasMeasure, drawFrame, hitTest, layoutFrame, makeGraphModel } from "./index";
 import type { Frame, GraphModel, GraphSource, Hit } from "./index";
@@ -187,7 +188,7 @@ export default function GraphPanel({ pangenome, width, legendWidth, darkTheme, g
   const keepNear = (own: Own, view: PanelView): boolean => {
     if (!own.near || !own.auto) return false;
     const inside = view.start >= own.start && view.end <= own.end;
-    const wide = Math.min(graphLiveMaxBp(), own.hi - own.lo);
+    const wide = Math.min(graphNoFilesMaxBp(), own.hi - own.lo);
     if (inside && Math.round(own.end - own.start) === Math.round(wide)) return false;
     if (inside && view.end - view.start > wide) return false;
     const mid = (view.start + view.end) / 2;
@@ -545,7 +546,7 @@ export default function GraphPanel({ pangenome, width, legendWidth, darkTheme, g
           {status.state === "no-files" && (
             <div className="graph-panel-note">
               <span>
-                A stretch wider than {sizeText(graphLiveMaxBp())} is drawn from this pangenome&apos;s graph files, which were not found. Zoom in with the wheel, or choose the three files.
+                A stretch wider than {sizeText(graphNoFilesMaxBp())} is drawn from this pangenome&apos;s graph files, which were not found. Zoom in with the wheel, or choose the three files.
               </span>
               {pickFiles}
             </div>

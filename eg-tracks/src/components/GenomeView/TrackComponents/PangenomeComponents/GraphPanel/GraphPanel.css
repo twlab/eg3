@@ -21,14 +21,6 @@
   overflow: hidden;
 }
 
-.graph-panel-name {
-  font-weight: 700;
-}
-
-.graph-panel-from {
-  opacity: 0.65;
-}
-
 .graph-panel-chip {
   padding: 0 4px;
   border-radius: 3px;
