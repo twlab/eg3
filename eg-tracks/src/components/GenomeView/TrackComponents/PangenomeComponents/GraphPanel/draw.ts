@@ -1,7 +1,7 @@
 /* Paints a frame of the graph panel on a canvas. Source page: claude-memory/diagrams/graph-view-play/index.html (the Combined row). */
-import { BLUE, DASH, DOT_R, GROUNDS, LABEL_FONT, RULER_FONT, RULER_H, STROKE, THEME } from "./constants";
+import { BLUE, BOW_MAX, BOW_MIN, CORE_MAXPX, CORE_MIN, DASH, DOT_R, GROUNDS, LABEL_FONT, RULER_FONT, RULER_H, STROKE, THEME } from "./constants";
 import type { GroundColours } from "./constants";
-import { fmt } from "./geometry";
+import { fmt, scaleColour } from "./geometry";
 import type { Pt } from "./geometry";
 import type { Frame } from "./layout";
 
@@ -16,7 +16,7 @@ export function canvasMeasure(ctx: CanvasRenderingContext2D): (text: string) => 
 /** A deletion's bow from (ax, ay) to (bx, by): up over its shoulders, flat across, down. */
 function traceSkipBow(p: CanvasRenderingContext2D, ax: number, ay: number, bx: number, by: number): void {
   const span = Math.abs(bx - ax),
-    amp = Math.min(64, Math.max(16, span * 0.22)),
+    amp = Math.min(BOW_MAX, Math.max(BOW_MIN, span * 0.22)),
     dir = Math.sign(bx - ax) || 1;
   const peakY = Math.min(ay, by) - amp,
     shoulder = Math.min(span * 0.42, 90),
@@ -60,6 +60,10 @@ function drawRuler(ctx: CanvasRenderingContext2D, f: Frame, dpr: number, y0: num
     ctx.fillText(t, Math.min(W - tw - 2, Math.max(2, x - tw / 2)), 8);
   }
 }
+
+/* The ridge's colours: its thickness, 1 to 3 px, in this many shades of the scale. */
+const RIDGE_SHADES = 9;
+const ridgeShade = (thick: number): number => Math.round(Math.max(0, Math.min(1, (thick - CORE_MIN) / (CORE_MAXPX - CORE_MIN))) * (RIDGE_SHADES - 1));
 
 function polyline(ctx: CanvasRenderingContext2D, pts: Pt[]): void {
   ctx.moveTo(pts[0][0], pts[0][1]);
@@ -143,15 +147,22 @@ export function drawFrame(ctx: CanvasRenderingContext2D, frame: Frame, dpr: numb
     ctx.lineTo(b, base);
   }
   ctx.stroke();
-  /* the ridge: a yellow band lying on the line */
+  /* the ridge: a band lying on the line, thicker and further along the scale where more sites
+     are; drawn a shade at a time */
   const lineTop = base - STROKE / 2;
-  ctx.fillStyle = "rgb(" + theme.low.join(",") + ")";
-  ctx.beginPath();
-  ctx.moveTo(0, lineTop + 0.5);
-  for (let x = 0; x < W; x++) ctx.lineTo(x + 0.5, f.ridge[x] > 0 ? lineTop - f.ridge[x] + 0.5 : lineTop + 0.5);
-  ctx.lineTo(W, lineTop + 0.5);
-  ctx.closePath();
-  ctx.fill();
+  for (let s = 0; s < RIDGE_SHADES; s++) {
+    let any = false;
+    ctx.beginPath();
+    for (let x = 0; x < W; x++) {
+      const thick = f.ridge[x];
+      if (!(thick > 0) || ridgeShade(thick) !== s) continue;
+      ctx.rect(x, lineTop - thick + 0.5, 1, thick);
+      any = true;
+    }
+    if (!any) continue;
+    ctx.fillStyle = scaleColour(theme, s / (RIDGE_SHADES - 1));
+    ctx.fill();
+  }
   /* loops under their true size: one stroke each */
   ctx.lineWidth = STROKE;
   ctx.lineJoin = "round";

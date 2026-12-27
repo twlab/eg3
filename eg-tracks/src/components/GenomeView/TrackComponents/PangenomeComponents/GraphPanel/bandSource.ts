@@ -4,7 +4,9 @@ import {
   CAP_FR,
   END_GAP,
   FOLD_PX,
-  HMAX,
+  HUMP_WIDE,
+  PANEL_H,
+  ROOM,
   KER,
   KR,
   LANE,
@@ -13,7 +15,9 @@ import {
   LARGE_MIN,
   LONG_FR,
   LONG_PX,
+  LOOP_STYLE,
   MAX_DEPTH,
+  MIN_LEGS,
   OWN_PX,
   SQ2,
   STEP,
@@ -415,7 +419,7 @@ function layoutGroup(m: BandModel, cv: Curve, tree: TreeNode, depth: number, k: 
   }
   /* the other versions: longer ones stand on it as loops, the rest go in lanes */
   const lanes: LaneItem[] = [],
-    CAP = CAP_FR * HMAX;
+    CAP = CAP_FR * (LOOP_STYLE === "hump" ? ROOM : PANEL_H);
   for (const kid of tree.kids) {
     const pIn = kid.pIn as number,
       pOut = kid.pOut as number;
@@ -436,6 +440,32 @@ function layoutGroup(m: BandModel, cv: Curve, tree: TreeNode, depth: number, k: 
       /* zoomed out: a small version is left out, unless it carries a long one */
       if (stretch < LANE_MIN && k < LANE_K && deepL(kid) * k < LONG_PX) continue;
       lanes.push({ kid, sIn, sOut, len, minLane: 1 });
+      continue;
+    }
+    if (LOOP_STYLE === "hump") {
+      /* a longer version: a strand that leaves the one it stands on level with it, rises over it
+         and comes back level. Its height is half of what it is longer by, up to the cap; it is
+         at least HUMP_WIDE times as wide as tall where the one under it is long enough. */
+      const h = Math.min(CAP, (len - stretch) / 2),
+        w = Math.min(cv.len, Math.max(stretch, HUMP_WIDE * h, MIN_LEGS)),
+        s0 = Math.max(0, Math.min((sIn + sOut) / 2 - w / 2, cv.len - w)),
+        n = Math.max(16, Math.ceil((w + 2 * h) / STEP)),
+        X1 = new Float64Array(n + 1),
+        Y1 = new Float64Array(n + 1);
+      for (let i = 0; i <= n; i++) {
+        const q = at(cv, s0 + (w * i) / n);
+        X1[i] = q[0];
+        Y1[i] = q[1] + (h * (1 - Math.cos((2 * Math.PI * i) / n))) / 2;
+      }
+      let sign = cv.sign;
+      if (pIn > pOut) {
+        X1.reverse();
+        Y1.reverse();
+        sign = -sign;
+      }
+      const sub = mkCurve(X1, Y1, sign);
+      sub.noDown = true;
+      layoutGroup(m, sub, kid, depth + 1, k, out);
       continue;
     }
     /* a longer version: its own loop of true length on the chord between where it leaves and comes back */

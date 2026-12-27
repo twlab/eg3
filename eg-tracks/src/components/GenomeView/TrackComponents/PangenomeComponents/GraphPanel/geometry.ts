@@ -1,5 +1,5 @@
 /* Plain geometry of the graph panel: loops, curves, heights, colours. Source page: claude-memory/diagrams/graph-view-play/index.html (the Combined row). */
-import { CORE_MAXPX, CORE_MIN, LANE, LOG_POINTS, MAX_LEGS, MAX_SAMPLES, MIN_LEGS, SQ2, STEP, WIDE_FREE } from "./constants";
+import { BOW_MAX, BOW_MIN, CORE_MAXPX, CORE_MIN, HUMP_WIDE, LANE, LOOP_STYLE, LOG_POINTS, MAX_LEGS, MAX_SAMPLES, MIN_LEGS, SQ2, STEP, WIDE_FREE } from "./constants";
 import type { Theme } from "./constants";
 
 /** A point in px: x, and y (up from the line inside a shape, down from the top on screen). */
@@ -40,6 +40,7 @@ export interface LoopPts {
     WIDE_FREE px the room is the neighbours': a tall loop may stand over its low neighbours. Too tall:
     only the legs are shortened. */
 export function loopShape(ax: number, bx: number, L: number, lo: number, hi: number, maxH = Infinity): LoopPts {
+  if (LOOP_STYLE === "hump") return humpShape(ax, bx, L, lo, hi, maxH);
   const xs: number[] = [],
     hs: number[] = [],
     step = Math.max(STEP, L / MAX_SAMPLES);
@@ -112,6 +113,28 @@ export function loopShape(ax: number, bx: number, L: number, lo: number, hi: num
   for (let i = 1; i < back.length; i++) {
     xs.push(back[i][0]);
     hs.push(back[i][1]);
+  }
+  return { xs, hs };
+}
+
+/** A hump for a site of length L from (ax, 0) to (bx, 0), ax <= bx: a smooth rise that leaves the
+    line level and comes back level (half a cosine wave up, half down). Its height is half of what
+    the site is longer than its stretch, at most maxH. Its width is the stretch, and at least
+    HUMP_WIDE times its height where the room [lo, hi] lets it (never under MIN_LEGS px); it is
+    centred on the stretch, moved only to stay in its room. */
+export function humpShape(ax: number, bx: number, L: number, lo: number, hi: number, maxH = Infinity): LoopPts {
+  const chord = bx - ax;
+  if (L <= chord + 1e-6) return { xs: [ax, bx], hs: [0, 0] };
+  const h = Math.min(maxH, (L - chord) / 2);
+  const w = Math.max(chord, Math.min(Math.max(HUMP_WIDE * h, MIN_LEGS), Math.max(hi - lo, MIN_LEGS)));
+  const mid = (ax + bx) / 2,
+    c = hi - lo >= w ? Math.min(Math.max(mid, lo + w / 2), hi - w / 2) : mid;
+  const n = Math.max(16, Math.min(MAX_SAMPLES, Math.ceil((w + 2 * h) / STEP))),
+    xs: number[] = [],
+    hs: number[] = [];
+  for (let i = 0; i <= n; i++) {
+    xs.push(c - w / 2 + (w * i) / n);
+    hs.push((h * (1 - Math.cos((2 * Math.PI * i) / n))) / 2);
   }
   return { xs, hs };
 }
@@ -194,7 +217,7 @@ export function slice(cv: Curve, s0: number, s1: number): Pt[] {
   return pts;
 }
 
-/** A site's smallest height for its size: 8 px at 50 bases, 14 at 300, 20 at 1 kb, 30 at 10 kb, 40 from 100 kb. */
+/** A site's smallest height for its size, before SIZE_UP: 8 at 50 bases, 14 at 300, 20 at 1 kb, 30 at 10 kb, 40 from 100 kb. */
 export function logH(n: number): number {
   const l = Math.log10(Math.max(1, n)),
     P = LOG_POINTS;
@@ -208,10 +231,17 @@ export function logH(n: number): number {
   return P[P.length - 1][1];
 }
 
-/** Yellow to red as more of the haplotypes go that way. */
+/** The theme's scale at t, 0 (few) to 1 (many): straight between its steps. */
+export function scaleColour(theme: Theme, t: number): string {
+  const S = theme.scale,
+    at = Math.max(0, Math.min(1, t)) * (S.length - 1),
+    i = Math.min(S.length - 2, Math.floor(at)),
+    u = at - i;
+  return "rgb(" + S[i].map((l, c) => Math.round(l + (S[i + 1][c] - l) * u)).join(", ") + ")";
+}
+/** Along the scale as more of the haplotypes go that way. */
 export function heat(theme: Theme, haps: number, total: number): string {
-  const t = Math.max(0, Math.min(1, haps / total));
-  return "rgb(" + theme.low.map((l, i) => Math.round(l + (theme.high[i] - l) * t)).join(", ") + ")";
+  return scaleColour(theme, haps / total);
 }
 
 /** The ridge's thickness from a smoothed count: none under 0.5; 1 px at the 5th percentile, 3 px at
@@ -229,7 +259,7 @@ export function levelOf(k: number): number {
 }
 
 /** A deletion's bow height over the line. */
-export const bowTop = (a: number, b: number, k: number): number => Math.min(64, Math.max(16, (b - a) * k * 0.22)) + 1;
+export const bowTop = (a: number, b: number, k: number): number => Math.min(BOW_MAX, Math.max(BOW_MIN, (b - a) * k * 0.22)) + 1;
 
 /** "2.0 kb", "37 bp". */
 export function sizeText(n: number): string {

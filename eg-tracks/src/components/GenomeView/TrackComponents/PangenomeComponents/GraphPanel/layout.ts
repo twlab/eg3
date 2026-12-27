@@ -5,17 +5,15 @@ import {
   FOLD_PX,
   FOOT,
   FP_CLEAR,
-  HMAX,
-  HMIN,
   KER,
   KR,
   LABELS_MAX,
   LABEL_CLEAR,
   LARGE_MIN,
+  PANEL_H,
   RULER_H,
   STROKE,
   THEME,
-  TOP_PAD,
 } from "./constants";
 import type { Ground } from "./constants";
 import { bowTop, coreThick, heat, lowerBound, sizeText } from "./geometry";
@@ -162,9 +160,9 @@ interface Cand {
 
 const estimate = (t: string) => t.length * 5.6;
 
-/** Lay out a frame: the sites of the view and one view either side (so the height holds while
-    panning), each a loop of its own where it has room, the larger site first; deletions as bows;
-    every other site counted in the ridge; the panel's height, labels and the note. */
+/** Lay out a frame: the sites of the view and one view either side, each a loop of its own where
+    it has room, the larger site first; deletions as bows; every other site counted in the ridge;
+    labels and the note. The panel's height is PANEL_H at every zoom. */
 export function layoutFrame(model: GraphModel, view: GraphView, opts: LayoutOptions): Frame {
   const m = model;
   const W = Math.max(1, Math.round(view.width)),
@@ -228,11 +226,8 @@ export function layoutFrame(model: GraphModel, view: GraphView, opts: LayoutOpti
   }
   const own = new Set(placed.map((d) => d.c));
   const dels = m.dels(lo, hi, k);
-  /* the height: the tallest loop or bow, between HMIN and HMAX */
-  let top = 0;
-  for (const d of placed) top = Math.max(top, d.top);
-  for (const d of dels) top = Math.max(top, bowTop(d.a, d.b, k));
-  const H4 = Math.round(Math.min(HMAX, Math.max(HMIN, top + STROKE + TOP_PAD + AXIS)));
+  /* the height: the same at every zoom; a loop too tall for it was made smaller */
+  const H4 = PANEL_H;
   const base = H4 - AXIS;
   const ruler = !!opts.ruler;
   const height = ruler ? H4 : H4 - (RULER_H - FOOT);
@@ -315,6 +310,9 @@ export function layoutFrame(model: GraphModel, view: GraphView, opts: LayoutOpti
   const boxes: { d: Cand | null; x0: number; x1: number; y0: number; y1: number }[] = placed.map((d) => ({ d, x0: d.x0, x1: d.x1, y0: base - d.top, y1: base }));
   for (const d of dels) boxes.push({ d: null, x0: SX(d.a), x1: SX(d.b), y0: base - bowTop(d.a, d.b, k), y1: base });
   const done: { x0: number; x1: number; y0: number; y1: number }[] = [];
+  /* the note at the top right keeps its place: no size label on it */
+  const note = ys < 1 ? "heights shown at " + (ys >= 0.1 ? Math.round(ys * 100) : (ys * 100).toFixed(1)) + "%" : null;
+  if (note) done.push({ x0: W - 8 - measure(note), x1: W - 8, y0: 6, y1: 18 });
   const labels: Frame["labels"] = [];
   const lab = placed
     .filter((d) => m.csize[d.c] >= LARGE_MIN && (d.x0 + d.x1) / 2 > 0 && (d.x0 + d.x1) / 2 < W)
@@ -333,7 +331,6 @@ export function layoutFrame(model: GraphModel, view: GraphView, opts: LayoutOpti
     done.push(r);
     labels.push({ text: t, x: cx, y: cy });
   }
-  const note = ys < 1 ? "heights shown at " + (ys >= 0.1 ? Math.round(ys * 100) : (ys * 100).toFixed(1)) + "%" : null;
 
   return {
     kind: m.kind,

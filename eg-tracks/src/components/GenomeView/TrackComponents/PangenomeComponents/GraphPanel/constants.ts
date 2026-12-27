@@ -20,28 +20,47 @@ export interface Theme {
   /** The grey of a link; drawn at alpha 0.7 (linkStrong). */
   link: string;
   linkStrong: string;
-  /** The colour scale: few haplotypes (also the ridge's yellow) to all of them. */
-  low: number[];
-  high: number[];
+  /** The colour scale, in even steps: few to many. A loop's haplotypes, the ridge's sites. */
+  scale: number[][];
   /** Size labels and the note on fitted heights. */
   note: string;
 }
-const theme = (link: string, low: number[], high: number[], note: string): Theme => ({
+const theme = (link: string, scale: number[][], note: string): Theme => ({
   link,
   linkStrong: link.replace(/[\d.]+\)$/, "0.7)"),
-  low,
-  high,
+  scale,
   note,
 });
+/* The user's four colours (2026-12-26): #9290C3, #535C91, #1B1A55, #070F2B. On the light ground
+   more is darker. The two darkest do not show on the dark ground: there more is lighter, between
+   the two lightest. */
 export const THEME: Record<Ground, Theme> = {
-  dark: theme("rgba(200, 210, 230, 0.35)", [255, 214, 10], [214, 30, 30], "#aeb6c2"),
-  light: theme("rgba(100, 116, 139, 0.4)", [214, 158, 0], [185, 28, 28], "#64748b"),
+  dark: theme(
+    "rgba(200, 210, 230, 0.35)",
+    [
+      [83, 92, 145],
+      [146, 144, 195],
+    ],
+    "#aeb6c2",
+  ),
+  light: theme(
+    "rgba(100, 116, 139, 0.4)",
+    [
+      [146, 144, 195],
+      [83, 92, 145],
+      [27, 26, 85],
+      [7, 15, 43],
+    ],
+    "#64748b",
+  ),
 };
 
-/* The panel: its height between HMIN and HMAX px, with TOP_PAD px over the tallest loop and the
-   ruler's AXIS px under the line. Without the ruler the panel keeps FOOT px under the line. */
-export const HMIN = 120;
-export const HMAX = 460;
+/* The panel: one height at every zoom (the user, 2026-12-26: "set a specific height like genome
+   navigator"), with TOP_PAD px over the tallest loop and the ruler's AXIS px under the line.
+   Without the ruler the panel keeps FOOT px under the line. 70 px is the genome navigator's
+   height (the user, 2026-12-26, of 120 px: "lower the height more, you draw them too tall"); the
+   loops' and bows' heights below follow from it. */
+export const PANEL_H = 70;
 export const AXIS = 22;
 export const RULER_H = 22;
 export const TOP_PAD = 14;
@@ -50,8 +69,18 @@ export const FOOT = 4;
 /* Strokes: a node and the reference 3 px; the pointer finds a stroke within 6 px. */
 export const STROKE = 3;
 export const HIT = 6;
+/** The most a loop rises over the line. One that would rise more is drawn smaller, as a whole. */
+export const ROOM = PANEL_H - TOP_PAD - AXIS - STROKE;
 /** A site narrower than half a pixel is not drawn on its own. */
 export const FOLD_PX = 0.5;
+
+/* A site's shape (the user, 2026-12-26: "the circles, to show variants is bit unpleasant to look
+   at", pointing to the mock-up's "The ribbon opens"). "hump": a low smooth rise that leaves the
+   line level and comes back level, as that row drew a site. "loop": the circle on legs, as long
+   as the site's bases. */
+export const LOOP_STYLE = "hump" as "hump" | "loop";
+/** A hump is at least this many times as wide as it is tall. */
+export const HUMP_WIDE = 1.6;
 
 /* How a site's commonest version is laid out at a zoom. */
 export const LANE = 5; // px between lanes
@@ -63,7 +92,7 @@ export const MAX_LEGS = 240; // nor further apart than this
 export const LONG_PX = 6; // longer than its stretch by max(6 px, 30 %): a loop of its own
 export const LONG_FR = 0.3;
 export const BRANCH_ROOM = 120; // px of room along its base for a longer version's loop
-export const CAP_FR = 0.4; // a longer version is held to 40 % of the panel's most
+export const CAP_FR = 0.4; // a longer version is held to 40 % of the panel's height (a hump: of a loop's room)
 export const LANE_K = 0.3; // a lane version over a stretch under 1.5 px only from 0.3 px a base
 export const LANE_MIN = 1.5;
 export const STEP = 1.5; // px between the points of a curve
@@ -71,8 +100,14 @@ export const MAX_SAMPLES = 3000;
 export const MAX_DEPTH = 3;
 
 /* One look at every zoom. */
-export const SMALL_LOOP = 8; // px: the smallest loop of a site under 50 bases
-export const SIZE_UP = 1.8; // a site's smallest loop: logH of its size times this
+/* A site's smallest loop: logH of its size (8 to 40) times SIZE_UP, so that the largest sites'
+   just fills the panel's room; at most 1.8. A site under 50 bases: half of 50 bases' loop, at
+   least 4 px. */
+export const SIZE_UP = Math.min(1.8, ROOM / 40);
+export const SMALL_LOOP = Math.max(4, Math.round(SIZE_UP * 4.4));
+/* A deletion's bow: 22 % of its width, between these heights. */
+export const BOW_MAX = Math.min(64, Math.round(ROOM * 0.8));
+export const BOW_MIN = Math.min(16, Math.round(ROOM * 0.4));
 export const OWN_PX = 1; // a site under 50 bases is drawn on its own from 1 px
 export const FP_CLEAR = 1; // px kept between two loops
 export const DASH = [3, 2]; // a deletion's bow

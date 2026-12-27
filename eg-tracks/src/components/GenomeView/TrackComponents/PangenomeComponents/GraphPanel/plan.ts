@@ -1,16 +1,15 @@
 /* What both sources share: a site's smallest loop, the sites planned at a zoom, their shapes. Source page: claude-memory/diagrams/graph-view-play/index.html (the Combined row). */
 import {
-  AXIS,
   FOLD_PX,
-  HMAX,
   LARGE_MIN,
   LONG_FR,
   LONG_PX,
+  LOOP_STYLE,
   MIN_LEGS,
+  ROOM,
   SIZE_UP,
   SMALL_LOOP,
   STROKE,
-  TOP_PAD,
 } from "./constants";
 import { arcHalfAngle, logH, loopShape, lowerBound } from "./geometry";
 import type { LoopPts, Pt } from "./geometry";
@@ -235,13 +234,19 @@ export function spriteOf(m: ModelCore, c: number): Sprite | null {
         const n = t.sh.xs.length,
           xs = new Float64Array(n),
           hs = Float64Array.from(t.sh.hs);
+        /* taller than the panel's room: smaller as a whole, its feet where they are */
+        const f = t.top > ROOM ? ROOM / t.top : 1,
+          a = Math.min(t.sh.xs[0], t.sh.xs[n - 1]),
+          b = Math.max(t.sh.xs[0], t.sh.xs[n - 1]);
         let x0 = Infinity,
           x1 = -Infinity;
         for (let i = 0; i < n; i++) {
-          xs[i] = t.sh.xs[i] - t.mid;
+          xs[i] = fitX(t.sh.xs[i], a, b, f) - t.mid;
+          hs[i] *= f;
           x0 = Math.min(x0, xs[i]);
           x1 = Math.max(x1, xs[i]);
         }
+        t.top *= f;
         o = {
           lane: false,
           kTrue: hi,
@@ -359,16 +364,34 @@ function shapeAt(m: ModelCore, p: Plan, cap: number, k: number): Shape {
   }
   return s;
 }
-/** True scale up to the panel's height; a taller site keeps its shape and has its legs shortened to
-    fit (what stands on it keeps its size). ys: the share of the height shown. */
+/** x of a shape made smaller by f: what reaches past its feet [a, b] is drawn in by f, what lies
+    between them stays, so the feet keep their places on the line. A hump keeps its width: made
+    lower it is still a smooth rise, made narrower too it would be a spike. */
+const fitX = (x: number, a: number, b: number, f: number): number => (LOOP_STYLE === "hump" ? x : x < a ? a - (a - x) * f : x > b ? b + (x - b) * f : x);
+/** A shape made smaller as a whole by f: every height, and its reach past its feet [a, b]. */
+function fitted(s: Shape, a: number, b: number, f: number): Shape {
+  const P = (p: Pt): Pt => [fitX(p[0], a, b, f), p[1] * f];
+  return { nodes: s.nodes.map((nd) => ({ ...nd, pts: nd.pts.map(P) })), links: s.links.map((l) => l.map(P)), top: s.top * f, trunkTop: s.trunkTop * f };
+}
+/** True scale up to the panel's room. A taller site first has its legs shortened (what stands on
+    it keeps its size); if it is still too tall it is drawn smaller as a whole, to fit (the user,
+    2026-12-26: the panel's height never changes). The same site has the same shape wherever the
+    view is. ys: the share of the height shown. */
 export function shapesFor(m: ModelCore, plans: Plan[], k: number): { shapes: Shape[]; need: number; ys: number } {
-  const avail = HMAX - TOP_PAD - AXIS - STROKE;
+  const avail = ROOM;
   let need = 0;
   const shapes = plans.map((p) => {
     const s = shapeAt(m, p, Infinity, k);
     need = Math.max(need, s.top);
     if (s.top <= avail) return s;
-    return shapeAt(m, p, Math.round(Math.max(40, avail - (s.top - s.trunkTop))), k);
+    const key = p.c + ":fit:" + p.lane;
+    let fit = m.sm.shapes.get(key);
+    if (!fit) {
+      fit = shapeAt(m, p, Math.round(Math.max(avail / 2, avail - (s.top - s.trunkTop))), k);
+      if (fit.top > avail) fit = fitted(fit, Math.min(p.ax, p.bx), Math.max(p.ax, p.bx), avail / fit.top);
+      m.sm.shapes.set(key, fit);
+    }
+    return fit;
   });
   let shown = 0;
   for (const sh of shapes) shown = Math.max(shown, sh.top);

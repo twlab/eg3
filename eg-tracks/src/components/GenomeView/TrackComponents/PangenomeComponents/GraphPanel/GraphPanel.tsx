@@ -12,7 +12,7 @@
    at the edge brings the panel back to a view that left it.
    Up to GRAPH_LIVE_MAX_BP it is drawn from the graph itself, wider from the files made ahead. */
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { GROUNDS } from "./constants";
+import { GROUNDS, PANEL_H } from "./constants";
 import { fmt, sizeText } from "./geometry";
 import { GRAPH_LIVE_MAX_BP, GraphPanelData } from "./graphPanelData";
 import type { PanelPangenome, PanelState } from "./graphPanelData";
@@ -46,11 +46,8 @@ interface GraphPanelProps {
   scrollRoot: React.RefObject<HTMLDivElement | null>;
 }
 
-/** The panel with nothing to draw yet, and its height when hidden. */
-const EMPTY_H = 102;
-/** The panel grows at once and gets lower only after the view rested this long, so that the
-    tracks under it do not jump during a pan. */
-const LOWER_AFTER_MS = 700;
+/** The panel's height, with something drawn or not: it never changes (the user, 2026-12-26). */
+const EMPTY_H = PANEL_H;
 const SHOWN_KEY = "eg-pangenome-graph-panel";
 /** A notch of the wheel makes the panel's stretch this much wider or narrower (the navigator's). */
 const WHEEL_ZOOM_SPEED = 0.2;
@@ -135,7 +132,7 @@ function cardLines(hit: Hit): { title: string; lines: string[] } {
 
 export default function GraphPanel({ pangenome, width, legendWidth, darkTheme, getView, onSelect, scrollRoot }: GraphPanelProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  /* The panel's whole box hears the wheel and the presses: the canvas can be lower than it. */
+  /* The panel's whole box hears the wheel and the presses. */
   const panelRef = useRef<HTMLDivElement | null>(null);
   const boxRef = useRef<HTMLDivElement | null>(null);
   const selRef = useRef<HTMLDivElement | null>(null);
@@ -149,7 +146,6 @@ export default function GraphPanel({ pangenome, width, legendWidth, darkTheme, g
       return true;
     }
   });
-  const [height, setHeight] = useState(EMPTY_H);
   const [status, setStatus] = useState<{ state: PanelState; message?: string; fromFiles: boolean }>({ state: "ready", fromFiles: false });
   const [card, setCard] = useState<{ hit: Hit; x: number; y: number } | null>(null);
   const [pickNote, setPickNote] = useState<string | null>(null);
@@ -165,8 +161,6 @@ export default function GraphPanel({ pangenome, width, legendWidth, darkTheme, g
     hot: null as Hit | null,
     hotModel: null as GraphModel | null,
     raf: 0,
-    height: EMPTY_H,
-    lower: null as ReturnType<typeof setTimeout> | null,
     status: "ready|false|",
     own: null as Own | null,
     away: null as "left" | "right" | null,
@@ -324,23 +318,6 @@ export default function GraphPanel({ pangenome, width, legendWidth, darkTheme, g
       const what = `${frame?.kind ?? "nothing"}, ${Math.round(own.end - own.start)} bases${fresh ? ", a source seen for the first time" : ""}`;
       seen.__pgvGraphPanel = { frame, view: { contig: own.contig, start: own.start, end: own.end }, tracks: view, auto: own.auto, near: own.near, state: got.state, fromFiles: got.fromFiles, ms, slowest: slower ? ms : (before?.slowest ?? 0), slowestWas: slower ? what : (before?.slowestWas ?? ""), frames: (before?.frames ?? 0) + 1 };
     }
-    /* The box: taller at once, lower only after a rest. */
-    if (tall > now.height) {
-      if (now.lower) clearTimeout(now.lower);
-      now.lower = null;
-      now.height = tall;
-      setHeight(tall);
-    } else if (tall < now.height) {
-      if (now.lower) clearTimeout(now.lower);
-      now.lower = setTimeout(() => {
-        now.lower = null;
-        const rested = now.frame ? now.frame.height : EMPTY_H;
-        if (rested < now.height) {
-          now.height = rested;
-          setHeight(rested);
-        }
-      }, LOWER_AFTER_MS);
-    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -372,7 +349,6 @@ export default function GraphPanel({ pangenome, width, legendWidth, darkTheme, g
       heard.current?.removeEventListener("scroll", place);
       heard.current = null;
       if (now.raf) cancelAnimationFrame(now.raf);
-      if (now.lower) clearTimeout(now.lower);
       now.data?.dispose();
       now.data = null;
     },
@@ -574,7 +550,7 @@ export default function GraphPanel({ pangenome, width, legendWidth, darkTheme, g
         <div
           ref={panelRef}
           className="graph-panel-box"
-          style={{ width, height }}
+          style={{ width, height: EMPTY_H }}
           onContextMenu={(event) => event.preventDefault()}
           onPointerDown={onDown}
           onPointerMove={onMove}
