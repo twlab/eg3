@@ -72,6 +72,13 @@ const DEFAULT_CONTEXT_BP = 32;
     it the fetch, and a 1 Mb view ran the tab out of memory. Each haplotype's
     row says to zoom in instead (PangenomeTrackView). */
 export const PANGENOME_MAX_VIEW_BP = 150_000;
+/** The limit in force. In development a test may set another on the window, to time wider
+    views (testing/tools/browser/viewLimit.mjs). */
+const maxViewBp = (): number =>
+  ((import.meta as any).env?.DEV &&
+    typeof window !== "undefined" &&
+    (window as unknown as { __pgvMaxViewBp?: number }).__pgvMaxViewBp) ||
+  PANGENOME_MAX_VIEW_BP;
 
 /** What a band left unfetched for its width says of itself: the view's
     width and the limit, in bases. */
@@ -780,10 +787,10 @@ export async function fetchPangenomeData(
      base or so past the round number asked for (a typed region holds both
      its ends, and a zoom rounds its edges), and eg3's own zoom in from a
      300 kb view, 150,001 bases, is a 150 kb view. */
-  const pastLimit = Math.round(viewBp / 100) * 100 > PANGENOME_MAX_VIEW_BP;
+  const pastLimit = Math.round(viewBp / 100) * 100 > maxViewBp();
   const tooWide: TooWide | null =
     settings.mode !== "variants" && pastLimit
-      ? { viewBp, maxBp: PANGENOME_MAX_VIEW_BP }
+      ? { viewBp, maxBp: maxViewBp() }
       : null;
   const unfetched = tooWide ? { nodes: {}, edges: {}, paths: [], tooWide } : null;
 

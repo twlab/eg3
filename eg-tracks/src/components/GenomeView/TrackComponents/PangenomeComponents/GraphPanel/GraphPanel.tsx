@@ -10,11 +10,11 @@
    the wheel zooms the panel in and out about the pointer, a drag with the left button selects a
    stretch that the tracks then show, a drag with the right button moves the panel, and an arrow
    at the edge brings the panel back to a view that left it.
-   Up to GRAPH_LIVE_MAX_BP it is drawn from the graph itself, wider from the files made ahead. */
+   Up to graphLiveMaxBp() it is drawn from the graph itself, wider from the files made ahead. */
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { GROUNDS, PANEL_H } from "./constants";
 import { fmt, sizeText } from "./geometry";
-import { GRAPH_LIVE_MAX_BP, GraphPanelData } from "./graphPanelData";
+import { graphLiveMaxBp, GraphPanelData } from "./graphPanelData";
 import type { PanelPangenome, PanelState } from "./graphPanelData";
 import { canvasMeasure, drawFrame, hitTest, layoutFrame, makeGraphModel } from "./index";
 import type { Frame, GraphModel, GraphSource, Hit } from "./index";
@@ -187,7 +187,7 @@ export default function GraphPanel({ pangenome, width, legendWidth, darkTheme, g
   const keepNear = (own: Own, view: PanelView): boolean => {
     if (!own.near || !own.auto) return false;
     const inside = view.start >= own.start && view.end <= own.end;
-    const wide = Math.min(GRAPH_LIVE_MAX_BP, own.hi - own.lo);
+    const wide = Math.min(graphLiveMaxBp(), own.hi - own.lo);
     if (inside && Math.round(own.end - own.start) === Math.round(wide)) return false;
     if (inside && view.end - view.start > wide) return false;
     const mid = (view.start + view.end) / 2;
@@ -519,9 +519,7 @@ export default function GraphPanel({ pangenome, width, legendWidth, darkTheme, g
   return (
     <div className={`graph-panel${darkTheme ? " graph-panel-dark" : ""}`} style={{ width: width + legendWidth }} data-graph-panel={status.state}>
       <div className="graph-panel-legend" style={{ width: legendWidth, display: legendWidth > 0 ? undefined : "none" }}>
-        <span className="graph-panel-name">Graph</span>
         {status.state === "loading" && <span className="graph-panel-chip">loading</span>}
-        {status.state === "ready" && <span className="graph-panel-from">{status.fromFiles ? "from the graph files" : "from the graph"}</span>}
       </div>
       {/* The panel: the graph, the view's box, a selection, the notes. */}
       <div
@@ -547,7 +545,7 @@ export default function GraphPanel({ pangenome, width, legendWidth, darkTheme, g
           {status.state === "no-files" && (
             <div className="graph-panel-note">
               <span>
-                A stretch wider than {sizeText(GRAPH_LIVE_MAX_BP)} is drawn from this pangenome&apos;s graph files, which were not found. Zoom in with the wheel, or choose the three files.
+                A stretch wider than {sizeText(graphLiveMaxBp())} is drawn from this pangenome&apos;s graph files, which were not found. Zoom in with the wheel, or choose the three files.
               </span>
               {pickFiles}
             </div>

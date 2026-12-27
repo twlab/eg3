@@ -9,6 +9,9 @@ import type { FileSites, GraphBand, GraphSource } from "./types";
 
 /** The widest view drawn from the graph itself; wider ones are drawn from the files. */
 export const GRAPH_LIVE_MAX_BP = 150_000;
+/** The limit in force. In development a test may set another on the window, to time wider
+    stretches (testing/tools/browser/viewLimit.mjs). */
+export const graphLiveMaxBp = (): number => ((import.meta as any).env?.DEV && typeof window !== "undefined" && (window as unknown as { __pgvGraphLiveMaxBp?: number }).__pgvGraphLiveMaxBp) || GRAPH_LIVE_MAX_BP;
 /** How far off the reference the panel's band reaches, in bases. The rows' fetch reaches 32: a
     hidden haplotype's long insertion is cut there and would be missing from the panel. */
 export const GRAPH_REACH_BP = 5_000;
@@ -121,7 +124,7 @@ export class GraphPanelData {
   sourceFor(start: number, end: number, width: number): PanelSource {
     const bases = end - start;
     if (!(bases > 0) || !(width > 0)) return { state: "loading", source: null, fromFiles: false };
-    return Math.round(bases) > GRAPH_LIVE_MAX_BP ? this.fromFiles(start, end, bases / width) : this.fromBand(start, end);
+    return Math.round(bases) > graphLiveMaxBp() ? this.fromFiles(start, end, bases / width) : this.fromBand(start, end);
   }
 
   /* ── Close in: a band from the worker ───────────────────────────────────── */
