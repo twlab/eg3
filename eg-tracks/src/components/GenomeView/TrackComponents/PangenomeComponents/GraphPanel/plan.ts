@@ -49,6 +49,8 @@ export interface Shape {
   links: Pt[][];
   top: number;
   trunkTop: number;
+  /** The curve of its commonest version when that is a loop: what its see-through fill lies under. */
+  trunk?: Pt[];
   /** Its reach in x, kept once worked out. */
   fx0?: number;
   fx1?: number;
@@ -371,7 +373,7 @@ const fitX = (x: number, a: number, b: number, f: number): number => (LOOP_STYLE
 /** A shape made smaller as a whole by f: every height, and its reach past its feet [a, b]. */
 function fitted(s: Shape, a: number, b: number, f: number): Shape {
   const P = (p: Pt): Pt => [fitX(p[0], a, b, f), p[1] * f];
-  return { nodes: s.nodes.map((nd) => ({ ...nd, pts: nd.pts.map(P) })), links: s.links.map((l) => l.map(P)), top: s.top * f, trunkTop: s.trunkTop * f };
+  return { nodes: s.nodes.map((nd) => ({ ...nd, pts: nd.pts.map(P) })), links: s.links.map((l) => l.map(P)), top: s.top * f, trunkTop: s.trunkTop * f, trunk: s.trunk?.map(P) };
 }
 /** True scale up to the panel's room. A taller site first has its legs shortened (what stands on
     it keeps its size); if it is still too tall it is drawn smaller as a whole, to fit (the user,

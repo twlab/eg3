@@ -48,7 +48,6 @@ interface GraphPanelProps {
 
 /** The panel's height, with something drawn or not: it never changes (the user, 2026-12-26). */
 const EMPTY_H = PANEL_H;
-const SHOWN_KEY = "eg-pangenome-graph-panel";
 /** A notch of the wheel makes the panel's stretch this much wider or narrower (the navigator's). */
 const WHEEL_ZOOM_SPEED = 0.2;
 /** The narrowest stretch the panel zooms in to, in bases. */
@@ -139,13 +138,6 @@ export default function GraphPanel({ pangenome, width, legendWidth, darkTheme, g
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   /* This reference's graph files chosen so far, while the three are not all there. */
   const pickedSoFar = useRef<File[]>([]);
-  const [shown, setShown] = useState(() => {
-    try {
-      return localStorage.getItem(SHOWN_KEY) !== "hidden";
-    } catch {
-      return true;
-    }
-  });
   const [status, setStatus] = useState<{ state: PanelState; message?: string; fromFiles: boolean }>({ state: "ready", fromFiles: false });
   const [card, setCard] = useState<{ hit: Hit; x: number; y: number } | null>(null);
   const [pickNote, setPickNote] = useState<string | null>(null);
@@ -174,14 +166,12 @@ export default function GraphPanel({ pangenome, width, legendWidth, darkTheme, g
     pangenome,
     width,
     darkTheme,
-    shown,
   });
   live.current.getView = getView;
   live.current.onSelect = onSelect;
   live.current.pangenome = pangenome;
   live.current.width = width;
   live.current.darkTheme = darkTheme;
-  live.current.shown = shown;
 
   /* The panel's stretch for the contig the tracks are on: the whole contig to begin with. */
   const ownOf = (view: PanelView): Own => {
@@ -212,7 +202,7 @@ export default function GraphPanel({ pangenome, width, legendWidth, darkTheme, g
   const place = useCallback(() => {
     const now = live.current;
     const box = boxRef.current;
-    const view = now.shown && now.width > 0 ? now.getView() : null;
+    const view = now.width > 0 ? now.getView() : null;
     if (!box || !view) return;
     const own = ownOf(view);
     if (keepNear(own, view)) schedule();
@@ -246,7 +236,7 @@ export default function GraphPanel({ pangenome, width, legendWidth, darkTheme, g
     const now = live.current;
     now.raf = 0;
     const canvas = canvasRef.current;
-    if (!canvas || !now.shown || !(now.width > 0)) return;
+    if (!canvas || !(now.width > 0)) return;
     const view = now.getView();
     if (!view) return;
     const began = performance.now();
@@ -380,7 +370,7 @@ export default function GraphPanel({ pangenome, width, legendWidth, darkTheme, g
   /* The wheel zooms about the pointer. Heard natively: React's wheel cannot stop the page's scroll. */
   useEffect(() => {
     const panel = panelRef.current;
-    if (!panel || !shown) return;
+    if (!panel) return;
     const onWheel = (event: WheelEvent) => {
       const own = live.current.own;
       if (!own || !event.deltaY) return;
@@ -404,7 +394,7 @@ export default function GraphPanel({ pangenome, width, legendWidth, darkTheme, g
     panel.addEventListener("wheel", onWheel, { passive: false });
     return () => panel.removeEventListener("wheel", onWheel);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shown]);
+  }, []);
 
   const showSelection = (x0: number | null, x1 = 0) => {
     const sel = selRef.current;
@@ -485,16 +475,6 @@ export default function GraphPanel({ pangenome, width, legendWidth, darkTheme, g
     moveOwn(mid - half, mid + half);
   };
 
-  const toggle = () => {
-    const next = !shown;
-    setShown(next);
-    try {
-      localStorage.setItem(SHOWN_KEY, next ? "shown" : "hidden");
-    } catch {
-      /* A browser that keeps nothing: the choice lasts the session. */
-    }
-  };
-
   const onPick = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const list = Array.from(event.target.files ?? []);
     event.target.value = "";
@@ -540,14 +520,11 @@ export default function GraphPanel({ pangenome, width, legendWidth, darkTheme, g
     <div className={`graph-panel${darkTheme ? " graph-panel-dark" : ""}`} style={{ width: width + legendWidth }} data-graph-panel={status.state}>
       <div className="graph-panel-legend" style={{ width: legendWidth, display: legendWidth > 0 ? undefined : "none" }}>
         <span className="graph-panel-name">Graph</span>
-        <button type="button" className="graph-panel-toggle" onClick={toggle} title={shown ? "Hide the graph panel" : "Show the graph panel"}>
-          {shown ? "hide" : "show"}
-        </button>
-        {shown && status.state === "loading" && <span className="graph-panel-chip">loading</span>}
-        {shown && status.state === "ready" && <span className="graph-panel-from">{status.fromFiles ? "from the graph files" : "from the graph"}</span>}
+        {status.state === "loading" && <span className="graph-panel-chip">loading</span>}
+        {status.state === "ready" && <span className="graph-panel-from">{status.fromFiles ? "from the graph files" : "from the graph"}</span>}
       </div>
-      {shown ? (
-        <div
+      {/* The panel: the graph, the view's box, a selection, the notes. */}
+      <div
           ref={panelRef}
           className="graph-panel-box"
           style={{ width, height: EMPTY_H }}
@@ -586,13 +563,8 @@ export default function GraphPanel({ pangenome, width, legendWidth, darkTheme, g
               <span className="graph-panel-warn">The graph could not be read here: {status.message}</span>
             </div>
           )}
-        </div>
-      ) : legendWidth > 0 ? null : (
-        <button type="button" className="graph-panel-toggle" onClick={toggle}>
-          show the graph panel
-        </button>
-      )}
-      {card && told && shown && (
+      </div>
+      {card && told && (
         <div className="graph-panel-card" style={{ left: cardLeft, top: card.y + 16 }}>
           <div className="graph-panel-card-title">{told.title}</div>
           {told.lines.map((line, i) => (

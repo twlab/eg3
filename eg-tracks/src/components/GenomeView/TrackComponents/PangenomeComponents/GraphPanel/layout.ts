@@ -129,6 +129,8 @@ export interface Frame {
   links: Pt[][];
   /** Loops under their true size: one stroke each, on screen. */
   sprites: { key: number; pts: Pt[]; colour: string }[];
+  /** The curve each hill's see-through fill lies under, on screen, with the hill's colour. */
+  domes: { pts: Pt[]; colour: string }[];
   strands: Strand[];
   rings: { pts: Pt[]; colour: string }[];
   /** The ridge's thickness per pixel, and the sites per pixel it was made from (before smoothing). */
@@ -269,18 +271,23 @@ export function layoutFrame(model: GraphModel, view: GraphView, opts: LayoutOpti
   }
 
   /* loops under their smallest height: one stroke each */
-  const sprites: Frame["sprites"] = [];
+  const sprites: Frame["sprites"] = [],
+    domes: Frame["domes"] = [];
   for (const d of placed) {
     if (d.full || d.x1 < -40 || d.x0 > W + 40) continue;
     const sp = d.sp as LoopSprite;
     d.pts = Array.from(sp.xs, (x, i) => [d.mid + x, base - sp.hs[i]] as Pt);
-    sprites.push({ key: d.c, pts: d.pts, colour: heat(theme, sp.haps, m.haplotypes) });
+    const colour = heat(theme, sp.haps, m.haplotypes);
+    sprites.push({ key: d.c, pts: d.pts, colour });
+    domes.push({ pts: d.pts, colour });
   }
   /* loops at true size: the band's nodes, the files' one stroke */
   const strands: Strand[] = [];
   for (let j = 0; j < placed.length; j++) {
     const d = placed[j];
     if (!d.full) continue;
+    const trunk = (d.shape as Shape).trunk;
+    if (trunk && !d.sp.lane && inView(trunk)) domes.push({ pts: trunk.map(P), colour: heat(theme, d.sp.haps, m.haplotypes) });
     for (const nd of (d.shape as Shape).nodes) {
       if (!inView(nd.pts)) continue;
       const pts = nd.pts.map(P);
@@ -310,9 +317,8 @@ export function layoutFrame(model: GraphModel, view: GraphView, opts: LayoutOpti
   const boxes: { d: Cand | null; x0: number; x1: number; y0: number; y1: number }[] = placed.map((d) => ({ d, x0: d.x0, x1: d.x1, y0: base - d.top, y1: base }));
   for (const d of dels) boxes.push({ d: null, x0: SX(d.a), x1: SX(d.b), y0: base - bowTop(d.a, d.b, k), y1: base });
   const done: { x0: number; x1: number; y0: number; y1: number }[] = [];
-  /* the note at the top right keeps its place: no size label on it */
-  const note = ys < 1 ? "heights shown at " + (ys >= 0.1 ? Math.round(ys * 100) : (ys * 100).toFixed(1)) + "%" : null;
-  if (note) done.push({ x0: W - 8 - measure(note), x1: W - 8, y0: 6, y1: 18 });
+  /* no note on shrunk heights (the user, 2026-12-26: "remove height shown"); heightScale still says it */
+  const note: string | null = null;
   const labels: Frame["labels"] = [];
   const lab = placed
     .filter((d) => m.csize[d.c] >= LARGE_MIN && (d.x0 + d.x1) / 2 > 0 && (d.x0 + d.x1) / 2 < W)
@@ -346,6 +352,7 @@ export function layoutFrame(model: GraphModel, view: GraphView, opts: LayoutOpti
     refSegs,
     links,
     sprites,
+    domes,
     strands,
     rings,
     ridge,

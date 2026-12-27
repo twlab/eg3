@@ -158,6 +158,7 @@ function fileShape(m: FilesModel, p: Plan, cap: number, k: number): Shape {
     out.links.push(...lane.links);
   }
   const pts: Pt[] = Array.from(X1, (x, i) => [x, Y1[i]] as Pt);
+  if (p.kind === "loop") out.trunk = pts;
   out.nodes.push({ seg: -1, pts, haps: s.topHaplotypes });
   for (const q of pts) if (q[1] > out.top) out.top = q[1];
   for (const l of out.links) for (const q of l) if (q[1] > out.top) out.top = q[1];

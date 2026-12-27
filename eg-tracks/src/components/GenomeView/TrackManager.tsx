@@ -5700,7 +5700,9 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
           onRegionSelected={onRegionSelected}
         />
       )}
-      {graphPanelOf && windowWidthRef.current > 0 && userViewRegion && (
+      {/* Shown and hidden as the genome navigator is: it has no switch of its own (the
+          user, 2026-12-26). */}
+      {graphPanelOf && showGenomeNav && windowWidthRef.current > 0 && userViewRegion && (
         <GraphPanel
           pangenome={graphPanelOf}
           width={windowWidthRef.current}

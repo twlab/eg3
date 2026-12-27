@@ -66,11 +66,38 @@ export const RULER_H = 22;
 export const TOP_PAD = 14;
 export const FOOT = 4;
 
-/* Strokes: a node and the reference 3 px; the pointer finds a stroke within 6 px. */
-export const STROKE = 3;
+/* Strokes (the user, 2026-12-26: "make the drawing less thick, like the hills, the connectors,
+   grey jump connects between node"): a node or a hill 1.75 px (it was 3), a grey link 0.9 px
+   (1.25), a deletion's bow 1 px (1.5). The reference line stays 3 px, with REF_FOOT px kept under
+   its middle. The pointer finds a stroke within 6 px. */
+export const STROKE = 1.75;
+export const REF_W = 3;
+export const REF_FOOT = 3;
+export const LINK_W = 0.9;
+export const BOW_W = 1;
 export const HIT = 6;
 /** The most a loop rises over the line. One that would rise more is drawn smaller, as a whole. */
-export const ROOM = PANEL_H - TOP_PAD - AXIS - STROKE;
+export const ROOM = PANEL_H - TOP_PAD - AXIS - REF_FOOT;
+
+/* The glass look (the user, 2026-12-26: "a little 3d? some outline glow? some glass style
+   frudiger aero"). Each stroke has a soft glow round it and a thin light line along its top; the
+   reference line is shaded light to dark across its width; a hill has a see-through fill under
+   it, stronger at its top. GLASS false draws the flat strokes. */
+export const GLASS = true as boolean;
+export const GLOW_PX = 3; // the glow reaches this far past a stroke, in all
+export const GLOW_ALPHA = 0.16;
+export const SHINE_ALPHA = 0.5; // the light line along a stroke's top
+export const DOME_TOP_ALPHA = 0.3; // a hill's fill at its top
+export const DOME_FOOT_ALPHA = 0.04; // and at the line
+/* The aura over the ridge (the user, 2026-12-26: "make the higher denisty areas like the black,
+   exude a bigger and intense aura"): a haze in the scale's colour rising from the line, from
+   AURA_PX[0] px tall at AURA_ALPHA[0] where few sites are to AURA_PX[1] px at AURA_ALPHA[1]
+   where the most are. */
+export const AURA_PX = [2, 18];
+export const AURA_ALPHA = [0.05, 0.7];
+export const AURA_LEVELS = 24;
+/** The reference line across its width: top, middle (BLUE), bottom. */
+export const REF_GLASS = ["#7dbcff", "#0762E5", "#0346a6"];
 /** A site narrower than half a pixel is not drawn on its own. */
 export const FOLD_PX = 0.5;
 
@@ -85,7 +112,7 @@ export const HUMP_WIDE = 1.6;
 /* How a site's commonest version is laid out at a zoom. */
 export const LANE = 5; // px between lanes
 export const END_GAP = STROKE / 2 + 0.5; // a node's stroke stops this short of each end
-export const DOT_R = 1.5; // a node too short for a stroke: a dot
+export const DOT_R = 1.25; // a node too short for a stroke: a dot
 export const WIDE_FREE = 160; // px: up to this wide a loop ignores its neighbours' room
 export const MIN_LEGS = 14; // px: a loop's legs never closer than this
 export const MAX_LEGS = 240; // nor further apart than this

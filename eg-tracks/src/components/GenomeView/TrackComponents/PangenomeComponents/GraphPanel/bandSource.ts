@@ -621,6 +621,7 @@ function siteShape(m: BandModel, c: number, k: number, cap: number, info: Plan):
     }
     cv = mkCurve(X1, Y1, ax > bx ? -1 : 1);
     cv.noDown = true;
+    out.trunk = Array.from(X1, (x, i) => [x, Y1[i]] as Pt);
   } else {
     const lane = laneCurve(lo, hi, len, info.lane);
     if (ax > bx) lane.X1.reverse();
