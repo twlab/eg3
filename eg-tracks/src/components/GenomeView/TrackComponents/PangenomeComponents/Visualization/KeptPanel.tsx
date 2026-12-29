@@ -2,9 +2,9 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react"
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import CardPanelContext from "../../../../../lib/CardPanelContext";
-import { CARD_MIN, cardBox, placeCard } from "./cardPlace";
+import { CARD_FIXED, CARD_MIN, cardBox, cardPlaceAt } from "./cardPlace";
 import type { CardPlace, CardSize } from "./cardPlace";
-import { cardSize, saveCardSize } from "./cardSize";
+import { cardSize, cardSlot, saveCardSize, saveCardSlot } from "./cardSize";
 
 /* ══════════════════════════════════════════════════════════════════════════
    The card a click keeps, where the hover card was.
@@ -40,7 +40,8 @@ interface Opened {
 
 const openAt = (n: number, x: number, y: number, floor: number | undefined, floorHeight: number | undefined): Opened => {
   const box = cardBox(cardSize(), floor, window.innerWidth, window.innerHeight, floorHeight);
-  return { n, box, place: placeCard(x, y, box, window.innerWidth, window.innerHeight) };
+  /* At the slot, never aside: see cardPlace.ts. */
+  return { n, box, place: cardPlaceAt(cardSlot(), x, y, box, window.innerWidth, window.innerHeight, false) };
 };
 
 export default function KeptPanel({
@@ -99,6 +100,53 @@ export default function KeptPanel({
     return () => {
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("pointerdown", onPress, true);
+    };
+  }, []);
+
+  /* Where the user drags it is the slot of every card from then on
+     (cardPlace.ts CARD_FIXED). The app's panel moves itself and says
+     nothing of it, so the card is measured when it opens and again at the
+     end of a press that began on it: what it moved by is what the slot
+     moves by. A card that only opened away from the slot, to keep clear
+     of the pointer, moves nothing. */
+  const openedAt = useRef<{ left: number; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const card = root.current?.firstElementChild ?? root.current;
+    const rect = card?.getBoundingClientRect();
+    openedAt.current = rect ? { left: rect.left, top: rect.top } : null;
+  }, [opened]);
+  const placed = useRef(opened.place);
+  const moved = useRef<{ left: number; top: number } | null>(null);
+  if (placed.current !== opened.place) moved.current = null;
+  placed.current = opened.place;
+  useEffect(() => {
+    if (!CARD_FIXED) return;
+    let pressed = false;
+    const onDown = (event: PointerEvent) => {
+      pressed = !!root.current?.contains(event.target as Node);
+    };
+    const onUp = () => {
+      if (!pressed) return;
+      pressed = false;
+      requestAnimationFrame(() => {
+        const rect = (root.current?.firstElementChild ?? root.current)?.getBoundingClientRect();
+        const was = openedAt.current;
+        if (!rect || !was) return;
+        /* From where it opened, however many drags ago. */
+        const next = { left: Math.round(placed.current.left + rect.left - was.left), top: Math.round(placed.current.top + rect.top - was.top) };
+        const last = moved.current ?? placed.current;
+        if (Math.abs(next.left - last.left) < 2 && Math.abs(next.top - last.top) < 2) return;
+        moved.current = next;
+        saveCardSlot(next);
+      });
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    document.addEventListener("pointerup", onUp, true);
+    document.addEventListener("mouseup", onUp, true);
+    return () => {
+      document.removeEventListener("pointerdown", onDown, true);
+      document.removeEventListener("pointerup", onUp, true);
+      document.removeEventListener("mouseup", onUp, true);
     };
   }, []);
 

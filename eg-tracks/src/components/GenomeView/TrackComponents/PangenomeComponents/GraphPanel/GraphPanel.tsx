@@ -34,10 +34,10 @@ export interface PanelView {
 interface GraphPanelProps {
   /** The opened pangenome and its reference sample; the contig comes with the view. */
   pangenome: Omit<PanelPangenome, "contig">;
-  /** The data area's width in px: the tracks', without the legend column. */
+  /** The panel's width in px: the whole width, the legend column's too, as the genome
+      navigator's is (the user, 2026-12-28: "make the pangenome graph bar the whole width").
+      Until then it began after the legend column, which held only the "loading" chip. */
   width: number;
-  /** The legend column's width in px; 0 when the legends are inside the tracks. */
-  legendWidth: number;
   darkTheme: boolean;
   /** Where the tracks' view is now; asked on every frame of a pan, to place its box. */
   getView: () => PanelView | null;
@@ -130,7 +130,7 @@ function cardLines(hit: Hit): { title: string; lines: string[] } {
   return { title: stretch(hit.contig, site.from, site.to), lines };
 }
 
-export default function GraphPanel({ pangenome, width, legendWidth, darkTheme, getView, onSelect, scrollRoot }: GraphPanelProps) {
+export default function GraphPanel({ pangenome, width, darkTheme, getView, onSelect, scrollRoot }: GraphPanelProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   /* The panel's whole box hears the wheel and the presses. */
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -518,10 +518,7 @@ export default function GraphPanel({ pangenome, width, legendWidth, darkTheme, g
   );
 
   return (
-    <div className={`graph-panel${darkTheme ? " graph-panel-dark" : ""}`} style={{ width: width + legendWidth }} data-graph-panel={status.state}>
-      <div className="graph-panel-legend" style={{ width: legendWidth, display: legendWidth > 0 ? undefined : "none" }}>
-        {status.state === "loading" && <span className="graph-panel-chip">loading</span>}
-      </div>
+    <div className={`graph-panel${darkTheme ? " graph-panel-dark" : ""}`} style={{ width }} data-graph-panel={status.state}>
       {/* The panel: the graph, the view's box, a selection, the notes. */}
       <div
           ref={panelRef}
@@ -538,6 +535,7 @@ export default function GraphPanel({ pangenome, width, legendWidth, darkTheme, g
           <canvas ref={canvasRef} className="graph-panel-canvas" />
           <div ref={boxRef} className="graph-panel-view" />
           <div ref={selRef} className="graph-panel-selection" />
+          {status.state === "loading" && <span className="graph-panel-chip">loading</span>}
           {away && (
             <button type="button" className={`graph-panel-goto graph-panel-goto-${away}`} onClick={goToView} title="Bring the panel to the view">
               {away === "left" ? "◀ view" : "view ▶"}

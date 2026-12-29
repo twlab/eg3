@@ -25,6 +25,33 @@
    it is beside the pointer, so it does not cover it.
    ══════════════════════════════════════════════════════════════════════════ */
 
+/* ONE PLACE (since 2026-12-28, to be tried; the user: "i am thinking of
+   placing a fixed position for the popup hover/click ... default pos top
+   left near the version corner ... like a sticky on always on screen ...
+   implement it and i can test it"). With CARD_FIXED the hover card and the
+   card a click keeps are drawn at one slot of the window, whatever is
+   under the pointer and however the page is scrolled: the middle of the
+   window's top edge (the user, 2026-12-28, after a day at the top left
+   corner: "try top center for popup") until the user drags a kept card
+   elsewhere, which moves the
+   slot for every card from then on (cardSize.ts keeps it in the browser).
+   Only a hover card that would lie under the pointer leaves the slot: it
+   goes to the same height on the other side of the window, and beside the
+   pointer by the rule above if it would be under it there too. A kept card
+   never leaves it: it is taller than the hover card it takes the place
+   of, so for a day it stepped aside where the hover card had not, and
+   opened at the top right over a hover card at the top left (the user,
+   2026-12-28: "why does clicking open top right but hover top left?").
+   With CARD_FIXED false every card is beside the pointer again, as it
+   was. */
+export const CARD_FIXED = true;
+
+export interface CardSlot {
+  /** Null: in the middle of the window's width, whatever the card's. */
+  left: number | null;
+  top: number;
+}
+
 export type CardSide = "below" | "above";
 
 export interface CardSize {
@@ -72,6 +99,23 @@ export function slideTop(y: number, height: number, windowHeight: number, gap: n
   return { side, top };
 }
 
+/** The slot until the user moves it: the middle of the window's top
+    edge. */
+export const CARD_SLOT_DEFAULT: CardSlot = { left: null, top: CARD_EDGE };
+
+/** The slot written in the browser's store, read back: the default for
+    anything that is not a place in a window. */
+export function parseCardSlot(text: string | null | undefined): CardSlot {
+  if (!text) return CARD_SLOT_DEFAULT;
+  try {
+    const { left, top } = JSON.parse(text) ?? {};
+    const ok = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 20000;
+    return ok(left) && ok(top) ? { left: Math.round(left), top: Math.round(top) } : CARD_SLOT_DEFAULT;
+  } catch {
+    return CARD_SLOT_DEFAULT;
+  }
+}
+
 /** The size written in the browser's store, read back: the default for
     anything that is not two sizes a card can have. */
 export function parseCardSize(text: string | null | undefined): CardSize {
@@ -102,8 +146,27 @@ export interface CardPlace {
   side: CardSide;
 }
 
+/** Where a card's box goes at the slot, with the pointer at (x, y): in
+    the window whatever the slot kept, and with `aside` (the hover card)
+    never under the pointer. */
+export function slotPlace(slot: CardSlot, x: number, y: number, box: CardSize, windowWidth: number, windowHeight: number, aside = true): CardPlace {
+  const inside = (at: number, size: number, room: number) => Math.max(CARD_EDGE, Math.min(at, room - CARD_EDGE - size));
+  const top = inside(slot.top, box.height, windowHeight);
+  const under = (left: number) => x >= left - CARD_GAP && x <= left + box.width + CARD_GAP && y >= top - CARD_GAP && y <= top + box.height + CARD_GAP;
+  const left = inside(slot.left ?? Math.round((windowWidth - box.width) / 2), box.width, windowWidth);
+  if (!aside || !under(left)) return { left, top, side: "below" };
+  const across = inside(windowWidth - left - box.width, box.width, windowWidth);
+  return under(across) ? placeCard(x, y, box, windowWidth, windowHeight) : { left: across, top, side: "below" };
+}
+
 /** Where a card's box goes for the pointer at (x, y): the hover card's
     place, and the kept card's. */
+export function cardPlaceAt(slot: CardSlot, x: number, y: number, box: CardSize, windowWidth: number, windowHeight: number, aside = true): CardPlace {
+  return CARD_FIXED ? slotPlace(slot, x, y, box, windowWidth, windowHeight, aside) : placeCard(x, y, box, windowWidth, windowHeight);
+}
+
+/** A card beside the pointer at (x, y): every card's place until
+    2026-12-28, and a card's that would lie under the pointer at the slot. */
 export function placeCard(x: number, y: number, box: CardSize, windowWidth: number, windowHeight: number): CardPlace {
   let left = x + CARD_GAP;
   if (left + box.width > windowWidth - CARD_EDGE) left = Math.max(CARD_EDGE, x - CARD_GAP - box.width);

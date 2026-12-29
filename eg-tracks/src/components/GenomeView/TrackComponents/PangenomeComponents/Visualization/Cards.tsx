@@ -1,15 +1,15 @@
 import { forwardRef, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { cardBox, placeCard } from "./cardPlace";
-import { useCardSize } from "./cardSize";
+import { cardBox, cardPlaceAt } from "./cardPlace";
+import { cardSlot, useCardSize } from "./cardSize";
 import { SiteDrawing } from "./siteDrawing";
 import type { SiteDrawingData } from "./siteDrawing";
 import { SiteGraph } from "./SiteGraphView";
 import type { SiteGraphCard } from "./SiteGraphView";
 import { ReverseAlign } from "./ReverseAlignCard";
 import type { ReverseAlignProps } from "./ReverseAlignCard";
-import { PAIR_CARD_WIDTH, PairAlign } from "./PairAlignView";
+import { PairAlign, pairCardWidth } from "./PairAlignView";
 import type { PairCard } from "./PairAlignView";
 
 /* ══════════════════════════════════════════════════════════════════════════
@@ -43,6 +43,14 @@ export interface CardContent {
       haplotype's, one row each (pairAlign.ts), under the title. */
   pair?: PairCard;
   lines: ReactNode[];
+  /** Lines the kept card alone shows, under `lines`. The hover card of a
+      base, an insertion, a deletion or a bin with the bases round the
+      pointer is its title and those bases (the user, 2026-12-27: "in the
+      popup card, remove the the info under allele comparison"); what the
+      lines said is on the card a click keeps. */
+  more?: ReactNode[];
+  /** The lists are the kept card's alone: only there can one be opened. */
+  groupsKept?: boolean;
   /** What the card can do, as a button under its lines: "Zoom in here",
       on a zoomed-out bar's bin. On the kept card only. */
   action?: { label: string; run: () => void };
@@ -70,7 +78,7 @@ export interface CardContent {
     width and neither wraps nor, in the hover card, scrolls; a site's
     graph's, which is fitted to the window before the card opens; and the
     two rows of bases round the pointer, which do not wrap. */
-export const cardFloor = (card: CardContent): number | undefined => (card.alignment || card.graph ? card.width : card.pair ? PAIR_CARD_WIDTH : undefined);
+export const cardFloor = (card: CardContent): number | undefined => (card.alignment || card.graph ? card.width : card.pair ? pairCardWidth(card.pair.data.ref.length) : undefined);
 /** The height a card is at least drawn at: a site's graph's, with its row
     of options. */
 export const cardFloorHeight = (card: CardContent): number | undefined => (card.graph ? card.height : undefined);
@@ -92,13 +100,21 @@ export function CardBody({
   return (
     <>
       {/* A site's card has no words above its drawing (siteDrawing.tsx). */}
-      {card.title && <div className="pgv-tooltip-title">{card.title}</div>}
+      {/* One line over the bases, cut with "…" if it is longer: such
+          cards are all one height (PairAlignView.tsx). */}
+      {card.title && <div className={card.pair ? "pgv-tooltip-title pgv-title-line" : "pgv-tooltip-title"}>{card.title}</div>}
       {card.pair && <PairAlign {...card.pair} />}
       {card.lines.map((line, index) => (
         <div key={index} className="pgv-section-line">
           {line}
         </div>
       ))}
+      {kept &&
+        card.more?.map((line, index) => (
+          <div key={`more-${index}`} className="pgv-section-line">
+            {line}
+          </div>
+        ))}
       {card.drawing && <SiteDrawing data={card.drawing} kept={kept} />}
       {card.graph && <SiteGraph key={card.graph.data.key} {...card.graph} />}
       {card.alignment && <ReverseAlign {...card.alignment} kept={kept} />}
@@ -107,7 +123,7 @@ export function CardBody({
           {card.action.label}
         </button>
       )}
-      {card.groups.map((group) => (
+      {(kept || !card.groupsKept ? card.groups : []).map((group) => (
         <div key={group.head}>
           <div className="pgv-section-head">{group.head}</div>
           {group.items.length === 0 ? (
@@ -187,12 +203,12 @@ export const HoverCard = forwardRef<HoverCardHandle>(function HoverCard(_props, 
      no layout. */
   const size = useRef({ width: 0, height: 0 });
   const boxOf = (card: CardContent) => cardBox(kept, cardFloor(card), window.innerWidth, window.innerHeight);
-  /* Beside the pointer, below it or above it by the pointer's height in
-     the window alone: where the kept card will open. */
+  /* At the cards' slot in the window (cardPlace.ts CARD_FIXED), or beside
+     the pointer: where the kept card will open. */
   const place = () => {
     const element = box.current;
     if (!element) return;
-    const { left, top } = placeCard(at.current.x, at.current.y, size.current, window.innerWidth, window.innerHeight);
+    const { left, top } = cardPlaceAt(cardSlot(), at.current.x, at.current.y, size.current, window.innerWidth, window.innerHeight);
     element.style.left = `${left}px`;
     element.style.top = `${top}px`;
   };

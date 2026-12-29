@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
-import { CARD_DEFAULT, parseCardSize } from "./cardPlace";
-import type { CardSize } from "./cardPlace";
+import { CARD_DEFAULT, CARD_SLOT_DEFAULT, parseCardSize, parseCardSlot } from "./cardPlace";
+import type { CardSize, CardSlot } from "./cardPlace";
 
 /* ══════════════════════════════════════════════════════════════════════════
    The size every card is drawn at (cardPlace.ts), kept in the browser.
@@ -53,6 +53,35 @@ function subscribe(listener: () => void) {
   return () => {
     listeners.delete(listener);
   };
+}
+
+/* The slot every card is drawn at (cardPlace.ts CARD_FIXED), kept the
+   same way: the place the user last dragged a kept card to. */
+/* ".2": a place dragged to while the default was the top left corner is
+   not read, so the default of the top's middle is what is seen. */
+export const CARD_SLOT_KEY = "eg3.pangenome.cardSlot.2";
+let slot: CardSlot | null = null;
+
+/** The slot cards are drawn at now. */
+export function cardSlot(): CardSlot {
+  if (!slot) {
+    try {
+      slot = typeof window === "undefined" ? CARD_SLOT_DEFAULT : parseCardSlot(window.localStorage.getItem(CARD_SLOT_KEY));
+    } catch {
+      slot = CARD_SLOT_DEFAULT;
+    }
+  }
+  return slot;
+}
+
+/** Keeps the place the user dragged a kept card to. */
+export function saveCardSlot(next: { left: number; top: number }) {
+  slot = { left: Math.max(0, Math.round(next.left)), top: Math.max(0, Math.round(next.top)) };
+  try {
+    window.localStorage.setItem(CARD_SLOT_KEY, JSON.stringify(slot));
+  } catch {
+    /* Kept for the visit only. */
+  }
 }
 
 /** The size, for a component drawn again when it changes. */

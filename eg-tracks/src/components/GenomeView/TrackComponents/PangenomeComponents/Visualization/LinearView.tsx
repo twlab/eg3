@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import type { Jump, LinearLane, LinearModel, LinearNode, OpenEnd, Row, RowBubble } from "./linearModel";
+import type { Jump, LinearLane, LinearModel, LinearNode, OpenEnd, PlacedPart, Row, RowBubble } from "./linearModel";
 import type { LinearAxis } from "./linearAxis";
 import { hitAt, rasteriseBar } from "./barRaster";
 import type { BarRaster, EndCap, MarkGlyph, RasterKeep, RasterPart, WhiteRun } from "./barRaster";
@@ -20,9 +20,9 @@ import { kindCount, kindWord } from "./baseNames";
 import type { BarTarget } from "./BarCanvas";
 import { CardBody, HoverCard, cardFloor, cardFloorHeight, cardKeptOpen, cardSequence } from "./Cards";
 import type { CardContent, CardItem, HoverCardHandle } from "./Cards";
-import { PAIR_COLS, pairWindow } from "./pairAlign";
+import { PAIR_COLS, pairCols, pairWindow } from "./pairAlign";
+import type { PairWindow } from "./pairAlign";
 import type { PairCard } from "./PairAlignView";
-import { coveredBases } from "./letters";
 import KeptPanel from "./KeptPanel";
 import { laneLayout, rowHeightOf, rowTop } from "./laneLayout";
 import { PAIR_H } from "./pairRow";
@@ -631,6 +631,38 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
     };
     return [<>before, to the left: {show(left)}</>, <>after, to the right: {show(right)}</>];
   };
+  /** The foot of the comparison (PairAlignView.tsx): the node this walk
+      reads just before the pointer's node and the one it reads just after,
+      as drawn - left of it and right of it - each its id, the strand it is
+      read on and its length. Only the haplotype's own walk (the user,
+      2026-12-28: "what does the grey before mean, it should only show the
+      node walk of the hap that was clicked on"); for a day it listed every
+      node the graph links to the node's two ends, the reference's in blue
+      and other haplotypes' in grey. In the reference's blue a node the
+      reference reads too, in the alt path's green a node of the walk's
+      own, in red the node a walk left by for good. `flip`: the part is
+      read on the other strand, so the walk runs right to left there. */
+  const sidesOf = (row: Row, step: Row["steps"][number] | null, flip: boolean, openEnd?: OpenEnd): PairCard["sides"] => {
+    const k = step ? row.steps.indexOf(step) : -1;
+    if (k < 0) return undefined;
+    const entry = (id: string, reverse: boolean, gone: boolean): ReactNode => {
+      const len = model.lengths.get(id);
+      const tone = gone ? "pgv-open-end" : model.nodes.get(id)?.onReference || model.referenceAt[id] !== undefined ? "pgv-coord-ref" : "pgv-coord-alt";
+      return (
+        <span className={tone}>
+          {id}
+          {reverse !== flip ? "−" : "+"}
+          {len !== undefined ? ` · ${len.toLocaleString()} bp` : ""}
+        </span>
+      );
+    };
+    /* Past the row's last step, the node the walk left the reference by. */
+    const of = (near: Row["steps"][number] | undefined, at: OpenEnd["at"]): ReactNode =>
+      near ? entry(near.node, near.reverse, near.node === openEnd?.into?.id) : openEnd?.at === at && openEnd.into ? entry(openEnd.into.id, openEnd.into.reverse, true) : null;
+    const earlier = of(row.steps[k - 1], "start");
+    const later = of(row.steps[k + 1], "end");
+    return flip ? { before: later, after: earlier } : { before: earlier, after: later };
+  };
   /** Where a walk leaves the reference and never comes back, in words, in
       red: the node it went into, how far it was followed, and why not
       further. Then the missing stretch, when the graph left it out. */
@@ -763,24 +795,38 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
       The highlighted bases are the ones the pointer's pixel covers: one
       from a pixel a base up, and zoomed out as many as a pixel holds, as
       genomealign marks round(basesPerPixel). Its two name lines say the
-      places, the reference's and the haplotype's own. Undefined where a
-      pixel holds more bases than the block has columns. */
+      places, the reference's and the haplotype's own. */
   const pairOf = (bar: BarRow, part: RasterPart, offset: number, at: number): PairCard | undefined => {
-    const { lane, row } = bar;
+    const { row } = bar;
     const perBase = part.len > 0 ? (part.right - part.left) / part.len : 0;
     const bases = perBase > 0 && perBase < 1 ? Math.max(1, Math.round(1 / perBase)) : 1;
-    if (bases > PAIR_COLS) return undefined;
-    const { first } = coveredBases({ sequence: "", length: part.len, left: part.left, right: part.right, start: 0, offset, pixel: Math.round(at) });
-    const from = part.ref + first;
-    const data = pairWindow(row.parts, from, from + bases, bandBases, [model.origin, model.end]);
-    if (!data) return undefined;
+    /* At every zoom since 2026-12-28 (the user: "is it possible to
+       implement the genome align allele comparison for the full limit of
+       500kb view? You can extend the amount of alleles compared"); until
+       then only while a pixel held twenty-one bases or fewer. More columns
+       as a pixel holds more (pairAlign.ts pairCols); past what they hold,
+       every column is one of the pointer's and the window is on their
+       first difference. */
+    /* The pixel's bases by where they stand on the reference, not cut at
+       the part's two ends: zoomed out a part can begin or end inside the
+       pixel, and a changed base beside it is under the pointer too. */
+    const from = part.ref + (perBase > 0 && perBase < 1 ? Math.floor((Math.floor(at) - part.left) / perBase) : offset);
+    const data = pairWindow(row.parts, from, from + bases, bandBases, [model.origin, model.end], pairCols(bases));
+    return data ? pairCard(bar, data, !!part.own?.reverse) : undefined;
+  };
+  /** The comparison's card part: the two rows and their name lines.
+      `before`: the pointer is on inserted bases, which stand on no base of
+      the reference, before the base at this place. */
+  const pairCard = (bar: BarRow, data: PairWindow, reverse: boolean, before?: number): PairCard => {
+    const { lane, row } = bar;
     const sized = (range: [number, number]) => (range[1] > range[0] ? ` · ${(range[1] - range[0] + 1).toLocaleString()} bp` : "");
     const backward = !!data.ownEnds && data.ownEnds[0] > data.ownEnds[1];
     return {
       data,
       refLine: (
         <>
-          {coordLabel(`Reference (${referenceName})`)} {data.refMark ? refCoord(span(data.refMark[0], data.refMark[1] + 1) + sized(data.refMark)) : null}
+          {coordLabel(`Reference (${referenceName})`)}{" "}
+          {data.refMark ? refCoord(span(data.refMark[0], data.refMark[1] + 1) + sized(data.refMark)) : before !== undefined ? <>no base here: before {refCoord(where(before))}</> : null}
         </>
       ),
       hapLine: (
@@ -793,10 +839,57 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
                   : `${row.contig}:${data.ownMark[0].toLocaleString()}`) + sized(data.ownMark),
               )
             : "no bases of this walk here"}
-          {part.own?.reverse || backward ? " · read on the reverse strand: own coordinates count down left to right" : ""}
+          {/* Short: the line is one line (PairAlignView.tsx); the row's two
+              coordinates show the count going down. */}
+          {reverse || backward ? " · reverse strand" : ""}
         </>
       ),
     };
+  };
+  /** How many bases a pixel holds where they are narrower than one: what
+      the comparison highlights, as genomealign's round(basesPerPixel). */
+  const perPixel = (pixels: number, bases: number) => (pixels > 0 && bases > pixels ? Math.max(1, Math.round(bases / pixels)) : 1);
+  /** With the gaps shown, the inserted base under the pointer: the mark
+      drawn in the gap opened for it, which of its bases, and how many the
+      pointer's pixel holds. Null anywhere else. */
+  const roomedBaseAt = (bar: BarRow, at: number): { part: RasterPart; k: number; bases: number } | null => {
+    const part = bar.raster.parts.find((one) => one.roomed && at >= one.left && at < one.right);
+    if (!part || part.len <= 0) return null;
+    const k = Math.min(part.len - 1, Math.max(0, Math.floor(((at - part.left) / (part.right - part.left)) * part.len)));
+    return { part, k, bases: perPixel(part.right - part.left, part.len) };
+  };
+  /** The comparison on an insertion's own bases (the user, 2026-12-27:
+      "check show gap mode, it doesn't have the new genomealign alleles
+      compare in the popup"): the bases `from` to before `to` of the mark
+      highlighted, gaps over them in the reference's row. */
+  const pairOfInsert = (bar: BarRow, part: RasterPart, from: number, to: number): PairCard | undefined => {
+    if (!part.seq || to - from > PAIR_COLS) return undefined;
+    /* The row's own part the drawn one was made from: the window knows
+       the pointer's insertion by it. */
+    const same = (one: PlacedPart) => one.kind === "mark" && one.ref === part.ref && one.len === part.len && one.own?.from === part.own?.from;
+    const held = bar.row.parts[part.index];
+    const own = held && same(held) ? held : bar.row.parts.find(same);
+    if (!own) return undefined;
+    const data = pairWindow(bar.row.parts, part.ref, part.ref, bandBases, [model.origin, model.end], PAIR_COLS, { part: own, from, to: Math.min(part.seq.length, to) });
+    return data ? pairCard(bar, data, !!part.own?.reverse, part.ref) : undefined;
+  };
+  /** The reference base under the pointer on a deletion, inside it. */
+  const whiteBaseAt = (white: WhiteRun, at: number) => Math.min(white.refTo - 1, Math.max(white.refFrom, Math.floor(axis.bpAt(at))));
+  /** The comparison on a deletion: the reference's bases under the pointer
+      highlighted, gaps under them in the haplotype's row. None for a row
+      with nothing placed over the band. */
+  const pairOfWhite = (bar: BarRow, white: WhiteRun, at: number): PairCard | undefined => {
+    if (white.open === "span" || white.refTo <= white.refFrom) return undefined;
+    const bases = axis.scale > 0 && axis.scale < 1 ? Math.max(1, Math.round(1 / axis.scale)) : 1;
+    /* Zoomed out, the pointer's pixel as on a base's card: all its bases,
+       not only the deletion's. A deletion narrower than a pixel is drawn a
+       pixel wide, so the pointer can be on it past its last base: then the
+       deletion's own bases at its nearest end, as many as a pixel holds. */
+    const start = Math.floor(axis.bpAt(Math.floor(at)));
+    const whole = bases > 1 && start < white.refTo && start + bases > white.refFrom;
+    const from = whole ? start : Math.max(white.refFrom, Math.min(whiteBaseAt(white, at), white.refTo - bases));
+    const data = pairWindow(bar.row.parts, from, whole ? from + bases : Math.min(white.refTo, from + bases), bandBases, [model.origin, model.end], pairCols(bases));
+    return data ? pairCard(bar, data, false) : undefined;
   };
 
   /** Other lanes on screen whose rows delete across a reference base:
@@ -852,32 +945,43 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
     const bubble = part.bubble !== null ? row.bubbles[part.bubble] : null;
     /* The node the row leaves the reference by, for good. */
     const openEnd = step ? row.openEnds.find((end) => end.from === step.node) : undefined;
-    /* The two places are the comparison's name lines; without it, lines. */
-    const pair = pairOf(bar, part, offset, at);
-    const lines: ReactNode[] = [
-      ...(pair
-        ? []
-        : [
-            <>
-              {coordLabel(`Alt path (${lane.label})`)} {altCoord(Number.isFinite(bp) ? `${row.contig}:${bp.toLocaleString()}` : row.contig)}
-              {part.own?.reverse ? " · read on the reverse strand: own coordinates count down left to right" : ""}
-            </>,
-            <>
-              {coordLabel(`Reference (${referenceName})`)} {refCoord(where(refAt))}
-            </>,
-          ]),
+    /* The two places are the comparison's name lines, and the node's
+       neighbours its foot; without it, lines. */
+    const found = pairOf(bar, part, offset, at);
+    const sides = found ? sidesOf(row, step, !!part.own?.reverse, openEnd) : undefined;
+    const pair = found && sides ? { ...found, sides } : found;
+    /* A doubt, and data that is missing, are said on the hover card too. */
+    const said: ReactNode[] = [...(part.byBases ? [BY_BASES_LINE] : []), ...(openEnd ? openEndLines(lane, row, openEnd) : [])];
+    const rest: ReactNode[] = [
       ...(bubble ? [bubbleLine(bubble, row)] : []),
-      ...(part.byBases ? [BY_BASES_LINE] : part.inverted || part.kind === "inverted" ? flippedLines(lane, row) : []),
+      ...(!part.byBases && (part.inverted || part.kind === "inverted") ? flippedLines(lane, row) : []),
       ...(step ? [<>node {step.node} · {(step.end - step.start).toLocaleString()} bp · reads {cardSequence(model.graph.seq.get(step.node) ?? "")}</>] : []),
       ...(step && part.kind !== "match" ? [referenceReads(step.node) ?? "a node of the haplotype's own: the reference does not read it"] : []),
       ...(step ? carriersLine(step.node) : []),
-      ...(node ? linkLines(node, openEnd?.into?.id) : []),
-      ...(openEnd ? openEndLines(lane, row, openEnd) : []),
+      ...(node && !sides ? linkLines(node, openEnd?.into?.id) : []),
       ...deletedByOthers(refAt, lane),
       rowLine(lane, row),
       ...row.jumps.map((jump) => jumpLine(jump)),
     ];
-    return { title: `${lane.label}${node ? ` · node ${node.id}` : ""}`, ...(pair ? { pair } : {}), lines, groups: [] };
+    if (!pair) {
+      const places: ReactNode[] = [
+        <>
+          {coordLabel(`Alt path (${lane.label})`)} {altCoord(Number.isFinite(bp) ? `${row.contig}:${bp.toLocaleString()}` : row.contig)}
+          {part.own?.reverse ? " · read on the reverse strand: own coordinates count down left to right" : ""}
+        </>,
+        <>
+          {coordLabel(`Reference (${referenceName})`)} {refCoord(where(refAt))}
+        </>,
+      ];
+      return { title: `${lane.label}${node ? ` · node ${node.id}` : ""}`, lines: [...places, ...said, ...rest], groups: [] };
+    }
+    /* With the comparison the hover card is its title and the bases (the
+       user, 2026-12-27: "for normal nodes that matches remove every thing
+       move n bp to the header"): the title names what the base is where it
+       differs, the node and its length. The rest is the kept card's. */
+    const kind = bubble && part.kind !== "match" && bubble.cls !== "match" && bubble.cls !== "open" ? ` · ${className(bubble.cls, bubble.aligned?.hapMiddle)}` : "";
+    const sized = step ? ` · ${(step.end - step.start).toLocaleString()} bp` : "";
+    return { title: `${lane.label}${kind}${node ? ` · node ${node.id}${sized}` : ""}`, fit: true, pair, lines: said, more: rest, groups: [] };
   };
 
   /** A copies stretch in a card's words (copyStretch.ts): what repeats and
@@ -895,7 +999,7 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
     ];
   };
 
-  const describeMark = (bar: BarRow, glyph: MarkGlyph): CardContent => {
+  const describeMark = (bar: BarRow, glyph: MarkGlyph, at?: number): CardContent => {
     const { lane, row, raster } = bar;
     const parts = glyph.parts.map((index) => raster.parts[index]);
     /* Changed bases or a deletion inside a copies stretch, at no site: the
@@ -915,6 +1019,15 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
        its lines or its roof alone (siteCard.ts). Until then a marker
        inside a site opened the site's drawing. */
     const inserts = parts.filter((part) => part.kind === "mark");
+    /* A plain insertion's entry is its bases and its nodes (the user,
+       2026-12-28, of the kept card: "what does these n of 400 mean in
+       insertions, remove all of them from the popup, remove the 'bases the'
+       line, remove 'at chr1:248,383,535 / an insertion: bases the reference
+       does not have here / alt CM094060.1:251,556,049-251,556,184'"). The
+       place is the title's, so an entry says its own only where several
+       insertions share the mark; why it is here is said only where it is
+       not a plain insertion; no count of haplotypes for each of its nodes,
+       which named no node. */
     const items: CardItem[] = inserts.map((part) => {
       const bubble = part.bubble !== null ? row.bubbles[part.bubble] : null;
       const side = part.ref <= (row.anchored?.[0] ?? -Infinity) ? "left" : "right";
@@ -926,13 +1039,9 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
           ? side === "left"
             ? "the haplotype's own bases between where it leaves the reference before the band and here"
             : "the haplotype's own bases between here and where it comes back to the reference past the band"
-          : bubble.cls === "insertion"
-            ? "an insertion: bases the reference does not have here"
-            : bubble.cls === "mismatch+gap"
-              ? "the surplus after the paired bases"
-              : bubble.cls === "replacement"
-                ? `an insertion: at the same site ${(bubble.aligned?.refMiddle ?? bubble.refLen).toLocaleString()} bp of the reference are deleted (the white beside it)`
-                : "inserted bases";
+          : bubble.cls === "mismatch+gap"
+            ? "the surplus after the paired bases"
+            : null;
       /* Each node it holds, and where the reference reads it, if it does:
          a second pass over the reference shows here as its own bases. */
       const nodeLines = part.nodes.map((id): ReactNode => {
@@ -947,17 +1056,18 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
         key: `${part.index}`,
         line: (
           <>
-            +{part.len.toLocaleString()} bp {cardSequence(part.seq ?? "")} at {refCoord(where(part.ref))}
+            +{part.len.toLocaleString()} bp {cardSequence(part.seq ?? "")}
+            {inserts.length > 1 ? <> at {refCoord(where(part.ref))}</> : null}
             {part.inverted ? " · inside an inverted run" : ""}
           </>
         ),
         details: [
-          why,
-          ...(part.own ? [<>alt {altCoord(`${row.contig}:${part.own.from.toLocaleString()}–${part.own.to.toLocaleString()}`)}{part.own.reverse ? " · on the reverse strand" : ""}</>] : []),
+          ...(why ? [why] : []),
           ...nodeLines,
           ...(part.jump ? [jumpLine(part.jump, !part.jump.before && continuesBelow(bar))] : []),
-          ...(bubble ? [bubbleLine(bubble, row)] : []),
-          ...part.nodes.flatMap((id) => carriersLine(id)),
+          /* A plain insertion's bubble line would say the entry's own
+             line again. */
+          ...(bubble && bubble.cls !== "insertion" ? [bubbleLine(bubble, row)] : []),
         ],
       };
     });
@@ -966,24 +1076,29 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
        many more. */
     const insertedBp = inserts.reduce((n, part) => n + part.len, 0);
     const largest = inserts.reduce((best, part) => (part.len > best.len ? part : best), inserts[0] ?? parts[0]);
-    return {
-      title:
-        inserts.length > 1
-          ? `${lane.label} · +${largest.len.toLocaleString()} bp inserted at ${where(largest.ref)}, and ${plural(inserts.length - 1, "more insertion")}`
-          : `${lane.label} · +${insertedBp.toLocaleString()} bp inserted at ${where(largest.ref)}`,
-      lines: [
-        parts.some((part) => part.roomed)
-          ? "bases the haplotype has here that the reference does not: drawn in the gap opened for them"
-          : axis.gapsShown && parts.some((part) => part.len > axis.gapMost)
-            ? `bases the haplotype has here that the reference does not: more than the view holds (${Math.round(axis.gapMost).toLocaleString()} bp), so no gap is opened for them; they are listed here`
-            : "bases the haplotype has here that the reference does not: shown after the bases they follow, taking no room",
+    /* The inserted bases over the reference's gap: in the gap opened for
+       them, round the base under the pointer; under a marker, all of the
+       insertion the title names. */
+    const roomed = at !== undefined ? roomedBaseAt(bar, at) : null;
+    const pair = roomed ? pairOfInsert(bar, roomed.part, roomed.k, roomed.k + roomed.bases) : largest?.kind === "mark" ? pairOfInsert(bar, largest, 0, Math.min(largest.len, PAIR_COLS)) : undefined;
+    const title =
+      inserts.length > 1
+        ? `${lane.label} · +${largest.len.toLocaleString()} bp inserted at ${where(largest.ref)} · +${(inserts.length - 1).toLocaleString()} more`
+        : `${lane.label} · +${insertedBp.toLocaleString()} bp inserted at ${where(largest.ref)}`;
+    const lines: ReactNode[] = [
+        /* With the gaps shown, why this one has none. */
+        ...(axis.gapsShown && !parts.some((part) => part.roomed) && parts.some((part) => part.len > axis.gapMost)
+          ? [`longer than the view holds (${Math.round(axis.gapMost).toLocaleString()} bp), so no gap is opened for it`]
+          : []),
         ...(inserts.length > 1 ? [`${inserts.length} insertions close together, ${insertedBp.toLocaleString()} bp in all, drawn as one mark`] : []),
         /* The copies stretch the insertions are inside, each stretch once. */
         ...[...new Set(inserts.map((part) => part.inCopies).filter((key): key is string => key !== undefined))].flatMap((key) => copiesLines(key, row)),
-        rowLine(lane, row),
-      ],
-      groups: [{ head: inserts.length > 1 ? `Insertions (${inserts.length})` : "Insertion", items }],
-    };
+      rowLine(lane, row),
+    ];
+    const groups = [{ head: inserts.length > 1 ? `Insertions (${inserts.length})` : "Insertion", items }];
+    /* With the comparison the hover card is the title and the bases; the
+       words and the list are the kept card's (the user, 2026-12-27). */
+    return pair ? { title, fit: true, pair, lines: [], more: lines, groupsKept: true, groups } : { title, lines, groups };
   };
 
   /* ── Blocks: stretches read on the other strand ─────────────────────── */
@@ -1085,7 +1200,7 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
     };
   };
 
-  const describeWhite = (bar: BarRow, white: WhiteRun): CardContent => {
+  const describeWhite = (bar: BarRow, white: WhiteRun, at?: number): CardContent => {
     const { lane, row } = bar;
     const skipped = white.open === null ? referenceBases(white.refFrom, white.refTo) : "";
     /* The same card inside a multiallelic or nested site as at none (the
@@ -1095,9 +1210,11 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
        says the insertion is at the same site (alignment.ts placeClosed). */
     const bubble = white.part !== null ? row.bubbles[bar.raster.parts[white.part]?.bubble ?? -1] : undefined;
     const inserted = bubble?.cls === "replacement" && bubble.aligned ? bubble.aligned.hapMiddle : 0;
-    return {
-      title: `${lane.label} · deletion`,
-      lines: [
+    const pair = at !== undefined ? pairOfWhite(bar, white, at) : undefined;
+    /* Its size in the title (the user, 2026-12-27: "move the - n bp to the
+       header"); with the comparison the lines are the kept card's. */
+    const title = `${lane.label} · deletion · −${deletionSize(white.bp)}`;
+    const lines: ReactNode[] = [
         <>
           <span className={VARIANT_CLASS.deletion}>deletion</span> · −{deletionSize(white.bp)} of reference {refCoord(span(white.refFrom, white.refTo))}
         </>,
@@ -1113,9 +1230,8 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
               : <>reference reads {cardSequence(skipped)}; the haplotype reads nothing here</>,
         ...sitesSkipped(white, lane),
         rowLine(lane, row),
-      ],
-      groups: [],
-    };
+    ];
+    return pair ? { title, fit: true, pair, lines: [], more: lines, groups: [] } : { title, lines, groups: [] };
   };
 
   /** A row's end where the walk leaves the reference for good. */
@@ -1544,13 +1660,12 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
     }
     /* The bases round the pointer's pixel, while it holds few enough. */
     const pair = hit ? pairOf(bar, hit.part, hit.offset, at) : undefined;
-    return {
-      title: `${lane.label} · ${span(from, to)}`,
-      ...(pair ? { pair } : {}),
-      lines,
-      ...(onZoomTo ? { action: { label: "Zoom in here", run: () => zoomTo(from, to) } } : {}),
-      groups,
-    };
+    const action = onZoomTo ? { action: { label: "Zoom in here", run: () => zoomTo(from, to) } } : {};
+    if (!pair) return { title: `${lane.label} · ${span(from, to)}`, lines, ...action, groups };
+    /* With the comparison the hover card is the title and the bases (the
+       user, 2026-12-27); the title says how many variants the bin holds,
+       the counts and the lists are the kept card's. */
+    return { title: `${lane.label} · ${span(from, to)}${variants ? ` · ${plural(variants, "variant")}` : ""}`, fit: true, pair, lines: [], more: lines, groupsKept: true, ...action, groups };
   };
 
   const showHover = (key: string, build: () => CardContent | null, x: number, y: number) => {
@@ -1658,7 +1773,10 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
       const { part, bp } = target;
       showHover(`block:${bar.key}:${part.index}:${bp}`, () => describeBlock(bar, part, bp), target.x, target.y);
     } else if (target.kind === "mark") {
-      showHover(`mark:${bar.key}:${target.glyph.x}`, () => describeMark(bar, target.glyph), target.x, target.y);
+      /* In the gap opened for an insertion the card follows the pointer
+         along its bases. */
+      const base = roomedBaseAt(bar, target.at);
+      showHover(`mark:${bar.key}:${target.glyph.x}${base ? `:${base.part.index}:${base.k}` : ""}`, () => describeMark(bar, target.glyph, target.at), target.x, target.y);
       /* A copies stretch's marker lights the stretch's lines. An
          insertion inside a site lights nothing: it is a plain insertion. */
       setSiteHot(target.glyph.copies ?? null);
@@ -1671,7 +1789,8 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
       const hit = hitAt(bar.raster, at);
       showHover(`bin:${bar.key}:${from}:${hit ? `${hit.part.index}:${hit.offset}` : ""}`, () => describeBin(bar, from, to, at), target.x, target.y);
     } else {
-      showHover(`white:${bar.key}:${target.white.left}`, () => describeWhite(bar, target.white), target.x, target.y);
+      /* And along a deletion's reference bases. */
+      showHover(`white:${bar.key}:${target.white.left}:${whiteBaseAt(target.white, target.at)}`, () => describeWhite(bar, target.white, target.at), target.x, target.y);
     }
   };
   const onBarPick = (bar: BarRow, target: BarTarget) => {
@@ -1684,13 +1803,13 @@ function LinearView({ model, axis, highlight, onZoomTo, foot = 0 }: LinearViewPr
       const span = blockSpan(bar, target.part, target.bp);
       keep(describeBlock(bar, target.part, target.bp), { kind: "base", row: bar.key, part: target.part.index, ...(span ? { span } : {}) }, target.x, target.y);
     } else if (target.kind === "mark") {
-      keep(describeMark(bar, target.glyph), { kind: "mark", row: bar.key, glyph: bar.raster.marks.indexOf(target.glyph) }, target.x, target.y);
+      keep(describeMark(bar, target.glyph, target.at), { kind: "mark", row: bar.key, glyph: bar.raster.marks.indexOf(target.glyph) }, target.x, target.y);
     } else if (target.kind === "end") {
       keep(describeEnd(bar, target.cap), { kind: "end", row: bar.key, cap: bar.raster.caps.indexOf(target.cap) }, target.x, target.y);
     } else if (target.kind === "bin") {
       keep(describeBin(bar, target.from, target.to, target.at), { kind: "bin", row: bar.key, from: target.from, to: target.to }, target.x, target.y);
     } else {
-      keep(describeWhite(bar, target.white), { kind: "white", row: bar.key, white: bar.raster.whites.indexOf(target.white) }, target.x, target.y);
+      keep(describeWhite(bar, target.white, target.at), { kind: "white", row: bar.key, white: bar.raster.whites.indexOf(target.white) }, target.x, target.y);
     }
   };
 

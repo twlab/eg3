@@ -8,23 +8,18 @@
   color: var(--font-color, #17202e);
 }
 
-.graph-panel-legend {
-  flex: none;
-  box-sizing: border-box;
-  padding: 2px 4px;
-  font-size: 10px;
-  line-height: 1.3;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  overflow: hidden;
-}
-
+/* "loading", in the panel's top left corner: the panel is the whole width, with no legend
+   column of its own. */
 .graph-panel-chip {
+  position: absolute;
+  left: 4px;
+  top: 2px;
   padding: 0 4px;
   border-radius: 3px;
+  font-size: 10px;
+  line-height: 1.3;
   background: rgba(128, 128, 128, 0.25);
+  pointer-events: none;
 }
 
 /* The canvas sits on the box's bottom: the reference line keeps its place when the box grows. */

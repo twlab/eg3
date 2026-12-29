@@ -5705,8 +5705,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       {graphPanelOf && showGenomeNav && windowWidthRef.current > 0 && userViewRegion && (
         <GraphPanel
           pangenome={graphPanelOf}
-          width={windowWidthRef.current}
-          legendWidth={columnWidth}
+          width={windowWidthRef.current + columnWidth}
           darkTheme={darkTheme}
           getView={graphPanelView}
           onSelect={(contig, start, end) =>

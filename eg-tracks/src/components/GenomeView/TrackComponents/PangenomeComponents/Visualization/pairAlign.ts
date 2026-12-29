@@ -26,6 +26,15 @@ import type { PlacedPart } from "./rowAlign";
 
 /** How many columns the card shows: genomealign's ten either side of one. */
 export const PAIR_COLS = 21;
+/** The columns once a pixel holds more bases (the user, 2026-12-28: "is it
+    possible to implement the genome align allele comparison for the full
+    limit of 500kb view? You can extend the amount of alleles compared"):
+    41 from six bases a pixel, 61 from twenty-six, so the pointer's bases
+    keep eight or more of the others either side while they fit. Three
+    widths, so the card changes width at two zooms and nowhere else. */
+export const PAIR_COLS_WIDE = 41;
+export const PAIR_COLS_MOST = 61;
+export const pairCols = (bases: number) => (bases <= PAIR_COLS - 16 ? PAIR_COLS : bases <= PAIR_COLS_WIDE - 16 ? PAIR_COLS_WIDE : PAIR_COLS_MOST);
 /** A base one row lacks where the other has one. */
 export const GAP = "-";
 /** The haplotype's row where the row has no part: nothing is claimed. */
@@ -49,8 +58,10 @@ export interface PairWindow {
       the pointer's bases, also where the window shows only some. */
   refMark: [number, number] | null;
   ownMark: [number, number] | null;
-  /** The highlighted bases are more than the window holds: their first
-      columns are shown. */
+  /** The highlighted bases are more than the window holds: every column
+      shown is one of them. The window is then on the first place among
+      them where the two rows differ, in its middle; where they do not
+      differ, on their middle. */
   cut: boolean;
 }
 
@@ -61,6 +72,18 @@ interface Column {
       the row has no base in the column. */
   at: number | null;
   own: number | null;
+  /** An inserted base: the mark it is of, and which of its bases. */
+  mark?: PlacedPart;
+  k?: number;
+}
+
+/** The pointer on an insertion's own bases, which stand on no base of the
+    reference: the mark, and which of its bases, from `from` to before
+    `to`. */
+export interface PairInsert {
+  part: PlacedPart;
+  from: number;
+  to: number;
 }
 
 const PLACED = new Set<PlacedPart["kind"]>(["match", "mismatch", "replaced", "white", "mark"]);
@@ -75,6 +98,11 @@ const ownAt = (part: PlacedPart, k: number): number | null =>
  * covers on a row. `refSeq(a, b)` gives the reference's bases over a
  * stretch of the band, `band` is the band's own stretch: the window stops
  * at its ends. Null where the pointer's bases are outside the band.
+ *
+ * With `insert` the pointer is on an insertion's own bases instead (drawn
+ * in the gap opened for them, or all of them under a marker): those are the
+ * highlighted columns, gaps in the reference's row, and `from` and `to`
+ * are not read.
  */
 export function pairWindow(
   parts: ReadonlyArray<PlacedPart>,
@@ -83,16 +111,20 @@ export function pairWindow(
   refSeq: (from: number, to: number) => string,
   band: [number, number],
   cols: number = PAIR_COLS,
+  insert?: PairInsert,
 ): PairWindow | null {
-  const a = Math.max(band[0], from);
-  const b = Math.min(band[1], Math.max(to, from + 1));
-  if (!(b > a)) return null;
+  if (insert && (insert.part.ref < band[0] || insert.part.ref > band[1] || !(insert.to > insert.from))) return null;
+  /* An insertion is at a place between two bases: no base of the reference
+     is the pointer's. */
+  const a = insert ? insert.part.ref : Math.max(band[0], from);
+  const b = insert ? a : Math.min(band[1], Math.max(to, from + 1));
+  if (!insert && !(b > a)) return null;
   /* Every reference base is a column or more, so `cols` bases either side
      hold every column the window can show. */
   const lo = Math.max(band[0], a - cols);
   const hi = Math.min(band[1], b + cols);
   const inside = parts
-    .filter((part) => PLACED.has(part.kind) && !part.span && (part.kind === "mark" ? part.ref >= lo && part.ref < hi : part.ref < hi && part.ref + part.len > lo))
+    .filter((part) => PLACED.has(part.kind) && !part.span && (part.kind === "mark" ? part === insert?.part || (part.ref >= lo && part.ref < hi) : part.ref < hi && part.ref + part.len > lo))
     /* A mark before whatever starts at its base. */
     .sort((x, y) => x.ref - y.ref || Number(y.kind === "mark") - Number(x.kind === "mark"));
   const bases = refSeq(lo, hi);
@@ -103,11 +135,24 @@ export function pairWindow(
   const unplaced = (until: number) => {
     for (; at < Math.min(until, hi); at++) columns.push({ ref: base(at), hap: NONE, at, own: null });
   };
+  /* In the columns' order, whether the pointer's own columns are passed. */
+  let passed = false;
   for (const part of inside) {
     if (part.kind === "mark") {
       unplaced(part.ref);
       const seq = part.seq ?? "";
-      for (let k = 0; k < seq.length; k++) columns.push({ ref: GAP, hap: seq[k], at: null, own: ownAt(part, k) });
+      /* Only the bases the window can reach: an insertion can be tens of
+         kilobases. The pointer's own, `cols` either side of its bases; one
+         before the pointer's columns, its last `cols`; one after, its first. */
+      let k0 = 0;
+      let k1 = seq.length;
+      if (insert && part === insert.part) {
+        k0 = Math.max(0, insert.from - cols);
+        k1 = Math.min(seq.length, insert.to + cols);
+        passed = true;
+      } else if (insert ? !passed : part.ref <= a) k0 = Math.max(0, seq.length - cols);
+      else k1 = Math.min(seq.length, cols);
+      for (let k = k0; k < k1; k++) columns.push({ ref: GAP, hap: seq[k], at: null, own: ownAt(part, k), mark: part, k });
       continue;
     }
     unplaced(part.ref);
@@ -134,15 +179,24 @@ export function pairWindow(
 
   /* The pointer's columns: from its first reference base to its last, with
      whatever is inserted between them. */
-  const c0 = columns.findIndex((column) => column.at !== null && column.at >= a);
+  const mine = (column: Column) => (insert ? column.mark === insert.part && column.k! >= insert.from && column.k! < insert.to : column.at !== null && column.at >= a && column.at < b);
+  const c0 = columns.findIndex(mine);
   let c1 = c0;
-  for (let c = c0; c >= 0 && c < columns.length; c++) if (columns[c].at !== null && columns[c].at! < b) c1 = c + 1;
+  for (let c = c0; c >= 0 && c < columns.length; c++) if (mine(columns[c])) c1 = c + 1;
   if (c0 < 0 || c1 <= c0) return null;
   const marked = c1 - c0;
   const cut = marked > cols;
   const width = Math.min(cols, columns.length);
+  /* More of the pointer's bases than columns (zoomed out, a pixel holds
+     hundreds): the window on their first difference, which is what there
+     is to see among them, else on their middle. */
+  const differs = (column: Column) => column.hap !== NONE && column.ref.toUpperCase() !== column.hap.toUpperCase();
+  let onto = -1;
+  if (cut) for (let c = c0; c < c1 && onto < 0; c++) if (differs(columns[c])) onto = c;
   /* The highlight in the middle; the odd column goes to the right. */
-  const start = cut ? c0 : Math.max(0, Math.min(columns.length - width, c0 - Math.floor((width - marked) / 2)));
+  const start = cut
+    ? Math.max(c0, Math.min(c1 - width, (onto < 0 ? c0 + Math.floor(marked / 2) : onto) - Math.floor(width / 2)))
+    : Math.max(0, Math.min(columns.length - width, c0 - Math.floor((width - marked) / 2)));
   const shown = columns.slice(start, start + width);
   const ends = (pick: (column: Column) => number | null, list: Column[]): [number, number] | null => {
     const held = list.map(pick).filter((value): value is number => value !== null);
@@ -156,7 +210,7 @@ export function pairWindow(
     ref: shown.map((column) => column.ref).join(""),
     hap: shown.map((column) => column.hap).join(""),
     ticks: shown.map((column) => (column.ref !== GAP && column.hap !== GAP && column.hap !== NONE && column.ref.toUpperCase() === column.hap.toUpperCase() ? SAME : " ")).join(""),
-    mark: [c0 - start, Math.min(width, c1 - start)],
+    mark: [Math.max(0, c0 - start), Math.min(width, c1 - start)],
     refEnds: ends((column) => column.at, shown),
     ownEnds: ends((column) => column.own, shown),
     refMark: range((column) => column.at),

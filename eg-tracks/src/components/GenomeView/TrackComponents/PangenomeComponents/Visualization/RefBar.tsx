@@ -18,6 +18,7 @@ import { baseChecks } from "./baseChecks";
 import { fillDashed, gapDash } from "./gapDash";
 import { limitWords, readingOf, readingText, unitWords } from "./copyStretch";
 import { siteCardOf } from "./siteCard";
+import { pairCols, pairWindow } from "./pairAlign";
 
 /** How far down the strip a site's two lines meet: the point of its "/\".
     No number is written over it (the user, 2026-12-06: "Remove the number
@@ -81,6 +82,9 @@ interface KeptCard extends CardContent {
   key: string;
 }
 
+/** How many bases a pixel holds where they are narrower than one: what a
+    card's bases highlight, as genomealign's round(basesPerPixel). */
+const pointBases = (scale: number) => (scale > 0 && scale < 1 ? Math.max(1, Math.round(1 / scale)) : 1);
 const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 const refCoord = (text: string) => <span className="pgv-coord-ref">{text}</span>;
 const coordLabel = (text: string) => <span className="pgv-coord-label">{text}</span>;
@@ -318,33 +322,86 @@ function RefBar({ model, axis, onZoomTo }: RefBarProps) {
     return [<>before, to the left: {show(left)}</>, <>after, to the right: {show(right)}</>];
   };
 
-  /** A node of the reference walk, step k. */
-  const describeNode = (k: number): CardContent => {
+  /** The reference's bases round a place, for a card: its row alone, the
+      bases from `from` to before `to` highlighted (pairAlign.ts, with no
+      haplotype's row). */
+  const basesAt = (from: number, to: number) => pairWindow([], from, to, (a, b) => refBases(model, a, b), [model.origin, model.end], pairCols(to - from));
+  /** A step of the reference walk as a card's "before" or "after": its
+      id, strand and length. */
+  const stepEntry = (k: number): ReactNode => {
+    const step = model.refSteps[k];
+    if (!step) return null;
+    return (
+      <span className="pgv-coord-ref">
+        {step.id}
+        {step.reverse ? "−" : "+"} · {(model.refOffset[k + 1] - model.refOffset[k]).toLocaleString()} bp
+      </span>
+    );
+  };
+
+  /** A node of the reference walk, step k, the pointer on its base `bp`.
+      As a haplotype's base card is (LinearView.tsx describeBase; the user,
+      2026-12-28: "Rework the ref walk popup for zoom in/mid"): the title
+      names the node and its length, then the reference's bases round the
+      pointer, the node's own stretch, and the nodes the reference walk
+      reads before and after it. What the card said until then - what the
+      node links to, its bases, the rows that read it, how many haplotypes
+      do - is on the card a click keeps. */
+  const describeNode = (k: number, bp: number): CardContent => {
     const step = model.refSteps[k];
     const start = model.origin + model.refOffset[k];
     const end = model.origin + model.refOffset[k + 1];
     const raw = model.graph.seq.get(step.id) ?? "";
     const shown = step.reverse ? reverseComplement(raw) : raw;
     const rows = lanesOf.get(step.id) ?? [];
+    const rest: ReactNode[] = [
+      `on the reference walk${step.reverse ? ", read on its reverse strand" : ""}`,
+      ...linkLines(step.id, step.reverse),
+      <>reads {cardSequence(shown)}</>,
+      `in the rows shown: ${rows.length ? rows.join(", ") : "none"}`,
+      ...carriersLine(step.id),
+    ];
+    const at = Math.min(end - 1, Math.max(start, Math.floor(bp)));
+    const data = Number.isFinite(at) ? basesAt(at, at + 1) : null;
+    if (!data)
+      return {
+        title: `node ${step.id}`,
+        lines: [
+          <>
+            {coordLabel(`Reference (${referenceName})`)} {refCoord(span(start, end))} · {(end - start).toLocaleString()} bp
+          </>,
+          ...rest,
+        ],
+        groups: [],
+      };
     return {
-      title: `node ${step.id}`,
-      lines: [
-        <>
-          {coordLabel(`Reference (${referenceName})`)} {refCoord(span(start, end))} · {(end - start).toLocaleString()} bp
-        </>,
-        `on the reference walk${step.reverse ? ", read on its reverse strand" : ""}`,
-        ...linkLines(step.id, step.reverse),
-        <>reads {cardSequence(shown)}</>,
-        `in the rows shown: ${rows.length ? rows.join(", ") : "none"}`,
-        ...carriersLine(step.id),
-      ],
+      title: `${referenceName} · node ${step.id} · ${(end - start).toLocaleString()} bp`,
+      fit: true,
+      pair: {
+        data,
+        single: true,
+        refLine: (
+          <>
+            {coordLabel(`Reference (${referenceName})`)} {refCoord(where(at))}
+          </>
+        ),
+        hapLine: (
+          <>
+            {coordLabel("Node")} {refCoord(span(start, end))}
+            {step.reverse ? " · reverse strand" : ""}
+          </>
+        ),
+        sides: { before: stepEntry(k - 1), after: stepEntry(k + 1) },
+      },
+      lines: [],
+      more: rest,
       groups: [],
     };
   };
 
   /** A section [from, to) of the bar zoomed out, the hover's bin: the
       reference's nodes there. */
-  const describeBin = (from: number, to: number): CardContent => {
+  const describeBin = (from: number, to: number, bp: number): CardContent => {
     const steps = refStepsIn(model, from, to);
     const first = steps ? steps[0] : 0;
     const last = steps ? steps[1] : 0;
@@ -373,20 +430,50 @@ function RefBar({ model, axis, onZoomTo }: RefBarProps) {
             };
           })
         : [];
+    const lines: ReactNode[] = [
+      `${(to - from).toLocaleString()} bp of the reference in ${plural(nodes.length, "node")}, ${starting} of them starting here`,
+      ...(longest ? [`the longest: node ${model.refSteps[longest.k].id}, ${(longest.end - longest.start).toLocaleString()} bp`] : []),
+      ...(nodes.length > LIST_NODES ? [`${nodes.length.toLocaleString()} nodes: too many to list here (${LIST_NODES} at most)`] : []),
+    ];
+    const action = onZoomTo ? { label: "Zoom in here", run: () => onZoomTo(from, to, contig) } : undefined;
+    const groups = nodes.length <= LIST_NODES ? [{ head: `Nodes (${nodes.length})`, items }] : [];
+    /* While a pixel holds few enough bases, the reference's bases round
+       the pointer's pixel, as a haplotype's bin card has them
+       (LinearView.tsx describeBin): the title counts the nodes, the lines
+       and the list are the kept card's. */
+    const perPixel = pointBases(scale);
+    const at = Math.min(model.end - 1, Math.max(model.origin, Math.floor(bp)));
+    /* At every zoom since 2026-12-28 (to twenty-one bases a pixel until
+       then): pairAlign.ts pairCols. */
+    const data = Number.isFinite(at) ? basesAt(at, Math.min(model.end, at + perPixel)) : null;
+    if (!data?.refMark) return { title: `${referenceName} · ${span(from, to)}`, lines, action, groups };
+    const marked = data.refMark[1] - data.refMark[0] + 1;
     return {
-      title: `${referenceName} · ${span(from, to)}`,
-      lines: [
-        `${(to - from).toLocaleString()} bp of the reference in ${plural(nodes.length, "node")}, ${starting} of them starting here`,
-        ...(longest ? [`the longest: node ${model.refSteps[longest.k].id}, ${(longest.end - longest.start).toLocaleString()} bp`] : []),
-        ...(nodes.length > LIST_NODES ? [`${nodes.length.toLocaleString()} nodes: too many to list here (${LIST_NODES} at most)`] : []),
-      ],
-      action: onZoomTo ? { label: "Zoom in here", run: () => onZoomTo(from, to, contig) } : undefined,
-      groups: nodes.length <= LIST_NODES ? [{ head: `Nodes (${nodes.length})`, items }] : [],
+      title: `${referenceName} · ${span(from, to)} · ${plural(nodes.length, "node")}`,
+      fit: true,
+      pair: {
+        data,
+        single: true,
+        refLine: (
+          <>
+            {coordLabel(`Reference (${referenceName})`)} {refCoord(marked > 1 ? span(data.refMark[0], data.refMark[1] + 1) : where(data.refMark[0]))}
+            {marked > 1 ? ` · ${marked.toLocaleString()} bp` : ""}
+          </>
+        ),
+      },
+      lines: [],
+      more: lines,
+      action,
+      groupsKept: true,
+      groups,
     };
   };
 
   /** What is under the pointer: a node, or the hover bin. */
-  const targetAt = (at: number): { key: string; build: () => CardContent; box: Box } | null => {
+  /* `key`: what the card is about, which a second click closes. `hover`:
+     the hover card's, which follows the pointer base by base while the
+     card shows the bases round it. */
+  const targetAt = (at: number): { key: string; hover: string; build: () => CardContent; box: Box } | null => {
     /* In a gap the reference has no bases: nothing to point at. */
     if (axis.gapAt(at)) return null;
     const bp = axis.bpAt(at);
@@ -395,7 +482,8 @@ function RefBar({ model, axis, onZoomTo }: RefBarProps) {
       if (k < 0) return null;
       const start = model.origin + model.refOffset[k];
       const end = model.origin + model.refOffset[k + 1];
-      return { key: `node:${model.refSteps[k].id}`, build: () => describeNode(k), box: { x: px(start), width: axis.pxEnd(end) - px(start) } };
+      const key = `node:${model.refSteps[k].id}`;
+      return { key, hover: `${key}:${Math.floor(bp)}`, build: () => describeNode(k, bp), box: { x: px(start), width: axis.pxEnd(end) - px(start) } };
     }
     /* The section round the pointer: what the bar draws as one. */
     const binBp = sectionBpAt(scale);
@@ -403,7 +491,8 @@ function RefBar({ model, axis, onZoomTo }: RefBarProps) {
     const from = Math.max(model.origin, bin * binBp);
     const to = Math.min(model.end, (bin + 1) * binBp);
     if (to <= from) return null;
-    return { key: `bin:${bin}`, build: () => describeBin(from, to), box: { x: px(from), width: axis.pxEnd(to) - px(from) } };
+    const key = `bin:${bin}`;
+    return { key, hover: `${key}:${Math.floor(bp / pointBases(scale))}`, build: () => describeBin(from, to, bp), box: { x: px(from), width: axis.pxEnd(to) - px(from) } };
   };
   const onMove = (event: React.MouseEvent<HTMLCanvasElement>) => {
     if (cardKeptOpen() || hoverHeld(event)) {
@@ -419,7 +508,7 @@ function RefBar({ model, axis, onZoomTo }: RefBarProps) {
       return;
     }
     outline(target.box);
-    hoverCard.current?.show(target.key, target.build, event.clientX, event.clientY);
+    hoverCard.current?.show(target.hover, target.build, event.clientX, event.clientY);
   };
   const onLeave = () => {
     hideHover();

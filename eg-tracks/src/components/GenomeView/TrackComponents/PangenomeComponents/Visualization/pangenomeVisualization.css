@@ -756,16 +756,67 @@
    over the haplotype's, one row each, as eg3's genomealign popup lays its
    two genomes out (PairAlignView.tsx). Never wrapped. */
 .pgv-pair {
-  margin: 3px 0 5px;
-  padding: 0 0 5px;
+  margin: 3px 0 0;
+}
+
+/* A rule under it only where the card goes on: the hover card of a base
+   ends with it. */
+.pgv-pair:not(:last-child) {
+  margin-bottom: 5px;
+  padding-bottom: 5px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+/* The node the walk reads before the pointer's node under the rows' left
+   end, the one it reads after under their right end, on one line. In the
+   reference's blue a node the reference reads too, in the alt path's green
+   a node of the walk's own. */
+.pgv-pair-sides {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 4px;
+  height: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 14px;
+  color: #b6babf;
+  font-variant-numeric: tabular-nums;
+}
+
+.pgv-pair-side-after {
+  text-align: right;
+}
+
+.pgv-pair-side-head {
+  color: #8f959c;
+}
+
+.pgv-pair-side-none {
+  color: #8f959c;
+}
+
+/* Every part of the block has a set height, so every card with it is the
+   same height whatever it holds: a title of one line, two name lines,
+   three rows, a foot. */
+.pgv-title-line,
+.pgv-pair-name {
+  height: 16px;
+  line-height: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pgv-pair-rows {
   display: grid;
   grid-template-columns: max-content max-content max-content;
+  grid-auto-rows: 17px;
   column-gap: 8px;
   align-items: center;
+  align-content: center;
+  height: 51px;
   margin: 2px 0;
 }
 
