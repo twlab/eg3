@@ -1,25 +1,22 @@
+import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import sqlite3InitModule, { type Database } from "@sqlite.org/sqlite-wasm";
 import { expect, it, vi } from "vitest";
+import { compactIndex, copyEmbeddedExample, example, originalIndex } from "../../../../../scripts/fixtures/pangenome/files.mjs";
 import { exampleRegions } from "../comparison";
 import { buildAnchors, MAX_UNINDEXED_BYTES } from "./anchors";
 import { listHaplotypes, pathBounds, pathLength } from "./bounds";
-import { decodePathAnchors } from "./codec";
+import { decodePathAnchors, type Pos } from "./codec";
 import { BLOCK_SIZE, installFileVfs } from "./fileVfs";
 import { openSidecar } from "./sidecar";
 import { GbzRecord } from "./record";
 import { SqliteWasmGbzSource } from "./sqliteWasmSource";
-import type { GbzSource } from "./store";
+import { RecordCache, type GbzSource } from "./store";
 import { queryInterval } from "./subgraph";
-
-const example = fileURLToPath(new URL("../example/micb-kir3dl1.gbz.db", import.meta.url));
-const cli = fileURLToPath(new URL("../../../../../scripts/index-pangenome.mjs", import.meta.url));
 
 function reader(file: string) {
   const bytes = readFileSync(file);
@@ -27,7 +24,7 @@ function reader(file: string) {
 }
 
 function edit(file: string, sql: string) {
-  // The CLI uses Node 22's SQLite module, absent from the app's Node 20 types.
+  // Tests use Node 22's SQLite module, absent from the app's Node 20 types.
   const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite");
   const db = new DatabaseSync(file);
   try { db.exec(sql); } finally { db.close(); }
@@ -74,7 +71,7 @@ it("reads verified fragment lengths without walking nodes and falls back for old
   const open = () => SqliteWasmGbzSource.open(sqlite3, vfs, reader(output));
   const ref = { sample: "CHM13", contig: "chr6", haplotype: 0 };
   try {
-    execFileSync(process.execPath, [cli, example, output]);
+    copyEmbeddedExample(output);
     const indexed = open();
     let lengths: number[];
     try {
@@ -137,8 +134,8 @@ it("matches both embedded and temporary indexes using only the sidecar for path 
     } finally { graph.close(); }
   }
   try {
-    execFileSync(process.execPath, [cli, example, embedded]);
-    execFileSync(process.execPath, [cli, example, external, "--sidecar"]);
+    copyEmbeddedExample(embedded);
+    copyFileSync(originalIndex, external);
     const expected = compare(open(example));
     expect(compare(open(embedded))).toEqual(expected);
     withIndex(db => {
@@ -151,7 +148,7 @@ it("matches both embedded and temporary indexes using only the sidecar for path 
         expect(compare(graph)).toEqual(expected);
       } finally { records.mockRestore(); }
     });
-    edit(external, "UPDATE eg3_manifest SET format=2");
+    copyFileSync(compactIndex, external);
     withIndex(db => {
       const graph = open(example, db);
       expect(graph.anchorLimit).toBe(512);
@@ -173,7 +170,7 @@ it("validates the index format, every fetched graph block and the short last blo
   const output = join(dir, "example.pathindex.db");
   const original = reader(example);
   try {
-    execFileSync(process.execPath, [cli, example, output, "--sidecar", '--etag="one"']);
+    copyFileSync(originalIndex, output);
     const open = () => openSidecar(sqlite, vfs, reader(output));
     const index = open();
     try {
@@ -194,7 +191,7 @@ it("validates the index format, every fetched graph block and the short last blo
       const later = index.verify(changed(last));
       expect(() => later.read(last, tail)).toThrow(/do not match/);
     } finally { index.close(); }
-    edit(output, "UPDATE eg3_manifest SET format=2");
+    copyFileSync(compactIndex, output);
     const compact = open();
     try {
       expect(compact.version.format).toBe(2);
@@ -210,6 +207,64 @@ it("validates the index format, every fetched graph block and the short last blo
     edit(output, "UPDATE eg3_manifest SET etag=NULL, format=3");
     expect(open).toThrow(/unsupported EG3/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+// Test the browser decoder against real outputs of the standalone tool.
+// Start both walks from the graph itself so the index cannot supply the answer.
+it.each([
+  [1, originalIndex, 3588],
+  [2, compactIndex, 1376],
+] as const)("decodes all sampled positions in both directions for format %i", async (format, file, expected) => {
+  const sqlite = await sqlite3InitModule();
+  const vfs = installFileVfs(sqlite);
+  const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite");
+  const source = new DatabaseSync(example, { readOnly: true });
+  const index = openSidecar(sqlite, vfs, reader(file));
+  try {
+    expect(index.version.format).toBe(format);
+    const graph = SqliteWasmGbzSource.open(sqlite, vfs, index.verify(reader(example)), index.db);
+    try {
+      const records = new RecordCache(graph);
+      const paths = source.prepare("SELECT * FROM Paths").all();
+      expect(paths).toHaveLength(169);
+      let seen = 0, visits = 0, longest = 0;
+      for (const path of paths) {
+        const length = graph.storedPathLength(path.handle)!;
+        for (const reverse of [0, 1]) {
+          const key = reverse ? "rev" : "fw";
+          let pos: Pos | null = { node: path[key + "_node"], offset: path[key + "_offset"] };
+          let bp = reverse ? length : 0, step = 0, last = 0;
+          while (pos) {
+            assert(++visits <= 307248, "unexpected visit or cycle");
+            const record: GbzRecord = records.get(pos.node)!;
+            if (reverse) bp -= record.sequenceLength;
+            const next: Pos | null = record.lf(pos.offset);
+            const anchor = record.anchorAt(pos.offset);
+            if (!step || !next || (path.is_indexed && step % 100 === 0)) assert.ok(anchor);
+            if (anchor) {
+              assert.equal(anchor.seqId, path.handle * 2 + reverse);
+              assert.equal(anchor.bpOffset, bp);
+              longest = Math.max(longest, step - last);
+              last = step;
+              ++seen;
+            }
+            assert(step - last < (path.is_indexed ? 100 : graph.anchorLimit));
+            if (!reverse) bp += record.sequenceLength;
+            pos = next;
+            ++step;
+          }
+          expect(bp).toBe(reverse ? 0 : length);
+        }
+      }
+      expect(visits).toBe(307248);
+      expect(seen).toBe(expected);
+      expect(longest).toBeLessThanOrEqual(graph.anchorLimit);
+      if (format === 2) expect(longest).toBeGreaterThan(100);
+    } finally { graph.close(); }
+  } finally {
+    index.close();
+    source.close();
+  }
 });
 
 it("names both donor orientations past a narrow window within the compact sampling bound", () => {
@@ -302,7 +357,7 @@ it("loads only touched checksum parts across independent SQLite engines and veri
     read(offset: number) { return offset === 0 ? first : tail; },
   };
   try {
-    execFileSync(process.execPath, [cli, example, output, "--sidecar"]);
+    copyFileSync(compactIndex, output);
     edit(output, `UPDATE eg3_manifest SET byte_size=${graph.size};
       UPDATE eg3_checksums SET digests=x'${digest(first)}${"00".repeat(2047 * 32)}';
       INSERT INTO eg3_checksums VALUES(1,x'${digest(tail)}')`);

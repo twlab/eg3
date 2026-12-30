@@ -12,6 +12,12 @@ https://github.com/user-attachments/assets/a461ef19-b62d-4184-a420-77fdf8f4d119
 
 [Open the Browser](https://epigenomegateway.wustl.edu/browser/) · [English subtitles (SRT)](docs/browser-tour.srt)
 
+## Pangenome
+
+In the Full browser, choose **hg38 → Apps → Pangenome → Open at MICB**. Follow the [illustrated tutorial](https://github.com/twlab/eg-pangenome-demo) to compare two haplotypes across HPRC releases. The tutorial includes a small graph and matching index for local use.
+
+For your own GBZ-base graph, use [gbz-pathindex](https://github.com/twlab/gbz-pathindex) to build and verify a separate `.pathindex.db` file. EG3 can open the pair from disk or over HTTPS. The indexer runs independently of the browser.
+
 ## History
 
 ### current generation since 2025

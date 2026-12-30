@@ -30,7 +30,7 @@ The [remote reader](../eg-browser/src/components/pangenome/gbz/remote.ts) separa
 3. On later cache misses, SQLite's synchronous `xRead` callback needs bytes immediately. A synchronous range request runs inside the worker. Check the exact range, response length, total size and strong ETag before accepting the data. A changed version or failed read stops the current graph. Reopen to clear all cached pages. An operation taking longer than 30 seconds terminates the worker.
 4. If the host allows ranges but hides the total size or strong ETag, EG3 can use a small snapshot. It validates the SQLite header, including the change counter and page count. If the declared file fits within 8 MiB, it uses the entire file from one response and verifies the initial bytes. It never merges blocks from separate unversioned responses. Larger graphs require visible range and version headers.
 
-In a Chrome test, the GitHub URL above returned 206 but hid the range metadata from JavaScript. The reader used a 64 KiB probe followed by one 168 KiB snapshot. To test selective retrieval separately, the [offline browser test](../scripts/check-pangenome.mjs) builds the index and pads the database with unused SQLite pages. Opening it and drawing KIR3DL1 took four range requests. This verifies the read mechanism. It cannot predict timings for a whole chromosome.
+In a Chrome test, the GitHub URL above returned 206 but hid the range metadata from JavaScript. The reader used a 64 KiB probe followed by one 168 KiB snapshot. To test selective retrieval separately, the [offline browser test](../scripts/check-pangenome.mjs) uses [precomputed positions](../scripts/fixtures/pangenome/README.md) and pads the database with unused SQLite pages. Opening it and drawing KIR3DL1 took four range requests. This verifies the read mechanism. It cannot predict timings for a whole chromosome.
 
 For S3 or another static host, use a versioned, direct HTTPS object URL. Serve the SQLite file without HTTP compression, support GET byte ranges and permit the browser origin with CORS. Expose `Content-Range` and `ETag` to JavaScript. Check that the host returns the requested interval on every GET. The initial probe can stop a full response early. Later synchronous requests validate the result after transfer. See [HTTP partial responses](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.3.7), [S3 GetObject](https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetObject.html) and [S3 CORS settings](https://docs.aws.amazon.com/AmazonS3/latest/userguide/ManageCorsUsing.html).
 
@@ -63,24 +63,15 @@ The [SQLite reader](../eg-browser/src/components/pangenome/gbz/sqliteWasmSource.
 | Lookup | Question it answers |
 | --- | --- |
 | `ReferenceIndex` | Where can the reader start walking near a given base on the reference? |
-| `Nodes.path_handles` or temporary anchors | Which path, orientation and base offset correspond to a sampled visit to this node? |
+| `eg3_anchors` in a paired index, `Nodes.path_handles` in an indexed graph or temporary anchors | Which path, orientation and base offset correspond to a sampled visit to this node? |
 
 The example has a reference index but lacks `path_handles`. On opening, the worker [walks the paths](../eg-browser/src/components/pangenome/gbz/anchors.ts) in both directions, recording the first visit, every 100th step thereafter and the last visit. This temporary index leaves the file unchanged. It can require reading the entire graph once. The worker limits this fallback to 8 MiB of input, 20,000 paths, 4 million visits and an estimated 48 MiB of decoded records. Larger files need precomputed anchors. A present but unusable index produces an error.
 
 ### Precompute path positions for a regional graph
 
-Run the [offline indexer](../scripts/index-pangenome.mjs) from the EG3 workspace with Node 22.16 or newer and the workspace dependencies installed. Start from a standard GBZ-base version 4 database with an indexed reference path. If you already have that database, skip the first command. [GBZ-base construction](https://github.com/jltsiren/gbz-base#gbz-base-construction) requires the separate upstream Rust tool.
+Use [gbz-pathindex](https://github.com/twlab/gbz-pathindex#build-your-own-index) to create a separate `.pathindex.db` for a standard GBZ-base v4 database. If you have a raw `.gbz` file, first use the [GBZ-base converter](https://github.com/jltsiren/gbz-base#gbz-base-construction) to produce the database. In EG3 open the original graph and its index [together](phase-19d.md). The browser reads fragment lengths from `eg3_path_lengths` and can still traverse older graphs without stored lengths.
 
-```sh
-gbz-base construct region.gbz -o region.gbz.db
-node scripts/index-pangenome.mjs region.gbz.db region-v1.indexed.gbz.db
-```
-
-The tool opens the input read-only, creates a working copy beside the output, walks each path in both directions and stores sampled visits in a temporary SQLite table. It checks forward positions against the reference index, validates reverse lengths and decodes the written anchors again. It also adds an index over the path columns used for name and fragment lookups. It needs local space for the copy and temporary tables, and a filesystem supporting hard links. It refuses to overwrite an existing output. Open the resulting single database locally or put it on the static host.
-
-New indexes include `eg3_path_lengths` so the browser can look up fragment lengths without walking to the end. Older graphs use the original traversal. To use less memory during preparation, append `--cache-mib=4` to the indexing command. This limits the estimated size of cached records. The process also needs memory for JavaScript objects and SQLite.
-
-The test graph yields 3,588 sampled positions across 307,248 visits for 169 paths in both directions. These positions matched the independent GFA check in the [original review](phase-19a.md). See the [regional graph benchmark and HPRC v2.1 check](phase-19c.md) for measurements on a larger graph and the limits of direct S3 access.
+The [MICB tutorial](https://github.com/twlab/eg-pangenome-demo) includes a ready-to-open pair. For its 169 paths and 307,248 visits, the compact format stores 1,376 sampled positions. Format 1 and the original embedded index stored 3,588, matching the [original GFA check](phase-19a.md). See the [regional benchmark](phase-19c.md) for a larger example.
 
 ## Step 3 · Turn the viewport into a graph query
 
@@ -106,7 +97,7 @@ The **visit offset** selects a traversal through a shared node. The **base offse
 
 1. **Walk along the reference.** A node can have several outgoing edges. Its Graph Burrows–Wheeler Transform (GBWT) record encodes which visits take each edge in runs. The [LF operation](../eg-browser/src/components/pangenome/gbz/record.ts) finds the run containing the current visit, then uses that visit's rank among all visits taking the same edge to find the next node and visit offset. Summing the sequence lengths advances the base coordinate.
 2. **Collect neighboring nodes.** The worker follows the reference through the requested interval and expands from node ends by up to 32 bp of graph distance. It keeps whole nodes. This can include more than 32 bases beyond a viewport edge.
-3. **Recover haplotypes.** EG3 stitches the recorded visits into walks, groups runs that follow the same edges and removes mirror copies. Where a short walk has no sampled position, the reader can follow up to 100 additional visits to identify it. Naming a walk this way leaves its displayed length unchanged.
+3. **Recover haplotypes.** EG3 stitches the recorded visits into walks, groups runs that follow the same edges and removes mirror copies. Where a short walk has no sampled position, the reader can follow up to 100 additional visits to identify it, or up to 512 with a compact index. Naming a walk this way leaves its displayed length unchanged.
 4. **Resolve cuts and gaps.** If the local graph cuts through an alternate sequence, [walkOn](../eg-browser/src/components/pangenome/gbz/walkOn.ts) follows a selected path until it rejoins the reference, reaches a contig end or hits a limit of 100 kb or 3,000 nodes per extension. If a haplotype has no walk touching the visible reference, [locate](../eg-browser/src/components/pangenome/gbz/locate.ts) searches the flanks in 2 kb increments up to 100 kb on each side. It tries to trace a path across the interval. In this fallback the reader can enumerate the entire path table to find the selected sample’s path handles. For views under 10 kb, an additional check looks for paths spanning the entire window, such as a deletion with both ends outside the view.
 5. **Return the subgraph.** The worker sends a structured object containing node sequences, edges, oriented path steps, intervals and placement information. For this MICB query the result contains 147 distinct node IDs and three walks of 130 steps each. Shared nodes appear in multiple walks.
 

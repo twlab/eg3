@@ -2,7 +2,7 @@
 
 This prototype lives on `codex/phase19a-pangenome`. It reuses the graph traversal from Chad’s [IntegratePb](https://github.com/twlab/eg3/tree/bae567f73e5cb2777aec0ed4fea56b05f27b7409) in a separate, resizable panel below the reference tracks. The Full browser loads the panel on demand. Basic and embedded viewers keep their existing controls.
 
-For the subsequent remote reader, offline indexer and a worked MICB query, see [how EG3 reads and compares pangenome paths](phase-19b-graph-reads.md).
+For current workflows, see the [illustrated MICB tutorial](https://github.com/twlab/eg-pangenome-demo), [standalone path indexer](https://github.com/twlab/gbz-pathindex) and [reader guide](phase-19b-graph-reads.md).
 
 ## Try it on this branch
 
@@ -14,11 +14,11 @@ For the subsequent remote reader, offline indexer and a worked MICB query, see [
 
 ## Open a local graph
 
-Choose **Open graph** and select a GBZ-base SQLite database (`.gbz.db`). Choose the indexed reference built from the exact assembly in the main view and confirm the match. A contig named `chr6` can refer to different sequences in different assemblies. The reader opens the file read-only in a worker and keeps it out of saved sessions and share links. Reopen the file after reloading.
+Choose **Open file** and select a GBZ-base SQLite database (`.gbz.db`) together with its path index if available. Choose the indexed reference built from the exact assembly in the main view and confirm the match. A contig named `chr6` can refer to different sequences in different assemblies. The reader opens the file read-only in a worker and keeps it out of saved sessions and share links. Reopen the file after reloading.
 
-- Convert raw `.gbz` files with GBZ-base first. For small standard version 4 databases up to 8 MiB, the worker can build a temporary in-memory index, subject to limits on paths, visits and decoded data. Larger databases require the populated `Nodes.path_handles` index used by IntegratePb. An empty index is an error.
+- Convert raw `.gbz` files with GBZ-base first. For small standard version 4 databases up to 8 MiB, the worker can build a temporary in-memory index, subject to limits on paths, visits and decoded data. Larger databases require a [matching path index](phase-19d.md) or the populated `Nodes.path_handles` column used by IntegratePb. An empty index is an error.
 - Use a single reference interval up to 150 kb within one covered graph fragment. If the window extends beyond the graph, the panel offers a covered region. Leave Region Set View to follow a single chromosome.
-- Local files and the two examples are supported. Remote graph URLs, saved graph sessions and independent assay tracks for each haplotype remain future work. The release 1 example cannot establish a coordinate match for the Year 2 assay catalog. The reference tracks stay in their original coordinate system.
+- For hosted files, see [opening a remote graph](phase-19b-graph-reads.md#a-hosted-database-on-https). The release 1 example cannot establish a coordinate match for the Year 2 assay catalog. The reference tracks stay in their original coordinate system.
 
 ## How to test
 
@@ -43,21 +43,7 @@ The unmodified EG3 branch built with Vite. Building the upstream converter on Ru
 
 ## Reproduce the original IntegratePb comparison
 
-Use Node 22.16 or newer with the EG3 workspace dependencies installed. Start at the EG3 repository root. The [fixture builder](../scripts/prepare-pangenome-example.mjs) reads Chad’s two decoder files from the pinned Git commit. Fetch that history once if missing. Generate the original database with a current Rust toolchain or use an existing copy made from the same example.
-
-```sh
-git fetch origin IntegratePb
-work=$(mktemp -d)
-git clone https://github.com/jltsiren/gbz-base.git "$work/gbz-base"
-git -C "$work/gbz-base" checkout --detach 2b230632b370ec3fb4a789059abd26960f44cd88
-source_dir="$work/gbz-base/test-data"
-cargo run --manifest-path "$work/gbz-base/Cargo.toml" --no-default-features \
-  --bin gbz-base -- construct "$source_dir/micb-kir3dl1.gbz" -o "$work/original.db"
-node scripts/prepare-pangenome-example.mjs "$work/original.db" \
-  "$source_dir/micb-kir3dl1.gfa" "$work/micb-indexed.gbz.db"
-```
-
-The script checks 307,248 node visits across 169 paths in both directions against the GFA, indexes every hundredth visit and the final visit of each walk, then reads the entries back with Chad’s decoder. It only accepts this small example, works on a copy and refuses to overwrite the destination. The resulting file is for development. The full graph needs a streaming indexer.
+To reproduce the original embedded index, check out [EG3 revision 101ce35](https://github.com/twlab/eg3/tree/101ce35c993073808d08e31155d8618d2669ac64) in a separate worktree. Follow the [fixture instructions at that revision](https://github.com/twlab/eg3/blob/101ce35c993073808d08e31155d8618d2669ac64/docs/phase-19a.md#reproduce-the-original-integratepb-comparison) through creation of `micb-indexed.gbz.db`. That test checked 307,248 node visits on 169 paths against the GFA and read the stored entries with Chad’s decoder. The current [tutorial](https://github.com/twlab/eg-pangenome-demo) uses a separate index for the same small graph.
 
 To try the reviewed UI in a separate worktree, run the following in the same shell.
 
