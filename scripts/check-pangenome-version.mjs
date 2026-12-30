@@ -55,7 +55,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     const [index, graph, ...args] = process.argv.slice(2);
     if (!index || !graph || args.length) {
-      throw new Error("Usage: node scripts/check-pangenome-version.mjs index.eg3.db graph.gbz.db|https://...");
+      throw new Error("Usage: node scripts/check-pangenome-version.mjs index.pathindex.db graph.gbz.db|https://...");
     }
     if (await matches(index, graph)) {
       console.log(graph.startsWith("https://") ? "Source ETag and size match." : "Source SHA-256 and size match.");

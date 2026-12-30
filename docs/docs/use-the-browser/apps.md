@@ -31,7 +31,7 @@ In the Full browser, open **hg38 → Apps → Pangenome → MICB** to try the bu
 
 To open your own graph, choose the matching assembly first.
 
-- **Open file** accepts a GBZ-base graph (`.gbz.db`). If you have a separate path index (`.eg3.db`), select both files in the same dialog.
+- **Open file** accepts a GBZ-base graph (`.gbz.db`). If you have a separate path index (`.pathindex.db`), select both files in the same dialog.
 - **Open URL** accepts a direct public HTTPS graph link. Enter the matching **Path index URL** if the provider distributes the index separately. A graph with embedded path positions needs only the graph link.
 
 Choose the graph reference that matches your assembly and click **Link**. If the graph and index versions disagree, the viewer stops. Ask the data provider for the matching pair. Hover over the short index identifier in the panel header to see the expected source SHA-256. Graph connections stay in the current tab.

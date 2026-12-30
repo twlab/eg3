@@ -17,7 +17,8 @@ const count = [sidecar, cache, etag !== null].filter(Boolean).length;
 if (!input || !output || input.startsWith("--") || output.startsWith("--") || flags.length !== count ||
     !Number.isInteger(mib) || mib < 1 || mib > 64 ||
     (etag !== null && (!sidecar || !/^"[!#-~]{1,256}"$/.test(etag)))) {
-  throw new Error(`Usage: node scripts/index-pangenome.mjs input.gbz.db output.db [--cache-mib=1..64] [--sidecar [--etag='"strong"']]`);
+  throw new Error(`Usage: node scripts/index-pangenome.mjs input.gbz.db output.db [--cache-mib=1..64]
+       node scripts/index-pangenome.mjs input.gbz.db output.pathindex.db --sidecar [--cache-mib=1..64] [--etag='"strong"']`);
 }
 if (existsSync(output)) throw new Error("Output already exists. Choose a new file.");
 const stride = 100;

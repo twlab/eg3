@@ -11,6 +11,9 @@ import GraphComparison, { type OpenGraph } from "./GraphComparison";
 import exampleUrl from "./example/micb-kir3dl1.gbz.db?url";
 import "./PangenomePanel.css";
 
+// Accept indexes from the first preview as well as the current filename.
+const pathIndexSuffix = /\.(?:pathindex|eg3)\.db$/i;
+
 async function getExample(signal: AbortSignal) {
   const response = await fetch(exampleUrl, { signal });
   if (!response.ok) throw new Error("The example graph could not be loaded. Try again or choose a local file.");
@@ -159,7 +162,7 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
             </label>
             <label>Path index URL (optional)
               <input name="indexUrl" type="url" autoComplete="off" spellCheck={false}
-                defaultValue={addresses.current.indexUrl} placeholder="https://example.org/graph.eg3.db" />
+                defaultValue={addresses.current.indexUrl} placeholder="https://example.org/graph.pathindex.db" />
             </label>
             <button type="submit" className="eg-graph-button primary">Connect</button>
             <button type="button" className="eg-graph-button" onClick={() => { setRemote(false); setProblem(""); }}>Back</button>
@@ -169,7 +172,7 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
           </form> : <div className="eg-graph-start">
             <div>
               <strong>Compare haplotypes at the current locus</strong>
-              <p>Choose a graph (.gbz.db) alone or select it together with its path index (.eg3.db). Files stay in this tab.</p>
+              <p>Choose a graph (.gbz.db) alone or select it together with its path index (.pathindex.db). Files stay in this tab.</p>
             </div>
             <button type="button" className="eg-graph-button primary" onClick={() => file.current?.click()}>
               <FolderOpenIcon aria-hidden="true" width={16} />Open file</button>
@@ -181,10 +184,10 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
                 e.target.value = "";
                 if (!files.length) return;
                 if (files.length === 1) return void open(files[0]);
-                const index = files.find(f => /\.eg3\.db$/i.test(f.name));
-                const data = files.find(f => !/\.eg3\.db$/i.test(f.name));
+                const index = files.find(f => pathIndexSuffix.test(f.name));
+                const data = files.find(f => !pathIndexSuffix.test(f.name));
                 if (files.length === 2 && index && data) void open({ file: data, index });
-                else setProblem("Select one graph file and one matching .eg3.db path index.");
+                else setProblem("Select one graph file and its matching path index (.pathindex.db).");
               }} />
             {examples && !regionSet && <div className="eg-graph-samples">
               <span>Try HPRC release 1</span>

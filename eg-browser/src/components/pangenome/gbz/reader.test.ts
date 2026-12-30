@@ -107,7 +107,7 @@ it("matches both embedded and temporary indexes using only the sidecar for path 
   const vfs = installFileVfs(sqlite3);
   const dir = mkdtempSync(join(tmpdir(), "eg3-sidecar-"));
   const embedded = join(dir, "embedded.db");
-  const external = join(dir, "external.db");
+  const external = join(dir, "external.pathindex.db");
   function withIndex(check: (db: Database) => void) {
     const filename = vfs.add(reader(external));
     const db = new sqlite3.oo1.DB({ filename, flags: "r", vfs: vfs.name });
@@ -161,7 +161,7 @@ it("validates the index format, every fetched graph block and the short last blo
   const sqlite = await sqlite3InitModule();
   const vfs = installFileVfs(sqlite);
   const dir = mkdtempSync(join(tmpdir(), "eg3-versions-"));
-  const output = join(dir, "example.eg3.db");
+  const output = join(dir, "example.pathindex.db");
   const original = reader(example);
   try {
     execFileSync(process.execPath, [cli, example, output, "--sidecar", '--etag="one"']);

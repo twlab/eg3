@@ -102,7 +102,7 @@ async function checkRemoteGraph(page, pane) {
   let bytes, index;
   try {
     const target = path.join(dir, "indexed.db");
-    const sidecar = path.join(dir, "region.eg3.db");
+    const sidecar = path.join(dir, "region.pathindex.db");
     execFileSync(process.execPath, ["scripts/index-pangenome.mjs", input, sidecar, "--sidecar", '--etag="one"']);
     index = readFileSync(sidecar);
     execFileSync(process.execPath, ["scripts/index-pangenome.mjs", input, target]);
@@ -161,7 +161,7 @@ async function checkRemoteGraph(page, pane) {
   assert.equal(new Set(ranges).size, count);
   await checkPathIndex(page, pane, readFileSync(input), index);
   const stored = await page.evaluate(() => JSON.stringify([sessionStorage, localStorage]));
-  assert.doesNotMatch(stored, /graphs\.example\.test|key=private|region\.(gbz|eg3)\.db/);
+  assert.doesNotMatch(stored, /graphs\.example\.test|key=private|region\.(gbz|pathindex|eg3)\.db/);
   console.log("Remote indexed graph passed with", count, "ranges for", bytes.length, "bytes.");
 }
 
@@ -174,18 +174,22 @@ async function checkPathIndex(page, pane, graph, index) {
     await button("Link to hg38").click();
   };
   const result = pane.getByText("888542–891741", { exact: true });
-  await button("Change graph").click();
-  await pane.getByLabel("Local graph database").setInputFiles([
-    { name: "region.eg3.db", mimeType: "application/octet-stream", buffer: index },
-    { name: "region.gbz.db", mimeType: "application/octet-stream", buffer: graph },
-  ]);
-  await link();
-  await result.waitFor();
+  const graphFile = { name: "region.gbz.db", mimeType: "application/octet-stream", buffer: graph };
+  // Both the current and original preview suffixes must pair in either order.
+  for (const name of ["region.pathindex.db", "region.eg3.db"]) {
+    const indexFile = { name, mimeType: "application/octet-stream", buffer: index };
+    for (const pair of [[indexFile, graphFile], [graphFile, indexFile]]) {
+      await button("Change graph").click();
+      await pane.getByLabel("Local graph database").setInputFiles(pair);
+      await link();
+      await result.waitFor();
+    }
+  }
 
   // Model HPRC's hidden graph ETag and a separately hosted, versioned path index.
   const base = "https://graphs.example.test/raw/";
   const graphUrl = base + "region.gbz.db";
-  const indexUrl = base + "region.eg3.db";
+  const indexUrl = base + "region.pathindex.db";
   let behavior = "stale";
   const reads = [];
   await page.route(base + "*", route => {

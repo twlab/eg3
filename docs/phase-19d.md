@@ -1,12 +1,12 @@
 # Match a path index to a pangenome release
 
-Use a separate `.eg3.db` path index to keep the original GBZ-base v4 graph at its existing location. Each index belongs to a specific sequence of file bytes. An assembly name, release label or URL can stay the same when the bytes change.
+Use a separate `.pathindex.db` path index to keep the original GBZ-base v4 graph at its existing location. Each index belongs to a specific sequence of file bytes. An assembly name, release label or URL can stay the same when the bytes change.
 
 ## Open a pair
 
 In the Full browser, choose **Apps → Pangenome**.
 
-- **Open file** lets you select the original `.gbz.db` and its `.eg3.db` together. Select both in one file dialog, in either order.
+- **Open file** lets you select the original `.gbz.db` and its `.pathindex.db` together. Select both in one file dialog, in either order. Existing `.eg3.db` indexes still work. You can rename one to `.pathindex.db` without rebuilding it.
 - **Open URL** accepts the public graph and an optional **Path index URL**. The files can live on different hosts. Use direct public HTTPS addresses without credentials or query parameters. Use a trusted index provider because the index supplies the path assignments.
 - Choose the reference that matches the browser assembly, then link the view. The short code next to **Index** identifies the expected source graph by the first 12 hexadecimal digits of its SHA-256. Hover for the full value.
 
@@ -19,30 +19,30 @@ Use a closed, standalone SQLite database with an indexed reference. Start from t
 For a local graph, follow the [MHC example](phase-19c.md) through the `gbz-base construct` command, then run the following from the repository root.
 
 ```sh
-node scripts/index-pangenome.mjs mhc.gbz.db mhc.eg3.db --sidecar --cache-mib=4
-node scripts/check-pangenome-version.mjs mhc.eg3.db mhc.gbz.db
+node scripts/index-pangenome.mjs mhc.gbz.db mhc.pathindex.db --sidecar --cache-mib=4
+node scripts/check-pangenome-version.mjs mhc.pathindex.db mhc.gbz.db
 ```
 
 For a hosted graph, record the **exact quoted strong ETag from the response that supplied the source file**. Keep a release record with the assembly, graph URL, byte size, ETag, full SHA-256 and index URL. Set `GRAPH_URL` to the direct public URL and `WORK` to a new empty directory. Run the following from the repository root with curl supporting `--etag-save`. The first command downloads the entire graph.
 
 ```sh
 curl -fS --etag-save "$WORK/graph.etag" -o "$WORK/graph.gbz.db" "$GRAPH_URL" &&
-node scripts/index-pangenome.mjs "$WORK/graph.gbz.db" "$WORK/graph.eg3.db" \
+node scripts/index-pangenome.mjs "$WORK/graph.gbz.db" "$WORK/graph.pathindex.db" \
   --sidecar --cache-mib=4 --etag="$(cat "$WORK/graph.etag")" &&
-node scripts/check-pangenome-version.mjs "$WORK/graph.eg3.db" "$WORK/graph.gbz.db" &&
-node scripts/check-pangenome-version.mjs "$WORK/graph.eg3.db" "$GRAPH_URL"
+node scripts/check-pangenome-version.mjs "$WORK/graph.pathindex.db" "$WORK/graph.gbz.db" &&
+node scripts/check-pangenome-version.mjs "$WORK/graph.pathindex.db" "$GRAPH_URL"
 ```
 
 The ETag is a server validator, separate from the file digest. Uploading identical bytes to a different host can produce a different ETag. For a mirror with its own ETag, use the matching validator or build without `--etag` if the host exposes its strong ETag. Do not paste an arbitrary ETag into a release record.
 
 ## Track upstream changes
 
-1. Publish the index under a new path for each release, for example `graphs/v2.1/grch38/graph-<digest-prefix>.eg3.db`. Include the assembly so a CHM13 index cannot be mistaken for the GRCh38 one. If the ETag changes while the bytes stay the same, give the new index a fresh revision as well.
+1. Publish the index under a new path for each release, for example `graphs/v2.1/grch38/graph-<digest-prefix>.pathindex.db`. Include the assembly so a CHM13 index cannot be mistaken for the GRCh38 one. If the ETag changes while the bytes stay the same, give the new index a fresh revision as well.
 2. Check the new pair against a known locus before updating any catalog entry. Update the two links together. Keep the previous index for users who still have access to its original graph.
 3. Recheck the upstream version before publication and periodically, for example weekly. The [checker](../scripts/check-pangenome-version.mjs) below sends one conditional HTTPS HEAD request. It requires an ETag pinned at build time. For a local filename the same command streams the whole source and compares its byte size and SHA-256.
 
 ```sh
-node scripts/check-pangenome-version.mjs "$WORK/graph.eg3.db" "$GRAPH_URL"
+node scripts/check-pangenome-version.mjs "$WORK/graph.pathindex.db" "$GRAPH_URL"
 ```
 
 | Exit | Meaning | Action |
@@ -65,7 +65,7 @@ In Chrome the two [HPRC v2.1 objects](phase-19c.md#hprc-release-2) accepted matc
 
 ```sh
 yarn package:browser
-node scripts/benchmarks/pangenome.mjs mhc.gbz.db eg-browser/dist mhc.eg3.db
+node scripts/benchmarks/pangenome.mjs mhc.gbz.db eg-browser/dist mhc.pathindex.db
 ```
 
 The ten-path MHC test produced a 512,000-byte sidecar for a 10,301,440-byte original. Its 19,646 sampled positions occupy 18,575 sparse rows. It contains compact paths and lengths, with sequences and reference checkpoints read from the original. Three cold Chrome runs on the locally served pair each used nine requests totaling 564 KiB for the first view, including 180 KiB of index data. The Linear, Tube and Variants chart markup matched the [embedded index comparison](phase-19c.md). The small graph cannot predict the size of a full HPRC index.

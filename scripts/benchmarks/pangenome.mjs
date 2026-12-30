@@ -7,11 +7,11 @@ import path from "node:path";
 import { chromium } from "playwright-core";
 
 const [database, build = "eg-browser/dist", sidecar] = process.argv.slice(2);
-if (!database) throw new Error("Usage: node scripts/benchmarks/pangenome.mjs mhc.db [Full dist] [mhc.eg3.db]");
+if (!database) throw new Error("Usage: node scripts/benchmarks/pangenome.mjs mhc.db [Full dist] [mhc.pathindex.db]");
 const dist = path.resolve(build);
 const site = "https://epigenomegateway.wustl.edu/browser/";
 const remote = "https://graphs.example.test/mhc.gbz.db";
-const indexUrl = "https://indexes.example.test/mhc.eg3.db";
+const indexUrl = "https://indexes.example.test/mhc.pathindex.db";
 const assembly = JSON.parse(readFileSync(new URL("mhc-demo.json", import.meta.url), "utf8"));
 assert.ok(statSync(database).size <= 20 * 1024 * 1024, "Use the small indexed MHC test graph");
 const graph = readFileSync(database);
