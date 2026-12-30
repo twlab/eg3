@@ -29,24 +29,29 @@ Each sampled position records the visit offset in an oriented node, an identifie
 
 The smaller format keeps all 53,150 paths, both orientations, the first and last visit on each path, the source fingerprint and all graph block checksums. It retains the original spacing on every indexed reference, including GRCh38 and CHM13.
 
-For other paths, the [walker](../scripts/pangenome/walk.cpp) starts looking for the next checkpoint after 384 visits or 16,384 bases. It favors the same node on paths that share sequence, so SQLite can group multiple visits into one row. It takes a checkpoint after at most 512 visits or when the accumulated span reaches 24,576 bases, checked at node boundaries. The reader follows the original graph to recover intervening positions. Sampled visits fell from 768,226,490 to 196,278,276 and SQLite rows from 182,764,119 to 8,103,499.
+For other paths, the [walker](https://github.com/twlab/gbz-pathindex/blob/main/src/walk.cpp) starts looking for the next checkpoint after 384 visits or 16,384 bases. It favors the same node on paths that share sequence, so SQLite can group multiple visits into one row. It takes a checkpoint after at most 512 visits or when the accumulated span reaches 24,576 bases, checked at node boundaries. The reader follows the original graph to recover intervening positions. Sampled visits fell from 768,226,490 to 196,278,276 and SQLite rows from 182,764,119 to 8,103,499.
 
 This trades additional graph traversal for **77.8% less index storage**. A locus with longer gaps between samples can require more graph reads. Searches for a donor absent from the visible window still have a bounded search distance. The comparisons below test a subset of loci and do not establish equivalence at every complex rearrangement.
 
 ## Build and check a pair
 
-Follow the [provider setup and download](phase-19e.md#reproduce-the-build) for the exact graph and ETag. To build just the compact index, stop after downloading the source. Keep the quotes in the downloaded ETag and use a new output directory.
+The [standalone indexer](https://github.com/twlab/gbz-pathindex#rebuild-the-hprc-release-2-index) builds format 2 by default. To run the EG3 benchmarks, follow the [provider setup and download](phase-19e.md#reproduce-the-build) and continue in the same shell at the EG3 root. Keep the quotes in the downloaded ETag and use a new output directory.
 
 ```sh
 mkdir -p "$work/compact"
 compact="$work/compact/$graph.pathindex.db"
-node scripts/index-pangenome.mjs "$input" "$compact" --sidecar --native --compact --etag="$(cat "$work/graph.etag")"
-node scripts/check-pangenome-version.mjs "$compact" "$input"
-node scripts/check-pangenome-version.mjs "$compact" "$url"
+node "$indexer" build "$input" "$compact" --etag="$(cat "$work/graph.etag")"
+node "$indexer" check "$compact" "$input"
+node "$indexer" check "$compact" "$url"
+```
+
+To check the projected MICB coordinates with EG3’s workspace dependencies installed, run the following. See the [worked tutorial](https://github.com/twlab/eg-pangenome-demo) for the expected bases.
+
+```sh
 node scripts/benchmarks/hprc-projection.mjs "$input" "$compact"
 ```
 
-The format 2 build took 164 seconds on an M3 Pro, excluding the download. Omit `--compact` for format 1. When both are available, compare the rendered coordinates, gaps, orientation and sequence changes with the two commands below. The second covers 12 windows per chromosome across chr1–22, X and Y, cycling through all 231 diploid donors. The sizes span one base through 25 kb.
+The [original format 2 build](https://github.com/twlab/eg3/blob/370baf58c441ed673e2f6c8b70b0eca41bc29854/docs/phase-19f.md#build-and-check-a-pair) took 164 seconds on an M3 Pro, excluding the download. For a format 1 baseline, use `--format=1` as in the [provider guide](phase-19e.md#reproduce-the-build). When both are available, compare the rendered coordinates, gaps, orientation and sequence changes with the two commands below. The second covers 12 windows per chromosome across chr1–22, X and Y, cycling through all 231 diploid donors. The sizes span one base through 25 kb.
 
 ```sh
 node scripts/benchmarks/hprc-compare.mjs "$input" "$index" "$compact"

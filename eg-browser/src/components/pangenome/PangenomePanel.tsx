@@ -15,6 +15,9 @@ import "./PangenomePanel.css";
 // Accept indexes from the first preview as well as the current filename.
 const pathIndexSuffix = /\.(?:pathindex|eg3)\.db$/i;
 
+const indexGuide = <a href="https://github.com/twlab/gbz-pathindex#build-your-own-index"
+  target="_blank" rel="noopener noreferrer">Build a path index</a>;
+
 async function getExample(signal: AbortSignal) {
   const response = await fetch(exampleUrl, { signal });
   if (!response.ok) throw new Error("The example graph could not be loaded. Try again or choose a local file.");
@@ -178,14 +181,16 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
             </label>
             <button type="submit" className="eg-graph-button primary">Connect</button>
             <button type="button" className="eg-graph-button" onClick={() => { setRemote(false); setProblem(""); }}>Back</button>
-            <p>Use direct HTTPS links with byte ranges. Add a matching index for large graphs without embedded path positions.
-              {" "}<a href="https://epgg.github.io/tracks/file-tracks#configure-your-web-server-to-enable-cors"
+            <p>Use direct HTTPS links with byte ranges. Large graphs without embedded positions need a matching index.
+              {" "}{indexGuide} · <a href="https://epgg.github.io/tracks/file-tracks#configure-your-web-server-to-enable-cors"
                 target="_blank" rel="noopener noreferrer">CORS setup</a></p>
           </form> : <>
           {showHprc && <div className="eg-graph-start eg-graph-hprc">
             <div>
               <strong>HPRC release 2 · GRCh38</strong>
-              <p>Compare HG00438 at your locus. EG3 reads the graph from HPRC and the path index from WashU.</p>
+              <p>Compare HG00438 using the HPRC graph and WashU path index.{" "}
+                <a href="https://github.com/twlab/eg-pangenome-demo"
+                  target="_blank" rel="noopener noreferrer">MICB tutorial</a></p>
             </div>
             <button type="button" className="eg-graph-button primary" disabled={!config}
               title="Open at the current browser position" onClick={() => void open("hprc")}>Open HPRC v2.1</button>
@@ -196,7 +201,7 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
           <div className="eg-graph-start">
             <div>
               <strong>Open your own graph</strong>
-              <p>Choose a graph (.gbz.db) alone or select it together with its path index (.pathindex.db). Files stay in this tab.</p>
+              <p>Select a .gbz.db file with its optional .pathindex.db. Files stay in this tab. {indexGuide}</p>
             </div>
             <button type="button" className={showHprc ? "eg-graph-button" : "eg-graph-button primary"}
               onClick={() => file.current?.click()}>

@@ -123,4 +123,4 @@
   .eg-graph-remote label { flex-basis: 100%; }
 }
 .eg-graph-remote p { flex-basis: 100%; }
-.eg-graph-remote a { text-decoration: underline; color: var(--panel-accent); }
+.eg-graph-start a, .eg-graph-remote a { text-decoration: underline; color: var(--panel-accent); }

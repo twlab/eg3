@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { copyFileSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { compactIndex, copyEmbeddedExample, example } from "./fixtures/pangenome/files.mjs";
 
 // Exercise the actual SQLite module worker, the bundled example, local file
 // picker and viewport together. Every request is handled inside the test.
@@ -36,6 +37,10 @@ export async function checkPangenome(browser, dist, site) {
     await button("Pangenome").click();
     await button("MICB").waitFor();
     await button("Open HPRC v2.1").waitFor();
+    assert.equal(await pane.getByRole("link", { name: "MICB tutorial" }).getAttribute("href"),
+      "https://github.com/twlab/eg-pangenome-demo");
+    assert.equal(await pane.getByRole("link", { name: "Build a path index" }).getAttribute("href"),
+      "https://github.com/twlab/gbz-pathindex#build-your-own-index");
     assert.ok(!requests.some(name => /sqlite3-|\.gbz-|\.(gbz|pathindex)\.db$/.test(name)));
     await button("MICB").click();
     await visible("24787096–24790294");
@@ -68,7 +73,7 @@ export async function checkPangenome(browser, dist, site) {
     await pane.getByRole("alert").filter({ hasText: "GBZ-base" }).waitFor();
     await file.setInputFiles({
       name: "private-test.gbz.db", mimeType: "application/octet-stream",
-      buffer: readFileSync("eg-browser/src/components/pangenome/example/micb-kir3dl1.gbz.db"),
+      buffer: readFileSync(example),
     });
     await pane.getByLabel("Graph reference").selectOption("GRCh38#0");
     await button("Link to hg38").click();
@@ -97,29 +102,28 @@ export async function checkPangenome(browser, dist, site) {
 // Serve a real indexed graph across origins. Padding the SQLite file with
 // unused pages makes an accidental full download observable in this test.
 async function checkRemoteGraph(page, pane) {
-  const { execFileSync } = await import("node:child_process");
   const { mkdtempSync, rmSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { DatabaseSync } = await import("node:sqlite");
   const dir = mkdtempSync(path.join(tmpdir(), "eg-remote-graph-"));
-  const input = "eg-browser/src/components/pangenome/example/micb-kir3dl1.gbz.db";
   let bytes, index, presetIndex;
   try {
     const target = path.join(dir, "indexed.db");
     const sidecar = path.join(dir, "region.pathindex.db");
-    execFileSync(process.execPath, ["scripts/index-pangenome.mjs", input, sidecar, "--sidecar", '--etag="one"']);
-    index = readFileSync(sidecar);
+    copyFileSync(compactIndex, sidecar);
     // Simulate the pinned release with the tiny offline graph. All byte-range
     // checksums and the actual comparison data still come from this fixture.
     const mock = new DatabaseSync(sidecar);
     try {
+      mock.prepare("UPDATE eg3_manifest SET etag = ?").run('"one"');
+      index = readFileSync(sidecar);
       mock.prepare("UPDATE eg3_manifest SET sha256 = ?").run(
         "a5d9a9ec9f4e56f553741de8b5baf9538ef2d7e4a17493f596b145df97c8e8dd");
     } finally {
       mock.close();
     }
     presetIndex = readFileSync(sidecar);
-    execFileSync(process.execPath, ["scripts/index-pangenome.mjs", input, target]);
+    copyEmbeddedExample(target);
     const db = new DatabaseSync(target);
     try {
       db.exec("CREATE TABLE padding (value BLOB); INSERT INTO padding VALUES(zeroblob(9437184)); DROP TABLE padding;");
@@ -173,7 +177,7 @@ async function checkRemoteGraph(page, pane) {
   assert.equal(ranges.length, count);
   assert.ok(count > 1 && count * 65536 < bytes.length / 2);
   assert.equal(new Set(ranges).size, count);
-  await checkPathIndex(page, pane, readFileSync(input), index, presetIndex);
+  await checkPathIndex(page, pane, readFileSync(example), index, presetIndex);
   const stored = await page.evaluate(() => JSON.stringify([sessionStorage, localStorage]));
   assert.doesNotMatch(stored, /graphs\.example\.test|key=private|region\.(gbz|pathindex|eg3)\.db|hprc-v2\.1-mc-grch38/);
   console.log("Remote indexed graph passed with", count, "ranges for", bytes.length, "bytes.");
