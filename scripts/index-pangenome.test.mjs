@@ -19,9 +19,21 @@ function setup(t) {
   return { dir, input, output };
 }
 
-function index(input, output) {
-  return spawnSync(process.execPath, [cli, input, output], { encoding: "utf8", timeout: 30_000 });
+function index(input, output, ...flags) {
+  return spawnSync(process.execPath, [cli, input, output, ...flags], { encoding: "utf8", timeout: 30_000 });
 }
+
+test("evicts records with a small cache without changing the index", t => {
+  const { dir, input, output } = setup(t);
+  const other = join(dir, "small.db");
+  for (const invalid of ["--cache-mib=0", "--cache-mib=65", "--cache-mib=1.5"]) {
+    assert.match(index(input, other, invalid).stderr, /Usage/);
+  }
+  for (const result of [index(input, output), index(input, other, "--cache-mib=1")]) {
+    assert.equal(result.status, 0, result.stderr);
+  }
+  assert.deepEqual(readFileSync(other), readFileSync(output));
+});
 
 test("indexes both orientations and preserves the original, even on a repeat run", t => {
   const { dir, input, output } = setup(t);
@@ -31,9 +43,14 @@ test("indexes both orientations and preserves the original, even on a repeat run
   const db = new DatabaseSync(output, { readOnly: true });
   try {
     assert.equal(db.prepare("PRAGMA quick_check").get().quick_check, "ok");
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM eg3_path_lengths").get().n, 169);
+    assert.equal(db.prepare("SELECT length_bp FROM eg3_path_lengths WHERE path_handle=0").get().length_bp,
+      31363898 - 31350872);
     const plan = db.prepare(`EXPLAIN QUERY PLAN SELECT handle, fw_node FROM Paths
       WHERE sample=? AND contig=? AND haplotype=? AND fragment<=? ORDER BY fragment DESC LIMIT 1`);
     assert.match(plan.get("GRCh38", "chr6", 0, 31502000).detail, /SEARCH Paths USING INDEX eg3_path_lookup/);
+    const locate = db.prepare("EXPLAIN QUERY PLAN SELECT handle FROM Paths WHERE sample=? AND haplotype=?");
+    assert.match(locate.get("HG00438", 1).detail, /SEARCH Paths USING COVERING INDEX eg3_path_lookup/);
     // Independently validated against the GFA using prepare-pangenome-example.mjs.
     const hash = createHash("sha256");
     for (const row of db.prepare(
@@ -58,6 +75,7 @@ for (const [issue, sql, message] of [
   ["unsupported version", "UPDATE Tags SET value='GBZ-base version 3' WHERE key='version'", /version 4 database/],
   ["missing node", "DELETE FROM Nodes WHERE handle=2", /Missing graph node/],
   ["invalid offset", "UPDATE Paths SET fw_offset=-1 WHERE handle=1", /Invalid visit offset/],
+  ["unsafe bounds", "UPDATE Paths SET fragment=9007199254740991 WHERE handle=1", /Invalid path bounds/],
   ["stale reference", "UPDATE ReferenceIndex SET node_offset=999 WHERE path_handle=0", /Reference index mismatch/],
 ]) {
   test("rejects " + issue + " without leaving a partial database", t => {

@@ -1,0 +1,7 @@
+{
+  "id": "MHC-demo",
+  "name": "MHC-demo",
+  "chromosomes": [{ "name": "MHC", "length": 4970452 }],
+  "defaultTracks": [{ "type": "ruler", "name": "Ruler" }],
+  "defaultRegion": "MHC:2500001-2503200"
+}

@@ -22,10 +22,8 @@ export interface PathBounds {
   fragments: PathFragment[];
 }
 
-/* Every path in a database, listed once per open source. A picker asks for
-   the bounds of each of its paths in turn, and HPRC v2 has 94,554 of them:
-   listing them all again for every one of 198 references was most of the
-   time those answers took. */
+/* Fallback for sources without targeted lookups. Share the list across
+   picker, bounds and haplotype queries for the lifetime of an open source. */
 const pathLists = new WeakMap<GbzSource, GbzPath[]>();
 export function pathsOf(source: GbzSource): GbzPath[] {
   let paths = pathLists.get(source);
@@ -39,12 +37,21 @@ export function pathsOf(source: GbzSource): GbzPath[] {
 /**
  * Length of one path fragment in base pairs.
  *
- * An indexed path is walked only from its last indexed position, which is a
+ * With no stored length, an indexed path is walked from its last position, a
  * single index interval. An unindexed path has to be walked from the start,
  * so this is proportional to the length of the path - fine for the short
  * haplotype fragments, best avoided for a whole reference.
  */
 export function pathLength(source: GbzSource, path: GbzPath): number {
+  const stored = source.storedPathLength?.(path.handle);
+  if (stored !== undefined) {
+    if (!Number.isSafeInteger(stored) || stored <= 0 ||
+        !Number.isSafeInteger(path.fragment) || path.fragment < 0 ||
+        !Number.isSafeInteger(path.fragment + stored)) {
+      throw new Error("Invalid stored path length or fragment. Rebuild the graph index.");
+    }
+    return stored;
+  }
   const cache = new RecordCache(source);
 
   let offset = 0;
@@ -78,9 +85,7 @@ export function pathBounds(
   query: { sample: string; contig: string; haplotype: number },
 ): PathBounds | null {
   const { haplotype } = query;
-  /* Asked of the database by name where the source can and the full list is
-     not held already: making that list for one haplotype's rows is most of a
-     second on HPRC v2. */
+  // Ask for one path by name unless the full list is already available.
   const rows =
     !pathLists.has(source) && source.pathsNamed
       ? source.pathsNamed(query.sample, query.contig, haplotype)

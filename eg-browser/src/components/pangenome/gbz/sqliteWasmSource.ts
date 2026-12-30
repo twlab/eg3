@@ -103,6 +103,8 @@ export class SqliteWasmGbzSource implements GbzSource {
   private readonly listPathsStmt: PreparedStatement;
   private readonly haplotypeRowsStmt: PreparedStatement;
   private readonly pathsNamedStmt: PreparedStatement;
+  private readonly handlesStmt: PreparedStatement;
+  private readonly lengthStmt?: PreparedStatement;
   private readonly indexedStmt: PreparedStatement;
   private readonly recordStmt: PreparedStatement;
   private readonly anchors?: Map<number, PathAnchor[]>;
@@ -131,6 +133,10 @@ export class SqliteWasmGbzSource implements GbzSource {
     this.listPathsStmt = prepare(LIST_PATHS);
     this.haplotypeRowsStmt = prepare(HAPLOTYPE_ROWS);
     this.pathsNamedStmt = prepare(PATHS_NAMED);
+    this.handlesStmt = prepare("SELECT handle FROM Paths WHERE sample = ? AND haplotype = ?");
+    if (indexed && db.selectValue("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='eg3_path_lengths'")) {
+      this.lengthStmt = prepare("SELECT length_bp FROM eg3_path_lengths WHERE path_handle = ?");
+    }
     this.indexedStmt = prepare(INDEXED_POSITION);
     this.recordStmt = prepare(`SELECT edges, bwt, sequence, ${indexed ? "path_handles" : "NULL"}
       FROM Nodes WHERE handle = ?`);
@@ -209,6 +215,25 @@ export class SqliteWasmGbzSource implements GbzSource {
     while (statement.step()) rows.push(pathAt(statement));
     statement.reset();
     return rows;
+  }
+
+  haplotypeHandles(sample: string, haplotype: number): Set<number> {
+    const statement = this.handlesStmt;
+    const handles = new Set<number>();
+    statement.reset();
+    statement.bind([sample, haplotype]);
+    while (statement.step()) handles.add(Number(statement.get(0)));
+    statement.reset();
+    return handles;
+  }
+
+  storedPathLength(handle: number): number | undefined {
+    if (!this.lengthStmt) return undefined;
+    const length = one(this.lengthStmt, [handle])?.length_bp;
+    if (typeof length !== "number") {
+      throw new Error("Missing or invalid path length. Rebuild the graph index.");
+    }
+    return length;
   }
 
   indexedPosition(

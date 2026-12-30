@@ -78,7 +78,9 @@ node scripts/index-pangenome.mjs region.gbz.db region-v1.indexed.gbz.db
 
 The tool opens the input read-only, creates a working copy beside the output, walks each path in both directions and stores sampled visits in a temporary SQLite table. It checks forward positions against the reference index, validates reverse lengths and decodes the written anchors again. It also adds an index over the path columns used for name and fragment lookups. It needs local space for the copy and temporary tables, and a filesystem supporting hard links. It refuses to overwrite an existing output. Open the resulting single database locally or put it on the static host.
 
-The test graph yields 3,588 sampled positions across 307,248 visits for 169 paths in both directions. These positions matched the independent GFA check in the [original review](phase-19a.md). The indexer bounds the decoded-node cache but still visits all paths. Its cost on whole HPRC releases has yet to be measured.
+New indexes include `eg3_path_lengths` so the browser can look up fragment lengths without walking to the end. Older graphs use the original traversal. To use less memory during preparation, append `--cache-mib=4` to the indexing command. This limits the estimated size of cached records. The process also needs memory for JavaScript objects and SQLite.
+
+The test graph yields 3,588 sampled positions across 307,248 visits for 169 paths in both directions. These positions matched the independent GFA check in the [original review](phase-19a.md). See the [regional graph benchmark and HPRC v2.1 check](phase-19c.md) for measurements on a larger graph and the limits of direct S3 access.
 
 ## Step 3 · Turn the viewport into a graph query
 
