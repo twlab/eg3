@@ -9,12 +9,14 @@ import {
   positionOf, traceSequence, windowSites, type OntResult, type SequenceRow,
 } from "./sequence";
 import { useTrackCursor } from "./useTrackCursor";
+import type { ProfileCache } from "./Epigenome";
 import NativeLocus from "./NativeLocus";
 import NativeMethylation from "./NativeMethylation";
 import "./SequenceView.css";
 
 interface Props extends Span {
   graph: SubgraphJson;
+  profiles: ProfileCache;
   reference: string;
   haplotypes: string[];
   selected?: number;
@@ -86,7 +88,7 @@ function Locator({ start, end, focus, changes, cpg, select }: Span & {
 }
 
 export default function SequenceView({ graph, start, end, reference, haplotypes, selected, select,
-    jump, hprc, sourceHash }: Props) {
+    jump, hprc, sourceHash, profiles }: Props) {
   const view = { start, end };
   const { rows, changes, cpg } = useMemo(() => traceSequence(graph, { start, end }, reference, haplotypes),
     [graph, start, end, reference, haplotypes]);
@@ -101,6 +103,15 @@ export default function SequenceView({ graph, start, end, reference, haplotypes,
   const contig = rows[0].lane.contig!;
   const columns = windowSites(view, focus, changes);
   const context = contextAt(rows, focus, view);
+  const loaded: Record<number, OntResult> = {};
+  if (context) rows.forEach((row, i) => {
+    const track = profiles[row.lane.label]?.ont;
+    if (track?.status !== "ok" || context.pairs[i] !== "CG") return;
+    const left = allele(row, baseSite(context.left)), right = allele(row, baseSite(context.left + 1));
+    if (!left.native || !right.native) return;
+    const c = Math.min(left.native.start, right.native.start);
+    loaded[i] = { c, url: track.url, value: track.records.find(r => r.c === c)?.value ?? null };
+  });
   const calls = rows.map(row => allele(row, focus));
   const lost = context?.pairs[0] === "CG";
   const index = sites.indexOf(focus);
@@ -161,7 +172,7 @@ export default function SequenceView({ graph, start, end, reference, haplotypes,
           title="Export both coordinate systems and any loaded ONT values as TSV" onClick={() => {
             try {
               const scores = context && measurements?.left === context.left ? measurements.results : undefined;
-              const text = exportSite(rows, view, focus, sourceHash, scores);
+              const text = exportSite(rows, view, focus, sourceHash, { ...scores, ...loaded });
               downloadBlob(new Blob([text], { type: "text/tab-separated-values" }), "pangenome-" + (bp + 1) + ".tsv");
             } catch {
               setMessage("Site export failed. Check your download settings.");
@@ -205,7 +216,7 @@ export default function SequenceView({ graph, start, end, reference, haplotypes,
             <b>{pair}</b>{i > 0 && (pair === "CG") !== lost && <em>{lost ? "loss" : "gain"}</em>}
           </> : "—"}</span>
           {hprc && <>
-            <span className="eg-seq-ont">{eligible ? <NativeMethylation row={row} left={context?.left} pair={pair}
+            <span className="eg-seq-ont">{eligible ? <NativeMethylation loaded={loaded[i]} row={row} left={context?.left} pair={pair}
               onResult={result => {
                 if (context) setMeasurements(prev => ({ left: context.left,
                   results: { ...(prev?.left === context.left ? prev.results : {}), [i]: result } }));

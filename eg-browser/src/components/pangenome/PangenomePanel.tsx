@@ -158,6 +158,7 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
         <button type="button" className="eg-graph-button" onClick={() => {
           disconnect(); setBusy(false);
         }}>Cancel</button></div>
+        : regionSet && graph?.preset?.kind === "hprc" ? <p role="status">Leave Region Set View to follow a chromosome interval.</p>
         : graph ? <GraphComparison graph={graph} assembly={assembly} lengths={lengths}
           jump={jump} jumpExample={examples && !regionSet ? gene => jump(examples[gene]) : undefined}
           locus={locus} />

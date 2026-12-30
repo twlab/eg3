@@ -155,8 +155,21 @@ async function measure() {
     assert.equal(await pane.getByRole("option", { name: "CpG changes (4)" }).count(), 1);
     assert.equal(await pane.locator(".eg-seq-ont").count(), preset ? 3 : 0);
     await screenshot("Sequence");
+    if (preset) {
+      await button("Overview").click();
+      await pane.getByRole("button", { name: "Explore chr6", exact: true }).click();
+      await pane.getByText(/15.6 branch points/).first().waitFor();
+      await button("Walks").click();
+      await button("Count walks").click();
+      await pane.getByText("24 walks", { exact: true }).waitFor();
+      await pane.getByText("462 spanning haplotypes", { exact: true }).waitFor();
+      assert.equal(await pane.getByLabel("Graph node").inputValue(), "163263769+");
+      await pane.getByText("329 / 462", { exact: true }).waitFor();
+      await screenshot("Walks");
+    }
     assert.equal(ranges.length, before);
     await button("Linear").click();
+    await visible("31502001–31505200");
     await step("Zoom", async () => {
       await button("Zoom in 1").click();
       await visible("31502801–31504400");
