@@ -1,5 +1,7 @@
 # Local custom genome benchmarks
 
+For pangenome measurements, see the separate [MHC graph benchmark and HPRC v2.1 check](../../docs/phase-19c.md).
+
 [Try the small example](../../docs/docs/use-the-browser/custom-genome-example.md) or [download the ZIP](../../docs/static/downloads/local/eg3-custom-genome-example.zip). Extract it once and follow `README.txt`. The FASTA with GTF, indexed FASTA with GFF3 and saved genome project should give the same 75 bases and two isoforms at `ctgA:11-85`. Only `DEMO_T1` contains the middle exon at `ctgA:36-47`.
 
 The automated benchmark asks how much preparation time a matching FASTA index saves. It also times opening a region, fetching bases, building a searchable gene track and finding both transcripts. [See the recorded results and figure](results/README.md).

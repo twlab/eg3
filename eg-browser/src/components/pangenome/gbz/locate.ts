@@ -79,6 +79,20 @@ const handleLists = new WeakMap<GbzSource, Map<string, Set<number>>>();
     several contigs has several. */
 function handlesOf(source: GbzSource, key: string): Set<number> {
   let lists = handleLists.get(source);
+  if (source.haplotypeHandles) {
+    if (!lists) handleLists.set(source, (lists = new Map()));
+    const hit = lists.get(key);
+    if (hit) return hit;
+    // Split only at the final separator and match the same canonical keys
+    // as the grouped path list below (no empty, padded or fractional IDs).
+    const split = key.lastIndexOf("#");
+    const id = key.slice(split + 1);
+    const haplotype = Number(id);
+    if (split < 0 || !Number.isSafeInteger(haplotype) || String(haplotype) !== id) return new Set();
+    const handles = source.haplotypeHandles(key.slice(0, split), haplotype);
+    lists.set(key, handles);
+    return handles;
+  }
   if (!lists) {
     lists = new Map();
     for (const path of pathsOf(source)) {

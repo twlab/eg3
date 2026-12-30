@@ -7,11 +7,14 @@ import { backup, DatabaseSync } from "node:sqlite";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { buildSync } from "esbuild";
 
-const [input, output, ...extra] = process.argv.slice(2);
-if (!input || !output || extra.length) throw new Error("Usage: node scripts/index-pangenome.mjs input.gbz.db output.gbz.db");
+const [input, output, option = "--cache-mib=64", ...extra] = process.argv.slice(2);
+const mib = Number(/^--cache-mib=(\d+)$/.exec(option)?.[1]);
+if (!input || !output || extra.length || !Number.isInteger(mib) || mib < 1 || mib > 64) {
+  throw new Error("Usage: node scripts/index-pangenome.mjs input.gbz.db output.gbz.db [--cache-mib=1..64]");
+}
 if (existsSync(output)) throw new Error("Output already exists. Choose a new file.");
 const stride = 100;
-const cacheLimit = 64 * 1024 * 1024;
+const cacheLimit = mib * 1024 * 1024;
 
 // Use the same traversal and anchor decoding as the browser.
 async function loadReader(dir) {
@@ -24,6 +27,9 @@ async function loadReader(dir) {
 function nodeReader(db, GbzRecord) {
   const select = db.prepare("SELECT handle, edges, bwt, sequence FROM Nodes WHERE handle = ?");
   const cache = new Map();
+  // A live iterator visits each inserted entry once. Starting at the beginning
+  // on every eviction can rescan hundreds of thousands of deleted slots.
+  const oldest = cache.entries();
   let bytes = 0;
   return handle => {
     if (cache.has(handle)) return cache.get(handle);
@@ -31,13 +37,14 @@ function nodeReader(db, GbzRecord) {
     if (!row) throw new Error("Missing graph node " + handle);
     const record = new GbzRecord(row);
     const count = record.runsInto([], []);
-    if (!Number.isSafeInteger(count) || count > 1_000_000 || record.bytes > cacheLimit) {
+    if (!Number.isSafeInteger(count) || count > 1_000_000 || record.bytes > 64 * 1024 * 1024) {
       throw new Error("Record exceeds the supported size at node " + handle);
     }
+    if (record.bytes > cacheLimit) return { record, count };
     while (bytes + record.bytes > cacheLimit) {
-      const oldest = cache.keys().next().value;
-      bytes -= cache.get(oldest).record.bytes;
-      cache.delete(oldest);
+      const [id, entry] = oldest.next().value;
+      bytes -= entry.record.bytes;
+      cache.delete(id);
     }
     bytes += record.bytes;
     cache.set(handle, { record, count });
@@ -50,6 +57,7 @@ function nodeReader(db, GbzRecord) {
 function walkPaths(db, GbzRecord) {
   const read = nodeReader(db, GbzRecord);
   const insert = db.prepare("INSERT INTO scratch.anchors VALUES (?, ?, ?, ?)");
+  const saveLength = db.prepare("INSERT INTO eg3_path_lengths VALUES (?, ?)");
   const reference = db.prepare(`SELECT path_offset, node_handle, node_offset FROM ReferenceIndex
     WHERE path_handle = ? ORDER BY path_offset`);
   let paths = 0, visits = 0, anchors = 0, references = 0;
@@ -62,7 +70,7 @@ function walkPaths(db, GbzRecord) {
       assert.equal(anchor?.path_offset, 0, "Missing reference start on path " + id);
       references++;
     }
-    let bp = 0;
+    let bp = 0, length = 0;
     for (const reverse of [false, true]) {
       let pos = reverse ? { node: path.rev_node, offset: path.rev_offset }
         : { node: path.fw_node, offset: path.fw_offset };
@@ -89,8 +97,14 @@ function walkPaths(db, GbzRecord) {
         visits++;
       }
       assert.ok(!anchor, "Unreachable reference position on path " + id);
+      if (!reverse) length = bp;
     }
     assert.equal(bp, 0, "Inconsistent forward and reverse lengths on path " + id);
+    // Keep this result so opening the picker never has to read the tail of each path.
+    assert.ok(Number.isSafeInteger(length) && length > 0 &&
+      Number.isSafeInteger(path.fragment) && path.fragment >= 0 &&
+      Number.isSafeInteger(path.fragment + length), "Invalid path bounds on path " + id);
+    saveLength.run(id, length);
     paths++;
   }
   assert.ok(references > 0, "An indexed reference path is required");
@@ -159,7 +173,9 @@ async function prepare(dir) {
     db.exec(`PRAGMA scratch.cache_size=-16384;
       CREATE TABLE scratch.anchors (node INTEGER, nodeOffset INTEGER, seqId INTEGER, bpOffset INTEGER,
         PRIMARY KEY (node, nodeOffset)) WITHOUT ROWID;
-      BEGIN`);
+      BEGIN;
+      CREATE TABLE eg3_path_lengths (path_handle INTEGER PRIMARY KEY,
+        length_bp INTEGER NOT NULL CHECK (length_bp > 0)) STRICT`);
     stats = walkPaths(db, GbzRecord);
     writeIndex(db, GbzRecord);
     // Cover the picker and seek straight to the selected reference fragment on pan.

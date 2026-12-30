@@ -55,6 +55,12 @@ export interface GbzSource {
       picking them out of `listPaths()` gives, without the list. */
   pathsNamed?(sample: string, contig: string, haplotype: number): GbzPath[];
 
+  /** Handles of this haplotype's fragments across all contigs. */
+  haplotypeHandles?(sample: string, haplotype: number): Set<number>;
+
+  /** Length from the offline indexer, absent on older graphs. */
+  storedPathLength?(handle: number): number | undefined;
+
   /** Last indexed position at or before `pathOffset`. */
   indexedPosition(
     pathHandle: number,
