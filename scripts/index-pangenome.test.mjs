@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, truncateSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { endianness, tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { buildSync } from "esbuild";
 import { matches } from "./check-pangenome-version.mjs";
 
 const source = new URL("../eg-browser/src/components/pangenome/example/micb-kir3dl1.gbz.db", import.meta.url);
@@ -21,7 +22,9 @@ function setup(t) {
 }
 
 function index(input, output, ...flags) {
-  return spawnSync(process.execPath, [cli, input, output, ...flags], { encoding: "utf8", timeout: 30_000 });
+  return spawnSync(process.execPath, [cli, input, output, ...flags], {
+    encoding: "utf8", timeout: flags.includes("--native") ? 180_000 : 30_000,
+  });
 }
 
 test("checks a graph locally or with one conditional HEAD and distinguishes transient failures", async t => {
@@ -100,6 +103,76 @@ test("binds sparse sidecar anchors and paths to the exact original graph", t => 
   assert.deepEqual(readdirSync(dir).sort(), ["indexed.db", "original.db"]);
 });
 
+function nativeTests() {
+  if (!["darwin", "linux"].includes(process.platform) || endianness() !== "LE") {
+    return { skip: "Native tests require little-endian macOS or Linux" };
+  }
+  const probe = spawnSync(process.env.CXX || "c++",
+    ["-std=c++17", "-pthread", "-x", "c++", "-", "-lsqlite3", "-o", "/dev/null"], {
+      input: "#include <sqlite3.h>\n#if SQLITE_VERSION_NUMBER < 3037000\n#error SQLite STRICT tables required\n#endif\n" +
+        "int main() { return sqlite3_libversion_number(); }\n",
+    });
+  const requirements = "Requires a C++17 compiler and SQLite 3.37+ development files";
+  if (process.env.GITHUB_ACTIONS === "true" && process.platform === "linux") {
+    assert.equal(probe.status, 0, requirements + "\n" + (probe.error ?? probe.stderr));
+  }
+  return probe.status === 0 ? {} : { skip: requirements };
+}
+
+const native = nativeTests();
+test("native and JavaScript sidecars give identical paths, checksums and decoded anchors", native, async t => {
+  const { dir, input, output } = setup(t);
+  const other = join(dir, "native.pathindex.db");
+  const flags = ["--sidecar", '--etag="v2.1"'];
+  for (const result of [index(input, output, ...flags), index(input, other, ...flags, "--native")]) {
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /3588 anchors over 307248 visits on 169 paths/);
+  }
+  assert.deepEqual(readFileSync(input), readFileSync(source));
+  assert.deepEqual(readdirSync(dir).sort(), ["indexed.db", "native.pathindex.db", "original.db"]);
+  assert.equal(await matches(other, input), true);
+  assert.equal(await matches(other, "https://example.org/graph.gbz.db", async (_, options) => {
+    assert.equal(options.method, "HEAD");
+    assert.equal(options.headers["If-Match"], '"v2.1"');
+    return new Response(null, { status: 412 });
+  }), false);
+  const outfile = join(dir, "codec.mjs");
+  const codec = new URL("../eg-browser/src/components/pangenome/gbz/codec.ts", import.meta.url);
+  buildSync({ entryPoints: [fileURLToPath(codec)], outfile, bundle: true, format: "esm" });
+  const { decodePathAnchors } = await import(pathToFileURL(outfile).href);
+  const db = new DatabaseSync(other, { readOnly: true });
+  try {
+    db.prepare("ATTACH DATABASE ? AS js").run(output);
+    assert.equal(db.prepare("PRAGMA main.quick_check").get().quick_check, "ok");
+    assert.match(db.prepare("EXPLAIN QUERY PLAN SELECT handle FROM main.Paths WHERE sample=? AND haplotype=?")
+      .get("HG00438", 1).detail, /SEARCH (main\.)?Paths USING COVERING INDEX eg3_path_lookup/);
+    for (const table of ["Paths", "eg3_path_lengths", "eg3_manifest", "eg3_checksums"]) {
+      const rows = schema => db.prepare(`SELECT * FROM ${schema}.${table} ORDER BY 1`).all();
+      assert.deepEqual(rows("main"), rows("js"), table);
+    }
+    // Native stores variable-width entries. Decode every sorted occurrence with the browser reader.
+    const anchors = schema => db.prepare(
+      `SELECT handle, path_handles FROM ${schema}.eg3_anchors ORDER BY handle`
+    ).all().map(row => [row.handle, decodePathAnchors(row.path_handles)]);
+    assert.deepEqual(anchors("main"), anchors("js"));
+  } finally {
+    db.close();
+  }
+});
+
+test("a failed native walk leaves the source intact and removes its temporary files", native, t => {
+  const { dir, input, output } = setup(t);
+  const db = new DatabaseSync(input);
+  db.exec("UPDATE ReferenceIndex SET node_offset=999 WHERE path_handle=0");
+  db.close();
+  const before = readFileSync(input);
+  const result = index(input, output, "--sidecar", "--native");
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /Reference index mismatch/);
+  assert.deepEqual(readFileSync(input), before);
+  assert.deepEqual(readdirSync(dir), ["original.db"]);
+});
+
 test("groups digests across a 128 MiB boundary and accepts an absent ETag", t => {
   const { input, output } = setup(t);
   // SQLite ignores this sparse tail but the version check covers every file byte.
@@ -121,6 +194,7 @@ test("rejects invalid sidecar flags and uncheckpointed databases", t => {
   const { dir, input, output } = setup(t);
   for (const flags of [
     ["--sidecar", "--sidecar"], ['--etag="abc"'], ["--sidecar", "--etag=*"],
+    ["--native"], ["--sidecar", "--native", "--native"], ["--native", "--sidecar", "--cache-mib=1"],
     ["--sidecar", '--etag=W/"abc"'], ["--sidecar", '--etag="a","b"'], ["--sidecar", "--etag=abc"],
     ["--sidecar", `--etag="${"a".repeat(257)}"`],
   ]) {
@@ -134,6 +208,7 @@ test("rejects invalid sidecar flags and uncheckpointed databases", t => {
     db.close();
   }
   assert.match(index(input, output, "--sidecar").stderr, /WAL/);
+  assert.match(index(input, output, "--sidecar", "--native").stderr, /WAL/);
   assert.deepEqual(readdirSync(dir), ["original.db"]);
 });
 

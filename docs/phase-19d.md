@@ -59,7 +59,7 @@ The index stores format version 1, byte count, full SHA-256, optional ETag and a
 
 Both remote hosts must allow CORS and serve byte ranges with HTTP 206 and exposed `Content-Range`. Serve uncompressed files. Expose a strong `ETag` on the index host. A pinned graph host must allow the `If-Match` request header in CORS. EG3 sends the pinned value on every graph request and rejects a stale response. Without a pin the [usual ETag and small snapshot rules](phase-19b-graph-reads.md) apply.
 
-In Chrome the two [HPRC v2.1 objects](phase-19c.md#hprc-release-2) accepted matching conditional ranges and returned HTTP 412 for a stale ETag. Anonymous reads with the actual S3 version IDs returned 403. [S3 documents the conditional request and separate version permissions](https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetObject.html). A full HPRC sidecar has yet to be built and measured.
+In Chrome the two [HPRC v2.1 objects](phase-19c.md#hprc-release-2) accepted matching conditional ranges and returned HTTP 412 for a stale ETag. Anonymous reads with the actual S3 version IDs returned 403. [S3 documents the conditional request and separate version permissions](https://docs.aws.amazon.com/AmazonS3/latest/API/API_GetObject.html). See [whole-genome indexing](phase-19e.md) for the GRCh38 build and measurements.
 
 ## Reproduce the regional measurements
 
