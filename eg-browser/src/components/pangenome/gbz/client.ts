@@ -1,9 +1,9 @@
 import type { HaplotypeSummary, PathBounds } from "./bounds";
 import type { IntervalQuery, SubgraphJson } from "./subgraph";
 
-export type GraphSummary = { name: string; haplotypes: HaplotypeSummary[] };
+export type GraphSummary = { name: string; haplotypes: HaplotypeSummary[]; sourceHash?: string };
 type Reference = Pick<PathBounds, "sample" | "contig" | "haplotype">;
-export type GraphInput = File | { url: string };
+export type GraphInput = File | { file: File; index: File } | { url: string; indexUrl?: string };
 interface Operations {
   open: [GraphInput, GraphSummary];
   bounds: [Reference, PathBounds | null];

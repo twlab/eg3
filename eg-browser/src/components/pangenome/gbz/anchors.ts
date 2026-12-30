@@ -8,7 +8,7 @@ const MAX_VISITS = 4_000_000;
 const MAX_RECORD_BYTES = 48 * 1024 * 1024;
 const MAX_PATHS = 20_000;
 const STRIDE = 100;
-const TOO_LARGE = "This graph is too large to index in the browser. Choose a smaller region or a GBZ-base database with a populated path_handles index.";
+const TOO_LARGE = "This graph is too large to index in the browser. Open it with its matching path index (.pathindex.db) or choose a graph with embedded path positions.";
 
 export interface PathStarts {
   handle: number;

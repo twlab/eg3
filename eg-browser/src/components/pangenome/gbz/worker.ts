@@ -1,7 +1,8 @@
 import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { listHaplotypes, pathBounds } from "./bounds";
 import type { Request, Reply } from "./client";
-import { remoteReader } from "./remote";
+import { publicGraphUrl, remoteIndex, remoteReader } from "./remote";
+import { openSidecar } from "./sidecar";
 import { fileReader, installFileVfs, type SliceReader } from "./fileVfs";
 import { SqliteWasmGbzSource } from "./sqliteWasmSource";
 import { queryInterval } from "./subgraph";
@@ -10,6 +11,7 @@ import { queryInterval } from "./subgraph";
 const engine = sqlite3InitModule();
 let reader: SliceReader | undefined;
 let graph: SqliteWasmGbzSource | undefined;
+let index: ReturnType<typeof openSidecar> | undefined;
 
 async function handle(message: Request): Promise<Reply> {
   const { token } = message;
@@ -17,17 +19,25 @@ async function handle(message: Request): Promise<Reply> {
     const sqlite3 = await engine;
     if (message.type === "open") {
       const source = message.input;
-      const name = "url" in source ? "Remote graph" : source.name;
-      reader = "url" in source ? await remoteReader(source.url) : fileReader(source);
+      const vfs = installFileVfs(sqlite3);
+      const file = "url" in source ? publicGraphUrl(source.url) : "file" in source ? source.file : source;
+      const name = typeof file === "string" ? "Remote graph" : file.name;
+      const sidecar = "url" in source ? source.indexUrl : "index" in source ? source.index : undefined;
+      if (sidecar) {
+        index = openSidecar(sqlite3, vfs,
+          typeof sidecar === "string" ? await remoteIndex(sidecar) : fileReader(sidecar));
+      }
+      const data = typeof file === "string" ? await remoteReader(file, index?.version) : fileReader(file);
+      reader = index ? index.verify(data) : data;
       if (new TextDecoder().decode(reader.read(0, 16)) !== "SQLite format 3\0") {
         throw new Error("Choose a GBZ-base SQLite database (.gbz.db). Convert raw GBZ files with gbz-base construct first.");
       }
-      graph = SqliteWasmGbzSource.open(sqlite3, installFileVfs(sqlite3), reader);
+      graph = SqliteWasmGbzSource.open(sqlite3, vfs, reader, index?.db);
       const haplotypes = listHaplotypes(graph);
       if (!haplotypes.some(h => h.isReference)) {
         throw new Error("This graph has no indexed reference paths.");
       }
-      return { token, result: { name, haplotypes } };
+      return { token, result: { name, haplotypes, sourceHash: index?.version.sourceHash } };
     }
     if (reader?.failure) throw reader.failure;
     if (!graph) throw new Error("Open a graph before choosing a reference.");
@@ -38,11 +48,14 @@ async function handle(message: Request): Promise<Reply> {
     if (end - start > 150_000) throw new Error("Zoom in to 150 kb or less to view this graph.");
     return { token, result: queryInterval(graph, { context: 32, walkOn: true, ...message.input }) };
   } catch (e) {
-    if (message.type === "open" || reader?.failure) {
+    const failure = reader?.failure ?? index?.reader.failure;
+    if (message.type === "open" || failure) {
       graph?.close();
       graph = undefined;
+      index?.close();
+      index = undefined;
     }
-    return { token, error: reader?.failure?.message ?? (e instanceof Error ? e.message : "Cannot read this graph.") };
+    return { token, error: failure?.message ?? (e instanceof Error ? e.message : "Cannot read this graph.") };
   }
 }
 

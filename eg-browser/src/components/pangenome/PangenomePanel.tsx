@@ -11,6 +11,9 @@ import GraphComparison, { type OpenGraph } from "./GraphComparison";
 import exampleUrl from "./example/micb-kir3dl1.gbz.db?url";
 import "./PangenomePanel.css";
 
+// Accept indexes from the first preview as well as the current filename.
+const pathIndexSuffix = /\.(?:pathindex|eg3)\.db$/i;
+
 async function getExample(signal: AbortSignal) {
   const response = await fetch(exampleUrl, { signal });
   if (!response.ok) throw new Error("The example graph could not be loaded. Try again or choose a local file.");
@@ -49,6 +52,7 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
   const [minimized, setMinimized] = useState(false);
   const [size, setSize] = useState<number>();
   const file = useRef<HTMLInputElement>(null);
+  const addresses = useRef({ url: "", indexUrl: "" });
   const panel = useRef<HTMLElement>(null);
   const drag = useRef<number | undefined>(undefined);
   const current = useRef<{ reader: GraphReader; abort: AbortController } | undefined>(undefined);
@@ -84,6 +88,7 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
       const data = typeof input === "string" ? await getExample(abort.signal) : input;
       const summary = await reader.open(data);
       if (abort.signal.aborted) return;
+      addresses.current = { url: "", indexUrl: "" };
       setGraph({ reader, summary, example: typeof input === "string" ? examples?.sample + "#0" : undefined });
     } catch (e) {
       if (abort.signal.aborted) return;
@@ -119,7 +124,10 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
     <header>
       <ShareIcon aria-hidden="true" width={17} />
       <strong>Pangenome</strong>
-      <span className="eg-graph-caption">{graph ? graph.example ? "HPRC release 1" : graph.summary.name : ""}</span>
+      <span className="eg-graph-caption" title={graph?.summary.sourceHash && "Index built for SHA-256 " + graph.summary.sourceHash}>
+        {graph ? graph.example ? "HPRC release 1" : graph.summary.name : ""}
+        {graph?.summary.sourceHash && " · Index " + graph.summary.sourceHash.slice(0, 12)}
+      </span>
       <span className="eg-graph-location"><LinkIcon width={14} aria-hidden="true" />{assembly}{locus && " · " + displayRegion(locus)}</span>
       {graph && !minimized && <button type="button" className="eg-graph-button" onClick={() => {
         disconnect(); setGraph(undefined); setSize(undefined); setRemote(false);
@@ -142,32 +150,44 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
           {problem && <p role="alert">{problem}</p>}
           {remote ? <form className="eg-graph-remote" onSubmit={event => {
             event.preventDefault();
-            const url = new FormData(event.currentTarget).get("url");
-            if (typeof url === "string" && url.trim()) void open({ url: url.trim() });
+            const fields = new FormData(event.currentTarget);
+            const url = String(fields.get("url") ?? "").trim();
+            const indexUrl = String(fields.get("indexUrl") ?? "").trim();
+            addresses.current = { url, indexUrl };
+            if (url) void open({ url, indexUrl });
           }}>
             <label>Public graph URL
               <input name="url" type="url" required autoFocus autoComplete="off" spellCheck={false}
-                placeholder="https://example.org/graph.gbz.db" />
+                defaultValue={addresses.current.url} placeholder="https://example.org/graph.gbz.db" />
+            </label>
+            <label>Path index URL (optional)
+              <input name="indexUrl" type="url" autoComplete="off" spellCheck={false}
+                defaultValue={addresses.current.indexUrl} placeholder="https://example.org/graph.pathindex.db" />
             </label>
             <button type="submit" className="eg-graph-button primary">Connect</button>
             <button type="button" className="eg-graph-button" onClick={() => { setRemote(false); setProblem(""); }}>Back</button>
-            <p>Use a direct HTTPS link with byte ranges. For files over 8 MiB, expose Content-Range and ETag.
+            <p>Use direct HTTPS links with byte ranges. Add a matching index for large graphs without embedded path positions.
               {" "}<a href="https://epgg.github.io/tracks/file-tracks#configure-your-web-server-to-enable-cors"
                 target="_blank" rel="noopener noreferrer">CORS setup</a></p>
           </form> : <div className="eg-graph-start">
             <div>
               <strong>Compare haplotypes at the current locus</strong>
-              <p>Choose a GBZ-base file (.gbz.db). It stays in this tab.</p>
+              <p>Choose a graph (.gbz.db) alone or select it together with its path index (.pathindex.db). Files stay in this tab.</p>
             </div>
             <button type="button" className="eg-graph-button primary" onClick={() => file.current?.click()}>
               <FolderOpenIcon aria-hidden="true" width={16} />Open file</button>
             <button type="button" className="eg-graph-button" onClick={() => { setRemote(true); setProblem(""); }}>
               <LinkIcon aria-hidden="true" width={16} />Open URL</button>
-            <input type="file" hidden ref={file} accept=".db" aria-label="Local graph database"
+            <input type="file" hidden multiple ref={file} accept=".db" aria-label="Local graph database"
               onChange={e => {
-                const data = e.target.files?.[0];
-                if (data) void open(data);
+                const files = Array.from(e.target.files ?? []);
                 e.target.value = "";
+                if (!files.length) return;
+                if (files.length === 1) return void open(files[0]);
+                const index = files.find(f => pathIndexSuffix.test(f.name));
+                const data = files.find(f => !pathIndexSuffix.test(f.name));
+                if (files.length === 2 && index && data) void open({ file: data, index });
+                else setProblem("Select one graph file and its matching path index (.pathindex.db).");
               }} />
             {examples && !regionSet && <div className="eg-graph-samples">
               <span>Try HPRC release 1</span>

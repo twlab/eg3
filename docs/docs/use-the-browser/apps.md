@@ -13,6 +13,7 @@ Open **Apps** in the top bar and choose a tool. Use the back arrow to return to 
 On smaller screens, scroll or drag the lower-right corner of the panel to see more tools. **Export Movie** is available in the full browser. **Go Live** appears on sites that support presentations.
 
 - [Region Set View](#region-set-view) displays genes or regions side by side.
+- [Pangenome](#pangenome) compares two haplotypes against the current reference in the Full browser.
 - [Track Calculations](#track-calculations) combines signals into a new track or a downloadable bedGraph.
 - [Choose how to average signal](#choose-how-to-average-signal) explains how both plot tools handle gaps and measured zeros.
 - [Gene Plot](#gene-plot) summarizes signal over regions and [compares up to four heatmaps](#compare-and-cluster-heatmaps).
@@ -23,6 +24,19 @@ On smaller screens, scroll or drag the lower-right corner of the panel to see mo
 - [Screenshot](#screenshot) exports selected tracks as SVG, PDF or high-resolution PNG with an optional [figure record](#save-a-figure-record).
 - [Export Movie](#export-movie) saves a dynamic track as MP4 or animated GIF.
 - [Fetch Sequence](#fetch-sequence) retrieves the genomic sequence of the current view or a list of regions.
+
+## Pangenome
+
+In the Full browser, open **hg38 → Apps → Pangenome → MICB** to try the bundled example. Select two haplotypes and switch between **Linear**, **Tube** and **Variants**. Pan or zoom the main view to follow a single chromosome interval up to 150 kb inside the graph.
+
+To open your own graph, choose the matching assembly first.
+
+- **Open file** accepts a GBZ-base graph (`.gbz.db`). If you have a separate path index (`.pathindex.db`), select both files in the same dialog.
+- **Open URL** accepts a direct public HTTPS graph link. Enter the matching **Path index URL** if the provider distributes the index separately. A graph with embedded path positions needs only the graph link.
+
+Choose the graph reference that matches your assembly and click **Link**. If the graph and index versions disagree, the viewer stops. Ask the data provider for the matching pair. Hover over the short index identifier in the panel header to see the expected source SHA-256. Graph connections stay in the current tab.
+
+Data providers can [build a path index and check for upstream changes](https://github.com/twlab/eg3/blob/main/docs/phase-19d.md). For comparing assay tracks on individual assemblies, see the [HPRC genome collection](pick-genome.md#hprc).
 
 ## Region Set View
 

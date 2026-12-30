@@ -1,11 +1,64 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { publicGraphUrl, remoteReader } from "./remote";
+import { publicGraphUrl, remoteIndex, remoteReader } from "./remote";
 import { BLOCK_SIZE } from "./fileVfs";
 
 const file = "https://graphs.example.org/region.gbz.db";
 const headers = { "Content-Range": "bytes 0-65535/171000", ETag: '"v1"' };
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("batches adjacent reads of large path indexes and checks the index version on every batch", async () => {
+  const size = 10 * 1024 ** 2;
+  vi.stubGlobal("fetch", async () => new Response(new Uint8Array(BLOCK_SIZE), {
+    status: 206, headers: { ...headers, "Content-Range": "bytes 0-65535/" + size },
+  }));
+  const requests: string[] = [];
+  vi.stubGlobal("XMLHttpRequest", class {
+    status = 206;
+    responseURL = file;
+    response = new Uint8Array(8 * BLOCK_SIZE).fill(9).buffer;
+    open() {}
+    setRequestHeader(_key: string, value: string) { requests.push(value); }
+    send() {}
+    getResponseHeader(key: string) {
+      if (key === "ETag") return requests.length > 1 ? '"new-index"' : headers.ETag;
+      if (key === "Content-Range") return "bytes " + requests[requests.length - 1].slice(6) + "/" + size;
+      return null;
+    }
+  });
+  const reader = await remoteIndex(file);
+  for (let n = 0; n <= 8; n++) {
+    const bytes = reader.read(n * BLOCK_SIZE, BLOCK_SIZE);
+    expect(bytes.length).toBe(BLOCK_SIZE);
+    expect(bytes[0]).toBe(n ? 9 : 0);
+  }
+  expect(requests).toEqual(["bytes=65536-589823"]);
+  expect(() => reader.read(9 * BLOCK_SIZE, BLOCK_SIZE)).toThrow(/changed/);
+});
+
+it("refuses stale conditional reads even after a successful probe with a hidden ETag", async () => {
+  const etag = '"trusted"';
+  const get = vi.fn(async () => new Response(new Uint8Array(BLOCK_SIZE), {
+    status: 206, headers: { "Content-Range": headers["Content-Range"] },
+  }));
+  vi.stubGlobal("fetch", get);
+  const requested = vi.fn();
+  vi.stubGlobal("XMLHttpRequest", class {
+    status = 412;
+    responseURL = file;
+    open() {}
+    setRequestHeader = requested;
+    send() {}
+    getResponseHeader() { return null; }
+  });
+  const reader = await remoteReader(file, { etag, size: 171000 });
+  expect(get).toHaveBeenCalledWith(file, expect.objectContaining({
+    headers: { Range: "bytes=0-65535", "If-Match": etag },
+  }));
+  expect(() => reader.read(BLOCK_SIZE, BLOCK_SIZE)).toThrow(/do not match/);
+  expect(requested).toHaveBeenCalledWith("If-Match", etag);
+  await expect(remoteReader(file, { etag, size: 170999 })).rejects.toThrow(/do not match/);
+});
 
 it("opens only public HTTPS addresses and keeps credentials out of errors", () => {
   expect(publicGraphUrl(" " + file + " ")).toBe(file);

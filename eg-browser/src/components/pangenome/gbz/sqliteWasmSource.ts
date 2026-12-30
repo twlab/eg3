@@ -14,7 +14,7 @@ import type {
 import type { FileVfs, SliceReader } from "./fileVfs";
 import { buildAnchors } from "./anchors";
 import type { PathStarts } from "./anchors";
-import type { PathAnchor } from "./codec";
+import { decodePathAnchors, type PathAnchor } from "./codec";
 
 const FIND_PATH = `SELECT handle, sample, contig, haplotype, fragment, is_indexed, fw_node, fw_offset
   FROM Paths WHERE sample = ? AND contig = ? AND haplotype = ? AND fragment <= ?
@@ -96,8 +96,17 @@ function one(
   return row;
 }
 
+// Sparse indexes omit unsampled nodes. A row that exists must decode to
+// at least one visit, even if the embedded format permits empty blobs.
+function sparseAnchors(value: unknown): PathAnchor[] {
+  if (value instanceof Uint8Array) {
+    const anchors = decodePathAnchors(value);
+    if (anchors.length) return anchors;
+  }
+  throw new Error("Empty or invalid path index. Rebuild the sidecar.");
+}
+
 export class SqliteWasmGbzSource implements GbzSource {
-  private readonly statements: PreparedStatement[] = [];
   private readonly findPathStmt: PreparedStatement;
   private readonly getPathStmt: PreparedStatement;
   private readonly listPathsStmt: PreparedStatement;
@@ -107,6 +116,7 @@ export class SqliteWasmGbzSource implements GbzSource {
   private readonly lengthStmt?: PreparedStatement;
   private readonly indexedStmt: PreparedStatement;
   private readonly recordStmt: PreparedStatement;
+  private readonly anchorStmt?: PreparedStatement;
   private readonly anchors?: Map<number, PathAnchor[]>;
 
   private constructor(
@@ -114,6 +124,8 @@ export class SqliteWasmGbzSource implements GbzSource {
     private readonly vfs: FileVfs,
     private readonly path: string,
     size: number,
+    private readonly statements: PreparedStatement[],
+    sidecar?: Database,
   ) {
     const version = db.selectValue("SELECT value FROM Tags WHERE key = 'version'");
     if (typeof version !== "string" || !version.startsWith("GBZ-base")) {
@@ -123,8 +135,13 @@ export class SqliteWasmGbzSource implements GbzSource {
       throw new Error("The reference index is empty. Rebuild this graph with an indexed reference path.");
     }
     const indexed = !!db.selectValue("SELECT 1 FROM pragma_table_info('Nodes') WHERE name = 'path_handles'");
-    const prepare = (sql: string) => {
-      const statement = db.prepare(sql);
+    if (sidecar && (indexed || version !== "GBZ-base version 4")) {
+      throw new Error("A separate path index requires the original GBZ-base version 4 database without path_handles.");
+    }
+    // The sidecar holds the compact Paths table and all path lookups.
+    // Reference checkpoints and node records always come from the original.
+    const prepare = (sql: string, source = sidecar ?? db) => {
+      const statement = source.prepare(sql);
       this.statements.push(statement);
       return statement;
     };
@@ -134,13 +151,16 @@ export class SqliteWasmGbzSource implements GbzSource {
     this.haplotypeRowsStmt = prepare(HAPLOTYPE_ROWS);
     this.pathsNamedStmt = prepare(PATHS_NAMED);
     this.handlesStmt = prepare("SELECT handle FROM Paths WHERE sample = ? AND haplotype = ?");
-    if (indexed && db.selectValue("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='eg3_path_lengths'")) {
+    if (sidecar || (indexed && db.selectValue("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='eg3_path_lengths'"))) {
       this.lengthStmt = prepare("SELECT length_bp FROM eg3_path_lengths WHERE path_handle = ?");
     }
-    this.indexedStmt = prepare(INDEXED_POSITION);
+    this.indexedStmt = prepare(INDEXED_POSITION, db);
     this.recordStmt = prepare(`SELECT edges, bwt, sequence, ${indexed ? "path_handles" : "NULL"}
-      FROM Nodes WHERE handle = ?`);
-    if (!indexed) {
+      FROM Nodes WHERE handle = ?`, db);
+    if (sidecar) {
+      sparseAnchors(sidecar.selectValue("SELECT path_handles FROM eg3_anchors ORDER BY handle LIMIT 1"));
+      this.anchorStmt = prepare("SELECT path_handles FROM eg3_anchors WHERE handle = ?");
+    } else if (!indexed) {
       this.anchors = buildAnchors(size, pathStarts(db), id => this.getRecord(id));
     } else {
       const probe = db.selectValue(PROBE_INDEX);
@@ -150,17 +170,21 @@ export class SqliteWasmGbzSource implements GbzSource {
     }
   }
 
-  static open(sqlite3: Sqlite3Static, vfs: FileVfs, reader: SliceReader): SqliteWasmGbzSource {
+  /** The caller owns the optional sidecar and verifies the graph version before opening. */
+  static open(sqlite3: Sqlite3Static, vfs: FileVfs, reader: SliceReader, sidecar?: Database): SqliteWasmGbzSource {
     const path = vfs.add(reader);
+    const statements: PreparedStatement[] = [];
     let db: Database | undefined;
     try {
       db = new sqlite3.oo1.DB({ filename: path, flags: "r", vfs: vfs.name });
       db.exec("PRAGMA trusted_schema = OFF; PRAGMA query_only = ON; PRAGMA cache_size = -8192");
-      return new SqliteWasmGbzSource(db, vfs, path, reader.size);
+      return new SqliteWasmGbzSource(db, vfs, path, reader.size, statements, sidecar);
     } catch (error) {
+      for (const statement of statements) statement.finalize();
       db?.close();
       vfs.remove(path);
       if (error instanceof Error && /SQLITE_|no such (column|table)/i.test(error.message)) {
+        if (sidecar) throw new Error("Cannot read the graph and path index tables. Check both files.");
         throw new Error("This file does not have the expected GBZ-base graph tables. Choose an intact .gbz.db file.");
       }
       throw error;
@@ -266,13 +290,14 @@ export class SqliteWasmGbzSource implements GbzSource {
         (pathHandles != null && !(pathHandles instanceof Uint8Array))) {
       throw new Error("Unsupported GBZ-base node encoding.");
     }
+    const row = this.anchorStmt && one(this.anchorStmt, [handle]);
     return new GbzRecord({
       handle,
       edges,
       bwt,
       sequence,
       pathHandles: pathHandles ?? null,
-    }, this.anchors?.get(handle));
+    }, row ? sparseAnchors(row.path_handles) : this.anchors?.get(handle));
   }
 
   /** Free the prepared statements, close the database, drop what was read. */

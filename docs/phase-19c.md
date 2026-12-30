@@ -1,5 +1,7 @@
 # Regional graph performance and HPRC v2.1 access
 
+To keep the upstream graph in place and publish just its path index, see [matching an index to the graph release](phase-19d.md).
+
 Two experiments address different questions. A complete regional graph exercises the browser, including both haplotypes. A separate read-only experiment checks whether EG3 can find the MICB reference sequence in the public whole-genome graph. The [reader guide](phase-19b-graph-reads.md) explains how base coordinates become SQLite reads.
 
 ## Try the regional graph
