@@ -1,6 +1,7 @@
-// Prepare a regional GBZ-base v4 SQLite database for EG3. Run from the EG3
+// Prepare a GBZ-base v4 SQLite database for EG3. Run from the EG3
 // workspace with Node 22.16+ and dependencies installed. No network access.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { closeSync, existsSync, linkSync, mkdtempSync, openSync, readSync, realpathSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -10,15 +11,17 @@ import { buildSync } from "esbuild";
 
 const [input, output, ...flags] = process.argv.slice(2);
 const sidecar = flags.includes("--sidecar");
+const native = flags.includes("--native");
 const cache = flags.find(arg => arg.startsWith("--cache-mib="));
 const mib = cache ? Number(/^--cache-mib=(\d+)$/.exec(cache)?.[1]) : 64;
 const etag = flags.find(arg => arg.startsWith("--etag="))?.slice("--etag=".length) ?? null;
-const count = [sidecar, cache, etag !== null].filter(Boolean).length;
+const count = [sidecar, native, cache, etag !== null].filter(Boolean).length;
 if (!input || !output || input.startsWith("--") || output.startsWith("--") || flags.length !== count ||
-    !Number.isInteger(mib) || mib < 1 || mib > 64 ||
+    !Number.isInteger(mib) || mib < 1 || mib > 64 || (native && (!sidecar || cache)) ||
     (etag !== null && (!sidecar || !/^"[!#-~]{1,256}"$/.test(etag)))) {
   throw new Error(`Usage: node scripts/index-pangenome.mjs input.gbz.db output.db [--cache-mib=1..64]
-       node scripts/index-pangenome.mjs input.gbz.db output.pathindex.db --sidecar [--cache-mib=1..64] [--etag='"strong"']`);
+       node scripts/index-pangenome.mjs input.gbz.db output.pathindex.db --sidecar [--native | --cache-mib=1..64] [--etag='"strong"']
+--native requires --sidecar and cannot be combined with --cache-mib.`);
 }
 if (existsSync(output)) throw new Error("Output already exists. Choose a new file.");
 const stride = 100;
@@ -69,7 +72,6 @@ function walkPaths(graph, db, GbzRecord) {
   const read = nodeReader(graph, GbzRecord);
   const insert = db.prepare("INSERT INTO scratch.anchors VALUES (?, ?, ?, ?)");
   const saveLength = db.prepare("INSERT INTO eg3_path_lengths VALUES (?, ?)");
-  const savePath = sidecar && db.prepare("INSERT INTO Paths VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
   const reference = graph.prepare(`SELECT path_offset, node_handle, node_offset FROM ReferenceIndex
     WHERE path_handle = ? ORDER BY path_offset`);
   let paths = 0, visits = 0, anchors = 0, references = 0;
@@ -117,8 +119,6 @@ function walkPaths(graph, db, GbzRecord) {
       Number.isSafeInteger(path.fragment) && path.fragment >= 0 &&
       Number.isSafeInteger(path.fragment + length), "Invalid path bounds on path " + id);
     saveLength.run(id, length);
-    if (savePath) savePath.run(id, path.sample, path.contig, path.haplotype,
-      path.fragment, path.is_indexed, path.fw_node, path.fw_offset);
     paths++;
   }
   assert.ok(references > 0, "An indexed reference path is required");
@@ -199,9 +199,36 @@ function writeChecksums(db, fd, size) {
   db.prepare("INSERT INTO eg3_manifest VALUES (1, ?, ?, ?, ?)").run(size, blockSize, hash.digest("hex"), etag);
 }
 
+// Build both tools before starting a potentially long traversal. Only the
+// closed, unpublished copy is opened for writing by the packer.
+function buildNative(dir) {
+  const compiler = process.env.CXX || "c++";
+  for (const name of ["walk", "pack"]) {
+    const source = fileURLToPath(new URL(`./pangenome/${name}.cpp`, import.meta.url));
+    execFileSync(compiler, ["-O3", "-std=c++17", "-pthread", source, "-lsqlite3", "-o", join(dir, name)],
+      { stdio: "inherit" });
+  }
+}
+
+function runNative(dir, copy, paths) {
+  function run(name, file) {
+    return JSON.parse(execFileSync(join(dir, name), [file, dir],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }));
+  }
+  const stats = run("walk", input);
+  assert.equal(stats.paths, paths, "Native walk path count mismatch");
+  assert.ok(Number.isSafeInteger(stats.anchors) && stats.anchors >= 2 * paths &&
+    Number.isSafeInteger(stats.visits) && stats.visits >= stats.anchors, "Invalid native walk counts");
+  const packed = run("pack", copy);
+  assert.equal(packed.paths, paths, "Native path count mismatch");
+  assert.equal(packed.anchors, stats.anchors, "Native anchor count mismatch");
+  assert.ok(Number.isSafeInteger(packed.nodes) && packed.nodes > 0 && packed.nodes <= stats.anchors,
+    "Invalid native node count");
+  return { ...stats, nodes: packed.nodes };
+}
+
 async function prepare(dir) {
   const copy = join(dir, "indexed.db");
-  const { GbzRecord, decodePathAnchors } = await loadReader(dir);
   const before = sidecar && identity();
   const fd = sidecar ? openSync(input, "r") : undefined;
   let source, db, stats;
@@ -220,14 +247,17 @@ async function prepare(dir) {
       "Input already has path_handles. Start from the original GBZ-base file.");
     assert.ok(!source.prepare("SELECT 1 FROM sqlite_schema WHERE type IN ('trigger', 'view')").get(),
       "Unexpected triggers or views in input");
+    if (native) buildNative(dir);
     if (!sidecar) await backup(source, copy);
     db = new DatabaseSync(copy);
     db.exec("PRAGMA trusted_schema=OFF; PRAGMA journal_mode=DELETE; PRAGMA cache_size=-16384");
-    db.prepare("ATTACH DATABASE ? AS scratch").run(join(dir, "positions.db"));
-    db.exec(`PRAGMA scratch.cache_size=-16384;
-      CREATE TABLE scratch.anchors (node INTEGER, nodeOffset INTEGER, seqId INTEGER, bpOffset INTEGER,
-        PRIMARY KEY (node, nodeOffset)) WITHOUT ROWID;
-      BEGIN;
+    if (!native) {
+      db.prepare("ATTACH DATABASE ? AS scratch").run(join(dir, "positions.db"));
+      db.exec(`PRAGMA scratch.cache_size=-16384;
+        CREATE TABLE scratch.anchors (node INTEGER, nodeOffset INTEGER, seqId INTEGER, bpOffset INTEGER,
+          PRIMARY KEY (node, nodeOffset)) WITHOUT ROWID`);
+    }
+    db.exec(`BEGIN;
       CREATE TABLE eg3_path_lengths (path_handle INTEGER PRIMARY KEY,
         length_bp INTEGER NOT NULL CHECK (length_bp > 0)) STRICT`);
     if (sidecar) {
@@ -239,9 +269,31 @@ async function prepare(dir) {
           block_size INTEGER NOT NULL, sha256 TEXT NOT NULL, etag TEXT) STRICT;
         CREATE TABLE eg3_checksums (part INTEGER PRIMARY KEY, digests BLOB NOT NULL) STRICT`);
       writeChecksums(db, fd, Number(before.size));
+      const insert = db.prepare("INSERT INTO Paths VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+      for (const path of source.prepare("SELECT * FROM Paths ORDER BY handle").iterate()) {
+        insert.run(path.handle, path.sample, path.contig, path.haplotype,
+          path.fragment, path.is_indexed, path.fw_node, path.fw_offset);
+      }
     }
-    stats = walkPaths(sidecar ? source : db, db, GbzRecord);
-    writeIndex(db, decodePathAnchors);
+    if (native) {
+      const paths = db.prepare("SELECT COUNT(*) AS n FROM Paths").get().n;
+      assert.ok(paths > 0, "No paths to index");
+      db.exec("COMMIT");
+      db.close();
+      db = undefined;
+      // Keep source's read transaction open until the index is complete.
+      stats = runNative(dir, copy, paths);
+      db = new DatabaseSync(copy);
+      db.exec("PRAGMA trusted_schema=OFF; BEGIN");
+      assert.equal(db.prepare("SELECT COUNT(*) AS n FROM eg3_path_lengths JOIN Paths ON path_handle=handle").get().n,
+        paths, "Missing native path lengths");
+      assert.equal(db.prepare("SELECT COUNT(*) AS n FROM eg3_anchors").get().n,
+        stats.nodes, "Missing native anchor rows");
+    } else {
+      const { GbzRecord, decodePathAnchors } = await loadReader(dir);
+      stats = walkPaths(sidecar ? source : db, db, GbzRecord);
+      writeIndex(db, decodePathAnchors);
+    }
     // Cover the picker and seek straight to the selected reference fragment on pan.
     db.exec("CREATE INDEX eg3_path_lookup ON Paths(sample, haplotype, contig, fragment, is_indexed)");
     db.exec("COMMIT");

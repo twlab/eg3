@@ -36,7 +36,7 @@ To open your own graph, choose the matching assembly first.
 
 Choose the graph reference that matches your assembly and click **Link**. If the graph and index versions disagree, the viewer stops. Ask the data provider for the matching pair. Hover over the short index identifier in the panel header to see the expected source SHA-256. Graph connections stay in the current tab.
 
-Data providers can [build a path index and check for upstream changes](https://github.com/twlab/eg3/blob/main/docs/phase-19d.md). For comparing assay tracks on individual assemblies, see the [HPRC genome collection](pick-genome.md#hprc).
+Data providers can [build a path index and check for upstream changes](https://github.com/twlab/eg3/blob/main/docs/phase-19d.md) or follow the [whole-genome HPRC example](https://github.com/twlab/eg3/blob/main/docs/phase-19e.md). For comparing assay tracks on individual assemblies, see the [HPRC genome collection](pick-genome.md#hprc).
 
 ## Region Set View
 
