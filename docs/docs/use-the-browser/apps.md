@@ -31,9 +31,35 @@ In the Full browser, open **hg38 → Apps → Pangenome**. Choose **Open HPRC v2
 
 Switch between **Linear**, **Tube**, **Variants** and **Sequence**. Pan or zoom the main view to follow a single chromosome interval up to 150 kb inside the graph. **Go to MICB** returns to the example site. The separate **MICB** and **KIR3DL1** buttons under **Try HPRC release 1** use a small bundled graph with different donor contigs.
 
+### Explore the genome and zoom to a graph
+
+With **HPRC v2.1**, choose **Overview**. The same map appears automatically when the main browser spans chromosomes or shows more than 150 kb. Orange marks the current region. Click a chromosome to examine its 100 kb bins. Click the plot or use the slider to select a bin, then **Open bin** or **Open middle 10 kb** to see individual paths in the main browser region.
+
+![GRCh38 overview with the current interval marked on chromosome 6](./img/apps-pangenome-overview.png)
+
+![Chromosome 6 branch density and controls to open a selected bin](./img/apps-pangenome-chromosome.png)
+
+**Branch points / kb** counts GRCh38 node ends with two or more different outgoing paths to the next node. **Node ends / kb** also counts ends where the graph simply divides a sequence into pieces. Both rates use 1,000 A/C/G/T reference bases as the denominator. Gray marks bins without called bases. Small denominators can exaggerate rates. Hover for details. The color scale saturates at the 99th percentile.
+
+These [precomputed summaries](https://github.com/twlab/eg3/blob/main/scripts/benchmarks/hprc-overview.md) describe the topology of this graph build across all paths. A branch can represent several alleles. Neither measure gives a variant count or allele frequency.
+
+### Compare native measurements and count graph walks
+
+1. Choose **Examples → MICB gene**. In **Epigenome**, the ribbons connect GRCh38 with each donor's own coordinate axis. EG3 retrieves ONT methylation and up to three overlapping CAT transcript models per row from the matching HPRC catalog tracks. Click a mapped CpG to inspect the sequence.
+2. Choose **Examples → MICB insertion**. On HG00438#1 the purple region contains 178 inserted bases after GRCh38 chr6 position 31,498,631. Its 15 CpGs have measurements on the donor sequence. The second haplotype goes directly between the flanks. **Export CpGs** keeps donor coordinates and leaves unavailable reference positions empty. A measured zero, a missing score and an absent site have different meanings.
+
+![HG00438 methylation and transcript models on two native axes with 15 CpGs in the inserted sequence](./img/apps-pangenome-insertion.png)
+
+3. Choose **Walks → Count walks** at the insertion. Each row represents a distinct sequence of oriented graph nodes between the two flanks. Of 462 spanning sample haplotypes, 365 take the direct edge, 97 carry inserted sequence and 32 follow the exact 178 bp walk. The displayed methylation comes from the selected donor alone.
+4. Select a node to see which walks share it. **Export walks** saves the paths and sample assignments. Try **Examples → MICB repeat → Count walks** to compare many similar sequences at a second site.
+
+![Nine walks across the insertion boundary with the two HG00438 paths identified](./img/apps-pangenome-insertion-walks.png)
+
+For your own region, zoom to at most 3,200 bp for **Walks**. Select an interval or use **Insertion after** with a one-based reference position. Counts include sample haplotypes that unambiguously span both anchors. Reference paths, incomplete traversals and ambiguous matches are excluded. Counts describe the selected graph and can depend on the anchors. They do not estimate population frequencies. The examples restore both HG00438 paths.
+
 ### Check a CpG on two haplotypes
 
-1. Choose **Open at MICB** and then **Sequence**. You can also click a path or a difference in any of the other three displays.
+1. Choose **Open at MICB** and then **Sequence**. You can also click a path or a difference in Linear, Tube or Variants.
 2. Choose **CpG changes**. The arrows step through four changes for these two HG00438 paths. Click a letter to move the selection or enter a one-based reference position and press Enter. **Zoom here** moves the main tracks to a 101 bp window.
 3. At chr6 position 31,502,371 the reference has G. The first haplotype has A, changing CG to CA. **No CpG** means this sequence lacks the site. The second haplotype retains CG. Click **Load ONT** on that row to see the reported methylation percentage at its native cytosine.
 4. **Export site** saves a TSV with the selected alleles, native positions, orientation, graph hash when available and any ONT values loaded for this site. **Check tracks** verifies the assembly for the visible interval. Choose **Open tracks** to open that donor interval in a new tab.

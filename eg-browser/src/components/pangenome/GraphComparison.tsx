@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import type { GraphReader, GraphSummary } from "./gbz/client";
 import { graphChoices, initialLanes, modes, type Mode, type Example, type Locus } from "./comparison";
+import Walks from "./plot/Walks";
+import GraphOverview from "./GraphOverview";
 import LinkedPlot from "./LinkedPlot";
 
 export type OpenGraph = {
@@ -23,6 +25,7 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
   const { preset } = graph;
   const [chosen, setChosen] = useState(preset?.reference ?? "");
   const [reference, setReference] = useState<string | undefined>(preset?.reference);
+  const [overview, setOverview] = useState(false);
   const [mode, setMode] = useState<Mode>("linear");
   const [selected, setSelected] = useState<string[] | undefined>(preset?.kind === "hprc" ? preset.lanes : undefined);
   const options = useMemo(() => {
@@ -46,6 +49,10 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
       onClick={() => setReference(chosen)}>Link to {assembly}</button>
   </div>;
 
+  const hprc = preset?.kind === "hprc";
+  const wide = hprc && (!locus || locus.end - locus.start > 150000);
+  const map = hprc && (overview || wide);
+  const displays: Mode[] = hprc ? [...modes, "epigenome", "walks"] : [...modes];
   const path = (locus && paths.get(locus.contig)) || paths.values().next().value;
   const controls = (index: number) => <select aria-label={"Haplotype " + (index + 1)}
     value={lanes[index] ?? ""} onChange={e => {
@@ -61,7 +68,7 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
     <div className="eg-graph-controls">
       {preset?.kind === "hprc"
         ? <button type="button" className="eg-graph-button" disabled={!jumpExample}
-            onClick={() => jumpExample?.("MICB")}>Go to MICB</button>
+            onClick={() => { setOverview(false); jumpExample?.("MICB"); }}>Go to MICB</button>
         : preset?.kind === "example"
         ? <div className="eg-graph-group" role="group" aria-label="Example region">
           {(["MICB", "KIR3DL1"] as const).map(gene => <button key={gene} type="button"
@@ -70,16 +77,36 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
         </div>
         : <button type="button" className="eg-graph-button" title="Change reference"
           onClick={() => { setReference(undefined); setSelected(undefined); }}>{reference} · Change</button>}
-      {options.length > 0 && <div className="eg-graph-pair">
+      {hprc && <button type="button" className="eg-graph-button" aria-pressed={map}
+        title="Explore HPRC graph density across chromosomes" onClick={() => setOverview(true)}>Overview</button>}
+      {hprc && <select aria-label="HPRC example" value="" disabled={!jumpExample} onChange={e => {
+        const example = e.target.value;
+        setSelected(preset.lanes);
+        setOverview(false);
+        setMode(example === "repeat" ? "walks" : "epigenome");
+        if (example === "repeat") jumpExample?.("MICB");
+        else jump(example === "gene" ? { contig: "chr6", start: 31493000, end: 31513000 }
+          : { contig: "chr6", start: 31498400, end: 31498900 });
+      }}>
+        <option value="" disabled>Examples</option>
+        <option value="gene">MICB gene</option>
+        <option value="insertion">MICB insertion</option>
+        <option value="repeat">MICB repeat</option>
+      </select>}
+      {!map && options.length > 0 && <div className="eg-graph-pair">
         {controls(0)}{options.length > 1 && <><span>vs</span>{controls(1)}</>}
       </div>}
-      <div className="eg-graph-group" role="group" aria-label="Graph display">
-        {modes.map(name => <button key={name} type="button" aria-pressed={mode === name}
-          onClick={() => setMode(name)}>{name[0].toUpperCase() + name.slice(1)}</button>)}
-      </div>
+      {!wide && <div className="eg-graph-group" role="group" aria-label="Graph display">
+        {displays.map(name => <button key={name} type="button" aria-pressed={!map && mode === name}
+          onClick={() => { setMode(name); setOverview(false); }}>{name[0].toUpperCase() + name.slice(1)}</button>)}
+      </div>}
     </div>
-    {!locus ? <p role="status">Choose a single chromosome interval in the main browser to follow it here.</p>
+    {map ? <GraphOverview sourceHash={graph.summary.sourceHash} locus={locus} lengths={lengths}
+        jump={target => { setOverview(false); setMode("linear"); jump(target); }} />
+      : !locus ? <p role="status">Choose a single chromosome interval in the main browser to follow it here.</p>
       : !path || !lanes.length ? <p role="status">This graph has no other haplotype to compare.</p>
+      : hprc && mode === "walks" ? <Walks key={locus.contig + ":" + locus.start + "-" + locus.end}
+        reader={graph.reader} locus={locus} lanes={lanes} />
       : <LinkedPlot reader={graph.reader} path={path} length={lengths.get(path.contig)!} locus={locus}
         jump={jump} mode={mode} lanes={lanes} onInspect={() => setMode("sequence")}
         hprc={preset?.kind === "hprc"} sourceHash={graph.summary.sourceHash} />}

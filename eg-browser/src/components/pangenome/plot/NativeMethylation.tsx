@@ -5,15 +5,16 @@ import { allele, baseSite, type OntResult, type SequenceRow } from "./sequence";
 
 interface Props {
   row: SequenceRow;
+  loaded?: OntResult;
   left?: number;
   pair?: string;
   onResult?: (data: OntResult) => void;
 }
 
-function LoadOnt({ candidate, c, catalog, onResult }: {
-  candidate: NativeCandidate; c: number; catalog: SiteCatalog; onResult?: Props["onResult"];
+function LoadOnt({ candidate, c, catalog, onResult, loaded }: {
+  candidate: NativeCandidate; c: number; catalog: SiteCatalog; loaded?: OntResult; onResult?: Props["onResult"];
 }) {
-  const [result, setResult] = useState<"Load ONT" | "Loading…" | "No data" | "Retry" | number>("Load ONT");
+  const [result, setResult] = useState<"Load ONT" | "Loading…" | "No data" | "Retry" | number>(loaded?.c === c ? loaded.value ?? "No data" : "Load ONT");
   const current = useRef<AbortController | null>(null);
   useEffect(() => () => current.current?.abort(), []);
   const locus = candidate.label + "#" + candidate.contig + ":" + (c + 1);
@@ -45,7 +46,7 @@ function LoadOnt({ candidate, c, catalog, onResult }: {
     disabled={result === "Loading…"} aria-busy={result === "Loading…"} onClick={load}>{result}</button>;
 }
 
-export default function NativeMethylation({ row, left, pair, onResult }: Props) {
+export default function NativeMethylation({ row, left, pair, onResult, loaded }: Props) {
   if (left === undefined || !pair) return <>—</>;
   if (pair !== "CG") return <>No CpG</>;
   const candidate = nativeCandidate(row.lane, siteCatalog);
@@ -59,5 +60,5 @@ export default function NativeMethylation({ row, left, pair, onResult }: Props) 
   const c = Math.min(a.native.start, b.native.start);
   if (c < candidate.start || c + 1 >= candidate.end) return <>—</>;
   return <LoadOnt key={[candidate.id, candidate.position, left, c].join("/")}
-    candidate={candidate} c={c} catalog={siteCatalog} onResult={onResult} />;
+    candidate={candidate} c={c} loaded={loaded} catalog={siteCatalog} onResult={onResult} />;
 }

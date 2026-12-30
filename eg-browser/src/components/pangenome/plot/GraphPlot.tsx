@@ -1,10 +1,12 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import type { SubgraphJson } from "../gbz/subgraph";
 import { project } from "./projection";
 import type { Change, Lane } from "./projection";
 import type { Locus, Mode } from "../comparison";
 import { baseSite, changeSite } from "./sequence";
+import Epigenome, { type ProfileCache } from "./Epigenome";
+import type { NativeProfile } from "./nativeProfile";
 import SequenceView from "./SequenceView";
 import "./GraphPlot.css";
 
@@ -182,9 +184,15 @@ export default function GraphPlot({ graph, start, end, reference, haplotypes, mo
   const rows = useMemo(() => project(graph, { start, end }, reference, haplotypes),
     [graph, start, end, reference, haplotypes]);
   const [detail, setDetail] = useState<{ rows: Lane[]; text: string }>();
-  const { chart, divisions: count } = useGraphAxis(!!rows.length && mode !== "sequence");
+  // GraphQuery keys this component by window, assembly and selected paths.
+  const [profiles, setProfiles] = useState<ProfileCache>({});
+  const save = useCallback((key: string, profile: NativeProfile) =>
+    setProfiles(previous => ({ ...previous, [key]: profile })), []);
+  const { chart, divisions: count } = useGraphAxis(!!rows.length && mode !== "sequence" && mode !== "epigenome");
   if (!rows.length) return <p role="status">The graph has no reference segment here.</p>;
-  if (mode === "sequence") return <SequenceView {...display} graph={graph} start={start} end={end}
+  if (mode === "epigenome" && display.hprc) return <Epigenome graph={graph} start={start} end={end} reference={reference}
+    haplotypes={haplotypes} sourceHash={display.sourceHash} inspect={choose} profiles={profiles} save={save} />;
+  if (mode === "sequence") return <SequenceView {...display} profiles={profiles} graph={graph} start={start} end={end}
     reference={reference} haplotypes={haplotypes} selected={site} select={setSite} />;
   function choose(at: number) {
     setSite(at);

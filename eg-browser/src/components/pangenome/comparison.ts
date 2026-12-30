@@ -1,7 +1,7 @@
 import type { HaplotypeSummary, PathBounds, PathFragment } from "./gbz/bounds";
 
 export const modes = ["linear", "tube", "variants", "sequence"] as const;
-export type Mode = typeof modes[number];
+export type Mode = typeof modes[number] | "epigenome" | "walks";
 
 export type Locus = PathFragment & { contig: string };
 export type Example = "MICB" | "KIR3DL1";

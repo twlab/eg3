@@ -42,6 +42,7 @@ export async function checkPangenome(browser, dist, site) {
     await visible("24915964–24919165");
     assert.equal(await labels.count(), 3);
     assert.ok(requests.some(name => name.endsWith(".wasm")));
+    for (const name of ["Overview", "Epigenome", "Walks"]) assert.equal(await pane.getByRole("button", { name, exact: true }).count(), 0);
     const reads = () => requests.filter(name => /\.db$/.test(name)).length;
     const before = reads();
     // Follow a change from the drawing into native, reverse-strand DNA.
@@ -305,5 +306,21 @@ async function checkPathIndex(page, pane, graph, index, presetIndex) {
   await pane.getByText("31502801–31504400", { exact: true }).waitFor();
   await button("Go to MICB").click();
   await pane.getByText("31502001–31505200", { exact: true }).waitFor();
+  await button("Overview").click();
+  await pane.getByRole("button", { name: "Explore chr6", exact: true }).click();
+  assert.equal(await pane.getByLabel("Chromosome bin").inputValue(), "315");
+  await pane.getByLabel("Graph density metric").selectOption("nodes");
+  await pane.getByText(/node ends \/ kb/).first().waitFor();
+  await pane.getByLabel("Overview chromosome").selectOption("chrM");
+  assert.equal(await pane.getByLabel("Chromosome bin").inputValue(), "0");
+  await button("Genome").click();
+  assert.equal(await pane.locator(".eg-chromosome").count(), 25);
+  await button("Epigenome").click();
+  await pane.getByText(/genome catalog is unavailable/).first().waitFor();
+  await button("Walks").click();
+  assert.equal(await pane.getByLabel("First reference base").inputValue(), "31504249");
+  await pane.getByLabel("First reference base").fill("1");
+  await button("Count walks").click();
+  await pane.getByRole("alert").filter({ hasText: "3,200 bp" }).waitFor();
   console.log("HPRC shortcut passed release check, retry, locus preservation and paired default haplotypes.");
 }
