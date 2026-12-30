@@ -28,6 +28,7 @@ interface VfsNamespace {
 /** Read-only SQLite file VFS. All reads run inside a dedicated worker. */
 export interface SliceReader {
   size: number;
+  etag?: string | null;
   // VFS callbacks may only return SQLite result codes. Keep the first
   // cause for the worker and prevent further reads after an I/O error.
   failure?: Error;

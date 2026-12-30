@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -284,4 +285,46 @@ it("rejects oversized, empty and broken paths before reporting absent haplotypes
   expect(() => buildAnchors(0, [], read)).toThrow(/no graph paths/);
   expect(read).not.toHaveBeenCalled();
   expect(() => buildAnchors(1024, [path], read)).toThrow(/missing node/);
+});
+
+it("loads only touched checksum parts across independent SQLite engines and verifies late reads", async () => {
+  const graphEngine = await sqlite3InitModule();
+  const indexEngine = await sqlite3InitModule();
+  const dir = mkdtempSync(join(tmpdir(), "eg3-lazy-"));
+  const output = join(dir, "two-parts.db");
+  // Simulate a graph just over 128 MiB without allocating the whole file.
+  const last = 2048 * BLOCK_SIZE;
+  const first = Buffer.alloc(BLOCK_SIZE, 1);
+  const tail = Buffer.alloc(29, 2);
+  const digest = (data: Buffer) => createHash("sha256").update(data).digest("hex");
+  const graph = {
+    size: last + tail.length,
+    read(offset: number) { return offset === 0 ? first : tail; },
+  };
+  try {
+    execFileSync(process.execPath, [cli, example, output, "--sidecar"]);
+    edit(output, `UPDATE eg3_manifest SET byte_size=${graph.size};
+      UPDATE eg3_checksums SET digests=x'${digest(first)}${"00".repeat(2047 * 32)}';
+      INSERT INTO eg3_checksums VALUES(1,x'${digest(tail)}')`);
+    const vfs = installFileVfs(indexEngine);
+    const open = () => openSidecar(indexEngine, vfs, reader(output));
+    const index = open();
+    try {
+      const fetchPart = vi.spyOn(index.db, "selectValue");
+      const verified = index.verify(graph, graphEngine);
+      expect(fetchPart).toHaveBeenCalledTimes(1);
+      expect(verified.read(last, tail.length)).toEqual(tail);
+      expect(fetchPart).toHaveBeenCalledTimes(2);
+      tail[1] ^= 1;
+      expect(() => verified.read(last, tail.length)).toThrow(/do not match/);
+      expect(fetchPart).toHaveBeenCalledTimes(2);
+    } finally { index.close(); }
+    edit(output, "DELETE FROM eg3_checksums WHERE part=1");
+    const broken = open();
+    try {
+      const verified = broken.verify(graph, graphEngine);
+      expect(() => verified.read(last, tail.length)).toThrow(/unsupported EG3/);
+      expect(() => broken.verify(graph)).toThrow(/unsupported EG3/);
+    } finally { broken.close(); }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

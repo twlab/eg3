@@ -38,6 +38,8 @@ To open your own graph, choose the matching assembly first.
 
 Choose the graph reference that matches your assembly and click **Link**. If the graph and index versions disagree, the viewer stops. Ask the data provider for the matching pair. Hover over the short graph identifier in the panel header to see the expected source SHA-256. The index format appears alongside it. Graph connections stay in the current tab.
 
+Follow the [illustrated MICB tutorial](https://github.com/twlab/eg-pangenome-demo) to compare two releases, open a small local pair and check donor sequences against NCBI. The [standalone indexer](https://github.com/twlab/gbz-pathindex) works without a browser checkout.
+
 Data providers can [build a path index and check for upstream changes](https://github.com/twlab/eg3/blob/main/docs/phase-19d.md) or follow the [compact HPRC example](https://github.com/twlab/eg3/blob/main/docs/phase-19f.md). For comparing assay tracks on individual assemblies, see the [HPRC genome collection](pick-genome.md#hprc).
 
 ## Region Set View

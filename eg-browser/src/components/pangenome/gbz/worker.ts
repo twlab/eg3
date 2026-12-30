@@ -2,6 +2,7 @@ import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { listHaplotypes, pathBounds } from "./bounds";
 import type { Request, Reply } from "./client";
 import { publicGraphUrl, remoteIndex, remoteReader } from "./remote";
+import { hprcPicker } from "./hprcPicker";
 import { openSidecar } from "./sidecar";
 import { fileReader, installFileVfs, type SliceReader } from "./fileVfs";
 import { SqliteWasmGbzSource } from "./sqliteWasmSource";
@@ -23,17 +24,23 @@ async function handle(message: Request): Promise<Reply> {
       const file = "url" in source ? publicGraphUrl(source.url) : "file" in source ? source.file : source;
       const name = typeof file === "string" ? "Remote graph" : file.name;
       const sidecar = "url" in source ? source.indexUrl : "index" in source ? source.index : undefined;
-      if (sidecar) {
-        index = openSidecar(sqlite3, vfs,
-          typeof sidecar === "string" ? await remoteIndex(sidecar) : fileReader(sidecar));
+      if (typeof sidecar === "string") {
+        // xRead must be synchronous. Isolate the index so that reading
+        // a checksum from a graph callback never re-enters graph SQLite.
+        const [engine, source] = await Promise.all([sqlite3InitModule(), remoteIndex(sidecar)]);
+        index = openSidecar(engine, installFileVfs(engine), source);
+      } else if (sidecar) {
+        index = openSidecar(sqlite3, vfs, fileReader(sidecar));
       }
       const data = typeof file === "string" ? await remoteReader(file, index?.version) : fileReader(file);
-      reader = index ? index.verify(data) : data;
+      reader = index ? index.verify(data, sqlite3) : data;
       if (new TextDecoder().decode(reader.read(0, 16)) !== "SQLite format 3\0") {
         throw new Error("Choose a GBZ-base SQLite database (.gbz.db). Convert raw GBZ files with gbz-base construct first.");
       }
       graph = SqliteWasmGbzSource.open(sqlite3, vfs, reader, index?.db);
-      const haplotypes = listHaplotypes(graph);
+      const preset = typeof sidecar === "string" && index
+        ? hprcPicker(sidecar, index.reader.etag, index.version.sourceHash) : undefined;
+      const haplotypes = preset ?? listHaplotypes(graph);
       if (!haplotypes.some(h => h.isReference)) {
         throw new Error("This graph has no indexed reference paths.");
       }

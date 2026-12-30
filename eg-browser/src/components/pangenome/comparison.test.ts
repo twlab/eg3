@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { checkCoverage, coveredWindow, displayRegion, examplesFor, graphChoices, initialLanes } from "./comparison";
-import { hprcPreset } from "./hprc";
+import { hprcPicker } from "./gbz/hprcPicker";
+import { hprcPreset, hprcSource } from "./hprc";
 
 const bounds = { contig: "chr6", sample: "S", haplotype: 1, start: 10, end: 10000,
   fragments: [{ start: 10, end: 40 }, { start: 80, end: 10000 }] };
@@ -44,4 +45,19 @@ it("auto-links only a known HPRC graph with GRCh38 and both HG00438 paths", () =
   expect(() => hprcPreset({ ...summary, sourceHash: summary.sourceHash.slice(0, 12) })).toThrow(/HPRC/);
   expect(() => hprcPreset({ ...summary, haplotypes: [ref, first] })).toThrow(/HPRC/);
   expect(() => hprcPreset({ ...summary, haplotypes: [{ ...ref, isReference: false }, first, second] })).toThrow(/HPRC/);
+});
+
+it("uses the abbreviated HPRC menu only for the pinned release", () => {
+  const etag = '"c7d88717c83a48d41f55948fc5e79469"';
+  const hash = "a5d9a9ec9f4e56f553741de8b5baf9538ef2d7e4a17493f596b145df97c8e8dd";
+  const { indexUrl } = hprcSource;
+  const rows = hprcPicker(indexUrl, etag, hash)!;
+  const choices = graphChoices(rows, new Map([["chr6", 170805979]]));
+  expect(choices.all).toHaveLength(464);
+  expect(choices.refs.get("GRCh38#0")?.has("chr6")).toBe(true);
+  expect(choices.refs.get("CHM13#0")?.has("chr6")).toBe(true);
+  expect(hprcPicker(indexUrl, null, hash)).toBeUndefined();
+  expect(hprcPicker(indexUrl, '"changed"', hash)).toBeUndefined();
+  expect(hprcPicker(indexUrl, etag, "0".repeat(64))).toBeUndefined();
+  expect(hprcPicker("https://example.org/other.db", etag, hash)).toBeUndefined();
 });
