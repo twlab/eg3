@@ -16,24 +16,27 @@ it("batches adjacent reads of large path indexes and checks the index version on
   vi.stubGlobal("XMLHttpRequest", class {
     status = 206;
     responseURL = file;
-    response = new Uint8Array(8 * BLOCK_SIZE).fill(9).buffer;
+    get response() {
+      const [start, end] = requests.at(-1)!.slice(6).split("-").map(Number);
+      return new Uint8Array(end - start + 1).fill(9).buffer;
+    }
     open() {}
     setRequestHeader(_key: string, value: string) { requests.push(value); }
     send() {}
     getResponseHeader(key: string) {
-      if (key === "ETag") return requests.length > 1 ? '"new-index"' : headers.ETag;
+      if (key === "ETag") return requests.length > 2 ? '"new-index"' : headers.ETag;
       if (key === "Content-Range") return "bytes " + requests[requests.length - 1].slice(6) + "/" + size;
       return null;
     }
   });
   const reader = await remoteIndex(file);
-  for (let n = 0; n <= 8; n++) {
+  for (let n = 0; n <= 10; n++) {
     const bytes = reader.read(n * BLOCK_SIZE, BLOCK_SIZE);
     expect(bytes.length).toBe(BLOCK_SIZE);
     expect(bytes[0]).toBe(n ? 9 : 0);
   }
-  expect(requests).toEqual(["bytes=65536-589823"]);
-  expect(() => reader.read(9 * BLOCK_SIZE, BLOCK_SIZE)).toThrow(/changed/);
+  expect(requests).toEqual(["bytes=65536-196607", "bytes=196608-720895"]);
+  expect(() => reader.read(11 * BLOCK_SIZE, BLOCK_SIZE)).toThrow(/changed/);
 });
 
 it("refuses stale conditional reads even after a successful probe with a hidden ETag", async () => {

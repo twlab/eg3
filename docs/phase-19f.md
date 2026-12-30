@@ -15,7 +15,7 @@ The **Graph** fingerprint in the panel identifies the expected graph bytes. **In
 
 ## Where the space went
 
-Each sampled position records the visit offset in an oriented node, an identifier for the path and direction, and a base offset along the fragment. The original [whole-genome index](phase-19e.md) stored a position every 100 visits in both directions. SQLite's `dbstat` reports the following allocated sizes, including the table structures.
+Each sampled position records the visit offset in an oriented node, an identifier for the path and direction, and a base offset along the fragment. The original [whole-genome index](phase-19e.md) stored a position every 100 visits in both directions. We added the [reserved lock-byte page](https://www.sqlite.org/fileformat.html#the_lock_byte_page) to the table and index sizes reported by SQLite’s `dbstat` to account for the full size of each file.
 
 | Index contents | Original bytes | Compact bytes |
 | --- | ---: | ---: |
@@ -24,6 +24,7 @@ Each sampled position records the visit offset in an oriented node, an identifie
 | Paths and lookup index | 4,280,320 | 4,280,320 |
 | Fragment lengths | 716,800 | 716,800 |
 | Manifest and schema | 8,192 | 8,192 |
+| SQLite lock-byte page | 4,096 | 4,096 |
 | **Total** | **8,637,112,320** | **1,918,005,248** |
 
 The smaller format keeps all 53,150 paths, both orientations, the first and last visit on each path, the source fingerprint and all graph block checksums. It retains the original spacing on every indexed reference, including GRCh38 and CHM13.

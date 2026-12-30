@@ -149,7 +149,7 @@ export async function remoteReader(address: string, index?: { size: number; etag
   const pin = index?.etag ? { ...index, ifMatch: index.etag } : undefined;
   const { version, bytes } = await firstBlock(url, pin);
   return {
-    size: version.size,
+    size: version.size, etag: version.etag,
     read(offset, length) {
       if (offset + length <= bytes.length) return bytes.subarray(offset, offset + length);
       return readBlock(url, version, offset, length);
@@ -157,22 +157,23 @@ export async function remoteReader(address: string, index?: { size: number; etag
   };
 }
 
-// The checksum table alone can span several MiB. Only read ahead on
-// sequential index reads, never on sparse graph lookups or small files.
+// A checksum lookup can span two blocks, and nearby graph reads can
+// touch the next part. Start with a pair, then batch longer Paths scans.
 export async function remoteIndex(address: string): Promise<SliceReader> {
   const source = await remoteReader(address);
   if (source.size <= MAX_UNINDEXED_BYTES) return source;
-  let start = 0, next = 0;
+  let start = 0, next = 0, run = 0;
   let batch: Uint8Array | undefined;
   return {
-    size: source.size,
+    size: source.size, etag: source.etag,
     read(offset, length) {
-      const sequential = offset === next && offset > 0;
+      run = offset === next ? run + 1 : 1;
       next = offset + length;
       if (!batch || offset < start || next > start + batch.length) {
-        if (!sequential) return source.read(offset, length);
+        if (run < 2) return source.read(offset, length);
         start = offset;
-        batch = source.read(start, Math.min(8 * BLOCK_SIZE, source.size - start));
+        const blocks = run === 2 ? 2 : 8;
+        batch = source.read(start, Math.min(blocks * BLOCK_SIZE, source.size - start));
       }
       // Let the file cache evict each block independently of the batch.
       return batch.slice(offset - start, next - start);

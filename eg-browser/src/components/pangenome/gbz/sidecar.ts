@@ -22,24 +22,34 @@ export function readIndexManifest(db: Database) {
   return { format: row.format, size: row.byte_size, etag: row.etag, sourceHash: row.sha256 };
 }
 
-// Read before SQLite enters the graph's synchronous VFS callback. Running a
-// second SQL query from inside xRead would re-enter the same Wasm instance.
-function checksums(db: Database, size: number) {
-  const result = new Uint8Array(Math.ceil(size / BLOCK_SIZE) * 32);
-  const parts = db.prepare("SELECT part, length(digests), digests FROM eg3_checksums ORDER BY part");
-  try {
-    for (let at = 0; at < result.length; at += PART_SIZE) {
-      if (!parts.step() || parts.get(0) !== at / PART_SIZE ||
-          parts.get(1) !== Math.min(result.length - at, PART_SIZE)) throw new Error(invalid);
-      const bytes = parts.get(2);
-      if (!(bytes instanceof Uint8Array)) throw new Error(invalid);
-      result.set(bytes, at);
-    }
-    if (parts.step()) throw new Error(invalid);
-  } finally {
-    parts.finalize();
+// A part covers 128 MiB of graph data. Load only the parts touched by
+// the current view when the two databases have independent Wasm heaps.
+// A shared SQLite engine must never run another query from inside xRead.
+function checksums(db: Database, size: number, lazy: boolean) {
+  const length = Math.ceil(size / BLOCK_SIZE) * 32;
+  const parts = new Map<number, Uint8Array>();
+  function read(part: number) {
+    const cached = parts.get(part);
+    if (cached) return cached;
+    const bytes = db.selectValue(
+      "SELECT digests FROM eg3_checksums WHERE part = ? AND length(digests) = ?",
+      [part, Math.min(PART_SIZE, length - part * PART_SIZE)],
+    );
+    if (!(bytes instanceof Uint8Array)) throw new Error(invalid);
+    if (lazy && parts.size >= 8) parts.delete(parts.keys().next().value!);
+    parts.set(part, bytes);
+    return bytes;
   }
-  return result;
+  if (!lazy) {
+    const count = Math.ceil(length / PART_SIZE);
+    if (db.selectValue("SELECT count(*) FROM eg3_checksums") !== count) throw new Error(invalid);
+    for (let i = 0; i < count; i++) read(i);
+  }
+  return (at: number) => {
+    const bytes = read(Math.floor(at / PART_SIZE));
+    const offset = at % PART_SIZE;
+    return bytes.subarray(offset, offset + 32);
+  };
 }
 
 export function openSidecar(sqlite: Sqlite3Static, vfs: FileVfs, reader: SliceReader) {
@@ -55,14 +65,14 @@ export function openSidecar(sqlite: Sqlite3Static, vfs: FileVfs, reader: SliceRe
     const version = readIndexManifest(db);
     return {
       db, reader, version, close,
-      verify(graph: SliceReader): SliceReader {
+      verify(graph: SliceReader, graphEngine = sqlite): SliceReader {
         if (graph.size !== version.size) throw new Error(indexMismatch);
-        const hashes = checksums(db, graph.size);
+        const hashes = checksums(db, graph.size, graphEngine !== sqlite);
         function block(offset: number) {
           const length = Math.min(BLOCK_SIZE, graph.size - offset);
           const data = graph.read(offset, length);
-          const at = offset / BLOCK_SIZE * 32;
-          if (data.length !== length || !sha256(data).every((b, i) => b === hashes[at + i])) {
+          const expected = hashes(offset / BLOCK_SIZE * 32);
+          if (data.length !== length || !sha256(data).every((b, i) => b === expected[i])) {
             throw new Error(indexMismatch);
           }
           return data;
