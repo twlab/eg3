@@ -8,7 +8,7 @@ In the Full browser, choose **Apps → Pangenome**.
 
 - **Open file** lets you select the original `.gbz.db` and its `.pathindex.db` together. Select both in one file dialog, in either order. Existing `.eg3.db` indexes still work. You can rename one to `.pathindex.db` without rebuilding it.
 - **Open URL** accepts the public graph and an optional **Path index URL**. The files can live on different hosts. Use direct public HTTPS addresses without credentials or query parameters. Use a trusted index provider because the index supplies the path assignments.
-- Choose the reference that matches the browser assembly, then link the view. The short code next to **Index** identifies the expected source graph by the first 12 hexadecimal digits of its SHA-256. Hover for the full value.
+- Choose the reference that matches the browser assembly, then link the view. The code next to **Graph** is the first 12 hexadecimal digits of the expected source SHA-256. Hover for the full value. **Index v1** identifies the original sampling format and **Index v2** the [compact format](phase-19f.md).
 
 A self-contained indexed graph still opens on its own. For an original graph up to 8 MiB, EG3 can build temporary positions subject to its existing memory and traversal limits. Files and addresses stay out of saved sessions.
 
@@ -55,7 +55,7 @@ A check of a fixed URL detects replacement at that location. Discovering a new r
 
 ## Browser safeguards
 
-The index stores format version 1, byte count, full SHA-256, optional ETag and a SHA-256 checksum for every 64 KiB graph block. The browser checks the length and verifies fetched blocks before SQLite can use them, including the final short block. The full digest is for offline verification and labeling. Opening an interval does not read the whole graph. Changes in unread blocks are detected when accessed, unless the host rejects the stale version first. A mismatch stops the query. Reopen with a matching pair to clear the worker's cached data.
+The index stores its format version, byte count, full SHA-256, optional ETag and a SHA-256 checksum for every 64 KiB graph block. The browser checks the length and verifies fetched blocks before SQLite can use them, including the final short block. The full digest is for offline verification and labeling. Opening an interval does not read the whole graph. Changes in unread blocks are detected when accessed, unless the host rejects the stale version first. A mismatch stops the query. Reopen with a matching pair to clear the worker's cached data.
 
 Both remote hosts must allow CORS and serve byte ranges with HTTP 206 and exposed `Content-Range`. Serve uncompressed files. Expose a strong `ETag` on the index host. A pinned graph host must allow the `If-Match` request header in CORS. EG3 sends the pinned value on every graph request and rejects a stale response. Without a pin the [usual ETag and small snapshot rules](phase-19b-graph-reads.md) apply.
 

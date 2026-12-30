@@ -208,9 +208,8 @@ export function readAt(ctx: Context, id: number): number | undefined {
    enumerated, which depends on the band and the pans before it, and gbz-base
    indexes the reference by position only, not by node. So the node's record
    is asked: every visit there is followed along its own sequence to its first
-   sampled anchor - one visit in ANCHOR_INTERVAL (100) along every sequence
-   carries one, so at most that many steps - which names its path and its
-   place. The reference reads the node where one of them is the reference's.
+   sampled anchor within the reference sampling interval, which names its
+   path and its place. The reference reads the node where one of them is the reference's.
    A visit followed once is known for the query (`traced`, by record and
    offset), so the visits of a run of nodes are followed about once; the
    answers stay with the current query (`known`). */
@@ -222,7 +221,8 @@ const known = new WeakMap<RecordCache, Map<number, Map<number, number | null>>>(
     place along that sequence's forward path of the node's first base. */
 const traced = new WeakMap<RecordCache, Map<number, Map<number, { seq: number; at: number }>>>();
 const visitsKept = new WeakMap<RecordCache, Map<number, { edge: Int32Array; offset: Int32Array }>>();
-/** The most steps a visit is followed to its anchor: the sampling interval. */
+/** Only referenceRead uses this trace. Even compact indexes sample indexed
+    references every 100 visits. A longer gap rules out the reference. */
 const TRACE_LIMIT = 100;
 
 function tracedOf(cache: RecordCache): Map<number, Map<number, { seq: number; at: number }>> {

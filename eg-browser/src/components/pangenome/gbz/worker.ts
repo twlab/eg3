@@ -37,7 +37,7 @@ async function handle(message: Request): Promise<Reply> {
       if (!haplotypes.some(h => h.isReference)) {
         throw new Error("This graph has no indexed reference paths.");
       }
-      return { token, result: { name, haplotypes, sourceHash: index?.version.sourceHash } };
+      return { token, result: { name, haplotypes, sourceHash: index?.version.sourceHash, indexFormat: index?.version.format } };
     }
     if (reader?.failure) throw reader.failure;
     if (!graph) throw new Error("Open a graph before choosing a reference.");

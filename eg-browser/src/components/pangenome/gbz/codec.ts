@@ -193,10 +193,9 @@ export function decodeSequence(encoded: Uint8Array): string {
  * One sampled position on a path, from the `path_handles` column.
  *
  * A GBWT record holds one occurrence per sequence passing through the node,
- * addressed by BWT offset. Only one occurrence in every `ANCHOR_INTERVAL`
- * visits along each sequence is described here; the rest are recovered by
- * walking, since a walk is a single GBWT sequence and the sequence lengths
- * along it give every other offset.
+ * addressed by BWT offset. The index describes sampled visits. Walking
+ * the same GBWT sequence and accumulating node lengths gives the other
+ * offsets.
  */
 export interface PathAnchor {
   /** BWT offset of the anchored occurrence within this node record. */

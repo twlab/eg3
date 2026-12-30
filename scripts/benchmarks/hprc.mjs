@@ -1,5 +1,6 @@
 // Exercise the HPRC v2.1 GRCh38 pair in Chrome. The default and --files
-// modes intercept all requests. Only --public-graph contacts HPRC.
+// modes intercept all requests. --public-graph reads HPRC. --hosted tests
+// the built-in shortcut against HPRC and WashU's public path index.
 import assert from "node:assert/strict";
 import { openSync, closeSync, readFileSync, readSync, statSync } from "node:fs";
 import path from "node:path";
@@ -7,14 +8,16 @@ import { DatabaseSync } from "node:sqlite";
 import { chromium } from "playwright-core";
 
 const [graph, index, build = "eg-browser/dist", mode = "ranges", ...extra] = process.argv.slice(2);
-if (!index || extra.length || !["ranges", "--files", "--public-graph"].includes(mode)) {
-  throw new Error("Usage: node scripts/benchmarks/hprc.mjs grch38.gbz.db grch38.pathindex.db [Full dist [--files | --public-graph]]");
+if (!index || extra.length || !["ranges", "--files", "--public-graph", "--hosted"].includes(mode)) {
+  throw new Error("Usage: node scripts/benchmarks/hprc.mjs grch38.gbz.db grch38.pathindex.db [Full dist [--files | --public-graph | --hosted]]");
 }
-const live = mode === "--public-graph";
+const hosted = mode === "--hosted";
+const live = mode === "--public-graph" || hosted;
 const dist = path.resolve(build);
 const db = new DatabaseSync(index, { readOnly: true });
-const { etag, sha256 } = db.prepare("SELECT etag, sha256 FROM eg3_manifest WHERE format=1").get();
+const { etag, sha256, format } = db.prepare("SELECT etag, sha256, format FROM eg3_manifest WHERE format IN (1,2)").get();
 db.close();
+if (hosted) assert.equal(format, 2, "Supply the same compact index as the hosted preset");
 assert.equal(sha256, "a5d9a9ec9f4e56f553741de8b5baf9538ef2d7e4a17493f596b145df97c8e8dd", "Expected HPRC v2.1 GRCh38");
 assert.equal(etag, '"eaf5aa05b1f22aafcff32b94a18b34a9-1199"', "Expected the matching HPRC ETag");
 const site = "https://epigenomegateway.wustl.edu/browser/";
@@ -46,7 +49,9 @@ async function measure() {
       return route.fulfill({ path: file });
     }
     const isGraph = url.href === graphUrl;
-    if (!isGraph && url.href !== indexUrl) return route.abort();
+    const isHostedIndex = hosted && url.origin === "https://washu-track-host.s3.amazonaws.com" &&
+      url.pathname.startsWith("/public/hg38/pangenome/hprc/v2.1/") && url.pathname.endsWith(".pathindex.db");
+    if (!isGraph && !isHostedIndex && url.href !== indexUrl) return route.abort();
     const headers = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET",
       "access-control-allow-headers": "Range, If-Match" };
     if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
@@ -56,8 +61,8 @@ async function measure() {
     const end = Math.min(size, last + 1);
     assert.ok(end > start && end - start <= (isGraph ? 65536 : 8 * 65536));
     ranges.push({ isGraph, start, length: end - start });
-    if (live && isGraph) {
-      assert.ok(ranges.filter(r => r.isGraph).length <= 100, "Exceeded public graph range budget");
+    if (isHostedIndex || (live && isGraph)) {
+      assert.ok(ranges.filter(r => r.isGraph === isGraph).length <= 100, "Exceeded public range budget");
       return route.continue();
     }
     const body = Buffer.alloc(end - start);
@@ -81,7 +86,7 @@ async function measure() {
     steps.push({ name, ms, requests: reads.length, graphBytes: sum(true), indexBytes: sum(false) });
   }
   async function screenshot(name) {
-    const prefix = live ? "HPRC-public-" : mode === "--files" ? "HPRC-local-" : "HPRC-";
+    const prefix = hosted ? "HPRC-hosted-" : live ? "HPRC-public-" : mode === "--files" ? "HPRC-local-" : "HPRC-";
     if (process.env.RESULTS) await pane.screenshot({ path: path.join(process.env.RESULTS, prefix + name + ".png") });
   }
   try {
@@ -89,25 +94,33 @@ async function measure() {
     await button("Decline").click();
     await button("Apps").click();
     await button("Pangenome").click();
-    if (mode !== "--files") {
+    if (hosted) {
+      await button("Open HPRC v2.1").waitFor();
+      assert.equal(ranges.length, 0);
+      await screenshot("Picker");
+    } else if (mode !== "--files") {
       await button("Open URL").click();
       await pane.getByLabel("Public graph URL").fill(graphUrl);
       await pane.getByLabel("Path index URL").fill(indexUrl);
     }
-    await step("Open", async () => {
+    if (!hosted) await step("Open", async () => {
       if (mode === "--files") await pane.getByLabel("Local graph database").setInputFiles([index, graph]);
       else await button("Connect").click();
       await pane.getByLabel("Graph reference").selectOption("GRCh38#0");
     });
-    await step("Compare", async () => {
-      await button("Link to hg38").click();
-      for (const n of [1, 2]) {
-        const select = pane.getByLabel("Haplotype " + n);
-        if (await select.inputValue() !== "HG00438#" + n) await select.selectOption("HG00438#" + n);
+    await step(hosted ? "Open and compare" : "Compare", async () => {
+      if (hosted) await button("Open HPRC v2.1").click();
+      else {
+        await button("Link to hg38").click();
+        for (const n of [1, 2]) {
+          const select = pane.getByLabel("Haplotype " + n);
+          if (await select.inputValue() !== "HG00438#" + n) await select.selectOption("HG00438#" + n);
+        }
       }
       await visible("HG00438#1");
       await visible("HG00438#2");
       await visible("31502001–31505200");
+      await pane.getByText("Graph " + sha256.slice(0, 12) + " · Index v" + format, { exact: false }).waitFor();
     });
     const rows = await names.allTextContents();
     assert.deepEqual(rows, [
@@ -145,7 +158,7 @@ async function measure() {
 try {
   const runs = [];
   for (let i = 0; i < (mode === "ranges" ? 3 : 1); i++) runs.push(await measure());
-  console.log(JSON.stringify({ mode, graphSha256: sha256, browser: browser.version(), runs }, null, 2));
+  console.log(JSON.stringify({ mode, format, graphSha256: sha256, browser: browser.version(), runs }, null, 2));
 } finally {
   for (const { fd } of files) closeSync(fd);
   await browser.close();

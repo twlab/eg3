@@ -358,7 +358,7 @@ export function queryInterval(
 
   /* ── Recover the walks through the subgraph ──────────────────────── */
   const extracted = extractPaths(records, refStart);
-  nameWalksPastEdge(extracted.paths, cache);
+  nameWalksPastEdge(extracted.paths, cache, source);
   /* The nodes whose every visit the extraction followed and named: where the
      reference reads one of these, a walk of its own path through it says so
      (referenceElsewhere), exactly. A walk left anonymous names no path. */
@@ -655,7 +655,7 @@ function floorWalks(
     }
     return false;
   });
-  nameWalksPastEdge(candidates, cache);
+  nameWalksPastEdge(candidates, cache, source);
   const out: PathInfo[] = [];
   /* A walk cut to `list`, its steps from the k-th on, own coordinates kept. */
   const cut = (info: PathInfo, k: number, list: number[]): PathInfo => ({
@@ -800,18 +800,11 @@ function insertContext(
   }
 }
 
-/* The most records a walk is followed through past the subgraph's edge. The
-   next anchor is at most ANCHOR_INTERVAL - 1 visits away, so this has to be at
-   least the interval - the two are equal, and checking this many consecutive
-   visits always covers one. Mirrors WALK_ON_LIMIT in gbz-base. */
-const WALK_ON_LIMIT = 100;
-
 /**
  * Names walks that met no anchor inside the subgraph, after gbz-base's
  * `name_walks_from_db`.
  *
- * Only one visit in every ANCHOR_INTERVAL along a sequence carries an anchor,
- * so a walk through a few nodes can cross none. Its sequence does not stop at
+ * A narrow window can fall between sampled visits. Its sequence does not stop at
  * the edge of the subgraph, though: following it on through records read from
  * the database reaches an anchor within a few more nodes. The distance walked
  * to get there goes into the prefix, not into the walk, so the walk itself is
@@ -820,12 +813,14 @@ const WALK_ON_LIMIT = 100;
  * A walk that reaches the end of its sequence first stays anonymous. A
  * database built with the last visit of every sequence anchored has none.
  */
-function nameWalksPastEdge(paths: PathInfo[], cache: RecordCache): void {
+function nameWalksPastEdge(paths: PathInfo[], cache: RecordCache, source: GbzSource): void {
+  // One full sampling interval reaches the next anchor in either orientation.
+  const limit = source.anchorLimit ?? 100;
   for (const info of paths) {
     if (info.pathHandle !== null || !info.exit) continue;
     let pos: Pos | null = info.exit;
     let extra = 0;
-    for (let step = 0; step < WALK_ON_LIMIT && pos; step++) {
+    for (let step = 0; step < limit && pos; step++) {
       const record = cache.get(pos.node);
       if (!record) break;
       const nodeLen = record.sequenceLength;

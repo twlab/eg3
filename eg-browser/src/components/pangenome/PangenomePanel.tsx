@@ -7,6 +7,7 @@ import { sessionPosition, sessionRegionLabel } from "@/lib/sessionPosition";
 import useCurrentGenome from "@/lib/hooks/useCurrentGenome";
 import { createGraphReader, type GraphInput, type GraphReader } from "./gbz/client";
 import { displayRegion, examplesFor, type Locus } from "./comparison";
+import { hprcPreset, hprcSource } from "./hprc";
 import GraphComparison, { type OpenGraph } from "./GraphComparison";
 import exampleUrl from "./example/micb-kir3dl1.gbz.db?url";
 import "./PangenomePanel.css";
@@ -29,6 +30,7 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
   const assembly = session?.genomeId ?? "";
   const examples = examplesFor(assembly, !!session?.customGenome);
   const regionSet = !!session?.selectedRegionSet;
+  const showHprc = examples && assembly === "hg38" && !regionSet;
   const position = session && (sessionPosition(session) || config?.defaultRegion);
   const locus = useMemo(() => {
     if (!config || regionSet || !position) return;
@@ -55,7 +57,7 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
   const addresses = useRef({ url: "", indexUrl: "" });
   const panel = useRef<HTMLElement>(null);
   const drag = useRef<number | undefined>(undefined);
-  const current = useRef<{ reader: GraphReader; abort: AbortController } | undefined>(undefined);
+  const current = useRef<{ reader: GraphReader; abort: AbortController; target?: Locus } | undefined>(undefined);
   function disconnect() {
     current.current?.abort.abort();
     current.current?.reader.dispose();
@@ -65,6 +67,10 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
     panel.current?.focus({ preventScroll: true });
     return disconnect;
   }, []);
+  useEffect(() => {
+    // Don't undo a later user navigation while waiting on a remote graph.
+    if (current.current) current.current.target = undefined;
+  }, [position, regionSet]);
 
   function jump(next: Locus) {
     const coordinate = displayRegion(next) as GenomeCoordinate;
@@ -74,7 +80,7 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
     }
   }
 
-  async function open(input: GraphInput | "MICB" | "KIR3DL1") {
+  async function open(input: GraphInput | "example" | "hprc", target?: Locus) {
     disconnect();
     setRemote(typeof input !== "string" && "url" in input);
     setProblem("");
@@ -83,13 +89,17 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
     setSize(undefined);
     const reader = createGraphReader();
     const abort = new AbortController();
-    current.current = { reader, abort };
+    const request = { reader, abort, target };
+    current.current = request;
     try {
-      const data = typeof input === "string" ? await getExample(abort.signal) : input;
+      const data = input === "example" ? await getExample(abort.signal) : input === "hprc" ? hprcSource : input;
       const summary = await reader.open(data);
       if (abort.signal.aborted) return;
+      const preset: OpenGraph["preset"] = input === "hprc" ? hprcPreset(summary)
+        : input === "example" && examples ? { kind: "example", reference: examples.sample + "#0" } : undefined;
+      if (request.target) jump(request.target);
       addresses.current = { url: "", indexUrl: "" };
-      setGraph({ reader, summary, example: typeof input === "string" ? examples?.sample + "#0" : undefined });
+      setGraph({ reader, summary, preset });
     } catch (e) {
       if (abort.signal.aborted) return;
       reader.dispose();
@@ -124,9 +134,11 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
     <header>
       <ShareIcon aria-hidden="true" width={17} />
       <strong>Pangenome</strong>
-      <span className="eg-graph-caption" title={graph?.summary.sourceHash && "Index built for SHA-256 " + graph.summary.sourceHash}>
-        {graph ? graph.example ? "HPRC release 1" : graph.summary.name : ""}
-        {graph?.summary.sourceHash && " · Index " + graph.summary.sourceHash.slice(0, 12)}
+      <span className="eg-graph-caption" title={graph?.summary.sourceHash && "Source graph SHA-256 " + graph.summary.sourceHash}>
+        {graph?.preset?.kind === "hprc" ? "HPRC release 2 · v2.1 · GRCh38"
+          : graph?.preset ? "HPRC release 1" : graph?.summary.name}
+        {graph?.summary.sourceHash && " · Graph " + graph.summary.sourceHash.slice(0, 12)}
+        {graph?.summary.indexFormat && " · Index v" + graph.summary.indexFormat}
       </span>
       <span className="eg-graph-location"><LinkIcon width={14} aria-hidden="true" />{assembly}{locus && " · " + displayRegion(locus)}</span>
       {graph && !minimized && <button type="button" className="eg-graph-button" onClick={() => {
@@ -169,12 +181,25 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
             <p>Use direct HTTPS links with byte ranges. Add a matching index for large graphs without embedded path positions.
               {" "}<a href="https://epgg.github.io/tracks/file-tracks#configure-your-web-server-to-enable-cors"
                 target="_blank" rel="noopener noreferrer">CORS setup</a></p>
-          </form> : <div className="eg-graph-start">
+          </form> : <>
+          {showHprc && <div className="eg-graph-start eg-graph-hprc">
             <div>
-              <strong>Compare haplotypes at the current locus</strong>
+              <strong>HPRC release 2 · GRCh38</strong>
+              <p>Compare HG00438 at your locus. EG3 reads the graph from HPRC and the path index from WashU.</p>
+            </div>
+            <button type="button" className="eg-graph-button primary" disabled={!config}
+              title="Open at the current browser position" onClick={() => void open("hprc")}>Open HPRC v2.1</button>
+            <button type="button" className="eg-graph-button" disabled={!config}
+              title={"Move the browser to " + displayRegion(examples.MICB)}
+              onClick={() => void open("hprc", examples.MICB)}>Open at MICB</button>
+          </div>}
+          <div className="eg-graph-start">
+            <div>
+              <strong>Open your own graph</strong>
               <p>Choose a graph (.gbz.db) alone or select it together with its path index (.pathindex.db). Files stay in this tab.</p>
             </div>
-            <button type="button" className="eg-graph-button primary" onClick={() => file.current?.click()}>
+            <button type="button" className={showHprc ? "eg-graph-button" : "eg-graph-button primary"}
+              onClick={() => file.current?.click()}>
               <FolderOpenIcon aria-hidden="true" width={16} />Open file</button>
             <button type="button" className="eg-graph-button" onClick={() => { setRemote(true); setProblem(""); }}>
               <LinkIcon aria-hidden="true" width={16} />Open URL</button>
@@ -194,9 +219,10 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
               {(["MICB", "KIR3DL1"] as const).map(gene =>
                 <button key={gene} className="eg-graph-button" type="button" disabled={!config}
                   title={"Move the browser to " + displayRegion(examples[gene])}
-                  onClick={() => { jump(examples[gene]); void open(gene); }}>{gene}</button>)}
+                  onClick={() => void open("example", examples[gene])}>{gene}</button>)}
             </div>}
-          </div>}
+          </div>
+          </>}
           {regionSet && <p role="status">Leave Region Set View to follow a chromosome interval.</p>}
           {!examples && <p>For a built-in example, open hg38 or CHM13 v2.0.</p>}
         </>}

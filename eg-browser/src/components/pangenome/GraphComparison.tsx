@@ -6,7 +6,7 @@ import LinkedPlot, { modes, type Mode } from "./LinkedPlot";
 export type OpenGraph = {
   reader: GraphReader;
   summary: GraphSummary;
-  example?: string;
+  preset?: { kind: "example"; reference: string } | { kind: "hprc"; reference: string; lanes: string[] };
 };
 
 interface Props {
@@ -20,10 +20,11 @@ interface Props {
 
 export default function GraphComparison({ graph, lengths, assembly, locus, jump, jumpExample }: Props) {
   const { refs, all } = useMemo(() => graphChoices(graph.summary.haplotypes, lengths), [graph, lengths]);
-  const [chosen, setChosen] = useState(graph.example ?? "");
-  const [reference, setReference] = useState<string | undefined>(graph.example);
+  const { preset } = graph;
+  const [chosen, setChosen] = useState(preset?.reference ?? "");
+  const [reference, setReference] = useState<string | undefined>(preset?.reference);
   const [mode, setMode] = useState<Mode>("linear");
-  const [selected, setSelected] = useState<string[]>();
+  const [selected, setSelected] = useState<string[] | undefined>(preset?.kind === "hprc" ? preset.lanes : undefined);
   const options = useMemo(() => {
     // A second indexed path can itself be a comparison lane, e.g. CHM13
     // in an hg38 view. Keep diploid samples first in the initial selection.
@@ -58,7 +59,10 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
   </select>;
   return <>
     <div className="eg-graph-controls">
-      {graph.example
+      {preset?.kind === "hprc"
+        ? <button type="button" className="eg-graph-button" disabled={!jumpExample}
+            onClick={() => jumpExample?.("MICB")}>Go to MICB</button>
+        : preset?.kind === "example"
         ? <div className="eg-graph-group" role="group" aria-label="Example region">
           {(["MICB", "KIR3DL1"] as const).map(gene => <button key={gene} type="button"
             aria-pressed={locus?.contig === (gene === "MICB" ? "chr6" : "chr19")}

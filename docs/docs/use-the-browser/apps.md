@@ -27,16 +27,18 @@ On smaller screens, scroll or drag the lower-right corner of the panel to see mo
 
 ## Pangenome
 
-In the Full browser, open **hg38 → Apps → Pangenome → MICB** to try the bundled example. Select two haplotypes and switch between **Linear**, **Tube** and **Variants**. Pan or zoom the main view to follow a single chromosome interval up to 150 kb inside the graph.
+In the Full browser, open **hg38 → Apps → Pangenome**. Choose **Open HPRC v2.1** to compare the current region or **Open at MICB** to start at a known site. EG3 links hg38 to GRCh38 and starts with both HG00438 haplotypes. Use either dropdown to change the comparison. The graph comes from HPRC and the matching path index from WashU. EG3 requests parts of both files when you select the collection.
+
+Switch between **Linear**, **Tube** and **Variants**. Pan or zoom the main view to follow a single chromosome interval up to 150 kb inside the graph. **Go to MICB** returns to the example site. The separate **MICB** and **KIR3DL1** buttons under **Try HPRC release 1** use a small bundled graph with different donor contigs.
 
 To open your own graph, choose the matching assembly first.
 
 - **Open file** accepts a GBZ-base graph (`.gbz.db`). If you have a separate path index (`.pathindex.db`), select both files in the same dialog.
 - **Open URL** accepts a direct public HTTPS graph link. Enter the matching **Path index URL** if the provider distributes the index separately. A graph with embedded path positions needs only the graph link.
 
-Choose the graph reference that matches your assembly and click **Link**. If the graph and index versions disagree, the viewer stops. Ask the data provider for the matching pair. Hover over the short index identifier in the panel header to see the expected source SHA-256. Graph connections stay in the current tab.
+Choose the graph reference that matches your assembly and click **Link**. If the graph and index versions disagree, the viewer stops. Ask the data provider for the matching pair. Hover over the short graph identifier in the panel header to see the expected source SHA-256. The index format appears alongside it. Graph connections stay in the current tab.
 
-Data providers can [build a path index and check for upstream changes](https://github.com/twlab/eg3/blob/main/docs/phase-19d.md) or follow the [whole-genome HPRC example](https://github.com/twlab/eg3/blob/main/docs/phase-19e.md). For comparing assay tracks on individual assemblies, see the [HPRC genome collection](pick-genome.md#hprc).
+Data providers can [build a path index and check for upstream changes](https://github.com/twlab/eg3/blob/main/docs/phase-19d.md) or follow the [compact HPRC example](https://github.com/twlab/eg3/blob/main/docs/phase-19f.md). For comparing assay tracks on individual assemblies, see the [HPRC genome collection](pick-genome.md#hprc).
 
 ## Region Set View
 

@@ -238,6 +238,7 @@ struct Sampler {
     const Graph &graph;
     const fs::path &dir;
     U worker;
+    bool compact;
     Wide visits = 0, anchors = 0;
     unordered_map<U, vector<Anchor>> buckets;
 
@@ -250,11 +251,12 @@ struct Sampler {
 
     void walk(Path &path) {
         Wide bp = 0;
+        const bool sparse = compact && !path.indexed;
         for (U reverse = 0; reverse < 2; ++reverse) {
             Pos p = reverse ? path.reverse : path.forward;
             U seqId = path.id * 2 + reverse;
             size_t check = 0;
-            U stride = 0;
+            U distance = 0, bases = 0;
             // Brent's cycle check bounds malformed walks without a visit set.
             Pos previous = p;
             Wide interval = 1, since = 0;
@@ -272,14 +274,26 @@ struct Sampler {
                     require(bp >= record.length, "Invalid reverse length");
                     bp -= record.length;
                 }
-                if (stride == 0 || !next.node) {
+                // Shared paths often traverse the same node at different step
+                // numbers. Prefer a common handle near the next checkpoint so
+                // many visits share one SQLite row. Use both halves of the ID
+                // (the low bit is orientation) and cap the gap even in repeats.
+                bool checkpoint = distance == 100;
+                if (sparse) {
+                    const U fingerprint = (p.node >> 1) * 2654435761u;
+                    checkpoint = distance >= 512 || bases >= 24576 ||
+                        ((distance >= 384 || bases >= 16384) && (fingerprint >> 27) == 0);
+                }
+                if (distance == 0 || checkpoint || !next.node) {
                     U bucket = p.node >> 18;
                     auto &v = buckets[bucket];
                     v.push_back({p.node, p.offset, seqId, U(bp)});
                     if (v.size() == 1024) flush(bucket, v);
                     ++anchors;
+                    distance = bases = 0;
                 }
-                if (++stride == 100) stride = 0;
+                ++distance;
+                bases += record.length;
                 if (!reverse) {
                     bp += record.length;
                     require(bp <= UINT32_MAX, "Native indexing supports path lengths up to 2^32-1");
@@ -302,14 +316,14 @@ struct Sampler {
     }
 };
 
-void sample(const Graph &graph, const fs::path &dir, vector<Path> &paths) {
+void sample(const Graph &graph, const fs::path &dir, vector<Path> &paths, bool compact) {
     atomic<size_t> queue{0};
     atomic<Wide> visits{0}, anchors{0};
     mutex output;
     exception_ptr failure;
     auto worker = [&](U id) {
         try {
-            Sampler job{graph, dir, id, 0, 0, {}};
+            Sampler job{graph, dir, id, compact, 0, 0, {}};
             for (size_t i; (i = queue++) < paths.size();) {
                 Wide old = job.visits;
                 job.walk(paths[i]);
@@ -345,7 +359,8 @@ void sample(const Graph &graph, const fs::path &dir, vector<Path> &paths) {
 
 int main(int argc, char **argv) {
     try {
-        require(argc == 3, "Usage: walk input.gbz.db work-directory");
+        require(argc == 3 || (argc == 4 && string(argv[3]) == "--compact"),
+                "Usage: walk input.gbz.db work-directory [--compact]");
         U one = 1;
         require(*reinterpret_cast<unsigned char *>(&one), "Expected little-endian machine");
         sqlite3 *raw = nullptr;
@@ -358,7 +373,7 @@ int main(int argc, char **argv) {
         Graph graph;
         graph.load(raw);
         db.reset();
-        sample(graph, fs::path(argv[2]), paths);
+        sample(graph, fs::path(argv[2]), paths, argc == 4);
     } catch (exception &e) {
         cerr << "Graph traversal failed: " << e.what() << '\n';
         return 1;

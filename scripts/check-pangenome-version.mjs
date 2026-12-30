@@ -12,7 +12,7 @@ function manifest(index) {
     db.exec("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON");
     const rows = db.prepare("SELECT * FROM eg3_manifest LIMIT 2").all();
     const entry = rows[0];
-    if (rows.length !== 1 || entry.format !== 1 || entry.block_size !== 65536 ||
+    if (rows.length !== 1 || ![1, 2].includes(entry.format) || entry.block_size !== 65536 ||
         !Number.isSafeInteger(entry.byte_size) || entry.byte_size < 100 ||
         !/^[0-9a-f]{64}$/.test(entry.sha256)) throw new Error("Unsupported path index.");
     return entry;

@@ -35,7 +35,8 @@ export async function checkPangenome(browser, dist, site) {
     assert.ok(!requests.some(name => /PangenomePanel|sqlite3-|\.gbz-/.test(name)));
     await button("Pangenome").click();
     await button("MICB").waitFor();
-    assert.ok(!requests.some(name => /sqlite3-|\.gbz-/.test(name)));
+    await button("Open HPRC v2.1").waitFor();
+    assert.ok(!requests.some(name => /sqlite3-|\.gbz-|\.(gbz|pathindex)\.db$/.test(name)));
     await button("MICB").click();
     await visible("24787096–24790294");
     await visible("24915964–24919165");
@@ -80,6 +81,9 @@ export async function checkPangenome(browser, dist, site) {
     await page.goto(site + "?genome=t2t-chm13-v2.0&position=chr6:31355501-31358700");
     await button("Apps").click();
     await button("Pangenome").click();
+    await button("MICB").waitFor();
+    assert.equal(await button("Open HPRC v2.1").count(), 0);
+    assert.equal(await button("Open at MICB").count(), 0);
     await button("MICB").click();
     await visible("24786323–24789512");
     await visible("24915191–24918383");
@@ -99,12 +103,22 @@ async function checkRemoteGraph(page, pane) {
   const { DatabaseSync } = await import("node:sqlite");
   const dir = mkdtempSync(path.join(tmpdir(), "eg-remote-graph-"));
   const input = "eg-browser/src/components/pangenome/example/micb-kir3dl1.gbz.db";
-  let bytes, index;
+  let bytes, index, presetIndex;
   try {
     const target = path.join(dir, "indexed.db");
     const sidecar = path.join(dir, "region.pathindex.db");
     execFileSync(process.execPath, ["scripts/index-pangenome.mjs", input, sidecar, "--sidecar", '--etag="one"']);
     index = readFileSync(sidecar);
+    // Simulate the pinned release with the tiny offline graph. All byte-range
+    // checksums and the actual comparison data still come from this fixture.
+    const mock = new DatabaseSync(sidecar);
+    try {
+      mock.prepare("UPDATE eg3_manifest SET sha256 = ?").run(
+        "a5d9a9ec9f4e56f553741de8b5baf9538ef2d7e4a17493f596b145df97c8e8dd");
+    } finally {
+      mock.close();
+    }
+    presetIndex = readFileSync(sidecar);
     execFileSync(process.execPath, ["scripts/index-pangenome.mjs", input, target]);
     const db = new DatabaseSync(target);
     try {
@@ -159,13 +173,13 @@ async function checkRemoteGraph(page, pane) {
   assert.equal(ranges.length, count);
   assert.ok(count > 1 && count * 65536 < bytes.length / 2);
   assert.equal(new Set(ranges).size, count);
-  await checkPathIndex(page, pane, readFileSync(input), index);
+  await checkPathIndex(page, pane, readFileSync(input), index, presetIndex);
   const stored = await page.evaluate(() => JSON.stringify([sessionStorage, localStorage]));
-  assert.doesNotMatch(stored, /graphs\.example\.test|key=private|region\.(gbz|pathindex|eg3)\.db/);
+  assert.doesNotMatch(stored, /graphs\.example\.test|key=private|region\.(gbz|pathindex|eg3)\.db|hprc-v2\.1-mc-grch38/);
   console.log("Remote indexed graph passed with", count, "ranges for", bytes.length, "bytes.");
 }
 
-async function checkPathIndex(page, pane, graph, index) {
+async function checkPathIndex(page, pane, graph, index, presetIndex) {
   const button = name => pane.getByRole("button", { name, exact: true });
   const reference = pane.getByLabel("Graph reference");
   const mismatch = pane.getByRole("alert").filter({ hasText: /do not match/i });
@@ -192,13 +206,13 @@ async function checkPathIndex(page, pane, graph, index) {
   const indexUrl = base + "region.pathindex.db";
   let behavior = "stale";
   const reads = [];
-  await page.route(base + "*", route => {
+  const serve = route => {
     const request = route.request();
     const headers = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET",
       "access-control-allow-headers": "Range, If-Match" };
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
-    const isGraph = request.url() === graphUrl;
-    const data = isGraph ? graph : index;
+    const isGraph = request.url().endsWith(".gbz.db");
+    const data = isGraph ? graph : behavior === "preset" ? presetIndex : index;
     const [, start, last] = request.headers().range.match(/^bytes=(\d+)-(\d+)$/).map(Number);
     const end = Math.min(last + 1, data.length);
     if (isGraph) {
@@ -213,7 +227,8 @@ async function checkPathIndex(page, pane, graph, index) {
       "content-range": "bytes " + start + "-" + (end - 1) + "/" + data.length,
       etag: isGraph ? '"one"' : '"index-1"',
     }, body });
-  });
+  };
+  await page.route(base + "*", serve);
   const connect = async () => {
     reads.length = 0;
     await pane.getByLabel("Public graph URL").fill(graphUrl);
@@ -240,4 +255,25 @@ async function checkPathIndex(page, pane, graph, index) {
   assert.ok(reads.some(start => start > 0));
   assert.equal(await pane.locator(".eg-pg-chart").count(), 0);
   console.log("Path indexes passed local and remote pairs, stale ETag and changed bytes after block one.");
+
+  await button("Back").or(button("Change graph")).click();
+  await page.route("https://s3-us-west-2.amazonaws.com/human-pangenomics/**/hprc-v2.1-mc-grch38.gbz.db", serve);
+  await page.route("https://washu-track-host.s3.amazonaws.com/public/hg38/**/*.pathindex.db", serve);
+  behavior = "valid";
+  await button("Open at MICB").click();
+  await pane.getByRole("alert").filter({ hasText: "does not match HPRC" }).waitFor();
+  behavior = "preset";
+  await button("Open HPRC v2.1").click();
+  await result.waitFor(); // Failed shortcut and retry both preserved the original chr19 locus.
+  assert.equal(await reference.count(), 0);
+  assert.equal(await pane.getByLabel("Haplotype 1").inputValue(), "HG00438#1");
+  assert.equal(await pane.getByLabel("Haplotype 2").inputValue(), "HG00438#2");
+  await button("Change graph").click();
+  await button("Open at MICB").click();
+  await pane.getByText("31502001–31505200", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Zoom in 1", exact: true }).click();
+  await pane.getByText("31502801–31504400", { exact: true }).waitFor();
+  await button("Go to MICB").click();
+  await pane.getByText("31502001–31505200", { exact: true }).waitFor();
+  console.log("HPRC shortcut passed release check, retry, locus preservation and paired default haplotypes.");
 }
