@@ -23,7 +23,7 @@ async function handle(message: Request): Promise<Reply> {
       const vfs = installFileVfs(sqlite3);
       const file = "url" in source ? publicGraphUrl(source.url) : "file" in source ? source.file : source;
       const name = typeof file === "string" ? "Remote graph" : file.name;
-      const sidecar = "url" in source ? source.indexUrl : "index" in source ? source.index : undefined;
+      const sidecar = "url" in source ? source.indexUrl || undefined : "index" in source ? source.index : undefined;
       if (typeof sidecar === "string") {
         // xRead must be synchronous. Isolate the index so that reading
         // a checksum from a graph callback never re-enters graph SQLite.
