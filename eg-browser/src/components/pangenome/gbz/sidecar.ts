@@ -6,20 +6,20 @@ import { indexMismatch } from "./remote";
 const invalid = "Invalid or unsupported EG3 path index. Rebuild it from the original graph.";
 const PART_SIZE = 2048 * 32;
 
-function manifest(db: Database) {
+export function readIndexManifest(db: Database) {
   const rows = db.exec({
     sql: "SELECT format, byte_size, block_size, sha256, etag FROM eg3_manifest LIMIT 2",
     rowMode: "object", returnValue: "resultRows",
   });
   const row = rows[0];
-  if (rows.length !== 1 || row.format !== 1 || row.block_size !== BLOCK_SIZE ||
+  if (rows.length !== 1 || (row.format !== 1 && row.format !== 2) || row.block_size !== BLOCK_SIZE ||
       typeof row.byte_size !== "number" || !Number.isSafeInteger(row.byte_size) ||
       row.byte_size < 100 || row.byte_size > 32 * 1024 ** 3 ||
       typeof row.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(row.sha256) ||
       (row.etag !== null && (typeof row.etag !== "string" || !/^"[!#-~]{1,256}"$/.test(row.etag)))) {
     throw new Error(invalid);
   }
-  return { size: row.byte_size, etag: row.etag, sourceHash: row.sha256 };
+  return { format: row.format, size: row.byte_size, etag: row.etag, sourceHash: row.sha256 };
 }
 
 // Read before SQLite enters the graph's synchronous VFS callback. Running a
@@ -52,7 +52,7 @@ export function openSidecar(sqlite: Sqlite3Static, vfs: FileVfs, reader: SliceRe
   try {
     const db = connection = new sqlite.oo1.DB({ filename: path, flags: "r", vfs: vfs.name });
     db.exec("PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; PRAGMA cache_size=-4096");
-    const version = manifest(db);
+    const version = readIndexManifest(db);
     return {
       db, reader, version, close,
       verify(graph: SliceReader): SliceReader {

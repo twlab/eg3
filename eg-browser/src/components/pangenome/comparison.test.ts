@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { checkCoverage, coveredWindow, displayRegion, examplesFor, graphChoices, initialLanes } from "./comparison";
+import { hprcPreset } from "./hprc";
 
 const bounds = { contig: "chr6", sample: "S", haplotype: 1, start: 10, end: 10000,
   fragments: [{ start: 10, end: 40 }, { start: 80, end: 10000 }] };
@@ -31,4 +32,16 @@ it("offers built-in coordinates only for the corresponding reference", () => {
   expect(examplesFor("hg19", false)).toBeUndefined();
   expect(examplesFor("t2t-chm13-v2.0", false)?.sample).toBe("CHM13");
   expect(displayRegion(examplesFor("hg38", false)!.MICB)).toBe("chr6:31502001-31505200");
+});
+
+it("auto-links only a known HPRC graph with GRCh38 and both HG00438 paths", () => {
+  const ref = { sample: "GRCh38", haplotype: 0, contig: "chr6", fragments: 1, isReference: true };
+  const first = { ...ref, sample: "HG00438", haplotype: 1, isReference: false, contig: "CM089172.1" };
+  const second = { ...first, haplotype: 2, contig: "CM089191.1" };
+  const summary = { name: "Remote graph", haplotypes: [ref, second, first],
+    sourceHash: "a5d9a9ec9f4e56f553741de8b5baf9538ef2d7e4a17493f596b145df97c8e8dd" };
+  expect(hprcPreset(summary)).toEqual({ kind: "hprc", reference: "GRCh38#0", lanes: ["HG00438#1", "HG00438#2"] });
+  expect(() => hprcPreset({ ...summary, sourceHash: summary.sourceHash.slice(0, 12) })).toThrow(/HPRC/);
+  expect(() => hprcPreset({ ...summary, haplotypes: [ref, first] })).toThrow(/HPRC/);
+  expect(() => hprcPreset({ ...summary, haplotypes: [{ ...ref, isReference: false }, first, second] })).toThrow(/HPRC/);
 });

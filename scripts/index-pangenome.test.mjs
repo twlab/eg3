@@ -160,6 +160,66 @@ test("native and JavaScript sidecars give identical paths, checksums and decoded
   }
 });
 
+test("compact anchors preserve all paths and both orientations with bounded gaps", native, async t => {
+  const { dir, input, output } = setup(t);
+  const result = index(input, output, "--sidecar", "--native", "--compact", '--etag="v2.1"');
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(await matches(output, input), true);
+  const outfile = join(dir, "reader.mjs");
+  buildSync({ stdin: {
+    contents: 'export { GbzRecord } from "./record"; export { decodePathAnchors } from "./codec";',
+    resolveDir: fileURLToPath(new URL("../eg-browser/src/components/pangenome/gbz/", import.meta.url)),
+  }, outfile, bundle: true, format: "esm" });
+  const { GbzRecord, decodePathAnchors } = await import(pathToFileURL(outfile).href);
+  const db = new DatabaseSync(output, { readOnly: true });
+  try {
+    db.prepare("ATTACH DATABASE ? AS graph").run(input);
+    assert.equal(db.prepare("SELECT format FROM eg3_manifest").get().format, 2);
+    assert.equal(db.prepare("PRAGMA main.quick_check").get().quick_check, "ok");
+    const records = new Map();
+    let stored = 0, seen = 0, references = 0, longest = 0;
+    for (const row of db.prepare("SELECT * FROM graph.Nodes LEFT JOIN eg3_anchors USING(handle)").iterate()) {
+      const anchors = row.path_handles ? decodePathAnchors(row.path_handles) : [];
+      stored += anchors.length;
+      records.set(row.handle, new GbzRecord(row, anchors));
+    }
+    assert.ok(stored < 3588, "Should omit intermediate donor positions");
+    const paths = db.prepare("SELECT * FROM graph.Paths JOIN eg3_path_lengths ON path_handle=handle").all();
+    assert.equal(paths.length, 169);
+    for (const path of paths) {
+      if (path.is_indexed) ++references;
+      for (const reverse of [0, 1]) {
+        const key = reverse ? "rev" : "fw";
+        let pos = { node: path[key + "_node"], offset: path[key + "_offset"] };
+        let bp = reverse ? path.length_bp : 0, step = 0, last = 0;
+        while (pos) {
+          const record = records.get(pos.node);
+          if (reverse) bp -= record.sequenceLength;
+          const next = record.lf(pos.offset);
+          const anchor = record.anchorAt(pos.offset);
+          if (step === 0 || !next || (path.is_indexed && step % 100 === 0)) assert.ok(anchor);
+          if (anchor) {
+            assert.equal(anchor.seqId, path.handle * 2 + reverse);
+            assert.equal(anchor.bpOffset, bp);
+            longest = Math.max(longest, step - last);
+            last = step;
+            ++seen;
+          }
+          assert.ok(step - last < (path.is_indexed ? 100 : 512));
+          if (!reverse) bp += record.sequenceLength;
+          pos = next;
+          ++step;
+        }
+        assert.equal(bp, reverse ? 0 : path.length_bp);
+      }
+    }
+    assert.ok(references > 0 && longest > 100 && longest <= 512);
+    assert.equal(seen, stored);
+  } finally {
+    db.close();
+  }
+});
+
 test("a failed native walk leaves the source intact and removes its temporary files", native, t => {
   const { dir, input, output } = setup(t);
   const db = new DatabaseSync(input);
@@ -195,6 +255,7 @@ test("rejects invalid sidecar flags and uncheckpointed databases", t => {
   for (const flags of [
     ["--sidecar", "--sidecar"], ['--etag="abc"'], ["--sidecar", "--etag=*"],
     ["--native"], ["--sidecar", "--native", "--native"], ["--native", "--sidecar", "--cache-mib=1"],
+    ["--compact"], ["--compact", "--sidecar"], ["--native", "--sidecar", "--compact", "--compact"],
     ["--sidecar", '--etag=W/"abc"'], ["--sidecar", '--etag="a","b"'], ["--sidecar", "--etag=abc"],
     ["--sidecar", `--etag="${"a".repeat(257)}"`],
   ]) {

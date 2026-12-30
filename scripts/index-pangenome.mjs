@@ -12,15 +12,16 @@ import { buildSync } from "esbuild";
 const [input, output, ...flags] = process.argv.slice(2);
 const sidecar = flags.includes("--sidecar");
 const native = flags.includes("--native");
+const compact = flags.includes("--compact");
 const cache = flags.find(arg => arg.startsWith("--cache-mib="));
 const mib = cache ? Number(/^--cache-mib=(\d+)$/.exec(cache)?.[1]) : 64;
 const etag = flags.find(arg => arg.startsWith("--etag="))?.slice("--etag=".length) ?? null;
-const count = [sidecar, native, cache, etag !== null].filter(Boolean).length;
+const count = [sidecar, native, compact, cache, etag !== null].filter(Boolean).length;
 if (!input || !output || input.startsWith("--") || output.startsWith("--") || flags.length !== count ||
-    !Number.isInteger(mib) || mib < 1 || mib > 64 || (native && (!sidecar || cache)) ||
+    !Number.isInteger(mib) || mib < 1 || mib > 64 || (native && (!sidecar || cache)) || (compact && !native) ||
     (etag !== null && (!sidecar || !/^"[!#-~]{1,256}"$/.test(etag)))) {
   throw new Error(`Usage: node scripts/index-pangenome.mjs input.gbz.db output.db [--cache-mib=1..64]
-       node scripts/index-pangenome.mjs input.gbz.db output.pathindex.db --sidecar [--native | --cache-mib=1..64] [--etag='"strong"']
+       node scripts/index-pangenome.mjs input.gbz.db output.pathindex.db --sidecar [--native [--compact] | --cache-mib=1..64] [--etag='"strong"']
 --native requires --sidecar and cannot be combined with --cache-mib.`);
 }
 if (existsSync(output)) throw new Error("Output already exists. Choose a new file.");
@@ -196,7 +197,8 @@ function writeChecksums(db, fd, size) {
       used = 0;
     }
   }
-  db.prepare("INSERT INTO eg3_manifest VALUES (1, ?, ?, ?, ?)").run(size, blockSize, hash.digest("hex"), etag);
+  // Older readers stop after 100 visits, so they must reject a sparser index.
+  db.prepare("INSERT INTO eg3_manifest VALUES (?, ?, ?, ?, ?)").run(compact ? 2 : 1, size, blockSize, hash.digest("hex"), etag);
 }
 
 // Build both tools before starting a potentially long traversal. Only the
@@ -212,7 +214,8 @@ function buildNative(dir) {
 
 function runNative(dir, copy, paths) {
   function run(name, file) {
-    return JSON.parse(execFileSync(join(dir, name), [file, dir],
+    const args = name === "walk" && compact ? [file, dir, "--compact"] : [file, dir];
+    return JSON.parse(execFileSync(join(dir, name), args,
       { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }));
   }
   const stats = run("walk", input);

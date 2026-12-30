@@ -5,6 +5,7 @@ import type {
 } from "@sqlite.org/sqlite-wasm";
 
 import { GbzRecord } from "./record";
+import { readIndexManifest } from "./sidecar";
 import type {
   GbzPath,
   GbzSource,
@@ -107,6 +108,7 @@ function sparseAnchors(value: unknown): PathAnchor[] {
 }
 
 export class SqliteWasmGbzSource implements GbzSource {
+  readonly anchorLimit: 100 | 512;
   private readonly findPathStmt: PreparedStatement;
   private readonly getPathStmt: PreparedStatement;
   private readonly listPathsStmt: PreparedStatement;
@@ -138,6 +140,8 @@ export class SqliteWasmGbzSource implements GbzSource {
     if (sidecar && (indexed || version !== "GBZ-base version 4")) {
       throw new Error("A separate path index requires the original GBZ-base version 4 database without path_handles.");
     }
+    // Map only known formats to fixed bounds. Never take a walk length from the file.
+    this.anchorLimit = sidecar && readIndexManifest(sidecar).format === 2 ? 512 : 100;
     // The sidecar holds the compact Paths table and all path lookups.
     // Reference checkpoints and node records always come from the original.
     const prepare = (sql: string, source = sidecar ?? db) => {

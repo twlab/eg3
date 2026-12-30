@@ -30,6 +30,9 @@ export interface IndexedPosition {
 }
 
 export interface GbzSource {
+  /** Maximum visits between path samples. Legacy sources use 100. */
+  readonly anchorLimit?: 100 | 512;
+
   /** `Paths` row for the fragment of this haplotype covering `fragment`. */
   findPath(
     sample: string,

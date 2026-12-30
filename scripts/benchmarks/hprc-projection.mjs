@@ -1,51 +1,10 @@
 // Local HPRC v2.1 MICB smoke test. No output files, network, or writable database handles.
 import assert from "node:assert/strict";
-import { closeSync, fstatSync, openSync, readSync } from "node:fs";
-import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
-import { buildSync } from "esbuild";
-import { fileURLToPath } from "node:url";
+import { closeSync } from "node:fs";
+import { sqlite, vfs, local, openSidecar, SqliteWasmGbzSource, listHaplotypes, pathBounds, queryInterval, project } from "./hprc-reader.mjs";
 
 const [graphPath, indexPath, ...extra] = process.argv.slice(2);
 assert(graphPath && indexPath && !extra.length, "Usage: node scripts/benchmarks/hprc-projection.mjs GRAPH.gbz.db INDEX.pathindex.db");
-const root = new URL("../../", import.meta.url);
-const { outputFiles } = buildSync({
-  stdin: {
-    contents: `
-      export { installFileVfs } from "./gbz/fileVfs";
-      export { openSidecar } from "./gbz/sidecar";
-      export { SqliteWasmGbzSource } from "./gbz/sqliteWasmSource";
-      export { listHaplotypes, pathBounds } from "./gbz/bounds";
-      export { queryInterval } from "./gbz/subgraph";
-      export { project } from "./plot/projection";
-    `,
-    resolveDir: fileURLToPath(new URL("eg-browser/src/components/pangenome/", root)),
-  },
-  bundle: true, format: "esm", write: false, platform: "browser",
-});
-const { installFileVfs, openSidecar, SqliteWasmGbzSource, listHaplotypes, pathBounds, queryInterval, project } =
-  await import("data:text/javascript;base64," + Buffer.from(outputFiles[0].contents).toString("base64"));
-
-const descriptors = [];
-function local(path) {
-  const fd = openSync(path, "r");
-  descriptors.push(fd);
-  const stats = { size: fstatSync(fd).size, calls: 0, bytes: 0 };
-  return {
-    size: stats.size, stats,
-    read(offset, length) {
-      assert(offset >= 0 && length > 0 && offset + length <= stats.size);
-      const data = new Uint8Array(length);
-      for (let at = 0; at < length;) {
-        const n = readSync(fd, data, at, length - at, offset + at);
-        assert(n, "Unexpected EOF in " + path);
-        at += n;
-      }
-      ++stats.calls;
-      stats.bytes += length;
-      return data;
-    },
-  };
-}
 
 const ref = { sample: "GRCh38", haplotype: 0, contig: "chr6" };
 const region = { start: 31502000, end: 31505200 };
@@ -85,12 +44,11 @@ function baseAt(subgraph, lane) {
   throw new Error("Position outside path sequence for " + lane.label);
 }
 
-const sqlite = await sqlite3InitModule();
-const vfs = installFileVfs(sqlite);
+const descriptors = [];
 let index, graph, verified;
 try {
-  const data = local(graphPath);
-  const side = local(indexPath);
+  const data = local(graphPath, descriptors);
+  const side = local(indexPath, descriptors);
   const start = performance.now();
   const snapshots = {};
   function snap(stage) {

@@ -59,6 +59,7 @@
 .eg-graph p[role="alert"] { border-left: 4px solid #de8c34; color: var(--panel-text); }
 .eg-graph-controls, .eg-graph-message, .eg-graph-start { flex-wrap: wrap; }
 .eg-graph-start { padding: 18px; gap: 18px; }
+.eg-graph-hprc { border-bottom: 1px solid var(--panel-line); }
 .eg-graph-start strong { display: block; margin-bottom: 4px; font-size: 14px; }
 .eg-graph-samples { flex-wrap: wrap; color: var(--panel-muted); }
 .eg-graph-controls { padding: 8px 12px; gap: 14px; row-gap: 6px; }
