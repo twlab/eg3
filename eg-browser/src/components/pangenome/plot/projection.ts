@@ -1,7 +1,7 @@
 import { axisOf, flipRun, layOut } from "../gbz/pointer";
 import type { JsonPath, SubgraphJson } from "../gbz/subgraph";
 
-interface Span {
+export interface Span {
   start: number;
   end: number;
 }
@@ -28,7 +28,7 @@ export interface Lane {
 }
 
 const complement: Record<string, string> = { A: "T", T: "A", C: "G", G: "C", N: "N" };
-const bases = (seq: string, reverse: boolean) =>
+export const bases = (seq: string, reverse: boolean) =>
   reverse ? Array.from(seq, letter => complement[letter] ?? "N").reverse().join("") : seq;
 
 // The two walks can spell the same bases with different nodes. As in
@@ -63,7 +63,17 @@ function extend(lane: Lane, start: number, end: number) {
 const keyOf = (p: JsonPath) => p.sample != null && p.haplotype != null
   ? p.sample + "#" + p.haplotype : undefined;
 
-export function project(graph: SubgraphJson, view: Span, reference: string, haplotypes: string[]): Lane[] {
+// The optional sequence view needs the actual oriented walk for each pass.
+// Keep the first native offset before clipping or merging display blocks.
+export interface WalkPiece extends Span {
+  sequence: string;
+  first?: number;
+  reverse: boolean;
+  change?: Change;
+}
+
+export function project(graph: SubgraphJson, view: Span, reference: string, haplotypes: string[],
+    trace?: (lane: Lane, piece: WalkPiece) => void): Lane[] {
   const ref = graph.paths.find(path => path.is_reference);
   if (!ref?.interval || !ref.contig || reference !== keyOf(ref) + "#" + ref.contig) return [];
   const sequence = (id: string) => graph.nodes[id] ?? graph.beyond?.nodes[id] ?? "";
@@ -78,6 +88,13 @@ export function project(graph: SubgraphJson, view: Span, reference: string, hapl
     label: keyOf(ref)!, color: 0, contig: ref.contig, range: clipped,
     blocks: [{ ...clipped, reverse: false }], changes: [],
   }];
+
+  if (trace) steps.forEach((step, i) => {
+    if (overlaps(view, pos[i], pos[i + 1])) trace(rows[0], {
+      start: pos[i], end: pos[i + 1], sequence: bases(sequence(step.id), step.reverse),
+      first: pos[i], reverse: false,
+    });
+  });
 
   for (const [index, label] of haplotypes.entries()) {
     const color = index + 1;
@@ -120,11 +137,16 @@ export function project(graph: SubgraphJson, view: Span, reference: string, hapl
                 lane.partial = true;
               }
             }
+            const first = !own.length ? undefined : reverse ? own[0].end - 1 : own[0].start;
             if (piece.kind === "bubble") {
               const refSeq = steps.slice(from, to).map(s => bases(sequence(s.id), s.reverse)).join("");
               const altSeq = own.map(s => bases(sequence(s.node), s.reverse)).join("");
               const change = difference(start, refSeq, altSeq);
               if (change && overlaps(view, change.start, change.end)) lane.changes.push(change);
+              trace?.(lane, { start, end, first, reverse, sequence: altSeq, change });
+            } else if (trace) {
+              const step = piece.step;
+              trace(lane, { start, end, first, reverse, sequence: bases(sequence(step.node), step.reverse) });
             }
             if (right > left) {
               const last = lane.blocks[lane.blocks.length - 1];

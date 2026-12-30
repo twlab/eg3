@@ -88,3 +88,6 @@
   flex-wrap: wrap;
 }
 .eg-pg-key span { text-transform: capitalize; }
+
+.eg-pg-signal, .eg-pg-tube { cursor: crosshair; }
+.eg-pg-key .eg-pg-hint { margin-left: auto; text-transform: none; }

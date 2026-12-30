@@ -3,6 +3,9 @@ import type { CSSProperties } from "react";
 import type { SubgraphJson } from "../gbz/subgraph";
 import { project } from "./projection";
 import type { Change, Lane } from "./projection";
+import type { Locus, Mode } from "../comparison";
+import { baseSite, changeSite } from "./sequence";
+import SequenceView from "./SequenceView";
 import "./GraphPlot.css";
 
 interface GraphPlotProps {
@@ -11,7 +14,13 @@ interface GraphPlotProps {
   end: number;
   reference: string;
   haplotypes: string[];
-  mode: "linear" | "tube" | "variants";
+  mode: Mode;
+  onInspect: () => void;
+  site?: number;
+  setSite: (site: number) => void;
+  hprc: boolean;
+  sourceHash?: string;
+  jump: (locus: Locus) => void;
 }
 
 const axisWidth = 1000;
@@ -54,11 +63,12 @@ interface Drawing {
   lane: Lane;
   x: (position: number) => number;
   inspect: (change: Change) => void;
+  select: (change: Change) => void;
 }
 
 // Preserve the reference distance between sites. Zero-width insertions and
 // short events have a minimum visible marker width, centered at the locus.
-function Signal({ lane, x, inspect, variants }: Drawing & { variants: boolean }) {
+function Signal({ lane, x, inspect, select, variants }: Drawing & { variants: boolean }) {
   const eventStyle = variants && lane.color !== 0;
   const color = laneColor(lane.color);
   return <svg viewBox="0 0 1000 46" preserveAspectRatio="none" aria-label={lane.label}>
@@ -81,7 +91,7 @@ function Signal({ lane, x, inspect, variants }: Drawing & { variants: boolean })
       const mid = (left + right) / 2;
       const w = Math.max(eventStyle ? 13 : 3, right - left);
       const stroke = "var(--pg-" + event.kind + ")";
-      return <g key={i} onPointerEnter={() => inspect(event)}>
+      return <g key={i} onPointerEnter={() => inspect(event)} onClick={e => { e.stopPropagation(); select(event); }}>
         <title>{describe(event)}</title>
         {eventStyle ? <>
           <path d={`M${mid - w / 2} 23Q${mid} 1 ${mid + w / 2} 23`} stroke={stroke} strokeWidth="2.4" fill="none" />
@@ -100,7 +110,7 @@ function Signal({ lane, x, inspect, variants }: Drawing & { variants: boolean })
 
 // Each colored path follows the common axis until a closed bubble. Never
 // join two fragments through uncovered reference or conflate alternate rows.
-function Tube({ lane, x, inspect, y, reverse }: Drawing & { y: number; reverse: boolean }) {
+function Tube({ lane, x, inspect, select, y, reverse }: Drawing & { y: number; reverse: boolean }) {
   const color = laneColor(lane.color);
   const excursion = reverse ? -19 : 19;
   // A projected pass is ordered. Walk its change list only once, even when
@@ -126,7 +136,8 @@ function Tube({ lane, x, inspect, y, reverse }: Drawing & { y: number; reverse: 
     })}
     {lane.changes.map((change, i) => <rect key={i} x={x(change.start) - 5}
       width={x(change.end) - x(change.start) + 10} y={reverse ? y - 24 : y}
-      height="24" fill="transparent" stroke="none" onPointerEnter={() => inspect(change)}>
+      height="24" fill="transparent" stroke="none" onPointerEnter={() => inspect(change)}
+      onClick={e => { e.stopPropagation(); select(change); }}>
       <title>{lane.label + " · " + describe(change)}</title>
     </rect>)}
   </g>;
@@ -167,12 +178,25 @@ function useGraphAxis(visible: boolean) {
   return { chart, divisions };
 }
 
-export default function GraphPlot({ graph, start, end, reference, haplotypes, mode }: GraphPlotProps) {
+export default function GraphPlot({ graph, start, end, reference, haplotypes, mode, onInspect, site, setSite, ...display }: GraphPlotProps) {
   const rows = useMemo(() => project(graph, { start, end }, reference, haplotypes),
     [graph, start, end, reference, haplotypes]);
   const [detail, setDetail] = useState<{ rows: Lane[]; text: string }>();
-  const { chart, divisions: count } = useGraphAxis(!!rows.length);
+  const { chart, divisions: count } = useGraphAxis(!!rows.length && mode !== "sequence");
   if (!rows.length) return <p role="status">The graph has no reference segment here.</p>;
+  if (mode === "sequence") return <SequenceView {...display} graph={graph} start={start} end={end}
+    reference={reference} haplotypes={haplotypes} selected={site} select={setSite} />;
+  function choose(at: number) {
+    setSite(at);
+    setDetail(undefined);
+    onInspect();
+  }
+  const select = (event: Change) => choose(changeSite(event, start));
+  function atPointer(e: React.MouseEvent<Element>) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const base = Math.floor(start + (end - start) * (e.clientX - rect.left) / rect.width);
+    choose(baseSite(Math.max(start, Math.min(end - 1, base))));
+  }
   const x = (bp: number) => axisWidth * Math.max(0, Math.min(1, (bp - start) / (end - start)));
   const inspect = (lane: Lane) => (event: Change) => setDetail({ rows, text: lane.label + "  ·  " + describe(event) });
   const tubeHeight = rows.length * 46;
@@ -189,19 +213,20 @@ export default function GraphPlot({ graph, start, end, reference, haplotypes, mo
       </div>
       {rows.map((lane, i) => <div key={i} className="eg-pg-row">
         <LaneName lane={lane} />
-        {mode !== "tube" && <div className="eg-pg-signal">
-          <Signal lane={lane} x={x} variants={mode === "variants"} inspect={inspect(lane)} />
+        {mode !== "tube" && <div className="eg-pg-signal" onClick={atPointer}>
+          <Signal lane={lane} x={x} variants={mode === "variants"} select={select} inspect={inspect(lane)} />
         </div>}
       </div>)}
-      {mode === "tube" && <svg className="eg-pg-tube" viewBox={`0 0 1000 ${tubeHeight}`} preserveAspectRatio="none"
+      {mode === "tube" && <svg className="eg-pg-tube" onClick={atPointer} viewBox={`0 0 1000 ${tubeHeight}`} preserveAspectRatio="none"
         style={{ gridRow: "2 / span " + rows.length }} aria-label="Selected graph paths">
-        {rows.map((lane, i) => <Tube key={i} lane={lane} x={x} inspect={inspect(lane)}
+        {rows.map((lane, i) => <Tube key={i} lane={lane} x={x} select={select} inspect={inspect(lane)}
           y={tubeHeight / 2 + 5 * (i - (rows.length - 1) / 2)} reverse={i < rows.length / 2} />)}
       </svg>}
     </div>
     <div className="eg-pg-key">
-      {detail?.rows === rows ? detail.text : (mode === "tube" ? "Curves mark differences from the reference. Hover to inspect a site."
+      {detail?.rows === rows ? detail.text : (mode === "tube" ? "Curves mark differences from the reference."
         : kinds.map(kind => <span key={kind}><i style={{ background: "var(--pg-" + kind + ")" }} />{kind}</span>))}
+      <span className="eg-pg-hint">Click a path to inspect bases</span>
     </div>
   </div>;
 }

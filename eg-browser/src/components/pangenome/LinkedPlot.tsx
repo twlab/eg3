@@ -2,11 +2,8 @@ import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 
 import type { GraphReader } from "./gbz/client";
 import type { HaplotypeSummary, PathBounds } from "./gbz/bounds";
 import type { SubgraphJson } from "./gbz/subgraph";
-import { checkCoverage, coveredWindow, displayRegion, pathKey, type Locus } from "./comparison";
+import { checkCoverage, coveredWindow, displayRegion, pathKey, type Locus, type Mode } from "./comparison";
 import GraphPlot from "./plot/GraphPlot";
-
-export const modes = ["linear", "tube", "variants"] as const;
-export type Mode = typeof modes[number];
 
 class PlotBoundary extends Component<{ children: ReactNode }> {
   state = { failed: false };
@@ -24,9 +21,14 @@ interface QueryProps {
   locus: Locus;
   lanes: string[];
   mode: Mode;
+  onInspect: () => void;
+  hprc: boolean;
+  sourceHash?: string;
+  jump: (locus: Locus) => void;
 }
 
-function GraphQuery({ reader, path, locus, lanes, mode }: QueryProps) {
+function GraphQuery({ reader, path, locus, lanes, mode, ...display }: QueryProps) {
+  const [focus, setFocus] = useState<{ path: HaplotypeSummary; site: number }>();
   const request = useMemo(() => ({
     sample: path.sample, haplotype: path.haplotype, contig: path.contig,
     start: locus.start, end: locus.end, haplotypes: lanes,
@@ -53,13 +55,14 @@ function GraphQuery({ reader, path, locus, lanes, mode }: QueryProps) {
   if (reply?.request !== request) return <p role="status">Reading graph…</p>;
   if (!reply.result) return <p role="alert">{reply.error}</p>;
   return <PlotBoundary key={JSON.stringify(request)}>
-    <GraphPlot graph={reply.result} start={locus.start} end={locus.end} mode={mode}
+    <GraphPlot {...display} site={focus?.path === path ? focus.site : undefined}
+      setSite={site => setFocus({ path, site })} graph={reply.result} start={locus.start} end={locus.end} mode={mode}
       reference={pathKey(path) + "#" + path.contig} haplotypes={lanes} />
   </PlotBoundary>;
 }
 
-export default function LinkedPlot({ reader, path, length, locus, jump, lanes, mode }: QueryProps & {
-  length: number; jump: (locus: Locus) => void;
+export default function LinkedPlot({ reader, path, length, locus, jump, lanes, mode, ...display }: QueryProps & {
+  length: number;
 }) {
   const [result, setResult] = useState<{ path: HaplotypeSummary; bounds?: PathBounds | null; error?: string }>();
   useEffect(() => {
@@ -83,5 +86,5 @@ export default function LinkedPlot({ reader, path, length, locus, jump, lanes, m
         onClick={() => jump(target)}>Go to {displayRegion(target)}</button>}
     </div>;
   }
-  return <GraphQuery reader={reader} path={path} locus={locus} lanes={lanes} mode={mode} />;
+  return <GraphQuery {...display} jump={jump} reader={reader} path={path} locus={locus} lanes={lanes} mode={mode} />;
 }

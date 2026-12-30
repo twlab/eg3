@@ -15,13 +15,16 @@ const { outputFiles } = buildSync({
       export { listHaplotypes, pathBounds } from "./gbz/bounds";
       export { queryInterval } from "./gbz/subgraph";
       export { project } from "./plot/projection";
+      export { traceSequence, baseSite, positionOf, allele, contextAt, nativePosition, nativeBases } from "./plot/sequence";
     `,
     resolveDir: fileURLToPath(new URL("eg-browser/src/components/pangenome/", root)),
   },
   bundle: true, format: "esm", write: false, platform: "browser",
 });
-export const { installFileVfs, openSidecar, SqliteWasmGbzSource, listHaplotypes, pathBounds, queryInterval, project } =
-  await import("data:text/javascript;base64," + Buffer.from(outputFiles[0].contents).toString("base64"));
+export const {
+  installFileVfs, openSidecar, SqliteWasmGbzSource, listHaplotypes, pathBounds, queryInterval, project,
+  traceSequence, baseSite, positionOf, allele, contextAt, nativePosition, nativeBases,
+} = await import("data:text/javascript;base64," + Buffer.from(outputFiles[0].contents).toString("base64"));
 
 export function local(path, descriptors) {
   const fd = openSync(path, "r");

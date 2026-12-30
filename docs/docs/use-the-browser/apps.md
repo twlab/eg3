@@ -29,9 +29,24 @@ On smaller screens, scroll or drag the lower-right corner of the panel to see mo
 
 In the Full browser, open **hg38 → Apps → Pangenome**. Choose **Open HPRC v2.1** to compare the current region or **Open at MICB** to start at a known site. EG3 links hg38 to GRCh38 and starts with both HG00438 haplotypes. Use either dropdown to change the comparison. The graph comes from HPRC and the matching path index from WashU. EG3 requests parts of both files when you select the collection.
 
-Switch between **Linear**, **Tube** and **Variants**. Pan or zoom the main view to follow a single chromosome interval up to 150 kb inside the graph. **Go to MICB** returns to the example site. The separate **MICB** and **KIR3DL1** buttons under **Try HPRC release 1** use a small bundled graph with different donor contigs.
+Switch between **Linear**, **Tube**, **Variants** and **Sequence**. Pan or zoom the main view to follow a single chromosome interval up to 150 kb inside the graph. **Go to MICB** returns to the example site. The separate **MICB** and **KIR3DL1** buttons under **Try HPRC release 1** use a small bundled graph with different donor contigs.
 
-To open your own graph, choose the matching assembly first.
+### Check a CpG on two haplotypes
+
+1. Choose **Open at MICB** and then **Sequence**. You can also click a path or a difference in any of the other three displays.
+2. Choose **CpG changes**. The arrows step through four changes for these two HG00438 paths. Click a letter to move the selection or enter a one-based reference position and press Enter. **Zoom here** moves the main tracks to a 101 bp window.
+3. At chr6 position 31,502,371 the reference has G. The first haplotype has A, changing CG to CA. **No CpG** means this sequence lacks the site. The second haplotype retains CG. Click **Load ONT** on that row to see the reported methylation percentage at its native cytosine.
+4. **Export site** saves a TSV with the selected alleles, native positions, orientation, graph hash when available and any ONT values loaded for this site. **Check tracks** verifies the assembly for the visible interval. Choose **Open tracks** to open that donor interval in a new tab.
+
+![A CpG loss on HG00438 haplotype 1 and a 54.17 percent ONT methylation measurement on haplotype 2](./img/apps-pangenome-sequence.png)
+
+The letters face the graph reference. **Native DNA** follows the donor contig, so a minus-strand row can show a complementary base. An insertion (+) appears before its reference position. A dot marks a gap in the insertion column, a minus sign marks a deletion, and a question mark means the mapping is unavailable. A diamond marks an unequal replacement. The exported native interval covers the complete replacement allele.
+
+The CpG filter counts single-base substitutions that change a directly aligned CG pair. It skips uncertain pairs and does not scan inside insertions. With the HPRC release 2 shortcut and a compatible HPRC genome catalog, the browser can check [UCSC-hosted ONT measurements](https://hgdownload.soe.ucsc.edu/hubs/GCA/018/471/515/GCA_018471515.2/contrib/hprc2annot/methylation.html) on request. **No data** means no usable measurement was returned. **0%** requires an actual zero in the track. Missing or ambiguous mappings can leave the controls unavailable. The percentages alone do not show read depth.
+
+### Open your own graph
+
+Choose the matching assembly first.
 
 - **Open file** accepts a GBZ-base graph (`.gbz.db`). If you have a separate path index (`.pathindex.db`), select both files in the same dialog.
 - **Open URL** accepts a direct public HTTPS graph link. Enter the matching **Path index URL** if the provider distributes the index separately. A graph with embedded path positions needs only the graph link.

@@ -148,6 +148,13 @@ async function measure() {
     await button("Variants").click();
     await pane.locator(".eg-pg-signal circle").first().waitFor();
     await screenshot("Variants");
+    await button("Sequence").click();
+    await pane.getByLabel("Difference filter").selectOption("cpg");
+    assert.equal(await pane.getByLabel("Reference position").inputValue(), "31,502,371");
+    assert.match(await pane.locator(".eg-seq-position").nth(1).textContent(), /CM089172.1:31454265/);
+    assert.equal(await pane.getByRole("option", { name: "CpG changes (4)" }).count(), 1);
+    assert.equal(await pane.locator(".eg-seq-ont").count(), preset ? 3 : 0);
+    await screenshot("Sequence");
     assert.equal(ranges.length, before);
     await button("Linear").click();
     await step("Zoom", async () => {
