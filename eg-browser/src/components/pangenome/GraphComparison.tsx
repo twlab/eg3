@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import type { GraphReader, GraphSummary } from "./gbz/client";
-import { graphChoices, initialLanes, type Example, type Locus } from "./comparison";
-import LinkedPlot, { modes, type Mode } from "./LinkedPlot";
+import { graphChoices, initialLanes, modes, type Mode, type Example, type Locus } from "./comparison";
+import LinkedPlot from "./LinkedPlot";
 
 export type OpenGraph = {
   reader: GraphReader;
@@ -81,6 +81,7 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
     {!locus ? <p role="status">Choose a single chromosome interval in the main browser to follow it here.</p>
       : !path || !lanes.length ? <p role="status">This graph has no other haplotype to compare.</p>
       : <LinkedPlot reader={graph.reader} path={path} length={lengths.get(path.contig)!} locus={locus}
-        jump={jump} mode={mode} lanes={lanes} />}
+        jump={jump} mode={mode} lanes={lanes} onInspect={() => setMode("sequence")}
+        hprc={preset?.kind === "hprc"} sourceHash={graph.summary.sourceHash} />}
   </>;
 }
