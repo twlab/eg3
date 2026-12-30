@@ -1,16 +1,23 @@
 // Prepare a regional GBZ-base v4 SQLite database for EG3. Run from the EG3
 // workspace with Node 22.16+ and dependencies installed. No network access.
 import assert from "node:assert/strict";
-import { existsSync, linkSync, mkdtempSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { closeSync, existsSync, linkSync, mkdtempSync, openSync, readSync, realpathSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { backup, DatabaseSync } from "node:sqlite";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { buildSync } from "esbuild";
 
-const [input, output, option = "--cache-mib=64", ...extra] = process.argv.slice(2);
-const mib = Number(/^--cache-mib=(\d+)$/.exec(option)?.[1]);
-if (!input || !output || extra.length || !Number.isInteger(mib) || mib < 1 || mib > 64) {
-  throw new Error("Usage: node scripts/index-pangenome.mjs input.gbz.db output.gbz.db [--cache-mib=1..64]");
+const [input, output, ...flags] = process.argv.slice(2);
+const sidecar = flags.includes("--sidecar");
+const cache = flags.find(arg => arg.startsWith("--cache-mib="));
+const mib = cache ? Number(/^--cache-mib=(\d+)$/.exec(cache)?.[1]) : 64;
+const etag = flags.find(arg => arg.startsWith("--etag="))?.slice("--etag=".length) ?? null;
+const count = [sidecar, cache, etag !== null].filter(Boolean).length;
+if (!input || !output || input.startsWith("--") || output.startsWith("--") || flags.length !== count ||
+    !Number.isInteger(mib) || mib < 1 || mib > 64 ||
+    (etag !== null && (!sidecar || !/^"[!#-~]{1,256}"$/.test(etag)))) {
+  throw new Error(`Usage: node scripts/index-pangenome.mjs input.gbz.db output.db [--cache-mib=1..64] [--sidecar [--etag='"strong"']]`);
 }
 if (existsSync(output)) throw new Error("Output already exists. Choose a new file.");
 const stride = 100;
@@ -18,10 +25,13 @@ const cacheLimit = mib * 1024 * 1024;
 
 // Use the same traversal and anchor decoding as the browser.
 async function loadReader(dir) {
-  const source = new URL("../eg-browser/src/components/pangenome/gbz/record.ts", import.meta.url);
+  const source = new URL("../eg-browser/src/components/pangenome/gbz/", import.meta.url);
   const outfile = join(dir, "record.mjs");
-  buildSync({ entryPoints: [fileURLToPath(source)], outfile, bundle: true, format: "esm" });
-  return (await import(pathToFileURL(outfile).href)).GbzRecord;
+  buildSync({ stdin: {
+    contents: 'export { GbzRecord } from "./record"; export { decodePathAnchors } from "./codec";',
+    resolveDir: fileURLToPath(source),
+  }, outfile, bundle: true, format: "esm" });
+  return import(pathToFileURL(outfile).href);
 }
 
 function nodeReader(db, GbzRecord) {
@@ -54,14 +64,15 @@ function nodeReader(db, GbzRecord) {
 
 // Store only sampled positions on disk. The primary key sorts each node's
 // occurrences and rejects duplicate walks and cycles.
-function walkPaths(db, GbzRecord) {
-  const read = nodeReader(db, GbzRecord);
+function walkPaths(graph, db, GbzRecord) {
+  const read = nodeReader(graph, GbzRecord);
   const insert = db.prepare("INSERT INTO scratch.anchors VALUES (?, ?, ?, ?)");
   const saveLength = db.prepare("INSERT INTO eg3_path_lengths VALUES (?, ?)");
-  const reference = db.prepare(`SELECT path_offset, node_handle, node_offset FROM ReferenceIndex
+  const savePath = sidecar && db.prepare("INSERT INTO Paths VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+  const reference = graph.prepare(`SELECT path_offset, node_handle, node_offset FROM ReferenceIndex
     WHERE path_handle = ? ORDER BY path_offset`);
   let paths = 0, visits = 0, anchors = 0, references = 0;
-  for (const path of db.prepare("SELECT * FROM Paths ORDER BY handle").iterate()) {
+  for (const path of graph.prepare("SELECT * FROM Paths ORDER BY handle").iterate()) {
     const id = path.handle;
     assert.ok(Number.isInteger(id) && id >= 0 && id <= 0x7fffffff, "Invalid path handle");
     const index = path.is_indexed ? reference.iterate(id) : undefined;
@@ -105,6 +116,8 @@ function walkPaths(db, GbzRecord) {
       Number.isSafeInteger(path.fragment) && path.fragment >= 0 &&
       Number.isSafeInteger(path.fragment + length), "Invalid path bounds on path " + id);
     saveLength.run(id, length);
+    if (savePath) savePath.run(id, path.sample, path.contig, path.haplotype,
+      path.fragment, path.is_indexed, path.fw_node, path.fw_offset);
     paths++;
   }
   assert.ok(references > 0, "An indexed reference path is required");
@@ -127,16 +140,17 @@ function encode(entries) {
   return bytes;
 }
 
-function writeIndex(db, GbzRecord) {
-  db.exec("ALTER TABLE Nodes ADD COLUMN path_handles BLOB");
-  const put = db.prepare("UPDATE Nodes SET path_handles = ? WHERE handle = ?");
-  const get = db.prepare("SELECT *, path_handles AS pathHandles FROM Nodes WHERE handle = ?");
+function writeIndex(db, decodePathAnchors) {
+  if (!sidecar) db.exec("ALTER TABLE Nodes ADD COLUMN path_handles BLOB");
+  const put = db.prepare(sidecar ? "INSERT INTO eg3_anchors (path_handles, handle) VALUES (?, ?)"
+    : "UPDATE Nodes SET path_handles = ? WHERE handle = ?");
+  const get = db.prepare(`SELECT path_handles FROM ${sidecar ? "eg3_anchors" : "Nodes"} WHERE handle = ?`);
   let handle, entries = [];
   function flush() {
     if (!entries.length) return;
     put.run(encode(entries), handle);
-    const record = new GbzRecord(get.get(handle));
-    assert.deepEqual(record.pathAnchors, entries, "Invalid path index at node " + handle);
+    const decoded = decodePathAnchors(get.get(handle).path_handles);
+    assert.deepEqual(decoded, entries, "Invalid path index at node " + handle);
     entries = [];
   }
   for (const row of db.prepare("SELECT * FROM scratch.anchors ORDER BY node, nodeOffset").iterate()) {
@@ -148,26 +162,65 @@ function writeIndex(db, GbzRecord) {
   flush();
 }
 
+// An external index describes the bytes of one closed SQLite file. WAL pages
+// and hot journals could make the path traversal see different bytes.
+function identity() {
+  const file = realpathSync(input);
+  const { dev, ino, size, ctimeNs, mtimeNs } = statSync(file, { bigint: true });
+  assert.ok(size > 0n && size <= 32n * 1024n ** 3n, "Sidecar input must be between 1 byte and 32 GiB");
+  assert.ok(!existsSync(file + "-wal") && !existsSync(file + "-journal"),
+    "Close the graph and checkpoint its journal before indexing.");
+  return { dev, ino, size, ctimeNs, mtimeNs };
+}
+
+function writeChecksums(db, fd, size) {
+  const blockSize = 65536;
+  const block = Buffer.allocUnsafe(blockSize);
+  const digests = Buffer.allocUnsafe(2048 * 32);
+  const hash = createHash("sha256");
+  const insert = db.prepare("INSERT INTO eg3_checksums VALUES (?, ?)");
+  let part = 0, used = 0;
+  for (let start = 0; start < size; start += blockSize) {
+    const bytes = block.subarray(0, Math.min(blockSize, size - start));
+    let offset = 0;
+    while (offset < bytes.length) {
+      const count = readSync(fd, bytes, offset, bytes.length - offset, start + offset);
+      assert.ok(count, "Graph changed while indexing.");
+      offset += count;
+    }
+    hash.update(bytes);
+    used += createHash("sha256").update(bytes).digest().copy(digests, used);
+    if (used === digests.length || start + bytes.length === size) {
+      insert.run(part++, digests.subarray(0, used));
+      used = 0;
+    }
+  }
+  db.prepare("INSERT INTO eg3_manifest VALUES (1, ?, ?, ?, ?)").run(size, blockSize, hash.digest("hex"), etag);
+}
+
 async function prepare(dir) {
   const copy = join(dir, "indexed.db");
-  const source = new DatabaseSync(input, { readOnly: true });
+  const { GbzRecord, decodePathAnchors } = await loadReader(dir);
+  const before = sidecar && identity();
+  const fd = sidecar ? openSync(input, "r") : undefined;
+  let source, db, stats;
   try {
+    if (sidecar) {
+      const modes = Buffer.alloc(2);
+      assert.ok(readSync(fd, modes, 0, 2, 18) === 2 && !modes.includes(2),
+        "Use a standalone graph with SQLite journal_mode=DELETE instead of WAL.");
+    }
+    source = new DatabaseSync(input, { readOnly: true });
     source.exec("PRAGMA trusted_schema=OFF");
+    if (sidecar) source.exec("BEGIN");
     assert.equal(source.prepare("SELECT value FROM Tags WHERE key='version'").get()?.value,
       "GBZ-base version 4", "Expected a GBZ-base version 4 database");
     assert.ok(!source.prepare("SELECT 1 FROM pragma_table_info('Nodes') WHERE name='path_handles'").get(),
       "Input already has path_handles. Start from the original GBZ-base file.");
     assert.ok(!source.prepare("SELECT 1 FROM sqlite_schema WHERE type IN ('trigger', 'view')").get(),
       "Unexpected triggers or views in input");
-    await backup(source, copy);
-  } finally {
-    source.close();
-  }
-
-  const GbzRecord = await loadReader(dir);
-  const db = new DatabaseSync(copy);
-  let stats;
-  try {
+    if (!sidecar) await backup(source, copy);
+    db = new DatabaseSync(copy);
     db.exec("PRAGMA trusted_schema=OFF; PRAGMA journal_mode=DELETE; PRAGMA cache_size=-16384");
     db.prepare("ATTACH DATABASE ? AS scratch").run(join(dir, "positions.db"));
     db.exec(`PRAGMA scratch.cache_size=-16384;
@@ -176,14 +229,27 @@ async function prepare(dir) {
       BEGIN;
       CREATE TABLE eg3_path_lengths (path_handle INTEGER PRIMARY KEY,
         length_bp INTEGER NOT NULL CHECK (length_bp > 0)) STRICT`);
-    stats = walkPaths(db, GbzRecord);
-    writeIndex(db, GbzRecord);
+    if (sidecar) {
+      db.exec(`CREATE TABLE Paths (handle INTEGER PRIMARY KEY, sample TEXT NOT NULL, contig TEXT NOT NULL,
+          haplotype INTEGER NOT NULL, fragment INTEGER NOT NULL, is_indexed INTEGER NOT NULL,
+          fw_node INTEGER NOT NULL, fw_offset INTEGER NOT NULL) STRICT;
+        CREATE TABLE eg3_anchors (handle INTEGER PRIMARY KEY, path_handles BLOB NOT NULL) STRICT;
+        CREATE TABLE eg3_manifest (format INTEGER PRIMARY KEY, byte_size INTEGER NOT NULL,
+          block_size INTEGER NOT NULL, sha256 TEXT NOT NULL, etag TEXT) STRICT;
+        CREATE TABLE eg3_checksums (part INTEGER PRIMARY KEY, digests BLOB NOT NULL) STRICT`);
+      writeChecksums(db, fd, Number(before.size));
+    }
+    stats = walkPaths(sidecar ? source : db, db, GbzRecord);
+    writeIndex(db, decodePathAnchors);
     // Cover the picker and seek straight to the selected reference fragment on pan.
     db.exec("CREATE INDEX eg3_path_lookup ON Paths(sample, haplotype, contig, fragment, is_indexed)");
     db.exec("COMMIT");
   } finally {
-    db.close();
+    db?.close();
+    source?.close();
+    if (fd !== undefined) closeSync(fd);
   }
+  if (sidecar) assert.deepEqual(identity(), before, "Graph changed while indexing. Rebuild the sidecar.");
   // A hard link publishes the closed, self-contained database atomically.
   // Staging beside the target keeps both paths on the same filesystem.
   linkSync(copy, output);

@@ -6,16 +6,20 @@ import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
 
-const [database, build = "eg-browser/dist"] = process.argv.slice(2);
-if (!database) throw new Error("Usage: node scripts/benchmarks/pangenome.mjs indexed-mhc.db [Full dist]");
+const [database, build = "eg-browser/dist", sidecar] = process.argv.slice(2);
+if (!database) throw new Error("Usage: node scripts/benchmarks/pangenome.mjs mhc.db [Full dist] [mhc.eg3.db]");
 const dist = path.resolve(build);
 const site = "https://epigenomegateway.wustl.edu/browser/";
 const remote = "https://graphs.example.test/mhc.gbz.db";
+const indexUrl = "https://indexes.example.test/mhc.eg3.db";
 const assembly = JSON.parse(readFileSync(new URL("mhc-demo.json", import.meta.url), "utf8"));
 assert.ok(statSync(database).size <= 20 * 1024 * 1024, "Use the small indexed MHC test graph");
 const graph = readFileSync(database);
+if (sidecar) assert.ok(statSync(sidecar).size <= 20 * 1024 * 1024, "Use the matching MHC index");
+const index = sidecar && readFileSync(sidecar);
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
 const etag = '"' + sha(graph) + '"';
+const indexTag = index && '"' + sha(index) + '"';
 const browser = await chromium.launch({
   ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" }),
   args: ["--enable-features=ForceEagerMeasureMemory"],
@@ -28,14 +32,16 @@ async function measure() {
   page.setDefaultTimeout(15000);
   await page.route("**/*", route => {
     const url = new URL(route.request().url());
-    if (url.href === remote) {
+    if (url.href === remote || (index && url.href === indexUrl)) {
+      const source = url.href === remote ? graph : index;
       const [, start, end] = /^bytes=(\d+)-(\d+)$/.exec(route.request().headers().range).map(Number);
-      assert.ok(start <= end && end < graph.length && end - start < 65536);
-      ranges.push({ start, length: end - start + 1 });
+      assert.ok(start <= end && end < source.length && end - start < 65536);
+      ranges.push({ file: url.href, start, length: end - start + 1 });
       return route.fulfill({ status: 206, headers: {
         "access-control-allow-origin": "*", "access-control-expose-headers": "Content-Range, ETag",
-        "content-range": "bytes " + start + "-" + end + "/" + graph.length, etag,
-      }, body: graph.subarray(start, end + 1) });
+        "content-range": "bytes " + start + "-" + end + "/" + source.length,
+        etag: url.href === remote ? etag : indexTag,
+      }, body: source.subarray(start, end + 1) });
     }
     if (!url.href.startsWith(site)) return route.abort();
     const file = path.resolve(dist, url.pathname.slice("/browser/".length) || "index.html");
@@ -72,6 +78,7 @@ async function measure() {
     await button("Pangenome").click();
     await button("Open URL").click();
     await pane.getByLabel("Public graph URL").fill(remote);
+    if (index) await pane.getByLabel("Path index URL").fill(indexUrl);
     const reference = pane.getByLabel("Graph reference");
     await step("open", async () => {
       await button("Connect").click();
@@ -128,9 +135,11 @@ async function measure() {
     });
     assert.deepEqual(errors, []);
     assert.ok(timings.slice(2).every(t => t.requests === 0), "Nearby queries and display changes should reuse the cache");
-    assert.ok(ranges.length > 0 && new Set(ranges.map(r => r.start)).size === ranges.length);
+    assert.ok(ranges.length > 0 && new Set(ranges.map(r => r.file + ":" + r.start)).size === ranges.length);
     assert.ok(timings.reduce((n, t) => n + t.bytes, 0) < graph.length / 2);
-    return { timings, rows, first, tube, variants, pageMemory };
+    const indexBytes = ranges.filter(r => r.file === indexUrl).reduce((n, r) => n + r.length, 0);
+    if (index) assert.ok(indexBytes > 0);
+    return { timings, rows, first, tube, variants, pageMemory, indexBytes };
   } catch (error) {
     console.error((await page.locator("body").innerText()).slice(-1350), errors);
     throw error;

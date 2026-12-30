@@ -4,23 +4,36 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
+import sqlite3InitModule, { type Database } from "@sqlite.org/sqlite-wasm";
 import { expect, it, vi } from "vitest";
+import { exampleRegions } from "../comparison";
 import { buildAnchors, MAX_UNINDEXED_BYTES } from "./anchors";
 import { listHaplotypes, pathBounds, pathLength } from "./bounds";
 import { decodePathAnchors } from "./codec";
-import { installFileVfs } from "./fileVfs";
+import { BLOCK_SIZE, installFileVfs } from "./fileVfs";
+import { openSidecar } from "./sidecar";
 import { GbzRecord } from "./record";
 import { SqliteWasmGbzSource } from "./sqliteWasmSource";
 import { queryInterval } from "./subgraph";
 
+const example = fileURLToPath(new URL("../example/micb-kir3dl1.gbz.db", import.meta.url));
+const cli = fileURLToPath(new URL("../../../../../scripts/index-pangenome.mjs", import.meta.url));
+
+function reader(file: string) {
+  const bytes = readFileSync(file);
+  return { size: bytes.length, read: (start: number, size: number) => bytes.subarray(start, start + size) };
+}
+
+function edit(file: string, sql: string) {
+  // The CLI uses Node 22's SQLite module, absent from the app's Node 20 types.
+  const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite");
+  const db = new DatabaseSync(file);
+  try { db.exec(sql); } finally { db.close(); }
+}
+
 it("reads the upstream GBZ-base example in place with temporary path positions", async () => {
-  const input = readFileSync(new URL("../example/micb-kir3dl1.gbz.db", import.meta.url));
   const sqlite3 = await sqlite3InitModule();
-  const graph = SqliteWasmGbzSource.open(sqlite3, installFileVfs(sqlite3), {
-    size: input.byteLength,
-    read: (start, size) => input.subarray(start, start + size),
-  });
+  const graph = SqliteWasmGbzSource.open(sqlite3, installFileVfs(sqlite3), reader(example));
   try {
     const ref = { sample: "CHM13", contig: "chr6", haplotype: 0 };
     expect(listHaplotypes(graph).filter(row => row.isReference)).toHaveLength(4);
@@ -56,24 +69,10 @@ it("reads verified fragment lengths without walking nodes and falls back for old
   const vfs = installFileVfs(sqlite3);
   const dir = mkdtempSync(join(tmpdir(), "eg3-lengths-"));
   const output = join(dir, "indexed.db");
-  function open() {
-    const data = readFileSync(output);
-    return SqliteWasmGbzSource.open(sqlite3, vfs, {
-      size: data.length, read: (start, size) => data.subarray(start, start + size),
-    });
-  }
-  function edit(sql: string) {
-    // The CLI uses Node 22's SQLite module, absent from the app's Node 20 types.
-    const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite");
-    const db = new DatabaseSync(output);
-    try { db.exec(sql); } finally { db.close(); }
-  }
+  const open = () => SqliteWasmGbzSource.open(sqlite3, vfs, reader(output));
   const ref = { sample: "CHM13", contig: "chr6", haplotype: 0 };
   try {
-    execFileSync(process.execPath, [
-      fileURLToPath(new URL("../../../../../scripts/index-pangenome.mjs", import.meta.url)),
-      fileURLToPath(new URL("../example/micb-kir3dl1.gbz.db", import.meta.url)), output,
-    ]);
+    execFileSync(process.execPath, [cli, example, output]);
     const indexed = open();
     let lengths: number[];
     try {
@@ -85,7 +84,7 @@ it("reads verified fragment lengths without walking nodes and falls back for old
       expect(checkpoints).not.toHaveBeenCalled();
     } finally { indexed.close(); }
 
-    edit(`DELETE FROM eg3_path_lengths WHERE path_handle=0;
+    edit(output, `DELETE FROM eg3_path_lengths WHERE path_handle=0;
       UPDATE eg3_path_lengths SET length_bp=9007199254740991 WHERE path_handle=1`);
     const partial = open();
     try {
@@ -93,7 +92,7 @@ it("reads verified fragment lengths without walking nodes and falls back for old
       expect(() => pathBounds(partial, { ...ref, sample: "GRCh38" })).toThrow(/path length/);
     } finally { partial.close(); }
 
-    edit("DROP TABLE eg3_path_lengths");
+    edit(output, "DROP TABLE eg3_path_lengths");
     const legacy = open();
     try {
       expect(legacy.listPaths().map(path => pathLength(legacy, path))).toEqual(lengths);
@@ -101,6 +100,101 @@ it("reads verified fragment lengths without walking nodes and falls back for old
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+it("matches both embedded and temporary indexes using only the sidecar for path lookup", async () => {
+  const sqlite3 = await sqlite3InitModule();
+  const vfs = installFileVfs(sqlite3);
+  const dir = mkdtempSync(join(tmpdir(), "eg3-sidecar-"));
+  const embedded = join(dir, "embedded.db");
+  const external = join(dir, "external.db");
+  function withIndex(check: (db: Database) => void) {
+    const filename = vfs.add(reader(external));
+    const db = new sqlite3.oo1.DB({ filename, flags: "r", vfs: vfs.name });
+    try {
+      check(db);
+      expect(db.isOpen()).toBe(true);
+      expect(db.openStatementCount()).toBe(0);
+    } finally {
+      db.close();
+      vfs.remove(filename);
+    }
+  }
+  const open = (file: string, index?: Database) => SqliteWasmGbzSource.open(sqlite3, vfs, reader(file), index);
+  function compare(graph: SqliteWasmGbzSource) {
+    try {
+      const list = vi.spyOn(graph, "listPaths");
+      const haplotypes = listHaplotypes(graph);
+      const ref = { sample: "GRCh38", haplotype: 0 };
+      const windows = [exampleRegions.hg38.MICB, exampleRegions.hg38.KIR3DL1].map(locus => ({
+        bounds: pathBounds(graph, { ...ref, contig: locus.contig }),
+        result: queryInterval(graph, { ...ref, ...locus, context: 32, walkOn: true, haplotypes: ["HG00438#1", "HG00438#2"] }),
+      }));
+      expect(list).not.toHaveBeenCalled();
+      return { haplotypes, windows };
+    } finally { graph.close(); }
+  }
+  try {
+    execFileSync(process.execPath, [cli, example, embedded]);
+    execFileSync(process.execPath, [cli, example, external, "--sidecar"]);
+    const expected = compare(open(example));
+    expect(compare(open(embedded))).toEqual(expected);
+    withIndex(db => {
+      expect(() => open(embedded, db)).toThrow(/original GBZ-base version 4/);
+      const records = vi.spyOn(SqliteWasmGbzSource.prototype, "getRecord");
+      try {
+        const graph = open(example, db);
+        expect(records).not.toHaveBeenCalled();
+        expect(compare(graph)).toEqual(expected);
+      } finally { records.mockRestore(); }
+    });
+    edit(external, "UPDATE eg3_anchors SET path_handles=x'0100' WHERE handle=(SELECT min(handle) FROM eg3_anchors)");
+    withIndex(db => expect(() => open(example, db)).toThrow(/path_handles/));
+    edit(external, "DELETE FROM eg3_anchors");
+    withIndex(db => expect(() => open(example, db)).toThrow(/invalid path index/));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 20000);
+
+it("validates the index format, every fetched graph block and the short last block", async () => {
+  const sqlite = await sqlite3InitModule();
+  const vfs = installFileVfs(sqlite);
+  const dir = mkdtempSync(join(tmpdir(), "eg3-versions-"));
+  const output = join(dir, "example.eg3.db");
+  const original = reader(example);
+  try {
+    execFileSync(process.execPath, [cli, example, output, "--sidecar", '--etag="one"']);
+    const open = () => openSidecar(sqlite, vfs, reader(output));
+    const index = open();
+    try {
+      expect(index.version.etag).toBe('"one"');
+      expect(() => index.verify({ ...original, size: original.size + 1 })).toThrow(/do not match/);
+      const last = Math.floor(original.size / BLOCK_SIZE) * BLOCK_SIZE;
+      const tail = original.size - last;
+      expect(index.verify(original).read(last, tail)).toEqual(original.read(last, tail));
+      const changed = (at: number) => ({
+        size: original.size,
+        read(start: number, size: number) {
+          const bytes = Uint8Array.from(original.read(start, size));
+          if (start === at) bytes[size - 1] ^= 1;
+          return bytes;
+        },
+      });
+      expect(() => index.verify(changed(0))).toThrow(/do not match/);
+      const later = index.verify(changed(last));
+      expect(() => later.read(last, tail)).toThrow(/do not match/);
+    } finally { index.close(); }
+    edit(output, "DELETE FROM eg3_checksums");
+    const incomplete = open();
+    try {
+      expect(() => incomplete.verify(original)).toThrow(/unsupported EG3/);
+    } finally { incomplete.close(); }
+    edit(output, "UPDATE eg3_manifest SET etag='*'");
+    expect(open).toThrow(/unsupported EG3/);
+    edit(output, "UPDATE eg3_manifest SET etag=NULL, format=2");
+    expect(open).toThrow(/unsupported EG3/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 const path = { handle: 7, forward: { node: 2, offset: 0 }, reverse: { node: 5, offset: 0 } };

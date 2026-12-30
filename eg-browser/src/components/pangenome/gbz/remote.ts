@@ -4,6 +4,7 @@ import { BLOCK_SIZE, type SliceReader } from "./fileVfs";
 
 const networkError = "Could not reach the graph. Check the network, public access and CORS settings.";
 const mismatch = "The graph changed while it was open. Reopen it to load the new version.";
+export const indexMismatch = "The graph and path index do not match. Open the matching versions or rebuild the index.";
 
 export function publicGraphUrl(input: string): string {
   try {
@@ -17,35 +18,40 @@ export function publicGraphUrl(input: string): string {
 }
 
 class MissingHeaders extends Error {}
-interface Version { size: number; etag: string | null }
+interface Version { size: number; etag: string | null; ifMatch?: string }
 
 function checkRange(status: number, headers: Headers, start: number, length: number, version?: Version) {
+  if (status === 412 && version?.ifMatch) throw new Error(indexMismatch);
   if (status === 200) throw new Error("The server ignored the byte range. Enable HTTP 206 responses or open a local graph.");
   if (status !== 206) throw new Error(status ? "The graph server returned HTTP " + status + "." : networkError);
   const contentRange = headers.get("Content-Range");
   if (!contentRange) throw new MissingHeaders("Cannot see Content-Range. Expose Content-Range and ETag in the server’s CORS settings.");
   const parts = /^bytes (\d+)-(\d+)\/(\d+)$/i.exec(contentRange);
   const size = Number(parts?.[3]);
-  const etag = headers.get("ETag");
-  if (version && (size !== version.size || etag !== version.etag)) throw new Error(mismatch);
+  // Some hosts enforce If-Match without exposing ETag to JavaScript. Only
+  // indexed reads can supply a pin and they also check every block digest.
+  const etag = headers.get("ETag") ?? version?.ifMatch ?? null;
+  if (version && (size !== version.size || etag !== version.etag)) {
+    throw new Error(version.ifMatch ? indexMismatch : mismatch);
+  }
   if (!parts || !Number.isSafeInteger(size) || size <= start || Number(parts[1]) !== start ||
       Number(parts[2]) !== Math.min(start + length, size) - 1) {
     throw new Error("The server returned the wrong byte range for this graph.");
   }
   if (size > BLOCK_SIZE && (!etag || !/^"[^"]+"$/.test(etag))) {
-    throw new MissingHeaders("The graph needs a strong ETag to keep ranges consistent. Expose ETag in the server’s CORS settings.");
+    throw new MissingHeaders("The graph needs a strong ETag. Expose ETag in the server’s CORS settings or provide a matching path index with a pinned ETag.");
   }
   const encoding = headers.get("Content-Encoding");
   const amount = headers.get("Content-Length");
   if ((encoding && encoding !== "identity") || (amount !== null && Number(amount) !== Math.min(size - start, length))) {
     throw new Error("Invalid graph response length or encoding. Serve the database without HTTP compression.");
   }
-  return { size, etag };
+  return { size, etag, ifMatch: version?.ifMatch };
 }
 
-function request(url: string, range: boolean) {
+function request(url: string, range: boolean, ifMatch?: string) {
   return fetch(url, {
-    headers: range ? { Range: "bytes=0-" + (BLOCK_SIZE - 1) } : undefined,
+    headers: range ? { Range: "bytes=0-" + (BLOCK_SIZE - 1), ...(ifMatch ? { "If-Match": ifMatch } : {}) } : undefined,
     credentials: "omit", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer",
   }).catch(() => { throw new Error(networkError); });
 }
@@ -97,13 +103,13 @@ async function snapshot(url: string, response: Response, reason: Error) {
 }
 
 // Stop a server ignoring Range at the headers, before materializing its entire response.
-async function firstBlock(url: string) {
-  const response = await request(url, true);
+async function firstBlock(url: string, pin?: Version) {
+  const response = await request(url, true, pin?.ifMatch);
   let version: Version;
   try {
-    version = checkRange(response.status, response.headers, 0, BLOCK_SIZE);
+    version = checkRange(response.status, response.headers, 0, BLOCK_SIZE, pin);
   } catch (error) {
-    if (error instanceof MissingHeaders) return snapshot(url, response, error);
+    if (!pin && error instanceof MissingHeaders) return snapshot(url, response, error);
     await response.body?.cancel().catch(() => {});
     throw error;
   }
@@ -120,6 +126,7 @@ function readBlock(url: string, version: Version, start: number, length: number)
   xhr.open("GET", url, false);
   xhr.responseType = "arraybuffer";
   xhr.setRequestHeader("Range", "bytes=" + start + "-" + (start + length - 1));
+  if (version.ifMatch) xhr.setRequestHeader("If-Match", version.ifMatch);
   try {
     xhr.send();
   } catch {
@@ -137,14 +144,38 @@ function readBlock(url: string, version: Version, start: number, length: number)
   return bytes;
 }
 
-export async function remoteReader(address: string): Promise<SliceReader> {
+export async function remoteReader(address: string, index?: { size: number; etag: string | null }): Promise<SliceReader> {
   const url = publicGraphUrl(address);
-  const { version, bytes } = await firstBlock(url);
+  const pin = index?.etag ? { ...index, ifMatch: index.etag } : undefined;
+  const { version, bytes } = await firstBlock(url, pin);
   return {
     size: version.size,
     read(offset, length) {
       if (offset + length <= bytes.length) return bytes.subarray(offset, offset + length);
       return readBlock(url, version, offset, length);
+    },
+  };
+}
+
+// The checksum table alone can span several MiB. Only read ahead on
+// sequential index reads, never on sparse graph lookups or small files.
+export async function remoteIndex(address: string): Promise<SliceReader> {
+  const source = await remoteReader(address);
+  if (source.size <= MAX_UNINDEXED_BYTES) return source;
+  let start = 0, next = 0;
+  let batch: Uint8Array | undefined;
+  return {
+    size: source.size,
+    read(offset, length) {
+      const sequential = offset === next && offset > 0;
+      next = offset + length;
+      if (!batch || offset < start || next > start + batch.length) {
+        if (!sequential) return source.read(offset, length);
+        start = offset;
+        batch = source.read(start, Math.min(8 * BLOCK_SIZE, source.size - start));
+      }
+      // Let the file cache evict each block independently of the batch.
+      return batch.slice(offset - start, next - start);
     },
   };
 }

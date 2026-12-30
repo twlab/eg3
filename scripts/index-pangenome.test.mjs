@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, truncateSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { matches } from "./check-pangenome-version.mjs";
 
 const source = new URL("../eg-browser/src/components/pangenome/example/micb-kir3dl1.gbz.db", import.meta.url);
 const cli = fileURLToPath(new URL("./index-pangenome.mjs", import.meta.url));
@@ -22,6 +23,119 @@ function setup(t) {
 function index(input, output, ...flags) {
   return spawnSync(process.execPath, [cli, input, output, ...flags], { encoding: "utf8", timeout: 30_000 });
 }
+
+test("checks a graph locally or with one conditional HEAD and distinguishes transient failures", async t => {
+  const { dir, input, output } = setup(t);
+  const etag = '"v2.1"';
+  const size = String(readFileSync(input).length);
+  const build = index(input, output, "--sidecar", "--etag=" + etag);
+  assert.equal(build.status, 0, build.stderr);
+  assert.equal(await matches(output, input), true);
+  const graph = "https://example.org/region.gbz.db";
+  const check = (status, tag = etag, length = size) => matches(output, graph, async (address, options) => {
+    assert.equal(address.href, graph);
+    assert.equal(options.method, "HEAD");
+    assert.equal(options.headers["If-Match"], etag);
+    return new Response(null, { status, headers: { ETag: tag, "Content-Length": length } });
+  });
+  assert.equal(await check(200), true);
+  assert.equal(await check(412), false);
+  assert.equal(await check(200, '"another"'), false);
+  assert.equal(await check(200, etag, "110"), false);
+  await assert.rejects(check(503), /503/);
+  await assert.rejects(matches(output, graph + "?access=private"), /HTTPS/);
+  const other = join(dir, "other.db");
+  copyFileSync(input, other);
+  const db = new DatabaseSync(other);
+  db.exec("PRAGMA user_version=10");
+  db.close();
+  assert.equal(String(readFileSync(other).length), size);
+  assert.equal(await matches(output, other), false);
+});
+
+function checkAnchors(db, table) {
+  // Independently validated against the GFA using prepare-pangenome-example.mjs.
+  const hash = createHash("sha256");
+  for (const row of db.prepare(
+    `SELECT handle, path_handles FROM ${table} WHERE path_handles IS NOT NULL ORDER BY handle`
+  ).iterate()) {
+    hash.update(row.handle + ":").update(row.path_handles);
+  }
+  assert.equal(hash.digest("hex"), "6e0dc5215a58a937855d15174cfbee8d5891b13ae2ea37e73aabd698b4c8de46");
+}
+
+test("binds sparse sidecar anchors and paths to the exact original graph", t => {
+  const { dir, input, output } = setup(t);
+  const bytes = readFileSync(input);
+  const etag = '"example-2"';
+  const result = index(input, output, "--cache-mib=1", "--sidecar", "--etag=" + etag);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /3588 anchors over 307248 visits on 169 paths/);
+  const db = new DatabaseSync(output, { readOnly: true });
+  try {
+    const block = 65536;
+    const hash = data => createHash("sha256").update(data).digest();
+    assert.deepEqual({ ...db.prepare("SELECT * FROM eg3_manifest").get() }, {
+      format: 1, byte_size: bytes.length, block_size: block, sha256: hash(bytes).toString("hex"), etag,
+    });
+    const digests = [];
+    for (let at = 0; at < bytes.length; at += block) digests.push(hash(bytes.subarray(at, at + block)));
+    assert.deepEqual(Buffer.from(db.prepare("SELECT digests FROM eg3_checksums WHERE part=0").get().digests),
+      Buffer.concat(digests));
+    assert.equal(db.prepare("PRAGMA quick_check").get().quick_check, "ok");
+    assert.equal(db.prepare("SELECT 1 FROM sqlite_schema WHERE name IN ('Nodes','ReferenceIndex')").get(), undefined);
+    checkAnchors(db, "eg3_anchors");
+    const fields = "handle, sample, contig, haplotype, fragment, is_indexed, fw_node, fw_offset";
+    db.prepare("ATTACH DATABASE ? AS original").run(input);
+    assert.deepEqual(db.prepare(`SELECT ${fields} FROM Paths ORDER BY handle`).all(),
+      db.prepare(`SELECT ${fields} FROM original.Paths ORDER BY handle`).all());
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM eg3_path_lengths").get().n, 169);
+    assert.match(db.prepare("EXPLAIN QUERY PLAN SELECT handle FROM Paths WHERE sample=? AND haplotype=?")
+      .get("HG00438", 1).detail, /SEARCH Paths USING COVERING INDEX eg3_path_lookup/);
+  } finally {
+    db.close();
+  }
+  assert.match(index(input, output, "--sidecar").stderr, /Output already exists/);
+  assert.deepEqual(readFileSync(input), bytes);
+  assert.deepEqual(readdirSync(dir).sort(), ["indexed.db", "original.db"]);
+});
+
+test("groups digests across a 128 MiB boundary and accepts an absent ETag", t => {
+  const { input, output } = setup(t);
+  // SQLite ignores this sparse tail but the version check covers every file byte.
+  truncateSync(input, 2048 * 65536 + 1);
+  const result = index(input, output, "--sidecar", "--cache-mib=4");
+  assert.equal(result.status, 0, result.stderr);
+  const db = new DatabaseSync(output, { readOnly: true });
+  try {
+    assert.equal(db.prepare("SELECT etag FROM eg3_manifest").get().etag, null);
+    const rows = db.prepare("SELECT part, digests FROM eg3_checksums ORDER BY part").all();
+    assert.deepEqual(rows.map(row => [row.part, row.digests.length]), [[0, 65536], [1, 32]]);
+    assert.deepEqual(Buffer.from(rows[1].digests), createHash("sha256").update(Buffer.alloc(1)).digest());
+  } finally {
+    db.close();
+  }
+});
+
+test("rejects invalid sidecar flags and uncheckpointed databases", t => {
+  const { dir, input, output } = setup(t);
+  for (const flags of [
+    ["--sidecar", "--sidecar"], ['--etag="abc"'], ["--sidecar", "--etag=*"],
+    ["--sidecar", '--etag=W/"abc"'], ["--sidecar", '--etag="a","b"'], ["--sidecar", "--etag=abc"],
+    ["--sidecar", `--etag="${"a".repeat(257)}"`],
+  ]) {
+    assert.match(index(input, output, ...flags).stderr, /Usage/);
+  }
+  const db = new DatabaseSync(input);
+  db.exec("PRAGMA journal_mode=WAL; PRAGMA user_version=1");
+  try {
+    assert.match(index(input, output, "--sidecar").stderr, /checkpoint/);
+  } finally {
+    db.close();
+  }
+  assert.match(index(input, output, "--sidecar").stderr, /WAL/);
+  assert.deepEqual(readdirSync(dir), ["original.db"]);
+});
 
 test("evicts records with a small cache without changing the index", t => {
   const { dir, input, output } = setup(t);
@@ -51,14 +165,7 @@ test("indexes both orientations and preserves the original, even on a repeat run
     assert.match(plan.get("GRCh38", "chr6", 0, 31502000).detail, /SEARCH Paths USING INDEX eg3_path_lookup/);
     const locate = db.prepare("EXPLAIN QUERY PLAN SELECT handle FROM Paths WHERE sample=? AND haplotype=?");
     assert.match(locate.get("HG00438", 1).detail, /SEARCH Paths USING COVERING INDEX eg3_path_lookup/);
-    // Independently validated against the GFA using prepare-pangenome-example.mjs.
-    const hash = createHash("sha256");
-    for (const row of db.prepare(
-      "SELECT handle, path_handles FROM Nodes WHERE path_handles IS NOT NULL ORDER BY handle"
-    ).iterate()) {
-      hash.update(row.handle + ":").update(row.path_handles);
-    }
-    assert.equal(hash.digest("hex"), "6e0dc5215a58a937855d15174cfbee8d5891b13ae2ea37e73aabd698b4c8de46");
+    checkAnchors(db, "Nodes");
   } finally {
     db.close();
   }
@@ -84,9 +191,11 @@ for (const [issue, sql, message] of [
     db.exec(sql);
     db.close();
     const before = readFileSync(input);
-    const failed = index(input, output);
-    assert.equal(failed.status, 1, failed.stderr);
-    assert.match(failed.stderr, message);
+    for (const flags of [[], ["--sidecar"]]) {
+      const failed = index(input, output, ...flags);
+      assert.equal(failed.status, 1, failed.stderr);
+      assert.match(failed.stderr, message);
+    }
     assert.deepEqual(readFileSync(input), before);
     assert.deepEqual(readdirSync(dir), ["original.db"]);
   });

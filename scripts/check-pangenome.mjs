@@ -98,11 +98,14 @@ async function checkRemoteGraph(page, pane) {
   const { tmpdir } = await import("node:os");
   const { DatabaseSync } = await import("node:sqlite");
   const dir = mkdtempSync(path.join(tmpdir(), "eg-remote-graph-"));
-  let bytes;
+  const input = "eg-browser/src/components/pangenome/example/micb-kir3dl1.gbz.db";
+  let bytes, index;
   try {
     const target = path.join(dir, "indexed.db");
-    execFileSync(process.execPath, ["scripts/index-pangenome.mjs",
-      "eg-browser/src/components/pangenome/example/micb-kir3dl1.gbz.db", target]);
+    const sidecar = path.join(dir, "region.eg3.db");
+    execFileSync(process.execPath, ["scripts/index-pangenome.mjs", input, sidecar, "--sidecar", '--etag="one"']);
+    index = readFileSync(sidecar);
+    execFileSync(process.execPath, ["scripts/index-pangenome.mjs", input, target]);
     const db = new DatabaseSync(target);
     try {
       db.exec("CREATE TABLE padding (value BLOB); INSERT INTO padding VALUES(zeroblob(9437184)); DROP TABLE padding;");
@@ -156,7 +159,81 @@ async function checkRemoteGraph(page, pane) {
   assert.equal(ranges.length, count);
   assert.ok(count > 1 && count * 65536 < bytes.length / 2);
   assert.equal(new Set(ranges).size, count);
+  await checkPathIndex(page, pane, readFileSync(input), index);
   const stored = await page.evaluate(() => JSON.stringify([sessionStorage, localStorage]));
-  assert.doesNotMatch(stored, /graphs\.example\.test|key=private/);
+  assert.doesNotMatch(stored, /graphs\.example\.test|key=private|region\.(gbz|eg3)\.db/);
   console.log("Remote indexed graph passed with", count, "ranges for", bytes.length, "bytes.");
+}
+
+async function checkPathIndex(page, pane, graph, index) {
+  const button = name => pane.getByRole("button", { name, exact: true });
+  const reference = pane.getByLabel("Graph reference");
+  const mismatch = pane.getByRole("alert").filter({ hasText: /do not match/i });
+  const link = async () => {
+    await reference.selectOption("GRCh38#0");
+    await button("Link to hg38").click();
+  };
+  const result = pane.getByText("888542–891741", { exact: true });
+  await button("Change graph").click();
+  await pane.getByLabel("Local graph database").setInputFiles([
+    { name: "region.eg3.db", mimeType: "application/octet-stream", buffer: index },
+    { name: "region.gbz.db", mimeType: "application/octet-stream", buffer: graph },
+  ]);
+  await link();
+  await result.waitFor();
+
+  // Model HPRC's hidden graph ETag and a separately hosted, versioned path index.
+  const base = "https://graphs.example.test/raw/";
+  const graphUrl = base + "region.gbz.db";
+  const indexUrl = base + "region.eg3.db";
+  let behavior = "stale";
+  const reads = [];
+  await page.route(base + "*", route => {
+    const request = route.request();
+    const headers = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET",
+      "access-control-allow-headers": "Range, If-Match" };
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+    const isGraph = request.url() === graphUrl;
+    const data = isGraph ? graph : index;
+    const [, start, last] = request.headers().range.match(/^bytes=(\d+)-(\d+)$/).map(Number);
+    const end = Math.min(last + 1, data.length);
+    if (isGraph) {
+      assert.equal(request.headers()["if-match"], '"one"');
+      reads.push(start);
+      if (behavior === "stale") return route.fulfill({ status: 412, headers });
+    }
+    const body = Buffer.from(data.subarray(start, end));
+    if (isGraph && behavior === "corrupt" && start > 0) body[0] ^= 1;
+    return route.fulfill({ status: 206, headers: { ...headers,
+      "access-control-expose-headers": isGraph ? "Content-Range" : "Content-Range, ETag",
+      "content-range": "bytes " + start + "-" + (end - 1) + "/" + data.length,
+      etag: isGraph ? '"one"' : '"index-1"',
+    }, body });
+  });
+  const connect = async () => {
+    reads.length = 0;
+    await pane.getByLabel("Public graph URL").fill(graphUrl);
+    await pane.getByLabel("Path index URL").fill(indexUrl);
+    await button("Connect").click();
+  };
+  await button("Change graph").click();
+  await button("Open URL").click();
+  await connect();
+  await mismatch.waitFor();
+  assert.deepEqual(reads, [0]);
+  behavior = "valid";
+  await connect();
+  await link();
+  await result.waitFor();
+  assert.ok(reads.some(start => start > 0));
+  await button("Change graph").click();
+  await button("Open URL").click();
+  behavior = "corrupt";
+  await connect();
+  await reference.or(mismatch).first().waitFor();
+  if (await reference.isVisible()) await link();
+  await mismatch.waitFor();
+  assert.ok(reads.some(start => start > 0));
+  assert.equal(await pane.locator(".eg-pg-chart").count(), 0);
+  console.log("Path indexes passed local and remote pairs, stale ETag and changed bytes after block one.");
 }
