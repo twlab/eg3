@@ -101,3 +101,25 @@
   .eg-graph header { gap: 4px; }
   .eg-graph header button { flex-shrink: 0; }
 }
+
+.eg-graph-remote {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  padding: 12px 18px;
+  gap: 8px;
+}
+.eg-graph-remote label { display: grid; gap: 4px; flex: 1 1 225px; min-width: 0; font-weight: 600; }
+.eg-graph-remote input {
+  border: 1px solid var(--panel-border);
+  border-radius: 5px;
+  padding: 4px 8px;
+  background: var(--panel-bg);
+  font-weight: 400;
+  min-width: 0;
+}
+@media (max-width: 500px) {
+  .eg-graph-remote label { flex-basis: 100%; }
+}
+.eg-graph-remote p { flex-basis: 100%; }
+.eg-graph-remote a { text-decoration: underline; color: var(--panel-accent); }

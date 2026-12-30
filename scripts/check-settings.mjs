@@ -51,7 +51,7 @@ try {
   // This view has no metadata columns. Only the legend reduces the visible plot width.
   const checkCentered = async loading => {
     // As region details arrive, React can replace the spinner's wrapper.
-    // Read the current elements and all geometry in a single animation frame.
+    // Read geometry and motion together. A detached spinner has an empty computed style.
     const view = await page.waitForFunction(({ id, loading }) => {
       const row = document.querySelector(`[data-eg-track-row="${CSS.escape(id)}"]`);
       if (row?.getAttribute("aria-busy") !== String(loading)) return;
@@ -63,11 +63,15 @@ try {
       const end = last?.getBoundingClientRect();
       if (!root?.width || !start?.width || !end?.width) return;
       const center = root.left + (root.width + Number(row.dataset.egLegendWidth)) / 2;
-      return { center, actual: (start.left + end.right) / 2 };
+      return {
+        center, actual: (start.left + end.right) / 2,
+        animation: loading ? getComputedStyle(first).animationName : null,
+      };
     }, { id: await repeat.getAttribute("data-eg-track-row"), loading });
-    const { center, actual } = await view.jsonValue();
+    const { center, actual, animation } = await view.jsonValue();
     await view.dispose();
     assert.ok(Math.abs(actual - center) <= 2, `Expected track status at ${center}, got ${actual}`);
+    return animation;
   };
   const checkError = async () => {
     await repeat.getByRole("link", { name: "CORS setup" }).waitFor();
@@ -80,7 +84,7 @@ try {
     assert.equal(await repeat.locator('[data-slot="skeleton"]').count(), 0);
     assert.doesNotMatch(await repeat.innerText(), /Loading View|Getting Data/);
     await page.emulateMedia({ reducedMotion: "reduce" });
-    assert.equal(await spinner.evaluate(el => getComputedStyle(el).animationName), "none");
+    assert.equal(await checkCentered(true), "none");
     await page.emulateMedia({ reducedMotion: null });
   } finally {
     pending.resolve();

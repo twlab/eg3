@@ -1,7 +1,7 @@
 import type { PathAnchor, Pos } from "./codec";
 import type { GbzRecord } from "./record";
 
-// Only small, local upstream files can afford a complete GBWT walk on open.
+// Only small upstream files can afford a complete GBWT walk on open.
 // Limit the work separately from the file size because GBWT runs compress well.
 export const MAX_UNINDEXED_BYTES = 8 * 1024 * 1024;
 const MAX_VISITS = 4_000_000;

@@ -25,14 +25,17 @@ interface VfsNamespace {
 }
 
 
-/** Local, read-only SQLite file VFS. All reads run inside a dedicated worker. */
+/** Read-only SQLite file VFS. All reads run inside a dedicated worker. */
 export interface SliceReader {
   size: number;
+  // VFS callbacks may only return SQLite result codes. Keep the first
+  // cause for the worker and prevent further reads after an I/O error.
+  failure?: Error;
   read(offset: number, length: number): Uint8Array;
 }
 
 // SQLite usually needs a run of adjacent pages for a locus.
-const BLOCK_SIZE = 64 * 1024;
+export const BLOCK_SIZE = 64 * 1024;
 const MAX_BLOCKS = 256; // 16 MiB in addition to SQLite's own page cache.
 interface CachedFileData {
   reader: SliceReader;
@@ -109,13 +112,14 @@ export function installFileVfs(
     },
     xRead(pFile: number, pDest: number, n: number, offset64: bigint | number) {
       const cached = byPointer.get(pFile);
-      if (!cached) return capi.SQLITE_IOERR_READ;
+      if (!cached || cached.reader.failure) return capi.SQLITE_IOERR_READ;
       const offset = Number(offset64);
       const buffer = new Uint8Array(n);
       let got: number;
       try {
         got = readThrough(cached, buffer, offset);
-      } catch {
+      } catch (error) {
+        cached.reader.failure = error instanceof Error ? error : new Error("Could not read the graph.");
         return capi.SQLITE_IOERR_READ;
       }
       wasm.heap8u().set(buffer, pDest);

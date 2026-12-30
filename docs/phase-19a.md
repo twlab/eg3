@@ -2,6 +2,8 @@
 
 This prototype lives on `codex/phase19a-pangenome`. It reuses the graph traversal from Chad’s [IntegratePb](https://github.com/twlab/eg3/tree/bae567f73e5cb2777aec0ed4fea56b05f27b7409) in a separate, resizable panel below the reference tracks. The Full browser loads the panel on demand. Basic and embedded viewers keep their existing controls.
 
+For the subsequent remote reader, offline indexer and a worked MICB query, see [how EG3 reads and compares pangenome paths](phase-19b-graph-reads.md).
+
 ## Try it on this branch
 
 1. Open **hg38** or **CHM13 v2.0** in the Full browser and select **Apps → Pangenome**.
