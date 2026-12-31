@@ -2,7 +2,7 @@ import sqlite3InitModule from "@sqlite.org/sqlite-wasm";
 import { listHaplotypes, pathBounds } from "./bounds";
 import type { Request, Reply } from "./client";
 import { publicGraphUrl, remoteIndex, remoteReader } from "./remote";
-import { hprcPicker } from "./hprcPicker";
+import { hprcPicker, hprcStartup } from "./hprcPicker";
 import { openSidecar } from "./sidecar";
 import { fileReader, installFileVfs, type SliceReader } from "./fileVfs";
 import { SqliteWasmGbzSource } from "./sqliteWasmSource";
@@ -24,15 +24,21 @@ async function handle(message: Request): Promise<Reply> {
       const file = "url" in source ? publicGraphUrl(source.url) : "file" in source ? source.file : source;
       const name = typeof file === "string" ? "Remote graph" : file.name;
       const sidecar = "url" in source ? source.indexUrl || undefined : "index" in source ? source.index : undefined;
-      if (typeof sidecar === "string") {
+      let data: SliceReader;
+      if (typeof file === "string" && typeof sidecar === "string") {
         // xRead must be synchronous. Isolate the index so that reading
         // a checksum from a graph callback never re-enters graph SQLite.
         const [engine, source] = await Promise.all([sqlite3InitModule(), remoteIndex(sidecar)]);
         index = openSidecar(engine, installFileVfs(engine), source);
-      } else if (sidecar) {
-        index = openSidecar(sqlite3, vfs, fileReader(sidecar));
+        const plan = hprcStartup(file, sidecar, source, index.version);
+        [data] = await Promise.all([
+          remoteReader(file, index.version, plan?.graph),
+          plan && source.preload?.(plan.index),
+        ]);
+      } else {
+        if (sidecar && typeof sidecar !== "string") index = openSidecar(sqlite3, vfs, fileReader(sidecar));
+        data = typeof file === "string" ? await remoteReader(file) : fileReader(file);
       }
-      const data = typeof file === "string" ? await remoteReader(file, index?.version) : fileReader(file);
       reader = index ? index.verify(data, sqlite3) : data;
       if (new TextDecoder().decode(reader.read(0, 16)) !== "SQLite format 3\0") {
         throw new Error("Choose a GBZ-base SQLite database (.gbz.db). Convert raw GBZ files with gbz-base construct first.");
