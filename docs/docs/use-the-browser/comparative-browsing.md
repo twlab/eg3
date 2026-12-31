@@ -2,6 +2,8 @@
 sidebar_position: 7
 ---
 
+import useBaseUrl from '@docusaurus/useBaseUrl';
+
 # Comparative browsing
 
 The Browser compares two genomes with a **genome alignment track** (track type `genomealign`). The
@@ -10,7 +12,7 @@ matching (syntenic) region of a second, *query* genome. Once an alignment track 
 of the query genome, such as its genes or your own data mapped to it, can be shown under the
 reference genome, placed through the alignment.
 
-The examples on this page use human hg38 as the reference genome and mouse mm10 as the query genome,
+The first example uses human hg38 as the reference genome and mouse mm10 as the query genome,
 at the human *SPP2* gene (`chr2:234040000-234080000`).
 
 ## Add a genome alignment track
@@ -114,6 +116,34 @@ bigWig track, when loaded on hg38:
 
 New tracks are added at the bottom of the view. To group the tracks by genome, move them with the
 reorder tool of the tool bar; see [User interface](./browsing-ui.md).
+
+## Compare HG00438 at MICB
+
+Use the same two HG00438 haplotypes and their Oxford Nanopore (ONT) methylation tracks in GenomeAlign
+and the HPRC v2.1 graph. The two views use different alignments of the same DNA.
+
+1. [Open the MICB GenomeAlign example](https://epigenomegateway.wustl.edu/browser/?genome=hg38&position=chr6%3A31498401-31498900&noDefaultTracks=1&hub=https%3A%2F%2Fepgg.github.io%2Fdownloads%2Fpangenome%2Fmicb-genomealign.json) in the Full browser. To use another installation, download the <a href={useBaseUrl('/downloads/pangenome/micb-genomealign.json')} download="micb-genomealign.json">example hub</a>, [load it on hg38](tracks-menu.md#add-a-data-hub) and go to `chr6:31498401-31498900`.
+2. In the **HG00438#1** alignment, find the **178 bp** label below the green row. The reference above
+   it skips **0 bp**. Both 5mC tracks use a fixed 0–100% scale.
+3. Keep the browser at this position. Choose **Apps → Pangenome → Open HPRC v2.1 → Epigenome**.
+   Follow the ribbons to the native coordinates of each haplotype. The purple interval on HG00438#1
+   shows bases that have no corresponding base on the GRCh38 path. HG00438#2 takes the direct route.
+4. Choose **Export CpGs** to inspect native cytosine positions and scores. A blank reference position
+   can accompany a measured donor value. To find other paths across this site, choose **Walks**,
+   check **Insertion after**, enter `31498631` and choose **Count walks**.
+   See [Compare native measurements and count graph walks](apps.md#compare-native-measurements-and-count-graph-walks).
+
+![GenomeAlign shows a 178 bp jump on HG00438#1 with both donor methylation tracks on the hg38 ruler](./img/micb-genomealign.png)
+
+**Why are the bars in different places?** The [HPRC Epigenome](https://epigenome.humanpangenome.org/?tab=sample)
+pairwise file skips the 178 donor bases between two records. GenomeAlign labels the jump. When an
+alignment includes the bases in a gapped record, Fine mode can display them and their associated
+signal. The graph places the insertion at a different boundary and shows each donor's own axis.
+Use the donor contig and position to match a measurement across views. An empty stretch of a track
+alone cannot establish zero methylation.
+
+For an earlier example with a different sample and assay, [Zhuo et al., Figure 7B](https://doi.org/10.1101/gr.277550.122)
+compares HG002 whole-genome bisulfite sequencing data mapped to hg38 and CHM13.
 
 ## Datahub definition
 
