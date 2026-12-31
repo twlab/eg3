@@ -1,7 +1,7 @@
 import { BigBed, BigWig } from "@gmod/bbi";
 import { afterEach, expect, it, vi } from "vitest";
 import type { SiteCatalog } from "@/lib/genomeCatalog";
-import { loadNativeProfile } from "./nativeProfile";
+import { loadNativeOnt, loadNativeProfile } from "./nativeProfile";
 
 const id = "GCA_018472595.2", label = "HG00438#1", contig = "CM089172.1";
 const name = label + "#" + contig;
@@ -37,6 +37,23 @@ function setup() {
 }
 
 afterEach(() => vi.restoreAllMocks());
+
+it("reads ONT alone for population rows and keeps zero, missing, failed and invalid tracks distinct", async () => {
+  const { catalog, calls, genes, tracks, load } = setup();
+  const read = () => loadNativeOnt(candidate, catalog, signal);
+  expect((await loadNativeOnt({ ...candidate, label: "HG00438#2" }, catalog, signal)).status).toBe("unavailable");
+  expect(load).not.toHaveBeenCalled();
+  expect(await read()).toEqual({ status: "ok", url: ontUrl, records: [{ c: 110, value: 0 }] });
+  expect(calls).toHaveBeenCalledWith(name, 100, 200, { scale: 1000, signal });
+  calls.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error("Read failed"));
+  expect(await read()).toEqual({ status: "ok", url: ontUrl, records: [] });
+  expect((await read()).status).toBe("error");
+  tracks[0].url = "https://example.org/other.bw";
+  expect((await read()).status).toBe("unavailable");
+  expect(calls).toHaveBeenCalledTimes(3);
+  expect(BigBed.prototype.getHeader).not.toHaveBeenCalled();
+  expect(genes).not.toHaveBeenCalled();
+});
 
 it("reads exact unzoomed percentages and complete CAT transcripts in their native coordinate systems", async () => {
   const { calls, genes, read } = setup();
@@ -107,8 +124,10 @@ it("stops before track reads if the user changes views during assembly verificat
   const { catalog, calls, genes } = setup();
   const controller = new AbortController();
   const pending = loadNativeProfile(candidate, catalog, controller.signal);
+  const row = loadNativeOnt(candidate, catalog, controller.signal);
   controller.abort();
   await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+  await expect(row).rejects.toMatchObject({ name: "AbortError" });
   expect(calls).not.toHaveBeenCalled();
   expect(genes).not.toHaveBeenCalled();
 });

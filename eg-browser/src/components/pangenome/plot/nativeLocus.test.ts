@@ -6,7 +6,7 @@ import { loadGenomeCatalog, siteCatalog } from "@/lib/genomeCatalog";
 import NativeLocus from "./NativeLocus";
 import NativeMethylation from "./NativeMethylation";
 import { nativeMethylation } from "./nativeMethylationData";
-import { nativeCandidate, nativeTrackLink } from "./nativeLocusLink";
+import { nativeCandidate, nativeTrackLink, walkCandidate } from "./nativeLocusLink";
 import type { Lane } from "./projection";
 import type { SequenceRow } from "./sequence";
 
@@ -63,6 +63,17 @@ it.each([
     `https://example.org/browser/?genome=${id}&position=${contig}%3A${start + 1}-${end}`,
   );
   expect(fetch.mock.calls.map(([url]) => url.split("/").pop())).toEqual(["hub.txt", id + ".chrom.sizes.txt"]);
+});
+
+it("nominates a single walk interval by phase without network reads", () => {
+  const input = { label: "HG00438#2", contig: "CM089191.1", start: 0, end: 178 };
+  expect(walkCandidate(input, siteCatalog)).toEqual({ ...input, id: pair.hap2, position: "CM089191.1:1-178" });
+  expect(walkCandidate(input)).toBeUndefined();
+  for (const change of [{ label: "HG00438#3" }, { label: "GRCh38#0" }, { contig: "CM089191" },
+    { start: -1 }, { end: 0 }, { end: Infinity }]) {
+    expect(walkCandidate({ ...input, ...change }, siteCatalog)).toBeUndefined();
+  }
+  expect(fetch).not.toHaveBeenCalled();
 });
 
 it("never checks invalid, partial, mixed, reference or unpaired paths", () => {

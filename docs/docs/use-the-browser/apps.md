@@ -71,12 +71,26 @@ The overlay shows one overlapping CAT transcript per donor where available. Only
 
 ![HG00438 methylation and transcript models on two native axes with 15 CpGs in the inserted sequence](./img/apps-pangenome-insertion.png)
 
-3. Choose **Walks → Count walks** at the insertion. Each row represents a distinct sequence of oriented graph nodes between the two flanks. Of 462 spanning sample haplotypes, 365 take the direct edge, 97 carry inserted sequence and 32 follow the exact 178 bp walk. The displayed methylation comes from the selected donor alone.
+3. Choose **Walks → Count walks** at the insertion. Each row represents a distinct sequence of oriented graph nodes between the two flanks. Of 462 spanning sample haplotypes, 365 take the direct edge, 97 carry inserted sequence and 32 follow the exact 178 bp walk. Each measurement in Epigenome belongs to its displayed donor.
 4. Select a node to see which walks share it. **Export walks** saves the paths and sample assignments. Try **Examples → MICB repeat → Count walks** to compare many similar sequences at a second site.
 
 ![Nine walks across the insertion boundary with the two HG00438 paths identified](./img/apps-pangenome-insertion-walks.png)
 
 For your own region, zoom to at most 3,200 bp for **Walks**. Select an interval or use **Insertion after** with a one-based reference position. Counts include sample haplotypes that unambiguously span both anchors. Reference paths, incomplete traversals and ambiguous matches are excluded. Counts describe the selected graph and can depend on the anchors. They do not estimate population frequencies. The MICB examples restore both HG00438 paths.
+
+### Compare methylation across a graph walk
+
+1. Open **Examples → chr17 shared path → Walks**. Keep the suggested interval and choose **Count walks → Methylation**. The grid groups haplotypes by the exact sequence of oriented nodes between the two flanks. The selected paths appear first.
+2. Choose **Load 12 profiles**. Each row uses its own HPRC assembly and ONT methylation file. Hover over a cell or focus a row and use the arrow keys. In column 54, compare HG01496#1 and NA18522#1 at the same CpG on their shared 743 bp walk.
+3. Select a walk heading to see its full membership. Filter by sample or phase, for example `HG01496#1`. **Load all** asks before requesting every remaining eligible profile in the filter. **Stop** keeps finished rows. **Retry** repeats failed reads. Switching to **Walk support** stops pending reads and keeps completed profiles for this count. Leaving Walks or recounting clears them.
+
+![Individual ONT percentages grouped by shared walks across the chr17 example, with one graph CpG highlighted](./img/apps-pangenome-matrix.png)
+
+The numbers above the grid are graph CpG columns. Spacing is uniform. Each column matches **both** bases by oriented graph node and position within it. A hatched cell means this walk lacks that exact pair. A different pair nearby may occupy another column. Light turquoise includes measured 0%. Solid gray means the file returned no call. An empty outlined cell awaits loading. A dot indicates an unavailable source or mapping. An orange outline indicates a failed read.
+
+Try **Examples → MICB insertion → Walks → Count walks → Methylation**. Select the 178 bp walk to inspect its 32 haplotypes. All 15 internal CpGs are outside the GRCh38 walk. The 365 paths taking the direct edge lack those pairs and require no signal requests.
+
+**Export matrix** saves all paths matching the filters, including collapsed rows and unloaded cells. The TSV includes the graph identifier, flanks, walk number, sample and phase, native positions, data source and call status. Positions and column numbers start at one. Match W1, W2 and subsequent walk numbers to the data rows of **Export walks** from the same count. Use the node pair and graph identifier when comparing exports. A successful file read can return no calls. These percentages contain no read depth information.
 
 ### Check a CpG on two haplotypes
 

@@ -189,6 +189,16 @@ async function measure() {
       await pane.getByText("113 match the walk shared by both selected paths", { exact: true }).waitFor();
       const shared = pane.locator(".eg-walk-row").filter({ hasText: "HG01496#1, NA18522#1" });
       assert.equal(await shared.locator(".eg-walk-support").innerText(), "113");
+      const reads = ranges.length;
+      await button("Methylation").click();
+      await pane.getByText(/66 graph CpGs/).waitFor();
+      await pane.getByText(/HPRC assembly catalog is unavailable/).waitFor();
+      assert.equal(await pane.locator('[data-profile="HG01496#1"] [data-state="unavailable"]').count(), 39);
+      await pane.getByLabel("Filter haplotypes").fill("NA18522#1");
+      assert.equal(await pane.locator("[data-profile]").count(), 1);
+      await button("Walk support").click();
+      assert.equal(await shared.locator(".eg-walk-support").innerText(), "113");
+      assert.equal(ranges.length, reads);
     }
     assert.deepEqual(errors, []);
     if (process.env.TRACE_RANGES) console.error(ranges.map(r => [r.isGraph ? "graph" : "index", r.start / 65536, r.length / 65536]));

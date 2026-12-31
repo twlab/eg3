@@ -2,7 +2,7 @@ import { BigBed } from "@gmod/bbi";
 import { bigGenePredGene } from "wuepgg3-track/src/geneSearch/bigGenePred";
 import { genArkBase } from "wuepgg3-track/src/genome-hub/genark.mjs";
 import type { SiteCatalog } from "@/lib/genomeCatalog";
-import { verifiedNativeAssembly, type NativeCandidate } from "./nativeLocusLink";
+import { verifiedNativeAssembly, walkCandidate, type NativeCandidate } from "./nativeLocusLink";
 import { nativeFile, nativePercentage, readNativeOnt } from "./nativeMethylationData";
 import type { Span } from "./projection";
 
@@ -90,32 +90,32 @@ async function track<T>(url: string, signal: AbortSignal, read: () => Promise<T[
   }
 }
 
-export async function loadNativeProfile(
-  candidate: NativeCandidate, catalog: SiteCatalog, signal: AbortSignal,
+function emptyTrack<T>(status: "unavailable" | "error"): ProfileTrack<T> {
+  return { status, url: "", records: [] };
+}
+
+async function readProfile(
+  candidate: NativeCandidate, catalog: SiteCatalog, signal: AbortSignal, includeGenes: boolean,
 ): Promise<NativeProfile> {
   signal.throwIfAborted();
-  const { start, end, label, id } = candidate;
-  const [sample, phase] = label.split("#");
-  const unavailable = (status: "unavailable" | "error"): NativeProfile => ({
-    ont: { status, url: "", records: [] }, genes: { status, url: "", records: [] },
+  const { start, end, id } = candidate;
+  const emptyProfile = (status: "unavailable" | "error"): NativeProfile => ({
+    ont: emptyTrack(status), genes: emptyTrack(status),
   });
   // Apply the limit in donor coordinates too. A large insertion can make a
   // small reference window very large on the selected path.
-  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) ||
-      start < 0 || end <= start || end - start > 150000 || !catalog.isDirectoryId(id) ||
-      !/^(?:HG|NA)(?:\d{3}|\d{5})#[12]$/.test(label) ||
-      catalog.hprc?.find(entry => entry.name === sample)?.assemblies[Number(phase) - 1] !== id) {
-    return unavailable("unavailable");
+  if (!id || end - start > 150000 || walkCandidate(candidate, catalog)?.id !== id) {
+    return emptyProfile("unavailable");
   }
   let assembly;
   try {
     assembly = await verifiedNativeAssembly(candidate, catalog);
   } catch {
     signal.throwIfAborted();
-    return unavailable("error");
+    return emptyProfile("error");
   }
   signal.throwIfAborted();
-  if (!assembly) return unavailable("unavailable");
+  if (!assembly) return emptyProfile("unavailable");
   const { size, config } = assembly;
   const base = genArkBase(id) + "contrib/hprc2annot/";
   const ontUrl = base + "methylation.bw";
@@ -126,11 +126,24 @@ export async function loadNativeProfile(
         return loadCalls(candidate, ontUrl, size, signal);
       }
     }),
-    track(genesUrl, signal, async () => {
+    includeGenes ? track(genesUrl, signal, async () => {
       if (config.defaultTracks.some(t => t.type === "biggenepred" && t.url === genesUrl)) {
         return loadGenes(candidate, genesUrl, size, signal);
       }
-    }),
+    }) : emptyTrack<NativeGene>("unavailable"),
   ]);
   return { ont, genes };
+}
+
+export function loadNativeProfile(
+  candidate: NativeCandidate, catalog: SiteCatalog, signal: AbortSignal,
+): Promise<NativeProfile> {
+  return readProfile(candidate, catalog, signal, true);
+}
+
+// Population heatmaps only need ONT. Avoid a CAT header and feature query per haplotype.
+export async function loadNativeOnt(
+  candidate: NativeCandidate, catalog: SiteCatalog, signal: AbortSignal,
+): Promise<ProfileTrack<NativeCall>> {
+  return (await readProfile(candidate, catalog, signal, false)).ont;
 }

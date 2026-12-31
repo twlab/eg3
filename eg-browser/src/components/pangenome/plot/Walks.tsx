@@ -3,10 +3,12 @@ import { downloadBlob } from "@/lib/figureDownload";
 import type { GraphReader } from "../gbz/client";
 import { displayRegion, type Locus } from "../comparison";
 import { countWalks, initialWalkInterval, walkLimit, walkTable, type WalkResult } from "./walkData";
+import WalkHeatmap from "./WalkHeatmap";
 import "./Walks.css";
 
 interface Props {
   reader: GraphReader;
+  sourceHash?: string;
   locus: Locus;
   lanes: string[];
 }
@@ -89,7 +91,8 @@ function Results({ result, lanes }: { result: WalkResult; lanes: string[] }) {
   </>;
 }
 
-export default function Walks({ locus, reader, lanes }: Props) {
+export default function Walks({ locus, reader, lanes, sourceHash }: Props) {
+  const [heatmap, showHeatmap] = useState(false);
   const initial = initialWalkInterval(locus);
   const [gap, setGap] = useState(initial.start === initial.end);
   const [from, setFrom] = useState(String(initial.start + (initial.start === initial.end ? 0 : 1)));
@@ -106,6 +109,7 @@ export default function Walks({ locus, reader, lanes }: Props) {
       return;
     }
     setError("");
+    showHeatmap(false);
     setBusy(true);
     setResult(undefined);
     try {
@@ -134,9 +138,16 @@ export default function Walks({ locus, reader, lanes }: Props) {
             "walks-" + locus.contig + "-" + (gap ? "after-" + from : from) + ".tsv");
         } catch { setError("Could not export walks. Check your download settings."); }
       }}>Export walks</button>}
+      {result && <div className="eg-graph-group" role="group" aria-label="Walk display">
+        <button type="button" aria-pressed={!heatmap} onClick={() => showHeatmap(false)}>Walk support</button>
+        <button type="button" aria-pressed={heatmap} onClick={() => showHeatmap(true)}>Methylation</button>
+      </div>}
     </form>
     {error && <p role="alert">{error}</p>}
-    {busy ? <p role="status">Reading haplotypes…</p> : result ? <Results result={result} lanes={lanes} />
+    {busy ? <p role="status">Reading haplotypes…</p> : result ? <>
+      {!heatmap && <Results result={result} lanes={lanes} />}
+      <WalkHeatmap result={result} lanes={lanes} active={heatmap} sourceHash={sourceHash} />
+    </>
       : <p>Compare all HPRC haplotypes across up to 3,200 bp in this window.
         The count uses whole graph nodes between two flanks. Selected haplotypes appear first.</p>}
   </section>;

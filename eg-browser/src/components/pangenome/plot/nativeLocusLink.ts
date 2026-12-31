@@ -15,15 +15,20 @@ export interface NativeCandidate {
 // number alone does not map a graph path into assembly coordinates.
 export function nativeCandidate(lane: Lane, catalog?: SiteCatalog): NativeCandidate | undefined {
   const { label, range, contig } = lane;
+  if (!lane.color || lane.partial || lane.blocks.length !== 1 || !contig || !range) return;
+  return walkCandidate({ label, contig, ...range }, catalog);
+}
+
+export function walkCandidate(
+  { label, contig, start, end }: Pick<NativeCandidate, "label" | "contig" | "start" | "end">, catalog?: SiteCatalog,
+): NativeCandidate | undefined {
   const sample = /^((?:HG|NA)(?:\d{3}|\d{5}))#([12])$/.exec(label);
-  if (!catalog?.hprc || !sample || !lane.color || lane.partial || lane.blocks.length !== 1 ||
-      !contig || !/^[A-Z]{1,6}\d+\.[1-9]\d*$/.test(contig) ||
-      !range || !Number.isSafeInteger(range.start) || !Number.isSafeInteger(range.end) ||
-      range.start < 0 || range.start >= range.end) return;
+  if (!catalog?.hprc || !sample || !/^[A-Z]{1,6}\d+\.[1-9]\d*$/.test(contig) ||
+      !Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start >= end) return;
   const pair = catalog.hprc.find(entry => entry.name === sample[1]);
   const id = pair?.assemblies[Number(sample[2]) - 1];
   if (!id || !catalog.isDirectoryId(id)) return;
-  return { id, label, contig, ...range, position: contig + ":" + (range.start + 1) + "-" + range.end };
+  return { id, label, contig, start, end, position: contig + ":" + (start + 1) + "-" + end };
 }
 
 // GenArk validates the versioned hub, its sequence file and chromosome sizes.

@@ -125,7 +125,7 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
       : !locus ? <p role="status">Choose a single chromosome interval in the main browser to follow it here.</p>
       : !path || !lanes.length ? <p role="status">This graph has no other haplotype to compare.</p>
       : hprc && mode === "walks" ? <Walks key={locus.contig + ":" + locus.start + "-" + locus.end}
-        reader={graph.reader} locus={locus} lanes={lanes} />
+        reader={graph.reader} locus={locus} lanes={lanes} sourceHash={graph.summary.sourceHash} />
       : <LinkedPlot reader={graph.reader} path={path} length={lengths.get(path.contig)!} locus={locus}
         jump={jump} mode={mode} lanes={lanes} onInspect={() => setMode("sequence")}
         overlay={hprc && !!overlay} onNative={() => setMode("epigenome")}
