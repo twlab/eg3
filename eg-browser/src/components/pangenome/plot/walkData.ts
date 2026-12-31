@@ -3,6 +3,13 @@ import type { Locus } from "../comparison";
 import { bases } from "./projection";
 
 type Step = JsonPath["path"][number];
+export interface WalkInterval {
+  contig: string;
+  start: number;
+  end: number;
+  reverse: boolean;
+}
+
 export interface Walk {
   steps: string[];
   sequence: string;
@@ -30,8 +37,9 @@ export function initialWalkInterval(locus: Locus) {
 // Both flanks must occur once across a sample/phase's returned fragments,
 // in one contiguous path and in compatible orientations.
 function between(paths: JsonPath[], left: Step, right: Step) {
-  let found: Step[] | undefined;
-  for (const { path } of paths) {
+  let found;
+  for (const fragment of paths) {
+    const { path } = fragment;
     const a = path.findIndex(s => s.id === left.id);
     const b = path.findIndex(s => s.id === right.id);
     if (a < 0 && b < 0) continue;
@@ -40,27 +48,52 @@ function between(paths: JsonPath[], left: Step, right: Step) {
     const reverse = b < a;
     if ((path[a].is_reverse !== left.is_reverse) !== reverse ||
         (path[b].is_reverse !== right.is_reverse) !== reverse) return;
-    found = reverse ? path.slice(b + 1, a).reverse().map(s => ({ ...s, is_reverse: !s.is_reverse }))
+    const steps = reverse ? path.slice(b + 1, a).reverse().map(s => ({ ...s, is_reverse: !s.is_reverse }))
       : path.slice(a + 1, b);
+    found = { steps, fragment, first: Math.min(a, b) + 1, reverse };
   }
   return found;
 }
 
+// The reader writes the fragment in native order, even if the two
+// flanks run backwards. Keep the entire interior, excluding both flanks.
+// Unplaced paths still contribute to the graph counts.
+function locate({ fragment, first, steps, reverse }: NonNullable<ReturnType<typeof between>>,
+  nodes: SubgraphJson["nodes"]): WalkInterval | undefined {
+  const { interval, path, contig } = fragment;
+  if (!interval || !contig || !Number.isSafeInteger(interval.start) || interval.start < 0 ||
+      !Number.isSafeInteger(interval.end)) return;
+  let pos = interval.start;
+  let start = pos, end = pos;
+  for (const [i, step] of path.entries()) {
+    if (i === first) start = pos;
+    if (i === first + steps.length) end = pos;
+    const text = nodes[step.id];
+    if (!text) return;
+    pos += text.length;
+  }
+  if (pos === interval.end) return { contig, start, end, reverse };
+}
+
 // A shared axis exists only for acyclic walks. Never infer alignment from
 // numeric node order or line up bases in different nodes just by sequence.
-function order(walks: Walk[], handles: string[]) {
-  if (handles.length > 48) return;
+export function sharedOrder(walks: string[][], handles: string[]) {
   const next = new Map(handles.map(h => [h, new Set<string>()]));
   const pending = new Set(handles);
-  for (const { steps } of walks) {
+  const incoming = new Map(handles.map(h => [h, 0]));
+  for (const steps of walks) {
     for (let i = 1; i < steps.length; i++) next.get(steps[i - 1])!.add(steps[i]);
+  }
+  for (const targets of next.values()) {
+    for (const t of targets) incoming.set(t, incoming.get(t)! + 1);
   }
   const columns: string[] = [];
   while (pending.size) {
-    const head = handles.find(h => pending.has(h) && !handles.some(p => pending.has(p) && next.get(p)!.has(h)));
+    const head = handles.find(h => pending.has(h) && !incoming.get(h));
     if (!head) return;
     columns.push(head);
     pending.delete(head);
+    for (const t of next.get(head)!) incoming.set(t, incoming.get(t)! - 1);
   }
   return columns;
 }
@@ -119,10 +152,14 @@ export function countWalks(graph: SubgraphJson, query: Locus) {
     }
     for (const id of new Set(ids)) support.set(id, (support.get(id) ?? 0) + (label ? 1 : 0));
   }
-  add(internal);
+  const intervals = new Map<string, WalkInterval>();
+  add(internal.steps);
   for (const [label, fragments] of paths) {
     const walk = between(fragments, left, right);
-    if (walk) add(walk, label);
+    if (!walk) continue;
+    add(walk.steps, label);
+    const interval = locate(walk, graph.nodes);
+    if (interval) intervals.set(label, interval);
   }
   if (!people.size) throw new Error("No haplotype spans both reference flanks unambiguously.");
   if (!support.size) throw new Error("All spanning haplotypes use the direct edge. No insertion here.");
@@ -134,7 +171,7 @@ export function countWalks(graph: SubgraphJson, query: Locus) {
     locus: { contig: query.contig, start, end }, left: handle(left), right: handle(right),
     groups: groupsByCount, total, excluded: paths.size - total, samples: people.size,
     count: groupsByCount.filter(g => g.labels.length).length, handles, support, sequenceByNode,
-    columns: order(groupsByCount, handles),
+    intervals, columns: handles.length <= 48 ? sharedOrder(groupsByCount.map(g => g.steps), handles) : undefined,
   };
 }
 
