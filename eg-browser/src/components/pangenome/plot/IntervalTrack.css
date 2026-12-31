@@ -1,0 +1,27 @@
+.eg-sig-track.eg-interval-track svg {
+  position: static;
+  height: auto;
+  width: 100%;
+  display: block;
+  padding: 3px 0;
+}
+.eg-interval-track text { font-size: 11px; fill: white; font-weight: 600; pointer-events: none; }
+.eg-interval-plus { fill: #117567; }
+.eg-interval-minus { fill: #7452a2; }
+.eg-interval-neutral { fill: #396486; }
+.eg-interval-hidden, .eg-interval-status { color: var(--panel-muted); font-size: 11px; }
+.eg-interval-status { padding: 4px 8px; overflow-wrap: anywhere; }
+.eg-interval-status button { color: var(--panel-accent); font-weight: 600; }
+.eg-interval-track .eg-sig-tip {
+  flex-wrap: wrap;
+  max-width: min(97%, 520px);
+  column-gap: 9px;
+  z-index: 2;
+  box-shadow: 0 2px 7px #1428441a;
+}
+.eg-interval-track .eg-sig-tip strong {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

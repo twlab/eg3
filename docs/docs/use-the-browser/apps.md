@@ -38,8 +38,9 @@ Switch between **Linear**, **Tube**, **Variants** and **Sequence**. Pan or zoom 
 | A graph database | GBZ-base SQLite (`.gbz.db`) | [Open file or Open URL](#open-your-own-graph). Choose the matching reference assembly. |
 | A separate path index | `.pathindex.db` | Select it together with the original version 4 graph. Skip it if the graph already contains path positions. |
 | A quantitative track on a donor assembly | [BigWig](#add-a-custom-bigwig) (`.bw` or `.bigWig`) | **HPRC v2.1 → Signals → Add BigWig**. Choose a local file or direct HTTPS URL for one or both paths. The index is built in. |
-| Published HPRC assays and genes | BigWig and CAT bigGenePred | Use **Signals** or **5mC + genes** to load the built-in tracks. Custom uploads currently accept BigWig only. |
-| Saved measurements | TSV | **Export signals**, **Export CpGs** and **Export site** produce tables for analysis. These are output files. |
+| Peaks and intervals on a donor assembly | [BED or BigBed](#add-bed-or-bigbed-intervals) (`.bed`, `.bb`, `.bigBed`) | **HPRC v2.1 → Signals → Add BED / BigBed**. Use plain BED up to 5 MiB or indexed BigBed. |
+| Published HPRC assays and genes | BigWig and CAT bigGenePred | Use **Signals** or **5mC + genes** to load the built-in tracks. |
+| Saved measurements | TSV | **Export signals**, **Export intervals**, **Export CpGs** and **Export site** produce tables for analysis. These are output files. |
 
 A raw `.gbz`, GFA or VCF cannot be opened as a graph database. For data on the **reference** such as an hg38 BigWig, bedGraph, BAM or VCF, use the main [Tracks menu](../tracks/track-categories.md#kinds-of-tracks). The main tracks follow the graph's reference interval.
 
@@ -136,6 +137,51 @@ These tiny files contain **synthetic signed scores** for testing. The heights ha
 - **Linear**, **Tube** and **Variants** show positions mapped to GRCh38. **Epigenome** includes native-only bases. **Export signals** includes the label, original scores and native intervals. Local filenames and custom URLs are omitted. Use a label you are comfortable sharing.
 
 The [example generator](https://github.com/twlab/eg3/blob/main/scripts/pangenome-examples/micb-signals.py) shows how to write these BigWigs with Python.
+
+### Add BED or BigBed intervals
+
+Use **HPRC v2.1 → Signals → Add BED / BigBed** to compare peaks or regulatory intervals on one or both donor assemblies. This requires the [HPRC assembly catalog](../genomehub.md#hprc). For features in hg38 coordinates, use the main [Tracks menu](../tracks/file-tracks.md#bed).
+
+#### Try the MICB interval example
+
+The files below contain **synthetic annotations**. Each row offers the same features in two formats. Download one file per haplotype.
+
+| Haplotype | Plain BED | Indexed BigBed |
+| --- | --- | --- |
+| HG00438#1 | <a href={useBaseUrl('/downloads/pangenome/micb-hap1.bed')} download="micb-hap1.bed">micb-hap1.bed</a> | <a href={useBaseUrl('/downloads/pangenome/micb-hap1.bb')} download="micb-hap1.bb">micb-hap1.bb</a> |
+| HG00438#2 | <a href={useBaseUrl('/downloads/pangenome/micb-hap2.bed')} download="micb-hap2.bed">micb-hap2.bed</a> | <a href={useBaseUrl('/downloads/pangenome/micb-hap2.bb')} download="micb-hap2.bb">micb-hap2.bb</a> |
+
+1. In **hg38 → Apps → Pangenome**, choose **Open at MICB** in the **HPRC release 2** row.
+2. Choose **Tube → Signals → Add BED / BigBed**. Enter **Demo peaks**. Select `micb-hap1.bed` for HG00438#1 and `micb-hap2.bb` for HG00438#2, then choose **Add intervals**. You can leave one path blank for a single track.
+
+![Adding a BED and a BigBed file to the two donor paths](./img/apps-pangenome-interval-form.png)
+
+3. Close **Signals**. Hover over **Enhancer** near hg38 **chr6:31502372**. The scores are 850 and 600. Compare the overlapping **Promoter** and **Antisense** annotations, then look for **Peak-H1** on the upper path. The files were designed to differ there. A missing annotation alone cannot establish a biological difference.
+4. Turn on the [example BigWigs](#add-a-custom-bigwig) to compare scores and intervals together. **Export intervals** and **Export signals** save separate TSVs.
+
+![A paired graph with synthetic BigWig scores, overlapping intervals and a peak on only the upper path](./img/apps-pangenome-intervals.png)
+
+#### File requirements
+
+- **Auto** recognizes `.bed`, `.bb` and `.bigBed` separately for each path. Choose **BED** or **BigBed** explicitly for URLs without an extension. Local files stay on your device. For direct HTTPS links, enable [CORS](../tracks/file-tracks.md#configure-your-web-server-to-enable-cors) and allow byte ranges for BigBed. The assignments last while this graph is open.
+- **Plain BED** must be uncompressed, tab-separated UTF-8 up to 5 MiB. The viewer reads the entire file. Use zero-based starts and exclusive ends. For example, the six fields below give the contig, start, end, name, score and strand. The last three fields are optional.
+
+```text
+HG00438#1#CM089172.1	31454095	31454415	Enhancer	850	+
+```
+
+- **BigBed** has an internal index and supports regional reads. Use it for larger files. This panel reads the outer interval and up to six standard BED fields. For exon structure use the built-in **5mC + genes** overlay. Compressed BED with a separate Tabix index is unsupported here.
+- Use the exact donor path and versioned contig, such as `HG00438#1#CM089172.1`, or just `CM089172.1`. Use one naming convention per contig. The viewer checks BED interval bounds against the donor assembly and verifies the full contig length in BigBed. Check that your assembly version matches before importing.
+
+#### Reading and exporting the intervals
+
+Teal arrows point right, purple arrows point left and blue blocks have no strand. Directions follow the display orientation. Hover shows the original donor strand and coordinates. Up to six rows separate overlapping features. Zoom in to resolve crowded labels or windows with over 10,000 records per input.
+
+**Linear**, **Tube** and **Variants** show only the segments aligned to GRCh38. **Epigenome** also shows donor-only sequence. Hovering in a reference view compares annotations covering the same reference base. It does not match features by name.
+
+**Export intervals** saves one row per overlapping donor record, including hidden and donor-only features. The TSV uses one-based inclusive coordinates. Native bounds cover the full feature. The `ref_segments_1based` column lists its mapped pieces in the current view. The file includes labels, names and scores. It omits source URLs and local filenames.
+
+The [Python example generator](https://github.com/twlab/eg3/blob/main/scripts/pangenome-examples/micb-intervals.py) writes both formats from the same records.
 
 ### Compare native measurements and count graph walks
 
