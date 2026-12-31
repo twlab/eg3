@@ -22,6 +22,8 @@ interface QueryProps {
   lanes: string[];
   mode: Mode;
   onInspect: () => void;
+  overlay: boolean;
+  onNative: () => void;
   hprc: boolean;
   sourceHash?: string;
   jump: (locus: Locus) => void;

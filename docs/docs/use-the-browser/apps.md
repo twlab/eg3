@@ -43,6 +43,27 @@ With **HPRC v2.1**, choose **Overview**. The same map appears automatically when
 
 These [precomputed summaries](https://github.com/twlab/eg3/blob/main/scripts/benchmarks/hprc-overview.md) describe the topology of this graph build across all paths. A branch can represent several alleles. Neither measure gives a variant count or allele frequency.
 
+### Overlay methylation and genes on graph paths
+
+Choose **Open at MICB** in the HPRC v2.1 viewer. Check **5mC + genes** to request each donor's ONT methylation and CAT gene models. The first visit to **Epigenome** also enables the overlay unless you explicitly switched it off. The checkbox follows you between Linear, Tube and Variants and while you navigate the graph. Turn it off for a sequence-only view.
+
+| View | Where to look |
+| --- | --- |
+| Linear | Each haplotype has a signal strip below its alignment. |
+| Tube | The first haplotype is above the paths, the second below. Follow each color through the graph. |
+| Variants | Each row of variant arcs has its own signal strip. |
+| Epigenome | Each donor has a separate axis with room for the full inserted sequence. |
+
+Hover over a CpG bar to compare both haplotypes at the same reference pair. The readout shows the **first base of the pair on GRCh38** and the donor's own cytosine position. Click to inspect the bases in **Sequence**. The changed base can be the second letter of the pair. Bar height shows ONT 5mC from 0% to 100%. A short colored mark at the baseline is a measured zero. A gray tick below the baseline means there is no score. Triangles mark CpG gains and losses relative to GRCh38. A lost CpG has no donor measurement.
+
+![Tube view with a shared guide at a lost CpG on HG00438 haplotype 1 and a measured site on haplotype 2](./img/apps-pangenome-tube.png)
+
+The overlay shows one overlapping CAT transcript per donor where available. Only the aligned parts of genes and CpG pairs appear on the GRCh38 axis. Choose **Examples → MICB insertion → Variants**, then click **15 inserted CpGs** to open their full native interval. **Native only** includes other pairs without a direct reference mapping, such as a CpG spanning a junction. A partial, repeated or ambiguous donor mapping can leave an overlay unavailable.
+
+![Variant arcs aligned with the measured CpG bars and a link to the 15 inserted CpGs](./img/apps-pangenome-variants.png)
+
+**Examples → chr17 shared path** opens two different donors on the same graph walk. Compare the scores near chr17 position 250,331. Choose **Walks → Count walks** to check how many haplotypes follow the same route. The example uses the interior between the two flanking nodes. In this graph 113 of 460 spanning haplotypes follow that complete walk. A single node can belong to several different walks and have a higher count. Each measurement belongs to the donor on its own row.
+
 ### Compare native measurements and count graph walks
 
 1. Choose **Examples → MICB gene**. In **Epigenome**, the ribbons connect GRCh38 with each donor's own coordinate axis. EG3 retrieves ONT methylation and up to three overlapping CAT transcript models per row from the matching HPRC catalog tracks. Click a mapped CpG to inspect the sequence.
@@ -55,7 +76,7 @@ These [precomputed summaries](https://github.com/twlab/eg3/blob/main/scripts/ben
 
 ![Nine walks across the insertion boundary with the two HG00438 paths identified](./img/apps-pangenome-insertion-walks.png)
 
-For your own region, zoom to at most 3,200 bp for **Walks**. Select an interval or use **Insertion after** with a one-based reference position. Counts include sample haplotypes that unambiguously span both anchors. Reference paths, incomplete traversals and ambiguous matches are excluded. Counts describe the selected graph and can depend on the anchors. They do not estimate population frequencies. The examples restore both HG00438 paths.
+For your own region, zoom to at most 3,200 bp for **Walks**. Select an interval or use **Insertion after** with a one-based reference position. Counts include sample haplotypes that unambiguously span both anchors. Reference paths, incomplete traversals and ambiguous matches are excluded. Counts describe the selected graph and can depend on the anchors. They do not estimate population frequencies. The MICB examples restore both HG00438 paths.
 
 ### Check a CpG on two haplotypes
 

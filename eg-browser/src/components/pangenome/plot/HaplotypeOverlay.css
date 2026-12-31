@@ -1,0 +1,89 @@
+.eg-graph-overlay { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; white-space: nowrap; }
+.eg-graph-overlay input { margin: 0; accent-color: var(--panel-accent); }
+.eg-graph:has(.eg-pg-plot[data-overlay]) { --graph-height: 448px; }
+.eg-graph:has(.eg-pg-plot[data-paired]) { --graph-height: 410px; }
+.eg-pg-plot[data-overlay] .eg-pg-chart { grid-auto-rows: auto; position: relative; }
+.eg-pg-plot[data-overlay] .eg-pg-name { min-height: 56px; }
+.eg-pg-plot[data-overlay] .eg-pg-signal { height: 56px; }
+.eg-pg-plot[data-paired] .eg-pg-tube { height: 70px; }
+.eg-pg-plot[data-paired] .eg-pg-row > .eg-pg-name { align-content: center; }
+.eg-pg-plot[data-overlay] .eg-pg-key { gap: 5px 12px; }
+.eg-pg-plot[data-overlay] .eg-pg-key span { text-transform: none; }
+.eg-pg-key .eg-oh-gain, .eg-pg-key .eg-oh-loss { clip-path: polygon(50% 0, 100% 100%, 0 100%); border-radius: 0; }
+.eg-pg-key .eg-oh-loss { transform: rotate(180deg); }
+.eg-pg-key .eg-oh-missing { width: 4px; height: 5px; }
+.eg-oh-row { display: contents; --lane: var(--pg-teal); }
+.eg-oh-row[data-lane="2"] { --lane: var(--pg-blue); }
+.eg-oh-label, .eg-oh-track, .eg-oh-unavailable {
+  position: relative;
+  border-bottom: 1px solid var(--panel-line);
+  font-size: 11px;
+  color: var(--panel-muted);
+  min-height: 69px;
+}
+.eg-oh-label { grid-column: 1; }
+.eg-oh-label .eg-pg-name { border: 0; color: var(--panel-text); padding: 3px 8px 0; }
+.eg-oh-label .eg-pg-name strong { font-size: 12px; }
+.eg-oh-label > strong { color: var(--lane); position: absolute; left: 8px; top: 5px; }
+.eg-oh-label > span { right: 6px; position: absolute; font-size: 10px; }
+.eg-oh-label > span:first-of-type { top: 2px; }
+.eg-oh-label > span:last-of-type { bottom: 17px; }
+.eg-oh-info {
+  position: absolute;
+  width: calc(var(--pg-left, 144px) - 39px);
+  left: calc(8px - var(--pg-left, 144px));
+  top: 20px;
+  font-size: 10.5px;
+  line-height: 15px;
+}
+.eg-oh-info span, .eg-oh-info button { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 100%; }
+.eg-oh-info button { color: var(--panel-accent); cursor: pointer; font-weight: 600; }
+.eg-oh-info button.eg-oh-native { color: var(--pg-substitution); }
+.eg-oh-track {
+  background-image: linear-gradient(to right, var(--panel-line) 1px, transparent 1px);
+  background-size: var(--pg-grid) 100%;
+  border-right: 1px solid var(--panel-line);
+}
+.eg-oh-unavailable { padding: 10px; align-content: center; }
+.eg-oh-track svg { width: 100%; display: block; height: 68px; fill: none; }
+.eg-oh-guides { stroke: var(--panel-line); }
+.eg-oh-values, .eg-oh-zero { stroke: var(--lane); stroke-width: 2; }
+.eg-oh-zero { stroke-width: 3; }
+.eg-oh-missing { stroke: var(--panel-muted); stroke-width: 3; background: var(--panel-muted); }
+.eg-oh-gain { fill: var(--pg-insertion); background: var(--pg-insertion); }
+.eg-oh-loss { fill: var(--pg-deletion); background: var(--pg-deletion); }
+.eg-oh-gene { stroke: var(--pg-reference); }
+.eg-oh-pins { stroke: var(--pg-substitution); stroke-width: 1.5; stroke-dasharray: 3 2; }
+.eg-oh-pin, .eg-oh-readout {
+  position: absolute;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  color: var(--panel-text);
+  white-space: nowrap;
+}
+.eg-oh-pin {
+  top: 1px;
+  margin-inline: 4px;
+  color: var(--pg-substitution);
+  font-weight: 600;
+  cursor: pointer;
+}
+.eg-oh-readout { top: 8px; pointer-events: none; z-index: 2; }
+.eg-oh-guide { position: absolute; inset: 26px var(--pg-right, 6px) 0 var(--pg-left, 144px); pointer-events: none; }
+.eg-oh-guide i { position: absolute; top: 0; bottom: 0; border-left: 1px dashed var(--panel-text); }
+.eg-pg-plot[data-paired] .eg-oh-label, .eg-pg-plot[data-paired] .eg-oh-track { min-height: 88px; }
+.eg-pg-plot[data-paired] .eg-oh-track svg { height: 87px; }
+.eg-pg-plot[data-paired] .eg-oh-label > strong { top: 53px; }
+.eg-pg-plot[data-paired] .eg-oh-label > span { display: none; }
+.eg-oh-path { position: absolute; left: 8px; top: 4px; color: var(--lane); }
+.eg-oh-path + strong { display: none; }
+.eg-pg-plot[data-paired] .eg-oh-info { width: calc(var(--pg-left) - 10px); top: 53px; }
+.eg-pg-plot[data-paired] .eg-oh-info span:first-child { margin-left: 33px; }
+.eg-pg-plot[data-paired] .eg-oh-info button + span { display: none; }
+@container (max-width: 750px) {
+  .eg-graph:has(.eg-pg-plot[data-overlay]) { --graph-height: 530px; }
+  .eg-oh-pin { display: none; }
+  .eg-oh-readout { white-space: normal; max-width: 85%; }
+}

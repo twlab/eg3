@@ -319,6 +319,18 @@ async function checkPathIndex(page, pane, graph, index, presetIndex) {
   assert.equal(await pane.getByLabel("Chromosome bin").inputValue(), "0");
   await button("Genome").click();
   assert.equal(await pane.locator(".eg-chromosome").count(), 25);
+  await button("Tube").click();
+  const overlay = pane.getByRole("checkbox", { name: "5mC + genes" });
+  assert.equal(await overlay.isChecked(), false);
+  await overlay.check();
+  await pane.getByText(/HPRC release 2 genome catalog unavailable/).first().waitFor();
+  for (const mode of ["Variants", "Linear"]) {
+    await button(mode).click();
+    assert.equal(await overlay.isChecked(), true);
+    assert.equal(await pane.locator(".eg-oh-unavailable").count(), 2);
+  }
+  await overlay.uncheck();
+  assert.equal(await pane.locator(".eg-oh-row").count(), 0);
   await button("Epigenome").click();
   await pane.getByText(/genome catalog is unavailable/).first().waitFor();
   await button("Walks").click();

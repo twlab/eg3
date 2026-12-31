@@ -33,6 +33,8 @@ function Results({ result, lanes }: { result: WalkResult; lanes: string[] }) {
       <strong>{result.count} walks</strong>
       <span>{total} spanning haplotypes</span><span>{result.samples} samples</span>
       {gap && <span>{inserted} with insertion</span>}
+      {selected.length === 2 && selected[0] && selected[0] === selected[1] &&
+        <b className="eg-walk-match">{selected[0].labels.length} match the walk shared by both selected paths</b>}
       <span title="Intervals expand to the edges of the overlapping reference nodes">
         {gap ? locus.contig + " after " + locus.start.toLocaleString("en-US") : displayRegion(locus)} · flanks {result.left} / {result.right}</span>
     </div>

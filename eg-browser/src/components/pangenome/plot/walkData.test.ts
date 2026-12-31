@@ -19,6 +19,8 @@ function graph(others: JsonPath[], ref = "1 2 3"): SubgraphJson {
 }
 
 it("targets the two MICB examples and keeps custom intervals inside the selected window", () => {
+  expect(initialWalkInterval({ contig: "chr17", start: 249488, end: 250512 }))
+    .toEqual({ contig: "chr17", start: 249676, end: 250493 });
   expect(initialWalkInterval({ ...region, start: 31502000, end: 31505200 }))
     .toEqual({ ...region, start: 31504248, end: 31504264 });
   expect(initialWalkInterval({ ...region, start: 31498000, end: 31499000 }))

@@ -16,6 +16,11 @@ const insertion = { contig: "chr6", start: 31498631, end: 31498631 };
 export const walkLimit = 3200;
 
 export function initialWalkInterval(locus: Locus) {
+  // Count the interior between the endpoint nodes of the shared-path
+  // example. Including either node selects a different, more distant flank.
+  if (locus.contig === "chr17" && locus.start === 249488 && locus.end === 250512) {
+    return { contig: "chr17", start: 249676, end: 250493 };
+  }
   if (locus.contig === site.contig && locus.start <= site.start && locus.end >= site.end) return site;
   if (locus.contig === insertion.contig && locus.start < insertion.start && locus.end > insertion.end) return insertion;
   const start = Math.max(locus.start, Math.floor((locus.start + locus.end) / 2) - 50);
