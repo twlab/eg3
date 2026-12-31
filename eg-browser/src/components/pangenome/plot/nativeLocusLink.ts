@@ -33,7 +33,10 @@ export function walkCandidate(
 
 // GenArk validates the versioned hub, its sequence file and chromosome sizes.
 // Fetching this metadata does not request any annotation or signal data.
-export async function verifiedNativeAssembly({ id, contig, end }: NativeCandidate, catalog: SiteCatalog) {
+export async function verifiedNativeAssembly(candidate: NativeCandidate, catalog: SiteCatalog) {
+  const { id, contig, end } = candidate;
+  // A candidate from an earlier catalog must still belong to this sample and phase.
+  if (!id || walkCandidate(candidate, catalog)?.id !== id) return;
   const config = await catalog.load(id);
   if (!config) throw new Error("Could not load HPRC assembly metadata");
   if (config.genome.getName() !== id) return;

@@ -323,6 +323,32 @@ it("keeps a pinned HPRC pair in order and reads only that haplotype's UCSC resou
   ]);
 });
 
+it.each([
+  ["HG01978", "GCA_018472865.2", "GCA_018472845.2"],
+  ["HG02257", "GCA_018466845.2", "GCA_018466835.2"],
+  ["HG03516", "GCA_018469425.2", "GCA_018469415.2"],
+])("uses the verified R2 order for %s with either index revision", async (sample, first, second) => {
+  for (const [hap1, hap2] of [[second, first], [first, second]]) {
+    const fetch = mockCatalog(paired({ [sample]: { hap1, hap2 } }));
+    await loadGenomeCatalog(catalog);
+    expect(siteCatalog!.hprc).toMatchObject([{ name: sample, assemblies: [first, second] }]);
+    expect(siteCatalog!.collections["remote:hprc"]).toBe(siteCatalog!.hprc);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  }
+});
+
+it("requires the sample and both exact accession versions before correcting an older index", async () => {
+  for (const [sample, hap1, hap2] of [
+    ["HG01978", "GCA_018472845.3", "GCA_018472865.2"],
+    ["HG01978", "GCA_018472845.2", "GCA_018472865.3"],
+    ["HG01979", "GCA_018472845.2", "GCA_018472865.2"],
+  ]) {
+    mockCatalog(paired({ [sample]: { hap1, hap2 } }));
+    await loadGenomeCatalog(catalog);
+    expect(siteCatalog!.hprc).toMatchObject([{ name: sample, assemblies: [hap1, hap2] }]);
+  }
+});
+
 it("rejects duplicate, missing and unversioned haplotypes and respects disabled discovery", async () => {
   for (const input of [
     { HG00438: { hap1: pair.hap1 } }, { HG00438: { ...pair, hap2: pair.hap1 } },

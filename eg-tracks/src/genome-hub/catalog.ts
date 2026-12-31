@@ -98,9 +98,15 @@ function readSpecies(input: unknown, seen: Set<string>, legacy: boolean): Specie
   return { name, scientificName, logoUrl, color, assemblies };
 }
 
-// HPRC R2 is a paired view of UCSC accessions, not a set of sibling JSON files.
-// Keep the ordered pairs from the HPRC release table. GenArk common names
-// can contain alternate sample IDs or outdated parental labels.
+// Older R2 indexes copied six stale genbank_accession cells. The v1.1.0
+// FASTA indexes agree with these GenArk pairs in phase order. See HPRC
+// hprc_intermediate_assembly#22. Match both versions before changing order.
+const verifiedR2Pairs = new Map<string, [string, string]>([
+  ["HG01978", ["GCA_018472865.2", "GCA_018472845.2"]],
+  ["HG02257", ["GCA_018466845.2", "GCA_018466835.2"]],
+  ["HG03516", ["GCA_018469425.2", "GCA_018469415.2"]],
+]);
+
 function readHprcPairs(input: unknown): Species[] {
   if (!object(input) || !Object.keys(input).length) throw new Error("Missing HPRC sample pairs");
   const seen = new Set<string>();
@@ -111,7 +117,9 @@ function readHprcPairs(input: unknown): Species[] {
         (population !== undefined && (typeof population !== "string" || !/^[A-Z]{3}$/.test(population)))) {
       throw new Error("Invalid HPRC sample pair for " + sample);
     }
-    return { ...readSpecies({ name: sample, assemblies: [hap1, hap2] }, seen, false), population };
+    const verified = verifiedR2Pairs.get(sample);
+    const assemblies = verified && hap1 === verified[1] && hap2 === verified[0] ? [...verified] : [hap1, hap2];
+    return { ...readSpecies({ name: sample, assemblies }, seen, false), population };
   });
 }
 

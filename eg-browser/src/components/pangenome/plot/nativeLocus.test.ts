@@ -65,6 +65,33 @@ it.each([
   expect(fetch.mock.calls.map(([url]) => url.split("/").pop())).toEqual(["hub.txt", id + ".chrom.sizes.txt"]);
 });
 
+it("keeps the HG02257#2 path intact and rejects its stale accession before fetching", async () => {
+  const id = "GCA_018466835.2";
+  const stale = "GCA_018466845.2";
+  fetch.mockResolvedValueOnce(Response.json({
+    schemaVersion: 2, defaultHubId: "default",
+    hubs: [{
+      id: "default", label: "Tree", species: [{ name: "Human", assemblies: ["hg38"] }],
+      ucscGenArk: true, hprcRelease2: { HG02257: { hap1: id, hap2: stale } },
+    }],
+  }));
+  await loadGenomeCatalog("https://example.org/old-index.json");
+  fetch.mockClear();
+  const input = { label: "HG02257#2", contig: "CM089258.1", start: 9749062, end: 9749146 };
+  const candidate = walkCandidate(input, siteCatalog)!;
+  expect(candidate).toEqual({ ...input, id, position: "CM089258.1:9749063-9749146" });
+  const outdated = { ...candidate, id: stale };
+  expect(await nativeTrackLink(outdated, siteCatalog!, current)).toBeUndefined();
+  expect(await nativeMethylation(outdated, input.start, siteCatalog!, signal)).toBeUndefined();
+  expect(fetch).not.toHaveBeenCalled();
+  fetch.mockResolvedValueOnce(new Response(hub(id, input.contig)))
+    .mockResolvedValueOnce(new Response(input.contig + "\t190800409"));
+  expect(await nativeTrackLink(candidate, siteCatalog!, current)).toBe(
+    `https://example.org/browser/?genome=${id}&position=CM089258.1%3A9749063-9749146`,
+  );
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
 it("nominates a single walk interval by phase without network reads", () => {
   const input = { label: "HG00438#2", contig: "CM089191.1", start: 0, end: 178 };
   expect(walkCandidate(input, siteCatalog)).toEqual({ ...input, id: pair.hap2, position: "CM089191.1:1-178" });
