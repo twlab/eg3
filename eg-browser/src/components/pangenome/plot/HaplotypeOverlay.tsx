@@ -18,6 +18,7 @@ interface Props extends Span {
   lanes: Lane[];
   chartRows: ReactNode[];
   tube: ReactNode;
+  navigation: (snap?: number) => ReactNode;
 }
 
 const num = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -143,8 +144,6 @@ export default function HaplotypeOverlay(props: Props) {
     </> : lanes.map((lane, i) => <Fragment key={i}>
       {chartRows[i]}{lane.color > 0 && strip(i)}
     </Fragment>)}
-    {cursor !== undefined && <div className="eg-oh-guide" aria-hidden>
-      <i style={{ left: (100 * (cursor + 1 - start) / (end - start)) + "%" }} />
-    </div>}
+    {props.navigation(cursor)}
   </>;
 }

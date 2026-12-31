@@ -563,6 +563,7 @@ const TrackFactory = memo(function TrackFactory({
     <div
       data-eg-track-row={trackModel.id}
       data-eg-legend-width={legendWidth}
+      data-eg-plot-width={plotWidth}
       aria-busy={isLoading}
       style={{
         display: "flex",

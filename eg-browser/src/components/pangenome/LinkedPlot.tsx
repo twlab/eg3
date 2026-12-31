@@ -1,6 +1,6 @@
 import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { GraphReader } from "./gbz/client";
-import type { HaplotypeSummary, PathBounds } from "./gbz/bounds";
+import type { HaplotypeSummary, PathBounds, PathFragment } from "./gbz/bounds";
 import type { SubgraphJson } from "./gbz/subgraph";
 import { checkCoverage, coveredWindow, displayRegion, pathKey, type Locus, type Mode } from "./comparison";
 import GraphPlot from "./plot/GraphPlot";
@@ -29,7 +29,7 @@ interface QueryProps {
   jump: (locus: Locus) => void;
 }
 
-function GraphQuery({ reader, path, locus, lanes, mode, ...display }: QueryProps) {
+function GraphQuery({ reader, path, locus, lanes, mode, ...display }: QueryProps & { fragment: PathFragment }) {
   const [focus, setFocus] = useState<{ path: HaplotypeSummary; site: number }>();
   const request = useMemo(() => ({
     sample: path.sample, haplotype: path.haplotype, contig: path.contig,
@@ -88,5 +88,6 @@ export default function LinkedPlot({ reader, path, length, locus, jump, lanes, m
         onClick={() => jump(target)}>Go to {displayRegion(target)}</button>}
     </div>;
   }
-  return <GraphQuery {...display} jump={jump} reader={reader} path={path} locus={locus} lanes={lanes} mode={mode} />;
+  const fragment = bounds.fragments.find(f => f.start <= locus.start && locus.end <= f.end)!;
+  return <GraphQuery {...display} fragment={fragment} jump={jump} reader={reader} path={path} locus={locus} lanes={lanes} mode={mode} />;
 }

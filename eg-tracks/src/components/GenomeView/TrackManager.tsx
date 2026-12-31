@@ -1205,7 +1205,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   }
   function handleMouseUp() {
     isDragging.current = false;
-    if (horizontalLineRef.current && verticalLineRef.current) {
+    if (isMouseInsideRef.current && horizontalLineRef.current && verticalLineRef.current) {
       horizontalLineRef.current.style.display = "block";
       verticalLineRef.current.style.display = "block";
     }
