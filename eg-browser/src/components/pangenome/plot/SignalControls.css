@@ -10,6 +10,8 @@
 }
 .eg-bw-form { scroll-margin-block: 3px; }
 .eg-bw-head { gap: 8px 15px; }
+.eg-bw-head select { max-width: 100%; }
+.eg-sig-options button[aria-expanded="true"] { border-color: var(--panel-accent); }
 .eg-bw-head span, .eg-bw-form p, .eg-bw-list span { color: var(--panel-muted); font-size: 12px; font-weight: 400; }
 .eg-bw-head a { color: var(--panel-accent); text-decoration: underline; margin-left: auto; }
 .eg-bw-fields { align-items: flex-end; margin-block: 8px 5px; gap: 8px 14px; }

@@ -133,7 +133,7 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
           <input type="checkbox" checked={!!overlay} onChange={e => setOverlay(e.target.checked)} />5mC + genes
         </label>}
       {canShowSignals && <button type="button" className="eg-graph-button eg-sig-toggle"
-        aria-expanded={showSignals} aria-label="Signals" title="Fiber-seq, Kinnex RNA and custom BigWigs"
+        aria-expanded={showSignals} aria-label="Signals" title="Fiber-seq, Kinnex RNA and custom BigWig, BED or BigBed tracks"
         onClick={() => setShowSignals(!showSignals)}>
         Signals{count > 0 && <b>{count}</b>} {showSignals ? "▴" : "▾"}
       </button>}

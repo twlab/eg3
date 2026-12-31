@@ -189,6 +189,8 @@ Annotation tracks show genomic features or intervals, such as peaks, genes, CpG 
 
 ### bed
 
+For BED intervals on an HPRC haplotype, [open plain BED in Pangenome](../use-the-browser/apps.md#add-bed-or-bigbed-intervals). The file preparation steps below apply to main browser tracks.
+
 `bed` files annotate elements across the genome or represent sequencing reads. For the format, see the [UCSC bed](https://genome.ucsc.edu/FAQ/FAQformat.html#format1) page.
 
 Compare the same three intervals in [three sample BED files](./text-tracks.md#add-a-text-track). Open [hg38 at chr9:3035450-3036850](https://epigenomegateway.wustl.edu/browser/?genome=hg38&position=chr9:3035450-3036850) and load the files together in **Tracks → Local Text Tracks**. Choose **bed** for all three.
@@ -221,6 +223,8 @@ Other options include **Primary color**, **Secondary color** (reverse strand), *
 For indexed BED tracks, [compress with bgzip and index with tabix](#prepare-track-files). Local Text Tracks reads the plain BED files directly.
 
 ### bigbed
+
+For peaks on donor assemblies, [compare BigBed intervals in Pangenome](../use-the-browser/apps.md#add-bed-or-bigbed-intervals).
 
 `bigbed` is the binary form of `bed`. It can be used directly, without bgzip/tabix. For the format, see the [UCSC bigBed](https://genome.ucsc.edu/goldenPath/help/bigBed.html) page. A bed file is converted with UCSC's `bedToBigBed`:
 

@@ -29,8 +29,8 @@ export function signalSources(entries: (Eligible | undefined)[], layers: SignalL
       for (const kind of kinds) sources.push({ item, kind, key: label + "/" + kind, layer, name: signalLayers[layer] });
     }
     for (const { id, inputs, name } of tracks) {
-      const input = inputs.get(label);
-      if (input) sources.push({ item, kind: "custom", key: label + "/" + id, layer: id, name, input });
+      const entry = inputs.get(label);
+      if (entry?.format === "bigwig") sources.push({ item, kind: "custom", key: label + "/" + id, layer: id, name, input: entry.input });
     }
   }
   return sources;

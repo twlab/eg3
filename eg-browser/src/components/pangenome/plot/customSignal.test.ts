@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { activeSignals, customSignal, isBigWigUrl } from "./customSignal";
+import { activeSignals, customSignal, isCustomTrackUrl } from "./customSignal";
 import { prepareSignals, signalSources, signalTSV } from "./signalData";
 import type { Eligible } from "./useNativeProfiles";
 
@@ -22,9 +22,9 @@ const data = (name: string) => {
 };
 
 it("validates custom signal fields before adding a layer", () => {
-  expect(isBigWigUrl(url)).toBe(true);
+  expect(isCustomTrackUrl(url)).toBe(true);
   for (const invalid of ["http://test.org/x", "https://a:b@test.org/x", "https://test.org/x#y", "blob:abc", "x.bw"]) {
-    expect(isBigWigUrl(invalid)).toBe(false);
+    expect(isCustomTrackUrl(invalid)).toBe(false);
     const form = data("");
     form.set(paths[1], invalid);
     expect(() => customSignal(form, paths, [], 1)).toThrow(/HTTPS/);

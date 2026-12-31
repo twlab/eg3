@@ -420,6 +420,7 @@ async function checkPathIndex(page, pane, graph, index, presetIndex) {
   // A selected assay must never fall back to reference or unverified data.
   await button("Signals").click();
   assert.equal(await button("Add BigWig").isDisabled(), true);
+  assert.equal(await button("Add BED / BigBed").isDisabled(), true);
   const fiber = pane.getByLabel("ONT Fiber-seq", { exact: true });
   const rna = pane.getByLabel("Kinnex RNA", { exact: true });
   assert.equal(await fiber.isChecked(), false);

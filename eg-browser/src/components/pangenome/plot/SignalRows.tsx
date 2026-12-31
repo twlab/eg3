@@ -1,4 +1,5 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import IntervalTrack from "./IntervalTrack";
 import { binSignal } from "./signalProjection";
 import { baseSite } from "./sequence";
 import { donorPosition, signalAt, type PlotLayer, type SignalPlotData } from "./signalData";
@@ -23,7 +24,7 @@ function shape({ intervals, axis, kind }: Row, max: number, pixels: number, sign
 }
 
 export type SignalHover = { layer: PlotLayer; fraction: number };
-type Linked = {
+export type Linked = {
   hover?: SignalHover;
   point: (hover?: SignalHover) => void;
   inspect: (site: number) => void;
@@ -96,7 +97,8 @@ function Track({ rows, max, signed, linked, retry }: {
 export function SignalRows({ signals, label, name, linked }: {
   signals: SignalTracks; label: string; name?: ReactNode; linked?: Linked;
 }) {
-  const { data, retry } = signals;
+  const { data, retry, intervals, retryIntervals } = signals;
+  const tracks = intervals.filter(row => row.item.donor.label === label);
   const groups = useMemo(() => {
     const byLayer = new Map<PlotLayer, Row[]>();
     for (const row of data.rows) {
@@ -108,8 +110,8 @@ export function SignalRows({ signals, label, name, linked }: {
     return Array.from(byLayer.values());
   }, [data, label]);
   // A single-file comparison still needs the other donor's label in Tube.
-  if (!groups.length && name) return <><div className="eg-sig-label">{name}</div>
-    <div className="eg-sig-absent">No signal assigned to this path</div></>;
+  if (!groups.length && !tracks.length && name) return <><div className="eg-sig-label">{name}</div>
+    <div className="eg-sig-absent">No track assigned to this path</div></>;
   return <>{groups.map((rows, index) => {
     const { layer, kind, name: title } = rows[0];
     const max = data.maxima[layer];
@@ -125,5 +127,6 @@ export function SignalRows({ signals, label, name, linked }: {
       </div>
       <Track {...{ rows, max, signed, linked, retry }} />
     </Fragment>;
-  })}</>;
+  })}{tracks.map((row, index) => <IntervalTrack key={row.layer} row={row}
+    name={!groups.length && index === 0 ? name : undefined} linked={linked} retry={retryIntervals} />)}</>;
 }
