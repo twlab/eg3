@@ -25,6 +25,7 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
   const { preset } = graph;
   const [chosen, setChosen] = useState(preset?.reference ?? "");
   const [reference, setReference] = useState<string | undefined>(preset?.reference);
+  const [overlay, setOverlay] = useState<boolean>();
   const [overview, setOverview] = useState(false);
   const [mode, setMode] = useState<Mode>("linear");
   const [selected, setSelected] = useState<string[] | undefined>(preset?.kind === "hprc" ? preset.lanes : undefined);
@@ -81,7 +82,16 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
         title="Explore HPRC graph density across chromosomes" onClick={() => setOverview(true)}>Overview</button>}
       {hprc && <select aria-label="HPRC example" value="" disabled={!jumpExample} onChange={e => {
         const example = e.target.value;
+        if (example === "chr17") {
+          setSelected(["HG01496#1", "NA18522#1"]);
+          setMode("tube");
+          setOverlay(true);
+          setOverview(false);
+          jump({ contig: "chr17", start: 249488, end: 250512 });
+          return;
+        }
         setSelected(preset.lanes);
+        if (example !== "repeat") setOverlay(value => value ?? true);
         setOverview(false);
         setMode(example === "repeat" ? "walks" : "epigenome");
         if (example === "repeat") jumpExample?.("MICB");
@@ -92,13 +102,22 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
         <option value="gene">MICB gene</option>
         <option value="insertion">MICB insertion</option>
         <option value="repeat">MICB repeat</option>
+        <option value="chr17">chr17 shared path</option>
       </select>}
       {!map && options.length > 0 && <div className="eg-graph-pair">
         {controls(0)}{options.length > 1 && <><span>vs</span>{controls(1)}</>}
       </div>}
+      {hprc && !map && (mode === "linear" || mode === "tube" || mode === "variants") &&
+        <label className="eg-graph-overlay" title="Align donor ONT methylation and CAT genes to GRCh38">
+          <input type="checkbox" checked={!!overlay} onChange={e => setOverlay(e.target.checked)} />5mC + genes
+        </label>}
       {!wide && <div className="eg-graph-group" role="group" aria-label="Graph display">
         {displays.map(name => <button key={name} type="button" aria-pressed={!map && mode === name}
-          onClick={() => { setMode(name); setOverview(false); }}>{name[0].toUpperCase() + name.slice(1)}</button>)}
+          onClick={() => {
+            if (name === "epigenome") setOverlay(value => value ?? true);
+            setMode(name);
+            setOverview(false);
+          }}>{name[0].toUpperCase() + name.slice(1)}</button>)}
       </div>}
     </div>
     {map ? <GraphOverview sourceHash={graph.summary.sourceHash} locus={locus} lengths={lengths}
@@ -109,6 +128,7 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
         reader={graph.reader} locus={locus} lanes={lanes} />
       : <LinkedPlot reader={graph.reader} path={path} length={lengths.get(path.contig)!} locus={locus}
         jump={jump} mode={mode} lanes={lanes} onInspect={() => setMode("sequence")}
-        hprc={preset?.kind === "hprc"} sourceHash={graph.summary.sourceHash} />}
+        overlay={hprc && !!overlay} onNative={() => setMode("epigenome")}
+        hprc={hprc} sourceHash={graph.summary.sourceHash} />}
   </>;
 }

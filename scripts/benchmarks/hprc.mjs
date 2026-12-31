@@ -178,6 +178,18 @@ async function measure() {
       await button("Pan right").click();
       await visible("31504401–31506000");
     });
+    if (preset) {
+      await pane.getByLabel("HPRC example").selectOption("chr17");
+      await visible("249489–250512");
+      assert.equal(await pane.getByRole("checkbox", { name: "5mC + genes" }).isChecked(), true);
+      await button("Walks").click();
+      await button("Count walks").click();
+      await pane.getByText("41 walks", { exact: true }).waitFor();
+      await pane.getByText("460 spanning haplotypes", { exact: true }).waitFor();
+      await pane.getByText("113 match the walk shared by both selected paths", { exact: true }).waitFor();
+      const shared = pane.locator(".eg-walk-row").filter({ hasText: "HG01496#1, NA18522#1" });
+      assert.equal(await shared.locator(".eg-walk-support").innerText(), "113");
+    }
     assert.deepEqual(errors, []);
     if (process.env.TRACE_RANGES) console.error(ranges.map(r => [r.isGraph ? "graph" : "index", r.start / 65536, r.length / 65536]));
     return { steps, rows };

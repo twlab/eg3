@@ -17,6 +17,7 @@
 .eg-walks p { padding: 10px 0; }
 .eg-walk-summary { margin: 6px 0; color: var(--panel-muted); }
 .eg-walk-summary strong, .eg-walk-node strong { color: var(--panel-text); font-size: 13px; }
+.eg-walk-match { color: var(--pg-teal); }
 .eg-walk-summary span:last-child { margin-left: auto; }
 .eg-walk-node { color: var(--panel-muted); margin-bottom: 5px; }
 .eg-walk-node b { color: var(--pg-teal); }
@@ -28,10 +29,10 @@
   border-radius: 5px;
   overscroll-behavior: contain;
 }
-.eg-walk-grid { min-width: calc(372px + var(--steps) * var(--walk-cell)); }
+.eg-walk-grid { min-width: calc(415px + var(--steps) * var(--walk-cell)); }
 .eg-walk-row {
   display: grid;
-  grid-template-columns: 155px 120px minmax(0, 1fr) 52px;
+  grid-template-columns: 198px 120px minmax(0, 1fr) 52px;
   gap: 8px;
   padding: 3px 7px;
   height: 27px;

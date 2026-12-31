@@ -1,16 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { siteCatalog } from "@/lib/genomeCatalog";
 import { downloadBlob } from "@/lib/figureDownload";
 import type { SubgraphJson } from "../gbz/subgraph";
 import type { Span } from "./projection";
-import { traceSequence } from "./sequence";
-import { nativeCandidate, type NativeCandidate } from "./nativeLocusLink";
 import type { NativeGene, NativeProfile } from "./nativeProfile";
-import { projectProfile, profileTSV, referenceDNA, scoresFor, type CpG, type ProfileMap } from "./profileProjection";
+import { profileTSV, scoresFor, type CpG } from "./profileProjection";
+import { useNativeProfile, useProfileProjection, type Eligible, type ProfileCache } from "./useNativeProfiles";
 import "./Epigenome.css";
 
-type Eligible = { map: ProfileMap; donor: NativeCandidate };
-export type ProfileCache = Record<string, NativeProfile>;
+export type { ProfileCache } from "./useNativeProfiles";
+
 interface Props extends Span {
   graph: SubgraphJson;
   reference: string;
@@ -49,29 +48,8 @@ function ProfileLane({ item, profile, save, inspect, start, end }: Span & {
 }) {
   const { map, donor } = item;
   const { range, reverse, sites } = map;
-  const [retry, setRetry] = useState(0);
-  const [failed, setFailed] = useState(false);
+  const { loading, error, retry } = useNativeProfile(item, profile, save);
   const [point, setPoint] = useState<number>();
-  const key = donor.label;
-  useEffect(() => {
-    const catalog = siteCatalog;
-    if (!catalog || (profile && !retry)) return;
-    const abort = new AbortController();
-    const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(45000)]);
-    async function query() {
-      try {
-        const { loadNativeProfile } = await import("./nativeProfile");
-        const data = await loadNativeProfile(donor, catalog!, signal);
-        signal.throwIfAborted();
-        save(key, data);
-        setRetry(0);
-      } catch {
-        if (!abort.signal.aborted) { setFailed(true); setRetry(0); }
-      }
-    }
-    void query();
-    return () => abort.abort();
-  }, [key, donor, save, profile, retry]);
   const nativeWidth = range.end - range.start;
   const x = (p: number) => 1000 * (reverse ? range.end - p : p - range.start) / nativeWidth;
   const width = end - start;
@@ -112,8 +90,6 @@ function ProfileLane({ item, profile, save, inspect, start, end }: Span & {
     const overlap = (gene: NativeGene) => Math.min(gene.end, range.end) - Math.max(gene.start, range.start);
     return [...(genes?.records ?? [])].sort((a, b) => overlap(b) - overlap(a)).slice(0, 3);
   }, [genes, range]);
-  const loading = !!retry || (!failed && !profile);
-  const error = failed || profile?.ont.status === "error" || genes?.status === "error";
   const geneNames = [...new Set(shownGenes.map(g => g.name))].join(", ");
   const nativeOnly = sites.filter(s => s.kind === "native").length;
   const nativeCount = sites.filter(s => s.kind !== "loss").length;
@@ -142,11 +118,11 @@ function ProfileLane({ item, profile, save, inspect, start, end }: Span & {
       <span title={geneNames}>{genes?.status === "ok"
         ? genes.records.length ? geneNames + " · " + Math.min(genes.records.length, 3) + "/" + genes.records.length + " CAT" : "No CAT transcripts"
         : !loading && "CAT unavailable"}</span>
-      {!loading && error && <button type="button" onClick={() => { setFailed(false); setRetry(x => x + 1); }}>Retry tracks</button>}
+      {!loading && error && <button type="button" onClick={retry}>Retry tracks</button>}
     </div>
     <div className="eg-profile-graph">
       <div className="eg-profile-scale"><span>100%</span><span>0%</span></div>
-      <svg viewBox="0 0 1000 106" preserveAspectRatio="none" aria-label={key + " methylation and CAT transcripts"}>
+      <svg viewBox="0 0 1000 106" preserveAspectRatio="none" aria-label={donor.label + " methylation and CAT transcripts"}>
         {series.inserts.map(({ x, width, size }) => <rect key={x} x={x} width={width}
           y={17} height={60} fill="var(--native)" opacity=".09"><title>{size} bp insertion</title></rect>)}
         <path d={ribbon} fill="currentColor" opacity=".18" />
@@ -176,19 +152,7 @@ function ProfileLane({ item, profile, save, inspect, start, end }: Span & {
 
 export default function Epigenome({ graph, reference, haplotypes, start, end, sourceHash, profiles, save, inspect }: Props) {
   const [error, setError] = useState(false);
-  const { entries, cpg } = useMemo(() => {
-    const view = { start, end };
-    const { rows, cpg } = traceSequence(graph, view, reference, haplotypes);
-    const ref = referenceDNA(rows[0], view);
-    const entries = haplotypes.map(label => {
-      const matches = rows.filter(row => row.lane.label === label);
-      if (matches.length !== 1) return;
-      const donor = nativeCandidate(matches[0].lane, siteCatalog);
-      const map = donor && projectProfile(ref, matches[0], view);
-      if (donor && map) return { donor, map };
-    });
-    return { entries, cpg };
-  }, [graph, start, end, reference, haplotypes]);
+  const { entries, cpg } = useProfileProjection({ graph, reference, haplotypes, start, end });
   const loaded = entries.flatMap(entry => {
     if (!entry) return [];
     const { donor, map } = entry;
