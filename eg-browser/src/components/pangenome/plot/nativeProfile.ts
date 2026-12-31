@@ -3,7 +3,7 @@ import { bigGenePredGene } from "wuepgg3-track/src/geneSearch/bigGenePred";
 import { genArkBase } from "wuepgg3-track/src/genome-hub/genark.mjs";
 import type { SiteCatalog } from "@/lib/genomeCatalog";
 import { verifiedNativeAssembly, walkCandidate, type NativeCandidate } from "./nativeLocusLink";
-import { nativeFile, nativePercentage, readNativeOnt } from "./nativeMethylationData";
+import { nativeFile, nativePercentage, readNativeBigWig } from "./nativeMethylationData";
 import type { Span } from "./projection";
 
 // Coordinates are always native, zero-based and half-open. Keep the full
@@ -29,7 +29,7 @@ async function loadCalls(
   candidate: NativeCandidate, url: string, size: number, signal: AbortSignal,
 ): Promise<NativeCall[] | undefined> {
   const { start, end } = candidate;
-  const calls = await readNativeOnt(candidate, url, size, start, end, signal);
+  const calls = await readNativeBigWig(candidate, url, size, start, end, signal);
   if (!calls) return;
   // Do not choose between repeated calls or return an unlabeled partial profile.
   if (calls.length > end - start) throw new Error("Too many ONT records");

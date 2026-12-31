@@ -3,7 +3,7 @@ import { ChevronDownIcon } from "@heroicons/react/24/outline";
 import type { ITrackModel, SpeciesInfo } from "wuepgg3-track";
 import { readGenomeText } from "wuepgg3-track/src/genome-hub/catalog";
 import { siteCatalog } from "@/lib/genomeCatalog";
-import { parseHprcTracks, type HprcReference, type HprcTrack } from "@/lib/hprcTracks";
+import { loadHprcManifest, parseHprcTracks, type HprcReference, type HprcTrack } from "@/lib/hprcTracks";
 import "./hprc.css";
 
 type Compare = (sample: string, reference: HprcReference, tracks: ITrackModel[]) => void;
@@ -25,14 +25,6 @@ const assays = [
   ["accessibility", "Fiber-seq accessibility"],
   ["hic", "Hi-C on reference"],
 ];
-
-// Opening a comparison is the only action that needs the portal manifest.
-let manifest: Promise<string> | undefined;
-function loadManifest() {
-  manifest ??= readGenomeText("https://epigenome.humanpangenome.org/data/tracks.tsv", "hprc")
-    .catch(error => { manifest = undefined; throw error; });
-  return manifest;
-}
 
 // Some portal rows precede the actual upload (e.g. HG002 CAT2). One public
 // listing per expanded sample checks data and index files in parallel with
@@ -72,7 +64,7 @@ function Comparison({ sample, open, opening, failed }: {
   useEffect(() => {
     let active = true;
     setError(false);
-    void Promise.all([loadManifest(), sampleFiles(sample)]).then(
+    void Promise.all([loadHprcManifest(), sampleFiles(sample)]).then(
       ([text, files]) => { if (active) setData({ text, files }); },
       () => { if (active) setError(true); },
     );

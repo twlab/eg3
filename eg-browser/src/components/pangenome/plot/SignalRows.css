@@ -1,0 +1,80 @@
+.eg-graph:has(.eg-sig-options, .eg-sig-track) { --graph-size: fit-content; }
+.eg-graph:has(.eg-sig-toggle) .eg-graph-controls { gap: 6px 9px; }
+.eg-sig-toggle b {
+  border-radius: 8px;
+  background: var(--panel-accent);
+  color: var(--panel-bg);
+  padding-inline: 5px;
+  font-size: 11px;
+}
+.eg-sig-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 18px;
+  padding: 6px 12px;
+  margin-bottom: 4px;
+  background: var(--panel-header);
+  border-block: 1px solid var(--panel-line);
+}
+.eg-sig-options label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+.eg-sig-options input { accent-color: var(--panel-accent); margin: 0; }
+.eg-sig-options span { margin-left: auto; color: var(--panel-muted); font-size: 11px; }
+.eg-sig-label, .eg-sig-track {
+  font-variant-numeric: tabular-nums;
+  position: relative;
+  border-bottom: 1px solid var(--panel-line);
+  align-content: center;
+  font-size: 11px;
+  min-height: 40px;
+}
+.eg-sig-label { grid-column: 1; padding: 3px 5px 3px 8px; }
+.eg-pg-plot .eg-sig-label .eg-pg-name { padding: 0 0 2px; border: none; min-height: 0; line-height: 14px; }
+.eg-pg-plot .eg-sig-label .eg-pg-name span { font-size: 10.5px; }
+.eg-sig-label .eg-oh-path { position: static; }
+.eg-sig-label b { font-weight: 600; }
+.eg-sig-label b:first-child { color: var(--sig-plus); }
+.eg-sig-label b:last-child { color: var(--sig-minus); }
+.eg-sig-label > span > b + b { margin-left: 8px; }
+.eg-pg-plot { --sig-plus: #00846e; --sig-minus: #8060b8; }
+[data-theme="dark"] .eg-pg-plot { --sig-plus: #56d4bb; --sig-minus: #c7a6ff; }
+.eg-sig-label > div:last-of-type { font-weight: 600; }
+.eg-sig-label > span { color: var(--panel-muted); font-size: 10.5px; }
+.eg-sig-track {
+  cursor: crosshair;
+  align-self: stretch;
+  border-right: 1px solid var(--panel-line);
+  background-image: linear-gradient(to right, var(--panel-line) 1px, transparent 1px);
+  background-size: var(--pg-grid, 25%) 100%;
+}
+.eg-pg-chart .eg-sig-track { touch-action: pan-y pinch-zoom; user-select: none; }
+.eg-pg-chart:has(.eg-pg-window) .eg-sig-track { cursor: grabbing; }
+.eg-sig-track svg { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+.eg-sig-ont { fill: #bf660c; }
+.eg-sig-pacbio { fill: #a55128; }
+.eg-sig-plus { fill: var(--sig-plus); }
+.eg-sig-minus { fill: var(--sig-minus); }
+[data-theme="dark"] .eg-sig-ont { fill: #ffb357; }
+[data-theme="dark"] .eg-sig-pacbio { fill: #ff9368; }
+.eg-sig-status, .eg-sig-tip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  position: absolute;
+  padding: 2px 5px;
+  border-radius: 4px;
+  top: 4px;
+  background: var(--panel-bg);
+  color: var(--panel-muted);
+}
+.eg-sig-status { left: 4px; }
+.eg-sig-status button { font-weight: 600; color: var(--panel-accent); }
+.eg-sig-tip { pointer-events: none; border: 1px solid var(--panel-border); color: var(--panel-text); }
+.eg-sig-track i { position: absolute; inset-block: 0; border-left: 1px solid var(--panel-text); }
+.eg-pg-key .eg-sig-export { font-size: 12px; min-height: 23px; padding: 1px 6px; }
+.eg-profile .eg-sig-label { padding-left: 0; }
+@container (max-width: 750px) {
+  .eg-profile .eg-sig-label { display: flex; gap: 8px; align-items: center; min-height: 0; }
+  .eg-profile .eg-sig-track { margin-left: 30px; }
+  .eg-sig-tip { flex-wrap: wrap; max-width: 95%; }
+}
