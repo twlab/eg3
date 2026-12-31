@@ -1,10 +1,11 @@
 import { useCallback, useMemo, useState } from "react";
+import type { CustomSignal } from "./customSignal";
 import { ReadSignal } from "./ReadSignal";
 import { downloadBlob } from "@/lib/figureDownload";
 import { prepareSignals, signalSources, signalTSV, type SignalCache, type SignalLayer } from "./signalData";
 import type { Eligible } from "./useNativeProfiles";
 
-export function useSignalTracks(entries: (Eligible | undefined)[], layers: SignalLayer[], native: boolean,
+export function useSignalTracks(entries: (Eligible | undefined)[], layers: SignalLayer[], custom: CustomSignal[], native: boolean,
     start: number, end: number, reference: string, hash?: string) {
   const [cache, setCache] = useState<SignalCache>({});
   const save = useCallback((key: string, file: SignalCache[string]) => {
@@ -17,8 +18,8 @@ export function useSignalTracks(entries: (Eligible | undefined)[], layers: Signa
       return next;
     });
   }, []);
-  const data = useMemo(() => prepareSignals(signalSources(entries, layers), cache, { start, end }, native),
-    [entries, layers, cache, start, end, native]);
+  const data = useMemo(() => prepareSignals(signalSources(entries, layers, custom), cache, { start, end }, native),
+    [entries, layers, custom, cache, start, end, native]);
   const pending = data.rows.filter(row => !row.file);
   const [failed, setFailed] = useState(false);
   function download() {
@@ -34,7 +35,7 @@ export function useSignalTracks(entries: (Eligible | undefined)[], layers: Signa
       onClick={download} title="Save native signal intervals, including unaligned bases">Export signals</button>
     {failed && <span role="alert">Could not save signals.</span>}
   </>;
-  return { layers, data, actions, retry };
+  return { data, actions, retry };
 }
 
 export type SignalTracks = ReturnType<typeof useSignalTracks>;

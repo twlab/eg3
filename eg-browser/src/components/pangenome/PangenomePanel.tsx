@@ -8,6 +8,7 @@ import useCurrentGenome from "@/lib/hooks/useCurrentGenome";
 import { createGraphReader, type GraphInput, type GraphReader } from "./gbz/client";
 import { displayRegion, examplesFor, type Locus } from "./comparison";
 import { hprcPreset, hprcSource } from "./hprc";
+import { FormatsLink } from "./plot/SignalControls";
 import GraphComparison, { type OpenGraph } from "./GraphComparison";
 import exampleUrl from "./example/micb-kir3dl1.gbz.db?url";
 import "./PangenomePanel.css";
@@ -183,7 +184,7 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
             <button type="submit" className="eg-graph-button primary">Connect</button>
             <button type="button" className="eg-graph-button" onClick={() => { setRemote(false); setProblem(""); }}>Back</button>
             <p>Use direct HTTPS links with byte ranges. Large graphs without embedded positions need a matching index.
-              {" "}{indexGuide} · <a href="https://epgg.github.io/tracks/file-tracks#configure-your-web-server-to-enable-cors"
+              {" "}<FormatsLink /> · {indexGuide} · <a href="https://epgg.github.io/tracks/file-tracks#configure-your-web-server-to-enable-cors"
                 target="_blank" rel="noopener noreferrer">CORS setup</a></p>
           </form> : <>
           {showHprc && <div className="eg-graph-start eg-graph-hprc">
@@ -202,7 +203,7 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
           <div className="eg-graph-start">
             <div>
               <strong>Open your own graph</strong>
-              <p>Select a .gbz.db file with its optional .pathindex.db. Files stay in this tab. {indexGuide}</p>
+              <p>Select a .gbz.db file with its optional .pathindex.db. Files stay in this tab. <FormatsLink /> · {indexGuide}</p>
             </div>
             <button type="button" className={showHprc ? "eg-graph-button" : "eg-graph-button primary"}
               onClick={() => file.current?.click()}>

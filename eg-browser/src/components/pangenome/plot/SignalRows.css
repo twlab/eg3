@@ -38,7 +38,9 @@
 .eg-sig-label > span > b + b { margin-left: 8px; }
 .eg-pg-plot { --sig-plus: #00846e; --sig-minus: #8060b8; }
 [data-theme="dark"] .eg-pg-plot { --sig-plus: #56d4bb; --sig-minus: #c7a6ff; }
-.eg-sig-label > div:last-of-type { font-weight: 600; }
+.eg-sig-label > div:last-of-type { font-weight: 600; overflow-wrap: anywhere; }
+.eg-sig-absent { align-content: center; padding: 4px 10px; font-size: 11px; color: var(--panel-muted); border-bottom: 1px solid var(--panel-line); }
+.eg-sig-custom { fill: var(--panel-accent); }
 .eg-sig-label > span { color: var(--panel-muted); font-size: 10.5px; }
 .eg-sig-track {
   cursor: crosshair;
@@ -67,7 +69,8 @@
   background: var(--panel-bg);
   color: var(--panel-muted);
 }
-.eg-sig-status { left: 4px; }
+.eg-sig-status { left: 4px; max-width: calc(100% - 8px); overflow-wrap: anywhere; }
+.eg-sig-track:has(.eg-sig-status button) .eg-sig-status { position: relative; width: fit-content; top: 0; }
 .eg-sig-status button { font-weight: 600; color: var(--panel-accent); }
 .eg-sig-tip { pointer-events: none; border: 1px solid var(--panel-border); color: var(--panel-text); }
 .eg-sig-track i { position: absolute; inset-block: 0; border-left: 1px solid var(--panel-text); }

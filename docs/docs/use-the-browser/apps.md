@@ -31,6 +31,18 @@ In the Full browser, open **hg38 → Apps → Pangenome**. Choose **Open HPRC v2
 
 Switch between **Linear**, **Tube**, **Variants** and **Sequence**. Pan or zoom the main view to follow a single chromosome interval up to 150 kb inside the graph. **Go to MICB** returns to the example site. The separate **MICB** and **KIR3DL1** buttons under **Try HPRC release 1** use a small bundled graph with different donor contigs.
 
+### Supported pangenome files
+
+| What you have | Format | Where to open it |
+| --- | --- | --- |
+| A graph database | GBZ-base SQLite (`.gbz.db`) | [Open file or Open URL](#open-your-own-graph). Choose the matching reference assembly. |
+| A separate path index | `.pathindex.db` | Select it together with the original version 4 graph. Skip it if the graph already contains path positions. |
+| A quantitative track on a donor assembly | [BigWig](#add-a-custom-bigwig) (`.bw` or `.bigWig`) | **HPRC v2.1 → Signals → Add BigWig**. Choose a local file or direct HTTPS URL for one or both paths. The index is built in. |
+| Published HPRC assays and genes | BigWig and CAT bigGenePred | Use **Signals** or **5mC + genes** to load the built-in tracks. Custom uploads currently accept BigWig only. |
+| Saved measurements | TSV | **Export signals**, **Export CpGs** and **Export site** produce tables for analysis. These are output files. |
+
+A raw `.gbz`, GFA or VCF cannot be opened as a graph database. For data on the **reference** such as an hg38 BigWig, bedGraph, BAM or VCF, use the main [Tracks menu](../tracks/track-categories.md#kinds-of-tracks). The main tracks follow the graph's reference interval.
+
 ### Navigate from either view
 
 In **Linear**, **Tube** and **Variants**, the graph and the main tracks share one reference interval.
@@ -86,7 +98,7 @@ In **hg38 → Apps → Pangenome**, open HPRC v2.1 and choose **Examples → MIC
 1. Open **Signals** to choose **ONT Fiber-seq**, **PacBio Fiber-seq** or **Kinnex RNA**. Close the controls to keep the selected rows. Check **5mC + genes** to add methylation and transcripts.
 2. In **Linear**, **Tube** or **Variants**, hover over a signal to see both donors at the same reference base. The ruler gives the GRCh38 coordinate. Each readout gives the corresponding donor position and original score. Click the signal to inspect the sequence. Drag or scroll to change the region.
 3. Choose **Epigenome** to include signal within inserted sequences. Each row uses its own donor axis. A matching horizontal position can represent different bases on the two axes.
-4. Choose **Export signals** for a TSV of the original intervals clipped to each donor window, including native-only sequence. Coordinates are one-based and inclusive. The reference columns identify the requested window. The native start and end identify each measurement. The file includes the graph identifier, assembly, path, strand, source URL and read status.
+4. Choose **Export signals** for a TSV of the original intervals clipped to each donor window, including native-only sequence. Coordinates are one-based and inclusive. The reference columns identify the requested window. The native start and end identify each measurement. The file includes the graph identifier, assembly, path, strand and read status. Source URLs are included for built-in HPRC tracks only.
 
 **Reading the plots**
 
@@ -96,6 +108,34 @@ In **hg38 → Apps → Pangenome**, open HPRC v2.1 and choose **Examples → MIC
 - When several bases occupy a pixel, the plotted height averages covered bases only. The hover and TSV preserve individual measurements. Visual differences alone cannot establish allele-specific regulation.
 
 Availability varies by sample. To try PacBio Fiber-seq, select **HG01258#1** and **HG01258#2** at the same locus, then choose **PacBio Fiber-seq**. EG3 reads the [HPRC epigenome track list](https://epigenome.humanpangenome.org/data/tracks.tsv) on demand and requests ranges from the [public HPRC Release 2 files](https://registry.opendata.aws/hprc-epigenome/). Your mirror needs the [HPRC assembly catalog](../genomehub.md#hprc) and access to those hosts.
+
+### Add a custom BigWig
+
+Compare a numerical measurement such as ATAC-seq or ChIP-seq signal on the **native coordinates of each haplotype**. This requires the **HPRC v2.1** preset and the [HPRC assembly catalog](../genomehub.md#hprc). The bundled release 1 examples and manually opened graphs use different paths.
+
+#### Try two example files
+
+These tiny files contain **synthetic signed scores** for testing. The heights have no biological interpretation.
+
+1. Download <a href={useBaseUrl('/downloads/pangenome/micb-hap1.bw')} download="micb-hap1.bw">micb-hap1.bw</a> and <a href={useBaseUrl('/downloads/pangenome/micb-hap2.bw')} download="micb-hap2.bw">micb-hap2.bw</a>.
+2. In **hg38 → Apps → Pangenome**, choose **Open at MICB** in the **HPRC release 2** row. Select **Tube → Signals → Add BigWig**.
+3. Enter **Demo score**. Choose the first file for **HG00438#1** and the second for **HG00438#2**. Select **Add signal**.
+
+![Local BigWig inputs for the two HG00438 haplotypes](./img/apps-pangenome-bigwig.png)
+
+4. Click **Signals** to fold the controls. Hover near hg38 **chr6:31502372**. The two donor positions show **8.5** and **−5.25** on a common scale. A thin colored line indicates a recorded zero. A blank section indicates a gap.
+
+![A shared cursor shows positive and negative synthetic scores at the same reference base](./img/apps-pangenome-bigwig-result.png)
+
+#### Prepare your own files
+
+- Use [BigWig](../tracks/file-tracks.md#bigwig) with non-overlapping, finite values on the exact donor assembly. For each contig, use either its full path name (for example, `HG00438#1#CM089172.1`) or its versioned accession (`CM089172.1`). Include only one of those names. The full contig length must match the assembly. A signal in hg38 `chr6` coordinates belongs in **Tracks**.
+- Give each measurement a label. Leave one input blank if only one path has data. If one file contains both paths, choose it for both inputs. Compare values expressed in the same units. EG3 preserves the original signs and does no normalization.
+- For **HTTPS URLs**, use direct links with [CORS](../tracks/file-tracks.md#configure-your-web-server-to-enable-cors) and byte ranges enabled. Redirects, embedded usernames and passwords, and URL fragments are unsupported. Local files stay on your device. EG3 still reads public assembly metadata to verify the contig.
+- Signals follow the selected path names through pan, zoom and reordering. Use the checkbox to hide a signal or **×** to remove it. If you selected the wrong file, remove the signal and add it again. Closing the graph or refreshing clears these assignments.
+- **Linear**, **Tube** and **Variants** show positions mapped to GRCh38. **Epigenome** includes native-only bases. **Export signals** includes the label, original scores and native intervals. Local filenames and custom URLs are omitted. Use a label you are comfortable sharing.
+
+The [example generator](https://github.com/twlab/eg3/blob/main/scripts/pangenome-examples/micb-signals.py) shows how to write these BigWigs with Python.
 
 ### Compare native measurements and count graph walks
 

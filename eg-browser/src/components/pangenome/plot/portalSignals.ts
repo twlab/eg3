@@ -1,7 +1,7 @@
 import type { SiteCatalog } from "@/lib/genomeCatalog";
 import { hprcSignalUrl, loadHprcManifest, type SignalKind } from "@/lib/hprcTracks";
 import { verifiedNativeAssembly, walkCandidate, type NativeCandidate } from "./nativeLocusLink";
-import { readNativeBigWig } from "./nativeMethylationData";
+import { readNativeBigWig, signalIntervals } from "./nativeMethylationData";
 import type { ProfileTrack } from "./nativeProfile";
 import type { SignalInterval } from "./signalProjection";
 
@@ -30,20 +30,7 @@ export async function loadPortalSignal(
     const features = await readNativeBigWig(candidate, url, assembly.size, start, end, signal);
     signal.throwIfAborted();
     if (!features) return { ...unavailable, url };
-    if (features.length > end - start) throw new Error("Too many signal intervals");
-
-    // Keep signed Kinnex values in native strand coordinates. BigWig blocks
-    // can extend past the query. Never fill gaps or double-count overlaps.
-    const percent = kind === "ont" || kind === "pacbio";
-    const records = features.map(feature => {
-      const value = feature.score;
-      if (feature.summary || value === undefined || !Number.isFinite(value) ||
-          (percent && (value < 0 || value > 100))) throw new Error("Invalid signal value");
-      return { start: Math.max(start, feature.start), end: Math.min(end, feature.end), value };
-    }).sort((a, b) => a.start - b.start);
-    for (let i = 1; i < records.length; i++) {
-      if (records[i].start < records[i - 1].end) throw new Error("Overlapping signal intervals");
-    }
+    const records = signalIntervals(features, start, end, kind === "ont" || kind === "pacbio");
     return { status: "ok", url, records };
   } catch {
     signal.throwIfAborted();

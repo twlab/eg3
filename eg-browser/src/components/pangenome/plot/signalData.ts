@@ -1,3 +1,4 @@
+import type { CustomSignal } from "./customSignal";
 import type { ProfileTrack } from "./nativeProfile";
 import type { SignalKind } from "./portalSignals";
 import type { Span } from "./projection";
@@ -11,35 +12,49 @@ export const signalLayers = {
 };
 
 export type SignalLayer = keyof typeof signalLayers;
-export type SignalCache = Record<string, ProfileTrack<SignalInterval>>;
-export type SignalSource = { item: Eligible; kind: SignalKind; key: string };
+export type PlotLayer = SignalLayer | CustomSignal["id"];
+export type SignalCache = Record<string, ProfileTrack<SignalInterval> & { message?: string }>;
+export type SignalSource = { item: Eligible; key: string; name: string } & (
+  { kind: SignalKind; layer: SignalLayer; input?: undefined } |
+  { kind: "custom"; layer: CustomSignal["id"]; input: File | string }
+);
 
-export function signalSources(entries: (Eligible | undefined)[], layers: SignalLayer[]) {
-  const kinds: SignalKind[] = [];
-  for (const layer of layers) {
-    if (layer === "rna") kinds.push("plus", "minus");
-    else kinds.push(layer);
+export function signalSources(entries: (Eligible | undefined)[], layers: SignalLayer[], tracks: CustomSignal[] = []) {
+  const sources: SignalSource[] = [];
+  for (const item of entries) {
+    if (!item) continue;
+    const label = item.donor.label;
+    for (const layer of layers) {
+      const kinds: SignalKind[] = layer === "rna" ? ["plus", "minus"] : [layer];
+      for (const kind of kinds) sources.push({ item, kind, key: label + "/" + kind, layer, name: signalLayers[layer] });
+    }
+    for (const { id, inputs, name } of tracks) {
+      const input = inputs.get(label);
+      if (input) sources.push({ item, kind: "custom", key: label + "/" + id, layer: id, name, input });
+    }
   }
-  return entries.flatMap(item => item ? kinds.map(kind => ({
-    item, kind, key: item.donor.label + "/" + kind,
-  })) : []);
+  return sources;
 }
 
 // Both haplotypes use the same scale for a given assay, including the
 // two native strands of Kinnex. Keep full resolution for the hover values.
 export function prepareSignals(sources: SignalSource[], cache: SignalCache, view: Span, native: boolean) {
   const rows = sources.map(source => {
-    const { item: { map }, key, kind } = source;
+    const { item: { map }, key } = source;
     const file = cache[key];
     const axis = native ? { start: 0, end: map.range.end - map.range.start } : view;
     const records = file?.records ?? [];
     const intervals = native ? nativeSignal(records, map) : projectSignal(records, map, view);
-    const layer: SignalLayer = kind === "plus" || kind === "minus" ? "rna" : kind;
-    return { ...source, layer, file, axis, intervals };
+    return { ...source, file, axis, intervals };
   });
-  const peaks = { rna: 0, ont: 0, pacbio: 0 };
+  const peaks: Record<PlotLayer, number> = { rna: 0, ont: 0, pacbio: 0 };
+  const signed = new Set<PlotLayer>(["rna"]);
   for (const { layer, intervals } of rows) {
-    for (const { value } of intervals) peaks[layer] = Math.max(peaks[layer], Math.abs(value));
+    peaks[layer] ??= 0;
+    for (const { value } of intervals) {
+      peaks[layer] = Math.max(peaks[layer], Math.abs(value));
+      if (value < 0) signed.add(layer);
+    }
   }
   // Round up at two significant digits. A flat zero still has a baseline.
   function scale(peak: number) {
@@ -47,7 +62,8 @@ export function prepareSignals(sources: SignalSource[], cache: SignalCache, view
     const factor = 10 ** (1 - Math.floor(Math.log10(peak)));
     return Math.ceil(peak * factor) / factor;
   }
-  return { rows, maxima: { rna: scale(peaks.rna), ont: scale(peaks.ont), pacbio: scale(peaks.pacbio) } };
+  for (const layer of Object.keys(peaks) as PlotLayer[]) peaks[layer] = scale(peaks[layer]);
+  return { rows, maxima: peaks, signed };
 }
 
 export type SignalPlotData = ReturnType<typeof prepareSignals>;
@@ -84,13 +100,16 @@ export function signalTSV(data: SignalPlotData, reference: string, view: Span, h
   const chunks = [["graph_hash", "reference", "ref_window_start_1based", "ref_window_end_1based",
     "path", "assembly", "native_contig", "path_orientation", "assay", "native_strand",
     "native_start_1based", "native_end_1based", "value", "status", "source"].join("\t") + "\n"];
-  for (const { item: { donor, map }, file, layer, kind } of data.rows) {
+  for (const { item: { donor, map }, file, layer, kind, name } of data.rows) {
     if (!file) throw new Error("Signal still loading");
     const strand = kind === "plus" ? "+" : kind === "minus" ? "-" : "";
-    const assay = layer === "rna" ? "Kinnex signal" : signalLayers[layer] + " accessible %";
+    // A fixed prefix also keeps user labels from becoming spreadsheet formulas.
+    const assay = kind === "custom" ? "BigWig · " + name.replace(/\s+/g, " ")
+      : layer === "rna" ? "Kinnex signal" : name + " accessible %";
     const prefix = [hash, reference, view.start + 1, view.end, donor.label, donor.id, donor.contig,
       map.reverse ? "-" : "+", assay, strand].join("\t") + "\t";
-    const suffix = "\t" + file.url + "\n";
+    const source = kind === "custom" ? "Custom BigWig" : file.url;
+    const suffix = "\t" + source + "\n";
     let block = "";
     if (!file.records.length) block = prefix + "\t\t\t" + (file.status === "ok" ? "no data" : file.status) + suffix;
     for (const record of file.records) {

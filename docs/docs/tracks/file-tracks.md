@@ -555,6 +555,8 @@ Numerical tracks show a value along the genome, such as ChIP-seq signal or conse
 
 ### bigWig {#bigwig}
 
+For an HPRC haplotype, [add a custom BigWig in Pangenome](../use-the-browser/apps.md#add-a-custom-bigwig). See [supported pangenome files](../use-the-browser/apps.md#supported-pangenome-files) for graph and index formats. The steps below apply to tracks on the current assembly.
+
 `bigWig` is a popular binary format of numerical values over genomic coordinates. See the [UCSC bigWig](https://genome.ucsc.edu/goldenpath/help/bigWig.html) page to learn more.
 
 ![A bigWig track of CTCF ChIP-seq](./img/file-tracks-bigwig.png)

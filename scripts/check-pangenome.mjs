@@ -37,6 +37,8 @@ export async function checkPangenome(browser, dist, site) {
     await button("Pangenome").click();
     await button("MICB").waitFor();
     await button("Open HPRC v2.1").waitFor();
+    assert.equal(await pane.getByRole("link", { name: "Supported formats" }).getAttribute("href"),
+      "https://epgg.github.io/use-the-browser/apps#supported-pangenome-files");
     assert.equal(await pane.getByRole("link", { name: "MICB tutorial" }).getAttribute("href"),
       "https://github.com/twlab/eg-pangenome-demo");
     assert.equal(await pane.getByRole("link", { name: "Build a path index" }).getAttribute("href"),
@@ -417,6 +419,7 @@ async function checkPathIndex(page, pane, graph, index, presetIndex) {
   // The preset is available on mirrors without a release 2 assembly catalog.
   // A selected assay must never fall back to reference or unverified data.
   await button("Signals").click();
+  assert.equal(await button("Add BigWig").isDisabled(), true);
   const fiber = pane.getByLabel("ONT Fiber-seq", { exact: true });
   const rna = pane.getByLabel("Kinnex RNA", { exact: true });
   assert.equal(await fiber.isChecked(), false);

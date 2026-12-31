@@ -4,11 +4,15 @@ import { genArkBase } from "wuepgg3-track/src/genome-hub/genark.mjs";
 import { originalBigWigRecords } from "wuepgg3-track/src/getRemoteData/readerRequest";
 import type { SiteCatalog } from "@/lib/genomeCatalog";
 import { verifiedNativeAssembly, type NativeCandidate } from "./nativeLocusLink";
+import type { SignalInterval } from "./signalProjection";
 
 export function nativeFile(url: string, signal: AbortSignal) {
-  return new RemoteFile(url, {
-    async fetch(input, init) {
-      const response = await fetch(input, {
+  // RemoteFile includes its source in retry warnings and wrapped errors.
+  // Supply the actual URL only to fetch so signed links stay out of logs.
+  return new RemoteFile("native track", {
+    async fetch(_input, init) {
+      if (!new Headers(init?.headers).has("range")) throw new Error("Expected a native track byte range");
+      const response = await fetch(url, {
         ...init, credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", signal,
       });
       if (response.status !== 206) {
@@ -31,6 +35,13 @@ export async function readNativeBigWig(
   const id = header.refsByName[name];
   const ref = header.refsByNumber[id];
   if (header.fileType !== "bigwig" || ref?.name !== name || ref.id !== id || ref.length !== size) return;
+  return readBigWigWindow(reader, ref, start, end, signal);
+}
+
+export async function readBigWigWindow(
+  reader: BigWig, ref: { name: string; id: number; length: number }, start: number, end: number, signal: AbortSignal,
+) {
+  const { name, id, length: size } = ref;
   signal.throwIfAborted();
   const records = await reader.getFeatures(name, start, end, { ...originalBigWigRecords, signal });
   signal.throwIfAborted();
@@ -41,6 +52,25 @@ export async function readNativeBigWig(
         record.start < 0 || record.start >= record.end || record.end > size) throw new Error("Invalid BigWig interval");
     return record.end > start && record.start < end;
   });
+}
+
+// Preserve signed scores and measured zero. BigWig blocks can extend past
+// the query. Clip to the donor window without filling gaps or counting twice.
+export function signalIntervals(
+  features: Feature[], start: number, end: number, percent = false,
+): SignalInterval[] {
+  if (features.length > end - start) throw new Error("Too many intervals for this window.");
+
+  const records = features.map(feature => {
+    const value = feature.score;
+    if (feature.summary || value === undefined || !Number.isFinite(value) ||
+        (percent && (value < 0 || value > 100))) throw new Error("Expected original, finite BigWig scores.");
+    return { start: Math.max(start, feature.start), end: Math.min(end, feature.end), value };
+  }).sort((a, b) => a.start - b.start);
+  for (let i = 1; i < records.length; i++) {
+    if (records[i].start < records[i - 1].end) throw new Error("BigWig intervals overlap.");
+  }
+  return records;
 }
 
 export function nativePercentage(call: Feature) {
