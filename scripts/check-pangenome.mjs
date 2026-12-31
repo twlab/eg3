@@ -177,6 +177,17 @@ async function checkGraphNavigation(page, pane) {
   assert.ok(Math.abs(pan.start - zoom.start - 120 * zoom.length / plot.width) <= 2);
   assert.equal(await pane.locator(".eg-seq").count(), 0);
 
+  // Test a tap independently of the fast swipe below. Target a known
+  // substitution because Chrome can retarget a midpoint tap to a nearby marker.
+  const marker = tube.locator("rect").filter({ hasText: "31,505,169" });
+  await marker.tap();
+  const position = pane.getByLabel("Reference position");
+  await position.waitFor();
+  assert.equal(await position.inputValue(), "31,505,169");
+  assert.equal(await page.locator(".region-button").first().innerText(), pan.label);
+  await pane.getByRole("button", { name: "Tube", exact: true }).click();
+  await marker.waitFor();
+
   // Start on an SVG child. Moving implicit touch capture from the path
   // to the chart used to cancel the drag as the finger left the path.
   const point = await tube.locator("path").first().evaluate(path => {
@@ -195,8 +206,9 @@ async function checkGraphNavigation(page, pane) {
   assert.equal(touched.length, pan.length);
   assert.ok(Math.abs(pan.start - touched.start - 80 * pan.length / plot.width) <= 2);
   assert.equal(await pane.locator(".eg-seq").count(), 0);
-  await tube.tap();
-  await pane.getByLabel("Reference position").waitFor();
+  await marker.click();
+  await position.waitFor();
+  assert.equal(await position.inputValue(), "31,505,169");
   assert.equal(await page.locator(".region-button").first().innerText(), touched.label);
 }
 
