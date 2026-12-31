@@ -1,0 +1,36 @@
+.eg-pg-key .eg-figure-open { font-size: 12px; min-height: 23px; padding: 1px 6px; }
+.eg-graph-share.eg-figure-dialog {
+  width: min(900px, 94vw);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.eg-figure-dialog:not(:has(.eg-figure-preview)) { width: min(440px, 94vw); }
+.eg-figure-dialog p[role="alert"] { padding: 4px 10px; overflow-wrap: anywhere; }
+.eg-figure-preview {
+  max-height: 55dvh;
+  overflow: auto;
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  background: var(--panel-header);
+}
+.eg-figure-preview img { display: block; width: 100%; height: auto; }
+.eg-figure-options, .eg-figure-options label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.eg-figure-options + .eg-figure-options {
+  border-top: 1px solid var(--panel-line);
+  padding-top: 10px;
+}
+.eg-figure-dialog .eg-figure-options .eg-graph-button:first-of-type {
+  margin-left: auto;
+  min-height: 32px;
+  min-width: 130px;
+  justify-content: center;
+}
+@media (max-width: 460px) {
+  .eg-figure-dialog .eg-figure-options .eg-graph-button { width: 100%; }
+  .eg-graph-share.eg-figure-dialog { padding: 12px; }
+}

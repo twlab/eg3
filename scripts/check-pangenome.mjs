@@ -54,6 +54,7 @@ export async function checkPangenome(browser, dist, site) {
     assert.equal(await pane.getByRole("button", { name: "Signals" }).count(), 0);
     const reads = () => requests.filter(name => /\.db$/.test(name)).length;
     const before = reads();
+    await checkMicbFigure(page, pane);
     // Follow a change from the drawing into native, reverse-strand DNA.
     await pane.locator(".eg-pg-signal g").filter({ hasText: "31,502,371" }).first().click();
     const seq = pane.getByRole("region", { name: "Haplotype sequences" });
@@ -144,6 +145,39 @@ export async function checkPangenome(browser, dist, site) {
   } finally {
     await context.close();
   }
+}
+
+async function checkMicbFigure(page, pane, unavailable = false) {
+  const dialog = page.getByRole("dialog", { name: "Export figure" });
+  const download = async format => {
+    const file = page.waitForEvent("download");
+    await dialog.getByRole("button", { name: "Download " + format }).click();
+    return readFileSync(await (await file).path());
+  };
+  const geometry = await pane.locator(".eg-pg-signal path, .eg-pg-tube path").first().getAttribute("d");
+  await pane.getByRole("button", { name: "Export figure", exact: true }).click();
+  const svg = (await download("SVG")).toString();
+  assert.doesNotMatch(svg, /<script|<foreignObject|<image|href=|\son\w+=|https:\/\/|var\(--|NaN|Infinity/i);
+  assert.ok(geometry && svg.includes(`d="${geometry}"`));
+  const { labels, size } = await page.evaluate(source => {
+    const doc = new DOMParser().parseFromString(source, "image/svg+xml");
+    const root = doc.documentElement;
+    if (root.localName !== "svg" || doc.querySelector("parsererror")) throw Error("Invalid SVG");
+    return { labels: Array.from(doc.querySelectorAll("text"), t => t.textContent).join(" "),
+      size: [root.width.baseVal.value, root.height.baseVal.value] };
+  }, svg);
+  assert.match(labels, /HG00438#1/);
+  assert.match(labels, /HG00438#2/);
+  assert.match(labels.replaceAll(",", ""), /31502001/);
+  if (unavailable) assert.match(labels, /unavailable|no matching/i);
+  else {
+    await dialog.getByLabel("PNG scale").selectOption("3");
+    const png = await download("PNG");
+    assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], size.map(n => n * 3));
+  }
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
 }
 
 async function checkSharedView(context, link) {
@@ -449,6 +483,7 @@ async function checkPathIndex(page, pane, graph, index, presetIndex) {
   assert.equal(await overlay.isChecked(), false);
   await overlay.check();
   await pane.getByText(/HPRC release 2 genome catalog unavailable/).first().waitFor();
+  await checkMicbFigure(page, pane, true);
   for (const mode of ["Variants", "Linear"]) {
     await button(mode).click();
     assert.equal(await overlay.isChecked(), true);

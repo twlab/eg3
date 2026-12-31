@@ -15,6 +15,7 @@ interface Props extends Span {
   entries: (Eligible | undefined)[];
   cpg: number[];
   signals: SignalTracks;
+  exportFigure: React.ReactNode;
   reference: string;
   haplotypes: string[];
   sourceHash?: string;
@@ -110,7 +111,8 @@ function ProfileLane({ item, profile, save, inspect, start, end, signals }: Span
     return data[lo] && Math.abs(pos - data[lo].at) * rect.width <= 9000 ? lo : undefined;
   }
 
-  return <div className="eg-profile-row" data-phase={donor.label.split("#")[1]}>
+  return <div className="eg-profile-row" data-figure-row="profile" aria-busy={loading}
+    data-failed={error || undefined} data-phase={donor.label.split("#")[1]}>
     <div className="eg-profile-label">
       <strong>{donor.label}</strong>
       <span>{donor.contig} {reverse ? "−" : "+"}</span>
@@ -154,7 +156,7 @@ function ProfileLane({ item, profile, save, inspect, start, end, signals }: Span
   </div>;
 }
 
-export default function Epigenome({ entries, cpg, signals, reference, haplotypes, start, end, sourceHash, profiles, save, inspect }: Props) {
+export default function Epigenome({ exportFigure, entries, cpg, signals, reference, haplotypes, start, end, sourceHash, profiles, save, inspect }: Props) {
   const [error, setError] = useState(false);
   const loaded = entries.flatMap(entry => {
     if (!entry) return [];
@@ -175,12 +177,13 @@ export default function Epigenome({ entries, cpg, signals, reference, haplotypes
       <button type="button" className="eg-graph-button" disabled={!cpg.length} onClick={() => inspect(cpg[0])}>Inspect CpG substitutions ({cpg.length})</button>
       <button type="button" className="eg-graph-button" onClick={download} disabled={!loaded.length || loaded.length < entries.filter(Boolean).length}>Export CpGs</button>
       {signals.actions}
+      {exportFigure}
     </div>
     {error && <p role="alert">Could not save CpGs. Check your download settings.</p>}
     <div className="eg-profile-axis"><b>{reference}</b><div><span>{num(start + 1)}</span><span>{num(end)}</span></div></div>
     {entries.map((item, i) => item ? <ProfileLane signals={signals} item={item} key={item.donor.label}
       profile={profiles[item.donor.label]} save={save} inspect={inspect} start={start} end={end} />
-      : <p className="eg-graph-message" key={i}>{haplotypes[i]} · {siteCatalog?.hprc
+      : <p className="eg-graph-message" data-figure-row="unavailable" data-path={haplotypes[i]} key={i}>{haplotypes[i]} · {siteCatalog?.hprc
         ? "Choose one complete donor interval up to 150 kb with a matching assembly."
         : "The HPRC release 2 genome catalog is unavailable on this site."}</p>)}
     <div className="eg-profile-note">Ribbons link GRCh38 to each native axis. Click a mapped CpG for sequence. CAT shows up to three transcripts.</div>

@@ -81,6 +81,7 @@ function Track({ item, profile, start, end, save, inspect, native, cursor, point
     return closestMark(marks, start - 1 + width * (e.clientX - rect.left) / rect.width, 6 * width / rect.width);
   }
   return <div className="eg-oh-track" role="group" aria-label={label + " aligned methylation"}
+    data-figure-row="methylation" aria-busy={loading} data-failed={error || undefined}
     data-measured={measured} data-native-only={nativeOnly}>
     <svg viewBox="0 0 1000 64" preserveAspectRatio="none">
       <path className="eg-oh-guides" d="M0 7H1000M0 24H1000M0 42H1000" />
@@ -123,13 +124,13 @@ export default function HaplotypeOverlay(props: Props) {
   function strip(i: number, name?: ReactNode) {
     const lane = lanes[i];
     const item = entries[lane.color - 1];
-    return <div key={"assay-" + i} className="eg-oh-row" data-lane={lane.color}>
+    return <div key={"assay-" + i} className="eg-oh-row" data-figure-row={name ? "donor" : undefined} data-index={i} data-lane={lane.color}>
       {(overlay || !item) && <>
         <div className="eg-oh-label">{name}
           {overlay && <><strong>5mC</strong><span>100%</span><span>0%</span></>}
         </div>
         {item ? <Track {...{ start, end, inspect, native, save, point, cursor, item }} profile={profiles[lane.label]} />
-          : <div className="eg-oh-unavailable">{siteCatalog?.hprc
+          : <div className="eg-oh-unavailable" data-figure-row="unavailable">{siteCatalog?.hprc
             ? "No unique, complete donor interval with a matching assembly."
             : "HPRC release 2 genome catalog unavailable."}</div>}
       </>}
