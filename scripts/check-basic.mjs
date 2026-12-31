@@ -70,6 +70,13 @@ try {
   assert.deepEqual(errors, []);
   console.log("Basic mirror loaded hg38, skipped dynamic and 3D files, hid Export Movie and zoomed the ruler.");
 
+  // The reference interval stays usable on a mirror without the graph module.
+  await page.goto(site + "?genome=hg38&position=chr6:31502001-31505200#pangenome=1.example");
+  await page.getByText(/Use the Full browser to see it/).waitFor();
+  assert.equal(new URL(page.url()).hash, "");
+  assert.equal(await page.locator(".region-button").first().innerText(), "chr6:31502001-31505200");
+  assert.equal(await page.getByRole("region", { name: "Pangenome" }).count(), 0);
+
   // Serve the actual standalone module to a host with the same mixed hub.
   const zip = unzipSync(readFileSync("dist/eg3-embed-basic.zip"));
   for (const name of ["embed.js", "embed.d.ts", "api.d.ts", "index.html", "gencode-v50-hg38.json",

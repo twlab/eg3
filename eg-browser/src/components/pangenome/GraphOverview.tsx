@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { density, densityScale, overviewBin, overviewWindow, type ChromosomeSummary, type OverviewData, type Metric } from "./overview";
+import type { DensityView } from "./sharedView";
 import { displayRegion, type Locus } from "./comparison";
 import "./GraphOverview.css";
 
 interface Props {
+  density: DensityView;
+  onDensity: (view: DensityView) => void;
   sourceHash?: string;
   lengths: Map<string, number>;
   locus?: Locus;
@@ -54,18 +57,22 @@ function Strip({ chr, size, metric, max, bin, bars, point, choose }: {
   </svg>;
 }
 
-function Atlas({ data, locus, jump, lengths }: Props & { data: OverviewData }) {
+function Atlas({ data, locus, jump, lengths, density: settings, onDensity }: Props & { data: OverviewData }) {
   const { chromosomes, binSize: size } = data;
-  const [metric, setMetric] = useState<Metric>("branches");
-  const [pinned, pin] = useState<Selection | null>();
+  const { metric, pin } = settings;
+  const pinnedChr = pin && chromosomes.find(c => c.name === pin.contig);
+  const pinned = pin && pinnedChr && pin.bin < pinnedChr.called.length ? { chr: pinnedChr, bin: pin.bin } : null;
   const [hover, point] = useState<Selection>();
   const max = useMemo(() => densityScale(data, metric), [data, metric]);
   const current = chromosomes.find(c => c.name === locus?.contig);
   const around = current && locus ? { chr: current, bin: Math.floor((locus.start + locus.end - 1) / (2 * size)) } : undefined;
-  const selected = pinned === undefined && locus && locus.end - locus.start > 150000 ? around : pinned;
+  const selected = pin === undefined && locus && locus.end - locus.start > 150000 ? around : pinned;
   const footer = hover || selected;
   const longest = Math.max(...chromosomes.map(c => c.length));
-  const choose = (s: Selection | null) => { pin(s); point(undefined); };
+  const choose = (s: Selection | null) => {
+    onDensity({ metric, pin: s && { contig: s.chr.name, bin: s.bin } });
+    point(undefined);
+  };
   const plot = { size, metric, max, point, choose };
   const chr = selected?.chr;
   const bin = selected?.bin ?? 0;
@@ -80,7 +87,7 @@ function Atlas({ data, locus, jump, lengths }: Props & { data: OverviewData }) {
         <option value="">All chromosomes</option>
         {chromosomes.map(c => <option key={c.name}>{c.name}</option>)}
       </select>
-      <select aria-label="Graph density metric" value={metric} onChange={e => setMetric(e.target.value as Metric)}>
+      <select aria-label="Graph density metric" value={metric} onChange={e => onDensity({ metric: e.target.value as Metric, pin })}>
         <option value="branches">Branch points / kb</option><option value="nodes">Node ends / kb</option>
       </select>
       <span className="eg-atlas-scale">0 <span>{palette.map(color => <i key={color} style={{ background: color }} />)}</span>

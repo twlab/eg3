@@ -20,6 +20,10 @@ Anyone with the link can see the view and its track URLs. The Browser host also 
 
 Recipients need access to the track data. The link leaves out local files and tracks that depend on them, including composite tracks with a local component.
 
+### Share a graph comparison
+
+For a built-in HPRC graph, choose [**Pangenome → Share view**](./apps.md#share-a-pangenome-view) to send the selected haplotypes, interval and display. You can include public annotation URLs. This link opens the comparison with the default genome tracks and leaves out your other session data.
+
 ### Share a custom genome
 
 To use a view link, recipients need the same custom assembly installed. If they need the assembly too, choose how to send it. Both options create a ZIP on your device without uploading files. Neither includes remote tracks.

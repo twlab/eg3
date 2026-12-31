@@ -24,6 +24,8 @@ interface QueryProps {
   lanes: string[];
   mode: Mode;
   onInspect: () => void;
+  site?: number;
+  setSite: (site: number) => void;
   overlay: boolean;
   layers: SignalLayer[];
   custom: CustomSignal[];
@@ -34,7 +36,6 @@ interface QueryProps {
 }
 
 function GraphQuery({ reader, path, locus, lanes, mode, ...display }: QueryProps & { fragment: PathFragment }) {
-  const [focus, setFocus] = useState<{ path: HaplotypeSummary; site: number }>();
   const request = useMemo(() => ({
     sample: path.sample, haplotype: path.haplotype, contig: path.contig,
     start: locus.start, end: locus.end, haplotypes: lanes,
@@ -61,8 +62,7 @@ function GraphQuery({ reader, path, locus, lanes, mode, ...display }: QueryProps
   if (reply?.request !== request) return <p role="status">Reading graph…</p>;
   if (!reply.result) return <p role="alert">{reply.error}</p>;
   return <PlotBoundary key={JSON.stringify(request)}>
-    <GraphPlot {...display} site={focus?.path === path ? focus.site : undefined}
-      setSite={site => setFocus({ path, site })} graph={reply.result} start={locus.start} end={locus.end} mode={mode}
+    <GraphPlot {...display} graph={reply.result} start={locus.start} end={locus.end} mode={mode}
       reference={pathKey(path) + "#" + path.contig} haplotypes={lanes} />
   </PlotBoundary>;
 }
