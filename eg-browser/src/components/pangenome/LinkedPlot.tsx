@@ -3,6 +3,7 @@ import type { GraphReader } from "./gbz/client";
 import type { HaplotypeSummary, PathBounds, PathFragment } from "./gbz/bounds";
 import type { SubgraphJson } from "./gbz/subgraph";
 import { checkCoverage, coveredWindow, displayRegion, pathKey, type Locus, type Mode } from "./comparison";
+import type { CustomSignal } from "./plot/customSignal";
 import type { SignalLayer } from "./plot/signalData";
 import GraphPlot from "./plot/GraphPlot";
 
@@ -25,6 +26,7 @@ interface QueryProps {
   onInspect: () => void;
   overlay: boolean;
   layers: SignalLayer[];
+  custom: CustomSignal[];
   onNative: () => void;
   hprc: boolean;
   sourceHash?: string;

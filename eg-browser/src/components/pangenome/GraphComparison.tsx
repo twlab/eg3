@@ -3,7 +3,9 @@ import type { GraphReader, GraphSummary } from "./gbz/client";
 import { graphChoices, initialLanes, modes, type Mode, type Example, type Locus } from "./comparison";
 import Walks from "./plot/Walks";
 import GraphOverview from "./GraphOverview";
-import { signalLayers, type SignalLayer } from "./plot/signalData";
+import type { SignalLayer } from "./plot/signalData";
+import { activeSignals, type CustomSignal } from "./plot/customSignal";
+import SignalControls from "./plot/SignalControls";
 import LinkedPlot from "./LinkedPlot";
 
 export type OpenGraph = {
@@ -28,6 +30,8 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
   const [reference, setReference] = useState<string | undefined>(preset?.reference);
   const [overlay, setOverlay] = useState<boolean>();
   const [signals, setSignals] = useState<SignalLayer[]>([]);
+  const [custom, setCustom] = useState<CustomSignal[]>([]);
+  const [nextId, setNextId] = useState(1);
   const [showSignals, setShowSignals] = useState(false);
   const [overview, setOverview] = useState(false);
   const [mode, setMode] = useState<Mode>("linear");
@@ -39,6 +43,8 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
   }, [all, reference, refs]);
   const defaults = useMemo(() => initialLanes(options), [options]);
   const lanes = selected ?? defaults;
+  const active = useMemo(() => activeSignals(custom, lanes), [custom, lanes]);
+  const count = signals.length + active.length;
   const paths = reference && refs.get(reference);
   if (!refs.size) return <p role="alert">No indexed reference shares a contig with {assembly}. Check the assembly or open another graph.</p>;
   // A shared contig name does not establish assembly identity.
@@ -127,9 +133,9 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
           <input type="checkbox" checked={!!overlay} onChange={e => setOverlay(e.target.checked)} />5mC + genes
         </label>}
       {canShowSignals && <button type="button" className="eg-graph-button eg-sig-toggle"
-        aria-expanded={showSignals} aria-label="Signals" title="Fiber-seq accessibility and Kinnex expression"
+        aria-expanded={showSignals} aria-label="Signals" title="Fiber-seq, Kinnex RNA and custom BigWigs"
         onClick={() => setShowSignals(!showSignals)}>
-        Signals{signals.length > 0 && <b>{signals.length}</b>} {showSignals ? "▴" : "▾"}
+        Signals{count > 0 && <b>{count}</b>} {showSignals ? "▴" : "▾"}
       </button>}
       {!wide && <div className="eg-graph-group" role="group" aria-label="Graph display">
         {displays.map(name => <button key={name} type="button" aria-pressed={!map && mode === name}
@@ -140,14 +146,11 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
           }}>{name[0].toUpperCase() + name.slice(1)}</button>)}
       </div>}
     </div>
-    {canShowSignals && showSignals && <div className="eg-sig-options" role="group" aria-label="Haplotype signals">
-      {(Object.keys(signalLayers) as SignalLayer[]).map(layer => <label key={layer}>
-        <input type="checkbox" checked={signals.includes(layer)}
-          onChange={e => setSignals(e.target.checked ? [...signals, layer] : signals.filter(s => s !== layer))} />
-        {signalLayers[layer]}
-      </label>)}
-      <span>HPRC · Availability varies by donor</span>
-    </div>}
+    {canShowSignals && showSignals && <SignalControls lanes={lanes} layers={signals} setLayers={setSignals}
+      tracks={custom} nextId={nextId} setTracks={tracks => {
+        if (tracks.length > custom.length) setNextId(nextId + 1);
+        setCustom(tracks);
+      }} />}
     {map ? <GraphOverview sourceHash={graph.summary.sourceHash} locus={locus} lengths={lengths}
         jump={target => { setOverview(false); setMode("linear"); jump(target); }} />
       : !locus ? <p role="status">Choose a single chromosome interval in the main browser to follow it here.</p>
@@ -156,7 +159,7 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
         reader={graph.reader} locus={locus} lanes={lanes} sourceHash={graph.summary.sourceHash} />
       : <LinkedPlot reader={graph.reader} path={path} length={lengths.get(path.contig)!} locus={locus}
         jump={jump} mode={mode} lanes={lanes} onInspect={() => setMode("sequence")}
-        layers={signals} overlay={hprc && !!overlay} onNative={() => setMode("epigenome")}
+        layers={signals} custom={active} overlay={hprc && !!overlay} onNative={() => setMode("epigenome")}
         hprc={hprc} sourceHash={graph.summary.sourceHash} />}
   </>;
 }

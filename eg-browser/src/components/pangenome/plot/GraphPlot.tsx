@@ -9,6 +9,7 @@ import Epigenome, { type ProfileCache } from "./Epigenome";
 import type { NativeProfile } from "./nativeProfile";
 import { useProfileProjection } from "./useNativeProfiles";
 import { useSignalTracks } from "./useSignalTracks";
+import type { CustomSignal } from "./customSignal";
 import type { SignalLayer } from "./signalData";
 import HaplotypeOverlay from "./HaplotypeOverlay";
 import GraphNavigation from "./GraphNavigation";
@@ -26,6 +27,7 @@ interface GraphPlotProps {
   onInspect: () => void;
   overlay: boolean;
   layers: SignalLayer[];
+  custom: CustomSignal[];
   onNative: () => void;
   site?: number;
   setSite: (site: number) => void;
@@ -189,7 +191,7 @@ function useGraphAxis(visible: boolean) {
   return { chart, divisions };
 }
 
-export default function GraphPlot({ graph, start, end, reference, haplotypes, mode, onInspect, overlay, layers, onNative, site, setSite, ...display }: GraphPlotProps) {
+export default function GraphPlot({ graph, start, end, reference, haplotypes, mode, onInspect, overlay, layers, custom, onNative, site, setSite, ...display }: GraphPlotProps) {
   const rows = useMemo(() => project(graph, { start, end }, reference, haplotypes),
     [graph, start, end, reference, haplotypes]);
   const [detail, setDetail] = useState<{ rows: Lane[]; text: string }>();
@@ -198,11 +200,11 @@ export default function GraphPlot({ graph, start, end, reference, haplotypes, mo
   const save = useCallback((key: string, profile: NativeProfile) =>
     setProfiles(previous => ({ ...previous, [key]: profile })), []);
   const { chart, divisions: count } = useGraphAxis(!!rows.length && mode !== "sequence" && mode !== "epigenome");
-  const showTracks = overlay || layers.length > 0;
+  const showTracks = overlay || layers.length > 0 || custom.length > 0;
   const native = mode === "epigenome";
   const { entries, cpg } = useProfileProjection({ graph, reference, haplotypes, start, end },
     mode !== "sequence" && (native || showTracks));
-  const signals = useSignalTracks(entries, layers, native, start, end, reference, display.sourceHash);
+  const signals = useSignalTracks(entries, layers, custom, native, start, end, reference, display.sourceHash);
   if (!rows.length) return <p role="status">The graph has no reference segment here.</p>;
   if (mode === "epigenome" && display.hprc) return <Epigenome entries={entries} cpg={cpg} signals={signals} start={start} end={end} reference={reference}
     haplotypes={haplotypes} sourceHash={display.sourceHash} inspect={choose} profiles={profiles} save={save} />;
