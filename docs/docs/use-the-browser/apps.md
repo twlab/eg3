@@ -231,6 +231,8 @@ The [Python example generator](https://github.com/twlab/eg3/blob/main/scripts/pa
 
 ![Nine walks across the insertion boundary with the two HG00438 paths identified](./img/apps-pangenome-insertion-walks.png)
 
+To see these same two ONT tracks alongside the public pairwise alignments, [open the matched GenomeAlign example](comparative-browsing.md#compare-hg00438-at-micb).
+
 For your own region, zoom to at most 3,200 bp for **Walks**. Select an interval or use **Insertion after** with a one-based reference position. Counts include sample haplotypes that unambiguously span both anchors. Reference paths, incomplete traversals and ambiguous matches are excluded. Counts describe the selected graph and can depend on the anchors. They do not estimate population frequencies. The MICB examples restore both HG00438 paths.
 
 ### Compare methylation across a graph walk
