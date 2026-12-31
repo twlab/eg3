@@ -2,12 +2,13 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import type { SubgraphJson } from "../gbz/subgraph";
 import { project } from "./projection";
-import type { Change, Lane } from "./projection";
+import type { Change, Lane, Span } from "./projection";
 import type { Locus, Mode } from "../comparison";
 import { baseSite, changeSite } from "./sequence";
 import Epigenome, { type ProfileCache } from "./Epigenome";
 import type { NativeProfile } from "./nativeProfile";
 import HaplotypeOverlay from "./HaplotypeOverlay";
+import GraphNavigation from "./GraphNavigation";
 import SequenceView from "./SequenceView";
 import "./GraphPlot.css";
 
@@ -15,6 +16,7 @@ interface GraphPlotProps {
   graph: SubgraphJson;
   start: number;
   end: number;
+  fragment: Span;
   reference: string;
   haplotypes: string[];
   mode: Mode;
@@ -220,6 +222,8 @@ export default function GraphPlot({ graph, start, end, reference, haplotypes, mo
       <Signal lane={lane} x={x} variants={mode === "variants"} select={select} inspect={inspect(lane)} />
     </div>}
   </div>);
+  const navigation = (snap?: number) => <GraphNavigation key={mode} start={start} end={end}
+    contig={rows[0].contig!} fragment={display.fragment} jump={display.jump} snap={snap} />;
   const tube = mode === "tube" && <svg className="eg-pg-tube" onClick={atPointer}
     viewBox={`0 0 1000 ${tubeHeight}`} preserveAspectRatio="none"
     style={paired ? undefined : { gridRow: "2 / span " + rows.length }} aria-label="Selected graph paths">
@@ -235,15 +239,15 @@ export default function GraphPlot({ graph, start, end, reference, haplotypes, mo
             {number(start + 1 + Math.round(i * (end - start - 1) / (divisions || 1)))}
           </span>)}
       </div>
-      {overlay ? <HaplotypeOverlay {...{ graph, reference, haplotypes, profiles, save, start, end, chartRows, tube }}
-        lanes={rows} inspect={choose} native={onNative} /> : <>{chartRows}{tube}</>}
+      {overlay ? <HaplotypeOverlay {...{ graph, reference, haplotypes, profiles, save, start, end, chartRows, tube, navigation }}
+        lanes={rows} inspect={choose} native={onNative} /> : <>{chartRows}{tube}{navigation()}</>}
     </div>
     <div className="eg-pg-key">
       {detail?.rows === rows ? detail.text : (mode === "tube" ? "Curves mark differences from the reference."
         : kinds.map(kind => <span key={kind}><i style={{ background: "var(--pg-" + kind + ")" }} />{kind}</span>))}
       {overlay && <><span>ONT 5mC · 0–100%</span><span><i className="eg-oh-gain" />CpG gain</span><span><i className="eg-oh-loss" />CpG loss</span>
         <span><i className="eg-oh-missing" />No score</span></>}
-      <span className="eg-pg-hint">{overlay ? "Click a CpG or path for sequence" : "Click a path to inspect bases"}</span>
+      <span className="eg-pg-hint">Drag to pan · Scroll to zoom · Click to inspect</span>
     </div>
   </div>;
 }

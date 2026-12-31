@@ -31,6 +31,19 @@ In the Full browser, open **hg38 → Apps → Pangenome**. Choose **Open HPRC v2
 
 Switch between **Linear**, **Tube**, **Variants** and **Sequence**. Pan or zoom the main view to follow a single chromosome interval up to 150 kb inside the graph. **Go to MICB** returns to the example site. The separate **MICB** and **KIR3DL1** buttons under **Try HPRC release 1** use a small bundled graph with different donor contigs.
 
+### Navigate from either view
+
+In **Linear**, **Tube** and **Variants**, the graph and the main tracks share one reference interval.
+
+- Move the pointer over a track or graph row to see the same reference position in both views. Hovering over a methylation bar snaps the guide to the CpG midpoint and displays the first base of the pair.
+- Drag horizontally on the graph or its ruler. The preview shows the destination. Release to move both views, or press **Escape** to cancel.
+- Scroll up to zoom in around the pointer or down to zoom out. **Undo** returns to the previous region. Graph gestures stay inside the current reference fragment and stop at 150 kb. Use the main browser or **Overview** to move farther.
+- Click a graph path or difference to inspect the sequence. **Zoom here** opens 101 bp around the selected position when the current window is wider.
+
+![A single reference guide links the main MICB tracks to the Tube view and two haplotype methylation profiles](./img/apps-pangenome-navigation.png)
+
+**Epigenome** uses native donor positions, and **Walks** compares graph nodes or CpGs. Use the main browser to change the reference interval in these views. Moving the window clears the walk count and any loaded heatmap. Export the matrix first to keep a copy.
+
 ### Explore the genome and zoom to a graph
 
 With **HPRC v2.1**, choose **Overview**. The same map appears automatically when the main browser spans chromosomes or shows more than 150 kb. Orange marks the current region. Click a chromosome to examine its 100 kb bins. Click the plot or use the slider to select a bin, then **Open bin** or **Open middle 10 kb** to see individual paths in the main browser region.

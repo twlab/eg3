@@ -2,7 +2,7 @@
 .eg-graph-overlay input { margin: 0; accent-color: var(--panel-accent); }
 .eg-graph:has(.eg-pg-plot[data-overlay]) { --graph-height: 448px; }
 .eg-graph:has(.eg-pg-plot[data-paired]) { --graph-height: 410px; }
-.eg-pg-plot[data-overlay] .eg-pg-chart { grid-auto-rows: auto; position: relative; }
+.eg-pg-plot[data-overlay] .eg-pg-chart { grid-auto-rows: auto; }
 .eg-pg-plot[data-overlay] .eg-pg-name { min-height: 56px; }
 .eg-pg-plot[data-overlay] .eg-pg-signal { height: 56px; }
 .eg-pg-plot[data-paired] .eg-pg-tube { height: 70px; }
@@ -71,8 +71,6 @@
   cursor: pointer;
 }
 .eg-oh-readout { top: 8px; pointer-events: none; z-index: 2; }
-.eg-oh-guide { position: absolute; inset: 26px var(--pg-right, 6px) 0 var(--pg-left, 144px); pointer-events: none; }
-.eg-oh-guide i { position: absolute; top: 0; bottom: 0; border-left: 1px dashed var(--panel-text); }
 .eg-pg-plot[data-paired] .eg-oh-label, .eg-pg-plot[data-paired] .eg-oh-track { min-height: 88px; }
 .eg-pg-plot[data-paired] .eg-oh-track svg { height: 87px; }
 .eg-pg-plot[data-paired] .eg-oh-label > strong { top: 53px; }

@@ -6,7 +6,7 @@ import { compactIndex, copyEmbeddedExample, example } from "./fixtures/pangenome
 // Exercise the actual SQLite module worker, the bundled example, local file
 // picker and viewport together. Every request is handled inside the test.
 export async function checkPangenome(browser, dist, site) {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 820 }, serviceWorkers: "block" });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 820 }, serviceWorkers: "block", hasTouch: true });
   const errors = [], requests = [];
   page.setDefaultTimeout(12000);
   page.on("pageerror", e => errors.push(e.message));
@@ -88,7 +88,7 @@ export async function checkPangenome(browser, dist, site) {
     await button("Pan right").click();
     await visible("31504401–31506000");
     await button("Tube").click();
-    await pane.locator(".eg-pg-tube").waitFor();
+    await checkGraphNavigation(page, pane);
     await button("Variants").click();
     await pane.locator(".eg-pg-signal circle").first().waitFor();
     await button("KIR3DL1").click();
@@ -124,10 +124,92 @@ export async function checkPangenome(browser, dist, site) {
     await visible("24786323–24789512");
     await visible("24915191–24918383");
     assert.deepEqual(errors, []);
-    console.log("Pangenome passed assembly selection, worker, coordinates, zoom, pan, display, local files and close.");
+    console.log("Pangenome passed assembly selection, worker, shared cursor, bidirectional navigation, display, local files and close.");
   } finally {
     await page.close();
   }
+}
+
+async function checkGraphNavigation(page, pane) {
+  const tube = pane.locator(".eg-pg-tube");
+  await tube.waitFor();
+  const plot = await tube.boundingBox();
+  const tracks = await page.locator("[data-eg-scroll-root]").first().boundingBox();
+  const stripY = plot.y + plot.height / 2;
+  const x = Math.round(plot.x + plot.width * .31);
+  const graphLine = ".eg-pg-cursor", trackLine = ".eg-pg-track-cursor";
+  const aligned = (selector, x) => page.waitForFunction(({ selector, x }) => {
+    const rect = document.querySelector(selector)?.getBoundingClientRect();
+    return rect?.width > 0 && Math.abs(rect.left + rect.width / 2 - x) < 2;
+  }, { selector, x });
+
+  // The native track crosshair is already present over the ruler.
+  // Only hovering a graph row should add a second line in the tracks.
+  await page.mouse.move(x + 140, tracks.y + Math.min(12, tracks.height / 2));
+  await aligned(graphLine, x + 140);
+  assert.equal(await page.locator(trackLine).isVisible(), false);
+  await page.mouse.move(x, stripY);
+  await aligned(graphLine, x);
+  await aligned(trackLine, x);
+
+  // Read the main browser's committed coordinates and wait for the
+  // independently rendered reference row to catch up after each gesture.
+  const changed = async previous => {
+    await page.waitForFunction(previous => document.querySelector(".region-button")?.innerText !== previous, previous);
+    const label = await page.locator(".region-button").first().innerText();
+    const [, first, last] = /^chr6:(\d+)-(\d+)$/.exec(label);
+    await pane.locator(".eg-pg-name").first().getByText(first + "–" + last, { exact: true }).waitFor();
+    await tube.waitFor();
+    return { label, start: Number(first) - 1, length: Number(last) - Number(first) + 1 };
+  };
+  await page.mouse.wheel(0, -100);
+  const zoom = await changed("chr6:31504401-31506000");
+  assert.ok(zoom.length < 1600);
+  const fraction = (x - plot.x) / plot.width;
+  assert.ok(Math.abs(zoom.start + fraction * zoom.length - (31504400 + fraction * 1600)) <= 2);
+
+  await page.mouse.move(x, stripY);
+  await page.mouse.down();
+  await page.mouse.move(x - 120, stripY, { steps: 6 });
+  await page.mouse.up();
+  const pan = await changed(zoom.label);
+  assert.equal(pan.length, zoom.length);
+  assert.ok(Math.abs(pan.start - zoom.start - 120 * zoom.length / plot.width) <= 2);
+  assert.equal(await pane.locator(".eg-seq").count(), 0);
+
+  // Test a tap independently of the fast swipe below. Target a known
+  // substitution because Chrome can retarget a midpoint tap to a nearby marker.
+  const marker = tube.locator("rect").filter({ hasText: "31,505,169" });
+  await marker.tap();
+  const position = pane.getByLabel("Reference position");
+  await position.waitFor();
+  assert.equal(await position.inputValue(), "31,505,169");
+  assert.equal(await page.locator(".region-button").first().innerText(), pan.label);
+  await pane.getByRole("button", { name: "Tube", exact: true }).click();
+  await marker.waitFor();
+
+  // Start on an SVG child. Moving implicit touch capture from the path
+  // to the chart used to cancel the drag as the finger left the path.
+  const point = await tube.locator("path").first().evaluate(path => {
+    const p = path.getPointAtLength(path.getTotalLength() * .35).matrixTransform(path.getScreenCTM());
+    return { x: p.x, y: p.y };
+  });
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, dx) => cdp.send("Input.dispatchTouchEvent", {
+    type, touchPoints: type === "touchEnd" ? [] : [{ x: point.x + dx, y: point.y, id: 0 }],
+  });
+  await touch("touchStart", 0);
+  for (let dx = 20; dx <= 80; dx += 20) await touch("touchMove", dx);
+  await touch("touchEnd");
+  await cdp.detach();
+  const touched = await changed(pan.label);
+  assert.equal(touched.length, pan.length);
+  assert.ok(Math.abs(pan.start - touched.start - 80 * pan.length / plot.width) <= 2);
+  assert.equal(await pane.locator(".eg-seq").count(), 0);
+  await marker.click();
+  await position.waitFor();
+  assert.equal(await position.inputValue(), "31,505,169");
+  assert.equal(await page.locator(".region-button").first().innerText(), touched.label);
 }
 
 // Serve a real indexed graph across origins. Padding the SQLite file with
