@@ -1,4 +1,5 @@
 import type { ITrackModel } from "wuepgg3-track";
+import { readGenomeText } from "wuepgg3-track/src/genome-hub/catalog";
 
 export type HprcReference = "hg38" | "t2t-chm13-v2.0";
 export interface HprcTrack {
@@ -21,11 +22,33 @@ type Row = Pick<ITrackModel, "type" | "url" | "querygenome"> & {
   metadata?: { genome?: string };
 };
 
+const columns = "sample_id\tdata_type\tsize_bytes\tdata_attributes\tbrowser_attributes";
+let manifest: Promise<string> | undefined;
+
+// Share one on-demand fetch between the genome picker and the graph. A stale
+// view may cancel its own BigWig reads without cancelling other consumers.
+export function loadHprcManifest() {
+  manifest ??= readGenomeText("https://epigenome.humanpangenome.org/data/tracks.tsv", "hprc")
+    .then(text => {
+      if (text.split(/\r?\n/, 1)[0] !== columns) throw new Error("The HPRC track manifest has an unexpected format.");
+      return text;
+    })
+    .catch(error => { manifest = undefined; throw error; });
+  return manifest;
+}
+
+// Parse a sample once across both phases, all four signals and later pans.
+const parsed = new Map<string, { assay: string; data: Row }[]>();
+let source: string | undefined;
 function sampleRows(text: string, sample: string) {
-  const [header, ...lines] = text.split(/\r?\n/);
-  if (header !== "sample_id\tdata_type\tsize_bytes\tdata_attributes\tbrowser_attributes") {
-    throw new Error("The HPRC track manifest has an unexpected format.");
+  if (source !== text) {
+    source = text;
+    parsed.clear();
   }
+  const cached = parsed.get(sample);
+  if (cached) return cached;
+  const [header, ...lines] = text.split(/\r?\n/);
+  if (header !== columns) throw new Error("The HPRC track manifest has an unexpected format.");
   const rows: { assay: string; data: Row }[] = [];
   for (const line of lines) {
     if (!line.startsWith(sample + "\t")) continue;
@@ -38,7 +61,41 @@ function sampleRows(text: string, sample: string) {
       // A broken optional assay should not hide the rest of the sample.
     }
   }
+  parsed.set(sample, rows);
   return rows;
+}
+
+// The graph already has its own coordinate mapping. Both entry points
+// require the same unique assay, phase, metadata and exact public file.
+function lookup(text: string, sample: string) {
+  const rows = sampleRows(text, sample);
+  const bases = ["hprc-epigenome.s3.us-east-2.amazonaws.com", "hprc-epigenome.s3.amazonaws.com"]
+    .map(host => `https://${host}/samples/${sample}/`);
+  return (layer: keyof typeof kinds, coordinate: string, file: string, querygenome?: string) => {
+    const [assay, type] = kinds[layer];
+    const reference = coordinate === "hg38" || coordinate === "chm13";
+    const matches = rows.filter(({ assay: kind, data }) =>
+      kind === assay && data.type === type && data.coordinate === coordinate &&
+      data.querygenome === querygenome &&
+      (data.metadata?.genome === coordinate || (reference && data.metadata?.genome === undefined)) &&
+      bases.some(base => data.url === base + file));
+    return matches.length === 1 ? matches[0].data.url : undefined;
+  };
+}
+
+export type SignalKind = "ont" | "pacbio" | "plus" | "minus";
+
+export function hprcSignalUrl(text: string, label: string, kind: SignalKind) {
+  const match = /^((?:HG|NA)(?:\d{3}|\d{5}))#([12])$/.exec(label);
+  if (!match) return;
+  const [, sample, phase] = match;
+  const coordinate = sample + "_" + phase;
+  const find = lookup(text, sample);
+  if (kind === "plus" || kind === "minus") {
+    return find("expression", coordinate, `expression.${kind}.hap${phase}.specific.bw`);
+  }
+  const platform = kind === "ont" ? "ONT" : "PacBio";
+  return find("accessibility", coordinate, `fiberseq.${platform}.all.percent.accessible.bw`);
 }
 
 // The portal's Year 2 haplotypes have their own coordinate system. Use its
@@ -50,33 +107,25 @@ export function parseHprcTracks(
   if (!/^(?:HG|NA)(?:\d{3}|\d{5})$/.test(sample) || (reference !== "hg38" && reference !== "t2t-chm13-v2.0")) {
     throw new Error("Invalid HPRC sample or reference.");
   }
-  const rows = sampleRows(text, sample);
+  const find = lookup(text, sample);
   const ref = reference === "hg38" ? "hg38" : "chm13";
-  const bases = ["hprc-epigenome.s3.us-east-2.amazonaws.com", "hprc-epigenome.s3.amazonaws.com"]
-    .map(host => `https://${host}/samples/${sample}/`);
   const result: HprcTrack[] = [];
 
   // Match the complete expected URL, type and coordinate tuple. Never forward
   // arbitrary labels, options, metadata, alternate indexes or nested tracks.
   function add(layer: keyof typeof kinds, coordinate: string, file: string, name: string,
     options: ITrackModel["options"] = {}, querygenome?: string) {
-    const [assay, type] = kinds[layer];
+    const url = find(layer, coordinate, file, querygenome);
     const genome = coordinate === ref ? reference : coordinate;
-    const matches = rows.filter(({ assay: kind, data }) =>
-      kind === assay && data.type === type && data.coordinate === coordinate &&
-      data.querygenome === querygenome &&
-      (coordinate === ref ? data.metadata?.genome === undefined || data.metadata.genome === ref
-        : data.metadata?.genome === coordinate) &&
-      bases.some(base => data.url === base + file));
     const key = `samples/${sample}/${file}`;
     const missing = files && (!files.has(key) || (file.endsWith(".gz") && !files.has(key + ".tbi")));
-    if (matches.length !== 1 || missing) {
+    if (!url || missing) {
       if (layer === "alignment") throw new Error(`Could not verify both ${sample} alignments to ${reference}.`);
       return;
     }
     result.push({ layer, track: {
-      id: `hprc-${genome}-${file}`, name, type, genome, isSelected: false,
-      url: matches[0].data.url, metadata: { genome }, options,
+      id: `hprc-${genome}-${file}`, name, type: kinds[layer][1], genome, isSelected: false,
+      url, metadata: { genome }, options,
       ...(querygenome && { querygenome }),
     } });
   }

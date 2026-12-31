@@ -13,16 +13,16 @@ export function nativeFile(url: string, signal: AbortSignal) {
       });
       if (response.status !== 206) {
         void response.body?.cancel();
-        throw new Error("Expected a UCSC byte range");
+        throw new Error("Expected a native track byte range");
       }
       return response;
     },
   });
 }
 
-// The ONT file uses full PanSN names. Require an exact match before querying
+// HPRC BigWigs use full PanSN names. Require an exact match before querying
 // the original records, for both the single-site and full-window readers.
-export async function readNativeOnt(
+export async function readNativeBigWig(
   candidate: NativeCandidate, url: string, size: number, start: number, end: number, signal: AbortSignal,
 ) {
   const reader = new BigWig({ filehandle: nativeFile(url, signal) });
@@ -35,8 +35,12 @@ export async function readNativeOnt(
   const records = await reader.getFeatures(name, start, end, { ...originalBigWigRecords, signal });
   signal.throwIfAborted();
   // GMOD can include the record ending exactly at the left edge.
-  return records.filter(record => record.end > start && record.start < end &&
-    (record.chromId === undefined || record.chromId === id));
+  return records.filter(record => {
+    if (record.chromId !== undefined && record.chromId !== id) return false;
+    if (!Number.isSafeInteger(record.start) || !Number.isSafeInteger(record.end) ||
+        record.start < 0 || record.start >= record.end || record.end > size) throw new Error("Invalid BigWig interval");
+    return record.end > start && record.start < end;
+  });
 }
 
 export function nativePercentage(call: Feature) {
@@ -54,7 +58,7 @@ export async function nativeMethylation(
   const url = genArkBase(id) + "contrib/hprc2annot/methylation.bw";
   if (!assembly?.config.defaultTracks.some(track => track.type === "bigwig" && track.url === url)) return;
   signal.throwIfAborted();
-  const calls = await readNativeOnt(candidate, url, assembly.size, c, c + 1, signal);
+  const calls = await readNativeBigWig(candidate, url, assembly.size, c, c + 1, signal);
   if (!calls) return;
   const value = calls.length === 1 && calls[0].start === c ? nativePercentage(calls[0]) : null;
   return { c, value, url };

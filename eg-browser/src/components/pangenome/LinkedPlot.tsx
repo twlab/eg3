@@ -3,6 +3,7 @@ import type { GraphReader } from "./gbz/client";
 import type { HaplotypeSummary, PathBounds, PathFragment } from "./gbz/bounds";
 import type { SubgraphJson } from "./gbz/subgraph";
 import { checkCoverage, coveredWindow, displayRegion, pathKey, type Locus, type Mode } from "./comparison";
+import type { SignalLayer } from "./plot/signalData";
 import GraphPlot from "./plot/GraphPlot";
 
 class PlotBoundary extends Component<{ children: ReactNode }> {
@@ -23,6 +24,7 @@ interface QueryProps {
   mode: Mode;
   onInspect: () => void;
   overlay: boolean;
+  layers: SignalLayer[];
   onNative: () => void;
   hprc: boolean;
   sourceHash?: string;

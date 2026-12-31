@@ -48,6 +48,7 @@ export async function checkPangenome(browser, dist, site) {
     assert.equal(await labels.count(), 3);
     assert.ok(requests.some(name => name.endsWith(".wasm")));
     for (const name of ["Overview", "Epigenome", "Walks"]) assert.equal(await pane.getByRole("button", { name, exact: true }).count(), 0);
+    assert.equal(await pane.getByRole("button", { name: "Signals" }).count(), 0);
     const reads = () => requests.filter(name => /\.db$/.test(name)).length;
     const before = reads();
     // Follow a change from the drawing into native, reverse-strand DNA.
@@ -413,6 +414,22 @@ async function checkPathIndex(page, pane, graph, index, presetIndex) {
   }
   await overlay.uncheck();
   assert.equal(await pane.locator(".eg-oh-row").count(), 0);
+  // The preset is available on mirrors without a release 2 assembly catalog.
+  // A selected assay must never fall back to reference or unverified data.
+  await button("Signals").click();
+  const fiber = pane.getByLabel("ONT Fiber-seq", { exact: true });
+  const rna = pane.getByLabel("Kinnex RNA", { exact: true });
+  assert.equal(await fiber.isChecked(), false);
+  await fiber.check();
+  await rna.check();
+  await button("Tube").click();
+  assert.equal(await rna.isChecked(), true);
+  assert.equal(await pane.locator(".eg-oh-unavailable").count(), 2);
+  assert.equal(await pane.locator(".eg-sig-track").count(), 0);
+  assert.equal(await overlay.isChecked(), false);
+  await fiber.uncheck();
+  await rna.uncheck();
+  await button("Signals").click();
   await button("Epigenome").click();
   await pane.getByText(/genome catalog is unavailable/).first().waitFor();
   await button("Walks").click();

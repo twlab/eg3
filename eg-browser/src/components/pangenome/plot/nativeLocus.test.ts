@@ -177,7 +177,7 @@ it("does not follow a substituted ONT URL", async () => {
 it("uses anonymous byte ranges and refuses a whole-file response", async () => {
   const read = selectOnt();
   fetch.mockResolvedValueOnce(new Response("No range support"));
-  await expect(read()).rejects.toThrow("Expected a UCSC byte range");
+  await expect(read()).rejects.toThrow("Expected a native track byte range");
   expect(fetch).toHaveBeenLastCalledWith(url, expect.objectContaining({
     credentials: "omit", redirect: "error", referrerPolicy: "no-referrer",
     headers: expect.objectContaining({ range: expect.stringMatching(/^bytes=0-/) }),

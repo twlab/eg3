@@ -12,9 +12,10 @@ export type ProfileCache = Record<string, NativeProfile>;
 
 export function useProfileProjection({ graph, reference, haplotypes, start, end }: Span & {
   graph: SubgraphJson; reference: string; haplotypes: string[];
-}) {
+}, enabled = true) {
   const catalog = siteCatalog;
   return useMemo(() => {
+    if (!enabled) return { entries: [], cpg: [] };
     const view = { start, end };
     const { rows, cpg } = traceSequence(graph, view, reference, haplotypes);
     const ref = rows.length ? referenceDNA(rows[0], view) : "";
@@ -26,7 +27,7 @@ export function useProfileProjection({ graph, reference, haplotypes, start, end 
       if (donor && map) return { donor, map };
     });
     return { entries, cpg };
-  }, [graph, start, end, reference, haplotypes, catalog]);
+  }, [graph, start, end, reference, haplotypes, catalog, enabled]);
 }
 
 export function useNativeProfile(item: Eligible, profile: NativeProfile | undefined,

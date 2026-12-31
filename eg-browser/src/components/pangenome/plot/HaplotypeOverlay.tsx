@@ -1,15 +1,17 @@
 import { Fragment, useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { siteCatalog } from "@/lib/genomeCatalog";
-import type { SubgraphJson } from "../gbz/subgraph";
+import { SignalRows, type SignalHover } from "./SignalRows";
+import type { SignalTracks } from "./useSignalTracks";
 import type { NativeProfile } from "./nativeProfile";
 import { closestMark, overlayData, type Mark } from "./overlayData";
-import { useNativeProfile, useProfileProjection, type Eligible, type ProfileCache } from "./useNativeProfiles";
+import { useNativeProfile, type Eligible, type ProfileCache } from "./useNativeProfiles";
 import type { Lane, Span } from "./projection";
 import "./HaplotypeOverlay.css";
 
 interface Props extends Span {
-  graph: SubgraphJson;
-  reference: string;
+  entries: (Eligible | undefined)[];
+  signals: SignalTracks;
+  overlay: boolean;
   haplotypes: string[];
   profiles: ProfileCache;
   save: (key: string, value: NativeProfile) => void;
@@ -114,20 +116,25 @@ function Track({ item, profile, start, end, save, inspect, native, cursor, point
 }
 
 export default function HaplotypeOverlay(props: Props) {
-  const { entries } = useProfileProjection(props);
+  const { entries, signals, overlay } = props;
   const [cursor, point] = useState<number>();
+  const [hover, setHover] = useState<SignalHover>();
   const { lanes, chartRows, tube, profiles, start, end, native, inspect, save } = props;
   function strip(i: number, name?: ReactNode) {
     const lane = lanes[i];
     const item = entries[lane.color - 1];
     return <div key={"assay-" + i} className="eg-oh-row" data-lane={lane.color}>
-      <div className="eg-oh-label">{name}
-        <strong>5mC</strong><span>100%</span><span>0%</span>
-      </div>
-      {item ? <Track {...{ start, end, inspect, native, save, point, cursor, item }} profile={profiles[lane.label]} />
-        : <div className="eg-oh-unavailable">{siteCatalog?.hprc
-          ? "No unique, complete donor interval with a matching assembly."
-          : "HPRC release 2 genome catalog unavailable."}</div>}
+      {(overlay || !item) && <>
+        <div className="eg-oh-label">{name}
+          {overlay && <><strong>5mC</strong><span>100%</span><span>0%</span></>}
+        </div>
+        {item ? <Track {...{ start, end, inspect, native, save, point, cursor, item }} profile={profiles[lane.label]} />
+          : <div className="eg-oh-unavailable">{siteCatalog?.hprc
+            ? "No unique, complete donor interval with a matching assembly."
+            : "HPRC release 2 genome catalog unavailable."}</div>}
+      </>}
+      {item && <SignalRows signals={signals} label={lane.label} name={overlay ? undefined : name}
+        linked={{ hover, point: setHover, inspect }} />}
     </div>;
   }
   // Flank the tube with its matching upper and lower donors. If a path

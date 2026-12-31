@@ -58,7 +58,7 @@ These [precomputed summaries](https://github.com/twlab/eg3/blob/main/scripts/ben
 
 ### Overlay methylation and genes on graph paths
 
-Choose **Open at MICB** in the HPRC v2.1 viewer. Check **5mC + genes** to request each donor's ONT methylation and CAT gene models. The first visit to **Epigenome** also enables the overlay unless you explicitly switched it off. The checkbox follows you between Linear, Tube and Variants and while you navigate the graph. Turn it off for a sequence-only view.
+Choose **Open at MICB** in the HPRC v2.1 viewer. Check **5mC + genes** to request each donor's ONT methylation and CAT gene models. The first visit to **Epigenome** also enables the overlay unless you explicitly switched it off. The checkbox follows you between Linear, Tube and Variants and while you navigate the graph. Turn it off to hide the methylation and gene rows. The **Signals** controls work independently.
 
 | View | Where to look |
 | --- | --- |
@@ -76,6 +76,26 @@ The overlay shows one overlapping CAT transcript per donor where available. Only
 ![Variant arcs aligned with the measured CpG bars and a link to the 15 inserted CpGs](./img/apps-pangenome-variants.png)
 
 **Examples → chr17 shared path** opens two different donors on the same graph walk. Compare the scores near chr17 position 250,331. Choose **Walks → Count walks** to check how many haplotypes follow the same route. The example uses the interior between the two flanking nodes. In this graph 113 of 460 spanning haplotypes follow that complete walk. A single node can belong to several different walks and have a higher count. Each measurement belongs to the donor on its own row.
+
+### Compare Fiber-seq accessibility and Kinnex RNA
+
+In **hg38 → Apps → Pangenome**, open HPRC v2.1 and choose **Examples → MICB signals**. The browser opens a 20 kb interval on chromosome 6 with HG00438#1 above the graph and HG00438#2 below.
+
+![Tube view of MICB with accessibility and strand-specific RNA for each HG00438 haplotype](./img/apps-pangenome-signals.png)
+
+1. Open **Signals** to choose **ONT Fiber-seq**, **PacBio Fiber-seq** or **Kinnex RNA**. Close the controls to keep the selected rows. Check **5mC + genes** to add methylation and transcripts.
+2. In **Linear**, **Tube** or **Variants**, hover over a signal to see both donors at the same reference base. The ruler gives the GRCh38 coordinate. Each readout gives the corresponding donor position and original score. Click the signal to inspect the sequence. Drag or scroll to change the region.
+3. Choose **Epigenome** to include signal within inserted sequences. Each row uses its own donor axis. A matching horizontal position can represent different bases on the two axes.
+4. Choose **Export signals** for a TSV of the original intervals clipped to each donor window, including native-only sequence. Coordinates are one-based and inclusive. The reference columns identify the requested window. The native start and end identify each measurement. The file includes the graph identifier, assembly, path, strand, source URL and read status.
+
+**Reading the plots**
+
+- Brown peaks show the percentage of accessible fibers. Both donors use the same vertical scale for each platform. The upper limit adjusts to the current interval.
+- Kinnex shows haplotype-specific RNA signal. Green rises above the baseline for the native plus strand. Purple extends below for the native minus strand. Negative scores encode strand direction. The values are the published BigWig scores. EG3 does not convert them to TPM or read counts.
+- A colored baseline marks measured zero. Empty space means the track or graph has no value for that position. **Unavailable** means EG3 could not verify a matching file, assembly or contig. **No records here** means a verified file returned no records in the window. **Retry** repeats a failed read.
+- When several bases occupy a pixel, the plotted height averages covered bases only. The hover and TSV preserve individual measurements. Visual differences alone cannot establish allele-specific regulation.
+
+Availability varies by sample. To try PacBio Fiber-seq, select **HG01258#1** and **HG01258#2** at the same locus, then choose **PacBio Fiber-seq**. EG3 reads the [HPRC epigenome track list](https://epigenome.humanpangenome.org/data/tracks.tsv) on demand and requests ranges from the [public HPRC Release 2 files](https://registry.opendata.aws/hprc-epigenome/). Your mirror needs the [HPRC assembly catalog](../genomehub.md#hprc) and access to those hosts.
 
 ### Compare native measurements and count graph walks
 

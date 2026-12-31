@@ -117,7 +117,7 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
   }
 
   return <section ref={panel} tabIndex={-1} className="eg-graph" aria-label="Pangenome"
-    style={{ height: minimized ? "auto" : size ?? (graph ? "min(var(--graph-height), 54dvh)" : "auto") }}>
+    style={{ height: minimized ? "auto" : size ?? (graph ? "var(--graph-size, min(var(--graph-height), 54dvh))" : "auto") }}>
     {!minimized && <div className="eg-graph-resize" role="separator" tabIndex={0}
       aria-label="Resize pangenome panel" aria-orientation="horizontal"
       onDoubleClick={() => setSize(undefined)}

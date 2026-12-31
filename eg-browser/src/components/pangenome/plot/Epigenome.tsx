@@ -1,17 +1,20 @@
 import { useMemo, useState } from "react";
 import { siteCatalog } from "@/lib/genomeCatalog";
 import { downloadBlob } from "@/lib/figureDownload";
-import type { SubgraphJson } from "../gbz/subgraph";
+import { SignalRows } from "./SignalRows";
+import type { SignalTracks } from "./useSignalTracks";
 import type { Span } from "./projection";
 import type { NativeGene, NativeProfile } from "./nativeProfile";
 import { profileTSV, scoresFor, type CpG } from "./profileProjection";
-import { useNativeProfile, useProfileProjection, type Eligible, type ProfileCache } from "./useNativeProfiles";
+import { useNativeProfile, type Eligible, type ProfileCache } from "./useNativeProfiles";
 import "./Epigenome.css";
 
 export type { ProfileCache } from "./useNativeProfiles";
 
 interface Props extends Span {
-  graph: SubgraphJson;
+  entries: (Eligible | undefined)[];
+  cpg: number[];
+  signals: SignalTracks;
   reference: string;
   haplotypes: string[];
   sourceHash?: string;
@@ -43,8 +46,8 @@ function Genes({ genes, x, reverse }: { genes: NativeGene[]; x: (p: number) => n
   })}</>;
 }
 
-function ProfileLane({ item, profile, save, inspect, start, end }: Span & {
-  item: Eligible; profile?: NativeProfile; save: Props["save"]; inspect: Props["inspect"];
+function ProfileLane({ item, profile, save, inspect, start, end, signals }: Span & {
+  signals: SignalTracks; item: Eligible; profile?: NativeProfile; save: Props["save"]; inspect: Props["inspect"];
 }) {
   const { map, donor } = item;
   const { range, reverse, sites } = map;
@@ -147,12 +150,12 @@ function ProfileLane({ item, profile, save, inspect, start, end }: Span & {
           (active.score === undefined ? profile?.ont.status === "ok" ? "No data" : "Unavailable" : num(active.score) + "%")}
       </span>}
     </div>
+    <SignalRows signals={signals} label={donor.label} />
   </div>;
 }
 
-export default function Epigenome({ graph, reference, haplotypes, start, end, sourceHash, profiles, save, inspect }: Props) {
+export default function Epigenome({ entries, cpg, signals, reference, haplotypes, start, end, sourceHash, profiles, save, inspect }: Props) {
   const [error, setError] = useState(false);
-  const { entries, cpg } = useProfileProjection({ graph, reference, haplotypes, start, end });
   const loaded = entries.flatMap(entry => {
     if (!entry) return [];
     const { donor, map } = entry;
@@ -171,10 +174,11 @@ export default function Epigenome({ graph, reference, haplotypes, start, end, so
       <span>Shared CpG</span><span>Gain</span><span>Loss</span><span>Native only</span><span>No score</span>
       <button type="button" className="eg-graph-button" disabled={!cpg.length} onClick={() => inspect(cpg[0])}>Inspect CpG substitutions ({cpg.length})</button>
       <button type="button" className="eg-graph-button" onClick={download} disabled={!loaded.length || loaded.length < entries.filter(Boolean).length}>Export CpGs</button>
+      {signals.actions}
     </div>
     {error && <p role="alert">Could not save CpGs. Check your download settings.</p>}
     <div className="eg-profile-axis"><b>{reference}</b><div><span>{num(start + 1)}</span><span>{num(end)}</span></div></div>
-    {entries.map((item, i) => item ? <ProfileLane item={item} key={item.donor.label}
+    {entries.map((item, i) => item ? <ProfileLane signals={signals} item={item} key={item.donor.label}
       profile={profiles[item.donor.label]} save={save} inspect={inspect} start={start} end={end} />
       : <p className="eg-graph-message" key={i}>{haplotypes[i]} · {siteCatalog?.hprc
         ? "Choose one complete donor interval up to 150 kb with a matching assembly."

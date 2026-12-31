@@ -3,6 +3,7 @@ import type { GraphReader, GraphSummary } from "./gbz/client";
 import { graphChoices, initialLanes, modes, type Mode, type Example, type Locus } from "./comparison";
 import Walks from "./plot/Walks";
 import GraphOverview from "./GraphOverview";
+import { signalLayers, type SignalLayer } from "./plot/signalData";
 import LinkedPlot from "./LinkedPlot";
 
 export type OpenGraph = {
@@ -26,6 +27,8 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
   const [chosen, setChosen] = useState(preset?.reference ?? "");
   const [reference, setReference] = useState<string | undefined>(preset?.reference);
   const [overlay, setOverlay] = useState<boolean>();
+  const [signals, setSignals] = useState<SignalLayer[]>([]);
+  const [showSignals, setShowSignals] = useState(false);
   const [overview, setOverview] = useState(false);
   const [mode, setMode] = useState<Mode>("linear");
   const [selected, setSelected] = useState<string[] | undefined>(preset?.kind === "hprc" ? preset.lanes : undefined);
@@ -53,6 +56,7 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
   const hprc = preset?.kind === "hprc";
   const wide = hprc && (!locus || locus.end - locus.start > 150000);
   const map = hprc && (overview || wide);
+  const canShowSignals = hprc && !map && mode !== "walks" && mode !== "sequence";
   const displays: Mode[] = hprc ? [...modes, "epigenome", "walks"] : [...modes];
   const path = (locus && paths.get(locus.contig)) || paths.values().next().value;
   const controls = (index: number) => <select aria-label={"Haplotype " + (index + 1)}
@@ -82,6 +86,16 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
         title="Explore HPRC graph density across chromosomes" onClick={() => setOverview(true)}>Overview</button>}
       {hprc && <select aria-label="HPRC example" value="" disabled={!jumpExample} onChange={e => {
         const example = e.target.value;
+        if (example === "signals") {
+          setSelected(preset.lanes);
+          setMode("tube");
+          setSignals(["ont", "rna"]);
+          setOverlay(false);
+          setShowSignals(false);
+          setOverview(false);
+          jump({ contig: "chr6", start: 31493000, end: 31513000 });
+          return;
+        }
         if (example === "chr17") {
           setSelected(["HG01496#1", "NA18522#1"]);
           setMode("tube");
@@ -99,6 +113,7 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
           : { contig: "chr6", start: 31498400, end: 31498900 });
       }}>
         <option value="" disabled>Examples</option>
+        <option value="signals">MICB signals</option>
         <option value="gene">MICB gene</option>
         <option value="insertion">MICB insertion</option>
         <option value="repeat">MICB repeat</option>
@@ -111,6 +126,11 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
         <label className="eg-graph-overlay" title="Align donor ONT methylation and CAT genes to GRCh38">
           <input type="checkbox" checked={!!overlay} onChange={e => setOverlay(e.target.checked)} />5mC + genes
         </label>}
+      {canShowSignals && <button type="button" className="eg-graph-button eg-sig-toggle"
+        aria-expanded={showSignals} aria-label="Signals" title="Fiber-seq accessibility and Kinnex expression"
+        onClick={() => setShowSignals(!showSignals)}>
+        Signals{signals.length > 0 && <b>{signals.length}</b>} {showSignals ? "▴" : "▾"}
+      </button>}
       {!wide && <div className="eg-graph-group" role="group" aria-label="Graph display">
         {displays.map(name => <button key={name} type="button" aria-pressed={!map && mode === name}
           onClick={() => {
@@ -120,6 +140,14 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
           }}>{name[0].toUpperCase() + name.slice(1)}</button>)}
       </div>}
     </div>
+    {canShowSignals && showSignals && <div className="eg-sig-options" role="group" aria-label="Haplotype signals">
+      {(Object.keys(signalLayers) as SignalLayer[]).map(layer => <label key={layer}>
+        <input type="checkbox" checked={signals.includes(layer)}
+          onChange={e => setSignals(e.target.checked ? [...signals, layer] : signals.filter(s => s !== layer))} />
+        {signalLayers[layer]}
+      </label>)}
+      <span>HPRC · Availability varies by donor</span>
+    </div>}
     {map ? <GraphOverview sourceHash={graph.summary.sourceHash} locus={locus} lengths={lengths}
         jump={target => { setOverview(false); setMode("linear"); jump(target); }} />
       : !locus ? <p role="status">Choose a single chromosome interval in the main browser to follow it here.</p>
@@ -128,7 +156,7 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
         reader={graph.reader} locus={locus} lanes={lanes} sourceHash={graph.summary.sourceHash} />
       : <LinkedPlot reader={graph.reader} path={path} length={lengths.get(path.contig)!} locus={locus}
         jump={jump} mode={mode} lanes={lanes} onInspect={() => setMode("sequence")}
-        overlay={hprc && !!overlay} onNative={() => setMode("epigenome")}
+        layers={signals} overlay={hprc && !!overlay} onNative={() => setMode("epigenome")}
         hprc={hprc} sourceHash={graph.summary.sourceHash} />}
   </>;
 }

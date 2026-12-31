@@ -7,6 +7,9 @@ import type { Locus, Mode } from "../comparison";
 import { baseSite, changeSite } from "./sequence";
 import Epigenome, { type ProfileCache } from "./Epigenome";
 import type { NativeProfile } from "./nativeProfile";
+import { useProfileProjection } from "./useNativeProfiles";
+import { useSignalTracks } from "./useSignalTracks";
+import type { SignalLayer } from "./signalData";
 import HaplotypeOverlay from "./HaplotypeOverlay";
 import GraphNavigation from "./GraphNavigation";
 import SequenceView from "./SequenceView";
@@ -22,6 +25,7 @@ interface GraphPlotProps {
   mode: Mode;
   onInspect: () => void;
   overlay: boolean;
+  layers: SignalLayer[];
   onNative: () => void;
   site?: number;
   setSite: (site: number) => void;
@@ -185,7 +189,7 @@ function useGraphAxis(visible: boolean) {
   return { chart, divisions };
 }
 
-export default function GraphPlot({ graph, start, end, reference, haplotypes, mode, onInspect, overlay, onNative, site, setSite, ...display }: GraphPlotProps) {
+export default function GraphPlot({ graph, start, end, reference, haplotypes, mode, onInspect, overlay, layers, onNative, site, setSite, ...display }: GraphPlotProps) {
   const rows = useMemo(() => project(graph, { start, end }, reference, haplotypes),
     [graph, start, end, reference, haplotypes]);
   const [detail, setDetail] = useState<{ rows: Lane[]; text: string }>();
@@ -194,8 +198,13 @@ export default function GraphPlot({ graph, start, end, reference, haplotypes, mo
   const save = useCallback((key: string, profile: NativeProfile) =>
     setProfiles(previous => ({ ...previous, [key]: profile })), []);
   const { chart, divisions: count } = useGraphAxis(!!rows.length && mode !== "sequence" && mode !== "epigenome");
+  const showTracks = overlay || layers.length > 0;
+  const native = mode === "epigenome";
+  const { entries, cpg } = useProfileProjection({ graph, reference, haplotypes, start, end },
+    mode !== "sequence" && (native || showTracks));
+  const signals = useSignalTracks(entries, layers, native, start, end, reference, display.sourceHash);
   if (!rows.length) return <p role="status">The graph has no reference segment here.</p>;
-  if (mode === "epigenome" && display.hprc) return <Epigenome graph={graph} start={start} end={end} reference={reference}
+  if (mode === "epigenome" && display.hprc) return <Epigenome entries={entries} cpg={cpg} signals={signals} start={start} end={end} reference={reference}
     haplotypes={haplotypes} sourceHash={display.sourceHash} inspect={choose} profiles={profiles} save={save} />;
   if (mode === "sequence") return <SequenceView {...display} profiles={profiles} graph={graph} start={start} end={end}
     reference={reference} haplotypes={haplotypes} selected={site} select={setSite} />;
@@ -212,7 +221,7 @@ export default function GraphPlot({ graph, start, end, reference, haplotypes, mo
   }
   const x = (bp: number) => axisWidth * Math.max(0, Math.min(1, (bp - start) / (end - start)));
   const inspect = (lane: Lane) => (event: Change) => setDetail({ rows, text: lane.label + "  ·  " + describe(event) });
-  const paired = overlay && mode === "tube" && rows.length === haplotypes.length + 1;
+  const paired = showTracks && mode === "tube" && rows.length === haplotypes.length + 1;
   const tubeHeight = paired ? 70 : rows.length * 46;
   const divisions = Math.min(count, end - start - 1);
   const tick = 100 / (divisions || 1);
@@ -230,7 +239,7 @@ export default function GraphPlot({ graph, start, end, reference, haplotypes, mo
     {rows.map((lane, i) => <Tube key={i} lane={lane} x={x} select={select} inspect={inspect(lane)}
       y={tubeHeight / 2 + 5 * (i - (rows.length - 1) / 2)} reverse={paired ? i === 1 : i < rows.length / 2} />)}
   </svg>;
-  return <div className="eg-pg-plot" data-overlay={overlay || undefined} data-paired={paired || undefined} onPointerLeave={() => setDetail(undefined)}>
+  return <div className="eg-pg-plot" data-overlay={showTracks || undefined} data-paired={paired || undefined} onPointerLeave={() => setDetail(undefined)}>
     <div ref={chart} className="eg-pg-chart" style={{ "--pg-grid": tick + "%" } as CSSProperties}>
       <div className="eg-pg-axis-label">{rows[0].contig}</div>
       <div className="eg-pg-axis">
@@ -239,7 +248,7 @@ export default function GraphPlot({ graph, start, end, reference, haplotypes, mo
             {number(start + 1 + Math.round(i * (end - start - 1) / (divisions || 1)))}
           </span>)}
       </div>
-      {overlay ? <HaplotypeOverlay {...{ graph, reference, haplotypes, profiles, save, start, end, chartRows, tube, navigation }}
+      {showTracks ? <HaplotypeOverlay {...{ entries, signals, overlay, haplotypes, profiles, save, start, end, chartRows, tube, navigation }}
         lanes={rows} inspect={choose} native={onNative} /> : <>{chartRows}{tube}{navigation()}</>}
     </div>
     <div className="eg-pg-key">
@@ -247,6 +256,7 @@ export default function GraphPlot({ graph, start, end, reference, haplotypes, mo
         : kinds.map(kind => <span key={kind}><i style={{ background: "var(--pg-" + kind + ")" }} />{kind}</span>))}
       {overlay && <><span>ONT 5mC · 0–100%</span><span><i className="eg-oh-gain" />CpG gain</span><span><i className="eg-oh-loss" />CpG loss</span>
         <span><i className="eg-oh-missing" />No score</span></>}
+      {signals.actions}
       <span className="eg-pg-hint">Drag to pan · Scroll to zoom · Click to inspect</span>
     </div>
   </div>;
