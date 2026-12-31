@@ -3,6 +3,7 @@ import "./index.css";
 import { StandaloneApp as App } from "./App.tsx";
 import { captureLoginCallback, restoreSignIn } from "./lib/accountAuth";
 import { captureLegacyBundle } from "./lib/legacyBundles";
+import { capturePangenomeLink, graphPrefix } from "./lib/pangenomeLink";
 import { captureAssemblyLink } from "./lib/assemblyLink";
 import { captureSessionLink } from "./lib/onlineSessions";
 import { captureLiveLink } from "./lib/liveApi";
@@ -22,12 +23,13 @@ navigator.serviceWorker
 // Pasting a viewer link into an open Browser tab can be a same-document
 // navigation. Run the same pre-analytics bootstrap as a fresh tab.
 window.addEventListener("hashchange", event => {
-  if (window.location.hash.startsWith("#live=")) {
+  if (window.location.hash.startsWith("#live=") || window.location.hash.startsWith(graphPrefix)) {
     event.stopImmediatePropagation();
     window.location.reload();
   }
 }, { capture: true });
 
+capturePangenomeLink();
 const viewer = captureLiveLink();
 // Direct links need a renderer. Fetch it alongside the site settings and
 // catalog so the selected genome doesn't wait on a second round trip.

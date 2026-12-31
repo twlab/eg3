@@ -2,7 +2,7 @@ import { useState, type CSSProperties } from "react";
 import { downloadBlob } from "@/lib/figureDownload";
 import type { GraphReader } from "../gbz/client";
 import { displayRegion, type Locus } from "../comparison";
-import { countWalks, initialWalkInterval, walkLimit, walkTable, type WalkResult } from "./walkData";
+import { countWalks, walkSelection, walkTable, type WalkFields, type WalkResult } from "./walkData";
 import WalkHeatmap from "./WalkHeatmap";
 import "./Walks.css";
 
@@ -11,6 +11,8 @@ interface Props {
   sourceHash?: string;
   locus: Locus;
   lanes: string[];
+  fields: WalkFields;
+  change: (fields: WalkFields) => void;
 }
 
 function Results({ result, lanes }: { result: WalkResult; lanes: string[] }) {
@@ -91,20 +93,16 @@ function Results({ result, lanes }: { result: WalkResult; lanes: string[] }) {
   </>;
 }
 
-export default function Walks({ locus, reader, lanes, sourceHash }: Props) {
+export default function Walks({ locus, reader, lanes, sourceHash, fields, change }: Props) {
   const [heatmap, showHeatmap] = useState(false);
-  const initial = initialWalkInterval(locus);
-  const [gap, setGap] = useState(initial.start === initial.end);
-  const [from, setFrom] = useState(String(initial.start + (initial.start === initial.end ? 0 : 1)));
-  const [to, setTo] = useState(String(initial.end));
+  const { gap, from, to } = fields;
   const [result, setResult] = useState<WalkResult>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function load() {
     if (busy) return;
-    const start = Number(from) - 1, end = gap ? start + 2 : Number(to);
-    if (![from, gap ? from : to].every(value => /^\d+$/.test(value)) || start < locus.start || end > locus.end ||
-        start >= end || end - start > walkLimit) {
+    const request = walkSelection(fields, locus);
+    if (!request) {
       setError("Select up to 3,200 bp inside " + displayRegion(locus) + ".");
       return;
     }
@@ -115,9 +113,9 @@ export default function Walks({ locus, reader, lanes, sourceHash }: Props) {
     try {
       // An insertion has no reference width. Read one base on each side
       // so the empty interior can be located between adjacent node ends.
-      const range = { contig: locus.contig, start, end };
+      const range = { contig: locus.contig, start: request.start - Number(gap), end: request.end + Number(gap) };
       const graph = await reader.query({ sample: "GRCh38", haplotype: 0, ...range, context: 32, walkOn: true });
-      setResult(countWalks(graph, gap ? { contig: locus.contig, start: start + 1, end: start + 1 } : range));
+      setResult(countWalks(graph, { contig: locus.contig, ...request }));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not read the graph.");
     } finally { setBusy(false); }
@@ -125,12 +123,12 @@ export default function Walks({ locus, reader, lanes, sourceHash }: Props) {
   return <section className="eg-pg-plot eg-walks" aria-label="Cohort walks">
     <form onSubmit={e => { e.preventDefault(); void load(); }} onChange={() => { setError(""); setResult(undefined); }}>
       <label><input type="checkbox" checked={gap} disabled={busy}
-        onChange={e => setGap(e.target.checked)} /> Insertion after</label>
+        onChange={e => change({ ...fields, gap: e.target.checked })} /> Insertion after</label>
       <b>{locus.contig}</b>
       <input aria-label={gap ? "Base before insertion" : "First reference base"} inputMode="numeric" disabled={busy} value={from}
-        onChange={e => setFrom(e.target.value.replace(/,/g, ""))} />{!gap && <>–
+        onChange={e => change({ ...fields, from: e.target.value.replace(/,/g, "") })} />{!gap && <>–
       <input aria-label="Last reference base" inputMode="numeric" disabled={busy} value={to}
-        onChange={e => setTo(e.target.value.replace(/,/g, ""))} /></>}
+        onChange={e => change({ ...fields, to: e.target.value.replace(/,/g, "") })} /></>}
       <button type="submit" className="eg-graph-button primary" disabled={busy}>Count walks</button>
       {result && <button type="button" className="eg-graph-button" onClick={() => {
         try {

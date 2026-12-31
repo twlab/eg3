@@ -1,5 +1,5 @@
 // Attach inputs to path names, never to the current upper/lower row order.
-// Keep the browser's File handles and URLs out of sessions and share links.
+// Keep inputs out of sessions. Only explicitly selected public URLs may leave through Share view.
 export type IntervalFormat = "bed" | "bigbed";
 export type InputFormat = "bigwig" | IntervalFormat;
 export interface CustomSignal {

@@ -6,11 +6,12 @@ import { compactIndex, copyEmbeddedExample, example } from "./fixtures/pangenome
 // Exercise the actual SQLite module worker, the bundled example, local file
 // picker and viewport together. Every request is handled inside the test.
 export async function checkPangenome(browser, dist, site) {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 820 }, serviceWorkers: "block", hasTouch: true });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 820 }, serviceWorkers: "block", hasTouch: true });
   const errors = [], requests = [];
-  page.setDefaultTimeout(12000);
-  page.on("pageerror", e => errors.push(e.message));
-  await page.route("**/*", route => {
+  context.setDefaultTimeout(12000);
+  context.on("page", tab => tab.on("pageerror", e => errors.push(e.message)));
+  const page = await context.newPage();
+  await context.route("**/*", route => {
     const url = new URL(route.request().url());
     requests.push(url.pathname);
     if (!url.href.startsWith(site)) return route.abort();
@@ -101,6 +102,18 @@ export async function checkPangenome(browser, dist, site) {
     await visible("891070–894269");
     await pane.getByLabel("Haplotype 2").selectOption("HG00621#1");
     await visible("HG00621#1");
+    await pane.getByLabel("Haplotype 2").selectOption("");
+    await pane.getByLabel("Haplotype 1").selectOption("HG00621#1");
+    await button("Tube").click();
+    await pane.locator(".eg-pg-tube").waitFor();
+    await button("Share view").click();
+    const link = new URL(await page.getByLabel("Pangenome link", { exact: true }).inputValue());
+    assert.equal(link.origin + link.pathname, site);
+    assert.equal(link.searchParams.get("genome"), "hg38");
+    assert.equal(link.searchParams.get("position"), "chr19:54821001-54824200");
+    assert.match(link.hash, /^#pangenome=.+/);
+    await button("Done").click();
+    await checkSharedView(context, link);
     await button("Change graph").click();
     const file = pane.getByLabel("Local graph database");
     await file.setInputFiles({ name: "broken.db", mimeType: "application/octet-stream", buffer: Buffer.from("bad") });
@@ -127,10 +140,37 @@ export async function checkPangenome(browser, dist, site) {
     await visible("24786323–24789512");
     await visible("24915191–24918383");
     assert.deepEqual(errors, []);
-    console.log("Pangenome passed assembly selection, worker, shared cursor, bidirectional navigation, display, local files and close.");
+    console.log("Pangenome passed assembly selection, worker, shared cursor, bidirectional navigation, display, share links, local files and close.");
   } finally {
-    await page.close();
+    await context.close();
   }
+}
+
+async function checkSharedView(context, link) {
+  const tab = await context.newPage();
+  const pane = tab.getByRole("region", { name: "Pangenome" });
+  const button = name => tab.getByRole("button", { name, exact: true });
+  await tab.goto(link.href);
+  await pane.locator(".eg-pg-tube").waitFor();
+  assert.equal(new URL(tab.url()).hash, "");
+  assert.equal(await tab.locator(".region-button").first().innerText(), link.searchParams.get("position"));
+  assert.equal(await pane.getByLabel("Haplotype 1").inputValue(), "HG00621#1");
+  assert.equal(await pane.getByLabel("Haplotype 2").inputValue(), "");
+  assert.equal(await pane.locator(".eg-pg-name").count(), 2);
+  await button("Close pangenome").click();
+  await pane.waitFor({ state: "detached" });
+  await button("Apps").click();
+  await button("Pangenome").click();
+  await button("MICB").waitFor();
+  assert.equal(await pane.locator(".eg-pg-tube").count(), 0);
+
+  // Reuse the same search parameters. A malformed fragment must not replay the old graph.
+  link.hash = "pangenome=bad";
+  await tab.goto(link.href);
+  await pane.getByRole("alert").filter({ hasText: "Invalid pangenome link" }).waitFor();
+  assert.equal(new URL(tab.url()).hash, "");
+  assert.equal(await pane.locator(".eg-pg-chart").count(), 0);
+  await tab.close();
 }
 
 async function checkGraphNavigation(page, pane) {

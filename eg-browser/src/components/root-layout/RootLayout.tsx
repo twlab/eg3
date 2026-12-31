@@ -101,8 +101,9 @@ export default function RootLayout(props: AppProps & { standalone?: boolean; ass
   const dispatch = useAppDispatch();
   const sessionId = useAppSelector(selectCurrentSessionId);
   const sessionCount = useAppSelector(selectSessionCount);
-  const [graphSession, setGraphSession] = useState<string | null>(null);
-  const graphOpen = !!sessionId && graphSession === sessionId;
+  const [graphSession, setGraphSession] = useState<{ id: string; link?: string } | null>(null);
+  const graphOpen = !!sessionId && graphSession?.id === sessionId;
+  const openGraph = useCallback((id: string, link?: string) => setGraphSession({ id, link }), []);
   const closeGraph = useCallback(() => setGraphSession(null), []);
   const darkTheme = useAppSelector(selectDarkTheme);
   const toolbarVisible = useAppSelector(selectIsToolBarVisible);
@@ -228,7 +229,7 @@ export default function RootLayout(props: AppProps & { standalone?: boolean; ass
   ]);
 
   const { openingGenome, keepPreviousSession, reviewLink, closeReview } =
-    useBrowserInitialization(embedded, sessionId, persistent, props.assemblyLink);
+    useBrowserInitialization(embedded, sessionId, persistent, props.assemblyLink, PangenomePanel ? openGraph : undefined);
   const hub = useEmbeddedSession(props, sessionId);
 
   useEffect(() => {
@@ -292,7 +293,7 @@ export default function RootLayout(props: AppProps & { standalone?: boolean; ass
             ) : (
               <div ref={navBarRef}>
                 <LivePresenter enabled={!embedded && siteConfig.goLive} owner={account?.sub}
-                  collaborate={start => { dispatch(setNavigationTab(null)); setWorkspace(start); }}>
+                  collaborate={start => { dispatch(setNavigationTab(null)); closeGraph(); setWorkspace(start); }}>
                   <NavBar
                     signedIn={Boolean(account)}
                     localPanelOpen={sessionPanel === "local"}
@@ -300,7 +301,8 @@ export default function RootLayout(props: AppProps & { standalone?: boolean; ass
                     onOpenAccount={() => setSessionPanel("account")}
                     onPangenome={!embedded && PangenomePanel && sessionId ? () => {
                       dispatch(setNavigationTab(null));
-                      setGraphSession(graphOpen ? null : sessionId);
+                      if (graphOpen) closeGraph();
+                      else openGraph(sessionId);
                     } : undefined}
                     graphOpen={graphOpen}
                     sessionCount={sessionCount}
@@ -444,7 +446,7 @@ export default function RootLayout(props: AppProps & { standalone?: boolean; ass
 
             {PangenomePanel && graphOpen && !embedded && (
               <div className="eg-graph-dock">
-                <PangenomePanel key={sessionId} onClose={closeGraph} />
+                <PangenomePanel key={sessionId} initialLink={graphSession.link} onClose={closeGraph} />
               </div>
             )}
 

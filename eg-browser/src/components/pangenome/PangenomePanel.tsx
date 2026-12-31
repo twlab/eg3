@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDownIcon, ChevronUpIcon, FolderOpenIcon, LinkIcon, ShareIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { DisplayedRegionModel, GenomeSerializer, type GenomeCoordinate } from "wuepgg3-track";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
@@ -6,7 +6,8 @@ import { selectCurrentSession, updateCurrentSession } from "@/lib/redux/slices/b
 import { sessionPosition, sessionRegionLabel } from "@/lib/sessionPosition";
 import useCurrentGenome from "@/lib/hooks/useCurrentGenome";
 import { createGraphReader, type GraphInput, type GraphReader } from "./gbz/client";
-import { displayRegion, examplesFor, type Locus } from "./comparison";
+import { readComparison, type SharedComparison } from "./sharedView";
+import { displayRegion, examplesFor, pathKey, type Locus } from "./comparison";
 import { hprcPreset, hprcSource } from "./hprc";
 import { FormatsLink } from "./plot/SignalControls";
 import GraphComparison, { type OpenGraph } from "./GraphComparison";
@@ -25,7 +26,7 @@ async function getExample(signal: AbortSignal) {
   return new File([await response.blob()], "micb-kir3dl1.gbz.db");
 }
 
-export default function PangenomePanel({ onClose }: { onClose: () => void }) {
+export default function PangenomePanel({ onClose, initialLink }: { onClose: () => void; initialLink?: string }) {
   const session = useAppSelector(selectCurrentSession);
   const dispatch = useAppDispatch();
   const genome = useCurrentGenome();
@@ -52,6 +53,7 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
   }, [config, position, regionSet]);
 
   const [graph, setGraph] = useState<OpenGraph>();
+  const [sharing, setSharing] = useState(false);
   const [remote, setRemote] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -76,15 +78,15 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
     if (current.current) current.current.target = undefined;
   }, [position, regionSet]);
 
-  function jump(next: Locus) {
+  const jump = useCallback((next: Locus) => {
     const coordinate = displayRegion(next) as GenomeCoordinate;
     if (regionSet || !config || !config.navContext.parse(coordinate, { exactInterval: true })) return;
     if (!locus || coordinate !== displayRegion(locus)) {
       dispatch(updateCurrentSession({ viewRegion: coordinate, userViewRegion: coordinate }));
     }
-  }
+  }, [config, dispatch, locus, regionSet]);
 
-  async function open(input: GraphInput | "example" | "hprc", target?: Locus) {
+  const open = useCallback(async (input: GraphInput | "example" | "hprc", target?: Locus, shared?: SharedComparison) => {
     disconnect();
     setRemote(typeof input !== "string" && "url" in input);
     setProblem("");
@@ -101,9 +103,13 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
       if (abort.signal.aborted) return;
       const preset: OpenGraph["preset"] = input === "hprc" ? hprcPreset(summary)
         : input === "example" && examples ? { kind: "example", reference: examples.sample + "#0" } : undefined;
+      if (shared && !shared.view.lanes.every(key => key !== preset?.reference &&
+          summary.haplotypes.some(h => pathKey(h) === key))) {
+        throw new Error("A shared path is missing from this graph. Ask the sender to check the graph version.");
+      }
       if (request.target) jump(request.target);
       addresses.current = { url: "", indexUrl: "" };
-      setGraph({ reader, summary, preset });
+      setGraph({ reader, summary, preset, shared });
     } catch (e) {
       if (abort.signal.aborted) return;
       reader.dispose();
@@ -111,7 +117,29 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
     } finally {
       if (!abort.signal.aborted) setBusy(false);
     }
-  }
+  }, [examples, jump]);
+
+  // Consume the comparison once. Later pans, closing or changing graphs
+  // must never reopen the shared locus or reapply its custom tracks.
+  const pending = useRef(initialLink);
+  useEffect(() => {
+    if (pending.current === undefined || !config) return;
+    const payload = pending.current;
+    pending.current = undefined;
+    try {
+      if (!locus || !examples) throw new Error("Invalid pangenome link. Check the assembly and coordinates.");
+      const shared = readComparison(payload, assembly, locus);
+      void open(shared.view.graph === "hprc-2.1" ? "hprc" : "example", undefined, shared);
+    } catch (error) {
+      setProblem((error as Error).message);
+    }
+  }, [config, locus, examples, assembly, open]);
+
+  useEffect(() => {
+    // Entering Region Set View unmounts GraphComparison. Do not replay a
+    // dismissed track review when the user returns to a chromosome.
+    if (regionSet && graph?.shared) setGraph({ ...graph, shared: undefined });
+  }, [graph, regionSet]);
 
   function resize(px: number) {
     setSize(Math.max(150, Math.min(px, window.innerHeight * 0.65)));
@@ -145,6 +173,9 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
         {graph?.summary.indexFormat && " · Index v" + graph.summary.indexFormat}
       </span>
       <span className="eg-graph-location"><LinkIcon width={14} aria-hidden="true" />{assembly}{locus && " · " + displayRegion(locus)}</span>
+      {graph?.preset && !minimized && !regionSet && <button type="button" className="eg-graph-button"
+        disabled={!locus} title={locus ? "Share this comparison" : "Select one chromosome interval to share"}
+        onClick={() => setSharing(true)}>Share view</button>}
       {graph && !minimized && <button type="button" className="eg-graph-button" onClick={() => {
         disconnect(); setGraph(undefined); setSize(undefined); setRemote(false);
       }}>Change graph</button>}
@@ -161,6 +192,7 @@ export default function PangenomePanel({ onClose }: { onClose: () => void }) {
         }}>Cancel</button></div>
         : regionSet && graph?.preset?.kind === "hprc" ? <p role="status">Leave Region Set View to follow a chromosome interval.</p>
         : graph ? <GraphComparison graph={graph} assembly={assembly} lengths={lengths}
+          sharing={sharing} closeShare={() => setSharing(false)}
           jump={jump} jumpExample={examples && !regionSet ? gene => jump(examples[gene]) : undefined}
           locus={locus} />
         : <>

@@ -1,21 +1,27 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { GraphReader, GraphSummary } from "./gbz/client";
-import { graphChoices, initialLanes, modes, type Mode, type Example, type Locus } from "./comparison";
+import { displayRegion, graphChoices, initialLanes, modes, type Mode, type Example, type Locus } from "./comparison";
 import Walks from "./plot/Walks";
+import { initialWalkInterval, walkFields, walkSelection } from "./plot/walkData";
 import GraphOverview from "./GraphOverview";
 import type { SignalLayer } from "./plot/signalData";
 import { activeSignals, type CustomSignal } from "./plot/customSignal";
 import SignalControls from "./plot/SignalControls";
 import LinkedPlot from "./LinkedPlot";
+import type { DensityView, SharedComparison } from "./sharedView";
+import { ShareView, ReviewTracks } from "./ShareView";
 
 export type OpenGraph = {
   reader: GraphReader;
   summary: GraphSummary;
+  shared?: SharedComparison;
   preset?: { kind: "example"; reference: string } | { kind: "hprc"; reference: string; lanes: string[] };
 };
 
 interface Props {
   graph: OpenGraph;
+  sharing: boolean;
+  closeShare: () => void;
   assembly: string;
   lengths: Map<string, number>;
   locus?: Locus;
@@ -23,19 +29,26 @@ interface Props {
   jumpExample?: (name: Example) => void;
 }
 
-export default function GraphComparison({ graph, lengths, assembly, locus, jump, jumpExample }: Props) {
+export default function GraphComparison({ graph, lengths, assembly, locus, jump, jumpExample, sharing, closeShare }: Props) {
   const { refs, all } = useMemo(() => graphChoices(graph.summary.haplotypes, lengths), [graph, lengths]);
-  const { preset } = graph;
+  const { preset, shared } = graph;
+  const initial = shared?.view;
+  const [walk, setWalk] = useState(() => initial?.walk
+    ? { position: initial.position, fields: walkFields(initial.walk) } : undefined);
+  const [review, setReview] = useState(!!shared?.custom.length);
+  const [density, setDensity] = useState<DensityView>(initial?.density ?? { metric: "branches" });
+  const [focus, setFocus] = useState(() => initial?.site !== undefined && locus
+    ? { contig: locus.contig, site: initial.site } : undefined);
   const [chosen, setChosen] = useState(preset?.reference ?? "");
   const [reference, setReference] = useState<string | undefined>(preset?.reference);
-  const [overlay, setOverlay] = useState<boolean>();
-  const [signals, setSignals] = useState<SignalLayer[]>([]);
+  const [overlay, setOverlay] = useState(initial?.overlay);
+  const [signals, setSignals] = useState<SignalLayer[]>(initial?.layers ?? []);
   const [custom, setCustom] = useState<CustomSignal[]>([]);
   const [nextId, setNextId] = useState(1);
   const [showSignals, setShowSignals] = useState(false);
-  const [overview, setOverview] = useState(false);
-  const [mode, setMode] = useState<Mode>("linear");
-  const [selected, setSelected] = useState<string[] | undefined>(preset?.kind === "hprc" ? preset.lanes : undefined);
+  const [overview, setOverview] = useState(!!initial?.density);
+  const [mode, setMode] = useState<Mode>(initial?.mode ?? "linear");
+  const [selected, setSelected] = useState<string[] | undefined>(initial?.lanes ?? (preset?.kind === "hprc" ? preset.lanes : undefined));
   const options = useMemo(() => {
     // A second indexed path can itself be a comparison lane, e.g. CHM13
     // in an hg38 view. Keep diploid samples first in the initial selection.
@@ -45,6 +58,12 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
   const lanes = selected ?? defaults;
   const active = useMemo(() => activeSignals(custom, lanes), [custom, lanes]);
   const count = signals.length + active.length;
+  const hprc = preset?.kind === "hprc";
+  const wide = hprc && (!locus || locus.end - locus.start > 150000);
+  const map = hprc && (overview || wide);
+  useEffect(() => {
+    if (!map) setDensity(previous => previous.pin === undefined ? previous : { metric: previous.metric });
+  }, [map]);
   const paths = reference && refs.get(reference);
   if (!refs.size) return <p role="alert">No indexed reference shares a contig with {assembly}. Check the assembly or open another graph.</p>;
   // A shared contig name does not establish assembly identity.
@@ -59,12 +78,13 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
       onClick={() => setReference(chosen)}>Link to {assembly}</button>
   </div>;
 
-  const hprc = preset?.kind === "hprc";
-  const wide = hprc && (!locus || locus.end - locus.start > 150000);
-  const map = hprc && (overview || wide);
   const canShowSignals = hprc && !map && mode !== "walks" && mode !== "sequence";
   const displays: Mode[] = hprc ? [...modes, "epigenome", "walks"] : [...modes];
   const path = (locus && paths.get(locus.contig)) || paths.values().next().value;
+  const fields = mode === "walks" && !map && locus
+    ? walk?.position === displayRegion(locus) ? walk.fields : walkFields(initialWalkInterval(locus)) : undefined;
+  const site = focus && locus && focus.contig === locus.contig && focus.site >= 2 * locus.start &&
+    focus.site < 2 * locus.end ? focus.site : undefined;
   const controls = (index: number) => <select aria-label={"Haplotype " + (index + 1)}
     value={lanes[index] ?? ""} onChange={e => {
       const next = [...lanes];
@@ -76,6 +96,17 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
     {options.map(key => <option key={key} value={key} disabled={lanes[1 - index] === key}>{key}{refs.has(key) ? " (reference)" : ""}</option>)}
   </select>;
   return <>
+    {sharing && locus && <ShareView close={closeShare} active={canShowSignals ? active : []}
+      view={{ graph: hprc ? "hprc-2.1" : "example-1", assembly, position: displayRegion(locus), lanes,
+        walk: fields ? walkSelection(fields, locus) : undefined,
+        mode, overlay, layers: signals, site: mode === "sequence" ? site : undefined, density: map ? density : undefined }} />}
+    {review && shared && <ReviewTracks tracks={shared.custom} lanes={lanes} finish={load => {
+      if (load) {
+        setCustom(shared.custom);
+        setNextId(shared.custom.length + 1);
+      }
+      setReview(false);
+    }} />}
     <div className="eg-graph-controls">
       {preset?.kind === "hprc"
         ? <button type="button" className="eg-graph-button" disabled={!jumpExample}
@@ -87,7 +118,7 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
             disabled={!jumpExample} onClick={() => jumpExample?.(gene)}>{gene}</button>)}
         </div>
         : <button type="button" className="eg-graph-button" title="Change reference"
-          onClick={() => { setReference(undefined); setSelected(undefined); }}>{reference} · Change</button>}
+          onClick={() => { setReference(undefined); setSelected(undefined); setFocus(undefined); }}>{reference} · Change</button>}
       {hprc && <button type="button" className="eg-graph-button" aria-pressed={map}
         title="Explore HPRC graph density across chromosomes" onClick={() => setOverview(true)}>Overview</button>}
       {hprc && <select aria-label="HPRC example" value="" disabled={!jumpExample} onChange={e => {
@@ -151,13 +182,14 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
         if (tracks.length > custom.length) setNextId(nextId + 1);
         setCustom(tracks);
       }} />}
-    {map ? <GraphOverview sourceHash={graph.summary.sourceHash} locus={locus} lengths={lengths}
+    {map ? <GraphOverview density={density} onDensity={setDensity} sourceHash={graph.summary.sourceHash} locus={locus} lengths={lengths}
         jump={target => { setOverview(false); setMode("linear"); jump(target); }} />
       : !locus ? <p role="status">Choose a single chromosome interval in the main browser to follow it here.</p>
       : !path || !lanes.length ? <p role="status">This graph has no other haplotype to compare.</p>
-      : hprc && mode === "walks" ? <Walks key={locus.contig + ":" + locus.start + "-" + locus.end}
+      : fields ? <Walks fields={fields} change={fields => setWalk({ position: displayRegion(locus), fields })} key={locus.contig + ":" + locus.start + "-" + locus.end}
         reader={graph.reader} locus={locus} lanes={lanes} sourceHash={graph.summary.sourceHash} />
       : <LinkedPlot reader={graph.reader} path={path} length={lengths.get(path.contig)!} locus={locus}
+        site={site} setSite={site => setFocus({ contig: locus.contig, site })}
         jump={jump} mode={mode} lanes={lanes} onInspect={() => setMode("sequence")}
         layers={signals} custom={active} overlay={hprc && !!overlay} onNative={() => setMode("epigenome")}
         hprc={hprc} sourceHash={graph.summary.sourceHash} />}

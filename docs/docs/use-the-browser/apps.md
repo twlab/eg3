@@ -44,6 +44,26 @@ Switch between **Linear**, **Tube**, **Variants** and **Sequence**. Pan or zoom 
 
 A raw `.gbz`, GFA or VCF cannot be opened as a graph database. For data on the **reference** such as an hg38 BigWig, bedGraph, BAM or VCF, use the main [Tracks menu](../tracks/track-categories.md#kinds-of-tracks). The main tracks follow the graph's reference interval.
 
+### Share a pangenome view
+
+To send a colleague the same comparison, use **Share view** in the Pangenome panel. It works with **HPRC v2.1** on hg38 and the **HPRC release 1** examples on hg38 and CHM13 v2.0. You can copy a link without signing in or saving an online session.
+
+1. Open **hg38 → Apps → Pangenome → Open at MICB**. Choose **Tube** and select one or two haplotypes. To include built-in measurements, use **Signals** or **5mC + genes**.
+2. Choose **Share view**. Check the region, paths and display. If you added [BigWig](#add-a-custom-bigwig) or [BED or BigBed](#add-bed-or-bigbed-intervals) tracks by URL, select only those that are public. Custom tracks start unchecked.
+3. Choose **Copy link**. Open the copied link in a new tab to check the result. The link uses your current Browser site, so choose a site your recipient can reach. The screenshot shows a local preview.
+
+![Share view with a pair of public CAT annotation URLs selected for HG00438](./img/apps-pangenome-share.png)
+
+**Opening a link.** The Full browser opens the comparison in a new session with the genome's default browser tracks. If the sender included external track URLs, check the sources. Choose **Load tracks** to request those files or **Skip tracks** to view the graph alone. The graph, assembly data and any selected built-in assays load independently.
+
+![The recipient can inspect both paths and skip external files before they load](./img/apps-pangenome-review.png)
+
+**What reopens.** The link records the graph release, assembly, reference interval, ordered paths, display mode and built-in overlay choices. **Sequence** keeps the selected site. **Overview** keeps the metric and any selected chromosome bin. **Walks** keeps the selected interval or insertion boundary. Choose **Count walks** to recompute the results. The link points to source files, so a provider update can change the results. Keep a TSV export if you need the original measurements.
+
+**What stays out.** Your other browser tracks, local files, hidden custom tracks and URLs with credentials, query strings or fragments are excluded. A paired track requires eligible addresses for both displayed paths. Use direct HTTPS file URLs on public hosts and choose up to eight tracks. Anyone with a copy can read the included labels and URLs. Remove tracks if the link is too long.
+
+EG3 clears the comparison fragment from the address bar on arrival. Keep the copied link to reopen the graph later. Use **Share view** again after making changes. The top-level [Share menu](./share-settings-help.md#share) shares the main browser view separately. Graphs added through **Open file** or **Open URL** stay in the current tab.
+
 ### Navigate from either view
 
 In **Linear**, **Tube** and **Variants**, the graph and the main tracks share one reference interval.

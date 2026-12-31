@@ -22,7 +22,7 @@ example:
 | [blob](#blob) | opens the view encoded in a **Share** link | no |
 | [datahub, coordinate, …](#legacy-links-datahub-coordinate) | links made for the retired 1st-generation browser | yes |
 
-The Browser also supports [guest session links](#guest-session-links). A plain Browser address or an unknown `genome` opens the genome picker.
+The Browser also supports [guest session links](#guest-session-links) and [pangenome comparisons](#pangenome). A plain Browser address or an unknown `genome` opens the genome picker.
 
 :::tip
 
@@ -91,6 +91,12 @@ If no track of the hub has `showOnHubLoad` set to `true`, the default tracks are
 `?genome=hg19&position=chr1:1-1000`
 
 This opens hg19 at `chr1:1-1000`. Use `position` with either `genome` or [`genomeUrl`](#genomeurl).
+
+## Pangenome comparisons {#pangenome}
+
+Use [**Share view**](./use-the-browser/apps.md#share-a-pangenome-view) in the Full browser to generate a link with `genome`, `position` and a versioned `#pangenome=` fragment. Keep the complete link together. Changing the assembly or interval can invalidate the comparison. Basic mirrors open the reference interval only.
+
+The Browser removes the fragment on arrival. The fragment contains readable settings, including any public file URLs the sender selected. Creating this link uses neither a session service nor TinyURL.
 
 ## sessionFile
 

@@ -22,6 +22,20 @@ const site = { contig: "chr6", start: 31504248, end: 31504264 };
 const insertion = { contig: "chr6", start: 31498631, end: 31498631 };
 export const walkLimit = 3200;
 
+export type WalkFields = { gap: boolean; from: string; to: string };
+
+export function walkFields(interval: Pick<Locus, "start" | "end">): WalkFields {
+  const gap = interval.start === interval.end;
+  return { gap, from: String(interval.start + (gap ? 0 : 1)), to: String(interval.end) };
+}
+
+export function walkSelection({ gap, from, to }: WalkFields, locus: Locus) {
+  if (![from, gap ? from : to].every(value => /^\d+$/.test(value))) return;
+  const start = Number(from) - 1, end = gap ? start + 2 : Number(to);
+  if (start < locus.start || end > locus.end || start >= end || end - start > walkLimit) return;
+  return gap ? { start: start + 1, end: start + 1 } : { start, end };
+}
+
 export function initialWalkInterval(locus: Locus) {
   // Count the interior between the endpoint nodes of the shared-path
   // example. Including either node selects a different, more distant flank.

@@ -37,10 +37,12 @@ import { generateUUID } from "wuepgg3-track";
 import { openBrowserHub, type ConnectedHub } from "../ucscConnection";
 import { addCustomTracksPool, connectUcscHub } from "../redux/slices/hubSlice";
 import { refreshLocalGenomes } from "../redux/thunk/genome-hub";
+import { hasPangenomeLink, takePangenomeLink } from "../pangenomeLink";
 import type { AssemblyLink } from "../assemblyLink";
 
 export default function useBrowserInitialization(
   embedded: boolean, sessionId: string | null, persistent: boolean, assemblyLink?: AssemblyLink,
+  openGraph?: (id: string, link: string) => void,
 ) {
   const dispatch = useAppDispatch();
   const store = useStore<RootState>();
@@ -50,7 +52,7 @@ export default function useBrowserInitialization(
   // Keep its ID in storage, but don't mount its navigator or start fetching
   // its tracks while we open the requested genome. Reloads retain edits.
   const [openingGenome, setOpeningGenome] = useState(() => {
-    if (!embedded && assemblyLink) return true;
+    if (!embedded && (assemblyLink || hasPangenomeLink())) return true;
     if (embedded || !sessionId || readLinkedSessionId()) return false;
     const target = new URLSearchParams(window.location.search).get("genome");
     // Even on the same assembly, a new link can have a different hub.
@@ -61,15 +63,19 @@ export default function useBrowserInitialization(
   // RootLayout resets the track table on every session switch. Install the
   // linked hub after that reset, only for the view that requested it.
   const hubRequest = useRef<AbortController | null>(null);
-  const pendingHub = useRef<{ id: string; tracks: ITrackModel[]; ucsc?: ConnectedHub } | null>(null);
+  const pendingHub = useRef<{ id: string; tracks: ITrackModel[]; ucsc?: ConnectedHub; graph?: string } | null>(null);
   useEffect(() => {
     const hub = pendingHub.current;
     if (hub && hub.id === sessionId) {
       if (hub.ucsc) dispatch(connectUcscHub(hub.ucsc));
       else dispatch(addCustomTracksPool(hub.tracks));
+      if (hub.graph !== undefined) {
+        if (openGraph) openGraph(hub.id, hub.graph);
+        else dispatch(showNotice({ level: "info", message: "This link includes a pangenome comparison. Use the Full browser to see it." }));
+      }
     }
     pendingHub.current = null;
-  }, [dispatch, sessionId]);
+  }, [dispatch, sessionId, openGraph]);
 
   // Load custom genomes from IndexedDB on startup. The `genomeHub` slice is
   // blacklisted from persistence, but `settings.customCollections` is persisted
@@ -137,7 +143,10 @@ export default function useBrowserInitialization(
     // Reloading a link must not pile up sessions: if this tab already made a
     // session from this exact link and it still exists, go back to it (with
     // whatever the user changed since) instead of creating another copy.
-    const linkedSessionId = readLinkedSessionId();
+    // Two comparisons can have the same query but different paths or tracks.
+    // Attach the fragment only to the session created for this exact navigation.
+    const graph = takePangenomeLink();
+    const linkedSessionId = graph === undefined ? readLinkedSessionId() : null;
     // The address bar may still contain the original ?genome= link after
     // the user switches to another local or online session in this tab.
     if (linkedSessionId && performance.getEntriesByType("navigation").some(
@@ -351,7 +360,7 @@ export default function useBrowserInitialization(
 
           if (!active()) return;
           const sessionId = generateUUID();
-          pendingHub.current = { id: sessionId, tracks: hubTracks, ucsc };
+          pendingHub.current = { id: sessionId, tracks: hubTracks, ucsc, graph };
           dispatch(
             createSession({
               id: sessionId,
