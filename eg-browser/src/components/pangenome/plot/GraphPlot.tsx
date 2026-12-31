@@ -14,6 +14,9 @@ import type { SignalLayer } from "./signalData";
 import HaplotypeOverlay from "./HaplotypeOverlay";
 import GraphNavigation from "./GraphNavigation";
 import SequenceView from "./SequenceView";
+import { figureName } from "@/lib/figureDownload";
+import ExportFigure from "./ExportFigure";
+import { comparisonFigure } from "./comparisonFigure";
 import "./GraphPlot.css";
 
 interface GraphPlotProps {
@@ -206,7 +209,11 @@ export default function GraphPlot({ graph, start, end, reference, haplotypes, mo
     mode !== "sequence" && (native || showTracks));
   const signals = useSignalTracks(entries, layers, custom, native, start, end, reference, display.sourceHash);
   if (!rows.length) return <p role="status">The graph has no reference segment here.</p>;
-  if (mode === "epigenome" && display.hprc) return <Epigenome entries={entries} cpg={cpg} signals={signals} start={start} end={end} reference={reference}
+  const exportFigure = <ExportFigure
+    filename={figureName(rows[0].label, rows[0].contig + "-" + (start + 1) + "-" + end + "-" + mode, "")}
+    capture={trigger => comparisonFigure(trigger, { rows, start, end, reference, mode,
+      sourceHash: display.sourceHash })} />;
+  if (mode === "epigenome" && display.hprc) return <Epigenome exportFigure={exportFigure} entries={entries} cpg={cpg} signals={signals} start={start} end={end} reference={reference}
     haplotypes={haplotypes} sourceHash={display.sourceHash} inspect={choose} profiles={profiles} save={save} />;
   if (mode === "sequence") return <SequenceView {...display} profiles={profiles} graph={graph} start={start} end={end}
     reference={reference} haplotypes={haplotypes} selected={site} select={setSite} />;
@@ -229,13 +236,13 @@ export default function GraphPlot({ graph, start, end, reference, haplotypes, mo
   const tick = 100 / (divisions || 1);
   const chartRows = rows.map((lane, i) => <div key={i} className="eg-pg-row">
     <LaneName lane={lane} />
-    {mode !== "tube" && <div className="eg-pg-signal" onClick={atPointer}>
+    {mode !== "tube" && <div className="eg-pg-signal" data-figure-row="lane" data-index={i} onClick={atPointer}>
       <Signal lane={lane} x={x} variants={mode === "variants"} select={select} inspect={inspect(lane)} />
     </div>}
   </div>);
   const navigation = (snap?: number) => <GraphNavigation key={mode} start={start} end={end}
     contig={rows[0].contig!} fragment={display.fragment} jump={display.jump} snap={snap} />;
-  const tube = mode === "tube" && <svg className="eg-pg-tube" onClick={atPointer}
+  const tube = mode === "tube" && <svg className="eg-pg-tube" data-figure-row="tube" onClick={atPointer}
     viewBox={`0 0 1000 ${tubeHeight}`} preserveAspectRatio="none"
     style={paired ? undefined : { gridRow: "2 / span " + rows.length }} aria-label="Selected graph paths">
     {rows.map((lane, i) => <Tube key={i} lane={lane} x={x} select={select} inspect={inspect(lane)}
@@ -259,6 +266,7 @@ export default function GraphPlot({ graph, start, end, reference, haplotypes, mo
       {overlay && <><span>ONT 5mC · 0–100%</span><span><i className="eg-oh-gain" />CpG gain</span><span><i className="eg-oh-loss" />CpG loss</span>
         <span><i className="eg-oh-missing" />No score</span></>}
       {signals.actions}
+      {exportFigure}
       <span className="eg-pg-hint">Drag to pan · Scroll to zoom · Click to inspect</span>
     </div>
   </div>;

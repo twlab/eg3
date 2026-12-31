@@ -104,6 +104,7 @@ export default function IntervalTrack({ row, name, linked, retry }: {
       {layout.hidden > 0 && <div className="eg-interval-hidden">{number(layout.hidden)} hidden · Zoom in</div>}
     </div>
     <div ref={element} className="eg-sig-track eg-interval-track" role="group" aria-label={donor.label + " " + row.name}
+      data-figure-row="track" data-failed={file?.status === "error" || !!problem || undefined}
       data-state={!file ? "loading" : problem || file.status !== "ok" ? "incomplete" : features.length ? "ready" : "empty"}
       onPointerLeave={() => point()} onPointerMove={event => {
         if (event.buttons) return point();

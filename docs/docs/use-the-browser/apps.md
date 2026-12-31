@@ -40,6 +40,7 @@ Switch between **Linear**, **Tube**, **Variants** and **Sequence**. Pan or zoom 
 | A quantitative track on a donor assembly | [BigWig](#add-a-custom-bigwig) (`.bw` or `.bigWig`) | **HPRC v2.1 → Signals → Add BigWig**. Choose a local file or direct HTTPS URL for one or both paths. The index is built in. |
 | Peaks and intervals on a donor assembly | [BED or BigBed](#add-bed-or-bigbed-intervals) (`.bed`, `.bb`, `.bigBed`) | **HPRC v2.1 → Signals → Add BED / BigBed**. Use plain BED up to 5 MiB or indexed BigBed. |
 | Published HPRC assays and genes | BigWig and CAT bigGenePred | Use **Signals** or **5mC + genes** to load the built-in tracks. |
+| Comparison figure | [SVG or PNG](#export-a-pangenome-figure) | Use **Export figure** in Linear, Tube, Variants or Epigenome. |
 | Saved measurements | TSV | **Export signals**, **Export intervals**, **Export CpGs** and **Export site** produce tables for analysis. These are output files. |
 
 A raw `.gbz`, GFA or VCF cannot be opened as a graph database. For data on the **reference** such as an hg38 BigWig, bedGraph, BAM or VCF, use the main [Tracks menu](../tracks/track-categories.md#kinds-of-tracks). The main tracks follow the graph's reference interval.
@@ -63,6 +64,21 @@ To send a colleague the same comparison, use **Share view** in the Pangenome pan
 **What stays out.** Your other browser tracks, local files, hidden custom tracks and URLs with credentials, query strings or fragments are excluded. A paired track requires eligible addresses for both displayed paths. Use direct HTTPS file URLs on public hosts and choose up to eight tracks. Anyone with a copy can read the included labels and URLs. Remove tracks if the link is too long.
 
 EG3 clears the comparison fragment from the address bar on arrival. Keep the copied link to reopen the graph later. Use **Share view** again after making changes. The top-level [Share menu](./share-settings-help.md#share) shares the main browser view separately. Graphs added through **Open file** or **Open URL** stay in the current tab.
+
+### Export a pangenome figure
+
+Use **Export figure** for the comparison in the Pangenome panel. To include the main browser tracks in a separate image, use [Screenshot](#screenshot).
+
+1. Try **hg38 → Apps → Pangenome → Open at MICB → Examples → MICB signals**. Check **5mC + genes** to add ONT methylation and CAT transcripts to Fiber-seq and Kinnex RNA.
+2. Choose **Linear**, **Tube** or **Variants** to line up the donors on the reference. Choose **Epigenome** to show each donor on its own axis, including inserted sequence. In that view, the ribbons connect the reference to each donor. The same horizontal position on two donor axes can represent different bases.
+3. Wait for the tracks to load. Choose **Export figure** below the graph or above the rows in **Epigenome**. Scroll inside the preview to check a tall comparison.
+4. Choose **Download SVG** for editable text and vector paths. For slides, choose a **PNG scale** from 1× to 4× and check the pixel dimensions before downloading. If the PNG is too large, lower the scale or use SVG.
+
+![Export preview showing both HG00438 haplotypes around MICB with methylation, CAT, Fiber-seq and Kinnex RNA](./img/apps-pangenome-export.png)
+
+The figure includes all displayed comparison rows, even those below the bottom of the panel. It keeps the current theme, signal bins and visible interval labels. A larger PNG increases image resolution. To see more detail, zoom in or widen the panel before exporting. Retry or hide failed tracks first.
+
+**Before sharing**, review the preview for sample names, annotations and measurements from local or private tracks. EG3 creates the image in your browser. It omits the source links and file paths. Keep the relevant TSV downloads for analysis and a [comparison link](#share-a-pangenome-view) to reopen the view.
 
 ### Navigate from either view
 

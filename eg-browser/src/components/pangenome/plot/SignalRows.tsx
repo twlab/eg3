@@ -64,6 +64,8 @@ function Track({ rows, max, signed, linked, retry }: {
   const status = rows.filter(row => row.file && row.file.status !== "ok");
   return <div ref={element} className="eg-sig-track" role="group"
     aria-label={item.donor.label + " " + rows[0].name} data-layer={layer}
+    data-missing-strand={rna && status.length === 1 ? (status[0].kind === "plus" ? "+" : "−") : undefined}
+    data-figure-row="track" data-failed={status.some(row => row.file?.status === "error") || undefined}
     data-state={loading ? "loading" : status.length ? "incomplete" : empty ? "empty" : "ready"}
     onPointerLeave={() => point()}
     onPointerMove={event => point(event.buttons ? undefined : location(event.clientX))}>
@@ -111,7 +113,7 @@ export function SignalRows({ signals, label, name, linked }: {
   }, [data, label]);
   // A single-file comparison still needs the other donor's label in Tube.
   if (!groups.length && !tracks.length && name) return <><div className="eg-sig-label">{name}</div>
-    <div className="eg-sig-absent">No track assigned to this path</div></>;
+    <div className="eg-sig-absent" data-figure-row="unassigned">No track assigned to this path</div></>;
   return <>{groups.map((rows, index) => {
     const { layer, kind, name: title } = rows[0];
     const max = data.maxima[layer];
