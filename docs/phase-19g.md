@@ -10,7 +10,17 @@ For the published HPRC v2.1 index the graph worker includes a 22,233-byte JSON m
 
 After a first 64 KiB index read, adjacent requests initially fetch two blocks and longer sequential scans fetch up to eight. Graph blocks are read individually. A new graph connection starts with empty caches.
 
-## Comparison
+## Parallel startup for HPRC v2.1
+
+The worker first reads the path index header and manifest. The [startup plan](../eg-browser/src/components/pangenome/gbz/hprcPicker.ts) requires the exact graph and index URLs, both file sizes and ETags, the graph SHA-256 in the manifest and index format 2. Other pairs follow the usual on-demand path. No files need to be regenerated.
+
+For this pair the worker can predict the SQLite pages needed to open the graph before the first coordinate query. It issues three graph ranges and six index ranges together. These cover the graph header, the first ReferenceIndex lookup, the corresponding checksum pages and the first anchor lookup. One request covers three adjacent index blocks that previously took two requests. The worker checks each response and passes each graph block through the existing digest check before SQLite sees it. Bounds, donor locations and the interval itself still come from the selected files on demand.
+
+The block offsets describe this particular SQLite layout. A new build of either database can move the pages even if names and coordinates stay the same. When changing the preset, disable the old plan, record the ordinary open reads with `TRACE_RANGES=1` and verify the new layout before enabling any hints. Restrict hints to blocks shared across opens, excluding chromosome and locus lookups. Compare the exact block sets, payloads, labels and projected coordinates with the plan disabled and enabled. The generic reader can serve a new release without hints.
+
+At hg38 chr6:31502001-31505200 the first comparison now takes 28 range GETs for the same 2,031,616 payload bytes as the 29-GET reader. The benefit comes mainly from overlapping independent reads. Actual time depends on the connection. The comparison below predates parallel startup.
+
+## Historical comparison
 
 The same Chrome benchmark opened the hg38 preset at chr6:31502001-31505200 using GRCh38#0, HG00438#1 and HG00438#2. Three alternating fresh browser launches per build contacted both public hosts. The HTML and scripts came from each local Full build. The benchmark isolates the graph by using just a ruler in the main browser.
 

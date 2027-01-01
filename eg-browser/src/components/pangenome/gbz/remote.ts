@@ -49,9 +49,9 @@ function checkRange(status: number, headers: Headers, start: number, length: num
   return { size, etag, ifMatch: version?.ifMatch };
 }
 
-function request(url: string, range: boolean, ifMatch?: string) {
+function request(url: string, range?: string, ifMatch?: string) {
   return fetch(url, {
-    headers: range ? { Range: "bytes=0-" + (BLOCK_SIZE - 1), ...(ifMatch ? { "If-Match": ifMatch } : {}) } : undefined,
+    headers: range ? { Range: range, ...(ifMatch ? { "If-Match": ifMatch } : {}) } : undefined,
     credentials: "omit", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer",
   }).catch(() => { throw new Error(networkError); });
 }
@@ -90,7 +90,7 @@ async function snapshot(url: string, response: Response, reason: Error) {
       size > MAX_UNINDEXED_BYTES || first.length !== Math.min(BLOCK_SIZE, size)) throw reason;
   let bytes = first;
   if (size > first.length) {
-    const full = await request(url, false);
+    const full = await request(url);
     const length = full.headers.get("Content-Length");
     if (full.status !== 200 || (length !== null && Number(length) !== size)) {
       await full.body?.cancel();
@@ -103,20 +103,45 @@ async function snapshot(url: string, response: Response, reason: Error) {
 }
 
 // Stop a server ignoring Range at the headers, before materializing its entire response.
-async function firstBlock(url: string, pin?: Version) {
-  const response = await request(url, true, pin?.ifMatch);
+async function fetchRange(url: string, start: number, amount: number, pin?: Version) {
+  const response = await request(url, "bytes=" + start + "-" + (start + amount - 1), pin?.ifMatch);
   let version: Version;
   try {
-    version = checkRange(response.status, response.headers, 0, BLOCK_SIZE, pin);
+    version = checkRange(response.status, response.headers, start, amount, pin);
   } catch (error) {
-    if (!pin && error instanceof MissingHeaders) return snapshot(url, response, error);
+    if (!pin && start === 0 && error instanceof MissingHeaders) return snapshot(url, response, error);
     await response.body?.cancel().catch(() => {});
     throw error;
   }
-  const length = Math.min(BLOCK_SIZE, version.size);
+  const length = Math.min(amount, version.size - start);
   const bytes = await readLimited(response, length);
   if (bytes.length !== length) throw new Error("The graph server sent an incomplete range.");
   return { version, bytes };
+}
+
+// Only the built-in, versioned HPRC plan supplies these zero-based blocks.
+// A tuple combines adjacent blocks into one request. Publish the batch only
+// after every response has passed the same checks as the first block.
+type RangePlan = readonly (number | readonly [first: number, count: number])[];
+async function prefetch(url: string, version: Version, plan: RangePlan) {
+  const blocks = new Map<number, Uint8Array>();
+  await Promise.all(plan.map(async entry => {
+    const [first, count] = typeof entry === "number" ? [entry, 1] : entry;
+    const start = first * BLOCK_SIZE;
+    const { bytes } = await fetchRange(url, start, count * BLOCK_SIZE, version);
+    for (let i = 0; i < bytes.length; i += BLOCK_SIZE) {
+      blocks.set(start + i, bytes.subarray(i, i + BLOCK_SIZE));
+    }
+  }));
+  return blocks;
+}
+
+// Hand each block off once to the normal verification and VFS cache path.
+function take(blocks: Map<number, Uint8Array> | undefined, offset: number, length: number) {
+  const bytes = blocks?.get(offset);
+  if (bytes?.length !== length) return;
+  blocks?.delete(offset);
+  return bytes;
 }
 
 // Adapted from IntegratePb's urlReader. SQLite's xRead must return its
@@ -144,29 +169,41 @@ function readBlock(url: string, version: Version, start: number, length: number)
   return bytes;
 }
 
-export async function remoteReader(address: string, index?: { size: number; etag: string | null }): Promise<SliceReader> {
+export async function remoteReader(address: string, index?: { size: number; etag: string | null }, plan?: RangePlan): Promise<SliceReader> {
   const url = publicGraphUrl(address);
   const pin = index?.etag ? { ...index, ifMatch: index.etag } : undefined;
-  const { version, bytes } = await firstBlock(url, pin);
+  const [{ version, bytes }, blocks] = await Promise.all([
+    fetchRange(url, 0, BLOCK_SIZE, pin),
+    pin && plan ? prefetch(url, pin, plan) : undefined,
+  ]);
   return {
     size: version.size, etag: version.etag,
     read(offset, length) {
       if (offset + length <= bytes.length) return bytes.subarray(offset, offset + length);
-      return readBlock(url, version, offset, length);
+      return take(blocks, offset, length) ?? readBlock(url, version, offset, length);
     },
   };
 }
 
 // A checksum lookup can span two blocks, and nearby graph reads can
 // touch the next part. Start with a pair, then batch longer Paths scans.
-export async function remoteIndex(address: string): Promise<SliceReader> {
+export type RemoteIndex = SliceReader & { preload?: (plan: RangePlan) => Promise<void> };
+
+export async function remoteIndex(address: string): Promise<RemoteIndex> {
   const source = await remoteReader(address);
-  if (source.size <= MAX_UNINDEXED_BYTES) return source;
+  if (source.size <= MAX_UNINDEXED_BYTES || !source.etag) return source;
+  const version = { size: source.size, etag: source.etag };
+  let ahead: Map<number, Uint8Array> | undefined;
   let start = 0, next = 0, run = 0;
   let batch: Uint8Array | undefined;
   return {
     size: source.size, etag: source.etag,
+    async preload(plan) {
+      ahead = await prefetch(publicGraphUrl(address), version, plan);
+    },
     read(offset, length) {
+      const hit = take(ahead, offset, length);
+      if (hit) return hit;
       run = offset === next ? run + 1 : 1;
       next = offset + length;
       if (!batch || offset < start || next > start + batch.length) {
