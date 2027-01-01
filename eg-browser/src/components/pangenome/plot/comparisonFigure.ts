@@ -43,6 +43,7 @@ export function comparisonFigure(trigger: HTMLButtonElement, view: View): Figure
   const preset = root.closest<HTMLElement>(".eg-graph")?.dataset.preset;
   const release = preset === "hprc" ? "HPRC v2.1" : preset ? "HPRC release 1" : "";
   const native = mode === "epigenome";
+  const pin = native && root.dataset.pinSummary;
   const style = getComputedStyle(root);
   const color = (name: string) => style.getPropertyValue("--" + name).trim();
   const ink = style.color, muted = color("panel-muted"), rule = color("panel-line");
@@ -155,7 +156,11 @@ export function comparisonFigure(trigger: HTMLButtonElement, view: View): Figure
         const donor = label.querySelector("strong")!;
         const [contig, range] = label.querySelectorAll("span");
         const extra = label.querySelector(".eg-profile-native");
-        row(136);
+        // Read only the resolved pin. Hover may be on a different site, and
+        // the same CpG can be at different fractions of the two native axes.
+        const { pinAt, pinC, pinValue } = part.dataset;
+        const marked = pin && pinAt !== undefined && pinValue;
+        row(marked ? 148 : 136);
         text(pad, 21, donor.textContent!, 17, getComputedStyle(donor).color, true);
         text(pad, 41, contig.textContent! + "  ·  " + range.textContent!, 14, muted, false, "start", 222);
         text(pad, 64, "ONT 5mC", 15, ink, true);
@@ -166,6 +171,19 @@ export function comparisonFigure(trigger: HTMLButtonElement, view: View): Figure
         graph(svg!, 106, 14);
         for (const insert of part.querySelectorAll<HTMLElement>(".eg-profile-insertion")) {
           text(left + parseFloat(insert.style.left) * 10, 28, insert.textContent!, 12, ink, false, "middle", 115);
+        }
+        if (marked) {
+          const x = left + Number(pinAt);
+          const loss = pinC === undefined;
+          const note = loss ? pinValue : "Native C " + num(Number(pinC) + 1) + " · " + pinValue;
+          const toRight = x < left + axis / 2;
+          // Bracket the bar without painting over its height. Loss ticks
+          // sit on the reference ribbon, above the methylation scale.
+          const top = loss ? 18 : 38;
+          group.append(element("path", { d: `M${x - 4} ${top}V122M${x + 4} ${top}V122`,
+            stroke: ink, "stroke-dasharray": "3 3", fill: "none" }));
+          group.append(element("path", { d: `M${x} 124l6 9h-12Z`, fill: ink }));
+          text(x + (toRight ? 12 : -12), 135, note, 15, ink, true, toRight ? "start" : "end", axis / 2 - 16);
         }
         break;
       }
@@ -200,6 +218,11 @@ export function comparisonFigure(trigger: HTMLButtonElement, view: View): Figure
         text(left + 12, 33, figureRow === "unassigned" ? "No track assigned to this path" : "Donor interval unavailable");
         break;
     }
+  }
+  if (pin) {
+    row(40, false);
+    text(pad, 25, "Pinned CpG", 15, ink, true);
+    text(left, 25, pin, 15, ink, true, "start", axis);
   }
   row(0, false);
   let x = pad;

@@ -24,6 +24,7 @@
 .eg-share-summary { padding: 10px 12px; background: var(--panel-header); border-radius: 6px; line-height: 1.65; }
 .eg-share-summary > div:first-child { justify-content: space-between; flex-wrap: wrap; }
 .eg-share-summary span { color: var(--panel-accent); font-weight: 600; }
+.eg-share-pin { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .eg-share-sources { border-block: 1px solid var(--panel-line); max-height: 34dvh; overflow: auto; }
 .eg-share-sources label { align-items: flex-start; padding: 0 6px; cursor: pointer; }
 .eg-share-sources label:hover { background: var(--panel-hover); }

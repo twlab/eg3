@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { GraphReader, GraphSummary } from "./gbz/client";
 import { displayRegion, graphChoices, initialLanes, modes, type Mode, type Example, type Locus } from "./comparison";
-import { ptprn2Example } from "./hprc";
+import { cpgExamples } from "./hprc";
+import type { CpGPin } from "./plot/linkedCpGs";
 import Walks from "./plot/Walks";
 import { initialWalkInterval, walkFields, walkSelection } from "./plot/walkData";
 import GraphOverview from "./GraphOverview";
@@ -40,6 +41,17 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
   const [density, setDensity] = useState<DensityView>(initial?.density ?? { metric: "branches" });
   const [focus, setFocus] = useState(() => initial?.site !== undefined && locus
     ? { contig: locus.contig, site: initial.site } : undefined);
+  // A shared key must resolve in its source row before it can be shared again.
+  const position = locus && displayRegion(locus);
+  const [selection, setSelection] = useState(() => initial?.cpg
+    ? { position: initial.position, pin: initial.cpg, pending: true } : undefined);
+  const pin = selection?.position === position ? selection : undefined;
+  useEffect(() => {
+    if (selection && !pin) setSelection(undefined);
+  }, [selection, pin]);
+  const setPin = useCallback((next?: CpGPin) => {
+    setSelection(next && position ? { position, pin: next, pending: false } : undefined);
+  }, [position]);
   const [chosen, setChosen] = useState(preset?.reference ?? "");
   const [reference, setReference] = useState<string | undefined>(preset?.reference);
   const [overlay, setOverlay] = useState(initial?.overlay);
@@ -91,6 +103,7 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
       const next = [...lanes];
       if (e.target.value) next[index] = e.target.value;
       else next.splice(index, 1);
+      setPin();
       setSelected(next);
     }}>
     {index === 1 && <option value="">One haplotype</option>}
@@ -99,6 +112,7 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
   return <>
     {sharing && locus && <ShareView close={closeShare} active={canShowSignals ? active : []}
       view={{ graph: hprc ? "hprc-2.1" : "example-1", assembly, position: displayRegion(locus), lanes,
+        cpg: mode === "epigenome" && !map && !pin?.pending ? pin?.pin : undefined,
         walk: fields ? walkSelection(fields, locus) : undefined,
         mode, overlay, layers: signals, site: mode === "sequence" ? site : undefined, density: map ? density : undefined }} />}
     {review && shared && <ReviewTracks tracks={shared.custom} lanes={lanes} finish={load => {
@@ -124,17 +138,19 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
         title="Explore HPRC graph density across chromosomes" onClick={() => setOverview(true)}>Overview</button>}
       {hprc && <select aria-label="HPRC example" value="" disabled={!jumpExample} onChange={e => {
         const example = e.target.value;
-        if (example === "ptprn2") {
-          if (lanes.length !== ptprn2Example.lanes.length || lanes.some((lane, i) => lane !== ptprn2Example.lanes[i])) {
-            setSelected(ptprn2Example.lanes);
+        setPin();
+        if (example === "ptprn2" || example === "aluya5") {
+          const target = cpgExamples[example];
+          if (lanes.length !== target.lanes.length || lanes.some((lane, i) => lane !== target.lanes[i])) {
+            setSelected(target.lanes);
           }
-          setMode(ptprn2Example.mode);
+          setMode(target.mode);
           setOverlay(true);
           // Epigenome already includes ONT 5mC. The "ont" layer is Fiber-seq.
           setSignals([]);
           setShowSignals(false);
           setOverview(false);
-          jump(ptprn2Example.locus);
+          jump(target.locus);
           return;
         }
         if (example === "signals") {
@@ -169,7 +185,7 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
         <option value="insertion">MICB insertion</option>
         <option value="repeat">MICB repeat</option>
         <option value="chr17">chr17 shared path</option>
-        <option value="ptprn2">{ptprn2Example.label}</option>
+        {Object.entries(cpgExamples).map(([id, item]) => <option key={id} value={id}>{item.label}</option>)}
       </select>}
       {!map && options.length > 0 && <div className="eg-graph-pair">
         {controls(0)}{options.length > 1 && <><span>vs</span>{controls(1)}</>}
@@ -204,6 +220,7 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
       : fields ? <Walks fields={fields} change={fields => setWalk({ position: displayRegion(locus), fields })} key={locus.contig + ":" + locus.start + "-" + locus.end}
         reader={graph.reader} locus={locus} lanes={lanes} sourceHash={graph.summary.sourceHash} />
       : <LinkedPlot reader={graph.reader} path={path} length={lengths.get(path.contig)!} locus={locus}
+        selection={{ pin: pin?.pin, pending: pin?.pending, setPin }}
         site={site} setSite={site => setFocus({ contig: locus.contig, site })}
         jump={jump} mode={mode} lanes={lanes} onInspect={() => setMode("sequence")}
         layers={signals} custom={active} overlay={hprc && !!overlay} onNative={() => setMode("epigenome")}

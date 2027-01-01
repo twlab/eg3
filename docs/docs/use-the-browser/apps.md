@@ -59,7 +59,7 @@ To send a colleague the same comparison, use **Share view** in the Pangenome pan
 
 ![The recipient can inspect both paths and skip external files before they load](./img/apps-pangenome-review.png)
 
-**What reopens.** The link records the graph release, assembly, reference interval, ordered paths, display mode and built-in overlay choices. **Sequence** keeps the selected site. **Overview** keeps the metric and any selected chromosome bin. **Walks** keeps the selected interval or insertion boundary. Choose **Count walks** to recompute the results. The link points to source files, so a provider update can change the results. Keep a TSV export if you need the original measurements.
+**What reopens.** The link records the graph release, assembly, reference interval, ordered paths, display mode and built-in overlay choices. **Sequence** keeps the selected site. **Epigenome** keeps a [pinned CpG](#pin-and-share-a-cpg) and its source path. **Overview** keeps the metric and any selected chromosome bin. **Walks** keeps the selected interval or insertion boundary. Choose **Count walks** to recompute the results. The link points to source files, so a provider update can change the results. Keep a TSV export if you need the original measurements.
 
 **What stays out.** Your other browser tracks, local files, hidden custom tracks and URLs with credentials, query strings or fragments are excluded. A paired track requires eligible addresses for both displayed paths. Use direct HTTPS file URLs on public hosts and choose up to eight tracks. Anyone with a copy can read the included labels and URLs. Remove tracks if the link is too long.
 
@@ -76,7 +76,7 @@ Use **Export figure** for the comparison in the Pangenome panel. To include the 
 
 ![Export preview showing both HG00438 haplotypes around MICB with methylation, CAT, Fiber-seq and Kinnex RNA](./img/apps-pangenome-export.png)
 
-The figure includes all displayed comparison rows, even those below the bottom of the panel. It keeps the current theme, signal bins and visible interval labels. A larger PNG increases image resolution. To see more detail, zoom in or widen the panel before exporting. Retry or hide failed tracks first.
+The figure includes all displayed comparison rows, even those below the bottom of the panel. It keeps the current theme, signal bins and visible interval labels. In **Epigenome**, a pinned CpG adds a marker, native cytosine coordinate and available score to each matching row. The summary includes a difference when both scores exist. Hover guides stay out of the export. A larger PNG increases image resolution. To see more detail, zoom in or widen the panel before exporting. Retry or hide failed tracks first.
 
 **Before sharing**, review the preview for sample names, annotations and measurements from local or private tracks. EG3 creates the image in your browser. It omits the source links and file paths. Keep the relevant TSV downloads for analysis and a [comparison link](#share-a-pangenome-view) to reopen the view.
 
@@ -137,15 +137,26 @@ The overlay shows one overlapping CAT transcript per donor where available. Only
 In **hg38 → Apps → Pangenome**, open **HPRC v2.1** and choose **Examples → PTPRN2 · AluYb8**. The top path, HG00438#2, carries a 335 bp insertion containing an AluYb8. HG00438#1 follows the direct path. The same CpG can appear at different horizontal positions.
 
 1. Click **PTPRN2 · AluYb8 · CpG 157,558,159** above the rows. The guides mark the same reference pair on each native axis. In this example the top row has **87.1%** methylation at C 159,919,960 and the bottom row has **50%** at C 157,945,564.
-2. Hover over either mark. The difference stays **+37.1 percentage points (pp)**. The browser subtracts the second path from the first, using the original scores before rounding. **Linear**, **Tube** and **Variants** show the same difference for aligned pairs with **5mC + genes** enabled.
-3. Hover over a purple bar inside the insertion. These 24 CpGs have no match on the direct path. To try two insertion carriers, change the second path to **HG005#1**. A **Shared graph CpG** requires the same unique, oriented graph positions for both C and G on the two native paths.
-4. Try the green bar at reference position **157,558,081**. Both paths have CG where GRCh38 has CA. Click the bar to inspect the changed second base in **Sequence**.
+2. The pin stays in place when you move the pointer. The difference is **+37.1 percentage points (pp)**. The browser subtracts the second path from the first, using the original scores before rounding. **Linear**, **Tube** and **Variants** show the same difference for aligned pairs with **5mC + genes** enabled.
+3. Choose **Unpin**, then hover over a purple bar inside the insertion. These 24 CpGs have no match on the direct path. To try two insertion carriers, change the second path to **HG005#1**. A **Shared graph CpG** requires the same unique, oriented graph positions for both C and G on the two native paths.
+4. Try the green bar at reference position **157,558,081**. Both paths have CG where GRCh38 has CA. Click the bar, then choose **View sequence** to inspect the changed second base.
 
 ![Two native axes in the PTPRN2 example with the guides at different positions and a difference of 37.1 percentage points](./img/apps-pangenome-ptprn2.png)
 
-In **Epigenome**, tab to a methylation row and use the arrow keys to step through crowded marks. **Home** and **End** jump to the first and last marks. **Enter** opens a mapped pair in Sequence. **Escape** clears the guides.
+In **Epigenome**, tab to a methylation row and use the arrow keys to step through crowded marks. **Home** and **End** jump to the first and last marks. **Space** pins the current site or releases the pin. **Enter** opens a mapped pair in Sequence. **Escape** clears the guides and pin.
 
-**Reading a comparison.** Reference matches use both bases of the projected pair. Gains and losses describe the sequence relative to GRCh38. A missing match can also reflect an ambiguous mapping. A lost site, missing score or unavailable track leaves the difference blank. Measured zeroes count. The example shows one donor and cannot establish whether the insertion caused the difference. **Export CpGs** saves the underlying calls. The pointer position and guides are temporary.
+**Reading a comparison.** Reference matches use both bases of the projected pair. Gains and losses describe the sequence relative to GRCh38. A missing match can also reflect an ambiguous mapping. A lost site, missing score or unavailable track leaves the difference blank. Measured zeroes count. The example shows one donor and cannot establish whether the insertion caused the difference. **Export CpGs** saves the underlying calls. Hovering gives a temporary preview.
+
+### Pin and share a CpG
+
+1. Open **hg38 → Apps → Pangenome → Open HPRC v2.1**. Choose **Examples → chr5 · AluYa5**. HG00621#1 carries a 324 bp insertion and HG00621#2 follows the direct path.
+2. Choose **chr5 · AluYa5 · CpG 3,995,205**, or click a bar in **Epigenome** to pin a different site. At this reference position the example shows **50%** at native C 4,116,032 and **33.33%** at C 4,022,474. The difference for this donor is **+16.67 pp**.
+3. Choose **Share view** in the Pangenome panel. Check the pinned site and path order, then choose **Copy link**. A colleague opening this link in a compatible Full browser sees the same site highlighted, with scores read again from the source tracks.
+4. Use **View sequence** on a mapped site and return to **Epigenome** to see the pin again. Click another bar to move the pin, or choose **Unpin**. Changing the interval or haplotypes clears it.
+
+![Pinned chr5 CpG on two native paths with a 16.67 percentage point difference](./img/apps-pangenome-pin.png)
+
+A mapped pin identifies the two-base reference window. For a **Native only** CpG the link uses the two oriented graph positions, so a site inside an insertion can also be shared. A missing counterpart leaves just one marker. If EG3 cannot uniquely identify the site on its source path, it warns you and leaves the comparison unpinned. Choose **Export figure** to capture the displayed result or **Export CpGs** to save the full table.
 
 ### Compare Fiber-seq accessibility and Kinnex RNA
 
@@ -242,7 +253,7 @@ The [Python example generator](https://github.com/twlab/eg3/blob/main/scripts/pa
 
 ### Compare native measurements and count graph walks
 
-1. Choose **Examples → MICB gene**. In **Epigenome**, the ribbons connect GRCh38 with each donor's own coordinate axis. EG3 retrieves ONT methylation and up to three overlapping CAT transcript models per row from the matching HPRC catalog tracks. Click a mapped CpG to inspect the sequence.
+1. Choose **Examples → MICB gene**. In **Epigenome**, the ribbons connect GRCh38 with each donor's own coordinate axis. EG3 retrieves ONT methylation and up to three overlapping CAT transcript models per row from the matching HPRC catalog tracks. Click a mapped CpG, then choose **View sequence**.
 2. Choose **Examples → MICB insertion**. On HG00438#1 the purple region contains 178 inserted bases after GRCh38 chr6 position 31,498,631. Its 15 CpGs have measurements on the donor sequence. The second haplotype goes directly between the flanks. **Export CpGs** keeps donor coordinates and leaves unavailable reference positions empty. A measured zero, a missing score and an absent site have different meanings.
 
 ![HG00438 methylation and transcript models on two native axes with 15 CpGs in the inserted sequence](./img/apps-pangenome-insertion.png)

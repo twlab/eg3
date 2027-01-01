@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { indexCpGs, linkedIndices, methylationDifference } from "./linkedCpGs";
+import { indexCpGs, linkedIndices, methylationDifference, pinCpG, resolveCpG } from "./linkedCpGs";
 import type { CpG } from "./profileProjection";
 
 const view = { start: 0, end: 100 };
@@ -27,6 +27,44 @@ it("never links by the changed base, a nearby base or identical drawn positions"
   const b = lane([{ kind: "gain", ref: 11, site: 11, c: 20 }]);
   const c = lane([{ kind: "native", c: 20 }], [[20, "10"]]);
   expect(linkedIndices([a, b, c], { row: 0, index: 0 })).toEqual([0, undefined, undefined]);
+});
+
+it("pins only the source row and exact pair, even for an unscored site or a loss at reference zero", () => {
+  const shared = lane([{ kind: "shared", c: 9, ref: 0 }], [], [[9, 87]]);
+  const loss = lane([{ kind: "loss", ref: 0 }]);
+  const rows = [shared, loss];
+  for (const row of [0, 1]) {
+    const cursor = { row, index: 0 };
+    const pin = pinCpG(rows, cursor)!;
+    expect(pin).toEqual({ row, key: 0 });
+    expect(resolveCpG(rows, pin)).toEqual(cursor);
+  }
+  const gain = lane([{ kind: "gain", c: 8, ref: 12, site: 27 }]);
+  expect(pinCpG([gain], { row: 0, index: 0 })).toEqual({ row: 0, key: 12 });
+});
+
+it("restores a native CpG after the drawing order and native coordinates change", () => {
+  const key = "101+:14/102−:1";
+  const original = lane([{ kind: "native", c: 8 }], [[8, key]]);
+  const pin = pinCpG([original], { row: 0, index: 0 })!;
+  expect(pin).toEqual({ row: 0, key });
+  const shifted = lane([{ kind: "native", c: 8 }, { kind: "native", c: 12 }],
+    [[8, "101+:14/103−:1"], [12, key]], [[12, 0]]);
+  expect(resolveCpG([shifted], pin)).toEqual({ row: 0, index: 1 });
+});
+
+it("refuses missing or ambiguous identities without falling back to another lane or nearby site", () => {
+  const key = "101+:14/102−:1";
+  const single = lane([{ kind: "native", c: 8 }], [[8, key]]);
+  const repeated = lane([{ kind: "native", c: 8 }, { kind: "native", c: 15 }], [[8, key], [15, key]]);
+  const unplaced = lane([{ kind: "native", c: 8 }]);
+  const rows = [single, undefined, repeated, unplaced];
+  for (const row of [1, 2, 3, 4]) {
+    expect(pinCpG(rows, { row, index: 0 })).toBeUndefined();
+    expect(resolveCpG(rows, { row, key })).toBeUndefined();
+  }
+  expect(pinCpG(rows, { row: 0, index: 1 })).toBeUndefined();
+  expect(resolveCpG(rows, { row: 0, key: "101+:14/102+:1" })).toBeUndefined();
 });
 
 it("requires a unique exact two-base key in each native-only row", () => {

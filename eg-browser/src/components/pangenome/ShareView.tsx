@@ -59,8 +59,13 @@ export function ShareView({ view, active, close }: { view: ComparisonView; activ
     <div className="eg-share-summary">
       <div><strong>{view.assembly} · {view.position}</strong><span>{mode}</span></div>
       <div>HPRC {view.graph === "hprc-2.1" ? "v2.1" : "release 1"} · {view.lanes.join(" vs ")}</div>
+      {view.cpg && <div className="eg-share-pin">
+        <strong>Pinned CpG</strong> · {view.lanes[view.cpg.row]} · {typeof view.cpg.key === "number"
+          ? "Ref " + (view.cpg.key + 1).toLocaleString("en-US") : "Graph pair " + view.cpg.key}
+      </div>}
       {!!layers.length && <div>{layers.join(" · ")}</div>}
     </div>
+    {view.cpg && <p>The link saves the site and path order. Methylation scores reload from the source tracks.</p>}
     {!!choices.length && <>
       <strong>Include public tracks</strong>
       <p>Only select files you know are public. Anyone with the link can read the selected labels and URLs.</p>

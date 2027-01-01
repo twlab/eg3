@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { checkCoverage, coveredWindow, displayRegion, examplesFor, graphChoices, initialLanes, narrowerWindow } from "./comparison";
 import { hprcPicker } from "./gbz/hprcPicker";
-import { atPtprn2Example, hprcPreset, hprcSource, ptprn2Example } from "./hprc";
+import { cpgExample, cpgExamples, hprcPreset, hprcSource, ptprn2Example } from "./hprc";
 
 const bounds = { contig: "chr6", sample: "S", haplotype: 1, start: 10, end: 10000,
   fragments: [{ start: 10, end: 40 }, { start: 80, end: 10000 }] };
@@ -61,12 +61,15 @@ it("uses the abbreviated HPRC menu only for the pinned release", () => {
   const hash = "a5d9a9ec9f4e56f553741de8b5baf9538ef2d7e4a17493f596b145df97c8e8dd";
   const { indexUrl } = hprcSource;
   const rows = hprcPicker(indexUrl, etag, hash)!;
-  const choices = graphChoices(rows, new Map([["chr6", 170805979], ["chr7", 159345973]]));
+  const choices = graphChoices(rows, new Map([["chr6", 170805979], ["chr7", 159345973], ["chr5", 181538259]]));
   expect(choices.all).toHaveLength(464);
   expect(choices.refs.get("GRCh38#0")?.has("chr6")).toBe(true);
   expect(choices.refs.get("CHM13#0")?.has("chr6")).toBe(true);
   expect(choices.refs.get("GRCh38#0")?.has(ptprn2Example.locus.contig)).toBe(true);
-  expect(choices.all).toEqual(expect.arrayContaining(ptprn2Example.lanes));
+  for (const { locus, lanes } of Object.values(cpgExamples)) {
+    expect(choices.refs.get("GRCh38#0")?.has(locus.contig)).toBe(true);
+    expect(choices.all).toEqual(expect.arrayContaining(lanes));
+  }
   expect(hprcPicker(indexUrl, null, hash)).toBeUndefined();
   expect(hprcPicker(indexUrl, '"changed"', hash)).toBeUndefined();
   expect(hprcPicker(indexUrl, etag, "0".repeat(64))).toBeUndefined();
@@ -79,10 +82,17 @@ it("shows the PTPRN2 shortcut only for the matching native comparison, including
   expect(ref1).toBe(157558159);
   expect(mode).toBe("epigenome");
   expect(lanes).toEqual(["HG00438#2", "HG00438#1"]);
-  expect(atPtprn2Example({ ...locus }, mode, [...lanes])).toBe(true);
-  expect(atPtprn2Example(undefined, mode, lanes)).toBe(false);
-  expect(atPtprn2Example({ ...locus, start: locus.start + 1 }, mode, lanes)).toBe(false);
-  expect(atPtprn2Example(locus, "sequence", lanes)).toBe(false);
-  expect(atPtprn2Example(locus, mode, lanes.slice(0, 1))).toBe(false);
-  expect(atPtprn2Example(locus, mode, [...lanes].reverse())).toBe(false);
+  expect(cpgExample({ ...locus }, mode, [...lanes])).toEqual(ptprn2Example);
+});
+
+it.each(Object.values(cpgExamples))("only offers the $label shortcut in its exact comparison", example => {
+  const { locus, mode, lanes, ref1 } = example;
+  expect(ref1).toBeGreaterThan(locus.start);
+  expect(ref1).toBeLessThan(locus.end);
+  expect(cpgExample(locus, mode, lanes)).toBe(example);
+  expect(cpgExample(undefined, mode, lanes)).toBeUndefined();
+  expect(cpgExample({ ...locus, start: locus.start + 1 }, mode, lanes)).toBeUndefined();
+  expect(cpgExample(locus, "sequence", lanes)).toBeUndefined();
+  expect(cpgExample(locus, mode, lanes.slice(0, 1))).toBeUndefined();
+  expect(cpgExample(locus, mode, [...lanes].reverse())).toBeUndefined();
 });

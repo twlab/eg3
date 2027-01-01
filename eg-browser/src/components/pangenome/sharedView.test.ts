@@ -15,6 +15,10 @@ const tracks: PublicTrack[] = [{ name: "H3K4me3 α", inputs: [
   { lane: view.lanes[1], format: "bigbed", url: "https://lab.example/b.bb" },
 ] }];
 const payload = (link: string) => new URL(link).hash.slice(graphPrefix.length);
+function rawPayload(patch: object) {
+  const bytes = new TextEncoder().encode(JSON.stringify({ ...view, tracks: [], ...patch }));
+  return "1." + btoa(String.fromCharCode(...bytes)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+}
 
 afterEach(() => {
   takePangenomeLink();
@@ -55,6 +59,40 @@ it("keeps insertion sites distinct from intervals at both edges of the walk wind
   expect(walkSelection({ from: "", to: "3", gap: false }, locus)).toBeUndefined();
 });
 
+it("round-trips pinned CpGs in either lane, including chromosome start and reversed graph nodes", () => {
+  const bounds = { contig: "chr6", start: 0, end: 150_000 };
+  for (const key of [0, bounds.end - 2, "150521309+:15/150521309+:16", "13−:4/13−:5", "121+:3/122−:1"]) {
+    for (const row of [0, 1]) {
+      const pinned: ComparisonView = { ...view, mode: "epigenome", position: "chr6:1-150000",
+        lanes: view.lanes.slice(0, row + 1), cpg: { row, key } };
+      const restored = readComparison(payload(comparisonLink(base, pinned, [])), "hg38", bounds);
+      expect(restored.view).toEqual(pinned);
+      expect(restored.custom).toEqual([]);
+    }
+  }
+});
+
+it("rejects out-of-scope, malformed or extended CpG pins before loading a graph", () => {
+  const pin = { row: 1, key: locus.start };
+  const read = (patch: object, region = locus) =>
+    readComparison(rawPayload({ mode: "epigenome", cpg: pin, ...patch }), "hg38", region);
+  for (const patch of [
+    { mode: "tube" }, { mode: "sequence" }, { mode: "walks" }, { graph: "example-1" },
+    { lanes: [view.lanes[0]] }, { density: { metric: "nodes" } }, { site: 2 * locus.start },
+  ]) expect(() => read(patch)).toThrow(/Invalid/);
+  expect(() => read({ position: "chr6:1-150001" }, { ...locus, start: 0, end: 150001 })).toThrow(/Invalid/);
+  for (const cpg of [null, [], {}, { row: 0 }, { key: locus.start }, { ...pin, score: 62 }, { ...pin, url: "private" }]) {
+    expect(() => read({ cpg })).toThrow(/Invalid/);
+  }
+  for (const row of [-1, 2, .5, "0", null]) expect(() => read({ cpg: { ...pin, row } })).toThrow(/Invalid/);
+  for (const key of [
+    null, true, {}, ["1+:1/2+:1"], locus.start - 1, locus.start + .5, locus.end - 1, String(locus.start),
+    "1+:1", "0+:1/2+:1", "01+:1/2+:1", "1+:0/2+:1", "1+:01/2+:1", "1-:1/2+:1",
+    "1+:1/2+:1\n", "1+:1/1+:1", "1+:1/1−:2", "1+:1/2+:2", "1+:1/1+:3",
+    "9007199254740991+:1/2+:1", "1+:9007199254740992/2+:1", "1+:1/" + "8".repeat(60) + "−:1",
+  ]) expect(() => read({ cpg: { ...pin, key } })).toThrow(/Invalid/);
+});
+
 it("rejects malformed links, unsupported graph inputs, mismatched windows and untrusted track overrides", () => {
   const read = (raw: string) => readComparison(raw, "hg38", locus);
   for (const patch of [
@@ -65,8 +103,7 @@ it("rejects malformed links, unsupported graph inputs, mismatched windows and un
     { mode: "sequence", site: 2 * locus.end }, { mode: "walks", walk: { start: 1, end: 2 } },
     { tracks: [{ name: "Peaks", inputs: [{ lane: view.lanes[0], url: "https://lab.example/a?token=secret", format: "bed" }] }] },
   ]) {
-    const raw = "1." + btoa(JSON.stringify({ ...view, tracks: [], ...patch })).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
-    expect(() => read(raw)).toThrow(/^Invalid pangenome link\. Ask the sender to copy a new view\.$/);
+    expect(() => read(rawPayload(patch))).toThrow(/^Invalid pangenome link\. Ask the sender to copy a new view\.$/);
   }
   for (const bad of ["", "abc", "2.AB", "1.!", "1." + "a".repeat(8192)]) expect(() => read(bad)).toThrow(/Invalid/);
   expect(() => comparisonLink(base, view, Array(9).fill(tracks[0]))).toThrow(/too long/);
