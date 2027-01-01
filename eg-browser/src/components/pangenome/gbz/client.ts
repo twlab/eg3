@@ -1,5 +1,6 @@
 import type { HaplotypeSummary, PathBounds } from "./bounds";
 import type { IntervalQuery, SubgraphJson } from "./subgraph";
+import { VisitLimitError } from "./visitLimit";
 
 export type GraphSummary = { name: string; haplotypes: HaplotypeSummary[]; sourceHash?: string; indexFormat?: number };
 type Reference = Pick<PathBounds, "sample" | "contig" | "haplotype">;
@@ -15,7 +16,7 @@ export type Request = {
   [K in Operation]: { token: number; type: K; input: Operations[K][0] }
 }[Operation];
 type Result = Operations[Operation][1];
-export type Reply = { token: number } & ({ result: Result } | { error: string });
+export type Reply = { token: number } & ({ result: Result } | { error: string; code?: "visit-limit" });
 
 /** An isolated reader for one panel. Closing it interrupts SQLite and releases the File. */
 export function createGraphReader() {
@@ -73,7 +74,10 @@ export function createGraphReader() {
         reject(error);
       }
     });
-    if ("error" in reply) throw new Error(reply.error);
+    if ("error" in reply) {
+      if (reply.code === "visit-limit") throw new VisitLimitError();
+      throw new Error(reply.error);
+    }
     return reply.result as Operations[K][1];
   }
 

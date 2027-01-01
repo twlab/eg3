@@ -1,8 +1,10 @@
 import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { GraphReader } from "./gbz/client";
+import { VisitLimitError } from "./gbz/visitLimit";
 import type { HaplotypeSummary, PathBounds, PathFragment } from "./gbz/bounds";
 import type { SubgraphJson } from "./gbz/subgraph";
-import { checkCoverage, coveredWindow, displayRegion, pathKey, type Locus, type Mode } from "./comparison";
+import { checkCoverage, coveredWindow, displayRegion, narrowerWindow, pathKey, type Locus, type Mode } from "./comparison";
+import { NearbyDensity } from "./GraphOverview";
 import type { CustomSignal } from "./plot/customSignal";
 import type { SignalLayer } from "./plot/signalData";
 import GraphPlot from "./plot/GraphPlot";
@@ -35,12 +37,12 @@ interface QueryProps {
   jump: (locus: Locus) => void;
 }
 
-function GraphQuery({ reader, path, locus, lanes, mode, ...display }: QueryProps & { fragment: PathFragment }) {
+function GraphQuery({ reader, path, locus, lanes, mode, length, ...display }: QueryProps & { fragment: PathFragment; length: number }) {
   const request = useMemo(() => ({
     sample: path.sample, haplotype: path.haplotype, contig: path.contig,
     start: locus.start, end: locus.end, haplotypes: lanes,
   }), [path, locus.start, locus.end, lanes]);
-  const [reply, setReply] = useState<{ request: typeof request; result?: SubgraphJson; error?: string }>();
+  const [reply, setReply] = useState<{ request: typeof request; result?: SubgraphJson; error?: string; limited?: boolean }>();
   // Collapse rapid navigation into the last visible interval. Skip stale
   // windows while the worker is still reading a previous query.
   const pending = useRef<Promise<void>>(Promise.resolve());
@@ -53,13 +55,29 @@ function GraphQuery({ reader, path, locus, lanes, mode, ...display }: QueryProps
           const result = await reader.query(request);
           if (active) setReply({ request, result });
         } catch (e) {
-          if (active) setReply({ request, error: String(e instanceof Error ? e.message : e) });
+          if (active) setReply({ request, error: String(e instanceof Error ? e.message : e), limited: e instanceof VisitLimitError });
         }
       });
     }, 100);
     return () => { active = false; clearTimeout(timer); };
   }, [request, reader]);
   if (reply?.request !== request) return <p role="status">Reading graph…</p>;
+  if (reply.limited) {
+    const target = narrowerWindow(locus);
+    const width = target && target.end - target.start;
+    return <section className="eg-graph-limit" aria-label="Graph detail unavailable">
+      <div className="eg-graph-message">
+        <span role="status">This interval exceeds the graph visit limit. {target
+          ? "Zoom in to compare haplotypes." : "Choose another interval."}</span>
+        {target && width && <button type="button" className="eg-graph-button primary"
+          title={"Move the browser to " + displayRegion(target)} onClick={() => display.jump(target)}>
+          Zoom to middle {width % 1000 ? width + " bp" : width / 1000 + " kb"}
+        </button>}
+      </div>
+      {display.hprc && pathKey(path) === "GRCh38#0" &&
+        <NearbyDensity sourceHash={display.sourceHash} locus={locus} length={length} />}
+    </section>;
+  }
   if (!reply.result) return <p role="alert">{reply.error}</p>;
   return <PlotBoundary key={JSON.stringify(request)}>
     <GraphPlot {...display} graph={reply.result} start={locus.start} end={locus.end} mode={mode}
@@ -93,5 +111,5 @@ export default function LinkedPlot({ reader, path, length, locus, jump, lanes, m
     </div>;
   }
   const fragment = bounds.fragments.find(f => f.start <= locus.start && locus.end <= f.end)!;
-  return <GraphQuery {...display} fragment={fragment} jump={jump} reader={reader} path={path} locus={locus} lanes={lanes} mode={mode} />;
+  return <GraphQuery {...display} fragment={fragment} length={length} jump={jump} reader={reader} path={path} locus={locus} lanes={lanes} mode={mode} />;
 }

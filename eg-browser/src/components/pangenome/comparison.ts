@@ -26,6 +26,16 @@ export function displayRegion({ contig, start, end }: Locus) {
   return contig + ":" + (start + 1) + "-" + end;
 }
 
+// The entire failed interval has already passed checkCoverage. Stay inside
+// that same fragment even on a second attempt in a very repetitive region.
+export function narrowerWindow(locus: Locus): Locus | undefined {
+  const span = locus.end - locus.start;
+  const width = Math.min(10000, Math.floor(span / 2));
+  if (width < 1) return;
+  const start = locus.start + Math.floor((span - width) / 2);
+  return { contig: locus.contig, start, end: start + width };
+}
+
 export const pathKey = (p: HaplotypeSummary) => p.sample + "#" + p.haplotype;
 
 export function graphChoices(paths: HaplotypeSummary[], lengths: Map<string, number>) {

@@ -12,6 +12,7 @@ import { locateHaplotypes } from "./locate";
 import type { Located } from "./locate";
 import { GbzRecord } from "./record";
 import { RecordCache } from "./store";
+import { VisitLimitError } from "./visitLimit";
 import type { GbzPath, GbzSource } from "./store";
 import { MAX_WALK_ON_BP, OWN_SITE_BP, before, enumerateReference, follow, makeContext, mergeFragments, readAt, referenceRead, walkOn } from "./walkOn";
 
@@ -903,9 +904,8 @@ function extractPaths(
     if (record.edges.length > maxEdges) maxEdges = record.edges.length;
     runFirst[i] = edgeList.length;
     const total = firstVisit[i] + record.runsInto(edgeList, lenList);
-    if (!Number.isSafeInteger(total) || total > 8_000_000) {
-      throw new Error("Too many graph visits to display. Zoom in to a smaller region.");
-    }
+    if (!Number.isSafeInteger(total)) throw new Error("Invalid graph visit count.");
+    if (total > 8_000_000) throw new VisitLimitError();
     firstVisit[i + 1] = total;
   }
   runFirst[count] = edgeList.length;
