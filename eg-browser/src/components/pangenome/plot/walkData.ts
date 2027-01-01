@@ -191,6 +191,34 @@ export function countWalks(graph: SubgraphJson, query: Locus) {
 
 export type WalkResult = ReturnType<typeof countWalks>;
 
+// Re-identify a counted insertion on a wider graph before using its flanks.
+// A different path fragment can carry the same inserted sequence. Match the
+// oriented steps and the original native coordinates, not just the DNA.
+export function nativeWalkSequence(graph: SubgraphJson, result: WalkResult, label: string) {
+  const ref = graph.paths.find(p => p.is_reference && p.contig === result.locus.contig);
+  const left = ref?.path.find(s => handle(s) === result.left);
+  const right = ref?.path.find(s => handle(s) === result.right);
+  const fragments = graph.paths.filter(p => p.sample + "#" + p.haplotype === label);
+  const match = left && right && between(fragments, left, right);
+  const range = match && locate(match, graph.nodes);
+  const original = result.intervals.get(label);
+  const walk = result.groups.find(g => g.labels.includes(label));
+  if (!match || !range || !original || !walk || range.start !== original.start || range.end !== original.end ||
+      range.contig !== original.contig || range.reverse !== original.reverse ||
+      match.steps.length !== walk.steps.length || match.steps.some((s, i) => handle(s) !== walk.steps[i])) {
+    throw new Error("Could not verify the insertion on a single donor fragment.");
+  }
+  // JSON steps are in native order, including on reverse traversals.
+  const { fragment } = match;
+  const dna = fragment.path.map(s => bases(graph.nodes[s.id], s.is_reverse)).join("");
+  const start = range.start - fragment.interval!.start;
+  const end = range.end - fragment.interval!.start;
+  if (dna.slice(start, end) !== bases(walk.sequence, range.reverse)) {
+    throw new Error("The donor sequence differs from the counted walk.");
+  }
+  return { dna, start, end };
+}
+
 export function walkTable(result: WalkResult) {
   const { locus, total, left, right, groups } = result;
   const gap = locus.start === locus.end;

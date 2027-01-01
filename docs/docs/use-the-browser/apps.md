@@ -267,6 +267,20 @@ To see these same two ONT tracks alongside the public pairwise alignments, [open
 
 For your own region, zoom to at most 3,200 bp for **Walks**. Select an interval or use **Insertion after** with a one-based reference position. Counts include sample haplotypes that unambiguously span both anchors. Reference paths, incomplete traversals and ambiguous matches are excluded. Counts describe the selected graph and can depend on the anchors. They do not estimate population frequencies. The MICB examples restore both HG00438 paths.
 
+### Check insertion boundaries
+
+In a repeat, several placements of an insertion can leave exactly the same DNA when you remove the inserted bases. The CpGs inside those placements can differ even when their count stays the same.
+
+1. Open **hg38 → Apps → Pangenome → Open at MICB → Examples → MICB insertion**. Select **Walks**, keep **Insertion after** at `31498631` on chr6 and choose **Count walks → Boundaries**.
+2. Choose **HG00438#1** under **Insertion path**. Only paths with inserted sequence and a verified donor interval appear here. The dashed lines mark the original graph placement. The shaded interval shows the selected placement.
+3. Select **−8** or use the slider's arrow keys to move in single bases. Both placements contain 15 CpGs. Open **Inspect 17 CpG positions** to see the two pairs that entered and the two that left. Choose **Reset to graph** to return to zero. These shifts follow increasing donor coordinates, even on a reverse walk. They do not change the graph, its support counts or the main browser region.
+
+A **stable** CpG (circle) keeps both bases inside at every equivalent placement. A **boundary-dependent** CpG (square) belongs to some placements only. Hollow squares fall outside the current interval. The plot shows up to 512 possible pairs. For larger sets use the paged table or export. A unique placement needs no slider. If the flanks are ambiguous or too short, EG3 reports that it cannot resolve the boundaries.
+
+EG3 reads ONT methylation for the selected donor across all possible placements. Moving the slider requires no further downloads. The mean gives equal weight to each complete CpG inside the selected interval. EG3 shows means only when every possible pair has a measurement and the corresponding interval contains a pair. **NA** means the score is unavailable. A measured zero counts. Differences are in percentage points (pp).
+
+**Export boundary CpGs** saves one TSV row per possible pair with its one-based donor coordinates, membership at the graph and selected placements, measurement status, means, shift range and source identifiers. Save this table to retain the comparison. **Share view** reopens the reference boundary for counting but does not save the inspection path or shift.
+
 ### Compare methylation across a graph walk
 
 1. Open **Examples → chr17 shared path → Walks**. Keep the suggested interval and choose **Count walks → Methylation**. The grid groups haplotypes by the exact sequence of oriented nodes between the two flanks. The selected paths appear first.

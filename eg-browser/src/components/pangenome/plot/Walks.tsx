@@ -1,10 +1,13 @@
-import { useState, type CSSProperties } from "react";
+import { lazy, Suspense, useState, type CSSProperties } from "react";
 import { downloadBlob } from "@/lib/figureDownload";
 import type { GraphReader } from "../gbz/client";
 import { displayRegion, type Locus } from "../comparison";
 import { countWalks, walkSelection, walkTable, type WalkFields, type WalkResult } from "./walkData";
 import WalkHeatmap from "./WalkHeatmap";
+import type { SubgraphJson } from "../gbz/subgraph";
 import "./Walks.css";
+
+const InsertionBoundaries = lazy(() => import("./InsertionBoundaries"));
 
 interface Props {
   reader: GraphReader;
@@ -94,9 +97,10 @@ function Results({ result, lanes }: { result: WalkResult; lanes: string[] }) {
 }
 
 export default function Walks({ locus, reader, lanes, sourceHash, fields, change }: Props) {
-  const [heatmap, showHeatmap] = useState(false);
+  const [display, show] = useState<"support" | "heatmap" | "boundaries">("support");
   const { gap, from, to } = fields;
-  const [result, setResult] = useState<WalkResult>();
+  const [count, setCount] = useState<{ result: WalkResult; graph?: SubgraphJson }>();
+  const result = count?.result;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function load() {
@@ -107,21 +111,21 @@ export default function Walks({ locus, reader, lanes, sourceHash, fields, change
       return;
     }
     setError("");
-    showHeatmap(false);
+    show("support");
     setBusy(true);
-    setResult(undefined);
+    setCount(undefined);
     try {
       // An insertion has no reference width. Read one base on each side
       // so the empty interior can be located between adjacent node ends.
       const range = { contig: locus.contig, start: request.start - Number(gap), end: request.end + Number(gap) };
       const graph = await reader.query({ sample: "GRCh38", haplotype: 0, ...range, context: 32, walkOn: true });
-      setResult(countWalks(graph, { contig: locus.contig, ...request }));
+      setCount({ result: countWalks(graph, { contig: locus.contig, ...request }), graph: gap ? graph : undefined });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not read the graph.");
     } finally { setBusy(false); }
   }
   return <section className="eg-pg-plot eg-walks" aria-label="Cohort walks">
-    <form onSubmit={e => { e.preventDefault(); void load(); }} onChange={() => { setError(""); setResult(undefined); }}>
+    <form onSubmit={e => { e.preventDefault(); void load(); }} onChange={() => { setError(""); setCount(undefined); }}>
       <label><input type="checkbox" checked={gap} disabled={busy}
         onChange={e => change({ ...fields, gap: e.target.checked })} /> Insertion after</label>
       <b>{locus.contig}</b>
@@ -137,14 +141,19 @@ export default function Walks({ locus, reader, lanes, sourceHash, fields, change
         } catch { setError("Could not export walks. Check your download settings."); }
       }}>Export walks</button>}
       {result && <div className="eg-graph-group" role="group" aria-label="Walk display">
-        <button type="button" aria-pressed={!heatmap} onClick={() => showHeatmap(false)}>Walk support</button>
-        <button type="button" aria-pressed={heatmap} onClick={() => showHeatmap(true)}>Methylation</button>
+        <button type="button" aria-pressed={display === "support"} onClick={() => show("support")}>Walk support</button>
+        <button type="button" aria-pressed={display === "heatmap"} onClick={() => show("heatmap")}>Methylation</button>
+        {count?.graph && <button type="button" aria-pressed={display === "boundaries"}
+          onClick={() => show("boundaries")} title="Check which CpGs stay inside the insertion">Boundaries</button>}
       </div>}
     </form>
     {error && <p role="alert">{error}</p>}
     {busy ? <p role="status">Reading haplotypes…</p> : result ? <>
-      {!heatmap && <Results result={result} lanes={lanes} />}
-      <WalkHeatmap result={result} lanes={lanes} active={heatmap} sourceHash={sourceHash} />
+      {display === "support" && <Results result={result} lanes={lanes} />}
+      <WalkHeatmap result={result} lanes={lanes} active={display === "heatmap"} sourceHash={sourceHash} />
+      {display === "boundaries" && count?.graph && <Suspense fallback={<p role="status">Opening boundaries…</p>}>
+        <InsertionBoundaries result={result} graph={count.graph} reader={reader} lanes={lanes} sourceHash={sourceHash} />
+      </Suspense>}
     </>
       : <p>Compare all HPRC haplotypes across up to 3,200 bp in this window.
         The count uses whole graph nodes between two flanks. Selected haplotypes appear first.</p>}
