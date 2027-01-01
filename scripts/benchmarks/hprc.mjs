@@ -199,6 +199,33 @@ async function measure() {
       await button("Walk support").click();
       assert.equal(await shared.locator(".eg-walk-support").innerText(), "113");
       assert.equal(ranges.length, reads);
+      assert.equal(await button("Boundaries").count(), 0);
+    }
+    if (mode === "--preset") {
+      // Offline, no ONT catalog. CpG membership comes from donor DNA alone.
+      await pane.getByLabel("HPRC example").selectOption("insertion");
+      await button("Walks").click();
+      assert.equal(await pane.getByLabel("Base before insertion").inputValue(), "31498631");
+      await button("Count walks").click();
+      await button("Boundaries").click();
+      const slider = pane.getByRole("slider", { name: "Insertion shift in donor bases" });
+      await slider.waitFor();
+      assert.equal(await pane.getByLabel("Insertion path").inputValue(), "HG00438#1");
+      assert.equal(await slider.getAttribute("min"), "-8");
+      assert.equal(await slider.getAttribute("max"), "9");
+      await pane.getByText("13 stable · 4 boundary-dependent").waitFor();
+      await pane.getByText(/No verified ONT track/).waitFor();
+      const reads = ranges.length;
+      await slider.press("Home");
+      await pane.getByText("15 CpGs inside").waitFor();
+      await pane.getByText("2 entered · 2 left").waitFor();
+      await screenshot("Boundaries");
+      await pane.getByText("Inspect 17 CpG positions").click();
+      assert.equal(await pane.getByRole("cell", { name: "Entered", exact: true }).count(), 2);
+      assert.equal(await pane.getByRole("cell", { name: "Left", exact: true }).count(), 2);
+      await button("Reset to graph").click();
+      assert.equal(await slider.inputValue(), "0");
+      assert.equal(ranges.length, reads);
     }
     assert.deepEqual(errors, []);
     if (process.env.TRACE_RANGES) console.error(ranges.map(r => [r.isGraph ? "graph" : "index", r.start / 65536, r.length / 65536]));

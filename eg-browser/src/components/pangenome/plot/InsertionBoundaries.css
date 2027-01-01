@@ -1,0 +1,63 @@
+.eg-graph:has(.eg-walks .eg-boundaries) { --graph-height: 506px; }
+.eg-boundaries {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+  color: var(--panel-muted);
+}
+.eg-boundaries strong, .eg-boundaries label, .eg-boundary-slider output { color: var(--panel-text); }
+.eg-boundary-row, .eg-boundary-slider, .eg-boundary-key span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 14px;
+}
+.eg-boundary-row select { max-width: 100%; margin-left: 4px; }
+.eg-boundary-export { margin-left: auto; }
+.eg-boundary-key { border-top: 1px solid var(--panel-line); padding-top: 6px; }
+.eg-boundary-key span { gap: 5px; }
+.eg-boundary-key i { width: 9px; height: 9px; border-radius: 50%; background: var(--pg-teal); }
+.eg-boundary-key .variable { border-radius: 0; background: var(--pg-deletion); }
+.eg-boundary-key .outside { border-radius: 0; border: 1.6px solid var(--pg-deletion); background: var(--panel-bg); }
+.eg-boundary-key .graph-edge { width: 16px; height: 0; border-radius: 0; border-top: 1px dashed currentColor; }
+.eg-boundary-readout { margin-left: auto; }
+.eg-boundary-chart {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 2px 8px;
+  margin-right: 6px;
+}
+.eg-boundary-chart > div {
+  text-align: right;
+  font-size: 11px;
+  line-height: 16px;
+}
+.eg-boundary-chart svg { overflow: visible; }
+.eg-boundary-na { line-height: 24px; }
+.eg-boundary-scale { height: 112px; display: flex; flex-direction: column; justify-content: space-between; }
+.eg-boundary-axis { grid-column: 2; display: flex; justify-content: space-between; }
+.eg-boundary-slider { gap: 6px; }
+.eg-boundary-slider input { flex: 1; min-width: 76px; accent-color: var(--pg-teal); cursor: pointer; }
+.eg-boundary-slider output { min-width: 60px; text-align: center; font-weight: 600; }
+.eg-boundary-summary {
+  background: var(--panel-header);
+  border-radius: 5px;
+  padding: 6px 9px;
+}
+.eg-boundary-summary strong { font-size: 13px; }
+.eg-boundary-help { line-height: 1.4; }
+.eg-boundary-list { order: 1; }
+.eg-boundary-list summary { color: var(--pg-blue); font-weight: 600; cursor: pointer; }
+.eg-boundary-list table { width: 100%; margin-top: 4px; font-size: 12px; text-align: left; }
+.eg-boundary-list th, .eg-boundary-list td { padding: 3px 6px; border-bottom: 1px solid var(--panel-line); }
+.eg-boundary-list th { background: var(--panel-header); color: var(--panel-text); }
+.eg-boundary-list tr[data-changed=true] { background: var(--panel-header); color: var(--panel-text); font-weight: 600; }
+@container (max-width: 1050px) {
+  .eg-boundary-readout { display: none; }
+}
+@container (max-width: 850px) {
+  .eg-boundary-row { gap: 4px 9px; }
+  .eg-boundary-export { margin-left: 0; }
+  .eg-boundary-list { overflow-x: auto; }
+}
