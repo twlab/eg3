@@ -46,7 +46,4 @@
 .eg-share-actions button { min-height: 32px; }
 @media (max-width: 430px) {
   .eg-share-actions input { flex-basis: 100%; }
-  .eg-graph .eg-graph-caption { display: none; }
-  .eg-graph header strong { margin-right: auto; }
-  .eg-graph header .eg-graph-button { padding-inline: 5px; }
 }

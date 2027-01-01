@@ -54,12 +54,15 @@ export async function checkPangenome(browser, dist, site) {
     assert.equal(await pane.getByRole("button", { name: "Signals" }).count(), 0);
     const reads = () => requests.filter(name => /\.db$/.test(name)).length;
     const before = reads();
+    await checkNavigationHelp(page, pane);
     await checkMicbFigure(page, pane);
     // Follow a change from the drawing into native, reverse-strand DNA.
     await pane.locator(".eg-pg-signal g").filter({ hasText: "31,502,371" }).first().click();
     const seq = pane.getByRole("region", { name: "Haplotype sequences" });
     const position = seq.getByLabel("Reference position");
     assert.equal(await position.inputValue(), "31,502,371");
+    assert.equal(await pane.locator(".eg-nav-gestures").isVisible(), false);
+    assert.ok(await pane.locator(".eg-nav-short").isVisible());
     assert.match(await seq.locator(".eg-seq-position").nth(1).textContent(), /JAHBCB010000040.1:24789924−/);
     assert.equal(await seq.locator(".eg-seq-dna").nth(1).textContent(), "T");
     assert.equal(await seq.locator(".eg-seq-context").nth(1).textContent(), "CAloss");
@@ -96,6 +99,7 @@ export async function checkPangenome(browser, dist, site) {
     await checkGraphNavigation(page, pane);
     await button("Variants").click();
     await pane.locator(".eg-pg-signal circle").first().waitFor();
+    assert.equal(await pane.locator(".eg-nav-gestures").isVisible(), true);
     await button("KIR3DL1").click();
     await visible("888542–891741");
     await button("Collapse pangenome").click();
@@ -207,10 +211,39 @@ async function checkSharedView(context, link) {
   await tab.close();
 }
 
+async function checkNavigationHelp(page, pane) {
+  const trigger = pane.getByRole("button", { name: "Pangenome navigation" });
+  const help = pane.getByRole("dialog", { name: "Pangenome navigation" });
+  const before = await pane.locator(".eg-pg-chart").boundingBox();
+  assert.ok(await trigger.getByText("Drag to pan · Wheel to zoom").isVisible());
+  await trigger.press("Enter");
+  await help.waitFor();
+  assert.match(await help.innerText(), /Scroll up to zoom in/);
+  assert.equal(await help.getByRole("link").getAttribute("href"),
+    "https://epgg.github.io/use-the-browser/apps#navigate-from-either-view");
+  assert.deepEqual(await pane.locator(".eg-pg-chart").boundingBox(), before);
+  await page.keyboard.press("Escape");
+  await help.waitFor({ state: "hidden" });
+  assert.ok(await trigger.evaluate(el => el.matches(":focus")));
+
+  // Keep help available without pushing the panel controls off a phone screen.
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 375, height: size.height });
+  assert.ok(await pane.locator("header").evaluate(el => el.scrollWidth <= el.clientWidth));
+  await trigger.tap();
+  await help.waitFor();
+  const box = await help.boundingBox();
+  assert.ok(box.x >= 0 && box.x + box.width <= 375 && box.y >= 0 && box.y + box.height <= size.height);
+  await help.getByRole("button", { name: "Close navigation help" }).click();
+  await help.waitFor({ state: "hidden" });
+  await page.setViewportSize(size);
+}
+
 async function checkGraphNavigation(page, pane) {
   const tube = pane.locator(".eg-pg-tube");
   await tube.waitFor();
   const plot = await tube.boundingBox();
+  assert.equal(await pane.locator(".eg-nav-gestures").isVisible(), true);
   const tracks = await page.locator("[data-eg-scroll-root]").first().boundingBox();
   const stripY = plot.y + plot.height / 2;
   const x = Math.round(plot.x + plot.width * .31);
@@ -472,6 +505,7 @@ async function checkPathIndex(page, pane, graph, index, presetIndex) {
   await button("Overview").click();
   await pane.getByRole("button", { name: "Explore chr6", exact: true }).click();
   assert.equal(await pane.getByLabel("Chromosome bin").inputValue(), "315");
+  assert.equal(await pane.locator(".eg-nav-gestures").isVisible(), false);
   await pane.getByLabel("Graph density metric").selectOption("nodes");
   await pane.getByText(/node ends \/ kb/).first().waitFor();
   await pane.getByLabel("Overview chromosome").selectOption("chrM");
@@ -511,7 +545,9 @@ async function checkPathIndex(page, pane, graph, index, presetIndex) {
   await button("Signals").click();
   await button("Epigenome").click();
   await pane.getByText(/genome catalog is unavailable/).first().waitFor();
+  assert.equal(await pane.locator(".eg-nav-gestures").isVisible(), false);
   await button("Walks").click();
+  assert.equal(await pane.locator(".eg-nav-gestures").isVisible(), false);
   assert.equal(await pane.getByLabel("First reference base").inputValue(), "31504249");
   await pane.getByLabel("First reference base").fill("1");
   await button("Count walks").click();

@@ -29,7 +29,7 @@ On smaller screens, scroll or drag the lower-right corner of the panel to see mo
 
 In the Full browser, open **hg38 → Apps → Pangenome**. Choose **Open HPRC v2.1** to compare the current region or **Open at MICB** to start at a known site. EG3 links hg38 to GRCh38 and starts with both HG00438 haplotypes. Use either dropdown to change the comparison. The graph comes from HPRC and the matching path index from WashU. EG3 requests parts of both files when you select the collection.
 
-Switch between **Linear**, **Tube**, **Variants** and **Sequence**. Pan or zoom the main view to follow a single chromosome interval up to 150 kb inside the graph. **Go to MICB** returns to the example site. The separate **MICB** and **KIR3DL1** buttons under **Try HPRC release 1** use a small bundled graph with different donor contigs.
+Switch between **Linear**, **Tube**, **Variants** and **Sequence**. Select the **?** in the Pangenome header for [navigation help](#navigate-from-either-view). The graph follows a single chromosome interval up to 150 kb. **Go to MICB** returns to the example site. The separate **MICB** and **KIR3DL1** buttons under **Try HPRC release 1** use a small bundled graph with different donor contigs.
 
 ### Supported pangenome files
 
@@ -82,16 +82,16 @@ The figure includes all displayed comparison rows, even those below the bottom o
 
 ### Navigate from either view
 
-In **Linear**, **Tube** and **Variants**, the graph and the main tracks share one reference interval.
+In **Linear**, **Tube** and **Variants**, you can move both views from the graph. The **?** in the panel header keeps the instructions handy even when extra signal rows put the legend out of sight.
 
 - Move the pointer over a track or graph row to see the same reference position in both views. Hovering over a methylation bar snaps the guide to the CpG midpoint and displays the first base of the pair.
 - Drag horizontally on the graph or its ruler. The preview shows the destination. Release to move both views, or press **Escape** to cancel.
-- Scroll up to zoom in around the pointer or down to zoom out. **Undo** returns to the previous region. Graph gestures stay inside the current reference fragment and stop at 150 kb. Use the main browser or **Overview** to move farther.
+- Point at a site, then scroll up to zoom in or down to zoom out with a mouse wheel or two fingers on a trackpad. To scroll through rows without zooming, scroll over the row labels. **Undo** returns to the previous region. Graph gestures stay inside the current reference fragment and stop at 150 kb. Use the main browser or **Overview** to move farther.
 - Click a graph path or difference to inspect the sequence. **Zoom here** opens 101 bp around the selected position when the current window is wider.
 
 ![A single reference guide links the main MICB tracks to the Tube view and two haplotype methylation profiles](./img/apps-pangenome-navigation.png)
 
-**Epigenome** uses native donor positions, and **Walks** compares graph nodes or CpGs. Use the main browser to change the reference interval in these views. Moving the window clears the walk count and any loaded heatmap. Export the matrix first to keep a copy.
+In **Sequence**, select a position on the ruler or use the arrow keys while the ruler has focus. **Epigenome** uses native donor positions, and **Walks** compares graph nodes or CpGs. Use the main browser toolbar to pan or zoom in these views. Moving the window clears the walk count and any loaded heatmap. Export the matrix first to keep a copy.
 
 ### Explore the genome and zoom to a graph
 
