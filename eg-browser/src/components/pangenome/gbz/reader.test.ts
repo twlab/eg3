@@ -17,11 +17,29 @@ import { GbzRecord } from "./record";
 import { SqliteWasmGbzSource } from "./sqliteWasmSource";
 import { RecordCache, type GbzSource } from "./store";
 import { queryInterval } from "./subgraph";
+import { VisitLimitError } from "./visitLimit";
 
 function reader(file: string) {
   const bytes = readFileSync(file);
   return { size: bytes.length, read: (start: number, size: number) => bytes.subarray(start, start + size) };
 }
+
+it("distinguishes a visit budget stop from an invalid graph and keeps the reader usable", async () => {
+  const sqlite3 = await sqlite3InitModule();
+  const graph = SqliteWasmGbzSource.open(sqlite3, installFileVfs(sqlite3), reader(example));
+  const runs = vi.spyOn(GbzRecord.prototype, "runsInto");
+  const query = () => queryInterval(graph, { sample: "GRCh38", haplotype: 0, ...exampleRegions.hg38.MICB });
+  try {
+    runs.mockReturnValueOnce(8_000_001);
+    expect(query).toThrow(VisitLimitError);
+    runs.mockReturnValueOnce(Number.NaN);
+    expect(query).toThrow("Invalid graph visit count");
+    expect(query().paths.length).toBeGreaterThan(0);
+  } finally {
+    runs.mockRestore();
+    graph.close();
+  }
+});
 
 function edit(file: string, sql: string) {
   // Tests use Node 22's SQLite module, absent from the app's Node 20 types.

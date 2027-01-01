@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { density, densityScale, overviewBin, overviewWindow, type ChromosomeSummary, type OverviewData, type Metric } from "./overview";
+import { density, densityScale, nearbyBins, overviewBin, overviewWindow, type ChromosomeSummary, type OverviewData, type Metric } from "./overview";
 import type { DensityView } from "./sharedView";
 import { displayRegion, type Locus } from "./comparison";
 import "./GraphOverview.css";
@@ -126,7 +126,7 @@ function Atlas({ data, locus, jump, lengths, density: settings, onDensity }: Pro
   </section>;
 }
 
-export default function GraphOverview(props: Props) {
+function useOverview(sourceHash?: string) {
   const [data, setData] = useState<OverviewData | null>();
   useEffect(() => {
     let active = true;
@@ -135,9 +135,40 @@ export default function GraphOverview(props: Props) {
     }, () => { if (active) setData(null); });
     return () => { active = false; };
   }, []);
+  if (data && (data.version !== 1 || data.reference !== "GRCh38#0" || data.sourceHash !== sourceHash)) return null;
+  return data;
+}
+
+export function NearbyDensity({ sourceHash, locus, length }: { sourceHash?: string; locus: Locus; length: number }) {
+  const data = useOverview(sourceHash);
   if (data === undefined) return <p role="status">Opening graph overview…</p>;
-  if (!data || data.version !== 1 || data.reference !== "GRCh38#0" || data.sourceHash !== props.sourceHash) {
-    return <p role="alert">No matching graph overview. Choose Go to MICB for a local comparison.</p>;
-  }
+  const bins = data && nearbyBins(data, locus, length);
+  if (!data || !bins?.length) return <p role="status">No matching graph summary for this interval.</p>;
+  const max = Math.max(1, ...bins.map(b => b.rate ?? 0));
+  return <figure className="eg-nearby" aria-label="Graph density near this interval">
+    <figcaption>
+      <strong>GRCh38 branch points per 1,000 A/C/G/T bases</strong>
+      <span>{n(data.binSize / 1000)} kb bins · Underlined bins overlap the view</span>
+    </figcaption>
+    <ol>{bins.map(bin => {
+      const detail = displayRegion(bin.window) + " · " + n(bin.branches) + " branch points · " + n(bin.called) + " called bp";
+      return <li key={bin.window.start} data-overlap={bin.overlaps} title={detail}
+        aria-label={detail + " · " + rate(bin.rate, "branches") + (bin.overlaps ? " · overlaps view" : "")}>
+        {bin.rate === null ? "N/A" : n(bin.rate)}
+        <span style={{ height: 60 * (bin.rate ?? 0) / max }} />
+      </li>;
+    })}</ol>
+    <div className="eg-atlas-axis">
+      <span>{locus.contig} · {n(bins[0].window.start + 1)}</span>
+      <span>{n(bins[bins.length - 1].window.end)}</span>
+    </div>
+    <p>Each rate covers a whole reference bin and uses branches from the entire graph. N/A means no called bases.</p>
+  </figure>;
+}
+
+export default function GraphOverview(props: Props) {
+  const data = useOverview(props.sourceHash);
+  if (data === undefined) return <p role="status">Opening graph overview…</p>;
+  if (!data) return <p role="alert">No matching graph overview. Choose Go to MICB for a local comparison.</p>;
   return <Atlas data={data} {...props} />;
 }

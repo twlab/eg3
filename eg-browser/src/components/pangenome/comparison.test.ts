@@ -1,11 +1,20 @@
 import { expect, it } from "vitest";
-import { checkCoverage, coveredWindow, displayRegion, examplesFor, graphChoices, initialLanes } from "./comparison";
+import { checkCoverage, coveredWindow, displayRegion, examplesFor, graphChoices, initialLanes, narrowerWindow } from "./comparison";
 import { hprcPicker } from "./gbz/hprcPicker";
 import { hprcPreset, hprcSource } from "./hprc";
 
 const bounds = { contig: "chr6", sample: "S", haplotype: 1, start: 10, end: 10000,
   fragments: [{ start: 10, end: 40 }, { start: 80, end: 10000 }] };
 const at = (start: number, end: number) => ({ contig: "chr6", start, end });
+
+it("narrows the failed interval without leaving its fragment or repeating the same request", () => {
+  expect(narrowerWindow(at(175000, 325000))).toEqual(at(245000, 255000));
+  expect(narrowerWindow(at(225000, 275000))).toEqual(at(245000, 255000));
+  expect(narrowerWindow(at(245000, 255000))).toEqual(at(247500, 252500));
+  expect(narrowerWindow(at(10, 15))).toEqual(at(11, 13));
+  expect(narrowerWindow(at(0, 2))).toEqual(at(0, 1));
+  expect(narrowerWindow(at(10, 11))).toBeUndefined();
+});
 
 it("distinguishes reference haplotypes and requires exact contig names", () => {
   const path = { sample: "S", contig: "chr6", haplotype: 1, isReference: true, fragments: 1 };

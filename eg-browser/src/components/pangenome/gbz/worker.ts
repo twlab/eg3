@@ -7,6 +7,7 @@ import { openSidecar } from "./sidecar";
 import { fileReader, installFileVfs, type SliceReader } from "./fileVfs";
 import { SqliteWasmGbzSource } from "./sqliteWasmSource";
 import { queryInterval } from "./subgraph";
+import { VisitLimitError } from "./visitLimit";
 
 // Each new graph gets its own worker, so the VFS never retains a previous input.
 const engine = sqlite3InitModule();
@@ -68,6 +69,7 @@ async function handle(message: Request): Promise<Reply> {
       index?.close();
       index = undefined;
     }
+    if (!failure && e instanceof VisitLimitError) return { token, error: e.message, code: "visit-limit" };
     return { token, error: failure?.message ?? (e instanceof Error ? e.message : "Cannot read this graph.") };
   }
 }

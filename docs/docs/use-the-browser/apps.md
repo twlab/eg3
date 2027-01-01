@@ -105,6 +105,12 @@ With **HPRC v2.1**, choose **Overview**. The same map appears automatically when
 
 These [precomputed summaries](https://github.com/twlab/eg3/blob/main/scripts/benchmarks/hprc-overview.md) describe the topology of this graph build across all paths. A branch can represent several alleles. Neither measure gives a variant count or allele frequency.
 
+#### When a region is too complex to draw
+
+A region shorter than 150 kb can still exceed the graph visit limit. The browser keeps your current interval and selected paths. For the HPRC v2.1 preset, a small chart shows branch density in nearby 100 kb GRCh38 bins. Underlined bars overlap the current interval. Each value covers the entire bin across the graph, including paths beyond the two you selected. Hover over a bar for the exact counts and coordinates.
+
+Try **hg38 chr1:144225001-144275000** with **Open HPRC v2.1**. Click **Zoom to middle 10 kb** to move both views to chr1:144245001-144255000 and retry the same paths. The button halves smaller windows when needed. You can also choose your own interval with the main browser. For graphs without a matching summary, the zoom option still works.
+
 ### Overlay methylation and genes on graph paths
 
 Choose **Open at MICB** in the HPRC v2.1 viewer. Check **5mC + genes** to request each donor's ONT methylation and CAT gene models. The first visit to **Epigenome** also enables the overlay unless you explicitly switched it off. The checkbox follows you between Linear, Tube and Variants and while you navigate the graph. Turn it off to hide the methylation and gene rows. The **Signals** controls work independently.
