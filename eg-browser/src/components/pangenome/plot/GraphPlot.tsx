@@ -5,6 +5,7 @@ import { project } from "./projection";
 import type { Change, Lane, Span } from "./projection";
 import type { Locus, Mode } from "../comparison";
 import { baseSite, changeSite } from "./sequence";
+import { atPtprn2Example } from "../hprc";
 import Epigenome, { type ProfileCache } from "./Epigenome";
 import type { NativeProfile } from "./nativeProfile";
 import { useProfileProjection } from "./useNativeProfiles";
@@ -213,7 +214,9 @@ export default function GraphPlot({ graph, start, end, reference, haplotypes, mo
     filename={figureName(rows[0].label, rows[0].contig + "-" + (start + 1) + "-" + end + "-" + mode, "")}
     capture={trigger => comparisonFigure(trigger, { rows, start, end, reference, mode,
       sourceHash: display.sourceHash })} />;
-  if (mode === "epigenome" && display.hprc) return <Epigenome exportFigure={exportFigure} entries={entries} cpg={cpg} signals={signals} start={start} end={end} reference={reference}
+  if (mode === "epigenome" && display.hprc) return <Epigenome graph={graph}
+    example={atPtprn2Example({ start, end, contig: rows[0].contig! }, mode, haplotypes)}
+    exportFigure={exportFigure} entries={entries} cpg={cpg} signals={signals} start={start} end={end} reference={reference}
     haplotypes={haplotypes} sourceHash={display.sourceHash} inspect={choose} profiles={profiles} save={save} />;
   if (mode === "sequence") return <SequenceView {...display} profiles={profiles} graph={graph} start={start} end={end}
     reference={reference} haplotypes={haplotypes} selected={site} select={setSite} />;

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { GraphReader, GraphSummary } from "./gbz/client";
 import { displayRegion, graphChoices, initialLanes, modes, type Mode, type Example, type Locus } from "./comparison";
+import { ptprn2Example } from "./hprc";
 import Walks from "./plot/Walks";
 import { initialWalkInterval, walkFields, walkSelection } from "./plot/walkData";
 import GraphOverview from "./GraphOverview";
@@ -123,6 +124,19 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
         title="Explore HPRC graph density across chromosomes" onClick={() => setOverview(true)}>Overview</button>}
       {hprc && <select aria-label="HPRC example" value="" disabled={!jumpExample} onChange={e => {
         const example = e.target.value;
+        if (example === "ptprn2") {
+          if (lanes.length !== ptprn2Example.lanes.length || lanes.some((lane, i) => lane !== ptprn2Example.lanes[i])) {
+            setSelected(ptprn2Example.lanes);
+          }
+          setMode(ptprn2Example.mode);
+          setOverlay(true);
+          // Epigenome already includes ONT 5mC. The "ont" layer is Fiber-seq.
+          setSignals([]);
+          setShowSignals(false);
+          setOverview(false);
+          jump(ptprn2Example.locus);
+          return;
+        }
         if (example === "signals") {
           setSelected(preset.lanes);
           setMode("tube");
@@ -155,6 +169,7 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
         <option value="insertion">MICB insertion</option>
         <option value="repeat">MICB repeat</option>
         <option value="chr17">chr17 shared path</option>
+        <option value="ptprn2">{ptprn2Example.label}</option>
       </select>}
       {!map && options.length > 0 && <div className="eg-graph-pair">
         {controls(0)}{options.length > 1 && <><span>vs</span>{controls(1)}</>}
