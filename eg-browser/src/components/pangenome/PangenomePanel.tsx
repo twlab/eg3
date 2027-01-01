@@ -12,6 +12,7 @@ import { hprcPreset, hprcSource } from "./hprc";
 import { FormatsLink } from "./plot/SignalControls";
 import GraphComparison, { type OpenGraph } from "./GraphComparison";
 import exampleUrl from "./example/micb-kir3dl1.gbz.db?url";
+import NavigationHelp from "./NavigationHelp";
 import "./PangenomePanel.css";
 
 // Accept indexes from the first preview as well as the current filename.
@@ -173,13 +174,14 @@ export default function PangenomePanel({ onClose, initialLink }: { onClose: () =
         {graph?.summary.sourceHash && " · Graph " + graph.summary.sourceHash.slice(0, 12)}
         {graph?.summary.indexFormat && " · Index v" + graph.summary.indexFormat}
       </span>
+      {graph && !minimized && !regionSet && <NavigationHelp />}
       <span className="eg-graph-location"><LinkIcon width={14} aria-hidden="true" />{assembly}{locus && " · " + displayRegion(locus)}</span>
       {graph?.preset && !minimized && !regionSet && <button type="button" className="eg-graph-button"
-        disabled={!locus} title={locus ? "Share this comparison" : "Select one chromosome interval to share"}
-        onClick={() => setSharing(true)}>Share view</button>}
-      {graph && !minimized && <button type="button" className="eg-graph-button" onClick={() => {
+        aria-label="Share view" disabled={!locus} title={locus ? "Share this comparison" : "Select one chromosome interval to share"}
+        onClick={() => setSharing(true)}>Share<span> view</span></button>}
+      {graph && !minimized && <button type="button" aria-label="Change graph" className="eg-graph-button" onClick={() => {
         disconnect(); setGraph(undefined); setSize(undefined); setRemote(false);
-      }}>Change graph</button>}
+      }}>Change<span> graph</span></button>}
       <button type="button" className="eg-panel-icon" aria-label={minimized ? "Expand pangenome" : "Collapse pangenome"}
         onClick={() => setMinimized(!minimized)}>
         {minimized ? <ChevronUpIcon width={17} /> : <ChevronDownIcon width={17} />}</button>

@@ -271,7 +271,7 @@ export default function GraphPlot({ graph, start, end, reference, haplotypes, mo
         <span><i className="eg-oh-missing" />No score</span></>}
       {signals.actions}
       {exportFigure}
-      <span className="eg-pg-hint">Drag to pan · Scroll to zoom · Click to inspect</span>
+      <span className="eg-pg-hint">Click a path to inspect its sequence</span>
     </div>
   </div>;
 }

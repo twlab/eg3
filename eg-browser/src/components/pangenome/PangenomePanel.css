@@ -43,6 +43,7 @@
   padding: 0 8px 4px 12px;
 }
 .eg-graph header strong { font-size: 14px; }
+.eg-graph header .eg-graph-button { display: block; white-space: nowrap; }
 .eg-graph header > svg { color: var(--panel-accent); }
 .eg-graph-caption, .eg-graph-location {
   color: var(--panel-muted);
@@ -93,14 +94,27 @@
 @media (max-width: 840px) {
   .eg-graph { --graph-height: 390px; }
 }
-@container (max-width: 730px) {
+@container (max-width: 820px) {
   .eg-graph-location { display: none; }
+}
+@container (max-width: 730px) {
   .eg-graph-group button, .eg-graph select { padding-inline: 5px; }
   .eg-graph-start { padding: 10px; gap: 10px; }
   .eg-graph-controls { gap: 6px; }
   .eg-graph-group:last-child { margin-left: 0; }
   .eg-graph header { gap: 4px; }
   .eg-graph header button { flex-shrink: 0; }
+}
+
+@container (max-width: 530px) {
+  .eg-graph header > svg, .eg-graph-caption { display: none; }
+  .eg-graph header strong { margin-right: auto; }
+  .eg-graph header .eg-graph-button { padding-inline: 5px; }
+}
+@container (max-width: 390px) {
+  .eg-graph header { gap: 2px; padding-inline: 4px; }
+  .eg-graph header .eg-graph-button span { display: none; }
+  .eg-graph header .eg-graph-button { font-size: 12px; }
 }
 
 .eg-graph-remote {

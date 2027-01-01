@@ -85,6 +85,22 @@ try {
   await button("Restore tabset").click();
   await genome.waitFor();
 
+  // A document pointerup from a 3D control can land after React starts
+  // resizing the tracks but before the new scroll scale takes effect.
+  // Reproduce that boundary once, independently of machine speed.
+  await page.locator("[data-eg-scroll-root]").evaluate(root => {
+    const style = root.style;
+    Object.defineProperty(style, "width", {
+      configurable: true,
+      get() { return style.getPropertyValue("width"); },
+      set(value) {
+        delete style.width;
+        style.width = value;
+        document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse", isPrimary: true }));
+        window.layoutRelease = true;
+      },
+    });
+  });
   await page.setViewportSize({ width: 650, height: 800 });
   await page.waitForFunction(() => {
     const tracks = document.querySelector(".eg-linear-pane").getBoundingClientRect();
@@ -94,8 +110,10 @@ try {
   await button("Open menu").click();
   await page.locator(".threed-mol-container .enhanced-drawer").waitFor();
   await button("Close menu").click();
+  await page.waitForFunction(() => window.layoutRelease);
   assert.ok(await canvas.evaluate((current, original) => current === original, node));
   assert.equal(await region.innerText(), initial);
+  assert.equal(await page.evaluate(() => window.__egScroll.commits), 0);
   assert.deepEqual(reads, ["bytes=0-63999", `bytes=64000-${63999 + block.length}`]);
 
   const tab = page.locator(".flexlayout__tab_button").filter({ hasText: "Test cell" });
