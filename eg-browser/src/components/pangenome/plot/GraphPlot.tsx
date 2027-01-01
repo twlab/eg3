@@ -5,8 +5,8 @@ import { project } from "./projection";
 import type { Change, Lane, Span } from "./projection";
 import type { Locus, Mode } from "../comparison";
 import { baseSite, changeSite } from "./sequence";
-import { atPtprn2Example } from "../hprc";
-import Epigenome, { type ProfileCache } from "./Epigenome";
+import { cpgExample } from "../hprc";
+import Epigenome, { type CpGSelection, type ProfileCache } from "./Epigenome";
 import type { NativeProfile } from "./nativeProfile";
 import { useProfileProjection } from "./useNativeProfiles";
 import { useSignalTracks } from "./useSignalTracks";
@@ -33,6 +33,7 @@ interface GraphPlotProps {
   layers: SignalLayer[];
   custom: CustomSignal[];
   onNative: () => void;
+  selection: CpGSelection;
   site?: number;
   setSite: (site: number) => void;
   hprc: boolean;
@@ -195,7 +196,7 @@ function useGraphAxis(visible: boolean) {
   return { chart, divisions };
 }
 
-export default function GraphPlot({ graph, start, end, reference, haplotypes, mode, onInspect, overlay, layers, custom, onNative, site, setSite, ...display }: GraphPlotProps) {
+export default function GraphPlot({ graph, start, end, reference, haplotypes, mode, onInspect, overlay, layers, custom, onNative, site, setSite, selection, ...display }: GraphPlotProps) {
   const rows = useMemo(() => project(graph, { start, end }, reference, haplotypes),
     [graph, start, end, reference, haplotypes]);
   const [detail, setDetail] = useState<{ rows: Lane[]; text: string }>();
@@ -215,7 +216,7 @@ export default function GraphPlot({ graph, start, end, reference, haplotypes, mo
     capture={trigger => comparisonFigure(trigger, { rows, start, end, reference, mode,
       sourceHash: display.sourceHash })} />;
   if (mode === "epigenome" && display.hprc) return <Epigenome graph={graph}
-    example={atPtprn2Example({ start, end, contig: rows[0].contig! }, mode, haplotypes)}
+    selection={selection} example={cpgExample({ start, end, contig: rows[0].contig! }, mode, haplotypes)}
     exportFigure={exportFigure} entries={entries} cpg={cpg} signals={signals} start={start} end={end} reference={reference}
     haplotypes={haplotypes} sourceHash={display.sourceHash} inspect={choose} profiles={profiles} save={save} />;
   if (mode === "sequence") return <SequenceView {...display} profiles={profiles} graph={graph} start={start} end={end}

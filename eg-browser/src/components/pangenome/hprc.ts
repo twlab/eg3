@@ -15,12 +15,23 @@ export const ptprn2Example = {
   ref1: 157_558_159,
 };
 
+export const cpgExamples = {
+  ptprn2: ptprn2Example,
+  aluya5: {
+    label: "chr5 · AluYa5",
+    locus: { contig: "chr5", start: 3_994_780, end: 3_995_380 },
+    lanes: ["HG00621#1", "HG00621#2"],
+    mode: "epigenome" as const,
+    ref1: 3_995_205,
+  },
+};
+
 // Derive the shortcut from the view so shared links work and panning clears it.
-export function atPtprn2Example(locus: Locus | undefined, mode: Mode, lanes: string[]) {
-  const { locus: target, lanes: pair } = ptprn2Example;
-  return mode === ptprn2Example.mode && locus?.contig === target.contig &&
+export function cpgExample(locus: Locus | undefined, mode: Mode, lanes: string[]) {
+  return Object.values(cpgExamples).find(({ locus: target, lanes: pair, mode: display }) =>
+    mode === display && locus?.contig === target.contig &&
     locus.start === target.start && locus.end === target.end &&
-    lanes.length === pair.length && lanes.every((lane, i) => lane === pair[i]);
+    lanes.length === pair.length && lanes.every((lane, i) => lane === pair[i]));
 }
 
 // Auto-link only this known graph. Manually supplied pairs always use the

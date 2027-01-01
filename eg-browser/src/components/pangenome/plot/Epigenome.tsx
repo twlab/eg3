@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { siteCatalog } from "@/lib/genomeCatalog";
 import { downloadBlob } from "@/lib/figureDownload";
 import type { SubgraphJson } from "../gbz/subgraph";
-import { ptprn2Example } from "../hprc";
-import { indexCpGs, linkedIndices, methylationDifference, type CpGCursor, type CpGIndex } from "./linkedCpGs";
+import { MapPinIcon } from "@heroicons/react/24/solid";
+import type { cpgExample } from "../hprc";
+import { indexCpGs, linkedIndices, methylationDifference, pinCpG, resolveCpG, type CpGPin, type CpGCursor, type CpGIndex } from "./linkedCpGs";
 import { nativeCpGKeys } from "./nativeCpGKeys";
 import { SignalRows } from "./SignalRows";
 import type { SignalTracks } from "./useSignalTracks";
@@ -15,9 +16,16 @@ import "./Epigenome.css";
 
 export type { ProfileCache } from "./useNativeProfiles";
 
+export interface CpGSelection {
+  pin?: CpGPin;
+  pending?: boolean;
+  setPin: (pin?: CpGPin) => void;
+}
+
 interface Props extends Span {
+  selection: CpGSelection;
   graph: SubgraphJson;
-  example: boolean;
+  example: ReturnType<typeof cpgExample>;
   entries: (Eligible | undefined)[];
   cpg: number[];
   signals: SignalTracks;
@@ -53,7 +61,9 @@ function Genes({ genes, x, reverse }: { genes: NativeGene[]; x: (p: number) => n
   })}</>;
 }
 
-function ProfileLane({ item, profile, save, inspect, start, end, signals, index, point, select }: Span & {
+function ProfileLane({ item, profile, save, inspect, start, end, signals, index, point, select, pinned, toggle }: Span & {
+  pinned: boolean;
+  toggle: (index: number) => void;
   index: CpGIndex; point?: number; select: (i?: number) => void;
   signals: SignalTracks; item: Eligible; profile?: NativeProfile; save: Props["save"]; inspect: Props["inspect"];
 }) {
@@ -118,6 +128,7 @@ function ProfileLane({ item, profile, save, inspect, start, end, signals, index,
       case "Home": select(0); break;
       case "End": select(data.length - 1); break;
       case "Escape": select(); break;
+      case " ": if (!e.repeat) toggle(i); break;
       case "Enter": if (active?.site.site !== undefined) inspect(active.site.site); break;
       default: return;
     }
@@ -139,6 +150,8 @@ function ProfileLane({ item, profile, save, inspect, start, end, signals, index,
   }
 
   return <div className="eg-profile-row" data-figure-row="profile" aria-busy={loading}
+    data-pin-at={pinned ? active?.at : undefined} data-pin-c={pinned ? active?.site.c : undefined}
+    data-pin-value={pinned && point !== undefined ? valueAt(point) : undefined}
     data-failed={error || undefined} data-phase={donor.label.split("#")[1]}>
     <div className="eg-profile-label">
       <strong>{donor.label}</strong>
@@ -166,13 +179,12 @@ function ProfileLane({ item, profile, save, inspect, start, end, signals, index,
           role={data.length ? "slider" : undefined} tabIndex={data.length ? 0 : undefined}
           aria-label={donor.label + " CpGs"} aria-valuemin={1} aria-valuemax={data.length || 1}
           aria-valuenow={(point ?? 0) + 1} aria-valuetext={data.length ? describe(point ?? 0) : undefined}
-          onKeyDown={move} onBlur={() => select()}
-          onFocus={e => { if (data.length && e.currentTarget.matches(":focus-visible")) select(point ?? 0); }}
-          onMouseMove={e => select(nearest(e))} onMouseLeave={() => select()}
+          aria-keyshortcuts="Space Enter Escape" onKeyDown={move} onBlur={() => !pinned && select()}
+          onFocus={e => { if (!pinned && data.length && e.currentTarget.matches(":focus-visible")) select(point ?? 0); }}
+          onMouseMove={e => !pinned && select(nearest(e))} onMouseLeave={() => !pinned && select()}
           onClick={e => {
             const at = nearest(e);
-            const site = at === undefined ? undefined : data[at].site.site;
-            if (site !== undefined) inspect(site);
+            if (at !== undefined) toggle(at);
           }} />
         <Genes genes={shownGenes} x={x} reverse={reverse} />
       </svg>
@@ -193,20 +205,33 @@ function ProfileLane({ item, profile, save, inspect, start, end, signals, index,
   </div>;
 }
 
-export default function Epigenome({ graph, example, exportFigure, entries, cpg, signals, reference, haplotypes, start, end, sourceHash, profiles, save, inspect }: Props) {
+export default function Epigenome({ graph, example, selection, exportFigure, entries, cpg, signals, reference, haplotypes, start, end, sourceHash, profiles, save, inspect }: Props) {
   const [error, setError] = useState(false);
-  const [cursor, setCursor] = useState<CpGCursor>();
+  const [hover, setHover] = useState<CpGCursor>();
+  const [notice, setNotice] = useState("");
+  const { pin, pending, setPin } = selection;
   const keys = useMemo(() => entries.map(item => item &&
     nativeCpGKeys(graph, item.donor.label, item.donor.contig, item.map)), [entries, graph]);
   const indices = useMemo(() => entries.map((item, i) => item &&
     indexCpGs(item.map, { start, end }, keys[i]!, scoresFor(profiles[item.donor.label]))),
     [entries, start, end, keys, profiles]);
+  const locked = pin && resolveCpG(indices, pin);
+  const pinned = !!locked;
+  // The graph (not the remote score file) establishes the saved site's identity.
+  useEffect(() => {
+    if (pin && !pinned) {
+      setNotice("The pinned CpG could not be located uniquely on this path. Select another site.");
+      setPin();
+    } else if (pending) setPin(pin);
+  }, [pin, pinned, pending, setPin]);
+  const cursor = locked ?? hover;
   const points = linkedIndices(indices, cursor);
   const calls = points.map((point, i) => point === undefined ? undefined : indices[i]?.data[point]);
   const active = cursor && calls[cursor.row];
   const pair = entries.length === 2 && entries.every(Boolean);
   const delta = pair ? methylationDifference(calls[0]?.score, calls[1]?.score) : undefined;
   const referenceCall = active?.site.ref;
+  const sequenceSite = active?.site.site;
   function context() {
     if (!active) return;
     if (calls.some(c => c?.site.kind === "loss")) return "CpG loss";
@@ -215,10 +240,35 @@ export default function Epigenome({ graph, example, exportFigure, entries, cpg, 
     return active.site.kind === "gain" ? "CpG gain" : "Shared CpG";
   }
   const detail = context();
-  const target = example ? indices[0]?.byKey.get(ptprn2Example.ref1 - 1) : undefined;
+  const target = example && indices[0]?.byKey.get(example.ref1 - 1);
+  const location = referenceCall === undefined ? "Native only" : "Ref " + num(referenceCall + 1);
+  const difference = delta && haplotypes[0] + " − " + haplotypes[1] + "  " + delta;
+  const summary = [location, detail, difference].filter(Boolean).join(" · ");
+  function clear() {
+    setHover(undefined);
+    setPin();
+    setNotice("");
+  }
+  function hold(row: number, index: number) {
+    const next = pinCpG(indices, { row, index });
+    if (!next) {
+      setNotice("This CpG has no unique graph position and cannot be pinned.");
+      return;
+    }
+    setNotice("");
+    setHover(undefined);
+    setPin(next);
+  }
+  function toggle(row: number, index: number) {
+    if (pinned && points[row] === index) clear();
+    else hold(row, index);
+  }
   function select(row: number, index?: number) {
-    if (index === undefined) setCursor(undefined);
-    else if (cursor?.row !== row || cursor.index !== index) setCursor({ row, index });
+    if (pinned) {
+      if (index === undefined) clear();
+      else hold(row, index);
+    } else if (index === undefined) setHover(undefined);
+    else if (hover?.row !== row || hover.index !== index) setHover({ row, index });
   }
   const loaded = entries.flatMap(entry => {
     if (!entry) return [];
@@ -232,21 +282,27 @@ export default function Epigenome({ graph, example, exportFigure, entries, cpg, 
       downloadBlob(new Blob([text], { type: "text/tab-separated-values" }), "haplotype-CpGs-" + (start + 1) + ".tsv");
     } catch { setError(true); }
   }
-  return <section className="eg-pg-plot eg-profile" aria-label="Haplotype epigenomes">
+  return <section className="eg-pg-plot eg-profile" aria-label="Haplotype epigenomes"
+    data-pin-summary={pinned ? summary : undefined}
+    onKeyDown={e => {
+      if (e.key === "Escape" && (pin || notice) && !(e.target as Element).closest("dialog")) {
+        e.stopPropagation();
+        clear();
+      }
+    }}>
     <div className="eg-profile-top">
       <b>ONT 5mC</b>
       <span>Shared CpG</span><span>Gain</span><span>Loss</span><span>Native only</span><span>No score</span>
-      {target !== undefined && <button type="button" className="eg-graph-button eg-profile-example"
-        aria-pressed={calls[0]?.site.ref === ptprn2Example.ref1 - 1}
+      {example && target !== undefined && <button type="button" className="eg-graph-button eg-profile-example"
+        aria-pressed={pinned && points[0] === target}
         onClick={e => {
-          const clear = points[0] === target;
-          select(0, clear ? undefined : target);
-          if (!clear) {
+          toggle(0, target);
+          if (!pinned || points[0] !== target) {
             const graphs = e.currentTarget.closest(".eg-profile")?.querySelectorAll(".eg-profile-graph");
             graphs?.[1]?.scrollIntoView({ block: "nearest" });
           }
         }}>
-        {ptprn2Example.label} · CpG {num(ptprn2Example.ref1)}
+        {example.label} · CpG {num(example.ref1)}
       </button>}
       <button type="button" className="eg-graph-button" disabled={!cpg.length} onClick={() => inspect(cpg[0])}>Inspect CpG substitutions ({cpg.length})</button>
       <button type="button" className="eg-graph-button" onClick={download} disabled={!loaded.length || loaded.length < entries.filter(Boolean).length}>Export CpGs</button>
@@ -254,21 +310,28 @@ export default function Epigenome({ graph, example, exportFigure, entries, cpg, 
       {exportFigure}
     </div>
     {error && <p role="alert">Could not save CpGs. Check your download settings.</p>}
+    {notice && <div className="eg-graph-message" role="status">{notice}
+      <button type="button" className="eg-graph-button" onClick={() => setNotice("")}>Dismiss</button></div>}
     <div className="eg-profile-axis"><b>{reference}</b><div>
       <span>{num(start + 1)}</span>
-      {active && <span className="eg-profile-comparison" role="status">
-        {referenceCall === undefined ? "Native only" : "Ref " + num(referenceCall + 1)}
-        {detail && " · " + detail}
-        {delta && <strong title="Difference in percentage points">{haplotypes[0]} − {haplotypes[1]} &nbsp; {delta}</strong>}
-      </span>}
+      {active && <div className="eg-profile-readout">
+        {pinned && <span className="eg-profile-pinned"><MapPinIcon width={14} aria-hidden="true" />Pinned</span>}
+        <span className="eg-profile-comparison" role="status">
+          {location}{detail && " · " + detail}
+          {difference && <strong title="Difference in percentage points">{difference}</strong>}
+        </span>
+        {pinned && sequenceSite !== undefined &&
+          <button type="button" onClick={() => inspect(sequenceSite)}>View sequence</button>}
+        {pinned && <button type="button" onClick={clear}>Unpin</button>}
+      </div>}
       <span>{num(end)}</span>
     </div></div>
     {entries.map((item, i) => item ? <ProfileLane signals={signals} item={item} key={item.donor.label}
-      index={indices[i]!} point={points[i]} select={index => select(i, index)}
+      index={indices[i]!} pinned={pinned} toggle={index => toggle(i, index)} point={points[i]} select={index => select(i, index)}
       profile={profiles[item.donor.label]} save={save} inspect={inspect} start={start} end={end} />
       : <p className="eg-graph-message" data-figure-row="unavailable" data-path={haplotypes[i]} key={i}>{haplotypes[i]} · {siteCatalog?.hprc
         ? "Choose one complete donor interval up to 150 kb with a matching assembly."
         : "The HPRC release 2 genome catalog is unavailable on this site."}</p>)}
-    <div className="eg-profile-note">Hover or use arrow keys to compare CpGs. Differences are in percentage points (pp). Click a mapped CpG for sequence.</div>
+    <div className="eg-profile-note">Click a CpG or press Space to pin it. Share view includes the pin. Arrow keys move between sites. Enter opens mapped sequence. Esc clears the pin.</div>
   </section>;
 }

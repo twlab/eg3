@@ -7,6 +7,7 @@ import { checkCoverage, coveredWindow, displayRegion, narrowerWindow, pathKey, t
 import { NearbyDensity } from "./GraphOverview";
 import type { CustomSignal } from "./plot/customSignal";
 import type { SignalLayer } from "./plot/signalData";
+import type { CpGSelection } from "./plot/Epigenome";
 import GraphPlot from "./plot/GraphPlot";
 
 class PlotBoundary extends Component<{ children: ReactNode }> {
@@ -26,6 +27,7 @@ interface QueryProps {
   lanes: string[];
   mode: Mode;
   onInspect: () => void;
+  selection: CpGSelection;
   site?: number;
   setSite: (site: number) => void;
   overlay: boolean;
