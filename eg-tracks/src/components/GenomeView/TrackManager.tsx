@@ -6,6 +6,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -291,7 +292,6 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   const dragOn = useRef(true);
   const prevWindowWidth = useRef<number>(0);
   const windowWidthRef = useRef<number>(windowWidth);
-  windowWidthRef.current = windowWidth;
   const trackManagerId = useRef("");
   const leftStartCoord = useRef(0);
   const rightStartCoord = useRef(0);
@@ -317,7 +317,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   const parentRectCache = useRef<DOMRect | null>(null);
   const rafId = useRef<number | null>(null);
   const lastHistory = useRef({ currentState, viewRegion, userViewRegion });
-  const padding = Math.max(8, Math.min(12, windowWidthRef.current * 0.008));
+  const padding = Math.max(8, Math.min(12, windowWidth * 0.008));
 
   const trackManagerState = useRef<any>({
     bundleId: "",
@@ -643,6 +643,33 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     }
   }, []);
 
+  // During a concurrent resize the old DOM can still receive pointerup or a
+  // queued pan settle. Publish the new anchor, scale and offsets together at
+  // commit. Leave the more expensive track redraw in the passive effect.
+  useLayoutEffect(() => {
+    const previous = windowWidthRef.current;
+    if (windowWidth === previous) return;
+    windowWidthRef.current = windowWidth;
+    if (!bpRegionSize.current) return;
+    basePerPixel.current = bpRegionSize.current / windowWidth;
+    pixelPerBase.current = windowWidth / bpRegionSize.current;
+
+    // The DOM may have clamped scrollLeft to a narrower pane or hidden tab.
+    // Use the last observed offset on the old runway until the next reset.
+    const offset = scrollPanEnabled && !needScrollReset.current
+      ? dragXBase.current - (lastScrollLeft.current - scrollRunwayWindows * previous)
+      : dragX.current;
+    const scale = windowWidth / previous;
+    lastDragX.current *= scale;
+    dragX.current = offset * scale;
+    if (scrollPanEnabled) {
+      dragXBase.current = dragX.current;
+      needScrollReset.current = true;
+      scrollFastRef.current = false;
+      pendingDrawRef.current = null;
+    }
+  }, [windowWidth]);
+
   function scrollAnchorPx() {
     return scrollRunwayWindows * windowWidthRef.current;
   }
@@ -875,7 +902,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     flushPendingDraw();
     const rootNow = scrollRootRef.current;
     if (
-      rootNow &&
+      rootNow?.clientWidth && !needScrollReset.current &&
       Math.abs(rootNow.scrollLeft - scrollAnchorPx()) >
         2 * windowWidthRef.current
     ) {
@@ -3673,7 +3700,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       document.removeEventListener("pointermove", handleMove);
       document.removeEventListener("pointerup", handleMouseUp);
     };
-  }, [trackComponents, windowWidthRef.current]);
+  }, [trackComponents, windowWidth]);
 
   useEffect(() => {
     if (!initialLoad.current) {
@@ -3853,28 +3880,6 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
           ].primaryVisData = cloneDeep(newVisData);
         }
         globalTrackState.current.trackStates[id].trackState = curTrackState;
-      }
-
-      basePerPixel.current = bpRegionSize.current / windowWidthRef.current;
-      pixelPerBase.current = windowWidthRef.current / bpRegionSize.current;
-
-      // The browser may already have clamped scrollLeft to the narrower
-      // pane. Scale both offsets from the last observed position so resizing
-      // preserves the locus and cannot create a spurious history entry.
-      const effDragXOldWidth =
-        scrollPanEnabled && !needScrollReset.current
-          ? dragXBase.current -
-            (lastScrollLeft.current - scrollRunwayWindows * prevStateWindowWidth)
-          : dragX.current;
-      const scale = newWindowWidth / prevStateWindowWidth;
-      const scaledDragX = effDragXOldWidth * scale;
-      lastDragX.current *= scale;
-      dragX.current = scaledDragX;
-      if (scrollPanEnabled) {
-        dragXBase.current = scaledDragX;
-        needScrollReset.current = true;
-        scrollFastRef.current = false;
-        pendingDrawRef.current = null;
       }
 
       (leftStartCoord.current - curGenomeConfig.current.defaultRegion.start) *
@@ -4503,12 +4508,16 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   }
 
   // MARK: render________________________________________
+  // The pending pane can have a different width from the committed drag.
+  // Convert through view widths before placing highlights or selections.
+  const dragInWindows = () => getDragX() / windowWidthRef.current;
+
   // Derive bands in the same render as the active highlight list. A state
   // update in an effect could briefly paint the previous set's selections.
   const highlightElements = useMemo(() => {
     if (!highlights?.length || !windowWidth) return [];
     const offset = requestedRegion.current === viewRegion
-      ? Math.floor(-getDragX() / windowWidth) * windowWidth
+      ? Math.floor(-dragInWindows()) * windowWidth
       : 0;
     return getHighlightedXs(offset);
   }, [highlights, curViewWindowRegion, highlightContext, windowWidth, viewRegion]);
@@ -4521,11 +4530,11 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
         marginBottom: "10px",
       }}
     >
-      {windowWidthRef.current > 0 && userViewRegion && showGenomeNav && (
+      {windowWidth > 0 && userViewRegion && showGenomeNav && (
         <GenomeNavigator
           selectedRegion={userViewRegion}
           genomeConfig={genomeConfig}
-          windowWidth={windowWidthRef.current + legendWidth}
+          windowWidth={windowWidth + legendWidth}
           regionSet={selectedRegionSet}
           legendWidth={legendWidth}
           onExitRegionSet={onExitRegionSet}
@@ -4534,7 +4543,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
       )}
       <OutsideClickDetector onOutsideClick={checkOutsideClick} ignoreSelector="[data-eg-track-controls]">
         {showToolBar === true ? (
-          <div className="eg-view-tools" style={{ width: windowWidthRef.current + legendWidth }}>
+          <div className="eg-view-tools" style={{ width: windowWidth + legendWidth }}>
             <div className="eg-tools-space">
               <div className="eg-tools-line">
                 {Toolbar.toolbar && (
@@ -4542,15 +4551,15 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                     highlights={highlights}
                     navContext={highlightContext}
                     onNewRegionSelect={onNewRegionSelect ?? (() => {})}
-                    windowWidth={windowWidthRef.current}
+                    windowWidth={windowWidth}
                     buttonPadding={padding / 2}
                   />
                 )}
                 <div className="eg-tools-summary">
                   {userViewRegion && (
-                    <div className="eg-view-scale" title={`View spans ${Math.round(windowWidthRef.current)} pixels`}>
+                    <div className="eg-view-scale" title={`View spans ${Math.round(windowWidth)} pixels`}>
                       <strong>{niceBpCount(trackManagerState.current.viewRegion.getWidth())}</strong>
-                      <span className="eg-view-pixels">{Math.round(windowWidthRef.current)} px</span>
+                      <span className="eg-view-pixels">{Math.round(windowWidth)} px</span>
                       <span>{niceBpCount(basePerPixel.current, true)}/px</span>
                     </div>
                   )}
@@ -4585,7 +4594,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
             {metaSets.terms.length > 0 && (
               <MetadataHeader
                 terms={metaSets.terms}
-                windowWidth={windowWidthRef.current}
+                windowWidth={windowWidth}
                 padding={padding}
                 tracks={tracks}
                 onTermValueClick={onColorBoxClick}
@@ -4602,7 +4611,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
             flexDirection: "row",
             outline: "1px solid #9AA6B2",
 
-            width: `${windowWidthRef.current + legendWidth}px`,
+            width: `${windowWidth + legendWidth}px`,
             overflowX: "hidden",
             overflowY: "hidden",
           }}
@@ -4643,7 +4652,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                 display: "flex",
                 flexDirection: "row",
 
-                width: `${windowWidthRef.current + legendWidth}px`,
+                width: `${windowWidth + legendWidth}px`,
                 ...(scrollPanEnabled
                   ? {
                       overscrollBehaviorX: "contain" as const,
@@ -4663,7 +4672,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                     <div style={{
                       position: "sticky",
                       left: 0,
-                      width: windowWidthRef.current + legendWidth,
+                      width: windowWidth + legendWidth,
                       height: 0,
                       transform: "translate3d(var(--eg-legend-x, 0px), 0, 0)",
                       zIndex: 10,
@@ -4673,15 +4682,10 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                         dragLimits={
                           new OpenInterval(
                             legendWidth,
-                            windowWidthRef.current + legendWidth,
+                            windowWidth + legendWidth,
                           )
                         }
-                        xOffset={
-                          -(
-                            (getDragX() % windowWidthRef.current) -
-                            (side.current === "left" ? windowWidthRef.current : 0)
-                          )
-                        }
+                        xOffset={((side.current === "left" ? 1 : 0) - dragInWindows() % 1) * windowWidth}
                         onRegionSelected={onRegionSelected}
                         selectedTool={selectedTool}
                       >
@@ -4692,7 +4696,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                               ? block.current?.getBoundingClientRect().height
                               : 0,
                             zIndex: 3,
-                            width: `${windowWidthRef.current + legendWidth}px`,
+                            width: `${windowWidth + legendWidth}px`,
                           }}
                         ></div>
                       </SelectableGenomeArea>
@@ -4714,8 +4718,8 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                           key={item.id}
                           style={{
                             width: scrollPanEnabled
-                              ? `${(scrollRunwayWindows * 2 + 1) * windowWidthRef.current + legendWidth}px`
-                              : `${windowWidthRef.current + legendWidth}px`,
+                              ? `${(scrollRunwayWindows * 2 + 1) * windowWidth + legendWidth}px`
+                              : `${windowWidth + legendWidth}px`,
                             position: "relative",
                           }}
                         >
@@ -4726,7 +4730,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                             useFineModeNav={useFineModeNav.current}
                             basePerPixel={basePerPixel.current}
                             side={side.current}
-                            windowWidth={windowWidthRef.current}
+                            windowWidth={windowWidth}
                             genomeConfig={curGenomeConfig.current}
                             dataIdx={dataIdx.current}
                             setShow3dGene={setShow3dGene}
@@ -4760,7 +4764,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                         position: "absolute",
                         top: 0,
                         left: legendWidth,
-                        width: windowWidthRef.current,
+                        width: windowWidth,
                         height: "100%",
                         pointerEvents: "none",
                         // keep highlight bands under the TrackLegend (zIndex 2)
@@ -4795,7 +4799,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
               {scrollPanEnabled ? (
                 <div
                   style={{
-                    width: `${(scrollRunwayWindows * 2 + 1) * windowWidthRef.current + legendWidth}px`,
+                    width: `${(scrollRunwayWindows * 2 + 1) * windowWidth + legendWidth}px`,
                     flexShrink: 0,
                     height: 1,
                     pointerEvents: "none",
