@@ -3,6 +3,7 @@ import { siteCatalog } from "@/lib/genomeCatalog";
 import { SignalRows, type SignalHover } from "./SignalRows";
 import type { SignalTracks } from "./useSignalTracks";
 import type { NativeProfile } from "./nativeProfile";
+import { methylationDifference } from "./linkedCpGs";
 import { closestMark, overlayData, type Mark } from "./overlayData";
 import { useNativeProfile, type Eligible, type ProfileCache } from "./useNativeProfiles";
 import type { Lane, Span } from "./projection";
@@ -63,15 +64,14 @@ function geometry(item: Eligible, profile: NativeProfile | undefined, start: num
 
 type TrackProps = Pick<Props, "start" | "end" | "save" | "inspect" | "native"> & {
   item: Eligible; profile?: NativeProfile;
+  plot: ReturnType<typeof geometry>; selected?: Mark; difference?: string;
   cursor?: number; point: (ref?: number) => void;
 };
 
-function Track({ item, profile, start, end, save, inspect, native, cursor, point }: TrackProps) {
+function Track({ item, profile, start, end, save, inspect, native, cursor, point, plot, selected, difference }: TrackProps) {
   const { loading, error, retry } = useNativeProfile(item, profile, save);
   const width = end - start;
-  const { marks, measured, nativeOnly, transcript, pins, lines, body, exons } =
-    useMemo(() => geometry(item, profile, start, width), [item, profile, start, width]);
-  const selected = cursor === undefined ? undefined : closestMark(marks, cursor, 0);
+  const { marks, measured, nativeOnly, transcript, pins, lines, body, exons } = plot;
   const at = cursor === undefined ? undefined : 100 * (cursor + 1 - start) / width;
   const { label, contig } = item.donor;
   const available = profile?.ont.status === "ok";
@@ -112,7 +112,9 @@ function Track({ item, profile, start, end, save, inspect, native, cursor, point
       title={num(pin.length) + " bp insertion after " + num(start + pin.boundary) + " · Open on donor axis"}>
       {num(pin.count)} inserted CpG{pin.count === 1 ? "" : "s"} ›</button>}
     {at !== undefined && <span className="eg-oh-readout" style={at < 50 ? { right: 6 } : { left: 6 }}>
-      Ref {num(cursor! + 1)} · {selected ? describeCall(selected, profile) : "No mapped pair"}</span>}
+      Ref {num(cursor! + 1)} · {selected ? describeCall(selected, profile) : "No mapped pair"}
+      {difference && <b title="Difference in percentage points">{difference}</b>}
+    </span>}
   </div>;
 }
 
@@ -121,15 +123,22 @@ export default function HaplotypeOverlay(props: Props) {
   const [cursor, point] = useState<number>();
   const [hover, setHover] = useState<SignalHover>();
   const { lanes, chartRows, tube, profiles, start, end, native, inspect, save } = props;
+  const plots = useMemo(() => overlay ? entries.map(item => item &&
+    geometry(item, profiles[item.donor.label], start, end - start)) : [], [overlay, entries, profiles, start, end]);
+  const calls = plots.map(plot => plot && cursor !== undefined ? closestMark(plot.marks, cursor, 0) : undefined);
+  const delta = calls.length === 2 ? methylationDifference(calls[0]?.score, calls[1]?.score) : undefined;
   function strip(i: number, name?: ReactNode) {
     const lane = lanes[i];
-    const item = entries[lane.color - 1];
+    const row = lane.color - 1;
+    const item = entries[row];
     return <div key={"assay-" + i} className="eg-oh-row" data-figure-row={name ? "donor" : undefined} data-index={i} data-lane={lane.color}>
       {(overlay || !item) && <>
         <div className="eg-oh-label">{name}
           {overlay && <><strong>5mC</strong><span>100%</span><span>0%</span></>}
         </div>
-        {item ? <Track {...{ start, end, inspect, native, save, point, cursor, item }} profile={profiles[lane.label]} />
+        {item ? <Track {...{ start, end, inspect, native, save, point, cursor, item }} profile={profiles[lane.label]}
+          plot={plots[row]!} selected={calls[row]}
+          difference={row === 0 && delta ? props.haplotypes.join(" − ") + "   " + delta : undefined} />
           : <div className="eg-oh-unavailable" data-figure-row="unavailable">{siteCatalog?.hprc
             ? "No unique, complete donor interval with a matching assembly."
             : "HPRC release 2 genome catalog unavailable."}</div>}

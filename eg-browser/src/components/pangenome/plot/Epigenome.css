@@ -1,5 +1,6 @@
 .eg-graph:has(.eg-profile) { --graph-height: 413px; }
 .eg-profile {
+  overflow: visible;
   --loss: var(--pg-deletion);
   --gain: var(--pg-insertion);
   --native: var(--pg-substitution);
@@ -33,8 +34,44 @@
   align-items: center;
   border-bottom: 1px solid var(--panel-line);
 }
-.eg-profile-axis { background: var(--panel-header); font-size: 11px; color: var(--panel-muted); }
-.eg-profile-axis > div { justify-content: space-between; }
+.eg-profile-axis {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--panel-header);
+  font-size: 11px;
+  color: var(--panel-muted);
+}
+.eg-profile-axis > div { justify-content: space-between; flex-wrap: nowrap; min-height: 18px; }
+.eg-profile-comparison { display: flex; gap: 18px; font-size: 12px; color: var(--panel-text); font-variant-numeric: tabular-nums; }
+.eg-profile-comparison strong { color: var(--panel-accent); }
+.eg-profile-example { font-variant-numeric: tabular-nums; }
+.eg-profile-guide {
+  position: absolute;
+  top: 0;
+  width: 0;
+  pointer-events: none;
+  color: var(--panel-text);
+}
+.eg-profile-guide::before {
+  content: "";
+  position: absolute;
+  height: 81px;
+  left: -4px;
+  width: 9px;
+  border-inline: 1px dashed currentColor;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.eg-profile-guide i {
+  position: absolute;
+  height: 9px;
+  width: 9px;
+  transform: translate(-50%, -50%);
+  background: currentColor;
+  border: 1.5px solid var(--panel-bg);
+  border-radius: 50%;
+}
+.eg-profile-graph:has(.eg-profile-guide[data-kind=native]) .eg-profile-insertion { visibility: hidden; }
 .eg-profile-label { display: flex; flex-direction: column; gap: 1px; font-size: 11px; padding-right: 36px; }
 .eg-profile-label strong { font-size: 13px; color: var(--pg-teal); }
 .eg-profile-row[data-phase="2"] strong { color: var(--pg-blue); }
@@ -44,6 +81,7 @@
 .eg-profile-graph { position: relative; }
 .eg-profile-scale { position: absolute; left: -36px; top: 18px; font-size: 10px; color: var(--panel-muted); text-align: right; }
 .eg-profile-scale span { display: block; margin-bottom: 36px; }
+.eg-profile-graph [role=slider] { scroll-margin-top: 46px; }
 .eg-profile-graph svg { width: 100%; height: 106px; display: block; color: var(--pg-reference); cursor: crosshair; }
 .eg-profile-graph [data-kind=shared] { stroke: var(--shared); }
 .eg-profile-graph [data-kind=gain] { stroke: var(--gain); }
@@ -52,6 +90,13 @@
 .eg-profile-tip {
   position: absolute;
   top: 23px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  max-width: 48%;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
   background: var(--panel-bg);
   color: var(--panel-text);
   box-shadow: 0 1px 5px #00244224;
@@ -60,6 +105,8 @@
   border-radius: 4px;
   pointer-events: none;
 }
+.eg-profile-tip b { font-size: 13px; }
+.eg-profile-tip span { color: var(--panel-muted); }
 .eg-profile-note { color: var(--panel-muted); font-size: 11px; padding: 5px 12px; }
 @container (max-width: 750px) {
   .eg-profile { --profile-columns: auto; }
@@ -83,6 +130,16 @@
   font-size: 11px;
   white-space: nowrap;
 }
+@media (max-width: 1160px) {
+  .eg-graph:has(.eg-profile) { --graph-height: 600px; }
+}
 @container (max-width: 940px) {
+  .eg-profile-axis:has(.eg-profile-comparison) > div > span:not(.eg-profile-comparison) { display: none; }
   .eg-profile-insertion { display: none; }
+}
+
+@container (max-width: 600px) {
+  .eg-profile-axis:has(.eg-profile-comparison) b { display: none; }
+  .eg-profile-axis > div { min-height: 34px; }
+  .eg-profile-comparison { font-size: 11px; flex-direction: column; gap: 0; }
 }

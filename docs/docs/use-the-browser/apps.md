@@ -132,6 +132,21 @@ The overlay shows one overlapping CAT transcript per donor where available. Only
 
 **Examples → chr17 shared path** opens two different donors on the same graph walk. Compare the scores near chr17 position 250,331. Choose **Walks → Count walks** to check how many haplotypes follow the same route. The example uses the interior between the two flanking nodes. In this graph 113 of 460 spanning haplotypes follow that complete walk. A single node can belong to several different walks and have a higher count. Each measurement belongs to the donor on its own row.
 
+### Compare CpGs across an Alu insertion
+
+In **hg38 → Apps → Pangenome**, open **HPRC v2.1** and choose **Examples → PTPRN2 · AluYb8**. The top path, HG00438#2, carries a 335 bp insertion containing an AluYb8. HG00438#1 follows the direct path. The same CpG can appear at different horizontal positions.
+
+1. Click **PTPRN2 · AluYb8 · CpG 157,558,159** above the rows. The guides mark the same reference pair on each native axis. In this example the top row has **87.1%** methylation at C 159,919,960 and the bottom row has **50%** at C 157,945,564.
+2. Hover over either mark. The difference stays **+37.1 percentage points (pp)**. The browser subtracts the second path from the first, using the original scores before rounding. **Linear**, **Tube** and **Variants** show the same difference for aligned pairs with **5mC + genes** enabled.
+3. Hover over a purple bar inside the insertion. These 24 CpGs have no match on the direct path. To try two insertion carriers, change the second path to **HG005#1**. A **Shared graph CpG** requires the same unique, oriented graph positions for both C and G on the two native paths.
+4. Try the green bar at reference position **157,558,081**. Both paths have CG where GRCh38 has CA. Click the bar to inspect the changed second base in **Sequence**.
+
+![Two native axes in the PTPRN2 example with the guides at different positions and a difference of 37.1 percentage points](./img/apps-pangenome-ptprn2.png)
+
+In **Epigenome**, tab to a methylation row and use the arrow keys to step through crowded marks. **Home** and **End** jump to the first and last marks. **Enter** opens a mapped pair in Sequence. **Escape** clears the guides.
+
+**Reading a comparison.** Reference matches use both bases of the projected pair. Gains and losses describe the sequence relative to GRCh38. A missing match can also reflect an ambiguous mapping. A lost site, missing score or unavailable track leaves the difference blank. Measured zeroes count. The example shows one donor and cannot establish whether the insertion caused the difference. **Export CpGs** saves the underlying calls. The pointer position and guides are temporary.
+
 ### Compare Fiber-seq accessibility and Kinnex RNA
 
 In **hg38 → Apps → Pangenome**, open HPRC v2.1 and choose **Examples → MICB signals**. The browser opens a 20 kb interval on chromosome 6 with HG00438#1 above the graph and HG00438#2 below.

@@ -71,6 +71,7 @@
   cursor: pointer;
 }
 .eg-oh-readout { top: 8px; pointer-events: none; z-index: 2; }
+.eg-oh-readout b { display: block; color: var(--panel-accent); white-space: pre-wrap; }
 .eg-pg-plot[data-paired] .eg-oh-label, .eg-pg-plot[data-paired] .eg-oh-track { min-height: 88px; }
 .eg-pg-plot[data-paired] .eg-oh-track svg { height: 87px; }
 .eg-pg-plot[data-paired] .eg-oh-label > strong { top: 53px; }
