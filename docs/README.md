@@ -19,6 +19,12 @@ Docusaurus still uses selectors that call `domutils.isTag`. [domutils 4](https:/
 
 Keep the adapter version distinct from its upstream dependency, using the `-eg3.1` suffix. Yarn Classic can merge identical versions into a single lockfile entry. Check that `yarn.lock` retains a separate npm tarball and integrity hash for `domutils`. Both guide builds run [the selector and SVG checks](scripts/check-domutils.mjs). Remove the adapter and resolutions once the upstream packages support domutils 4 directly.
 
+### Why guide HTML is preserved
+
+Docusaurus and html-webpack-plugin both import `html-minifier-terser`. Skipping minification in the build settings alone still installs it. Two scoped Yarn resolutions point these imports at [a local function](compat/guide-html/index.cjs) that returns the generated HTML unchanged. Webpack still optimizes the JavaScript and CSS bundles. The lockfile retains the requested module names, but the implementation is local.
+
+Both builds [check the two imports](scripts/check-guide-html.mjs) and verify that React comments, code samples and inline scripts survive. When both upstream tools can use a patched implementation, remove the two resolutions, the local package and the prebuild checks for it. Refresh `yarn.lock` and test both guide builds, including `node scripts/genome-examples/check-guide.mjs` after each build.
+
 ## Publishing
 
 1. Open an EG3 PR and review the preview. Merge into `main` after [CI](https://github.com/twlab/eg3/actions/workflows/ci.yml) passes.

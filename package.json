@@ -24,6 +24,7 @@
     "playwright-core": "1.56.1"
   },
   "resolutions": {
+    "**/@docusaurus/bundler/html-minifier-terser": "file:docs/compat/guide-html",
     "**/@docusaurus/core/tinypool": "^2.2.0",
     "**/@firebase/firestore/@grpc/grpc-js": "^1.14.7",
     "**/cheerio/**/parse5": "8.1.1",
@@ -34,6 +35,7 @@
     "**/css-minimizer-webpack-plugin/serialize-javascript": "^7.1.5",
     "**/css-select/css-what": "8.1.0",
     "**/css-select/domutils": "file:docs/compat/domutils",
+    "**/html-webpack-plugin/html-minifier-terser": "file:docs/compat/guide-html",
     "**/htmlparser2/domutils": "file:docs/compat/domutils",
     "**/sockjs/uuid": "11.1.1",
     "**/sockjs/websocket-driver": "^0.8.3",
