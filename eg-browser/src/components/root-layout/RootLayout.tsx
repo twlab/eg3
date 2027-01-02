@@ -85,6 +85,7 @@ import {
 
 import { resetState } from "@/lib/redux/slices/hubSlice";
 import ResizablePanel from "../ui/panel/ResizablePanel";
+import { GraphShareContext } from "./GraphShareContext";
 import { PortalContext, EscapeHandlerContext } from "wuepgg3-track";
 import { useEmbeddedSession } from "@/lib/hooks/useEmbeddedSession";
 import { AppProps } from "../../App";
@@ -115,6 +116,8 @@ export default function RootLayout(props: AppProps & { standalone?: boolean; ass
     return session ? sessionKey(session) : null;
   });
   const [graphSession, setGraphSession] = useState<{ key: string; link?: string } | null>(null);
+  const [shareGraph, setShareGraph] = useState<() => void>();
+  const onShareAvailable = useCallback((open?: () => void) => setShareGraph(() => open), []);
   const graphOpen = !!graphKey && graphSession?.key === graphKey;
   const openGraph = useCallback((id: string, link?: string) => {
     const session = selectSessionById(store.getState(), id);
@@ -292,6 +295,7 @@ export default function RootLayout(props: AppProps & { standalone?: boolean; ass
     <EscapeHandlerContext.Provider value={escapeHandlerRef}>
       <LocalReferenceProvider rememberFiles={!embedded}>
       <MovieProvider>
+      <GraphShareContext.Provider value={graphOpen ? shareGraph : undefined}>
       <PortalContext.Provider value={portalContainer}>
         <div
           ref={browserRef}
@@ -475,7 +479,8 @@ export default function RootLayout(props: AppProps & { standalone?: boolean; ass
 
             {PangenomePanel && graphOpen && !embedded && (
               <div className="eg-graph-dock">
-                <PangenomePanel key={graphKey} initialLink={graphSession.link} onClose={closeGraph} />
+                <PangenomePanel key={graphKey} initialLink={graphSession.link} onClose={closeGraph}
+                  onShareAvailable={onShareAvailable} />
               </div>
             )}
 
@@ -512,6 +517,7 @@ export default function RootLayout(props: AppProps & { standalone?: boolean; ass
           <MouseFollowingTooltip />
         </div>
       </PortalContext.Provider>
+      </GraphShareContext.Provider>
       </MovieProvider>
       </LocalReferenceProvider>
     </EscapeHandlerContext.Provider>

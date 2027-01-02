@@ -135,6 +135,7 @@ export async function checkPangenome(browser, dist, site) {
     await pane.getByLabel("Graph reference").selectOption("GRCh38#0");
     await button("Link to hg38").click();
     await visible("888542–891741");
+    assert.equal(await pane.getByRole("button", { name: "Share view", disabled: false }).count(), 0);
     await checkRemoteGraph(page, pane);
     await button("Close pangenome").click();
     await pane.waitFor({ state: "detached" });
@@ -479,6 +480,140 @@ async function checkRemoteGraph(page, pane) {
   console.log("Remote indexed graph passed with", count, "ranges for", bytes.length, "bytes.");
 }
 
+// The full view travels in the ordinary blob. External sources belong only
+// to the one-use fragment, never the saved session or a server query.
+function checkFullLink(url) {
+  assert.match(url.hash, /^#pangenome=2\./);
+  assert.deepEqual([...url.searchParams.keys()], ["blob"]);
+  const data = url.searchParams.get("blob").replaceAll(".", "+").replaceAll("_", "/").replaceAll("-", "=");
+  const snapshot = Buffer.from(data, "base64").toString();
+  assert.doesNotMatch(snapshot, /graphs\.example\.test|Shared peaks/);
+  assert.equal(JSON.parse(snapshot).tracks[0].type, "ruler");
+}
+
+async function checkGraphSources(page, pane, graphUrl, indexUrl, serve) {
+  await pane.getByLabel("Haplotype 2").selectOption("");
+  await pane.getByLabel("Haplotype 1").selectOption("HG00621#1");
+  await pane.getByRole("button", { name: "Tube", exact: true }).click();
+  await pane.locator(".eg-pg-tube").waitFor();
+  const share = page.getByRole("dialog", { name: "Share pangenome view" });
+  const include = share.getByRole("checkbox", { name: "Include graph and index URLs" });
+  const regular = share.getByRole("checkbox", { name: "Include browser tracks" });
+  const link = share.getByLabel("Pangenome link", { exact: true });
+  const open = pane.getByRole("button", { name: "Share view" });
+  await open.click();
+  assert.equal(await include.isChecked(), false);
+  assert.equal(await regular.isChecked(), false);
+  const copy = share.getByRole("button", { name: "Copy link", exact: true });
+  assert.equal(await link.count(), 0);
+  assert.ok(await copy.isDisabled());
+  await include.check();
+  assert.ok(await copy.isEnabled());
+  const direct = new URL(await link.inputValue());
+  assert.match(direct.hash, /^#pangenome=2\./);
+  assert.equal(direct.searchParams.get("position"), "chr19:54821001-54824200");
+  assert.equal(direct.searchParams.get("genome"), "hg38");
+  await regular.check();
+  const full = new URL(await link.inputValue());
+  checkFullLink(full);
+  await share.getByRole("button", { name: "Done" }).click();
+
+  // Calling the dialog from the main Share tab preselects ordinary tracks,
+  // never graph sources. The ordinary link remains safe to shorten.
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  const standard = new URL(await page.getByLabel("Full link", { exact: true }).inputValue());
+  assert.ok(standard.searchParams.has("blob"));
+  assert.equal(standard.hash, "");
+  await page.getByRole("button", { name: "Choose pangenome sources" }).click();
+  assert.equal(await regular.isChecked(), true);
+  assert.equal(await include.isChecked(), false, "Each share must start without graph URLs");
+  await share.getByRole("button", { name: "Close dialog" }).click();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+
+  // Simulate a link created before this database/index pair was replaced.
+  const old = new URL(direct);
+  const payload = JSON.parse(Buffer.from(old.hash.split(".")[1], "base64url").toString());
+  assert.match(payload.sourceHash, /^[a-f0-9]{64}$/);
+  payload.sourceHash = "0".repeat(64);
+  old.hash = "pangenome=2." + Buffer.from(JSON.stringify(payload)).toString("base64url");
+  for (const url of [direct, full, old]) {
+    const tab = await page.context().newPage();
+    const requested = new Set();
+    await tab.route("https://graphs.example.test/**", route => {
+      requested.add(route.request().url());
+      return serve(route);
+    });
+    await tab.goto(url.href);
+    const review = tab.getByRole("dialog", { name: "Open shared graph?" });
+    await review.waitFor();
+    assert.equal(new URL(tab.url()).hash, "");
+    const details = await review.textContent();
+    for (const source of [graphUrl, indexUrl]) assert.ok(details.includes(source));
+    assert.equal(requested.size, 0, "Neither graph nor index should be contacted before approval");
+    if (url === direct) {
+      await review.getByRole("button", { name: "Skip graph" }).click();
+      await review.waitFor({ state: "detached" });
+      await tab.locator(".TrackLegend-wrap").first().waitFor();
+      assert.equal(requested.size, 0);
+    } else {
+      await review.getByRole("button", { name: "Open graph", exact: true }).click();
+      if (url === old) {
+        await tab.getByRole("alert").filter({ hasText: "graph has changed" }).waitFor();
+        assert.equal(await tab.locator(".eg-pg-chart").count(), 0);
+      } else {
+        await tab.locator(".eg-pg-tube").waitFor();
+        assert.equal(await tab.getByLabel("Haplotype 1").inputValue(), "HG00621#1");
+        assert.equal(await tab.getByLabel("Haplotype 2").inputValue(), "");
+      }
+      assert.deepEqual(requested, new Set([graphUrl, indexUrl]));
+    }
+    assert.doesNotMatch(await tab.evaluate(() => JSON.stringify([sessionStorage, localStorage])), /graphs\.example\.test/);
+    requested.clear();
+    await tab.reload();
+    await tab.locator(".TrackLegend-wrap").first().waitFor();
+    assert.equal(await tab.locator(".region-button").first().innerText(), "chr19:54821001-54824200");
+    assert.equal(await review.count(), 0);
+    assert.equal(await tab.locator(".eg-pg-chart").count(), 0);
+    assert.equal(requested.size, 0);
+    await tab.close();
+  }
+}
+
+// The offline mirror lacks a donor catalog. Seed the signal from an existing
+// v1 link, then verify the real share UI requires fresh consent in both tabs.
+async function checkSignalSources(page) {
+  const tab = await page.context().newPage();
+  const position = "chr6:31502001-31505200";
+  const url = new URL(page.url());
+  url.search = new URLSearchParams({ genome: "hg38", position });
+  const view = {
+    graph: "hprc-2.1", assembly: "hg38", position, lanes: ["HG00438#1"], mode: "tube", layers: [],
+    tracks: [{ name: "Shared peaks", inputs: [{ lane: "HG00438#1", format: "bed", url: "https://graphs.example.test/peaks.bed" }] }],
+  };
+  url.hash = "pangenome=1." + Buffer.from(JSON.stringify(view)).toString("base64url");
+  await tab.goto(url.href);
+  const review = tab.getByRole("dialog", { name: "Load shared tracks?" });
+  await review.getByRole("button", { name: "Load tracks" }).click();
+  await tab.locator(".eg-pg-tube").waitFor();
+  await tab.getByRole("button", { name: "Share view", exact: true }).click();
+  const share = tab.getByRole("dialog", { name: "Share pangenome view" });
+  const include = share.getByRole("checkbox", { name: "Include Shared peaks" });
+  assert.equal(await include.isChecked(), false);
+  await include.check();
+  await share.getByRole("checkbox", { name: "Include browser tracks" }).check();
+  const full = new URL(await share.getByLabel("Pangenome link", { exact: true }).inputValue());
+  checkFullLink(full);
+  await tab.goto(full.href);
+  await review.getByText("Shared peaks", { exact: true }).waitFor();
+  await review.getByRole("button", { name: "Skip tracks" }).click();
+  await tab.locator(".eg-pg-tube").waitFor();
+  await tab.reload();
+  await tab.locator(".eg-pg-tube").waitFor();
+  assert.equal(await review.count(), 0);
+  assert.doesNotMatch(await tab.evaluate(() => JSON.stringify([sessionStorage, localStorage])), /Shared peaks|peaks\.bed/);
+  await tab.close();
+}
+
 async function checkPathIndex(page, pane, graph, index, presetIndex) {
   const button = name => pane.getByRole("button", { name, exact: true });
   const reference = pane.getByLabel("Graph reference");
@@ -545,6 +680,7 @@ async function checkPathIndex(page, pane, graph, index, presetIndex) {
   await link();
   await result.waitFor();
   assert.ok(reads.some(start => start > 0));
+  await checkGraphSources(page, pane, graphUrl, indexUrl, serve);
   await button("Change graph").click();
   await button("Open URL").click();
   behavior = "corrupt";
@@ -557,12 +693,13 @@ async function checkPathIndex(page, pane, graph, index, presetIndex) {
   console.log("Path indexes passed local and remote pairs, stale ETag and changed bytes after block one.");
 
   await button("Back").or(button("Change graph")).click();
-  await page.route("https://s3-us-west-2.amazonaws.com/human-pangenomics/**/hprc-v2.1-mc-grch38.gbz.db", serve);
-  await page.route("https://washu-track-host.s3.amazonaws.com/public/hg38/**/*.pathindex.db", serve);
+  await page.context().route("https://s3-us-west-2.amazonaws.com/human-pangenomics/**/hprc-v2.1-mc-grch38.gbz.db", serve);
+  await page.context().route("https://washu-track-host.s3.amazonaws.com/public/hg38/**/*.pathindex.db", serve);
   behavior = "valid";
   await button("Open at MICB").click();
   await pane.getByRole("alert").filter({ hasText: "does not match HPRC" }).waitFor();
   behavior = "preset";
+  await checkSignalSources(page);
   await button("Open HPRC v2.1").click();
   await result.waitFor(); // Failed shortcut and retry both preserved the original chr19 locus.
   assert.equal(await reference.count(), 0);

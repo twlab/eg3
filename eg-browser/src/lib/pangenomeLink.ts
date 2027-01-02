@@ -9,8 +9,10 @@ export function capturePangenomeLink() {
   if (!hash.startsWith(graphPrefix)) return;
   window.history.replaceState(window.history.state, "", pathname + search);
   const query = new URLSearchParams(search);
-  // Never mix this request with session, assembly or data hub links.
-  if (query.size !== 2 || !query.get("genome") || !query.get("position")) return;
+  // Only a single view snapshot can carry an optional v2 attachment.
+  // Never combine it with a hub, online session token or assembly request.
+  const snapshot = query.size === 1 && query.get("blob") && hash.startsWith(graphPrefix + "2.");
+  if (!snapshot && (query.size !== 2 || !query.get("genome") || !query.get("position"))) return;
   pending = hash.length <= graphLinkLimit ? hash.slice(graphPrefix.length) : "";
 }
 

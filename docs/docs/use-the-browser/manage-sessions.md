@@ -15,7 +15,7 @@ In the **Full** browser, try **hg38 → Apps → Pangenome → Open at MICB**. C
 The session remembers the built-in graph release, haplotypes in display order, mode, built-in signals and the [selection for that mode](apps.md#share-a-pangenome-view). A pin stays tied to its original interval and path. The browser fetches fresh data when it reopens a graph. Run **Count walks** again for walk results.
 
 - **To move the whole view**, download the session JSON or use **Share → URL**. Guest and account saves include the comparison on sites with the updated session service. Basic mirrors display the ordinary tracks and region. Use Full to see the graph.
-- **To share just the comparison**, use **Pangenome → Share view**. This also lets you choose public signal URLs for the recipient to review. Graphs opened from your own file or URL and custom haplotype signals stay out of automatic saves.
+- **To share selected graph sources**, use [Pangenome → Share view](./apps.md#share-a-pangenome-view). Choose the public graph and index or individual HPRC signal URLs. Select **Include browser tracks** to send the current regular tracks too. Share this separate link with trusted colleagues. Custom pangenome sources stay out of automatic saves, session JSON and online sessions.
 - **In Region Set View**, the graph waits for a single chromosome interval. Return to the genome before exporting or sharing to include the comparison. Go Live and Collaboration share the main browser tracks separately.
 
 ## How sessions are created

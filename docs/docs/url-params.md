@@ -96,7 +96,9 @@ This opens hg19 at `chr1:1-1000`. Use `position` with either `genome` or [`genom
 
 Use [**Share view**](./use-the-browser/apps.md#share-a-pangenome-view) in the Full browser to generate a link with `genome`, `position` and a versioned `#pangenome=` fragment. Keep the complete link together. Changing the assembly or interval can invalidate the comparison. Basic mirrors open the reference interval only.
 
-The Browser removes the fragment on arrival. The fragment contains readable settings, including any public file URLs the sender selected. Creating this link uses neither a session service nor TinyURL.
+With **Include browser tracks**, the Browser creates a [view snapshot](#blob). If you also choose custom pangenome sources, the link adds a version 2 fragment to the snapshot. These additional URLs stay out of the query string. The recipient can skip those requests. Ordinary track URLs remain part of the snapshot.
+
+The Browser removes the fragment on arrival. Anyone with the original link can read its settings and selected URLs. Creating a comparison link uses neither a session service nor TinyURL.
 
 ## sessionFile
 

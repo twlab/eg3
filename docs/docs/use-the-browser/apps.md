@@ -63,25 +63,35 @@ A raw `.gbz`, GFA or VCF cannot be opened as a graph database. For data on the *
 
 ### Share a pangenome view
 
-To send a colleague the same comparison, use **Share view** in the Pangenome panel. It works with **HPRC v2.1** on hg38 and the **HPRC release 1** examples on hg38 and CHM13 v2.0. You can copy a link without signing in or saving an online session.
+In the Full browser, choose **Pangenome → Share view**. Each new link starts with custom URLs unchecked. You can send a comparison without signing in or uploading the data.
 
-1. Open **hg38 → Apps → Pangenome → Open at MICB**. Choose **Tube** and select one or two haplotypes. To include built-in measurements, use **Signals** or **5mC + genes**.
-2. Choose **Share view**. Check the region, paths and display. If you added [BigWig](#add-a-custom-bigwig) or [BED or BigBed](#add-bed-or-bigbed-intervals) tracks by URL, select only those that are public. Custom tracks start unchecked.
-3. Choose **Copy link**. Open the copied link in a new tab to check the result. The link uses your current Browser site, so choose a site your recipient can reach. The screenshot shows a local preview.
+1. Check the assembly, interval, paths and display mode. Select **Include browser tracks** to send the current regular tracks and highlights as well. Leave it off to use the genome’s default tracks.
+2. Choose the sources to share. For a graph opened with [Open URL](#open-your-own-graph), select **Include graph and index URLs**. The graph and its matching index travel together. If the graph has its own path positions, select **Include graph URL**.
+3. For an **HPRC v2.1** comparison, you can select up to eight visible public [BigWig](#add-a-custom-bigwig), [BED or BigBed](#add-bed-or-bigbed-intervals) tracks. Both paths of a paired track must have eligible URLs. Choose **Copy link**.
 
-![Share view with a pair of public CAT annotation URLs selected for HG00438](./img/apps-pangenome-share.png)
+![A hosted graph and its path index selected alongside the regular browser tracks](./img/apps-pangenome-graph-share.png)
 
-**Opening a link.** The Full browser opens the comparison in a new session with the genome's default browser tracks. If the sender included external track URLs, check the sources. Choose **Load tracks** to request those files or **Skip tracks** to view the graph alone. The graph, assembly data and any selected built-in assays load independently.
+The screenshot shows MICB in a local preview, with the HPRC graph and the WashU path index entered through **Open URL**. Use direct HTTPS URLs on hosts your colleague can reach. The BED address below is illustrative. A local file, a signed URL with a query string, a URL with credentials or a URL containing a fragment cannot be included as a graph source.
 
-![The recipient can inspect both paths and skip external files before they load](./img/apps-pangenome-review.png)
+![Choosing a public BED track for one HPRC haplotype](./img/apps-pangenome-share.png)
+
+**Starting from the main browser.** When the comparison has eligible sources, choose **Share → URL → Choose pangenome sources**. This opens the same dialog with **Include browser tracks** checked. The normal full link, shortened link and QR code stay unchanged.
+
+**Opening a link.** Check the host names and file paths before choosing **Open graph** or **Load tracks**. Choose **Skip graph** to keep exploring the ordinary browser tracks, or **Skip tracks** to use the built-in graph without the additional signals. The review covers the selected pangenome sources. Regular browser tracks, built-in graphs and selected built-in assays load independently.
+
+![Reviewing the graph and path index before making either request](./img/apps-pangenome-graph-review.png)
+
+![Reviewing a custom signal track before requesting its data](./img/apps-pangenome-review.png)
+
+When a separate index supplies a graph fingerprint, the link records it. If that fingerprint changes, ask the sender for an updated link. Without a separate index the browser checks the reference and selected paths but cannot verify that the graph file is unchanged.
 
 **What reopens.** The link records the graph release, assembly, reference interval, ordered paths, display mode and built-in overlay choices. **Sequence** keeps the selected site. **Epigenome** keeps a [pinned CpG](#pin-and-share-a-cpg) and its source path. **Overview** keeps the metric and any selected chromosome bin. **Walks** keeps the selected interval or insertion boundary. Choose **Count walks** to recompute the results. The link points to source files, so a provider update can change the results. Keep a TSV export if you need the original measurements.
 
-**What stays out.** Your other browser tracks, local files, hidden custom tracks and URLs with credentials, query strings or fragments are excluded. A paired track requires eligible addresses for both displayed paths. Use direct HTTPS file URLs on public hosts and choose up to eight tracks. Anyone with a copy can read the included labels and URLs. Remove tracks if the link is too long.
+:::caution Share with trusted recipients
+Anyone with the link can read the selected URLs and labels or forward the link. Sharing does not grant access to data on the file server. Never include secrets in file names or paths. If you include regular browser tracks, check their URLs too. Send the complete link using a trusted channel.
+:::
 
-EG3 clears the comparison fragment from the address bar on arrival. The Full browser keeps built-in comparisons in your [local session](./manage-sessions.md#save-a-pangenome-comparison). Reloading restores your latest choices. To send a new comparison link, use **Share view** again.
-
-To include your regular browser tracks, use the top-level [Share menu](./share-settings-help.md#share) or download a session JSON. These copies exclude custom haplotype signals. Graphs added through **Open file** or **Open URL** stay in the current tab.
+The Browser clears the comparison fragment from the address bar on arrival. Extra graph and signal URLs stay out of automatic saves, session JSON, online sessions and TinyURL. To reopen those sources later, use the original link. Built-in comparisons stay in the [local session](./manage-sessions.md#save-a-pangenome-comparison). If a full link is too long, uncheck **Include browser tracks** and send the regular session separately.
 
 ### Export a pangenome figure
 

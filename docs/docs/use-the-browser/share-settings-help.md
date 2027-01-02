@@ -24,7 +24,9 @@ Recipients need access to the track data. The link leaves out local files and tr
 
 To include both the regular browser tracks and a [built-in graph comparison](./manage-sessions.md#save-a-pangenome-comparison), keep the graph open and choose **Share → URL**. The full link includes the selected haplotypes, built-in overlays and pinned site. Custom haplotype signals stay out of this link.
 
-For the graph alone, choose [**Pangenome → Share view**](./apps.md#share-a-pangenome-view) to send the selected haplotypes, interval and display. You can include public annotation URLs. This link opens the comparison with the default genome tracks and leaves out your other session data.
+When eligible sources are open, choose **Share → URL → Choose pangenome sources** to make a separate full link. Select the graph with its path index or public HPRC signal tracks to include. Anyone with the link can read those URLs. Recipients can review and skip these sources. This option does not send them to TinyURL.
+
+For the graph alone, start from [**Pangenome → Share view**](./apps.md#share-a-pangenome-view) and leave **Include browser tracks** off. The link opens the comparison with the default genome tracks.
 
 ### Share a custom genome
 

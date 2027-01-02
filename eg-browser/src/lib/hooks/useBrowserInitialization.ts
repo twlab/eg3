@@ -238,11 +238,18 @@ export default function useBrowserInitialization(
         sessionData.id = generateUUID();
         if (siteConfig.sessionProvider !== "firebase") sessionData.bundleId = null;
 
+        if (graph !== undefined && !sessionData.customGenome && !sessionData.selectedRegionSet) {
+          // Associate this one-time request only with the newly opened copy.
+          // Never attach addresses to the serializable browser session.
+          pendingHub.current = { id: sessionData.id, tracks: [], graph };
+        }
         dispatch(upsertSession(sessionData));
         dispatch(setCurrentSession(sessionData.id));
         rememberLinkedSessionId(sessionData.id);
-      } catch (error) {
-        console.error("Failed to process blob data:", error);
+      } catch {
+        notify("This view link could not be opened. Ask the sender for a new copy.");
+      } finally {
+        if (graph !== undefined) setOpeningGenome(false);
       }
     }
 

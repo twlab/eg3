@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { publicTracks, restoreTracks, type PublicTrack } from "./publicTracks";
+import { eligibleGraph, publicTracks, restoreTracks, type PublicTrack } from "./publicTracks";
 import type { CustomSignal } from "./plot/customSignal";
 
 const lanes = ["HG00438#1", "HG00438#2"];
@@ -39,6 +39,11 @@ it("leaves out hidden, local and partially private active tracks, including thei
 });
 
 it("applies the same public URL filter before sharing and restoring, with no URL in errors", () => {
+  const graph = root + "graph%20v2.gbz.db";
+  const index = root + "graph.pathindex.db";
+  expect(eligibleGraph({ url: graph })).toBe(true);
+  expect(eligibleGraph({ url: graph, indexUrl: index })).toBe(true);
+  expect(eligibleGraph({ url: graph, indexUrl: graph.replace(".com/", ".com:443/") })).toBe(false);
   const rejected = [
     "file:///data.bed", "http://example.org/t", "s3://test-bucket/t", "https://user:secret@example.org/t",
     "https://127.1/t", "https://[::1]/t", "https://10.0.1.2/t", "https://foo.localhost/t", "https://host/t",
@@ -48,6 +53,8 @@ it("applies the same public URL filter before sharing and restoring, with no URL
     root + "a\\secret", root + "a\nsecret", root + "a".repeat(2048),
   ];
   for (const url of rejected) {
+    expect(eligibleGraph({ url, indexUrl: index })).toBe(false);
+    expect(eligibleGraph({ url: graph, indexUrl: url })).toBe(false);
     expect(publicTracks([privatePair(url)], lanes)).toEqual([]);
     expect(() => restoreTracks([{ name: "Peaks", inputs: [{ ...bed, url }] }], lanes))
       .toThrow(/^Invalid shared pangenome tracks\.$/);

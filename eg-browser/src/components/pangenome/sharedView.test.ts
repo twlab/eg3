@@ -1,6 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { capturePangenomeLink, graphPrefix, hasPangenomeLink, takePangenomeLink } from "@/lib/pangenomeLink";
-import { comparisonLink, readComparison, type ComparisonView } from "./sharedView";
+import { sessionComparison } from "@/lib/pangenomeSession";
+import {
+  comparisonFragment, comparisonLink, isRemoteComparison, readComparison,
+  type ComparisonView, type RemoteComparison,
+} from "./sharedView";
 import { publicTracks, type PublicTrack } from "./publicTracks";
 import { hprcStart } from "./hprc";
 import { initialWalkInterval, walkFields, walkSelection } from "./plot/walkData";
@@ -16,10 +20,16 @@ const tracks: PublicTrack[] = [{ name: "H3K4me3 α", inputs: [
   { lane: view.lanes[1], format: "bigbed", url: "https://lab.example/b.bb" },
 ] }];
 const payload = (link: string) => new URL(link).hash.slice(graphPrefix.length);
-function rawPayload(patch: object) {
+function rawPayload(patch: object, version = "1") {
   const bytes = new TextEncoder().encode(JSON.stringify({ ...view, tracks: [], ...patch }));
-  return "1." + btoa(String.fromCharCode(...bytes)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+  return version + "." + btoa(String.fromCharCode(...bytes)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
+
+const remote: RemoteComparison = {
+  graph: "remote", assembly: "mm39", position: view.position, reference: "GRCm39#0",
+  lanes: ["sample-1#2", "sample-1#1"], mode: "variants", layers: [],
+  url: "https://lab.example/graph.gbz.db",
+};
 
 afterEach(() => {
   takePangenomeLink();
@@ -28,6 +38,7 @@ afterEach(() => {
 
 it("opens only the current locus on this mirror and preserves lane order and selected tracks", () => {
   const link = comparisonLink(base, view, tracks);
+  expect(payload(link)).toMatch(/^1\./);
   expect(link).not.toMatch(/blob|secret|private|session=|lab\.example/);
   const url = new URL(link);
   expect(url.origin + url.pathname).toEqual("https://browser.example/eg/");
@@ -36,6 +47,65 @@ it("opens only the current locus on this mirror and preserves lane order and sel
   expect(restored.view).toEqual(view);
   expect(publicTracks(restored.custom, restored.view.lanes)).toEqual(tracks);
   expect(readComparison(payload(comparisonLink(base, view, [])), "hg38", locus).custom).toEqual([]);
+});
+
+it("round-trips public remote graphs as v2 fragments without storing sources in sessions or queries", () => {
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  const indexed = { ...remote, indexUrl: "https://lab.example/graph.pathindex.db", sourceHash: "abcd".repeat(16) };
+  const cases: RemoteComparison[] = [
+    remote,
+    { ...indexed, mode: "tube", assembly: "GCA_030020305.1", lanes: ["sample-1#1"] },
+    { ...remote, mode: "linear", overlay: false },
+    { ...indexed, mode: "sequence", site: 2 * locus.start },
+    { ...indexed, mode: "sequence", site: 2 * locus.end - 1 },
+  ];
+  for (const graph of cases) {
+    const link = new URL(comparisonLink(base, graph, []));
+    expect([...link.searchParams.entries()]).toEqual([["genome", graph.assembly], ["position", graph.position]]);
+    expect(link.hash).toMatch(/^#pangenome=2\./);
+    expect(link.hash).toEqual(comparisonFragment(graph, []));
+    expect(readComparison(payload(link.href), graph.assembly, locus)).toEqual({ view: graph, custom: [] });
+    expect(sessionComparison({ genomeId: graph.assembly, pangenome: graph })).toBeUndefined();
+  }
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("requires explicit external sources for a v2 fragment and preserves v1 built-in links", () => {
+  const fragment = comparisonFragment(view, tracks);
+  expect(fragment).toMatch(/^#pangenome=2\./);
+  const read = (text: string) => readComparison(text, "hg38", locus);
+  expect(read(fragment.slice(graphPrefix.length))).toEqual(read(payload(comparisonLink(base, view, tracks))));
+  expect(() => comparisonFragment(view, [])).toThrow(/Invalid/);
+  expect(() => read(rawPayload({}, "2"))).toThrow(/Invalid/);
+  expect(() => read(rawPayload({ url: remote.url, tracks }, "2"))).toThrow(/Invalid/);
+  expect(() => read(rawPayload({ tracks, mode: "walks" }, "2"))).toThrow(/Invalid/);
+  expect(() => comparisonFragment(remote, tracks)).toThrow(/Invalid/);
+  expect(() => readComparison(rawPayload(remote), remote.assembly, locus)).toThrow(/Invalid/);
+  const encoded = rawPayload(remote, "2");
+  expect(() => read(encoded)).toThrow(/Invalid/);
+  expect(() => readComparison(encoded, remote.assembly, { ...locus, start: locus.start + 1 })).toThrow(/Invalid/);
+});
+
+it("rejects malformed remote comparisons on both send and receive without exposing addresses", () => {
+  const indexUrl = "https://lab.example/graph.pathindex.db";
+  const error = /^Invalid pangenome link\. Ask the sender to copy a new view\.$/;
+  for (const patch of [
+    { assembly: "bad/id" }, { assembly: "constructor" }, { position: "chr6:0-100" }, { position: "chr6:5-1" },
+    { url: "https://lab.example/g?token=secret" }, { indexUrl: "https://host.local/g" }, { indexUrl: "" },
+    { sourceHash: "a".repeat(64) }, { indexUrl, sourceHash: "a".repeat(63) }, { indexUrl, sourceHash: "A".repeat(64) },
+    { reference: "sample" }, { reference: "bad#-1" }, { reference: null }, { reference: remote.lanes[0] },
+    { lanes: [] }, { lanes: ["a#0", "b#0", "c#0"] }, { lanes: ["a#0", "a#0"] }, { lanes: ["one#01"] },
+    { lanes: ["a#1\n"] }, { lanes: [null] }, { mode: "walks" }, { mode: "epigenome" }, { mode: 1 },
+    { overlay: true }, { layers: ["rna"] }, { cpg: { row: 1, key: locus.start } }, { density: { metric: "nodes" } },
+    { walk: { start: locus.start, end: locus.end } }, { token: "secret" }, { site: locus.start * 2 },
+    { mode: "sequence", site: locus.start * 2 - 1 }, { mode: "sequence", site: locus.end * 2 },
+  ]) {
+    const candidate = { ...remote, ...patch };
+    expect(isRemoteComparison(candidate)).toBe(false);
+    expect(() => comparisonLink(base, candidate as RemoteComparison, [])).toThrow(error);
+    expect(() => readComparison(rawPayload(candidate, "2"), remote.assembly, locus)).toThrow(error);
+  }
 });
 
 it("opens the MICB insertion and the pinned PTPRN2 donor site as shareable comparisons", () => {
