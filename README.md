@@ -44,22 +44,34 @@ For your own GBZ-base graph, use [gbz-pathindex](https://github.com/twlab/gbz-pa
 
 ## Run the Browser locally
 
-* use a current Node.js 22 release (22.12 or later) and Yarn Classic 1.22.22
-* clone the code
-* install the packages from the root folder using the shared `yarn.lock`
+Use Node.js 22.x (at least 22.12) and Yarn Classic 1.22.22. If you use nvm, run `nvm install` in the cloned repository to select Node 22. If Yarn is missing, run `corepack enable`.
 
-    ```bash
-    yarn install --frozen-lockfile
-    ```
+```bash
+git clone https://github.com/twlab/eg3.git
+cd eg3
+yarn install --frozen-lockfile
+yarn doctor
+yarn dev
+```
 
-* go to the eg-browser folder and start the Browser
+Open the address printed by Vite, normally <http://localhost:5173/browser/>. The default configuration works without a backend. If installation fails, `node scripts/dev/doctor.mjs` checks Node, Yarn and missing direct dependencies even before the first successful install.
 
-    ```bash
-    cd eg-browser
-    yarn dev
-    ```
+### Choose a quick check
 
-* the Browser is now running on your computer at <http://localhost:5173/browser/>
+| What changed | Run from the repository root |
+| --- | --- |
+| Genome picker logic | `yarn test:browser pickerCollections` |
+| Gene search | `yarn test:tracks GeneSearchBoxBase` |
+| Browser, track and developer command unit tests | `yarn test` |
+| Startup and keyboard navigation in Chrome | `yarn test:ui` |
+| Toolbar and settings in Chrome | `yarn test:ui tools settings` |
+| Rerun settings against the same build | `yarn test:ui --reuse settings` |
+
+The two filename filters are examples. Replace them with part of a test filename, or omit the filter to run that workspace.
+
+Run `yarn test:ui --list` to see the groups. Each UI command builds Full once, then runs the selected groups in Chrome. Use `--reuse` only for an unchanged build. It skips compilation and example generation, so later source edits will **not** be tested. Run `yarn test:ui all` for all Full feature groups. Benchmarks, scrolling, Basic, embeds and ZIP verification have [separate checks](#continuous-integration).
+
+Set `CHROME_PATH` if Chrome is in a nonstandard location. The `plots`, `indexed-annotations` and `vcf` groups also need Python 3 with `pysam`. Set `PYTHON` to that interpreter if it differs from `python3`.
 
 ### Releasing v65
 
@@ -118,7 +130,10 @@ GitHub Actions runs four [CI jobs](.github/workflows/ci.yml) in parallel on ever
 
 Each job has its own checkout. Each browser job tests the files it packaged and compares them with its ZIP. Full runs up to two independent Chrome checks at once, with the benchmark and scrolling check running separately. The RGB peak and indexed annotation scripts test both editions by default. Pass `--full` or `--basic` to either script to reproduce just one job's check.
 
-After the frozen install, run the tests and production builds below from the repository root. Use Chrome or set `CHROME_PATH` to a Chromium executable. The refBed and indexed track tests use Python 3 with `pysam` installed. Export `PYTHON` with the path to that interpreter if it differs from `python3`.
+<details>
+<summary>Reproduce the CI jobs locally</summary>
+
+Run these commands from the repository root after the frozen install. The refBed tools also use Python 3 with `pysam`.
 
 ```bash
 node --test backend/test/*.test.mjs
@@ -127,41 +142,34 @@ node --test backend/test/*.test.mjs
 node --test scripts/genomehub.test.mjs scripts/genark.test.mjs
 node --test scripts/release/*.test.mjs
 yarn workspace wuepgg3-track typecheck
-yarn workspace wuepgg3-track test
-yarn workspace eg-next test
+yarn test
 yarn package:browser
 node --test scripts/benchmarks/*.test.mjs
 node scripts/benchmarks/run.mjs
 node scripts/genome-examples/build.mjs
 node --test scripts/genome-examples/data.test.mjs
-node scripts/genome-examples/check-browser.mjs
+yarn test:ui --reuse all
+node scripts/check-many-tracks.mjs
+node scripts/verify-browser.mjs
 yarn package:basic
 node scripts/check-basic.mjs
-node scripts/check-tools.mjs
-node scripts/check-many-tracks.mjs
-node scripts/check-rgbpeak.mjs
-node scripts/check-indexed-annotations.mjs
-node scripts/check-hic.mjs
+node scripts/check-rgbpeak.mjs --basic
+node scripts/check-indexed-annotations.mjs --basic
 node scripts/check-hic.mjs --basic
-node scripts/check-vcf.mjs
 node scripts/check-vcf.mjs --basic
-node scripts/check-app-plots.mjs
-node scripts/check-dynamic.mjs
-node scripts/check-interactions.mjs
 node scripts/check-interactions.mjs --basic
-node scripts/check-panels.mjs
-node scripts/check-linked-views.mjs
-node scripts/check-settings.mjs
-node scripts/verify-browser.mjs
 node scripts/verify-browser.mjs --basic
 yarn workspace eg3-docs build
 yarn test:embed
+yarn test:pangenome --linked
 node scripts/genome-examples/check-guide.mjs
 yarn workspace eg3-docs build:site
 node scripts/genome-examples/check-guide.mjs
 ```
 
-The panel check reports the JavaScript requested on startup for the genome picker and hg38. It sums the gzip size of each distinct script in the production build, excluding assembly data, styles and images. The Hi-C and VCF checks use synthetic files and exercise both local and remote tracks.
+</details>
+
+The startup check reports the JavaScript requested on startup for the genome picker and hg38. It sums the gzip size of each distinct script in the production build, excluding assembly data, styles and images. The Hi-C and VCF checks use synthetic files and exercise both local and remote tracks.
 
 The many-track check opens 48 local bedGraph files in Chrome and checks that a pan followed by a resize keeps labels aligned and that undoing and redoing a reorder reuses the loaded tracks. It exports a selected row below the viewport to SVG. It also checks that finished rows have no loading animations and that panning leaves individual border styles alone.
 

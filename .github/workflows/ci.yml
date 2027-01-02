@@ -43,6 +43,9 @@ jobs:
           corepack enable
           yarn install --frozen-lockfile --non-interactive
 
+      - name: Test developer commands
+        run: node --test scripts/dev/*.test.mjs
+
       - name: Test the serverless stack offline
         run: node --test backend/test/*.test.mjs
 
@@ -112,35 +115,13 @@ jobs:
           node scripts/genome-examples/build.mjs
           node --test scripts/genome-examples/data.test.mjs
 
-      # Read-only checks use separate Chrome processes. Keep the benchmark
-      # and scrolling measurements outside the concurrent group.
-      - name: Test panels, genome imports, toolbar, navigation and linked views in Chrome
-        run: |
-          node --test --test-concurrency=2 --test-reporter=spec \
-            scripts/check-panels.mjs scripts/genome-examples/check-browser.mjs \
-            scripts/check-settings.mjs scripts/check-tools.mjs scripts/check-linked-views.mjs
+      # Reuse the packaged build. The two-worker queue starts with the
+      # longest checks. Keep the benchmark and scrolling measurements isolated.
+      - name: Test Full browser features in Chrome
+        run: yarn test:ui --reuse all
 
       - name: Test many-track scrolling and offscreen export in Chrome
         run: node scripts/check-many-tracks.mjs
-
-      - name: Test RGB peaks, indexed segments and 4DN tracks
-        run: |
-          node scripts/check-rgbpeak.mjs --full
-          node scripts/check-indexed-annotations.mjs --full
-
-      - name: Test on-demand Hi-C and VCF readers
-        run: |
-          node scripts/check-hic.mjs
-          node scripts/check-vcf.mjs
-
-      - name: Test Gene Plot and Scatter Plot in Chrome
-        run: node scripts/check-app-plots.mjs
-
-      - name: Test dynamic track creation and playback in Chrome
-        run: node scripts/check-dynamic.mjs
-
-      - name: Test Circlet and Chord interaction views in Chrome
-        run: node scripts/check-interactions.mjs
 
       - name: Compare the tested Full build with its release ZIP
         run: node scripts/verify-browser.mjs

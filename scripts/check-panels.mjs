@@ -12,13 +12,30 @@ import { checkPangenome } from "./check-pangenome.mjs";
 
 const dist = path.resolve("eg-browser/dist");
 const site = "https://epigenomegateway.wustl.edu/browser/";
+// Release verification calls this script without arguments and must still
+// run all four checks. Each one owns its own page or browser context.
+const groups = new Map([
+  ["startup", checkStartup],
+  ["pangenome", checkPangenome],
+  ["genomes", checkGenomeBuilder],
+  ["panels", checkPanels],
+]);
+const args = process.argv.slice(2);
+if (args.length > 1 || (args.length && !groups.has(args[0]))) {
+  throw new Error("Expected one of " + [...groups.keys()].join(", ") + " or no arguments for all four");
+}
 const chrome = process.env.CHROME_PATH;
 const browser = await chromium.launch(chrome ? { executablePath: chrome } : { channel: "chrome" });
 
 try {
-  await checkStartup(browser, dist, site);
-  await checkPangenome(browser, dist, site);
-  await checkGenomeBuilder(browser, dist, site);
+  for (const name of args.length ? args : groups.keys()) {
+    await groups.get(name)(browser, dist, site);
+  }
+} finally {
+  await browser.close();
+}
+
+async function checkPanels(browser, dist, site) {
   const page = await browser.newPage({ viewport: { width: 1380, height: 824 }, serviceWorkers: "block" });
   page.setDefaultTimeout(10000);
   const errors = [];
@@ -759,8 +776,6 @@ try {
   assert.equal(analytics, 0);
   assert.deepEqual(errors, []);
   console.log("Passed version and update checks, panel navigation, docking, search, public and custom UCSC hubs, ENCODE, 4DN, GenArk, HPRC, consent and mobile checks.");
-} finally {
-  await browser.close();
 }
 
 async function mockCollections(page) {
