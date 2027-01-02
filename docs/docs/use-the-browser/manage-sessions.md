@@ -35,7 +35,11 @@ To start over with another genome, click the Browser logo at the far left of the
 
 To compare two views, pick a genome in each tab or open the same link in two new tabs. Each copy saves its own tracks, position and pangenome comparison. Refresh either tab to return to its view. The local session list is shared across tabs on the same site. Reload to see entries added or renamed elsewhere.
 
-If you open the **same saved session** in two tabs, the last view you save wins. Choose **Duplicate** in the session list before editing if you want to keep both versions.
+If you open the **same saved session** twice, simply looking at it leaves one entry. When you edit it in the second tab while the first is still open, the Browser saves your changes in a local **(copy)**. It also makes a copy if the saved view changed since you opened it and your edits differ. Each view keeps its own region, tracks and pangenome comparison.
+
+When **Both views saved** appears, choose **Keep both** to continue or **Review sessions** to compare the entries, rename one or delete a version you no longer need. Refreshing before you choose reopens your copy. The copy has no connection to the original online session. Save it online separately if you want to share it. If you use a local FASTA, check the DNA source and reconnect the file in the copy. File permissions stay with the original session. Other local tracks may also need reconnecting after a reload.
+
+For simultaneous edits, use a browser with Web Locks on HTTPS or localhost. On older browsers or HTTP mirrors, the Browser can detect an earlier save but two writes at the same instant can still collide. Choose **Duplicate** before editing there.
 
 If another tab deletes the session you’re viewing, the view stays open with a warning. Expand its row in **Switch Session** or **My sessions → On this device** and choose **Download** or **Duplicate** before leaving the view. Reloading won't restore the deleted copy.
 

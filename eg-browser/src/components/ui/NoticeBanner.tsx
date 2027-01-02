@@ -17,12 +17,20 @@ import { dismissNotice, selectNotice } from "@/lib/redux/slices/utilitySlice";
  */
 export default function NoticeBanner({
   top,
+  onReviewSessions,
 }: {
+  onReviewSessions: () => void;
   /** Distance from the top of the viewport, so it clears the nav bar. */
   top: number;
 }) {
   const dispatch = useAppDispatch();
   const notice = useAppSelector(selectNotice);
+  const dismiss = () => {
+    if (notice?.recoveryKey) {
+      try { sessionStorage.removeItem(notice.recoveryKey); } catch { /* storage disabled */ }
+    }
+    dispatch(dismissNotice());
+  };
   const isError = notice?.level === "error";
 
   return (
@@ -49,12 +57,26 @@ export default function NoticeBanner({
               ) : (
                 <InformationCircleIcon className="size-4 shrink-0 mt-0.5 text-blue-500" />
               )}
-              <p className="flex-1 text-xs leading-snug text-primary dark:text-dark-primary">
-                {notice.message}
-              </p>
+              <div className="min-w-0 flex-1 text-xs leading-snug text-primary dark:text-dark-primary">
+                {notice.recoveryKey && <p className="font-semibold text-sm mb-0.5">Both views saved</p>}
+                <p className="break-words">{notice.message}</p>
+                {notice.recoveryKey && (
+                  <div className="flex flex-wrap gap-2 mt-2">
+                    <button type="button" className="rounded bg-blue-700 px-3 py-1.5 font-medium text-white hover:bg-blue-800" onClick={dismiss}>
+                      Keep both
+                    </button>
+                    <button type="button" className="rounded border border-gray-300 px-3 py-1.5 font-medium hover:bg-gray-100 dark:border-gray-600 dark:hover:bg-gray-700" onClick={() => {
+                      dismiss();
+                      onReviewSessions();
+                    }}>
+                      Review sessions
+                    </button>
+                  </div>
+                )}
+              </div>
               <button
                 type="button"
-                onClick={() => dispatch(dismissNotice())}
+                onClick={dismiss}
                 className="shrink-0 p-0.5 rounded text-gray-500 hover:text-red-600 hover:bg-red-100 dark:hover:bg-red-700 transition-colors duration-150"
                 title="Dismiss"
                 aria-label="Dismiss message"

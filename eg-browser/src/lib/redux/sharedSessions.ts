@@ -1,4 +1,8 @@
+import { generateUUID } from "wuepgg3-track";
+import { sessionPosition } from "../sessionPosition";
+import { sessionWriter } from "./sessionWriter";
 import isEqual from "lodash/isEqual";
+import omit from "lodash/omit";
 import { sessionKey } from "../rememberedFiles/tracks";
 import type { BrowserSession } from "./slices/browserSlice";
 import { settingsSlice } from "./slices/settingsSlice";
@@ -24,8 +28,9 @@ function deviceStorage() {
 
 const prefix = (key: string) => "eg3:session:" + encodeURIComponent(key) + ":";
 
-function sessionKeys(storage: Storage, key: string) {
-  const start = prefix(key);
+const labelPrefix = (key: string) => "eg3:sessionLabel:" + encodeURIComponent(key) + ":";
+
+function sessionKeys(storage: Storage, start: string) {
   const keys: string[] = [];
   for (let i = 0; i < storage.length; i++) {
     const name = storage.key(i);
@@ -35,7 +40,9 @@ function sessionKeys(storage: Storage, key: string) {
 }
 
 export function removeSessionRecords(storage: Storage, key: string) {
-  for (const name of sessionKeys(storage, key)) storage.removeItem(name);
+  for (const start of [prefix(key), labelPrefix(key)]) {
+    for (const name of sessionKeys(storage, start)) storage.removeItem(name);
+  }
 }
 
 function parseRecord(value: string | null, id: string) {
@@ -48,6 +55,28 @@ function parseRecord(value: string | null, id: string) {
   } catch {
     // An unreadable entry must not prevent the other sessions from opening.
   }
+}
+
+// The list can rename even an inactive session, whose view may be in
+// the middle of a save in another tab. Never rewrite its tracks to rename it.
+function withLabel(storage: Storage, key: string, session: BrowserSession) {
+  const raw = storage.getItem(labelPrefix(key) + session.id);
+  if (raw) {
+    try {
+      const label = JSON.parse(raw);
+      if (label.key === sessionKey(session) && typeof label.title === "string" &&
+          (label.bundleId === null || typeof label.bundleId === "string") &&
+          Number.isFinite(label.updatedAt)) {
+        return {
+          ...session, title: label.title, bundleId: label.bundleId,
+          updatedAt: Math.max(label.updatedAt, session.updatedAt),
+        };
+      }
+    } catch {
+      // An unreadable label must not hide the underlying session.
+    }
+  }
+  return session;
 }
 
 function historyOf(root: Root) {
@@ -76,15 +105,54 @@ function library(rows: Rows, currentSession: string | null = null) {
   return { currentSession, sessions: { ids, entities: Object.fromEntries(rows) } };
 }
 
-function editedSession(before: BrowserSession, local: BrowserSession, saved: BrowserSession) {
-  // Switching sessions bumps updatedAt, and Undo can move it backwards.
-  // A rename is independent of the view. Keep tracks, locus, region sets and
-  // graph together so two edits cannot produce an inconsistent comparison.
-  const { title, updatedAt, ...view } = local;
-  const { title: oldTitle, updatedAt: _time, ...oldView } = before;
-  const renamed = title !== oldTitle;
-  if (isEqual(oldView, view)) return renamed ? { ...saved, title, updatedAt } : saved;
-  return renamed ? local : { ...local, title: saved.title };
+// Compare what a reopened view would show. A new viewport size, a track
+// menu selection or a position echoed by the renderer is not a second edit.
+function viewOf(session: BrowserSession) {
+  const view = {
+    ...omit(session, [
+      "title", "updatedAt", "width", "height", "bundleId", "viewRegion",
+      "userViewRegion", "overrideViewRegion",
+    ]),
+    position: sessionPosition(session),
+    tracks: session.tracks.map(track => omit(track, ["isSelected", "changeConfigInitial"])),
+  };
+  // Compare live objects (including File and undefined properties) in
+  // their persisted form. Object property order is immaterial.
+  return JSON.parse(JSON.stringify(view));
+}
+
+function editedSession(
+  before: BrowserSession,
+  local: BrowserSession,
+  saved: BrowserSession,
+  waiting: boolean,
+) {
+  // Single writer on the original baseline. Avoid normalizing all the
+  // tracks three times on the ordinary pan/zoom path.
+  if (!waiting && isEqual(before, saved)) {
+    return isEqual(omit(local, "updatedAt"), omit(before, "updatedAt")) ? saved : local;
+  }
+  // Renames are independent. Keep tracks, locus, region sets and graph
+  // together, even when both tabs happen to have the same updatedAt.
+  const title = local.title === before.title ? saved.title : local.title;
+  const bundleId = local.bundleId === before.bundleId ? saved.bundleId : local.bundleId;
+  const previous = viewOf(before);
+  const current = viewOf(local);
+  const latest = viewOf(saved);
+  if (isEqual(previous, current) || isEqual(current, latest)) {
+    return title === saved.title && bundleId === saved.bundleId
+      ? saved : { ...saved, title, bundleId, updatedAt: local.updatedAt };
+  }
+  if (!waiting && isEqual(previous, latest)) return { ...local, title, bundleId };
+  const now = Date.now();
+  return {
+    ...local,
+    title: (title?.trim() || local.genomeId) + " (copy)",
+    id: generateUUID(),
+    createdAt: now,
+    updatedAt: now,
+    bundleId: null,
+  };
 }
 
 function preferences(before: Root, local: Root, saved: Root) {
@@ -111,12 +179,17 @@ function preferences(before: Root, local: Root, saved: Root) {
 // One adapter per store. The baseline is what THIS tab successfully saved,
 // never the merged library: an unseen session is not a deletion on the next save.
 // Run all storage operations synchronously, including during pagehide.
-export function sharedSessionStorage() {
+export function sharedSessionStorage(
+  storeId: string,
+  onCopy: (original: BrowserSession, copy: BrowserSession) => void,
+) {
+  const writer = sessionWriter(storeId);
   const storage = deviceStorage();
   let previous: Root = {};
   const before: Rows = new Map();
   let staged: Entities = {};
   return {
+    follow: writer.follow,
     // Redux keeps unchanged entities referentially stable. Stage references,
     // not a JSON copy of every track in every session on each pan.
     stage(entities: Entities) {
@@ -129,10 +202,11 @@ export function sharedSessionStorage() {
       const history = historyOf(previous);
       const rows: Rows = new Map(Object.entries(history.present.sessions?.entities ?? {}));
       const start = prefix(key);
-      for (const name of sessionKeys(storage, key)) {
+      for (const name of sessionKeys(storage, start)) {
         const session = parseRecord(storage.getItem(name), name.slice(start.length));
         if (session) rows.set(session.id, session);
       }
+      for (const [id, row] of rows) rows.set(id, withLabel(storage, key, row));
       if (!raw && !rows.size) return null;
       history.present = library(rows, history.present.currentSession);
       return JSON.stringify({ ...previous, browser: JSON.stringify(history) });
@@ -155,6 +229,7 @@ export function sharedSessionStorage() {
       // Retain untouched v65.1 rows in the root. A successful edit writes its
       // own key first. If interrupted before compaction, that key wins on read.
       const remove = (id: string) => {
+        storage.removeItem(labelPrefix(key) + id);
         storage.removeItem(start + id);
         before.delete(id);
       };
@@ -184,15 +259,43 @@ export function sharedSessionStorage() {
       for (const [id, session] of Object.entries(staged)) {
         const prior = before.get(id);
         if (prior === session) continue;
-        const latest = parseRecord(storage.getItem(start + id), id) ?? legacy.get(id);
+        const stored = parseRecord(storage.getItem(start + id), id) ?? legacy.get(id);
+        const latest = stored && withLabel(storage, key, stored);
         // An old tab must not recreate a deleted session or edit a replacement.
         if (prior && (!latest || sessionKey(latest) !== sessionKey(prior))) continue;
-        const next = prior && latest ? editedSession(prior, session, latest) : session;
-        if (next !== latest) storage.setItem(start + id, JSON.stringify(next));
+        const next = prior && latest
+          ? editedSession(prior, session, latest, writer.waiting(id))
+          : session;
+        if (next === latest) {
+          before.set(id, session);
+          continue;
+        }
+        if (latest && next.id === id && (latest.title !== next.title || latest.bundleId !== next.bundleId)) {
+          const labelKey = labelPrefix(key) + id;
+          const labelOnly = isEqual(viewOf(latest), viewOf(next));
+          // Still migrate a legacy row on its first edit by the owner.
+          const separate = labelOnly && (!legacy.has(id) || writer.waiting(id));
+          if (separate || latest !== stored) {
+            const { title, bundleId, updatedAt } = next;
+            storage.setItem(labelKey, JSON.stringify({ key: sessionKey(next), title, bundleId, updatedAt }));
+          }
+          if (separate) {
+            before.set(id, session);
+            continue;
+          }
+        }
+        storage.setItem(start + next.id, JSON.stringify(next));
+        if (latest && next.id !== id) {
+          // Never change the active ID or acknowledge the edit until the
+          // copy fits. A quota failure leaves the original and baseline intact.
+          before.set(id, session);
+          onCopy(latest, next);
+          continue;
+        }
         // Commit separately: if the next record exceeds quota, this one can
         // still be removed or edited on the next attempt.
         before.set(id, session);
-        if (next !== latest && legacy.delete(id)) compact = true;
+        if (legacy.delete(id)) compact = true;
       }
       if (compact && storage.getItem(key) === written) storage.setItem(key, metadata());
     },

@@ -17,7 +17,7 @@ export default function AppProvider({
   const storeId = storeConfig?.storeId;
   const enablePersistence = storeConfig?.enablePersistence ?? false;
 
-  const { store, persistor } = useMemo(() => {
+  const { store, persistor, follow } = useMemo(() => {
     // Anonymous embeds must not share state or keep track URLs alive after unmount.
     if (!storeId && !enablePersistence) return createAppStore({ enablePersistence: false });
     return getOrCreateStore({ storeId: storeId || "eg3-embed", enablePersistence });
@@ -26,8 +26,27 @@ export default function AppProvider({
   // redux-persist throttles writes. Flush a just-edited view even when
   // the user refreshes immediately to retry a slow track.
   useEffect(() => {
-    if (!persistor) return;
+    if (!persistor || !follow) return;
     const flush = () => { void persistor.flush(); };
+    let active: string | null = null;
+    const syncWriter = () => {
+      const id = store.getState().browser.present.currentSession;
+      if (active === id) return;
+      // Commit the previous view while we still know who owns its key.
+      const previous = active;
+      active = id;
+      if (previous) flush();
+      follow(id);
+    };
+    const unsubscribe = store.subscribe(syncWriter);
+    syncWriter();
+    const onHide = (event: PageTransitionEvent) => {
+      flush();
+      if (event.persisted) {
+        active = null;
+        follow(null);
+      }
+    };
     const onVisibility = () => {
       if (document.visibilityState === "hidden") flush();
     };
@@ -41,14 +60,18 @@ export default function AppProvider({
       }
     };
     window.addEventListener("storage", onStorage);
-    window.addEventListener("pagehide", flush);
+    window.addEventListener("pagehide", onHide);
+    window.addEventListener("pageshow", syncWriter);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       window.removeEventListener("storage", onStorage);
-      window.removeEventListener("pagehide", flush);
+      window.removeEventListener("pagehide", onHide);
+      window.removeEventListener("pageshow", syncWriter);
+      unsubscribe();
+      follow(null);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [persistor, store, storeId]);
+  }, [persistor, store, storeId, follow]);
 
   if (!persistor) {
     // No persistence enabled, use plain Provider

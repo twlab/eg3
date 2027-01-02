@@ -53,7 +53,7 @@ export async function checkStartup(browser, dist, site) {
     try {
       const page = await newTab();
       if (scenario === "tabs") {
-        await checkTabRecovery(page, await newTab(), site);
+        await checkTabRecovery(page, await newTab(), site, newTab);
         assert.deepEqual(errors, []);
         continue;
       }
@@ -253,26 +253,28 @@ async function checkFreshLink(page, site, hg38) {
 
 // Open from the picker so reloading cannot silently create a fresh session
 // from a URL. A late write from the first tab used to erase the second view.
-async function checkTabRecovery(human, mouse, site) {
+async function checkTabRecovery(human, mouse, site, newTab) {
   const flush = page => page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
   const region = page => page.locator(".region-button");
+  const ready = page => page.locator("[data-eg-scroll-root] svg:has(line.svg-line-bg)").first().waitFor();
   async function open(page, genome) {
     await page.goto(site);
     await page.getByRole("button", { name: genome, exact: true }).click();
-    await page.locator("[data-eg-scroll-root] svg:has(line.svg-line-bg)").first().waitFor();
+    await ready(page);
     await flush(page);
   }
-  async function zoom(page) {
+  async function zoom(page, name = "Zoom in 1") {
     const before = await region(page).innerText();
-    await page.getByRole("button", { name: "Zoom in 1", exact: true }).click();
+    await page.getByRole("button", { name, exact: true }).click();
     await page.waitForFunction(value => document.querySelector(".region-button").innerText !== value, before);
-    await flush(page);
     return region(page).innerText();
   }
   await open(human, "hg38");
   await open(mouse, "mm10");
   const mousePosition = await zoom(mouse);
+  await flush(mouse);
   const humanPosition = await zoom(human);
+  await flush(human);
   for (const [tab, position] of [[mouse, mousePosition], [human, humanPosition]]) {
     assert.equal(tab.url(), site);
     await tab.reload();
@@ -302,4 +304,44 @@ async function checkTabRecovery(human, mouse, site) {
   await human.getByRole("alert").filter({ hasText: "deleted in another tab" }).waitFor();
   assert.equal(await region(human).innerText(), mousePosition);
   console.log("Passed independent tab reloads, shared local sessions and cross-tab deletion warning.");
+
+  // Only hg38 remains. Open that same saved view in a second tab, then
+  // stage both edits before flushing so either tab can keep the original.
+  const peer = await newTab();
+  const tabs = [mouse, peer];
+  const active = page => page.evaluate(() => sessionStorage.getItem("eg3:active:root"));
+  const original = await active(mouse);
+  assert.ok(original);
+  await mouse.reload();
+  await peer.goto(site);
+  await peer.getByRole("button", { name: /Previous sessions/ }).click();
+  await peer.locator(".eg-session-row").getByRole("button", { name: /^Open / }).click();
+  await Promise.all(tabs.map(ready));
+  assert.deepEqual(await Promise.all(tabs.map(tab => region(tab).innerText())), [humanPosition, humanPosition]);
+  await Promise.all(tabs.map(flush));
+  assert.deepEqual(await Promise.all(tabs.map(active)), [original, original], "Opening alone should keep the same session");
+
+  const targets = await Promise.all([zoom(mouse), zoom(peer, "Zoom out 1")]);
+  assert.notEqual(targets[0], targets[1]);
+  await Promise.all(tabs.map(flush));
+  await Promise.all(tabs.map(tab => tab.reload()));
+  await Promise.all(tabs.map(ready));
+  assert.deepEqual(await Promise.all(tabs.map(tab => region(tab).innerText())), targets);
+  const ids = await Promise.all(tabs.map(active));
+  assert.ok(ids.includes(original) && ids.every(Boolean) && ids[0] !== ids[1]);
+  const recovered = tabs[ids.findIndex(id => id !== original)];
+  await recovered.getByRole("button", { name: "Review sessions" }).click();
+  const versions = recovered.locator(".eg-session-row");
+  await versions.first().waitFor();
+  assert.equal(await versions.count(), 2);
+  for (const position of targets) {
+    await versions.getByTitle(position, { exact: true }).waitFor();
+  }
+  const picker = await newTab();
+  await picker.goto(site);
+  await picker.getByRole("button", { name: /Previous sessions/ }).click();
+  const copies = picker.locator(".eg-session-row").filter({ hasText: "hg38" });
+  await copies.first().waitFor();
+  assert.equal(await copies.count(), 2, "Keep just the original and one independent copy");
+  console.log("Passed concurrent edits to the same session and immediate reload in both tabs.");
 }

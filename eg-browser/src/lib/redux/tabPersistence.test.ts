@@ -75,6 +75,139 @@ const open = (id: string) => createSession({
   viewRegion: "chr7:157557784-157558383",
 });
 
+async function sameSession() {
+  const editor = await tab();
+  editor.dispatch(open("shared"));
+  editor.dispatch(updateCurrentSession({
+    bundleId: "online-original",
+    tracks: [{ id: "ruler", name: "Ruler", type: "ruler", url: "", metadata: {}, isSelected: false }],
+  }));
+  await editor.flush();
+  // Duplicating a tab copies the active ID into independent sessionStorage.
+  const active = storage();
+  active.setItem("eg3:active:root", "shared");
+  const stale = await tab(active);
+  return { editor, stale };
+}
+
+it("keeps both same-time edits and follows the detached graph copy through Undo and reload", async () => {
+  const { editor, stale } = await sameSession();
+  const view = hprcStart("ptprn2").shared.view;
+  editor.dispatch(updateCurrentSession({ userViewRegion: "chr7:1-500" }));
+  stale.dispatch(updateCurrentSession({ userViewRegion: "chr7:501-1000" }));
+  stale.dispatch(rememberPangenome({ key: sessionKey(stale.current()!), view }));
+  expect(stale.current()?.updatedAt).toBe(editor.current()?.updatedAt);
+  await editor.flush();
+  await stale.flush();
+
+  const copyId = stale.current()!.id;
+  expect(copyId).not.toBe("shared");
+  expect(stale.current()).toMatchObject({
+    bundleId: null, userViewRegion: "chr7:501-1000", pangenome: view,
+  });
+  expect(stale.sessions().entities.shared).toEqual(editor.current());
+  stale.dispatch(ActionCreators.undo());
+  await stale.flush();
+  expect(stale.current()?.id).toBe(copyId);
+  const restored = await stale.reload();
+  expect(restored.current()).toMatchObject({
+    id: copyId, bundleId: null, userViewRegion: "chr7:501-1000", pangenome: view,
+  });
+
+  restored.dispatch(updateCurrentSession({ userViewRegion: "chr7:1001-1500" }));
+  await restored.flush();
+  editor.dispatch(updateCurrentSession({ userViewRegion: "chr7:1501-2000" }));
+  await editor.flush();
+  const original = await editor.reload();
+  expect(original.current()).toMatchObject({
+    id: "shared", bundleId: "online-original", userViewRegion: "chr7:1501-2000",
+  });
+  expect(original.current()?.pangenome).toBeUndefined();
+  expect(original.sessions().ids).toHaveLength(2);
+  expect(original.sessions().entities[copyId]).toMatchObject({
+    bundleId: null, userViewRegion: "chr7:1001-1500", pangenome: view,
+  });
+});
+
+it("merges a rename without forking or rolling back another tab on selection and timestamp changes", async () => {
+  const { editor, stale } = await sameSession();
+  editor.dispatch(updateCurrentSession({ userViewRegion: "chr7:1-500" }));
+  await editor.flush();
+  vi.advanceTimersByTime(10);
+  stale.dispatch(updateCurrentSession({}));
+  await stale.flush();
+  stale.dispatch(updateCurrentSession({ title: "Renamed" }));
+  await stale.flush();
+  stale.dispatch(updateCurrentSession({
+    tracks: stale.current()!.tracks.map(track => ({ ...track, isSelected: true, changeConfigInitial: true })),
+  }));
+  await stale.flush();
+  const restored = await stale.reload();
+  expect(restored.sessions().ids).toEqual(["shared"]);
+  expect(restored.current()).toMatchObject({ title: "Renamed", userViewRegion: "chr7:1-500" });
+});
+
+it("cannot roll back a pan that lands between reading a session and writing its new title", async () => {
+  const { editor, stale } = await sameSession();
+  await stale.flush();
+  editor.dispatch(updateCurrentSession({ userViewRegion: "chr7:1-500" }));
+  stale.dispatch(updateCurrentSession({ title: "Renamed" }));
+  const write = shared.setItem;
+  let pan: Promise<void> | undefined;
+  shared.setItem = (key, value) => {
+    shared.setItem = write;
+    pan = editor.flush();
+    write(key, value);
+  };
+  await stale.flush();
+  expect(pan).toBeDefined();
+  await pan;
+  const saved = await stale.reload();
+  expect(saved.sessions().ids).toEqual(["shared"]);
+  expect(saved.current()).toMatchObject({ title: "Renamed", userViewRegion: "chr7:1-500" });
+});
+
+it("keeps one session when both tabs make the same change at different times", async () => {
+  const { editor, stale } = await sameSession();
+  editor.dispatch(updateCurrentSession({ userViewRegion: "chr7:1-500" }));
+  await editor.flush();
+  vi.advanceTimersByTime(10);
+  stale.dispatch(updateCurrentSession({ userViewRegion: "chr7:1-500" }));
+  await stale.flush();
+  const restored = await stale.reload();
+  expect(restored.sessions().ids).toEqual(["shared"]);
+  expect(restored.current()?.userViewRegion).toBe("chr7:1-500");
+});
+
+it("leaves the original intact when the graph copy exceeds quota and retries the pending edit", async () => {
+  const { editor, stale } = await sameSession();
+  const view = hprcStart("ptprn2").shared.view;
+  editor.dispatch(updateCurrentSession({ userViewRegion: "chr7:1-500" }));
+  await editor.flush();
+  stale.dispatch(rememberPangenome({ key: sessionKey(stale.current()!), view }));
+  const write = shared.setItem;
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  shared.setItem = (key, value) => {
+    if (shared.getItem(key) === null) throw new DOMException("Full", "QuotaExceededError");
+    write(key, value);
+  };
+  await stale.flush();
+  expect(stale.state().utility.storageFull).toBe(true);
+  expect(stale.current()).toMatchObject({ id: "shared", pangenome: view });
+  const beforeRetry = await editor.reload();
+  expect(beforeRetry.sessions().ids).toEqual(["shared"]);
+  expect(beforeRetry.current()).toEqual(editor.current());
+  shared.setItem = write;
+  // Space became available in another tab, without a manual recheck.
+  stale.dispatch(setDarkTheme(true));
+  await stale.flush();
+  expect(stale.state().utility.storageFull).toBe(false);
+  const restored = await stale.reload();
+  expect(restored.sessions().ids).toHaveLength(2);
+  expect(restored.sessions().entities.shared).toEqual(editor.current());
+  expect(restored.current()).toMatchObject({ bundleId: null, pangenome: view, userViewRegion: null });
+});
+
 it("keeps a second tab's graph when the first edits repeatedly and undoes to an older timestamp", async () => {
   const first = await tab();
   const second = await tab();

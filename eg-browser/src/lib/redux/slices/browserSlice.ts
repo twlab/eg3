@@ -196,6 +196,11 @@ export const browserSlice = createSlice({
         }
       }
     },
+    recoverSession: (state, action: PayloadAction<{ original: BrowserSession; copy: BrowserSession }>) => {
+      const { original, copy } = action.payload;
+      browserSessionAdapter.setMany(state.sessions, [original, copy]);
+      if (state.currentSession === original.id) state.currentSession = copy.id;
+    },
     upsertSession: (state, action: PayloadAction<BrowserSession>) => {
       browserSessionAdapter.upsertOne(state.sessions, action.payload);
     },
@@ -245,6 +250,7 @@ export const browserSlice = createSlice({
 export const {
   createSession,
   upsertSession,
+  recoverSession,
   deleteSession,
   deleteSessions,
   setCurrentSession,
