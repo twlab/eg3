@@ -111,13 +111,41 @@ for name, means in tracks.items():
   await boxes.first().hover();
   await tooltip.filter({ hasText: /Bin 1 · n = 3/ }).waitFor();
   assert.match(await tooltip.innerText(), /Median\s+1\.5/);
-  // The color picker is requested only on first use. Retry a transient
-  // download failure without losing the plot or dismissing its panel.
-  await page.route(site + "assets/*.js", route => route.abort(), { times: 1 });
-  await tool("Box color").click();
-  await tool("Retry color picker").click();
-  await page.locator(".TrackContextMenu-picker .sketch-picker").first().waitFor();
-  await tool("Box color").click();
+  // Capture the picker's first-use chunk and fail only that asset twice.
+  // Each retry must request the same file with a fresh query string.
+  const scripts = site + "assets/*.js*";
+  const pickerRequests = [];
+  await page.route(scripts, route => {
+    const url = new URL(route.request().url());
+    if (pickerRequests.length && url.pathname !== pickerRequests[0].pathname) return route.fallback();
+    pickerRequests.push(url);
+    return pickerRequests.length <= 2 ? route.abort() : route.fallback();
+  });
+  const swatch = tool("Box color");
+  const retry = tool("Retry color picker");
+  const picker = panel.locator(".TrackContextMenu-picker .sketch-picker");
+  await swatch.click();
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    await retry.waitFor();
+    assert.equal(pickerRequests.length, attempt);
+    assert.equal(await swatch.getAttribute("aria-expanded"), "true");
+    assert.equal(await boxes.count(), 50);
+    await Promise.all([
+      page.waitForRequest(request => new URL(request.url()).pathname === pickerRequests[0].pathname),
+      retry.click(),
+    ]);
+  }
+  await picker.waitFor();
+  assert.ok(pickerRequests.every(url => !url.hash));
+  assert.equal(new Set(pickerRequests.map(url => url.search)).size, 3);
+  await swatch.click();
+  await picker.waitFor({ state: "hidden" });
+  await swatch.click();
+  await picker.waitFor();
+  assert.equal(pickerRequests.length, 3);
+  assert.equal(await boxes.count(), 50);
+  await page.unroute(scripts);
+  await swatch.click();
   const position = await boxes.first().getAttribute("transform");
   await tool("Zoom in").click();
   assert.notEqual(await boxes.first().getAttribute("transform"), position);
