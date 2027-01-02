@@ -367,13 +367,16 @@ async function checkTabRecovery(human, mouse, site, newTab) {
   console.log("Passed concurrent edits to the same session and immediate reload in both tabs.");
 
   // Back up both distinct positions before editing or deleting either.
-  await button(picker, "Backup & restore").click();
+  const backupButton = button(picker, "Backup & restore");
+  await backupButton.press("Enter");
   const dialog = picker.getByRole("dialog", { name: "Session backup" });
   const pending = picker.waitForEvent("download");
   await button(dialog, "Download ZIP").click();
   const archive = await pending;
   assert.match(archive.suggestedFilename(), /\.zip$/i);
-  await button(dialog, "Close backup").click();
+  await picker.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  assert.ok(await backupButton.evaluate(el => el === document.activeElement), "Restore focus to the session list");
 
   // Undo must still work after closing the panel, even with no rows left.
   await button(picker, "Select sessions").click();
