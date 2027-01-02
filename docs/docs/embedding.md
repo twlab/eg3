@@ -302,9 +302,31 @@ To hide the credits and Terms of Use footer in `@twlab/eg` 64.2.0, set `showDisc
 
 A gene database can put an interactive graph beside its own results. <a href={useBaseUrl('/downloads/eg-pangenome/index.html')} target="_blank" rel="noopener noreferrer">Try the MICB comparison</a>. Select **KIR3DL1**, then **Sequence**. Watch the current region below the graph change with the viewer.
 
-The optional `@twlab/eg-pangenome` preview ships separately. It runs without the regular Browser package. For more about how to read the paths and overlays, see [Pangenome](./use-the-browser/apps.md#pangenome).
+The optional [`@twlab/eg-pangenome`](https://www.npmjs.com/package/@twlab/eg-pangenome) package runs on its own. Install `@twlab/eg` too if you want to synchronize the graph with regular tracks. For more about how to read the paths and overlays, see [Pangenome](./use-the-browser/apps.md#pangenome).
 
 <a className="button button--primary margin-right--sm" href={useBaseUrl('/downloads/eg-pangenome/eg3-pangenome.zip')}>Download HTML example</a> <a className="button button--secondary" href={useBaseUrl('/downloads/eg-pangenome/eg-pangenome.tgz')}>Download package</a>
+
+**JavaScript with npm.** Install the viewer in your project.
+
+```sh
+npm install @twlab/eg-pangenome
+```
+
+For a reproducible example, install `@twlab/eg-pangenome@0.1.0`. The downloadable package above is a build from the guide’s source revision. You can install that build locally with `npm install ./eg-pangenome.tgz`.
+
+Add `<div id="graph"></div>` and run the following in a client-side module after the page creates the element.
+
+```js
+import { createPangenome } from "@twlab/eg-pangenome";
+
+const graph = createPangenome(document.querySelector("#graph"), {
+  mode: "tube",
+  onChange: view => console.log(view.position)
+});
+await graph.ready;
+```
+
+Call `graph.destroy()` when removing the panel. For an on-demand comparison, import the viewer inside your click handler with `const { createPangenome } = await import("@twlab/eg-pangenome")`.
 
 **HTML.** Extract the ZIP and serve the folder over HTTP or HTTPS. For your own page, put `index.js` next to your HTML, keep the license and notices, and add the following.
 
@@ -322,7 +344,7 @@ The optional `@twlab/eg-pangenome` preview ships separately. It runs without the
 
 The module includes the HPRC release 1 examples at MICB and KIR3DL1. They require no external data requests. To fetch the larger HPRC v2.1 graph on demand, pass `graph: "hprc-2.1"` and `assembly: "hg38"`. This requests a public catalog, graph and path index. Built-in signals can contact additional data hosts.
 
-**React.** Install the downloaded preview with `npm install ./eg-pangenome.tgz`. In a React 18 or 19 app, use the component below.
+**React.** The same package includes a component for React 18 and 19. If the initial request fails, change its `key` to retry after fixing the cause.
 
 ```jsx
 import { PangenomeViewer } from "@twlab/eg-pangenome/react";

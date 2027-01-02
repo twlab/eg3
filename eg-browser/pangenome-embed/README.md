@@ -2,9 +2,31 @@
 
 Add an interactive haplotype comparison to a gene page. Visitors can choose paths, navigate, inspect sequence and export a figure. This separate module runs without an EG3 installation, an account or a site-specific backend. Existing `@twlab/eg` installations stay unchanged.
 
+## Install
+
+```sh
+npm install @twlab/eg-pangenome
+```
+
+Place `<div id="graph"></div>` on the page and run this in a client-side module after the element exists.
+
+```js
+import { createPangenome } from "@twlab/eg-pangenome";
+
+const graph = createPangenome(document.querySelector("#graph"), {
+  mode: "tube",
+  onChange: view => console.log(view.position)
+});
+await graph.ready;
+```
+
+The initial comparison opens at MICB. To load the module only when someone opens the comparison, use `const { createPangenome } = await import("@twlab/eg-pangenome")` in your click handler. Call `graph.destroy()` when leaving the page.
+
+See the [embedding guide](https://github.com/twlab/eg3/blob/main/docs/docs/embedding.md#pangenome-viewer) for two-way navigation with a regular track viewer and the [pangenome tutorial](https://github.com/twlab/eg-pangenome-demo) for worked examples.
+
 ## Run the included example
 
-Extract `eg3-pangenome.zip` and serve that directory over HTTP or HTTPS. For example, run `python3 -m http.server 8000 --bind 127.0.0.1` there and open [localhost:8000](http://localhost:8000/). Opening `index.html` as a local file can block module loading.
+Serve `node_modules/@twlab/eg-pangenome/` or the extracted `eg3-pangenome.zip` directory over HTTP or HTTPS. For example, run `python3 -m http.server 8000 --bind 127.0.0.1` there and open [localhost:8000](http://localhost:8000/). Opening `index.html` as a local file can block module loading.
 
 Choose **KIR3DL1** to switch loci. Switch between **Tube** and **Sequence**. The region below the panel is updated by the host page. The bundled HPRC release 1 sample works with no external data requests.
 
@@ -25,11 +47,9 @@ Copy `index.js` to your site alongside the license and third-party notices. The 
 </script>
 ```
 
-### Use a bundler or React
+### Use React
 
-This is a preview. Install the downloaded package archive from the guide with `npm install ./eg-pangenome.tgz`, or use the versioned tarball from a local build. Import `createPangenome` from `@twlab/eg-pangenome`. A dynamic `import("@twlab/eg-pangenome")` can defer the download until the visitor opens the comparison.
-
-The optional React entry uses your app's React 18 or 19. The viewer mounts on the client and closes on unmount.
+The optional React entry uses your app's React 18 or 19. The viewer mounts on the client and closes on unmount. If the initial graph fails to open, correct the settings or restore connectivity and change the component’s `key` to retry.
 
 ```jsx
 import { useState } from "react";
