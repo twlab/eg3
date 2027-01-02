@@ -93,3 +93,55 @@
 .eg-panel-content .eg-action.eg-outline.eg-session-danger:enabled { color: #b3261e; }
 [data-theme=dark] .eg-panel-content .eg-action.eg-outline.eg-session-danger:enabled { color: #ffb5b0; }
 .eg-panel-content .eg-action.eg-session-danger.is-confirming:enabled { background: #b3261e; }
+
+/* Stay within the native account dialog or the session panel while open. */
+.eg-delete-notice {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 7px 10px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--panel-text);
+  background: var(--panel-header);
+  border-bottom: 1px solid var(--panel-line);
+}
+.eg-delete-notice.is-floating {
+  position: fixed;
+  z-index: 70;
+  inset: auto 0 max(14px, env(safe-area-inset-bottom));
+  margin-inline: auto;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  border: 1px solid var(--panel-border);
+  border-radius: 7px;
+  box-shadow: 0 4px 16px #13283d26;
+}
+.eg-delete-notice > span {
+  display: flex;
+  align-items: baseline;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1 1 145px;
+  margin-right: 6px;
+}
+.eg-delete-notice > span [aria-hidden] { flex: none; }
+.eg-delete-notice.is-floating > span { max-width: 22rem; }
+.eg-delete-notice button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  color: var(--panel-muted);
+  font-weight: 500;
+}
+.eg-delete-notice .eg-undo-delete { background: #145b99; color: white; }
+.eg-delete-notice button:hover { text-decoration: underline; }
+.eg-delete-notice button:focus-visible { outline: 2px solid var(--panel-accent); outline-offset: 1px; }

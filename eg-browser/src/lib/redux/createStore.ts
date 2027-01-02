@@ -22,6 +22,7 @@ import searchReducer from "./slices/searchSlice";
 import undoRedoReducer from "./slices/undoRedoSlice";
 import {
   BrowserSession,
+  deleteSessions,
   rememberPangenome,
   recoverSession,
   restoreLocalFiles,
@@ -267,6 +268,7 @@ const undoableConfig = {
   //   A genuine edit (move, add/remove track, …) changes the content, so it
   //   still records normally and truncates the future — the desired behavior.
   filter: (action: any, currentState: any, previousHistory: any) => {
+    if (deleteSessions.match(action)) return false;
     if (action.type === setCurrentSession.type || action.type === restoreLocalFiles.type ||
         action.type === rememberPangenome.type) return false;
     if (
@@ -291,6 +293,17 @@ function browserHistory() {
   const reduce = undoable(browserReducer, undoableConfig);
   const withPanel: typeof reduce = (state, action) => {
     const next = reduce(state, action);
+    // A committed library deletion must survive track Undo/Redo. Keep
+    // the active view's history, removing the same rows from every snapshot.
+    if (deleteSessions.match(action)) {
+      const removed = deleteSessions(action.payload.filter(id => !next.present.sessions.entities[id]));
+      const clean = (items: typeof next.past) => items
+        .filter(item => !item.currentSession || !removed.payload.includes(item.currentSession))
+        .map(item => browserReducer(item, removed));
+      const past = clean(next.past);
+      const future = clean(next.future);
+      return { ...next, past, future, index: past.length, limit: past.length + future.length + 1 };
+    }
     // Undo snapshots from before recovery know only the original ID.
     if (recoverSession.match(action)) return reduce(next, ActionCreators.clearHistory());
     if (state && next !== state && navigation.has(action.type)) {

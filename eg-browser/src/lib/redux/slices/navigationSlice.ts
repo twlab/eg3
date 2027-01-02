@@ -17,6 +17,13 @@ export interface NavigationPathElement {
 
 export type NavigationPath = NavigationPathElement[];
 
+// Tab-only. The session rows and any local file bindings remain in place
+// until the user runs out of time to undo the deletion.
+export type PendingDeletion = {
+  keys: string[];
+  expiresAt: number;
+};
+
 export const navigationSlice = createSlice({
   name: "navigation",
   initialState: {
@@ -33,6 +40,7 @@ export const navigationSlice = createSlice({
     // toggle). Lives here rather than in SessionList's own state so the
     // storage-full banner can drop the user straight into it.
     sessionEditMode: false,
+    pendingDeletion: null as PendingDeletion | null,
     sessionListTab: "edit" as "edit" | "switch",
   },
   reducers: {
@@ -75,6 +83,9 @@ export const navigationSlice = createSlice({
     setFocusCollection: (state, action: PayloadAction<string | null>) => {
       state.focusCollection = action.payload;
     },
+    setPendingDeletion: (state, action: PayloadAction<PendingDeletion | null>) => {
+      state.pendingDeletion = action.payload;
+    },
     setSessionEditMode: (state, action: PayloadAction<boolean>) => {
       state.sessionEditMode = action.payload;
     },
@@ -96,6 +107,7 @@ export const {
   setOpenNewCollectionForm,
   setFocusCollection,
   setSessionEditMode,
+  setPendingDeletion,
   setSessionListTab,
 } = navigationSlice.actions;
 

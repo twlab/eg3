@@ -17,6 +17,8 @@ import ImportSession from "../sessions/ImportSession";
 import AccountDialog from "../sessions/AccountDialog";
 import { getAccount, subscribeAccount } from "@/lib/accountAuth";
 import SessionList from "../sessions/SessionList";
+import { selectDeletionCount } from "@/lib/redux/sessionDeletion";
+import SessionDeletionNotice from "../sessions/SessionDeletionNotice";
 import StorageBanner from "../sessions/StorageBanner";
 import NoticeBanner from "../ui/NoticeBanner";
 import SessionEditToggle from "../sessions/SessionEditToggle";
@@ -112,6 +114,7 @@ export default function RootLayout(props: AppProps & { standalone?: boolean; ass
   const store = useStore<RootState>();
   const sessionId = useAppSelector(selectCurrentSessionId);
   const sessionCount = useAppSelector(selectSessionCount);
+  const deleting = useAppSelector(selectDeletionCount);
   const graphKey = useAppSelector(state => {
     const session = !embedded && selectCurrentSession(state);
     return session ? sessionKey(session) : null;
@@ -215,7 +218,7 @@ export default function RootLayout(props: AppProps & { standalone?: boolean; ass
     const sessionAdded = sessionCount > previous.count;
     const sessionSwitched = sessionId !== previous.id;
     lastPruneTrigger.current = { count: sessionCount, id: sessionId };
-    if (storageFull && (sessionAdded || sessionSwitched)) {
+    if (storageFull && !deleting && (sessionAdded || sessionSwitched)) {
       dispatch(pruneSessionsToTarget());
     }
 
@@ -223,7 +226,7 @@ export default function RootLayout(props: AppProps & { standalone?: boolean; ass
     // raises the early warning when sessions pile up and takes it back down
     // once the user has deleted enough to be comfortable again.
     dispatch(checkStorageHeadroom());
-  }, [persistent, storageFull, sessionCount, sessionId, dispatch]);
+  }, [persistent, storageFull, sessionCount, sessionId, deleting, dispatch]);
 
   // The banner's only action: show the session list already in multi-select
   // mode, so the user can pick what to delete instead of letting the oldest go.
@@ -342,17 +345,20 @@ export default function RootLayout(props: AppProps & { standalone?: boolean; ass
                       else openGraph(sessionId);
                     } : undefined}
                     graphOpen={graphOpen}
-                    sessionCount={sessionCount}
+                    sessionCount={sessionCount - deleting}
                     isPackageMode={embedded}
                     allowPicker={allowPicker}
                   />
                 </LivePresenter>
               </div>
             )}
-            <StorageBanner
-              top={navBarHeight + 12}
-              onOpenSessions={handleOpenSessionsForEditing}
-            />
+            {!sessionPanel && <SessionDeletionNotice floating />}
+            {!deleting && (
+              <StorageBanner
+                top={navBarHeight + 12}
+                onOpenSessions={handleOpenSessionsForEditing}
+              />
+            )}
             <NoticeBanner
               top={navBarHeight + 12}
               onReviewSessions={() => {

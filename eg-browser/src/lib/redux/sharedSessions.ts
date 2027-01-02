@@ -86,6 +86,15 @@ function historyOf(root: Root) {
   return history.present ? history : { past: [], present: history, future: [] };
 }
 
+// Other tabs can still edit a session during the deletion grace period.
+export function updatedSessionId(event: StorageEvent, storeId: string) {
+  if (event.storageArea !== deviceStorage() || !event.newValue) return;
+  const root = "persist:" + storeId;
+  for (const start of [prefix(root), labelPrefix(root)]) {
+    if (event.key?.startsWith(start)) return event.key.slice(start.length);
+  }
+}
+
 // A session removed in another tab can still be downloaded from this tab.
 // Moving an older record out of the root is not a deletion.
 export function removedActiveSession(event: StorageEvent, storeId: string, id: string) {

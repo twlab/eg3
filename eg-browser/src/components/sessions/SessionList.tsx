@@ -5,9 +5,7 @@ import { siteConfig } from "@/lib/siteConfig";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
 import {
   BrowserSession,
-  deleteSessions,
   selectCurrentSessionId,
-  selectSessions,
   upsertSession,
   updateSession,
   selectCurrentSession,
@@ -35,7 +33,8 @@ import {
   setSessionEditMode,
   setSessionListTab,
 } from "@/lib/redux/slices/navigationSlice";
-import { requestStorageRecheck } from "@/lib/redux/slices/utilitySlice";
+import { selectVisibleSessions, stageSessionDeletion } from "@/lib/redux/sessionDeletion";
+import SessionDeletionNotice from "./SessionDeletionNotice";
 import "./sessions.css";
 import EmptyView from "../ui/empty/EmptyView";
 import useGenome from "@/lib/hooks/useGenome";
@@ -55,7 +54,7 @@ export default function SessionList({
   showImportSessionButton?: boolean;
 }) {
   const dispatch = useAppDispatch();
-  const sessions = useAppSelector(selectSessions);
+  const sessions = useAppSelector(selectVisibleSessions);
   const currentSession = useAppSelector(selectCurrentSession);
   const currentSessionId = useAppSelector(selectCurrentSessionId);
   const sortPreference = useAppSelector(selectSessionSortPreference);
@@ -152,11 +151,7 @@ export default function SessionList({
       setIsConfirmingBulkDelete(true);
       return;
     }
-    dispatch(deleteSessions(selectedIds));
-    // Clearing space by hand is as good an answer to the storage-full banner as
-    // letting it prune for you — so re-test, and let the result decide whether
-    // the banner has anything left to say.
-    dispatch(requestStorageRecheck());
+    dispatch(stageSessionDeletion(selectedIds));
     setSelectedIds([]);
     setIsConfirmingBulkDelete(false);
   };
@@ -167,7 +162,7 @@ export default function SessionList({
   // Switch Session heads the list and owns Edit.
   const isTabbed = !deviceOnly && !!currentSession?.genomeId;
 
-  const selectionBar = editMode ? (
+  const selectionBar = editMode && selectableIds.length ? (
     <SelectionActionBar
       selectedCount={selectedIds.length}
       allSelected={allSelected}
@@ -179,6 +174,7 @@ export default function SessionList({
 
   return (
     <div ref={containerRef} className={deviceOnly ? "relative" : "flex flex-col h-full relative"}>
+      {!deviceOnly && <SessionDeletionNotice />}
       {!isTabbed && selectionBar ? (
         <div className="px-3 pt-2">{selectionBar}</div>
       ) : null}

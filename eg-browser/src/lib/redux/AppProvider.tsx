@@ -1,8 +1,9 @@
 import { Provider } from "react-redux";
 import { PersistGate } from "redux-persist/integration/react";
-import { createAppStore, getOrCreateStore, StoreConfig } from "./createStore";
+import { createAppStore, getOrCreateStore, type AppDispatch, StoreConfig } from "./createStore";
 import { useEffect, useMemo } from "react";
-import { removedActiveSession } from "./sharedSessions";
+import { keepUpdatedSession, watchSessionDeletion } from "./sessionDeletion";
+import { removedActiveSession, updatedSessionId } from "./sharedSessions";
 import { showNotice } from "./slices/utilitySlice";
 
 export interface AppProviderProps {
@@ -22,6 +23,10 @@ export default function AppProvider({
     if (!storeId && !enablePersistence) return createAppStore({ enablePersistence: false });
     return getOrCreateStore({ storeId: storeId || "eg3-embed", enablePersistence });
   }, [storeId, enablePersistence]);
+
+  useEffect(() => watchSessionDeletion(store, () => {
+    void persistor?.flush();
+  }), [store, persistor]);
 
   // redux-persist throttles writes. Flush a just-edited view even when
   // the user refreshes immediately to retry a slow track.
@@ -51,8 +56,14 @@ export default function AppProvider({
       if (document.visibilityState === "hidden") flush();
     };
     const onStorage = (event: StorageEvent) => {
-      const id = store.getState().browser.present.currentSession;
-      if (id && removedActiveSession(event, storeId || "eg3-embed", id)) {
+      const state = store.getState();
+      const key = storeId || "eg3-embed";
+      if (state.navigation.pendingDeletion) {
+        const updated = updatedSessionId(event, key);
+        if (updated) (store.dispatch as AppDispatch)(keepUpdatedSession(updated));
+      }
+      const id = state.browser.present.currentSession;
+      if (id && removedActiveSession(event, key, id)) {
         store.dispatch(showNotice({
           level: "error",
           message: "This session was deleted in another tab. Download or duplicate this view before reloading to keep your changes.",

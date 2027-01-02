@@ -16,6 +16,35 @@ type Issue = { key: string; message: string; handle?: FileSystemFileHandle };
 type Snapshot = { key: string; groups: StoredGroup[]; tracks: FileGroup[]; issues: Issue[]; error?: string };
 const empty: Snapshot = { key: "", groups: [], tracks: [], issues: [] };
 
+// Closing or refreshing a tab can interrupt an asynchronous IndexedDB
+// delete. Remember only the exact key to retry, never a file, handle or URL.
+// Separate markers let different tabs finish cleanup independently.
+const cleanupPrefix = "eg3:forgetFiles:";
+
+function interruptedDeletes() {
+  try {
+    return Object.keys(localStorage)
+      .filter(key => key.startsWith(cleanupPrefix))
+      .map(key => key.slice(cleanupPrefix.length));
+  } catch {
+    return [];
+  }
+}
+
+async function removeFiles(keys: string[]) {
+  try {
+    for (const key of keys) localStorage.setItem(cleanupPrefix + key, "1");
+  } catch {
+    // A full or blocked localStorage must not prevent the IndexedDB delete.
+  }
+  await forgetGroups(keys);
+  try {
+    for (const key of keys) localStorage.removeItem(cleanupPrefix + key);
+  } catch {
+    // Deleting an already absent key on the next visit is harmless.
+  }
+}
+
 // The local session list is shared across tabs. Delete only sessions actually
 // removed by this store, never other tabs' records found in the database.
 function useCleanup(enabled: boolean) {
@@ -24,14 +53,22 @@ function useCleanup(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
     let previous = store.getState().browser.present.sessions;
+    const cleanup = (keys: string[]) => {
+      if (keys.length) void removeFiles(keys).catch(() => {
+        setError("Could not remove remembered files. Check this site's storage settings.");
+      });
+    };
+    const retry = interruptedDeletes();
+    if (retry.length) {
+      const live = new Set(previous.ids.map(id => sessionKey(previous.entities[id]!)));
+      cleanup(retry.filter(key => !live.has(key)));
+    }
     return store.subscribe(() => {
       const next = store.getState().browser.present.sessions;
       if (previous.ids === next.ids) return;
       const removed = previous.ids.filter(id => !next.entities[id]).map(id => sessionKey(previous.entities[id]!));
       previous = next;
-      if (removed.length) void forgetGroups(removed).catch(() => {
-        setError("Could not remove remembered files. Check this site's storage settings.");
-      });
+      cleanup(removed);
     });
   }, [enabled, store]);
   return error;

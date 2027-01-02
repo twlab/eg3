@@ -28,6 +28,7 @@ import { selectSessionEditMode } from "@/lib/redux/slices/navigationSlice";
 import Session from "../root-layout/tabs/apps/destinations/Session";
 import ImportSession from "./ImportSession";
 import OnlineSessionPanel from "./OnlineSessionPanel";
+import SessionDeletionNotice from "./SessionDeletionNotice";
 import SessionList from "./SessionList";
 import {
   button,
@@ -72,6 +73,7 @@ export default function AccountDialog({
         </button>
       )}
     >
+      <SessionDeletionNotice />
       {account ? (
         <MySessions local={local} key={account.sub} account={account} close={close} />
       ) : (

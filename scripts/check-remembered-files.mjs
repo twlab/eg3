@@ -217,6 +217,16 @@ async function exercise(page, linkedFile, dir) {
     await page.reload();
     await page.getByRole("button", { name: /Previous sessions/ }).click();
     const previous = page.locator(".eg-session-row").filter({ hasText: "Renamed example" });
+    // Undo must retain the actual remembered DNA and gene files, even after
+    // a reload that discards all live File objects and readers.
+    await button("Select sessions").click();
+    await previous.getByRole("checkbox").check();
+    await button("Delete (1)").click();
+    await button("Confirm delete (1)").click();
+    await button("Undo deletion").press("Enter");
+    await previous.waitFor();
+    await page.reload();
+    await page.getByRole("button", { name: /Previous sessions/ }).click();
     await previous.getByRole("button", { name: /^Open / }).first().click();
     await region.filter({ hasText: "ctgA:11-85" }).waitFor();
     await checkDna();

@@ -294,14 +294,29 @@ async function checkTabRecovery(human, mouse, site, newTab) {
   await mouse.getByText("Switch Session", { exact: true }).click();
   await mouse.locator(".eg-session-row").filter({ hasText: "hg38" }).click();
   await region(mouse).filter({ hasText: humanPosition }).waitFor();
-  const button = name => mouse.getByRole("button", { name, exact: true });
-  await button("Sessions").click();
-  await button("Select sessions").click();
-  await button("Select All").click();
-  await button("Delete (1)").click();
-  await button("Confirm delete (1)").click();
+  const button = (page, name) => page.getByRole("button", { name, exact: true });
+  async function confirmDeletion(page, count) {
+    await button(page, "Select All").click();
+    await button(page, `Delete (${count})`).click();
+    await button(page, `Confirm delete (${count})`).click();
+  }
+  const mm10 = mouse.locator(".eg-session-row").filter({ hasText: "mm10" });
+  const deletionAlert = human.getByRole("alert").filter({ hasText: "deleted in another tab" });
+  await button(mouse, "Sessions").click();
+  await button(mouse, "Select sessions").click();
+  await mm10.waitFor();
+  await confirmDeletion(mouse, 1);
+  await mm10.waitFor({ state: "hidden" });
+  assert.equal(await deletionAlert.count(), 0, "Pending deletion should stay local to the initiating tab");
+  assert.ok(await button(mouse, "Undo deletion").evaluate(element => element === document.activeElement));
+  await mouse.keyboard.press("Enter");
+  await mm10.getByTitle(mousePosition, { exact: true }).waitFor();
+  await confirmDeletion(mouse, 1);
+  await button(mouse, "Delete now").waitFor();
+  assert.equal(await deletionAlert.count(), 0, "Undo should leave the other tab untouched");
+  await button(mouse, "Delete now").click();
   await flush(mouse);
-  await human.getByRole("alert").filter({ hasText: "deleted in another tab" }).waitFor();
+  await deletionAlert.waitFor();
   assert.equal(await region(human).innerText(), mousePosition);
   console.log("Passed independent tab reloads, shared local sessions and cross-tab deletion warning.");
 
@@ -344,4 +359,32 @@ async function checkTabRecovery(human, mouse, site, newTab) {
   await copies.first().waitFor();
   assert.equal(await copies.count(), 2, "Keep just the original and one independent copy");
   console.log("Passed concurrent edits to the same session and immediate reload in both tabs.");
+
+  // Undo must still work after closing the panel, even with no rows left.
+  await button(picker, "Select sessions").click();
+  await confirmDeletion(picker, 2);
+  await copies.first().waitFor({ state: "hidden" });
+  await picker.keyboard.press("Escape");
+  await picker.getByRole("region", { name: "Sessions", exact: true }).waitFor({ state: "hidden" });
+  await button(picker, "Undo deletion").click();
+  await picker.getByRole("button", { name: /Previous sessions/ }).click();
+  for (const position of targets) {
+    await copies.getByTitle(position, { exact: true }).waitFor();
+  }
+  assert.equal(await copies.count(), 2, "Undo should restore both distinct views exactly once");
+  console.log("Passed local deletion undo in the session list and after closing the panel.");
+
+  // A save in another tab during the countdown protects just that row.
+  await button(picker, "Select sessions").click();
+  await confirmDeletion(picker, 2);
+  const writer = tabs[ids.indexOf(original)];
+  const revised = await zoom(writer);
+  await flush(writer);
+  await picker.getByRole("status").filter({ hasText: "Another tab updated" }).waitFor();
+  await button(picker, "Delete now").click();
+  await picker.reload();
+  await picker.getByRole("button", { name: /Previous sessions/ }).click();
+  await copies.getByTitle(revised, { exact: true }).waitFor();
+  assert.equal(await copies.count(), 1);
+  console.log("Passed protection of a concurrent save during bulk deletion.");
 }
