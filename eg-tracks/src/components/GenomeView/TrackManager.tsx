@@ -288,7 +288,6 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   const requestedRegion = useRef(viewRegion);
   const curGenomeConfig = useRef<any>(null);
   const useFineModeNav = useRef(false);
-  const lastSelectedTool = useRef<string | null>("Drag");
   const dragOn = useRef(true);
   const prevWindowWidth = useRef<number>(0);
   const windowWidthRef = useRef<number>(windowWidth);
@@ -414,10 +413,13 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
   const [messageData, setMessageData] = useState<{ [key: string]: any }>({});
   const [trackComponents, setTrackComponents] = useState<Array<any>>([]);
   const [isShowingEditMenu, setIsShowingEditMenu] = useState(false);
-  const [selectedTool, setSelectedTool] = useState<{ [key: string]: any }>({
-    isSelected: false,
-    title: "none",
-  });
+  // The toolbar is authoritative even while a track is still loading. A
+  // completed fetch must never restore the mode captured by an older render.
+  const selectedTool = useMemo(() => ({
+    title: tool.tool,
+    isSelected: tool.tool === Tool.Zoom || tool.tool === Tool.Highlight || tool.tool === Tool.Reorder,
+  }), [tool.tool]);
+  const selectionArea = useRef<HTMLDivElement>(null);
   const [draw, setDraw] = useState<{ [key: string]: any }>({});
 
   const highlightContext: NavigationContext = (userViewRegion ?? viewRegion)?.getNavigationContext()
@@ -3045,10 +3047,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
 
     return base + gapBases;
   }
-  function toolSelect(toolTitle: string) {
-    const newSelectedTool: { [key: string]: any } = {};
-    newSelectedTool["isSelected"] = false;
-
+  function navigate(toolTitle: string) {
     if (toolTitle === Tool.PanLeft) {
       onRegionSelected(
         Math.round(bpX.current - bpRegionSize.current),
@@ -3073,26 +3072,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
         res._endBase as number,
         toolTitle,
       );
-    } else if (tool.tool === Tool.Drag) {
-      newSelectedTool.isSelected = false;
-    } else {
-      if (
-        tool.tool &&
-        tool.tool !== Tool.highlightMenu &&
-        tool.tool !== Tool.ReorderMany &&
-        tool.tool !== Tool.History
-      ) {
-        newSelectedTool.isSelected = true;
-      }
     }
-
-    newSelectedTool["title"] = toolTitle;
-
-    // One-shot navigation must not change how the next pointer drag behaves.
-    if (toolTitle === tool.tool) isToolSelected.current = newSelectedTool.isSelected;
-    updateScrollFreeze();
-
-    return newSelectedTool;
   }
   // MARK: InitState
   // state management functions
@@ -3367,23 +3347,6 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
         preloadedTracks.current.clear();
         preload.current = false;
         initialLoad.current = false;
-        setSelectedTool((prevState) => {
-          if (
-            tool.tool &&
-            (tool.tool === Tool.Reorder ||
-              tool.tool === Tool.Highlight ||
-              tool.tool === Tool.Zoom)
-          ) {
-            const newSelectedTool = toolSelect(tool.tool);
-            return newSelectedTool;
-          } else {
-            return {
-              isSelected: false,
-              title: Tool.Drag,
-            };
-          }
-        });
-
         selectedTracks.current = {};
         for (const track of trackManagerState.current.tracks) {
           if (track.isSelected) selectedTracks.current[track.id] = "";
@@ -3702,33 +3665,27 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
     };
   }, [trackComponents, windowWidth]);
 
-  useEffect(() => {
-    if (!initialLoad.current) {
-      const toggleTool = tool.tool;
+  useLayoutEffect(() => {
+    if (selectedTool.title === Tool.Drag) dragOn.current = true;
+    if (selectedTool.title === null) dragOn.current = false;
+    isToolSelected.current = selectedTool.isSelected;
+    updateScrollFreeze();
 
-      if (tool.tool === "Drag") {
-        dragOn.current = true;
-      } else if (lastSelectedTool.current === "Drag" && toggleTool === null) {
-        dragOn.current = false;
-      }
-      if (toggleTool !== null) {
-        lastSelectedTool.current = toggleTool;
-        setSelectedTool(toolSelect(toggleTool));
-      } else {
-        dragOn.current = false;
-        isToolSelected.current = false;
-        setSelectedTool({
-          isSelected: false,
-          title: null,
-        });
-      }
-      updateScrollFreeze();
-    }
-  }, [tool.tool]);
+    // The sticky overlay has no layout height of its own. Keep it aligned
+    // as rows finish drawing, including a tool chosen before the first row.
+    const area = selectionArea.current;
+    const wrapper = trackWrapperRef.current;
+    if (!area || !wrapper) return;
+    const syncHeight = () => { area.style.height = wrapper.offsetHeight + "px"; };
+    syncHeight();
+    const observer = new ResizeObserver(syncHeight);
+    observer.observe(wrapper);
+    return () => observer.disconnect();
+  }, [selectedTool]);
 
   useEffect(() => {
     if (!initialLoad.current && tool.actionTool) {
-      toolSelect(tool.actionTool);
+      navigate(tool.actionTool);
     }
   }, [tool.actionCount]);
 
@@ -4690,11 +4647,9 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                         selectedTool={selectedTool}
                       >
                         <div
+                          ref={selectionArea}
                           data-eg-selection-area={selectedTool.title}
                           style={{
-                            height: block.current
-                              ? block.current?.getBoundingClientRect().height
-                              : 0,
                             zIndex: 3,
                             width: `${windowWidth + legendWidth}px`,
                           }}

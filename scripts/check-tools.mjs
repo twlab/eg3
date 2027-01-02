@@ -108,6 +108,7 @@ async function checkTouch(viewport, scrollMode) {
   };
   assert.ok(span(zoomed) > 0 && span(zoomed) < span(initial), zoomed);
   await button("Highlight").tap();
+  await button("Highlight", { pressed: true }).waitFor();
   const highlight = overlay("Highlight");
   await highlight.waitFor();
   const plot = await highlight.boundingBox();

@@ -11,6 +11,7 @@
 }
 .eg-tool-set { gap: 2px; }
 .eg-tool-set button, .eg-select-all {
+  touch-action: manipulation;
   min-width: 30px;
   height: 29px;
   gap: 5px;

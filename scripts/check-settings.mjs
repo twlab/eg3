@@ -86,10 +86,19 @@ try {
     await page.emulateMedia({ reducedMotion: "reduce" });
     assert.equal(await checkCentered(true), "none");
     await page.emulateMedia({ reducedMotion: null });
+    // A slow track must not gate a tool switch or restore the previous tool.
+    const tools = page.locator(".eg-view-tools");
+    for (const name of ["Zoom", "Highlight"]) {
+      await tools.getByRole("button", { name, exact: true }).click();
+      await tracks.locator(`[data-eg-selection-area="${name}"]`).waitFor();
+      assert.equal(await repeat.getAttribute("aria-busy"), "true");
+    }
   } finally {
     pending.resolve();
   }
   await spinner.waitFor({ state: "detached" });
+  await tracks.locator('[data-eg-selection-area="Highlight"]').waitFor();
+  await button("Drag").click();
   assert.equal(await repeat.getAttribute("aria-busy"), "false");
   await page.waitForLoadState("networkidle");
   await checkError();
