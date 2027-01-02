@@ -107,6 +107,31 @@ async function checkTrackPreview(page, included, checkTabs = false) {
   assert.equal(await toggle.getAttribute("aria-expanded"), "false");
 }
 
+async function checkRemoteAccess(page, probes, publicUrl) {
+  const preview = page.locator(".eg-share-preview");
+  await preview.getByRole("button", { name: /Track preview/i }).click();
+  const check = preview.getByRole("button", { name: "Check access", exact: true });
+  const retry = preview.getByRole("button", { name: "Check again", exact: true });
+  await check.waitFor();
+  const rows = preview.locator("li bdi");
+  const labels = await rows.allInnerTexts();
+  assert.deepEqual(probes, [], "Opening a preview must not check remote files");
+  await check.press("Enter");
+  await retry.waitFor();
+  assert.match(await preview.innerText(), /404/);
+  assert.doesNotMatch(await preview.innerHTML(), /tracks\.example\.test|private-token/);
+  await preview.getByRole("button", { name: "Show issues (1)", exact: true }).click();
+  assert.equal(await preview.locator("li").count(), 1);
+  assert.match(await preview.locator("li").innerText(), /Public signal/);
+  await retry.click();
+  await retry.waitFor();
+  await preview.locator("li").filter({ hasText: "Public signal" }).filter({ hasText: /\bReachable\b/i }).waitFor();
+  assert.doesNotMatch(await preview.innerText(), /404/);
+  assert.deepEqual(await rows.allInnerTexts(), labels, "Retry restores both included and omitted tracks");
+  assert.doesNotMatch(await preview.innerHTML(), /tracks\.example\.test|private-token/);
+  assert.deepEqual(probes, [publicUrl, publicUrl], "Only the public file should be checked once per click");
+}
+
 async function checkBuilderRetention(page, offlineContext) {
   const { button, checkbox, region, checkGenes, checkDna, settings } = fileControls(page);
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -219,12 +244,30 @@ async function checkBuilderRetention(page, offlineContext) {
   // The disconnected track is still omitted. A URL used as a track label
   // belongs in the guest snapshot, but must not appear in the preview.
   const url = "https://tracks.example.test/signal.bw?key=private-token";
+  const publicUrl = "https://tracks.example.test/public.bw";
+  const probes = [];
+  await page.route("https://tracks.example.test/**", route => {
+    const request = route.request();
+    // Ordinary bigWig reads still go through the offline context.
+    if (request.headers().range !== "bytes=0-0") return route.fallback();
+    probes.push(request.url());
+    assert.equal(request.method(), "GET");
+    assert.equal(request.headers().referer, undefined);
+    const headers = { "access-control-allow-origin": "*" };
+    if (probes.length === 1) return route.fulfill({ status: 404, headers, body: "private-token" });
+    return route.fulfill({ status: 206, body: Buffer.from([0]), headers: {
+      ...headers, "access-control-expose-headers": "Content-Range", "content-range": "bytes 0-0/1024",
+    } });
+  });
   await button("Tracks").click();
   await button("Remote Tracks").click();
-  await page.getByLabel("File URL", { exact: true }).fill(url);
-  await page.getByPlaceholder("My track", { exact: true }).fill(url);
-  await button("Add Track").click();
-  await page.getByRole("status").filter({ hasText: "Track added" }).waitFor();
+  for (const [file, label] of [[url, url], [publicUrl, "Public signal"]]) {
+    if (file === publicUrl) await button("Add New").click();
+    await page.getByLabel("File URL", { exact: true }).fill(file);
+    await page.getByPlaceholder("My track", { exact: true }).fill(label);
+    await button("Add Track").click();
+    await page.getByRole("status").filter({ hasText: "Track added" }).waitFor();
+  }
   await button("Close").click();
   const saves = [];
   await page.route(apiUrl + "/sessions", route => {
@@ -235,13 +278,15 @@ async function checkBuilderRetention(page, offlineContext) {
   });
   await button("Sessions").click();
   await button("Save/Load Session").click();
-  await checkTrackPreview(page, 2);
+  await checkTrackPreview(page, 3);
+  await checkRemoteAccess(page, probes, publicUrl);
   assert.equal(saves.length, 0, "Previewing a guest save must not contact the service");
   await button("Save online").click();
   await page.getByLabel("Session link", { exact: true }).waitFor();
   assert.equal(saves.length, 1);
-  assert.deepEqual(saves[0].map(t => t.type.toLowerCase()), ["ruler", "bigwig"]);
-  assert.equal(saves[0][1].url, url);
+  assert.deepEqual(saves[0].map(t => t.type.toLowerCase()), ["ruler", "bigwig", "bigwig"]);
+  assert.deepEqual(saves[0].slice(1).map(t => t.url), [url, publicUrl]);
+  assert.equal(probes.length, 2, "Saving must not run the check again");
 }
 
 async function exercise(page, linkedFile, dir) {

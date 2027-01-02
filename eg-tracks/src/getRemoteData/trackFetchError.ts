@@ -1,3 +1,6 @@
+export const CORS_GUIDE =
+  "https://epgg.github.io/tracks/file-tracks#configure-your-web-server-to-enable-cors";
+
 // A failed cross-origin fetch can look identical to DNS, TLS or connectivity
 // failures. Do not diagnose CORS from a generic fetch rejection alone.
 export const NETWORK_ERROR = "Possible CORS or network error";

@@ -1,12 +1,10 @@
 import {
+  CORS_GUIDE,
   LOCAL_FILE_REQUIRED,
   LOCAL_TEXT_FILE_REQUIRED,
   NETWORK_ERROR,
   ZOOM_REQUIRED,
 } from "../../../getRemoteData/trackFetchError";
-
-const corsGuide =
-  "https://epgg.github.io/tracks/file-tracks#configure-your-web-server-to-enable-cors";
 
 export function TrackFetchError({
   message,
@@ -93,7 +91,7 @@ export function TrackFetchError({
         </button>
         {message === NETWORK_ERROR && (
           <a
-            href={corsGuide}
+            href={CORS_GUIDE}
             target="_blank"
             rel="noopener noreferrer"
             style={{ color: "#0756a3", textDecoration: "underline" }}

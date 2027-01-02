@@ -7,33 +7,12 @@ import BigSourceWorker from "./BigSourceWorker";
 import BigBedFeatureSource from "./BigBedFeatureSource";
 import { ZOOM_REQUIRED } from "./trackFetchError";
 import { mainThreadReaders } from "./mainThreadReaders";
-import { resolveTrackUrl, withTimeout } from "./readerRequest";
+import { BED_OR_TABIX, resolveTrackUrl, withTimeout } from "./readerRequest";
 
 const apiConfigMap = { WashU: "https://lambda.epigenomegateway.org/v3" };
 
 // Track types grouped by the data source they fetch through. A type only needs
 // to appear in one set; getRemoteData uses these to pick the fetch strategy.
-const BED_OR_TABIX = new Set([
-  "bed",
-  "bedcolor",
-  "hammock",
-  "pairwise",
-  "snv",
-  "snv2",
-  "omero4dn",
-  "omeroidr",
-  "bedgraph",
-  "qbed",
-  "dbedgraph",
-  "modbed",
-  "refbed",
-  "matplot",
-  "categorical",
-  "longrange",
-  "longrangecolor",
-  "methylc",
-  "genomealign",
-]);
 const BIG = new Set(["boxplot", "bigwig", "dynseq", "biginteract"]);
 const BIGBED = new Set(["bigbed", "bigbedcolor", "biggenepred", "rgbpeak"]);
 const JASPAR = new Set(["jaspar"]);

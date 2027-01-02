@@ -157,7 +157,7 @@ Use the same method each time. Google and email sign-in can create separate acco
 
 ### Save and reopen a private session
 
-Expand [**Track preview for next save**](share-settings-help.md#track-preview) under **Current view** to check the tracks you would save now. This list follows your edits. A previously saved link still opens the last online version until you choose **Update online**.
+Expand [**Track preview for next save**](share-settings-help.md#track-preview) under **Current view** to check the tracks you would save now. This list follows your edits. Choose [**Check access**](share-settings-help.md#check-access) to test remote data and index files before saving. A previously saved link still opens the last online version until you choose **Update online**.
 
 1. Choose **My sessions** on the top bar. Under **Current view**, enter an optional name and click **Save privately**. When working from a guest or shared link, choose **Save a private copy** instead. The original link stays unchanged.
 2. Choose **Online** to list your saved sessions. Click **Open** to load the latest version in a separate local session.
@@ -203,7 +203,7 @@ If **Save online** appears, you can share a guest session without an account. **
 Guest sessions expire **90 days after creation**. Updates keep the original expiry. You cannot delete the online session or revoke its link. At expiry the link stops working, although storage cleanup can take longer. Check for private data, restricted URLs and access tokens before saving. Share the link only with people you trust.
 :::
 
-1. Open **Sessions → Save/Load Session**. Expand [**Track preview for next save**](share-settings-help.md#track-preview) to review included and omitted tracks. Give the session a name if you like, then click **Save online**.
+1. Open **Sessions → Save/Load Session**. Expand [**Track preview for next save**](share-settings-help.md#track-preview) to review included and omitted tracks. You can [check remote files and indexes](share-settings-help.md#check-access) before saving. Give the session a name if you like, then click **Save online**.
 
    ![The guest panel offers Save online for a shared session and Download current session for a file on disk](./img/manage-sessions-guest-save.png)
 
