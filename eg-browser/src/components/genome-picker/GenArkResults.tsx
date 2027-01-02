@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronRightIcon } from "@heroicons/react/24/outline";
 import { searchGenArk, type GenArkEntry } from "wuepgg3-track/src/genome-hub/genarkDirectory";
 import type { SiteCatalog } from "@/lib/genomeCatalog";
+import useDebounce from "@/lib/hooks/useDebounce";
 import "./genark.css";
 
 interface Props {
@@ -37,8 +38,11 @@ export default function GenArkResults({ source, query, opening, failed, onPick }
     directory?.forEach(entry => values.add(entry.clade));
     return [...values].sort();
   }, [directory]);
-  const matches = useMemo(() => directory ? searchGenArk(directory, query, clade) : [],
-    [directory, query, clade]);
+  // Defer the large directory scan, but retire stale choices immediately.
+  const settledQuery = useDebounce(query, 300);
+  const pending = query !== settledQuery;
+  const matches = useMemo(() => directory && !pending ? searchGenArk(directory, settledQuery, clade) : [],
+    [directory, settledQuery, clade, pending]);
   useEffect(() => { setStart(0); }, [query, clade]);
 
   if (error) return (
@@ -60,8 +64,10 @@ export default function GenArkResults({ source, query, opening, failed, onPick }
           ))}
         </select>
         <span role="status">
-          {matches.length ? number(start + 1) + "–" + number(end) + " of " : ""}
-          {number(matches.length)} {matches.length === 1 ? "assembly" : "assemblies"}
+          {pending ? "Searching…" : <>
+            {matches.length ? number(start + 1) + "–" + number(end) + " of " : ""}
+            {number(matches.length)} {matches.length === 1 ? "assembly" : "assemblies"}
+          </>}
         </span>
         {matches.length > pageSize && (
           <div className="genark-paging">
@@ -70,7 +76,7 @@ export default function GenArkResults({ source, query, opening, failed, onPick }
           </div>
         )}
       </div>
-      {!matches.length && <p className="genark-status">Try another species, assembly name or accession, or change the group.</p>}
+      {!pending && !matches.length && <p className="genark-status">Try another species, assembly name or accession, or change the group.</p>}
       {matches.slice(start, end).map(entry => (
         <div key={entry.id} className="genark-result">
           <button className="genark-choice" aria-busy={opening === entry.id}

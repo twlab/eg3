@@ -13,7 +13,6 @@ import { MovieProvider } from "@/lib/movieSources";
 import GenomePicker from "../genome-picker/GenomePicker";
 
 import TabView from "../ui/tab-view/TabView";
-import AddCustomGenome from "../genome-hub/AddCustomGenome";
 import ImportSession from "../sessions/ImportSession";
 import AccountDialog from "../sessions/AccountDialog";
 import { getAccount, subscribeAccount } from "@/lib/accountAuth";
@@ -96,6 +95,7 @@ import { shortcutTool } from "./shortcuts";
 const PangenomePanel = typeof __EG3_GRAPH_PANEL__ !== "undefined" && __EG3_GRAPH_PANEL__
   ? deferredTab(() => import("../pangenome/PangenomePanel")) : null;
 
+const AddCustomGenome = deferredTab(() => import("../genome-hub/AddCustomGenome"));
 const OpenHostedAssembly = lazy(() => import("../genome-hub/OpenHostedAssembly"));
 
 export default function RootLayout(props: AppProps & { standalone?: boolean; assemblyLink?: AssemblyLink }) {
@@ -285,7 +285,7 @@ export default function RootLayout(props: AppProps & { standalone?: boolean; ass
     <div className="flex items-center justify-center gap-4 p-6 text-sm">
       <span role="status">Opening genome…</span>
       <button type="button" className="underline" onClick={keepPreviousSession}>
-        Keep previous session
+        {sessionId ? "Keep previous session" : "Choose another genome"}
       </button>
     </div>
   );

@@ -327,6 +327,7 @@ export default function NavBar(props: NavBarProps) {
   const pair = _genomeConfig && !currentSession?.customGenome
     ? siteCatalog?.hprc?.find(sample => sample.assemblies.includes(_genomeConfig.id))
     : undefined;
+  const regionLabel = currentDisplayRegionModel?.currentRegionAsInput();
   const speciesImage = isPackageMode ? undefined : genomeLogoUrl?.logo;
   const imageUrl = speciesImage?.startsWith("http")
     ? speciesImage
@@ -409,12 +410,13 @@ export default function NavBar(props: NavBarProps) {
               <button
                 className="browser-menu-button region-button flex min-w-0 items-center gap-1 text-white"
                 title="Search for a gene, SNP or region"
+                aria-label={regionLabel + ", search for a gene, SNP or region"}
                 aria-expanded={currentTab === "regions"}
                 onClick={(event) => openTab("regions", event)}
               >
                 <MagnifyingGlassIcon className="size-4 shrink-0" />
                 <span className="truncate">
-                  {currentDisplayRegionModel.currentRegionAsInput()}
+                  {regionLabel}
                 </span>
               </button>
             )}
