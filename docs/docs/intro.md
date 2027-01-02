@@ -16,7 +16,15 @@ The **WashU Epigenome Browser** is a web-based genome browser for exploring geno
 
 This documentation describes the current generation of the Browser, available since 2025 at [https://epigenomegateway.wustl.edu/browser/](https://epigenomegateway.wustl.edu/browser/).
 
-## What's new in v64.11
+## What's new in v64.12
+
+**Follow both copies of a human genome.** In the Full browser, open **hg38 → Apps → [Pangenome](use-the-browser/apps.md#pangenome) → Open at MICB**. Drag the graph or scroll to zoom. The main browser follows the same region.
+
+- **Compare one CpG.** In the [PTPRN2 example](use-the-browser/apps.md#compare-cpgs-across-an-alu-insertion), pin a CpG to see its position and methylation on both paths. Use **Share view** to send a colleague the same comparison.
+- **Inspect an insertion.** At [MICB](use-the-browser/apps.md#check-insertion-boundaries), move the boundary by eight bases. Which two CpGs enter the interval and which two leave?
+- **Learn by example.** Watch the [seven short videos](https://www.youtube.com/playlist?list=PLURp6cXW8gkc) or [download the tutorial](https://github.com/twlab/eg-pangenome-demo/releases/tag/v1.0.0) for offline use.
+
+### Highlights from v64.11
 
 **Compare signals across 12 human promoters.** Open hg38 and try the [two-track heatmap example](use-the-browser/apps.md#compare-and-cluster-heatmaps) in **Apps → Gene Plot**. Cluster the rows by H3K4me3 and see how H3K27ac varies across the same promoters. Save one cluster as a new region set or [select points in Scatter Plot](use-the-browser/apps.md#create-a-set-from-selected-points).
 

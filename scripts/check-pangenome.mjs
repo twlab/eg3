@@ -38,6 +38,7 @@ export async function checkPangenome(browser, dist, site) {
     await button("Pangenome").click();
     await button("MICB").waitFor();
     await button("Open HPRC v2.1").waitFor();
+    await checkVideoGuides(pane);
     assert.equal(await pane.getByRole("link", { name: "Supported formats" }).getAttribute("href"),
       "https://epgg.github.io/use-the-browser/apps#supported-pangenome-files");
     assert.equal(await pane.getByRole("link", { name: "MICB tutorial" }).getAttribute("href"),
@@ -211,6 +212,13 @@ async function checkSharedView(context, link) {
   await tab.close();
 }
 
+async function checkVideoGuides(container) {
+  const link = container.getByRole("link", { name: "Video guides", exact: true });
+  assert.equal(await link.getAttribute("href"), "https://www.youtube.com/playlist?list=PLURp6cXW8gkc");
+  assert.equal(await link.getAttribute("target"), "_blank");
+  assert.match(await link.getAttribute("rel"), /noreferrer/);
+}
+
 async function checkNavigationHelp(page, pane) {
   const trigger = pane.getByRole("button", { name: "Pangenome navigation" });
   const help = pane.getByRole("dialog", { name: "Pangenome navigation" });
@@ -219,7 +227,8 @@ async function checkNavigationHelp(page, pane) {
   await trigger.press("Enter");
   await help.waitFor();
   assert.match(await help.innerText(), /Scroll up to zoom in/);
-  assert.equal(await help.getByRole("link").getAttribute("href"),
+  await checkVideoGuides(help);
+  assert.equal(await help.getByRole("link", { name: "Open navigation guide" }).getAttribute("href"),
     "https://epgg.github.io/use-the-browser/apps#navigate-from-either-view");
   assert.deepEqual(await pane.locator(".eg-pg-chart").boundingBox(), before);
   await page.keyboard.press("Escape");

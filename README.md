@@ -14,7 +14,7 @@ https://github.com/user-attachments/assets/a461ef19-b62d-4184-a420-77fdf8f4d119
 
 ## Pangenome
 
-In the Full browser, choose **hg38 → Apps → Pangenome → Open at MICB**. Follow the [illustrated tutorial](https://github.com/twlab/eg-pangenome-demo) to compare two haplotypes across HPRC releases. The tutorial includes a small graph and matching index for local use.
+In the Full browser, choose **hg38 → Apps → Pangenome → Open at MICB**. Follow the [illustrated tutorial](https://github.com/twlab/eg-pangenome-demo) to compare two haplotypes across HPRC releases. The [tutorial ZIP](https://github.com/twlab/eg-pangenome-demo/releases/tag/v1.0.0) includes a small graph and matching index for local use, a scored MICB exercise and [seven narrated lessons](https://www.youtube.com/playlist?list=PLURp6cXW8gkc).
 
 For your own GBZ-base graph, use [gbz-pathindex](https://github.com/twlab/gbz-pathindex) to build and verify a separate `.pathindex.db` file. EG3 can open the pair from disk or over HTTPS. The indexer runs independently of the browser.
 
@@ -63,11 +63,11 @@ For your own GBZ-base graph, use [gbz-pathindex](https://github.com/twlab/gbz-pa
 
 Mirror operators can download a ready-to-serve browser ZIP and its matching checksum from [GitHub Releases](https://github.com/twlab/eg3/releases). Maintainers can [prepare a release from the tested builds](docs/browser-release.md#github-release).
 
-Read the [v64.11.0 release notes](Version.md#64110) and use the [release checklist](docs/release-64.md) to test the candidate, preserve each site's settings and verify the rollout. The [official browser release guide](docs/browser-release.md) covers local preparation, publishing to both hosts and recovery. The [editable WashU GenomeHub catalog](https://github.com/twlab/eg3-genomes) has a separate publication workflow.
+Read the [v64.12.0 release notes](Version.md#64120) and use the [release checklist](docs/release-64.md) to test the candidate, preserve each site's settings and verify the rollout. The [official browser release guide](docs/browser-release.md) covers local preparation, publishing to both hosts and recovery. The [editable WashU GenomeHub catalog](https://github.com/twlab/eg3-genomes) has a separate publication workflow.
 
 ### Running a mirror
 
-Choose **Full** for a general-purpose mirror. It loads 3D and dynamic renderers on demand. **Basic** omits 3D, animation and movie export for a smaller distribution. Both keep standard tracks visible in mixed hubs.
+Choose **Full** for a general-purpose mirror. It loads the pangenome viewer, 3D and dynamic renderers on demand. **Basic** omits the graph viewer, 3D, animation and movie export for a smaller distribution. Both keep standard tracks visible in mixed hubs.
 
 In both mirror builds, the browser downloads the Tracks, Apps and Share panels on first use. The Hi-C and VCF readers load when a track needs them. Keep the complete `assets/` directory when deploying, including the files for features you rarely open. Existing tabs may still request assets from the previous release.
 

@@ -31,6 +31,8 @@ In the Full browser, open **hg38 → Apps → Pangenome**. Choose **Open HPRC v2
 
 Switch between **Linear**, **Tube**, **Variants** and **Sequence**. Select the **?** in the Pangenome header for [navigation help](#navigate-from-either-view). The graph follows a single chromosome interval up to 150 kb. **Go to MICB** returns to the example site. The separate **MICB** and **KIR3DL1** buttons under **Try HPRC release 1** use a small bundled graph with different donor contigs.
 
+**New to graph browsing?** Select **Video guides** on the opening panel or in the **?** navigation help for [seven narrated lessons](https://www.youtube.com/playlist?list=PLURp6cXW8gkc). To practice offline, download `eg-pangenome-demo-v1.0.0.zip` from the [tutorial release](https://github.com/twlab/eg-pangenome-demo/releases/tag/v1.0.0). Extract it and open `micb.html` for the scored exercise or `videos/index.html` for the captioned videos.
+
 ### Supported pangenome files
 
 | What you have | Format | Where to open it |
