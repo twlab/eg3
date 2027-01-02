@@ -570,6 +570,7 @@ button:hover {
 
 .browser-header button:focus-visible,
 .genome-picker-tabs button:focus-visible,
+.genome-catalog button:not(.genark-choice):focus-visible,
 .genome-tools button:focus-visible {
   outline: 2px solid #438de6;
   outline-offset: 1px;

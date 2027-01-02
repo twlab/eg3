@@ -137,12 +137,13 @@ const RegionsPanel: React.FC<RegionsPanelProps> = ({
           type="text"
           placeholder="e.g. chr1:1000-2000"
           aria-invalid={!!badInputMessage}
+          aria-describedby={badInputMessage ? regionInputId + "-error" : undefined}
           onChange={() => setBadInputMessage("")}
           onKeyDown={keyPress}
         />
-        <Button onClick={parseRegion} outlined>Go</Button>
+        <Button onClick={parseRegion} outlined>Go<span className="sr-only"> to region</span></Button>
       </div>
-      {badInputMessage && <p role="alert">{badInputMessage}</p>}
+      {badInputMessage && <p role="alert" id={regionInputId + "-error"}>{badInputMessage}</p>}
     </div>
   );
 };

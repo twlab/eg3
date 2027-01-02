@@ -70,7 +70,7 @@
 .eg-track-directory .track-row .track-type { width: auto; }
 .eg-track-directory :is(td, span).track-type { color: var(--panel-muted); }
 .eg-track-directory .track-action { width: var(--track-action-width); text-align: center; }
-.eg-track-directory .track-action :is(button, .track-added) {
+.eg-track-directory .track-action button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -82,10 +82,11 @@
   border-radius: 4px;
   font-weight: 600;
 }
-.eg-track-directory .track-action button:hover { background: var(--panel-bg); box-shadow: inset 0 0 0 1px currentColor; }
+.eg-track-directory .track-action button:not(.track-added):hover { background: var(--panel-bg); box-shadow: inset 0 0 0 1px currentColor; }
 .eg-track-directory .track-row button { width: 100%; }
+.eg-track-directory .track-row .track-action button:focus-visible { outline-offset: 1px; }
 .eg-track-directory .track-action .track-remove { color: #b33125; }
-.eg-track-directory .track-action .track-added { color: #18714d; }
+.eg-track-directory .track-action .track-added { color: #18714d; cursor: default; }
 [data-theme=dark] .eg-track-directory .track-action .track-remove { color: #fda69c; }
 [data-theme=dark] .eg-track-directory .track-action .track-added { color: #8cdeb4; }
 @container (max-width: 440px) {

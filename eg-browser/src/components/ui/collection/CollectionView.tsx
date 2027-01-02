@@ -50,6 +50,7 @@ export default function CollectionView<T extends { url?: string; type?: string; 
     const comparison = item.section === "Genome Comparison";
     const primaryOnly = comparison && isPrimaryGenome === false;
     const added = selectedIds?.has(item.id) || (comparison && selectedIds?.has(item.data.url));
+    const label = isPrimaryGenome === false ? `${item.title} (${item.genomeName})` : item.title;
 
     return (
       <li key={item.id} className="track-row">
@@ -61,20 +62,21 @@ export default function CollectionView<T extends { url?: string; type?: string; 
             <span className="track-type">{item.data.type || item.data.filetype}</span>
             {selectedIds && (
               <span className="track-action">
-                {added ? (
-                  <span className="track-added"><CheckIcon aria-hidden="true" />Added</span>
-                ) : (
-                  <button
-                    type="button"
-                    aria-label={`Add ${item.title}`}
-                    onClick={e => {
-                      e.stopPropagation();
-                      onSelect(item);
-                    }}
-                  >
-                    <PlusIcon aria-hidden="true" />Add
-                  </button>
-                )}
+                {/* Keep focus on the same button after adding, then skip it on future Tab presses. */}
+                <button
+                  type="button"
+                  className={added ? "track-added" : undefined}
+                  aria-label={`${added ? "Added" : "Add"} ${label}`}
+                  aria-disabled={added || undefined}
+                  tabIndex={added ? -1 : undefined}
+                  onClick={e => {
+                    e.stopPropagation();
+                    if (!added) onSelect(item);
+                  }}
+                >
+                  {added ? <CheckIcon aria-hidden="true" /> : <PlusIcon aria-hidden="true" />}
+                  {added ? "Added" : "Add"}
+                </button>
               </span>
             )}
           </>

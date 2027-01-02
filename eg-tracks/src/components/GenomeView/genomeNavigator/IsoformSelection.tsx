@@ -40,6 +40,7 @@ function TranscriptList({ genes, dark, simpleMode, onSelect }: {
 }) {
   const [preview, setPreview] = useState(0);
   const [limit, setLimit] = useState(PAGE);
+  const [focusIndex, setFocusIndex] = useState(-1);
   const current = genes[preview] ?? genes[0];
   const spans = new Map<string, { start: number; end: number }>();
   for (const { locus } of genes) {
@@ -66,7 +67,7 @@ function TranscriptList({ genes, dark, simpleMode, onSelect }: {
     </div>
     <div className="eg-iso-list">
       {genes.slice(0, limit).map((gene, i) => (
-        <button type="button" key={i} data-preview={current === gene}
+        <button type="button" key={i} autoFocus={i === focusIndex} data-preview={current === gene}
           onFocus={() => setPreview(i)} onMouseEnter={() => setPreview(i)}
           onClick={() => onSelect(gene)}>
           <span>
@@ -78,7 +79,11 @@ function TranscriptList({ genes, dark, simpleMode, onSelect }: {
         </button>
       ))}
       {genes.length > limit && <button type="button" className="eg-genes-more"
-        onClick={() => setLimit(n => n + PAGE)}>Show more isoforms ({genes.length - limit})</button>}
+        onClick={event => {
+          // The paging button can disappear. Continue at the first new transcript.
+          setFocusIndex(event.detail === 0 ? limit : -1);
+          setLimit(n => n + PAGE);
+        }}>Show more isoforms ({genes.length - limit})</button>}
     </div>
   </>;
 }
@@ -118,6 +123,9 @@ export default function IsoformSelection({
         {onBack && <button type="button" onClick={onBack}>‹ Results</button>}
         <strong>{trix && genes?.length && genes.every(g => g.name === genes[0].name) ? genes[0].name : geneName}</strong>
         {match && <span>{position(match.chr, match.hit.start, match.hit.end)}</span>}
+        <span aria-live="polite" className="eg-genes-hint">
+          {!!genes?.length && `${genes.length} isoform${genes.length === 1 ? "" : "s"} for ${geneName}. Select a transcript.`}
+        </span>
       </div>
       {failed ? <div role="alert">Could not load transcripts.{" "}
         {trix && "Check the BigBed name index and matching Trix files. "}

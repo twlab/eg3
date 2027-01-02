@@ -57,6 +57,7 @@ export async function checkStartup(browser, dist, site) {
         assert.ok(!scripts.some(file => /^(TrackManager|track-container)-/.test(path.basename(file))));
       } else {
         await page.locator(".TrackLegend-wrap").first().waitFor();
+        assert.equal(await page.locator(".region-button:focus").count(), 0, "Direct links leave focus alone");
         const position = await page.locator(".region-button").innerText();
         assert.equal(position.includes("chr1:11234-21234"), scenario === "site", position);
       }
@@ -71,6 +72,27 @@ export async function checkStartup(browser, dist, site) {
       const gzipBytes = [...new Set(scripts)].reduce((total, file) => total + gzipSync(readFileSync(file)).length, 0);
       const bytes = scripts.reduce((total, file) => total + statSync(file).size, 0);
       console.log(`Startup (${scenario}): ${bytes} JS bytes (${gzipBytes} gzip), ${files.length} fallback assemblies`);
+
+      if (scenario === "picker") {
+        // If the user has moved on by the time a remote assembly resolves,
+        // the old keyboard activation no longer authorizes a focus change.
+        const url = catalog + "hg38.json";
+        let release;
+        const paused = new Promise(resolve => { release = resolve; });
+        await page.route(url, async route => { await paused; return route.fallback(); }, { times: 1 });
+        const request = page.waitForRequest(url);
+        try {
+          await page.getByRole("button", { name: "hg38", exact: true }).press("Enter");
+          await request;
+          await page.locator('button[aria-busy=true]:focus').waitFor();
+          await page.keyboard.press("Shift+Tab");
+        } finally {
+          release();
+        }
+        await page.locator(".region-button").waitFor();
+        assert.equal(await page.locator(".region-button:focus").count(), 0);
+        assert.deepEqual(errors, []);
+      }
 
       if (scenario === "mirror") {
         // Navigating to a new link in the same tab must not re-fetch hg38.
@@ -175,5 +197,45 @@ async function checkFreshLink(page, site, hg38) {
   assert.equal(await page.locator(":focus").getAttribute("title"), "mm10");
   await page.keyboard.press("Enter");
   await page.locator(".assembly-button").filter({ hasText: "mm10" }).waitFor();
-  await page.getByRole("button", { name: /search for a gene, SNP or region/i }).first().waitFor();
+  const coordinates = page.locator(".region-button:focus-visible");
+  await coordinates.waitFor();
+  assert.match(await coordinates.getAttribute("aria-label"), /^mm10, .*find a region/i);
+
+  // Retry a failed keyboard selection from the header without returning
+  // to the picker trigger or focusing the old assembly's coordinates.
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Enter");
+  await search.waitFor();
+  await page.route(site + "assets/genomes/rn6-*.json", route => route.fulfill({ status: 503 }), { times: 1 });
+  await search.fill("rn6");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  const retry = page.getByRole("alert").getByRole("button", { name: "Retry" });
+  await retry.waitFor();
+  assert.equal(await page.locator(":focus").getAttribute("title"), "rn6");
+  await page.keyboard.press("Tab");
+  assert.ok(await retry.evaluate(node => node === document.activeElement));
+  await page.keyboard.press("Enter");
+  await coordinates.and(page.getByRole("button", { name: /^rn6,/ })).waitFor();
+  // The old picker stays mounted through its exit animation. Finish that
+  // transition before resizing and opening a second picker on the home page.
+  await page.locator(".eg-menu-anchor").waitFor({ state: "detached" });
+
+  // A mobile user with a keyboard can dismiss the menu from a child.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const menu = page.getByRole("button", { name: "Menu", exact: true });
+  await menu.press("Enter");
+  await page.keyboard.press("Tab");
+  await page.locator(".eg-mobile-menu button:focus").waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator(".eg-mobile-menu").waitFor({ state: "hidden" });
+  assert.ok(await menu.evaluate(node => node === document.activeElement));
+
+  await page.getByTitle("Back to genome selection").press("Enter");
+  await search.waitFor();
+  assert.ok(await search.evaluate(node => node === document.activeElement));
+  await search.fill("hg19");
+  await page.getByRole("button", { name: "hg19", exact: true }).click();
+  await page.locator(".region-button").waitFor();
+  assert.equal(await page.locator(".region-button:focus").count(), 0, "Pointer selection leaves focus alone");
 }

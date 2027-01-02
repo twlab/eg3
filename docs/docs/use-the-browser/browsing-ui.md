@@ -165,6 +165,12 @@ Click **Select** beside a step to return to it. **Clear History** empties the li
 
 ## Keyboard shortcuts
 
+To try a keyboard-only route from the home page, use **Tab** to move forward and **Shift+Tab** to move back.
+
+1. In **Search for a genome**, type `hg38`. Tab to the **hg38** result and press **Enter**. Focus moves to the coordinates in the top bar. Press **Enter** again to open **Find a region**.
+2. Type `TP53`. Use **↑** and **↓** to choose a matching gene and **Enter** to see its transcripts. **Tab** skips the suggestions and moves through the annotation controls. Tab to a transcript to preview it, then press **Enter** to jump. To dismiss suggestions or transcripts while typing, press **Esc** in the gene field. Press **Esc** again to close the panel.
+3. From the coordinates, Tab to **Tracks**. On narrow screens, open **Menu** first. Choose **Annotation Tracks**, Tab to the filter and type a track name. Tab to **Add** and press **Enter**. Focus stays on **Added** so you can confirm the change. Tab continues to the next available action.
+
 | Keys | Action |
 | --- | --- |
 | Alt+H or Alt+D | Drag tool |

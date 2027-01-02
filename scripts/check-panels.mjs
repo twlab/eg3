@@ -180,6 +180,7 @@ try {
   await snp.fill("rs123456789");
   await snp.press("Enter");
   await panel.getByRole("alert").waitFor();
+  assert.equal(await snp.getAttribute("aria-describedby"), await panel.getByRole("alert").getAttribute("id"));
   assert.equal(await location(44908822).count(), 0);
   assert.deepEqual(snpRequests, [hg38 + "rs7412", hg38 + "rs123456789"]);
 

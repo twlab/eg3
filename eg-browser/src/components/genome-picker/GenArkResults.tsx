@@ -1,3 +1,4 @@
+import { assemblyButton } from "./assemblyButton";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronRightIcon } from "@heroicons/react/24/outline";
 import { searchGenArk, type GenArkEntry } from "wuepgg3-track/src/genome-hub/genarkDirectory";
@@ -79,8 +80,7 @@ export default function GenArkResults({ source, query, opening, failed, onPick }
       {!pending && !matches.length && <p className="genark-status">Try another species, assembly name or accession, or change the group.</p>}
       {matches.slice(start, end).map(entry => (
         <div key={entry.id} className="genark-result">
-          <button className="genark-choice" aria-busy={opening === entry.id}
-            disabled={opening === entry.id} onClick={() => onPick(entry)}>
+          <button className="genark-choice" {...assemblyButton(opening === entry.id, () => onPick(entry))}>
             <span>
               <strong>{entry.name}</strong>
               {entry.legacy && <span className="genark-legacy" title="Superseded assembly">Legacy</span>}
@@ -95,7 +95,9 @@ export default function GenArkResults({ source, query, opening, failed, onPick }
           {failed === entry.id && (
             <div role="alert" className="genark-status">
               Couldn’t open {entry.id}. Its assembly files may be unavailable or incompatible.{" "}
-              <button onClick={() => onPick(entry)}>Retry</button>
+              <button {...assemblyButton(opening === entry.id, () => onPick(entry))}>
+                {opening === entry.id ? "Retrying…" : "Retry"}
+              </button>
             </div>
           )}
         </div>

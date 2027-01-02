@@ -23,6 +23,7 @@ export default function AnnotationTracks() {
   // The primary genome can arrive after the panel mounts. Remember only
   // explicit choices so it starts open, even on a cold catalog load.
   const [expanded, setExpanded] = useState(new Map<string, boolean>());
+  const [lastAdded, setLastAdded] = useState<{ id: string; message: string }>();
 
   const selectedIds = useMemo(() => {
     return new Set(
@@ -40,7 +41,7 @@ export default function AnnotationTracks() {
                 : genomeConfig?.name
                   ? genomeConfig.name
                   : "";
-          trackId = track.name + secondaryId;
+          trackId = (track.name || track.url) + secondaryId;
         }
         return trackId;
       }),
@@ -82,7 +83,7 @@ export default function AnnotationTracks() {
             // composite id (name + genome) so it matches the selectedIds key,
             // which disambiguates the same track name across genomes
             id: (track.name || track.url) + genomeName,
-            title: track.label ?? track.name,
+            title: track.label || track.name || track.url,
             data: track,
           }));
         }),
@@ -139,7 +140,7 @@ export default function AnnotationTracks() {
                   // composite id (name + genome) so it matches the selectedIds key,
                   // which disambiguates the same track name across genomes
                   id: (track.name || track.url) + genomeName,
-                  title: track.label ?? track.name,
+                  title: track.label || track.name || track.url,
                   data: track,
                 }));
               },
@@ -165,10 +166,17 @@ export default function AnnotationTracks() {
         tracks: [...session!.tracks, track],
       }),
     );
+    setLastAdded({
+      id: isGenomeAlignment(track) ? track.url : item.id,
+      message: `Added ${item.title} (${track.metadata.genome}).`,
+    });
   };
 
   return (
     <div className="eg-track-directory">
+      <span role="status" className="sr-only">
+        {lastAdded && selectedIds.has(lastAdded.id) && lastAdded.message}
+      </span>
       {combinedGenomeData.map((genomeData) => {
         const isPrimary = genomeData.genomeName === genomeConfig?.name;
         const isExpanded = expanded.get(genomeData.genomeName) ?? isPrimary;

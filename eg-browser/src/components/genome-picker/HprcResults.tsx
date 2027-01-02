@@ -1,3 +1,4 @@
+import { assemblyButton } from "./assemblyButton";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDownIcon } from "@heroicons/react/24/outline";
 import type { ITrackModel, SpeciesInfo } from "wuepgg3-track";
@@ -122,8 +123,7 @@ function Layers({ tracks, opening, onOpen }: {
           </label>
         ))}
       </div>
-      <button className="hprc-open" disabled={opening}
-        onClick={() => onOpen(included.map(item => item.track))}>
+      <button className="hprc-open" {...assemblyButton(opening, () => onOpen(included.map(item => item.track)))}>
         {opening ? "Opening…" : `Open comparison · ${included.length} HPRC tracks`}
       </button>
     </>
@@ -162,7 +162,7 @@ export default function HprcResults({ samples, selection, failed, onPick, onComp
                   const opening = selection?.id === id;
                   return (
                     <button key={id} aria-label={`${name} haplotype ${hap} · ${id}`}
-                      disabled={opening} onClick={() => onPick(sample, id)}>
+                      {...assemblyButton(opening, () => onPick(sample, id))}>
                       <span>Hap {hap}</span> {opening ? "Opening…" : id}
                     </button>
                   );
@@ -177,7 +177,9 @@ export default function HprcResults({ samples, selection, failed, onPick, onComp
             </div>
             {failed && sample.assemblies.includes(failed.id) && (
               <p className="genark-status" role="alert">UCSC assembly unavailable.{" "}
-                <button onClick={() => onPick(sample, failed.id)}>Retry</button>
+                <button {...assemblyButton(selection?.id === failed.id, () => onPick(sample, failed.id))}>
+                  {selection?.id === failed.id ? "Retrying…" : "Retry"}
+                </button>
               </p>
             )}
             {active && onCompare && (
