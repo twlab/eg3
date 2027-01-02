@@ -1,9 +1,10 @@
 import { createSelector } from "@reduxjs/toolkit";
 import { sessionKey } from "../rememberedFiles/tracks";
 import type { AppDispatch, AppStore, RootState } from "./createStore";
+import { unchangedForDeletion } from "./sharedSessions";
 import { deleteSessions, selectCurrentSessionId, selectSessions } from "./slices/browserSlice";
 import { setPendingDeletion } from "./slices/navigationSlice";
-import { requestStorageRecheck, showNotice } from "./slices/utilitySlice";
+import { showNotice } from "./slices/utilitySlice";
 
 export const undoSeconds = 15;
 export const selectPendingDeletion = (state: RootState) => state.navigation.pendingDeletion;
@@ -32,12 +33,30 @@ export const selectVisibleSessions = createSelector(
   },
 );
 
+function verifiedTargets(
+  dispatch: AppDispatch,
+  getState: () => RootState,
+  targets: ReturnType<typeof selectSessions>,
+) {
+  const rows = unchangedForDeletion(getState, targets);
+  const kept = targets.length - rows.length;
+  if (kept) {
+    dispatch(showNotice({
+      level: "info",
+      message: `We kept ${kept} ${kept === 1 ? "session" : "sessions"} that changed in another tab or could not be verified. ` +
+        "Open a new tab to review the latest saved views.",
+    }));
+  }
+  return rows;
+}
+
 export const stageSessionDeletion = (ids: string[]) =>
   (dispatch: AppDispatch, getState: () => RootState) => {
     const state = getState();
     const selected = new Set(ids);
-    const rows = selectVisibleSessions(state).filter(row =>
+    const targets = selectVisibleSessions(state).filter(row =>
       row.id !== selectCurrentSessionId(state) && selected.has(row.id));
+    const rows = verifiedTargets(dispatch, getState, targets);
     if (!rows.length) return;
     // A second batch extends the same Undo instead of losing the first.
     dispatch(setPendingDeletion({
@@ -65,9 +84,8 @@ export const keepUpdatedSession = (id: string) =>
 
 export const commitSessionDeletion = () =>
   (dispatch: AppDispatch, getState: () => RootState) => {
-    const rows = selectDeletingSessions(getState());
+    const rows = verifiedTargets(dispatch, getState, selectDeletingSessions(getState()));
     if (rows.length) {
-      dispatch(requestStorageRecheck());
       dispatch(deleteSessions(rows.map(row => row.id)));
     }
     dispatch(setPendingDeletion(null));

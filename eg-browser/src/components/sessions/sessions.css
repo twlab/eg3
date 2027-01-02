@@ -12,6 +12,14 @@
 .eg-session-picker { background: var(--panel-bg); border: 1px solid var(--panel-border); }
 .eg-session-account:hover, .eg-session-picker:hover { background: var(--panel-header); }
 
+.eg-session-file-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  justify-content: flex-end;
+  margin-left: auto;
+}
 /* Both the floating folder panel and the account dialog use these controls. */
 @container eg-panel (max-width: 430px) {
   .eg-backup-long { display: none; }

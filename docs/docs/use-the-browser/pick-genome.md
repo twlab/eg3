@@ -12,9 +12,9 @@ When you open the Browser without a link to a particular view, the start page of
 
 - **Choose a genome** lists the available genomes and lets you [try a project](#try-a-project).
 - **Add custom genome** lets you [open your FASTA and gene annotations together](#fasta-genes), [open a genome project](#genome-project) and group genomes into collections.
-- **Load a session** opens a [saved session file](manage-sessions.md).
+- **Load a session** opens a [downloaded session JSON](manage-sessions.md#load-a-session) or [restores a session backup ZIP](manage-sessions.md#restore-on-this-or-another-device).
 
-In the top bar, **Open 2022 browser** opens the previous version in a new tab. Use the theme switch for dark mode and **Previous sessions** to find local sessions. If you sign in, use **My sessions**.
+In the top bar, **Open 2022 browser** opens the previous version in a new tab. Use the theme switch for dark mode and **Previous sessions** to find local sessions. If signed in, choose **My sessions → On this device** for local sessions or **Online** for your [saved online views](manage-sessions.md#where-is-my-session).
 
 ![Choose a genome with the yeast and fly examples above the species cards](./img/pick-genome-start.png)
 
@@ -240,7 +240,7 @@ To change that choice or remember other files after opening, use **Tracks → Re
 
 ![The disconnected gene track offers to reopen its original annotation or all three indexed files](./img/reconnect-local-genes.png)
 
-**Privacy and backups.** This works on the same site and browser profile. Anyone using that profile can reopen the files. Copies and file permissions stay out of shared links and online sessions. Uncheck a group and save the remaining selection, or click **Forget all**. Files already open stay available until refresh. Deleting the local session also removes its saved files. Keep the originals or a [project ZIP](#genome-project) because clearing site data can erase saved copies.
+**Privacy and backups.** This works on the same site and browser profile. Anyone using that profile can reopen the files. Copies and file permissions stay out of shared links, online sessions and [downloaded session backups](manage-sessions.md#back-up-and-restore-local-sessions). Uncheck a group and save the remaining selection, or click **Forget all**. Files already open stay available until refresh. Deleting the local session also removes its saved files. Keep the originals or a [project ZIP](#genome-project) because clearing site data can erase saved copies.
 
 ### Save and open a genome project {#genome-project}
 

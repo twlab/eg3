@@ -16,7 +16,7 @@ To follow the first example, open **Human hg38** at `chr7:27100000-27250000`. Th
    - The region button (here `chr7:27100000-27250000`) opens **Find a region** to [jump to a gene, SNP or region](#jump-to-a-gene-snp-or-region).
    - [Tracks](tracks-menu.md) and [Apps](apps.md) open their respective menus.
    - [Settings, Share and Help](share-settings-help.md) sit beside the theme switch.
-   - **Sessions** opens the [session panel](manage-sessions.md). The folder icon changes to a cloud for linked online sessions. If you sign in, use **My sessions** to manage your views.
+   - **Sessions** lets you [reopen a local view, save online or download a file](manage-sessions.md#where-is-my-session). A cloud icon means the view is linked to an online session. Choose **Update online** to send your changes. If signed in, use **My sessions**.
 2. **Genome navigator.** The chromosome ideogram with its bands and a coordinate scale. A thin green line or box marks the region shown in the tracks. See [Genome navigator](#genome-navigator).
 3. **Tool bar.** Tools to move, zoom, reorder and highlight, undo and redo, the size of the current view, and the **Metadata** button. See [Tool bar](#tool-bar).
 4. **Track legends.** Hover over a shortened name to read it in full. The smaller count below the name shows how many items are hidden at this zoom level. On short tracks the count appears as `+N` beside the name. Click it for details, or zoom in to see more items. Adjust the label width in [Settings](share-settings-help.md#settings).

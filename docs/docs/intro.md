@@ -122,7 +122,7 @@ This documentation describes the current generation of the Browser, available si
 2. **Move around.** Search for a gene, a SNP or a region, then pan and zoom. See [User interface](use-the-browser/browsing-ui.md).
 3. **Add annotation and public data tracks.** Try [Search Public Data](use-the-browser/tracks-menu.md#search-public-data) with `heart` on hg38 to find WashU and UCSC hubs alongside ENCODE and 4DN files. See [Add and customize tracks](use-the-browser/tracks-menu.md) for individual collections.
 4. **Add your own data.** Show files hosted on a web server by their URL, or files on your own computer. See [Track file formats](tracks/file-tracks.md), [Local tracks](tracks/local-tracks.md) and [Datahub](datahub/datahub.md).
-5. **Analyze and share.** Use the [Apps](use-the-browser/apps.md) for region sets, gene plots, screenshots and more, and keep or share your work as a [session](use-the-browser/manage-sessions.md) or a [link](url-params.md). For a custom genome with local gene tracks, share the [project ZIP](use-the-browser/pick-genome.md#genome-project) so the recipient gets the files too.
+5. **Analyze and share.** Use the [Apps](use-the-browser/apps.md) for region sets, gene plots, screenshots and more, or share a [link](url-params.md). The Browser saves your work locally. You can also [save online or download a session file](use-the-browser/manage-sessions.md#where-is-my-session). For a custom genome with local gene tracks, share the [project ZIP](use-the-browser/pick-genome.md#genome-project) so the recipient gets the files too.
 
 ## Where to find what
 

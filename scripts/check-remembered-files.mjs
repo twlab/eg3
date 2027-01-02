@@ -177,7 +177,11 @@ async function checkBuilderRetention(page, offlineContext) {
   });
   await button("Restore (1)").click();
   await dialog.getByRole("status").filter({ hasText: "Restored 1 session" }).waitFor();
-  await button("Close backup").click();
+  // Only the original session owns the copied DNA and annotation files.
+  await dialog.getByRole("button", { name: "Storage", exact: true }).click();
+  const storage = page.getByRole("dialog", { name: "Session storage" });
+  await storage.locator(".eg-storage-totals").filter({ hasText: /File copies\s*[1-9][\d.]*\s*(?:Ki)?B\b/ }).waitFor();
+  await button("Close storage").click();
   await button("Switch Session").click();
   await page.locator(".eg-session-row").filter({ hasText: "(restored)" }).getByRole("button", { name: /^Open / }).click();
   await page.getByRole("alert").filter({ hasText: /Local file disconnected/ }).waitFor();

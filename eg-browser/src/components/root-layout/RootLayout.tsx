@@ -60,7 +60,6 @@ import {
   setNavSearchOpen,
   selectGenomePickerTab,
   setGenomePickerTab,
-  setSessionEditMode,
   setSessionListTab,
 } from "@/lib/redux/slices/navigationSlice";
 import {
@@ -71,10 +70,7 @@ import {
   showNotice,
   selectStorageFull,
 } from "@/lib/redux/slices/utilitySlice";
-import {
-  checkStorageHeadroom,
-  pruneSessionsToTarget,
-} from "@/lib/redux/thunk/storage";
+import { checkStorageHeadroom } from "@/lib/redux/thunk/storage";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { AssemblyLink } from "@/lib/assemblyLink";
 
@@ -205,35 +201,13 @@ export default function RootLayout(props: AppProps & { standalone?: boolean; ass
     }
   }, [dispatch, graphKey, store, workspace]);
 
-  // Making room when localStorage is full happens here, not in the persist
-  // layer: writes fail on a timer, so pruning from there would delete sessions
-  // at an arbitrary moment mid-edit. These are the only two moments where it is
-  // safe and expected — a session was just added, or the user switched to a
-  // different one. (Dismissing the banner is the third, and it prunes itself.)
+  // The probe writes a temporary value. Run it on library changes and
+  // recovery from a failed write, never on every edit or persistence tick.
   const storageFull = useAppSelector(selectStorageFull);
-  const lastPruneTrigger = useRef({ count: sessionCount, id: sessionId });
   useEffect(() => {
-    if (!persistent) return;
-    const previous = lastPruneTrigger.current;
-    const sessionAdded = sessionCount > previous.count;
-    const sessionSwitched = sessionId !== previous.id;
-    lastPruneTrigger.current = { count: sessionCount, id: sessionId };
-    if (storageFull && !deleting && (sessionAdded || sessionSwitched)) {
-      dispatch(pruneSessionsToTarget());
-    }
+    if (persistent && !storageFull) dispatch(checkStorageHeadroom());
+  }, [persistent, storageFull, sessionCount, sessionId, dispatch]);
 
-    // Re-measure the headroom on the same beats, plus on mount. This both
-    // raises the early warning when sessions pile up and takes it back down
-    // once the user has deleted enough to be comfortable again.
-    dispatch(checkStorageHeadroom());
-  }, [persistent, storageFull, sessionCount, sessionId, deleting, dispatch]);
-
-  // The banner's only action: show the session list already in multi-select
-  // mode, so the user can pick what to delete instead of letting the oldest go.
-  const handleOpenSessionsForEditing = () => {
-    setSessionPanel(account ? "account" : "local");
-    dispatch(setSessionEditMode(true));
-  };
   const showNavBar = embedded ? isNavBarVisible : true;
 
   useEffect(() => {
@@ -353,12 +327,7 @@ export default function RootLayout(props: AppProps & { standalone?: boolean; ass
               </div>
             )}
             {!sessionPanel && <SessionDeletionNotice floating />}
-            {!deleting && (
-              <StorageBanner
-                top={navBarHeight + 12}
-                onOpenSessions={handleOpenSessionsForEditing}
-              />
-            )}
+            {!deleting && <StorageBanner top={navBarHeight + 12} />}
             <NoticeBanner
               top={navBarHeight + 12}
               onReviewSessions={() => {

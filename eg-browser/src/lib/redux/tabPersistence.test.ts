@@ -12,7 +12,6 @@ import {
   updateCurrentSession, updateSession,
 } from "./slices/browserSlice";
 import { setCookieConsentStatus, setDarkTheme } from "./slices/settingsSlice";
-import { requestStorageRecheck } from "./slices/utilitySlice";
 
 vi.mock("wuepgg3-track", () => ({
   generateUUID: () => crypto.randomUUID(), TOGGLE_TOOLS: new Set(), ACTION_TOOLS: new Set(),
@@ -103,7 +102,7 @@ it("commits a batch before returning and keeps the current view and its Undo/Red
   expect((await editor.reload()).sessions().ids).toEqual(expected);
 });
 
-it("rolls back a failed ZIP import without arming quota pruning or reverting a concurrent save", async () => {
+it("rolls back a failed ZIP import without flagging a failed save or reverting a concurrent save", async () => {
   const editor = await tab();
   editor.dispatch(open("original"));
   await editor.flush();
@@ -242,6 +241,70 @@ it("commits only the selected identities that are still inactive", async () => {
   expect(editor.current()?.id).toBe("switch");
   expect(editor.sessions().ids).toEqual(["switch", "active", "reused"]);
   expect(selectVisibleSessions(editor.state())).toHaveLength(3);
+});
+
+it("checks each saved view and label before staging and again at commit without storage events", async () => {
+  const editor = await tab();
+  for (const id of ["edited", "renamed", "late", "remove", "active"]) editor.dispatch(open(id));
+  await editor.flush();
+  const stale = await tab();
+  stale.dispatch(setCurrentSession("active"));
+  // Timestamps deliberately tie. The rename lives in its own label key.
+  editor.dispatch(updateSession({ id: "edited", changes: { userViewRegion: "chr7:1-500" } }));
+  editor.dispatch(updateSession({ id: "renamed", changes: { title: "New name" } }));
+  await editor.flush();
+
+  stale.dispatch(stageSessionDeletion(["edited", "renamed", "late", "remove", "active"]));
+  expect(selectVisibleSessions(stale.state()).map(row => row.id)).toEqual(["edited", "renamed", "active"]);
+  expect(stale.state().utility.notice?.message).toMatch(/kept/i);
+  editor.dispatch(updateSession({ id: "late", changes: { title: "Saved during Undo" } }));
+  await editor.flush();
+  stale.dispatch(commitSessionDeletion());
+  await stale.flush();
+  expect(stale.sessions().ids).toEqual(["edited", "renamed", "late", "active"]);
+  const fresh = await tab();
+  expect(fresh.sessions().ids).toEqual(stale.sessions().ids);
+  expect(fresh.sessions().entities.edited?.userViewRegion).toBe("chr7:1-500");
+  expect(fresh.sessions().entities.renamed?.title).toBe("New name");
+  expect(fresh.sessions().entities.late?.title).toBe("Saved during Undo");
+});
+
+it("allows cleanup of a tab's own renamed view and rows that never fit in storage", async () => {
+  const editor = await tab();
+  editor.dispatch(open("mine"));
+  await editor.flush();
+  editor.dispatch(updateCurrentSession({ title: "Mine" }));
+  await editor.flush();
+  editor.dispatch(open("unsaved"));
+  editor.dispatch(open("active"));
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const write = shared.setItem;
+  shared.setItem = () => { throw new DOMException("Full", "QuotaExceededError"); };
+  await editor.flush();
+  expect(editor.state().utility.storageFull).toBe(true);
+  shared.setItem = write;
+  editor.dispatch(stageSessionDeletion(["mine", "unsaved", "active"]));
+  editor.dispatch(commitSessionDeletion());
+  await editor.flush();
+  expect(editor.sessions().ids).toEqual(["active"]);
+  expect((await tab()).sessions().ids).toEqual(["active"]);
+  expect(editor.state().utility.notice).toBeNull();
+});
+
+it("recognizes a migrated region set before the first persistence flush", async () => {
+  const old = { ...open("legacy").payload, regionSets: [{ name: "No ID" }] };
+  const sessions = { ids: ["legacy"], entities: { legacy: old } };
+  shared.setItem("persist:root", JSON.stringify({
+    _persist: JSON.stringify({ version: 2, rehydrated: true }),
+    browser: JSON.stringify({ present: { sessions }, past: [], future: [] }),
+  }));
+  const editor = await tab();
+  expect(editor.sessions().entities.legacy?.regionSets[0].id).toBe("region-0");
+  editor.dispatch(stageSessionDeletion(["legacy"]));
+  editor.dispatch(commitSessionDeletion());
+  await editor.flush();
+  expect(editor.sessions().ids).toEqual([]);
+  expect((await tab()).sessions().ids).toEqual([]);
 });
 
 it("keeps a committed bulk deletion out of Undo and Redo without losing active navigation", async () => {
@@ -476,7 +539,6 @@ it("keeps an unsaved edit pending through a quota failure while another tab adds
   expect((await tab()).sessions().entities.mine?.title).toBe("");
   other.dispatch(open("theirs"));
   await other.flush();
-  editor.dispatch(requestStorageRecheck());
   editor.dispatch(setDarkTheme(true));
   await editor.flush();
   expect(editor.state().utility.storageFull).toBe(false);
@@ -559,7 +621,6 @@ it("can reopen and remove a committed row when the next row exceeds quota", asyn
   };
   editor.dispatch(deleteSession("first"));
   editor.dispatch(setDarkTheme(true));
-  editor.dispatch(requestStorageRecheck());
   await editor.flush();
   expect(editor.state().utility.storageFull).toBe(false);
   expect((await editor.reload()).sessions().ids).toEqual(["second"]);

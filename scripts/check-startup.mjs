@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
+import { unzipSync } from "fflate";
 
 // Run against the standalone build. Unit tests use the synchronous library,
 // so only the compiled browser exercises the generated manifest and assets.
@@ -309,6 +310,33 @@ async function checkTabRecovery(human, mouse, site, newTab) {
   const mm10 = mouse.locator(".eg-session-row").filter({ hasText: "mm10" });
   const deletionAlert = human.getByRole("alert").filter({ hasText: "deleted in another tab" });
   await button(mouse, "Sessions").click();
+
+  // Storage exports just the chosen inactive sessions, without deleting them.
+  await button(mouse, "Backup & restore").click();
+  await button(mouse.getByRole("dialog", { name: "Session backup" }), "Storage").click();
+  const storage = mouse.getByRole("dialog", { name: "Session storage" });
+  const entries = storage.locator(".eg-backup-rows label");
+  const current = entries.filter({ hasText: "hg38" });
+  const inactive = entries.filter({ hasText: "mm10" });
+  await storage.locator(".eg-storage-totals").filter({ hasText: /File copies\s*0\s*B\b/ }).waitFor();
+  assert.ok(await current.getByRole("checkbox").isDisabled());
+  assert.ok(await button(storage, "Download ZIP").isDisabled());
+  assert.match(await inactive.locator(".eg-storage-size").innerText(), /[1-9][\d.]*\s*(?:Ki|Mi)?B/);
+  await storage.getByRole("checkbox", { name: "Select all inactive sessions" }).check();
+  assert.ok(await inactive.getByRole("checkbox").isChecked());
+  assert.equal(await current.getByRole("checkbox").isChecked(), false);
+  const selectedZip = mouse.waitForEvent("download");
+  await button(storage, "Download ZIP").click();
+  const contents = unzipSync(readFileSync(await (await selectedZip).path()));
+  assert.deepEqual(Object.keys(contents).sort(), ["manifest.json", "session-001.json"]);
+  assert.equal(JSON.parse(Buffer.from(contents["session-001.json"]).toString()).genomeId, "mm10");
+  await button(storage, "Delete (1)").click();
+  await button(storage, "Confirm delete (1)").click();
+  await storage.waitFor({ state: "hidden" });
+  await button(mouse, "Undo deletion").click();
+  assert.equal(await region(mouse).innerText(), humanPosition);
+  console.log("Passed local storage review, selected backup, active session protection and Undo.");
+
   await button(mouse, "Select sessions").click();
   await mm10.waitFor();
   await confirmDeletion(mouse, 1);
@@ -429,4 +457,53 @@ async function checkBackupRestore(page, site, { archive, targets }) {
   await rows.getByTitle(targets[0], { exact: true }).click();
   await page.locator(".region-button").filter({ hasText: targets[0] }).waitFor();
   console.log("Passed multi-session ZIP transfer, restore, reload and opening a restored view.");
+  await checkFullStorage(page, targets[1]);
+}
+
+async function checkFullStorage(page, otherPosition) {
+  // Only this isolated profile sees a full store. Keep rejecting session
+  // writes until the user explicitly removes one of the two records.
+  await page.addInitScript(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (this === localStorage && (key === "__eg-storage-probe__" ||
+        (key.startsWith("eg3:session:") && Object.keys(this).filter(k => k.startsWith("eg3:session:")).length >= 2))) {
+        throw new DOMException("Full", "QuotaExceededError");
+      }
+      return write.call(this, key, value);
+    };
+  });
+  await page.reload();
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const count = () => page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith("eg3:session:")).length);
+  await button("Dismiss storage warning").click();
+  assert.equal(await count(), 2);
+  await page.locator("[data-eg-scroll-root] svg:has(line.svg-line-bg)").first().waitFor();
+  const before = await page.locator(".region-button").innerText();
+  await button("Zoom in 1").click();
+  await page.waitForFunction(value => document.querySelector(".region-button").innerText !== value, before);
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  const warning = page.getByRole("alert").filter({ hasText: "Recent edits may be unsaved" });
+  await warning.waitFor();
+  await button("Sessions").click();
+  await page.getByText("Switch Session", { exact: true }).click();
+  await page.locator(".eg-session-row").getByTitle(otherPosition, { exact: true }).click();
+  await page.locator(".region-button").filter({ hasText: otherPosition }).waitFor();
+  await warning.waitFor();
+  await page.getByRole("region", { name: "Sessions", exact: true }).waitFor({ state: "hidden" });
+  await button("Manage storage").click();
+  const panel = page.getByRole("dialog", { name: "Session storage" });
+  await panel.waitFor();
+  assert.equal(await panel.locator(".eg-backup-rows label").count(), 2);
+  await panel.getByRole("checkbox", { name: "Select all inactive sessions" }).check();
+  await button("Delete (1)").click();
+  assert.equal(await count(), 2);
+  await button("Confirm delete (1)").click();
+  await button("Delete now").click();
+  await page.waitForFunction(() => Object.keys(localStorage).filter(k => k.startsWith("eg3:session:")).length === 1);
+  await warning.waitFor({ state: "hidden" });
+  assert.equal(await count(), 1);
+  await page.reload();
+  await page.locator(".region-button").filter({ hasText: otherPosition }).waitFor();
+  console.log("Passed full storage notice, session switch without pruning, explicit cleanup and recovery.");
 }

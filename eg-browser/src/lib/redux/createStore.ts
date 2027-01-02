@@ -34,9 +34,7 @@ import {
   clearStorageFull,
   reportStorageFull,
   showNotice,
-  storageRecheckFailed,
 } from "./slices/utilitySlice";
-import { getSerializedSize } from "@/lib/utils/storageManager";
 import tabPanelReducer from "./slices/tabPanelSlice";
 
 // Local sessions live in the shared device library. Keep the active ID
@@ -130,37 +128,9 @@ const isQuotaExceededError = (error: any): boolean => {
   );
 };
 
-// The storage engine is built before the store exists (it's part of the persist
-// config), so the store is handed back through this ref afterwards. Recovery
-// needs it to count sessions and to actually delete them from Redux — deleting
-// them only from the serialized blob would leave them in memory and the very
-// next write would put them straight back.
+// The storage engine is built before the store it needs to notify.
 type StoreRef = {
   current: { getState: () => any; dispatch: (action: any) => any } | null;
-};
-
-// Total serialized size of every saved session. Recorded when a write fails so
-// the pruner has a fixed "this is what full looks like" baseline to trim back
-// to — see `pruneSessionsToTarget`.
-const getSessionBytes = (storeRef: StoreRef): number => {
-  const sessions = storeRef.current?.getState()?.browser?.present?.sessions;
-  const ids: string[] = sessions?.ids ?? [];
-  return ids.reduce(
-    (total, id) =>
-      total + getSerializedSize(sessions.entities?.[id] as BrowserSession),
-    0,
-  );
-};
-
-// A write went through, so localStorage has room. That only matters when the
-// user has just deleted sessions and asked the banner to re-test itself — the
-// write that used to fail now succeeding is the real answer to "is it still
-// full?", far better than guessing from estimated sizes.
-const noteStorageWritable = (storeRef: StoreRef) => {
-  const utility = storeRef.current?.getState()?.utility;
-  if (utility?.storageFull && utility.awaitingStorageRecheck) {
-    storeRef.current!.dispatch(clearStorageFull());
-  }
 };
 
 // Custom storage wrapper with error handling for quota exceeded
@@ -170,7 +140,9 @@ const createStorageWithErrorHandling = (storage: ReturnType<typeof sharedSession
     setItem: async (key: string, value: string) => {
       try {
         await storage.setItem(key, value);
-        noteStorageWritable(storeRef);
+        // Another tab may also have freed space. Only a successful flush
+        // tells us that the pending edits fit again.
+        if (storeRef.current?.getState().utility.storageFull) storeRef.current.dispatch(clearStorageFull());
         return;
       } catch (error: any) {
         if (!isQuotaExceededError(error)) throw error;
@@ -178,31 +150,9 @@ const createStorageWithErrorHandling = (storage: ReturnType<typeof sharedSession
         // A rejected localStorage write leaves the last successful value
         // in place. Never remove the shared key to retry: another tab could
         // observe an empty library or have its save replaced by a rollback.
-        // Raise the banner and stop. Nothing is deleted here on purpose:
-        // `setItem` runs on every throttled persist tick (about once a second
-        // while the user is active), so pruning from here would delete sessions
-        // out from under whatever the user is doing, and a dialog would stack a
-        // fresh copy of itself every tick. The banner asks instead, and
-        // `pruneSessionsToTarget` runs only on the events where making room is
-        // safe: a new session, a session switch, or the user dismissing it.
-        //
-        // Only the first failure of a run is reported. The size recorded here
-        // is the baseline the pruner trims back to, and later ticks would keep
-        // moving it; it is armed again when the user dismisses the banner.
-        // Measuring is not cheap either, which is another reason not to redo it
-        // on every failing tick.
-        const utility = storeRef.current?.getState()?.utility;
-        if (storeRef.current) {
-          if (!utility?.storageFull) {
-            storeRef.current.dispatch(
-              reportStorageFull(getSessionBytes(storeRef)),
-            );
-          } else if (utility.awaitingStorageRecheck) {
-            // The user deleted sessions and we re-tested: still full.
-            storeRef.current.dispatch(storageRecheckFailed());
-          }
+        if (storeRef.current && !storeRef.current.getState().utility.storageFull) {
+          storeRef.current.dispatch(reportStorageFull());
         }
-
         throw error;
       }
     },
@@ -404,9 +354,6 @@ export function createAppStore(config: StoreConfig = {}) {
     // records together as soon as the current dispatch finishes.
     void Promise.resolve().then(() => {
       storage.hydrated({ [original.id]: original, [copy.id]: copy });
-      // A successful retry is a storage recheck. Otherwise switching to
-      // the new copy could trigger automatic pruning of the original.
-      if (storeRef.current?.getState().utility.storageFull) storeRef.current.dispatch(clearStorageFull());
       storeRef.current?.dispatch(recoverSession({ original, copy }));
       notifyCopy(copy);
     });
@@ -437,6 +384,7 @@ export function createAppStore(config: StoreConfig = {}) {
   });
 
   storeRef.current = store;
+  storage.watchDeletions(store.getState);
 
   const persistor = persistStore(store, undefined, () => {
     const { sessions, currentSession } = store.getState().browser.present;
@@ -459,8 +407,7 @@ export function createAppStore(config: StoreConfig = {}) {
     try {
       storage.restore(rows);
     } catch (error) {
-      // Reject this import alone. Triggering the normal full-storage banner
-      // would arm automatic pruning of the user's existing sessions.
+      // A ZIP that is too large does not imply that regular saves failed.
       if (isQuotaExceededError(error)) throw new Error(full);
       throw error;
     }

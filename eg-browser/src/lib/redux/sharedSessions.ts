@@ -1,6 +1,7 @@
 import { generateUUID } from "wuepgg3-track";
 import { sessionPosition } from "../sessionPosition";
 import { sessionWriter } from "./sessionWriter";
+import { importRegionSets } from "./regionSets";
 import isEqual from "lodash/isEqual";
 import omit from "lodash/omit";
 import { sessionKey } from "../rememberedFiles/tracks";
@@ -16,7 +17,7 @@ type Root = Record<string, string>;
 type Rows = Map<string, BrowserSession>;
 type Entities = Record<string, BrowserSession>;
 
-// A full store can still be read and pruned. A write probe here would hide
+// A full store can still be read and edited. A write probe here would hide
 // every saved session precisely when the user needs to make room.
 function deviceStorage() {
   try {
@@ -109,7 +110,7 @@ export function removedActiveSession(event: StorageEvent, storeId: string, id: s
 }
 
 function library(rows: Rows, currentSession: string | null = null) {
-  // The quota pruner relies on oldest first. Storage key order isn't stable.
+  // Match the session adapter’s creation order. Storage key order isn't stable.
   const ids = Array.from(rows.keys()).sort((a, b) => rows.get(a)!.createdAt - rows.get(b)!.createdAt);
   return { currentSession, sessions: { ids, entities: Object.fromEntries(rows) } };
 }
@@ -185,6 +186,15 @@ function preferences(before: Root, local: Root, saved: Root) {
   return root;
 }
 
+// The same device library can be open in several stores with different
+// baselines. Redux passes the store's getState function to each thunk.
+type ReadState = () => unknown;
+const deletionChecks = new WeakMap<ReadState, (rows: BrowserSession[]) => BrowserSession[]>();
+
+export function unchangedForDeletion(getState: ReadState, rows: BrowserSession[]) {
+  return deletionChecks.get(getState)?.(rows) ?? rows;
+}
+
 // One adapter per store. The baseline is what THIS tab successfully saved,
 // never the merged library: an unseen session is not a deletion on the next save.
 // Run all storage operations synchronously, including during pagehide.
@@ -199,6 +209,44 @@ export function sharedSessionStorage(
   let staged: Entities = {};
   return {
     follow: writer.follow,
+    // A storage event may have arrived before selection, or may still be
+    // queued when the page closes. Check the actual records at both points.
+    watchDeletions(getState: ReadState) {
+      if (!storage) return;
+      const key = "persist:" + storeId;
+      deletionChecks.set(getState, rows => {
+        let legacy: Entities | undefined;
+        let migrate = false;
+        return rows.filter(row => {
+          try {
+            const prior = before.get(row.id);
+            const raw = storage.getItem(prefix(key) + row.id);
+            let saved = parseRecord(raw, row.id);
+            if (raw === null) {
+              if (!legacy) {
+                const root = JSON.parse(storage.getItem(key) || "{}");
+                legacy = historyOf(root).present.sessions?.entities ?? {};
+                migrate = !root._persist || JSON.parse(root._persist).version < 3;
+              }
+              saved = legacy?.[row.id];
+              // Redux may already have applied migration 3 before its first flush.
+              if (migrate && saved?.regionSets?.length) {
+                saved = { ...saved, ...importRegionSets(saved.regionSets, saved.selectedRegionSet) };
+              }
+            }
+            // A new session may never have fit in storage.
+            if (!prior) return raw === null && !saved && !storage.getItem(labelPrefix(key) + row.id);
+            if (!saved || sessionKey(row) !== sessionKey(prior)) return false;
+            const latest = withLabel(storage, key, saved);
+            return latest.title === prior.title && latest.bundleId === prior.bundleId &&
+              isEqual(viewOf(prior), viewOf(latest));
+          } catch {
+            // If a record cannot be verified, keep it and its local files.
+            return false;
+          }
+        });
+      });
+    },
     // Redux keeps unchanged entities referentially stable. Stage references,
     // not a JSON copy of every track in every session on each pan.
     stage(entities: Entities) {

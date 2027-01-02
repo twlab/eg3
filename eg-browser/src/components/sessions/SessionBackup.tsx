@@ -2,32 +2,35 @@ import { useEffect, useRef, useState } from "react";
 import { useStore } from "react-redux";
 import { ArrowDownTrayIcon, ArrowUpTrayIcon, CheckCircleIcon } from "@heroicons/react/16/solid";
 import { isPortableTrack } from "wuepgg3-track/src/models/portableTrack";
-import { downloadBlob } from "@/lib/figureDownload";
 import { restoreLocalSessions, type AppStore } from "@/lib/redux/createStore";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
 import { selectVisibleSessions } from "@/lib/redux/sessionDeletion";
 import { type BrowserSession, selectCurrentSessionId, selectSessions } from "@/lib/redux/slices/browserSlice";
-import { prepareSessionRestore, readSessionBackup, writeSessionBackup } from "@/lib/sessionBackup";
+import { downloadSessionBackup, prepareSessionRestore, readSessionBackup } from "@/lib/sessionBackup";
 import { sessionPosition, sessionRegionLabel } from "@/lib/sessionPosition";
 import PanelDialog from "../ui/panel/PanelDialog";
+import SessionStorage from "./SessionStorage";
 import "./sessionBackup.css";
 
 type Props = { restore: boolean; selectedIds?: string[]; close: () => void };
 
-export default function SessionBackup({ restore, selectedIds, close }: Props) {
-  const [restoring, setRestoring] = useState(restore);
+export default function SessionBackup({ restore, storage, selectedIds, close }: Props & { storage?: boolean }) {
+  const [tab, setTab] = useState(storage ? "Storage" : restore ? "Restore" : "Back up");
   const [working, setWorking] = useState(false);
+  const managing = tab === "Storage";
+  const props = { selectedIds, working, setWorking, close };
   return (
-    <PanelDialog title="Session backup" closeLabel="Close backup" onClose={close}
+    <PanelDialog title={managing ? "Session storage" : "Session backup"}
+      closeLabel={managing ? "Close storage" : "Close backup"} onClose={close}
       className="eg-backup" width="34rem">
       <div className="eg-tab-strip flex border-b" role="group" aria-label="Backup action">
-        <button type="button" aria-pressed={!restoring} disabled={working}
-          onClick={() => setRestoring(false)}>Back up</button>
-        <button type="button" aria-pressed={restoring} disabled={working}
-          onClick={() => setRestoring(true)}>Restore</button>
+        {["Back up", "Restore", "Storage"].map(name => (
+          <button key={name} type="button" aria-pressed={tab === name} disabled={working}
+            onClick={() => setTab(name)}>{name}</button>
+        ))}
       </div>
-      <BackupForm key={String(restoring)} restore={restoring} selectedIds={selectedIds}
-        working={working} setWorking={setWorking} close={close} />
+      {managing ? <SessionStorage {...props} /> :
+        <BackupForm key={tab} restore={tab === "Restore"} {...props} />}
     </PanelDialog>
   );
 }
@@ -86,9 +89,8 @@ function BackupForm({ restore, selectedIds, working, setWorking, close }: Props 
 
   async function submit() {
     if (!restore) {
-      const zip = await writeSessionBackup(selected);
+      await downloadSessionBackup(selected, () => active.current);
       if (!active.current) return;
-      downloadBlob(zip, "eg-session-backup-" + new Date().toISOString().slice(0, 10) + ".zip");
       setMessage("Download started. Keep the ZIP in a private location.");
       return;
     }

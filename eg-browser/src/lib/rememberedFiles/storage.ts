@@ -82,6 +82,46 @@ export async function readGroups(key: string): Promise<StoredGroup[]> {
   return groups;
 }
 
+type RememberedUsage = { bytes: number; copies: number; links: number };
+
+// A group may mix a linked FASTA with copied indexes. Count only payloads
+// stored by the browser. No file reads or permission checks are needed.
+function groupUsage(groups: StoredGroup[] = []): RememberedUsage | undefined {
+  if (!Array.isArray(groups)) return;
+  const usage = { bytes: 0, copies: 0, links: 0 };
+  for (const group of groups) {
+    if (!Array.isArray(group?.files)) return;
+    for (const entry of group.files) {
+      if (entry?.kind === "copy" && entry.file instanceof Blob) {
+        usage.bytes += entry.file.size;
+        usage.copies++;
+      } else if (entry?.kind === "link" && entry.handle) {
+        usage.links++;
+      } else return;
+    }
+  }
+  return usage;
+}
+
+export async function readRememberedUsage(keys: string[]): Promise<Map<string, RememberedUsage>> {
+  const usage = new Map<string, RememberedUsage>();
+  if (!keys.length) return usage;
+  const unique = new Set(keys);
+  await pending;
+  await transaction("readonly", store => {
+    for (const key of unique) {
+      const request = store.get(key);
+      request.onsuccess = () => {
+        const counts = groupUsage(request.result);
+        if (counts) usage.set(key, counts);
+      };
+    }
+  });
+  // A missing key accounts for zero bytes. Corrupt data is unknown.
+  if (usage.size !== unique.size) throw new Error("Could not measure remembered files.");
+  return usage;
+}
+
 // A File from the system picker may still refer to the original path after an
 // IndexedDB round trip. Build independent blobs in bounded chunks instead.
 async function copyFile(file: File): Promise<File> {

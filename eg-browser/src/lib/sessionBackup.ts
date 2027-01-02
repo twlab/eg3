@@ -3,6 +3,7 @@ import type { AppDispatch } from "./redux/createStore";
 import type { GenomeCoordinate, ITrackModel } from "wuepgg3-track";
 import { isBrowserView, isPrivateField } from "../../../backend/api/view.mjs";
 import { readArchive, writeArchive } from "./genomeProject/archive";
+import { downloadBlob } from "./figureDownload";
 import { localCopy } from "./openOnlineSession";
 import { sessionPosition } from "./sessionPosition";
 import { shareableView } from "./shareableView";
@@ -142,4 +143,9 @@ export async function prepareSessionRestore(dispatch: AppDispatch, rows: Browser
     }
   }
   return copies;
+}
+
+export async function downloadSessionBackup(sessions: BrowserSession[], isOpen: () => boolean) {
+  const zip = await writeSessionBackup(sessions);
+  if (isOpen()) downloadBlob(zip, "eg-session-backup-" + new Date().toISOString().slice(0, 10) + ".zip");
 }
