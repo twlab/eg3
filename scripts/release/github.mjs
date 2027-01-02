@@ -19,7 +19,7 @@ export function releaseNotes(history, version) {
   return [
     notes,
     "### Downloads for mirrors",
-    "- **Full** includes 3D, dynamic tracks and movie export.\n" +
+    "- **Full** includes the Pangenome viewer, 3D, dynamic tracks and movie export.\n" +
     "- **Basic** is a smaller build for standard tracks. Its filename includes `basic`.",
     "Download one browser ZIP and its matching `.sha256` file from **Assets**. " +
     "[Verify and serve the extracted browser directory](https://epgg.github.io/installation#build-and-deploy). " +

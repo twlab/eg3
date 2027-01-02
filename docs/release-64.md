@@ -1,6 +1,6 @@
-# EG3 v64.11.0 release checklist
+# EG3 v64.12.0 release checklist
 
-The [v64.11.0 browser update](../Version.md#64110) adds track calculations, coverage-aware averages, aligned heatmaps and region sets from plot selections. The [catalog](https://github.com/twlab/eg3-genomes), guide and [`@twlab/eg` 64.2.0](https://www.npmjs.com/package/@twlab/eg/v/64.2.0) have separate release schedules. This browser release requires no service migration or npm publication.
+The [v64.12.0 browser update](../Version.md#64120) introduces the Full browser’s Pangenome viewer, linked haplotype signals, insertion boundaries and shareable CpGs. The [catalog](https://github.com/twlab/eg3-genomes), guide and [`@twlab/eg` 64.2.0](https://www.npmjs.com/package/@twlab/eg/v/64.2.0) have separate release schedules. This browser release requires no service migration or npm publication.
 
 For the two official sites, follow the [browser release guide](browser-release.md). Its preparation command builds and checks the Full archive. Reuse that build for the [preview](#check-the-preview) and skip the duplicate Full build below. Keep the separate Basic and service checks.
 
@@ -64,11 +64,15 @@ Immediately before transferring the build, run `node scripts/verify-browser.mjs`
 After transferring the pair, verify the ZIP in a private staging directory. For example, replace `BUILD_ID` below with the number in the filename.
 
 ```sh
-candidate=eg3-browser-64.11.0-BUILD_ID
+candidate=eg3-browser-64.12.0-BUILD_ID
 shasum -a 256 -c "$candidate.sha256" && unzip "$candidate.zip"
 ```
 
 The ZIP contains the `browser/` tree and omits `browser/config.json`. For an isolated preview, create a configuration there using `{}` or the catalog example above. For upgrades, keep the destination's existing configuration. Never unzip directly into the live web root.
+
+## Check the hosted HPRC data
+
+After the offline checks, run `node scripts/check-hprc-release.mjs` from the repository root with Chrome installed. This opt-in check loads the local Full build, supplies the public catalog in memory and reads real ranges from HPRC, WashU and UCSC. No site files change. It verifies the MICB boundary TSV and reopens a pinned PTPRN2 comparison in a fresh browser context. With both builds present, append `--basic` to check that Basic opens the same link at the reference interval without requesting the graph. If it fails, check the console for the failing source and verify range access before publishing.
 
 ## Check the preview
 
@@ -113,11 +117,13 @@ Use separate browser profiles and disposable test data. Keep private links, code
 | [Interactions](docs/tracks/interaction-views.md) | On Full and Basic, load the hg19 example hub. Check K562 in Circlet, pan with **Keep open** and download SVG. On GM12878, select **Whole genome** in Chord and verify the bin size and unnormalized label. |
 | [Basic](docs/installation.md#basic-builds) | Open a session with ordinary, dynamic and 3D tracks. Check the ordinary tracks load, unsupported rows are identified, and opening the session in Full restores those tracks. |
 | [GenArk](docs/use-the-browser/pick-genome.md#explore-genark) | Search for `giant panda`, open `GCF_002007445.2`, choose a `TP53` transcript and reload. The assembly and position persist. |
+| [Pangenome](docs/use-the-browser/apps.md#pangenome) | In Full, choose **hg38 → Apps → Pangenome → Open at MICB**. Check that the video link opens the seven lessons. Drag the graph and verify the main region moves. Use **Examples → MICB insertion → Walks → Count walks → Boundaries**. On HG00438#1, select −8. Check that two sites enter, two leave and the export contains 17 rows. |
+| [Shared CpG](docs/use-the-browser/apps.md#pin-and-share-a-cpg) | Select **Examples → PTPRN2 · AluYb8** and pin CpG 157,558,159. Copy **Share view** into a fresh Full browser. Verify HG00438#2 and #1 show 87.1% and 50% and a difference of +37.1 pp. On Basic, open the link under the Basic origin and check that the hg38 interval opens with a Full browser notice. |
 | [HPRC](docs/use-the-browser/pick-genome.md#hprc) | Search for `HG00438`. Open Hap 2 and check CAT genes and ONT methylation. Compare both haplotypes on hg38, then on CHM13 v2.0. Each alignment has its own tracks. Opening from the same reference preserves the single-region position. |
 | Mirrors and outages | First test with `{}`. Then restore `genomeCatalogUrl`, block the catalog index and reload. In both cases, opening hg38 should fetch `/browser/assets/genomes/hg38-<hash>.json` from the same origin. Unblock the catalog and reload to recover the additional collections. |
 | Embedding docs | Open the [embedding guide](https://epgg.github.io/embedding) after documentation publication. Verify the standard and Basic JavaScript ZIPs and the `@twlab/eg` 64.2.0 download. Compare the downloaded archive’s [integrity](../eg-browser/embed/RELEASING.md#verify) with `npm view @twlab/eg@64.2.0 dist.integrity`. Use the published archive for this comparison. Rebuilding the package from newer source can change its contents. In the gene explorer, switch from TP53 to EGFR and select a TP53 transcript with **Find gene**. |
 | Update prompt | Simulate a changed build ID with a partly filled Remote Tracks form. Dismiss the refresh notice and check that the form is intact. |
-| Reload an existing view | Keep a tab on the previous build, zoom away from the initial location and record the position and track list. Switch the preview to the new files on the same origin while retaining older assets. Return to the tab, choose **Refresh** and verify the same view opens under v64.11.0. Switching tabs again should leave the notice hidden. |
+| Reload an existing view | Keep a tab on the previous build, zoom away from the initial location and record the position and track list. Switch the preview to the new files on the same origin while retaining older assets. Return to the tab, choose **Refresh** and verify the same view opens under v64.12.0. Switching tabs again should leave the notice hidden. |
 | Online features | With [staging settings](../backend/README.md#connect-a-staging-browser), recheck email sign-in across reloads, guest and private sessions, sharing and revocation, legacy reads, TinyURL and Go Live with a follower. Follow the [service checks](release-63.md#test-in-separate-browser-profiles). Mocked tests cannot confirm email delivery or proxy behavior. |
 
 ## Publish and recover
@@ -126,5 +132,5 @@ Use the [official release commands](browser-release.md#publish-after-approval) f
 
 1. Back up each site's existing assets, page, version file and configuration outside the public web root. Preserve each host's `/browser/config.json`, including its sign-in settings, catalog URL and original [legacy read deadline](docs/installation.md#read-old-links-after-switching-to-aws). Never replace it with the empty build default or a preview configuration.
 2. Follow the existing [AWS mirror procedure](release-63.md#publish-the-aws-mirror) with the tested `eg-browser/dist/` and [WashU transfer order](release-63.md#official-sites) with the extracted ZIP. Skip rebuilding and leave each configuration in place. Copy the entire asset tree recursively, including `assets/genomes/`, and keep `3Dmol-min.js` at the browser root. Preserve the original paths. Publish `index.html` after the assets and `version.json` last. Keep older scripts, styles and genome files available for tabs opened before the update.
-3. Verify one host before updating the next. Compare the 67 public JSON files at their candidate paths against the build checksums. Older hashed copies can coexist on the server. Check [WashU](https://epigenomegateway.wustl.edu/browser/) and the [AWS mirror](https://epigenomegateway.org/browser/) in fresh tabs. Verify that `/browser/version.json` reports `release` equal to `64.11.0`, `edition` equal to `full` and `version` equal to the tested Full build ID. Open an example project from the picker to check the guide download on each host. Open hg38, try a public collection and a linked 3D view and verify sign-in and session restoration. In a previously open tab, verify the refresh notice.
+3. Verify one host before updating the next. Compare the 67 public JSON files at their candidate paths against the build checksums. Older hashed copies can coexist on the server. Check [WashU](https://epigenomegateway.wustl.edu/browser/) and the [AWS mirror](https://epigenomegateway.org/browser/) in fresh tabs. Verify that `/browser/version.json` reports `release` equal to `64.12.0`, `edition` equal to `full` and `version` equal to the tested Full build ID. Repeat the Pangenome and shared CpG checks on each host with its own catalog settings. Open an example project from the picker to check the guide download on each host. Open hg38, try a public collection and a linked 3D view and verify sign-in and session restoration. In a previously open tab, verify the refresh notice.
 4. If the upgrade fails, stop the rollout. Restore the affected host's previous assets, page and version file. Verify the site configuration independently and preserve any later settings changes. Invalidate the browser paths on CloudFront for the AWS mirror. Verify the previous build and session links. Keep the catalog, account pool and session storage in place.

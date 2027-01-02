@@ -4,6 +4,11 @@ import "./NavigationHelp.css";
 
 const guide = "https://epgg.github.io/use-the-browser/apps#navigate-from-either-view";
 
+export function VideoGuides() {
+  return <a href="https://www.youtube.com/playlist?list=PLURp6cXW8gkc"
+    target="_blank" rel="noopener noreferrer">Video guides</a>;
+}
+
 export default function NavigationHelp() {
   const id = useId();
   const hint = <>
@@ -39,7 +44,7 @@ export default function NavigationHelp() {
         <dd>Hover to follow a position in both views. Click a path to open Sequence.</dd>
       </dl>
       <p>In other views, pan or zoom with the main toolbar. Use <b>Undo</b> to return to the previous region.</p>
-      <a href={guide} target="_blank" rel="noopener noreferrer">Open navigation guide</a>
+      <a href={guide} target="_blank" rel="noopener noreferrer">Open navigation guide</a> · <VideoGuides />
     </div>
   </>;
 }

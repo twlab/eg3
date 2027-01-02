@@ -57,6 +57,7 @@ try {
   await button("Apps").click();
   await button("Screenshot").waitFor();
   assert.equal(await button("Export Movie").count(), 0);
+  assert.equal(await button("Pangenome").count(), 0);
   await page.keyboard.press("Escape");
 
   // A mixed hub should still leave the ordinary browser usable.

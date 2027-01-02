@@ -46,7 +46,7 @@ The repository holds three packages: `eg-browser` (the web application), `eg-tra
 
 ## Build and deploy
 
-The **Full** mirror loads the [3D viewer](tracks/3d.md) and the [animation renderer](tracks/dynamic-tracks.md) when their respective tracks open. The [movie encoder](use-the-browser/apps.md#export-movie) loads when a user requests a download.
+The **Full** mirror includes [Apps → Pangenome](use-the-browser/apps.md#pangenome). It loads the [3D viewer](tracks/3d.md) and the [animation renderer](tracks/dynamic-tracks.md) when their respective tracks open. The [movie encoder](use-the-browser/apps.md#export-movie) loads when a user requests a download.
 
 From a Git checkout with dependencies installed, run one of these commands at the **repository root**. Keep the default `eg-browser/public/config.json` set to `{}` while packaging. Both commands build locally.
 
@@ -65,9 +65,15 @@ To check a deployed mirror, open `/browser/version.json`. Starting with v64.3.0,
 
 To build Full without packaging, run `yarn build` in `eg-browser/`. The output in `eg-browser/dist/` includes a default `config.json`. Preserve the server’s own copy when deploying from that directory.
 
+### Verify the pangenome viewer
+
+In Full, keep the SQLite WebAssembly file and worker in `assets/`. Serve `.wasm` as `application/wasm`. Open **hg38 → Apps → Pangenome**. The **MICB** example under **Try HPRC release 1** uses bundled graph data. **Open at MICB** under **HPRC release 2** requests byte ranges directly from the public HPRC graph and WashU path index.
+
+For donor measurements, configure a [catalog](#optional-settings) with the [HPRC assembly collection](genomehub.md#hprc). The graph can open without it. The [PTPRN2 example](use-the-browser/apps.md#compare-cpgs-across-an-alu-insertion) checks both the catalog and access to the native tracks.
+
 ## Basic builds
 
-**Basic** leaves out the 3D viewer, dynamic tracks and movie export. Its main benefit is a smaller package to distribute. For a mixed hub or session, Basic shows the ordinary tracks and names the rows that need Full. It skips downloading the unavailable tracks' data and keeps their definitions when you edit visible rows. Reopen the session in Full to display them.
+**Basic** leaves out the pangenome viewer, 3D viewer, dynamic tracks and movie export. A shared graph link opens its reference region and explains that the graph needs Full. For a mixed hub or session, Basic shows the ordinary tracks and names the rows that need Full. It skips downloading the unavailable tracks' data and keeps their definitions when you edit visible rows. Reopen the session in Full to display them.
 
 Both editions validate custom genomes in the browser. The build generates the validation code from the genome schema. Updating a genome in a remote catalog or a public data hub requires no browser rebuild. A change to the schema itself requires a new build.
 

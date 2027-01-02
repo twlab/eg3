@@ -1,5 +1,15 @@
 # Version history
 
+## 64.12.0
+
+### Compare haplotypes in the Pangenome viewer
+
+- In **Full**, open **hg38 → Apps → [Pangenome](https://epgg.github.io/use-the-browser/apps#pangenome) → Open at MICB**. Compare the two HG00438 haplotypes on the HPRC release 2 graph. Drag to pan and scroll to zoom in Linear, Tube or Variants. The reference tracks follow the graph.
+- Choose **Examples → [PTPRN2 · AluYb8](https://epgg.github.io/use-the-browser/apps#compare-cpgs-across-an-alu-insertion)** to compare the same CpG at two different donor coordinates. Pin the site and use **Share view** to reopen it in another browser. Export paired measurements as TSV or [save a figure](https://epgg.github.io/use-the-browser/apps#export-a-pangenome-figure) as SVG or PNG.
+- Explore a [MICB insertion](https://epgg.github.io/use-the-browser/apps#check-insertion-boundaries) in **Walks**. Count the paths through the graph, compare methylation in a heatmap and move the insertion boundary to see which CpGs enter or leave. **Export boundary CpGs** records the selected placement.
+- Open a local or HTTPS GBZ-base graph with its matching path index. On HPRC v2.1, add [BigWig signals and BED or BigBed intervals](https://epgg.github.io/use-the-browser/apps#supported-pangenome-files) in donor coordinates. Graph data load on demand.
+- Start with the [seven narrated videos](https://www.youtube.com/playlist?list=PLURp6cXW8gkc) or [download the offline tutorial](https://github.com/twlab/eg-pangenome-demo/releases/tag/v1.0.0).
+
 ## 64.11.0
 
 ### Calculate signal tracks and compare regions

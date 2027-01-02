@@ -12,7 +12,7 @@ import { hprcPreset, hprcSource } from "./hprc";
 import { FormatsLink } from "./plot/SignalControls";
 import GraphComparison, { type OpenGraph } from "./GraphComparison";
 import exampleUrl from "./example/micb-kir3dl1.gbz.db?url";
-import NavigationHelp from "./NavigationHelp";
+import NavigationHelp, { VideoGuides } from "./NavigationHelp";
 import "./PangenomePanel.css";
 
 // Accept indexes from the first preview as well as the current filename.
@@ -227,7 +227,7 @@ export default function PangenomePanel({ onClose, initialLink }: { onClose: () =
               <strong>HPRC release 2 · GRCh38</strong>
               <p>Compare HG00438 using the HPRC graph and WashU path index.{" "}
                 <a href="https://github.com/twlab/eg-pangenome-demo"
-                  target="_blank" rel="noopener noreferrer">MICB tutorial</a></p>
+                  target="_blank" rel="noopener noreferrer">MICB tutorial</a> · <VideoGuides /></p>
             </div>
             <button type="button" className="eg-graph-button primary" disabled={!config}
               title="Open at the current browser position" onClick={() => void open("hprc")}>Open HPRC v2.1</button>
