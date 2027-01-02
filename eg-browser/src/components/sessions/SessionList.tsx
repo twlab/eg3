@@ -34,6 +34,7 @@ import {
   setSessionListTab,
 } from "@/lib/redux/slices/navigationSlice";
 import { selectVisibleSessions, stageSessionDeletion } from "@/lib/redux/sessionDeletion";
+import SessionBackupButton from "./SessionBackupButton";
 import SessionDeletionNotice from "./SessionDeletionNotice";
 import "./sessions.css";
 import EmptyView from "../ui/empty/EmptyView";
@@ -189,7 +190,7 @@ export default function SessionList({
         }
       >
         {!isTabbed && (
-          <div className="flex items-center justify-between gap-3 pb-1 pt-1">
+          <div className="flex items-center justify-between flex-wrap gap-x-3 gap-y-1 pb-1 pt-1">
             {deviceOnly ? (
               <>
                 <SessionEditToggle />
@@ -204,6 +205,7 @@ export default function SessionList({
               />
             )}
 
+            <SessionBackupButton selectedIds={selectedIds} />
             <SessionFilterMenu
               sortPreference={sortPreference}
               sortDirection={sortDirection}
@@ -953,6 +955,7 @@ function SessionTabs({
         className="h-full"
         selectedTab={tab}
         onTabChange={setTab}
+        trailing={<SessionBackupButton selectedIds={selectedIds} />}
         tabs={[
           {
             label: "Save/Load Session",

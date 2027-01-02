@@ -38,6 +38,9 @@ export default function PanelDialog({
       style={{ width }}
       onKeyDown={event => event.stopPropagation()}
       onCancel={event => {
+        // React bubbles cancel to parent dialogs. Escape in Session backup
+        // should return focus to My sessions and leave that dialog open.
+        event.stopPropagation();
         event.preventDefault();
         onClose();
       }}

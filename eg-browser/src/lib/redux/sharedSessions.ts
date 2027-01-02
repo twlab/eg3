@@ -225,6 +225,35 @@ export function sharedSessionStorage(
     hydrated(entities: Entities) {
       for (const [id, session] of Object.entries(entities)) before.set(id, session);
     },
+    // ZIP restores are insert-only. Write the fresh keys synchronously before
+    // publishing any rows to Redux. Never roll back the shared preferences or
+    // an existing session, which may have changed in another tab.
+    restore(rows: BrowserSession[]) {
+      if (!storage) throw new Error("Allow storage for this site to restore sessions.");
+      const key = "persist:" + storeId;
+      const root = JSON.parse(storage.getItem(key) || "{}");
+      const legacy = historyOf(root).present.sessions?.entities ?? {};
+      const inserted = new Map<string, string>();
+      try {
+        for (const row of rows) {
+          const id = row.id;
+          const name = prefix(key) + id;
+          if (!id || id in staged || before.has(id) || id in legacy || inserted.has(name) ||
+              storage.getItem(name) !== null || storage.getItem(labelPrefix(key) + id) !== null) {
+            throw new Error("A session ID is already in use. Reopen the backup and try again.");
+          }
+          const value = JSON.stringify(row);
+          storage.setItem(name, value);
+          inserted.set(name, value);
+        }
+      } catch (error) {
+        for (const [name, value] of inserted) {
+          if (storage.getItem(name) === value) storage.removeItem(name);
+        }
+        throw error;
+      }
+      for (const row of rows) before.set(row.id, row);
+    },
     async setItem(key: string, value: string) {
       if (!storage) return;
       const start = prefix(key);

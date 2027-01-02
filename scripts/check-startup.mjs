@@ -42,8 +42,8 @@ export async function checkStartup(browser, dist, site) {
       if (file.endsWith(".js")) scripts.push(file);
       return route.fulfill({ path: file });
     };
-    async function newTab() {
-      const page = await context.newPage();
+    async function newTab(profile = context) {
+      const page = await profile.newPage();
       page.on("pageerror", e => errors.push(e.message));
       page.setDefaultTimeout(10000);
       await page.route("**/*", serve);
@@ -53,7 +53,13 @@ export async function checkStartup(browser, dist, site) {
     try {
       const page = await newTab();
       if (scenario === "tabs") {
-        await checkTabRecovery(page, await newTab(), site, newTab);
+        const backup = await checkTabRecovery(page, await newTab(), site, newTab);
+        const fresh = await browser.newContext({ serviceWorkers: "block" });
+        try {
+          await checkBackupRestore(await newTab(fresh), site, backup);
+        } finally {
+          await fresh.close();
+        }
         assert.deepEqual(errors, []);
         continue;
       }
@@ -360,6 +366,18 @@ async function checkTabRecovery(human, mouse, site, newTab) {
   assert.equal(await copies.count(), 2, "Keep just the original and one independent copy");
   console.log("Passed concurrent edits to the same session and immediate reload in both tabs.");
 
+  // Back up both distinct positions before editing or deleting either.
+  const backupButton = button(picker, "Backup & restore");
+  await backupButton.press("Enter");
+  const dialog = picker.getByRole("dialog", { name: "Session backup" });
+  const pending = picker.waitForEvent("download");
+  await button(dialog, "Download ZIP").click();
+  const archive = await pending;
+  assert.match(archive.suggestedFilename(), /\.zip$/i);
+  await picker.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  assert.ok(await backupButton.evaluate(el => el === document.activeElement), "Restore focus to the session list");
+
   // Undo must still work after closing the panel, even with no rows left.
   await button(picker, "Select sessions").click();
   await confirmDeletion(picker, 2);
@@ -387,4 +405,28 @@ async function checkTabRecovery(human, mouse, site, newTab) {
   await copies.getByTitle(revised, { exact: true }).waitFor();
   assert.equal(await copies.count(), 1);
   console.log("Passed protection of a concurrent save during bulk deletion.");
+  return { archive, targets };
+}
+
+// A new profile has no session IDs, permissions or other state from the source.
+async function checkBackupRestore(page, site, { archive, targets }) {
+  await page.goto(site);
+  await page.getByText("Load a session", { exact: true }).click();
+  await page.getByRole("button", { name: "Restore ZIP", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Session backup" });
+  await dialog.locator('input[type="file"]').setInputFiles({
+    name: archive.suggestedFilename(), mimeType: "application/zip", buffer: readFileSync(await archive.path()),
+  });
+  await dialog.getByRole("button", { name: "Restore (2)", exact: true }).click();
+  await dialog.getByRole("status").filter({ hasText: "Restored 2 sessions" }).waitFor();
+  await dialog.getByRole("button", { name: "Close backup" }).click();
+  assert.equal(await page.locator(".region-button").count(), 0, "Restoring should leave the picker open");
+  await page.reload();
+  await page.getByRole("button", { name: /Previous sessions/ }).click();
+  const rows = page.locator(".eg-session-row");
+  for (const position of targets) await rows.getByTitle(position, { exact: true }).waitFor();
+  assert.equal(await rows.count(), 2);
+  await rows.getByTitle(targets[0], { exact: true }).click();
+  await page.locator(".region-button").filter({ hasText: targets[0] }).waitFor();
+  console.log("Passed multi-session ZIP transfer, restore, reload and opening a restored view.");
 }

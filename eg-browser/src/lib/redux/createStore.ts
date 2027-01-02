@@ -26,6 +26,7 @@ import {
   rememberPangenome,
   recoverSession,
   restoreLocalFiles,
+  restoreSessions,
   setCurrentSession,
   updateCurrentSession,
 } from "./slices/browserSlice";
@@ -268,7 +269,7 @@ const undoableConfig = {
   //   A genuine edit (move, add/remove track, …) changes the content, so it
   //   still records normally and truncates the future — the desired behavior.
   filter: (action: any, currentState: any, previousHistory: any) => {
-    if (deleteSessions.match(action)) return false;
+    if (deleteSessions.match(action) || restoreSessions.match(action)) return false;
     if (action.type === setCurrentSession.type || action.type === restoreLocalFiles.type ||
         action.type === rememberPangenome.type) return false;
     if (
@@ -293,6 +294,12 @@ function browserHistory() {
   const reduce = undoable(browserReducer, undoableConfig);
   const withPanel: typeof reduce = (state, action) => {
     const next = reduce(state, action);
+    // Library imports are independent of the active view's track history.
+    // Without these rows, the next Undo would persist their deletion.
+    if (restoreSessions.match(action)) {
+      const add = (items: typeof next.past) => items.map(item => browserReducer(item, action));
+      return { ...next, past: add(next.past), future: add(next.future) };
+    }
     // A committed library deletion must survive track Undo/Redo. Keep
     // the active view's history, removing the same rows from every snapshot.
     if (deleteSessions.match(action)) {
@@ -442,6 +449,24 @@ export function createAppStore(config: StoreConfig = {}) {
     }
   });
 
+  restoreByStore.set(store, async rows => {
+    if (!persistor.getState().bootstrapped) throw new Error("Wait for local sessions to load and try again.");
+    // Complete pending edits first. redux-persist catches write failures, so
+    // check the quota flag even when flush resolves.
+    await persistor.flush();
+    const full = "Not enough space to restore these sessions. Choose fewer sessions or free up browser storage and try again.";
+    if (store.getState().utility.storageFull) throw new Error(full);
+    try {
+      storage.restore(rows);
+    } catch (error) {
+      // Reject this import alone. Triggering the normal full-storage banner
+      // would arm automatic pruning of the user's existing sessions.
+      if (isQuotaExceededError(error)) throw new Error(full);
+      throw error;
+    }
+    store.dispatch(restoreSessions(rows));
+  });
+
   return { store, persistor, follow: storage.follow };
 }
 
@@ -451,6 +476,14 @@ export type RootState = ReturnType<AppStore["getState"]>;
 // Both stores use the default thunk middleware. Infer its overloads once for
 // their shared state since a union of the two dispatch types loses them.
 export type AppDispatch = ReturnType<typeof configureStore<RootState>>["dispatch"];
+
+const restoreByStore = new WeakMap<AppStore, (rows: BrowserSession[]) => Promise<void>>();
+
+export async function restoreLocalSessions(store: AppStore, rows: BrowserSession[]): Promise<void> {
+  const restore = restoreByStore.get(store);
+  if (!restore) throw new Error("Restoring sessions requires local storage to be enabled.");
+  await restore(rows);
+}
 
 /**
  * Global cache to reuse store instances across component remounts.
