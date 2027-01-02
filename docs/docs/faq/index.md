@@ -4,12 +4,20 @@ sidebar_position: 9
 
 # FAQ
 
+## Where did my session go?
+
+- **I just closed the tab.** Return to the same site in the same browser profile. Choose **Previous sessions** on the genome picker, or **My sessions → On this device** if signed in.
+- **I saved online.** Reopen your guest link or sign in and choose **My sessions → Online**. Changes you made after the last online save are in your local copy. [Check when online sessions expire](../use-the-browser/manage-sessions.md#session-limits-and-expiration).
+- **I clicked Download.** Look in your browser’s download history for the file. Open the Browser and choose **Load a session**. Use **Import by file** for session JSON or **Restore ZIP** for a session backup. Changes to the reopened copy stay in your browser until you download again.
+
+Clearing site data can remove local sessions and remembered files. It leaves downloaded files and online sessions intact. See [Where is my session?](../use-the-browser/manage-sessions.md#where-is-my-session).
+
 ## A new version of the browser is available
 
 The Browser checks for a new version every five minutes, and each time you come back to its tab.
 When one has been published, a message appears at the bottom of the page:
 **A new version of the browser is available.** Click **Refresh** to load it, or **×** to keep working
-and refresh later. Your local session survives a refresh. For a [guest session](../use-the-browser/manage-sessions.md#save-online), use
+and refresh later. The last locally saved view reopens. If you see a storage warning, [back up your work before refreshing](../use-the-browser/manage-sessions.md#when-storage-is-nearly-full). For a [guest session](../use-the-browser/manage-sessions.md#save-online), use
 **Copy session link** before refreshing and keep the link to reopen the shared version.
 
 If you still see an old version after refreshing, your web browser may have cached the old
@@ -66,10 +74,7 @@ purposes.
 - A `hub` link names a genome and a [datahub](../datahub/datahub.md): a list of tracks. The page
   opens with the genome's default tracks plus the hub tracks marked `showOnHubLoad`, at the region
   given by `position`. A datahub is simple to write by hand.
-- A `sessionFile` link restores a whole session: the genome, the region, the tracks in their order
-  with all their settings, the metadata terms shown, highlights and region sets. A session file is
-  made by the Browser: arrange the view, then download the session from the session panel (see
-  [Manage sessions](../use-the-browser/manage-sessions.md)).
+- A `sessionFile` link loads a [session JSON file](../use-the-browser/manage-sessions.md#download-a-session-file) that you have put on a web server. It restores the saved genome, region, track settings, highlights and region sets. Downloading the JSON alone leaves it on your computer.
 
 So a `sessionFile` link contains more information than a `hub` link. See
 [URL parameters](../url-params.md) for both, and

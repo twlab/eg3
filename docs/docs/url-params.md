@@ -105,9 +105,7 @@ The Browser removes the fragment on arrival. Anyone with the original link can r
 `?sessionFile=https://your.host/your-session.json`
 
 loads the session in the given JSON session file: genome, region, tracks and their settings. No
-`genome` parameter is needed. A session file is downloaded from the session panel, see
-[Manage sessions](use-the-browser/manage-sessions.md). Like a hub, the file must be on a web server
-that anyone can read. If it cannot be loaded, a message says so and the genome picker is shown.
+`genome` parameter is needed. To create a link, [download the session JSON](use-the-browser/manage-sessions.md#download-a-session-file) and host it at a URL your recipients can read. Check for private track URLs before publishing. To open a file directly from your computer, choose [Load a session → Import by file](use-the-browser/manage-sessions.md#load-a-session) instead. If the Browser cannot load the URL, it shows a message and returns to the genome picker.
 
 ## Account sharing links
 

@@ -12,7 +12,7 @@ Select **Keep open** in the title bar to leave a panel open while you browse. Op
 
 To share your current view, open **Share → URL** and click **Copy** beside **Full link**. The [`?blob=` link](../url-params.md#blob) stores the genome ID, region, track URLs and display settings in the URL itself. You can copy it without saving a file or session on a server or contacting TinyURL.
 
-The full link opens an independent copy of the current view. To let collaborators update a shared view for 90 days, use [**Save online**](manage-sessions.md#save-online) in the session panel where available. Signed-in users can give collaborators [view or edit access](manage-sessions.md#share-or-revoke-access) to an online session. The Browser leaves guest and account sharing links out of requests to TinyURL.
+The full link opens an independent copy of the current view. Later edits do not change that link. To keep a file on disk, [download a session](manage-sessions.md#download-a-session-file). To let collaborators update a shared view for 90 days, use [**Save online**](manage-sessions.md#save-online) in the session panel where available. Signed-in users can give collaborators [view or edit access](manage-sessions.md#share-or-revoke-access) to an online session. The Browser leaves guest and account sharing links out of requests to TinyURL.
 
 :::caution
 Anyone with the link can see the view and its track URLs. The Browser host also receives the URL when someone opens it. Check for private addresses or access tokens before sharing. Where available, **Create TinyURL** and **Create QR code** send the full link through the site's link service to TinyURL. Use these options only for public data.
