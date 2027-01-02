@@ -4,7 +4,11 @@ import { hprcStart } from "@/components/pangenome/hprc";
 import { sessionKey } from "../rememberedFiles/tracks";
 import { type AppDispatch, createAppStore } from "./createStore";
 import {
-  createSession, deleteSession, rememberPangenome, selectCurrentSession,
+  commitSessionDeletion, keepUpdatedSession, selectVisibleSessions, stageSessionDeletion,
+  undoSessionDeletion, watchSessionDeletion,
+} from "./sessionDeletion";
+import {
+  createSession, deleteSession, rememberPangenome, selectCurrentSession, setCurrentSession,
   updateCurrentSession, updateSession,
 } from "./slices/browserSlice";
 import { setCookieConsentStatus, setDarkTheme } from "./slices/settingsSlice";
@@ -73,6 +77,110 @@ async function tab(privateStorage = storage(), storeId = "root") {
 const open = (id: string) => createSession({
   id, genome: { id: "hg38", name: "hg38", chromosomes: [] },
   viewRegion: "chr7:157557784-157558383",
+});
+
+it("undoes successive local selections together without detaching files, a graph or the online link", async () => {
+  const editor = await tab();
+  const file = new File(["chr7 10 50"], "sites.bed");
+  const view = hprcStart("ptprn2").shared.view;
+  editor.dispatch(open("graph"));
+  editor.dispatch(updateCurrentSession({
+    bundleId: "online-original",
+    tracks: [{ id: "sites", name: "Sites", type: "bed", url: "", metadata: {}, isSelected: false, fileObj: file }],
+  }));
+  editor.dispatch(rememberPangenome({ key: sessionKey(editor.current()!), view }));
+  editor.dispatch(open("other"));
+  editor.dispatch(open("active"));
+  await editor.flush();
+  const original = editor.sessions().entities.graph;
+  const visible = () => selectVisibleSessions(editor.state()).map(row => row.id);
+
+  editor.dispatch(stageSessionDeletion(["graph"]));
+  expect(visible()).toEqual(["other", "active"]);
+  editor.dispatch(stageSessionDeletion(["other", "active", "missing"]));
+  expect(visible()).toEqual(["active"]);
+  // Removing a row would trigger cleanup of remembered files and DNA.
+  expect(editor.sessions().entities.graph).toBe(original);
+  await editor.flush();
+  expect(selectVisibleSessions((await tab()).state())).toHaveLength(3);
+
+  editor.dispatch(undoSessionDeletion());
+  editor.dispatch(commitSessionDeletion());
+  expect(visible()).toEqual(["graph", "other", "active"]);
+  const restored = editor.sessions().entities.graph;
+  expect(restored).toBe(original);
+  expect(restored?.tracks[0].fileObj).toBe(file);
+  expect(restored).toMatchObject({ pangenome: view, bundleId: "online-original" });
+  expect(editor.current()?.id).toBe("active");
+});
+
+it("restarts the deadline for a second batch, ignores canceled timers and flushes before leaving", () => {
+  vi.stubGlobal("window", new EventTarget());
+  const { store } = createAppStore({ enablePersistence: false });
+  const dispatch = store.dispatch as AppDispatch;
+  const flush = vi.fn();
+  const stop = watchSessionDeletion(store, flush);
+  const ids = () => store.getState().browser.present.sessions.ids;
+  for (const id of ["one", "two", "active"]) dispatch(open(id));
+  dispatch(stageSessionDeletion(["one"]));
+  vi.advanceTimersByTime(14_000);
+  dispatch(stageSessionDeletion(["two"]));
+  vi.advanceTimersByTime(14_000);
+  expect(ids()).toHaveLength(3);
+  dispatch(undoSessionDeletion());
+  vi.advanceTimersByTime(2000);
+  expect(selectVisibleSessions(store.getState())).toHaveLength(3);
+  dispatch(stageSessionDeletion(["one", "two"]));
+  dispatch(keepUpdatedSession("two"));
+  vi.advanceTimersByTime(15_000);
+  expect(ids()).toEqual(["two", "active"]);
+  expect(flush).toHaveBeenCalled();
+  flush.mockClear();
+  dispatch(stageSessionDeletion(["two"]));
+  window.dispatchEvent(new Event("pagehide"));
+  expect(ids()).toEqual(["active"]);
+  expect(flush).toHaveBeenCalledOnce();
+  stop();
+});
+
+it("commits only the selected identities that are still inactive", async () => {
+  const editor = await tab();
+  for (const id of ["reused", "switch", "remove", "active"]) editor.dispatch(open(id));
+  editor.dispatch(stageSessionDeletion(["reused", "switch", "remove", "active"]));
+  // A replacement with the same ID must not inherit a pending deletion.
+  editor.dispatch(updateSession({ id: "reused", changes: { createdAt: Date.now() + 1 } }));
+  editor.dispatch(setCurrentSession("switch"));
+  editor.dispatch(commitSessionDeletion());
+  expect(editor.current()?.id).toBe("switch");
+  expect(editor.sessions().ids).toEqual(["switch", "active", "reused"]);
+  expect(selectVisibleSessions(editor.state())).toHaveLength(3);
+});
+
+it("keeps a committed bulk deletion out of Undo and Redo without losing active navigation", async () => {
+  const editor = await tab();
+  for (const id of ["one", "two", "active"]) editor.dispatch(open(id));
+  await editor.flush();
+  editor.dispatch(ActionCreators.clearHistory());
+  editor.dispatch(updateCurrentSession({ userViewRegion: "chr7:1-500" }));
+  editor.dispatch(updateCurrentSession({ userViewRegion: "chr7:501-1000" }));
+  editor.dispatch(ActionCreators.undo());
+  expect(editor.current()?.userViewRegion).toBe("chr7:1-500");
+
+  editor.dispatch(stageSessionDeletion(["one", "two"]));
+  editor.dispatch(commitSessionDeletion());
+  await editor.flush();
+  expect((await tab()).sessions().ids).toEqual(["active"]);
+  editor.dispatch(ActionCreators.redo());
+  expect(editor.current()?.userViewRegion).toBe("chr7:501-1000");
+  expect(editor.sessions().ids).toEqual(["active"]);
+  editor.dispatch(ActionCreators.undo());
+  editor.dispatch(ActionCreators.undo());
+  expect(editor.current()?.userViewRegion).toBeNull();
+  expect(editor.sessions().ids).toEqual(["active"]);
+  await editor.flush();
+  const restored = await editor.reload();
+  expect(restored.current()?.id).toBe("active");
+  expect(restored.sessions().ids).toEqual(["active"]);
 });
 
 async function sameSession() {

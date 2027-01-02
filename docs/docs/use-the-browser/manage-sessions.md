@@ -75,14 +75,24 @@ After you rename the current session, its name appears on the session button.
 
 ## Delete sessions
 
-These steps remove local copies. A [guest session link](#save-online) still works until it expires.
+These steps remove sessions from this device. Online sessions stay available, and a [guest session link](#save-online) still works until it expires.
 
 1. Open the session panel or **My sessions → On this device** and click **Edit**. The button appears when there is at least one session you can delete.
 2. Check the sessions to delete or click **Select All**. The current session cannot be selected.
 3. Click **Delete (n)**, then click **Confirm delete (n)** within 3 seconds.
-4. Click **Done** to leave selection mode.
+4. Click **Done** to leave selection mode. The selected rows disappear from the list immediately.
 
 ![Selecting a session to delete](./img/manage-sessions-delete.png)
+
+### Undo a local deletion
+
+Choose **Undo** within **15 seconds** to bring back the selected sessions, including remembered files and pangenome comparisons. If you close the session panel, the countdown moves to the bottom of the page. Confirming another deletion during the countdown restarts the timer and lets you undo both selections together.
+
+![The Sessions panel shows a countdown for Human reference, with Undo and Delete now available](./img/undo-local-delete.png)
+
+Choose **Delete now** to free space immediately. Letting the timer finish, refreshing, or leaving the page also completes deletion. Switching browser tabs keeps the countdown running. If another tab saves an edit during that time, the Browser keeps the updated session and removes it from the selection.
+
+This Undo applies only to sessions you select on this device. It does not recover [online deletions](#sign-out-or-delete) or sessions [removed automatically to free space](#when-storage-is-nearly-full).
 
 ## Sessions on the genome picker
 

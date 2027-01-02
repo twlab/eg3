@@ -1,10 +1,8 @@
 import { CheckIcon } from "@heroicons/react/24/outline";
 
+import { selectVisibleSessions } from "@/lib/redux/sessionDeletion";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
-import {
-  selectCurrentSessionId,
-  selectSessions,
-} from "@/lib/redux/slices/browserSlice";
+import { selectCurrentSessionId } from "@/lib/redux/slices/browserSlice";
 import {
   selectSessionEditMode,
   setSessionEditMode,
@@ -26,7 +24,7 @@ import {
 export default function SessionEditToggle() {
   const dispatch = useAppDispatch();
   const editMode = useAppSelector(selectSessionEditMode);
-  const sessions = useAppSelector(selectSessions);
+  const sessions = useAppSelector(selectVisibleSessions);
   const currentSessionId = useAppSelector(selectCurrentSessionId);
 
   const hasDeletableSession = sessions.some(
