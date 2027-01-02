@@ -2,7 +2,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { capturePangenomeLink, graphPrefix, hasPangenomeLink, takePangenomeLink } from "@/lib/pangenomeLink";
 import { comparisonLink, readComparison, type ComparisonView } from "./sharedView";
 import { publicTracks, type PublicTrack } from "./publicTracks";
-import { walkFields, walkSelection } from "./plot/walkData";
+import { hprcStart } from "./hprc";
+import { initialWalkInterval, walkFields, walkSelection } from "./plot/walkData";
 
 const base = "https://browser.example/eg/?genome=old&blob=secret#session=private";
 const locus = { contig: "chr6", start: 31502000, end: 31505200 };
@@ -35,6 +36,20 @@ it("opens only the current locus on this mirror and preserves lane order and sel
   expect(restored.view).toEqual(view);
   expect(publicTracks(restored.custom, restored.view.lanes)).toEqual(tracks);
   expect(readComparison(payload(comparisonLink(base, view, [])), "hg38", locus).custom).toEqual([]);
+});
+
+it("opens the MICB insertion and the pinned PTPRN2 donor site as shareable comparisons", () => {
+  const micb = hprcStart("insertion");
+  const alu = hprcStart("ptprn2");
+  expect(micb.shared.view).toMatchObject({ mode: "walks", lanes: ["HG00438#1", "HG00438#2"] });
+  expect(walkFields(initialWalkInterval(micb.locus))).toMatchObject({ gap: true, from: "31498631" });
+  expect(alu.shared.view).toMatchObject({
+    mode: "epigenome", lanes: ["HG00438#2", "HG00438#1"], cpg: { row: 0, key: 157558158 },
+  });
+  for (const { locus, shared } of [micb, alu]) {
+    const link = comparisonLink(base, shared.view, []);
+    expect(readComparison(payload(link), "hg38", locus)).toEqual(shared);
+  }
 });
 
 it("restores the native views, a sequence insertion, default or pinned overview and walk queries", () => {

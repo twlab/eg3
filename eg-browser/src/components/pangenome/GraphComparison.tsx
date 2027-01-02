@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { GraphReader, GraphSummary } from "./gbz/client";
 import { displayRegion, graphChoices, initialLanes, modes, type Mode, type Example, type Locus } from "./comparison";
-import { cpgExamples } from "./hprc";
+import { cpgExamples, micbInsertion } from "./hprc";
 import type { CpGPin } from "./plot/linkedCpGs";
 import Walks from "./plot/Walks";
 import { initialWalkInterval, walkFields, walkSelection } from "./plot/walkData";
@@ -177,7 +177,7 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
         setMode(example === "repeat" ? "walks" : "epigenome");
         if (example === "repeat") jumpExample?.("MICB");
         else jump(example === "gene" ? { contig: "chr6", start: 31493000, end: 31513000 }
-          : { contig: "chr6", start: 31498400, end: 31498900 });
+          : micbInsertion);
       }}>
         <option value="" disabled>Examples</option>
         <option value="signals">MICB signals</option>

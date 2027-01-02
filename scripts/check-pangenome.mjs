@@ -38,6 +38,10 @@ export async function checkPangenome(browser, dist, site) {
     await button("Pangenome").click();
     await button("MICB").waitFor();
     await button("Open HPRC v2.1").waitFor();
+    assert.ok(await button("MICB insertion").isEnabled());
+    assert.ok(await button("PTPRN2 · AluYb8").isDisabled());
+    const hint = await button("PTPRN2 · AluYb8").getAttribute("aria-describedby");
+    assert.equal(await pane.getByText("Requires the HG00438 assembly catalog").getAttribute("id"), hint);
     await checkVideoGuides(pane);
     assert.equal(await pane.getByRole("link", { name: "Supported formats" }).getAttribute("href"),
       "https://epgg.github.io/use-the-browser/apps#supported-pangenome-files");
@@ -142,6 +146,8 @@ export async function checkPangenome(browser, dist, site) {
     await button("MICB").waitFor();
     assert.equal(await button("Open HPRC v2.1").count(), 0);
     assert.equal(await button("Open at MICB").count(), 0);
+    assert.equal(await button("MICB insertion").count(), 0);
+    assert.equal(await button("PTPRN2 · AluYb8").count(), 0);
     await button("MICB").click();
     await visible("24786323–24789512");
     await visible("24915191–24918383");
@@ -504,6 +510,11 @@ async function checkPathIndex(page, pane, graph, index, presetIndex) {
   assert.equal(await reference.count(), 0);
   assert.equal(await pane.getByLabel("Haplotype 1").inputValue(), "HG00438#1");
   assert.equal(await pane.getByLabel("Haplotype 2").inputValue(), "HG00438#2");
+  await button("Change graph").click();
+  await button("MICB insertion").click();
+  await button("Count walks").waitFor();
+  assert.equal(await pane.getByLabel("Base before insertion").inputValue(), "31498631");
+  assert.equal(await pane.getByLabel("Haplotype 1").inputValue(), "HG00438#1");
   await button("Change graph").click();
   await button("Open at MICB").click();
   await pane.getByText("31502001–31505200", { exact: true }).waitFor();

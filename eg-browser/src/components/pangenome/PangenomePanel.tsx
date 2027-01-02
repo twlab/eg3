@@ -1,14 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDownIcon, ChevronUpIcon, FolderOpenIcon, LinkIcon, ShareIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { ArrowsRightLeftIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, FolderOpenIcon,
+  LinkIcon, MapPinIcon, ShareIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { DisplayedRegionModel, GenomeSerializer, type GenomeCoordinate } from "wuepgg3-track";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
 import { selectCurrentSession, updateCurrentSession } from "@/lib/redux/slices/browserSlice";
 import { sessionPosition, sessionRegionLabel } from "@/lib/sessionPosition";
+import { siteCatalog } from "@/lib/genomeCatalog";
 import useCurrentGenome from "@/lib/hooks/useCurrentGenome";
 import { createGraphReader, type GraphInput, type GraphReader } from "./gbz/client";
 import { readComparison, type SharedComparison } from "./sharedView";
 import { displayRegion, examplesFor, pathKey, type Locus } from "./comparison";
-import { hprcPreset, hprcSource } from "./hprc";
+import { hprcPreset, hprcSource, hprcStart, ptprn2Example } from "./hprc";
 import { FormatsLink } from "./plot/SignalControls";
 import GraphComparison, { type OpenGraph } from "./GraphComparison";
 import exampleUrl from "./example/micb-kir3dl1.gbz.db?url";
@@ -20,6 +22,23 @@ const pathIndexSuffix = /\.(?:pathindex|eg3)\.db$/i;
 
 const indexGuide = <a href="https://github.com/twlab/gbz-pathindex#build-your-own-index"
   target="_blank" rel="noopener noreferrer">Build a path index</a>;
+
+function ExampleButton({ label, description, icon: Icon, disabled, onClick, title }: {
+  label: string;
+  description: string;
+  icon: typeof ShareIcon;
+  disabled: boolean;
+  onClick: () => void;
+  title?: string;
+}) {
+  const id = useId();
+  return <button type="button" disabled={disabled} aria-label={label} aria-describedby={id}
+    title={title} onClick={onClick}>
+    <Icon aria-hidden="true" width={19} />
+    <span><b>{label}</b><span id={id}>{description}</span></span>
+    <ChevronRightIcon aria-hidden="true" width={16} />
+  </button>;
+}
 
 async function getExample(signal: AbortSignal) {
   const response = await fetch(exampleUrl, { signal });
@@ -37,6 +56,7 @@ export default function PangenomePanel({ onClose, initialLink }: { onClose: () =
   const examples = examplesFor(assembly, !!session?.customGenome);
   const regionSet = !!session?.selectedRegionSet;
   const showHprc = examples && assembly === "hg38" && !regionSet;
+  const hasDonor = siteCatalog?.hprc?.some(sample => sample.name === "HG00438");
   const position = session && (sessionPosition(session) || config?.defaultRegion);
   const locus = useMemo(() => {
     if (!config || regionSet || !position) return;
@@ -110,7 +130,8 @@ export default function PangenomePanel({ onClose, initialLink }: { onClose: () =
       }
       if (request.target) jump(request.target);
       addresses.current = { url: "", indexUrl: "" };
-      setGraph({ reader, summary, preset, shared });
+      // Navigation while the graph opened also cancels a shortcut's mode and pin.
+      setGraph({ reader, summary, preset, shared: target && !request.target ? undefined : shared });
     } catch (e) {
       if (abort.signal.aborted) return;
       reader.dispose();
@@ -119,6 +140,11 @@ export default function PangenomePanel({ onClose, initialLink }: { onClose: () =
       if (!abort.signal.aborted) setBusy(false);
     }
   }, [examples, jump]);
+
+  function startExample(id: "insertion" | "ptprn2") {
+    const { locus, shared } = hprcStart(id);
+    void open("hprc", locus, shared);
+  }
 
   // Consume the comparison once. Later pans, closing or changing graphs
   // must never reopen the shared locus or reapply its custom tracks.
@@ -222,18 +248,29 @@ export default function PangenomePanel({ onClose, initialLink }: { onClose: () =
               {" "}<FormatsLink /> · {indexGuide} · <a href="https://epgg.github.io/tracks/file-tracks#configure-your-web-server-to-enable-cors"
                 target="_blank" rel="noopener noreferrer">CORS setup</a></p>
           </form> : <>
-          {showHprc && <div className="eg-graph-start eg-graph-hprc">
-            <div>
-              <strong>HPRC release 2 · GRCh38</strong>
-              <p>Compare HG00438 using the HPRC graph and WashU path index.{" "}
+          {showHprc && <div className="eg-graph-hprc">
+            <div className="eg-graph-start">
+              <div>
+                <strong>HPRC release 2 · GRCh38</strong>
+                <p>Compare both HG00438 haplotypes at your current position.</p>
+              </div>
+              <button type="button" className="eg-graph-button primary" disabled={!config}
+                title="Open at the current browser position" onClick={() => void open("hprc")}>Open HPRC v2.1</button>
+              <span className="eg-graph-lessons">
                 <a href="https://github.com/twlab/eg-pangenome-demo"
-                  target="_blank" rel="noopener noreferrer">MICB tutorial</a> · <VideoGuides /></p>
+                  target="_blank" rel="noopener noreferrer">MICB tutorial</a> · <VideoGuides />
+              </span>
             </div>
-            <button type="button" className="eg-graph-button primary" disabled={!config}
-              title="Open at the current browser position" onClick={() => void open("hprc")}>Open HPRC v2.1</button>
-            <button type="button" className="eg-graph-button" disabled={!config}
-              title={"Move the browser to " + displayRegion(examples.MICB)}
-              onClick={() => void open("hprc", examples.MICB)}>Open at MICB</button>
+            <div className="eg-graph-examples" role="group" aria-label="HPRC v2.1 examples">
+              <ExampleButton label="Open at MICB" icon={ArrowsRightLeftIcon} disabled={!config}
+                description="Compare two paths in Linear view" title={"Move the browser to " + displayRegion(examples.MICB)}
+                onClick={() => void open("hprc", examples.MICB)} />
+              <ExampleButton label="MICB insertion" icon={ShareIcon} disabled={!config}
+                description="Count walks across a 178 bp insertion" onClick={() => startExample("insertion")} />
+              <ExampleButton label={ptprn2Example.label} icon={MapPinIcon} disabled={!config || !hasDonor}
+                description={hasDonor ? "Compare methylation at a pinned CpG" : "Requires the HG00438 assembly catalog"}
+                onClick={() => startExample("ptprn2")} />
+            </div>
           </div>}
           <div className="eg-graph-start">
             <div>
