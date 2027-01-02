@@ -155,6 +155,8 @@ export default function Walks({ locus, reader, lanes, sourceHash, fields, change
         <InsertionBoundaries result={result} graph={count.graph} reader={reader} lanes={lanes} sourceHash={sourceHash} />
       </Suspense>}
     </>
+      : gap ? <p>Choose <b>Count walks</b> to compare haplotypes that span this site.
+        Then choose <b>Boundaries</b> to explore CpGs at its edges.</p>
       : <p>Compare all HPRC haplotypes across up to 3,200 bp in this window.
         The count uses whole graph nodes between two flanks. Selected haplotypes appear first.</p>}
   </section>;

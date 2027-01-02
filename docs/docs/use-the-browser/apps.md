@@ -29,6 +29,18 @@ On smaller screens, scroll or drag the lower-right corner of the panel to see mo
 
 In the Full browser, open **hg38 → Apps → Pangenome**. Choose **Open HPRC v2.1** to compare the current region or **Open at MICB** to start at a known site. EG3 links hg38 to GRCh38 and starts with both HG00438 haplotypes. Use either dropdown to change the comparison. The graph comes from HPRC and the matching path index from WashU. EG3 requests parts of both files when you select the collection.
 
+![Pangenome opening panel with three hg38 examples, tutorial links and controls for opening a local or remote graph](./img/apps-pangenome-start.png)
+
+Try one of three examples on the opening panel. Each moves the main browser to the same region as the graph.
+
+| Example | What to try |
+| --- | --- |
+| **Open at MICB** | Start in Linear view. Switch to Tube to see where the paths separate and rejoin. |
+| **MICB insertion** | The insertion after chr6 base 31,498,631 is selected in Walks. Choose **Count walks**, then [**Boundaries**](#check-insertion-boundaries) to inspect the CpGs near each edge. |
+| **PTPRN2 · AluYb8** | Compare [the pinned CpG](#compare-cpgs-across-an-alu-insertion) on two donor sequences. This example needs the HG00438 assemblies in the site's HPRC catalog. |
+
+Choose **Change graph** to return to these examples. You can also use the **Examples** menu inside the graph to explore a locus without a preset pin.
+
 Switch between **Linear**, **Tube**, **Variants** and **Sequence**. Select the **?** in the Pangenome header for [navigation help](#navigate-from-either-view). The graph follows a single chromosome interval up to 150 kb. **Go to MICB** returns to the example site. The separate **MICB** and **KIR3DL1** buttons under **Try HPRC release 1** use a small bundled graph with different donor contigs.
 
 **New to graph browsing?** Select **Video guides** on the opening panel or in the **?** navigation help for [seven narrated lessons](https://www.youtube.com/playlist?list=PLURp6cXW8gkc). To practice offline, download `eg-pangenome-demo-v1.0.0.zip` from the [tutorial release](https://github.com/twlab/eg-pangenome-demo/releases/tag/v1.0.0). Extract it and open `micb.html` for the scored exercise or `videos/index.html` for the captioned videos.
@@ -136,7 +148,7 @@ The overlay shows one overlapping CAT transcript per donor where available. Only
 
 ### Compare CpGs across an Alu insertion
 
-In **hg38 → Apps → Pangenome**, open **HPRC v2.1** and choose **Examples → PTPRN2 · AluYb8**. The top path, HG00438#2, carries a 335 bp insertion containing an AluYb8. HG00438#1 follows the direct path. The same CpG can appear at different horizontal positions.
+For a preselected CpG, choose **PTPRN2 · AluYb8** on the opening panel and skip step 1. To select the site yourself, choose **Open HPRC v2.1 → Examples → PTPRN2 · AluYb8**. The top path, HG00438#2, carries a 335 bp insertion containing an AluYb8. HG00438#1 follows the direct path. The same CpG can appear at different horizontal positions.
 
 1. Click **PTPRN2 · AluYb8 · CpG 157,558,159** above the rows. The guides mark the same reference pair on each native axis. In this example the top row has **87.1%** methylation at C 159,919,960 and the bottom row has **50%** at C 157,945,564.
 2. The pin stays in place when you move the pointer. The difference is **+37.1 percentage points (pp)**. The browser subtracts the second path from the first, using the original scores before rounding. **Linear**, **Tube** and **Variants** show the same difference for aligned pairs with **5mC + genes** enabled.
@@ -273,7 +285,7 @@ For your own region, zoom to at most 3,200 bp for **Walks**. Select an interval 
 
 In a repeat, several placements of an insertion can leave exactly the same DNA when you remove the inserted bases. The CpGs inside those placements can differ even when their count stays the same.
 
-1. Open **hg38 → Apps → Pangenome → Open at MICB → Examples → MICB insertion**. Select **Walks**, keep **Insertion after** at `31498631` on chr6 and choose **Count walks → Boundaries**.
+1. Open **hg38 → Apps → Pangenome → MICB insertion**. In **Walks**, keep **Insertion after** at `31498631` on chr6 and choose **Count walks → Boundaries**.
 2. Choose **HG00438#1** under **Insertion path**. Only paths with inserted sequence and a verified donor interval appear here. The dashed lines mark the original graph placement. The shaded interval shows the selected placement.
 3. Select **−8** or use the slider's arrow keys to move in single bases. Both placements contain 15 CpGs. Open **Inspect 17 CpG positions** to see the two pairs that entered and the two that left. Choose **Reset to graph** to return to zero. These shifts follow increasing donor coordinates, even on a reverse walk. They do not change the graph, its support counts or the main browser region.
 

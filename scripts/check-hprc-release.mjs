@@ -69,11 +69,10 @@ async function visit(shared, basic = false) {
       await button("Pangenome").click();
       await button("Open at MICB").waitFor();
       assert.deepEqual(graphRequests, []);
-      await button("Open at MICB").click();
-      await pane.getByText("31502001–31505200", { exact: true }).first().waitFor();
+      await button("MICB insertion").click();
       const example = pane.getByLabel("HPRC example");
-      await example.selectOption("insertion");
-      await button("Walks").click();
+      await button("Count walks").waitFor();
+      assert.equal(await pane.getByLabel("Base before insertion").inputValue(), "31498631");
       await button("Count walks").click();
       await button("Boundaries").click();
       const summary = pane.locator(".eg-boundary-summary");
@@ -95,11 +94,18 @@ async function visit(shared, basic = false) {
         assert.ok(values(key).every(v => Number(v).toFixed(2) === expected), key);
       }
       console.log("MICB boundary export verified across 17 measured CpGs.");
+      // The menu opens the interval without a pin. The opening shortcut
+      // must select the same site by itself, even after changing graphs.
       await example.selectOption("ptprn2");
-      await pane.getByRole("button", { name: /PTPRN2.*157,558,159/ }).click();
+      const pin = pane.getByRole("button", { name: /PTPRN2.*157,558,159/ });
+      await pin.click();
+      await pane.locator(".eg-profile[data-pin-summary*='+37.1 pp']").waitFor();
+      await button("Change graph").click();
+      await button("PTPRN2 · AluYb8").click();
     }
     const pair = pane.locator(".eg-profile[data-pin-summary*='+37.1 pp']");
     await pair.waitFor();
+    assert.equal(await pair.locator(".eg-profile-example").getAttribute("aria-pressed"), "true");
     assert.deepEqual(await pair.locator(".eg-profile-row").evaluateAll(rows => rows.map(r => r.dataset.pinValue)), ["87.1%", "50%"]);
     await button("Share view").click();
     const link = await page.getByLabel("Pangenome link", { exact: true }).inputValue();

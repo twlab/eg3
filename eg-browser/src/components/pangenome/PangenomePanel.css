@@ -61,6 +61,35 @@
 .eg-graph-controls, .eg-graph-message, .eg-graph-start { flex-wrap: wrap; }
 .eg-graph-start { padding: 18px; gap: 18px; }
 .eg-graph-hprc { border-bottom: 1px solid var(--panel-line); }
+.eg-graph-lessons { margin-left: auto; }
+.eg-graph-lessons a { font-weight: 500; }
+.eg-graph-examples {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 0 18px 14px;
+}
+.eg-graph-examples button {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 9px;
+  align-items: center;
+  text-align: left;
+  background: var(--panel-bg);
+  color: var(--panel-accent);
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  padding: 9px 12px;
+  cursor: pointer;
+}
+.eg-graph-examples button:hover:enabled { border-color: var(--panel-accent); }
+.eg-graph-examples span { color: var(--panel-muted); font-size: 12px; }
+.eg-graph-examples b { display: block; color: var(--panel-text); font-size: 13px; }
+@container (max-width: 730px) {
+  .eg-graph-lessons { margin-left: 0; }
+  .eg-graph-examples { grid-template-columns: 1fr; gap: 6px; padding: 0 10px 10px; }
+  .eg-graph-examples button { padding: 6px 9px; }
+}
 .eg-graph-start strong { display: block; margin-bottom: 4px; font-size: 14px; }
 .eg-graph-samples { flex-wrap: wrap; color: var(--panel-muted); }
 .eg-graph-controls { padding: 8px 12px; gap: 14px; row-gap: 6px; }
