@@ -6,6 +6,7 @@
 
 # Generated files
 /static/downloads/embed/
+/static/downloads/eg-pangenome/
 /static/downloads/genomes/
 /static/downloads/eg3-genomehub-tools.zip
 .docusaurus

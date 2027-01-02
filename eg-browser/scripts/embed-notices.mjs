@@ -26,7 +26,7 @@ function standardTerms(packages) {
   };
 }
 
-export function createNotices() {
+export function createNotices(fallbackTerms = {}) {
   const roots = new Set();
   const vendor = new Set();
   function add(id) {
@@ -57,8 +57,9 @@ export function createNotices() {
         const parts = [id + (typeof license === "string" ? " (" + license + ")" : ""), body];
         if (!files.some(file => !/^notice/i.test(file))) {
           const credit = typeof author === "string" ? author : author?.name;
-          if (!credit || !terms[license]) throw new Error("Missing bundled license for " + id);
-          parts.push("Package author: " + credit, terms[license]);
+          const licenseText = terms[license] || fallbackTerms[license];
+          if (!credit || !licenseText) throw new Error("Missing bundled license for " + id);
+          parts.push("Package author: " + credit, licenseText);
         }
         notices.set(id, parts.filter(Boolean).join("\n\n"));
       }

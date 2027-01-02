@@ -1,3 +1,4 @@
+import GraphWorker from "./worker?worker";
 import type { HaplotypeSummary, PathBounds } from "./bounds";
 import type { IntervalQuery, SubgraphJson } from "./subgraph";
 import { VisitLimitError } from "./visitLimit";
@@ -39,7 +40,7 @@ export function createGraphReader() {
   }
 
   function start() {
-    const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+    const worker = new GraphWorker();
     worker.onmessage = ({ data }: MessageEvent<Reply>) => {
       const request = pending.get(data.token);
       if (!request) return;

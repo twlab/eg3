@@ -11,7 +11,7 @@ function CheckTracks({ candidate, catalog }: { candidate: NativeCandidate; catal
 
   async function check() {
     setStatus("busy");
-    const href = await nativeTrackLink(candidate, catalog, window.location.href);
+    const href = await nativeTrackLink(candidate, catalog, catalog.browserUrl ?? window.location.href);
     setStatus(href ? { href } : "unavailable");
   }
 

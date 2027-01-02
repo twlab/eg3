@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Haplotype explorer · WashU Pangenome</title>
+  <style>
+    body { margin: 0; color: #162e43; background: #f6f8fa; font: 15px/1.55 system-ui, sans-serif; }
+    main { max-width: 1110px; margin: 0 auto; padding: clamp(16px, 4vw, 42px) 3vw; }
+    .brand { display: flex; align-items: center; gap: 9px; color: #185d73; font-weight: 650; font-size: 14px; }
+    h1 { font-size: clamp(25px, 4vw, 32px); letter-spacing: -.035em; margin: 12px 0 2px; line-height: 1.25; }
+    p { margin: 5px 0 18px; color: #43596c; }
+    #graph { background: white; border-radius: 8px; }
+    .position { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 9px 2px; color: #43596c; font-size: 13px; }
+    output { font-variant-numeric: tabular-nums; color: #193b55; font-weight: 600; }
+    .position span { margin-left: auto; }
+    details { margin-top: 12px; border-top: 1px solid #d6e0e8; }
+    summary { padding: 14px 0; cursor: pointer; font-size: 15px; color: #145c81; font-weight: 650; }
+    pre { border: 1px solid #d6e0e8; border-radius: 6px; padding: 14px; background: white; overflow: auto; font-size: 14px; }
+    a { color: #155a85; text-underline-offset: 3px; }
+    @media (max-width: 650px) { .position span { margin-left: 0; width: 100%; } }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="brand">
+      <svg width="32" height="22" viewBox="0 0 32 22" fill="none" stroke-width="3" stroke-linecap="round" aria-hidden="true">
+        <path stroke="#167886" d="M2 11H6C11 11 11 4 16 4S21 11 26 11H30"/>
+        <path stroke="#365d97" d="M2 11H6C11 11 11 18 16 18S21 11 26 11H30"/>
+      </svg>
+      WashU Pangenome
+    </div>
+    <h1>Compare two haplotypes</h1>
+    <p>Follow the paths through <strong>MICB</strong> or switch to <strong>KIR3DL1</strong>. Choose <strong>Sequence</strong> to inspect individual bases.</p>
+    <div id="graph"></div>
+    <div class="position">
+      Current region <output id="position" aria-live="off">Opening…</output>
+      <span>HPRC release 1 · Two example regions included</span>
+    </div>
+    <details>
+      <summary>Embed this comparison on your site</summary>
+      <p>Place <code>index.js</code> next to your page and serve both over HTTP or HTTPS. The module includes the viewer, a worker and both examples.</p>
+      <pre><code>&lt;div id="graph"&gt;&lt;/div&gt;
+&lt;script type="module"&gt;
+  import { createPangenome } from "./index.js";
+  const viewer = createPangenome(document.querySelector("#graph"), {
+    mode: "tube",
+    onChange: view =&gt; console.log(view.position)
+  });
+  await viewer.ready;
+&lt;/script&gt;</code></pre>
+      <a href="./README.md">JavaScript and React API guide</a>
+    </details>
+    <noscript>Enable JavaScript to open the graph.</noscript>
+  </main>
+  <script type="module">
+    import { createPangenome } from "./index.js";
+    const field = document.querySelector("#position");
+    function update(view) { field.textContent = view.position; }
+    const viewer = createPangenome(document.querySelector("#graph"), {
+      mode: "tube", onChange: update,
+      onError() { field.textContent = "Unavailable"; }
+    });
+    viewer.ready.then(() => update(viewer.getView()), () => {});
+  </script>
+</body>
+</html>

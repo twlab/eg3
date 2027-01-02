@@ -17,6 +17,7 @@ import EmbedDownload, { ProjectExample } from '@site/src/components/EmbedDownloa
 | A gene page with its own controls and tracks | [JavaScript](#javascript) |
 | A smaller gene panel without animation | [Basic JavaScript and React viewers](#basic-javascript-viewer) |
 | A hosted custom assembly or a visitor’s local genome ZIP | [Custom genomes in a panel](#custom-genomes-in-a-panel) (64.2.0+) |
+| A standalone or linked haplotype comparison | [Pangenome viewer](#pangenome-viewer) |
 | A React panel or the complete Browser with menus | [React](#react) |
 
 ## Install the package
@@ -296,6 +297,65 @@ To show the picker, render `<GenomeHub height={600} />` without a genome, positi
 Each full embed starts with independent in-memory state. Explicitly reuse a `storeConfig.storeId` to share a store. Set `storeConfig={{ storeId: "my-project", enablePersistence: true }}` only if you want local session storage on the host's origin. This may store track URLs. Use `onSessionUpdate` to observe the current assembly, region and tracks. It can receive `null` before a session opens.
 
 To hide the credits and Terms of Use footer in `@twlab/eg` 64.2.0, set `showDisclosure={false}` on `GenomeHub`. Current source builds hide it by default. Set `showDisclosure={true}` to show it.
+
+## Pangenome viewer
+
+A gene database can put an interactive graph beside its own results. <a href={useBaseUrl('/downloads/eg-pangenome/index.html')} target="_blank" rel="noopener noreferrer">Try the MICB comparison</a>. Select **KIR3DL1**, then **Sequence**. Watch the current region below the graph change with the viewer.
+
+The optional `@twlab/eg-pangenome` preview ships separately. It runs without the regular Browser package. For more about how to read the paths and overlays, see [Pangenome](./use-the-browser/apps.md#pangenome).
+
+<a className="button button--primary margin-right--sm" href={useBaseUrl('/downloads/eg-pangenome/eg3-pangenome.zip')}>Download HTML example</a> <a className="button button--secondary" href={useBaseUrl('/downloads/eg-pangenome/eg-pangenome.tgz')}>Download package</a>
+
+**HTML.** Extract the ZIP and serve the folder over HTTP or HTTPS. For your own page, put `index.js` next to your HTML, keep the license and notices, and add the following.
+
+```html
+<div id="graph"></div>
+<script type="module">
+  import { createPangenome } from "./index.js";
+  const graph = createPangenome(document.querySelector("#graph"), {
+    mode: "tube",
+    onChange: view => console.log(view.position)
+  });
+  await graph.ready;
+</script>
+```
+
+The module includes the HPRC release 1 examples at MICB and KIR3DL1. They require no external data requests. To fetch the larger HPRC v2.1 graph on demand, pass `graph: "hprc-2.1"` and `assembly: "hg38"`. This requests a public catalog, graph and path index. Built-in signals can contact additional data hosts.
+
+**React.** Install the downloaded preview with `npm install ./eg-pangenome.tgz`. In a React 18 or 19 app, use the component below.
+
+```jsx
+import { PangenomeViewer } from "@twlab/eg-pangenome/react";
+
+export function Comparison({ savedView }) {
+  return <PangenomeViewer view={savedView ?? { mode: "tube" }} />;
+}
+```
+
+To reopen a [saved built-in comparison](./use-the-browser/manage-sessions.md#save-a-pangenome-comparison), pass the session’s `pangenome` object as `savedView`. In JavaScript, pass it as the second argument to `createPangenome`. Use `graph.getView()` to save the current settings or `graph.getLink()` to open just that comparison in the Full Browser. These exclude custom URLs, files and regular browser tracks.
+
+### Link a graph to regular tracks
+
+In a bundled app with both packages installed, add two empty elements with IDs `tracks` and `graph`. This example keeps the one-based, inclusive hg38 interval in sync in both directions. Navigating outside the two example regions requires a graph with broader coverage.
+
+```js
+import { createBrowser } from "@twlab/eg/embed/basic";
+import { createPangenome } from "@twlab/eg-pangenome";
+
+const tracks = await createBrowser(document.querySelector("#tracks"), {
+  genomeName: "hg38", viewRegion: "chr6:31502001-31505200"
+});
+const graph = createPangenome(document.querySelector("#graph"), {
+  position: tracks.getView().viewRegion,
+  onChange: ({ position }) => tracks.setRegion(position)
+});
+await graph.ready;
+const unsubscribe = tracks.on("regionChange", ({ viewRegion }) => {
+  graph.setRegion(viewRegion);
+});
+```
+
+Call `unsubscribe()`, `graph.destroy()` and `tracks.destroy()` before removing the page. Both viewers ignore a repeated position. The <a href={useBaseUrl('/downloads/eg-pangenome/README.md')}>package README</a> covers events, data access and errors.
 
 ## HTML iframe
 

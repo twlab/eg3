@@ -7,6 +7,7 @@ import { isGenArkId } from "wuepgg3-track/src/genome-hub/genark.mjs";
 import { parseGenomeIndex } from "./genomeHubIndex";
 
 export interface SiteCatalog extends Omit<ReturnType<typeof parseGenomeIndex>, "ids" | "ucscGenArk"> {
+  browserUrl?: string;
   genArk?: ReturnType<typeof createGenArkSource>;
   has: (id: string) => boolean;
   isDirectoryId: (id: string) => boolean;

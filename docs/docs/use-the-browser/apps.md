@@ -45,6 +45,8 @@ Switch between **Linear**, **Tube**, **Variants** and **Sequence**. Select the *
 
 **New to graph browsing?** Select **Video guides** on the opening panel or in the **?** navigation help for [seven narrated lessons](https://www.youtube.com/playlist?list=PLURp6cXW8gkc). To practice offline, download `eg-pangenome-demo-v1.0.0.zip` from the [tutorial release](https://github.com/twlab/eg-pangenome-demo/releases/tag/v1.0.0). Extract it and open `micb.html` for the scored exercise or `videos/index.html` for the captioned videos.
 
+To add the graph to another website, try the [standalone Pangenome viewer](../embedding.md#pangenome-viewer) for JavaScript or React.
+
 ### Supported pangenome files
 
 | What you have | Format | Where to open it |
