@@ -74,6 +74,19 @@ it("offers custom genome exports only when applicable and keeps local data out o
   expect(fetch).not.toHaveBeenCalled();
 });
 
+it("previews the same tracks before copying or shortening any link format", () => {
+  state.session.tracks = [{ name: "Ruler" }, { name: "Local", fileObj: {} }];
+  for (const tab of ["url", "embed", "qr"]) {
+    const html = render(tab);
+    expect(html).toContain("1 included · 1 omitted");
+    expect(html).toContain("Tracks that use local files are omitted.");
+    expect(html.match(/Track preview/g)).toHaveLength(1);
+    const next = tab === "url" ? "Create TinyURL" : tab === "embed" ? "Embed code" : "Create QR code";
+    expect(html.indexOf("Track preview")).toBeLessThan(html.indexOf(next));
+  }
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 it("only encodes a TinyURL for the exact current view", () => {
   const before = render();
   expect(before).toContain("Create QR code");

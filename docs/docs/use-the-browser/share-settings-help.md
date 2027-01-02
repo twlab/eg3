@@ -18,7 +18,16 @@ The full link opens an independent copy of the current view. Later edits do not 
 Anyone with the link can see the view and its track URLs. The Browser host also receives the URL when someone opens it. Check for private addresses or access tokens before sharing. Where available, **Create TinyURL** and **Create QR code** send the full link through the site's link service to TinyURL. Use these options only for public data.
 :::
 
-Recipients need access to the track data. The link leaves out local files and tracks that depend on them, including composite tracks with a local component.
+### Check which tracks will travel with the view {#track-preview}
+
+Open **Share** and expand **Track preview**. The same list applies to **URL**, **Embed** and **QR Code**. Opening the preview does not upload data, check remote servers or create a short link.
+
+![Track preview includes five tracks and omits Local peaks.bb because it uses a local file.](./img/share-track-preview.png)
+
+- **Included** means the view contains the track settings and any source URL. Recipients still need permission to read the data. A generic label such as *Track 3* can replace an address in the preview. The URL is still in the link.
+- **Omitted** means the track depends on a local file, even if it is disconnected. A group with a local component is omitted as a whole. To let a colleague recreate those tracks, send the original files and indexes separately through an appropriate channel.
+
+The counts cover the tracks in the main browser. A separate note describes any [pangenome comparison](#share-a-graph-comparison). Review highlights, region sets and track URLs before sending the view.
 
 ### Share a graph comparison
 

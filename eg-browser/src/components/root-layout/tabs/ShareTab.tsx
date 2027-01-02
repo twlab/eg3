@@ -7,6 +7,7 @@ import {
   setShortLink,
   selectFullUrlForShortLink,
 } from "@/lib/redux/slices/utilitySlice";
+import SharePreview from "@/components/sessions/SharePreview";
 import TabView from "@/components/ui/tab-view/TabView";
 import Button from "@/components/ui/button/Button";
 import { QRCodeSVG } from "qrcode.react";
@@ -19,14 +20,13 @@ import { useContext, useState, useMemo } from "react";
 import { GraphShareContext } from "../GraphShareContext";
 import { viewLink } from "@/lib/browserViewLink";
 
-function ShareProject({ hasGenes, omitted }: { hasGenes: boolean; omitted: boolean }) {
+function ShareProject({ hasGenes }: { hasGenes: boolean }) {
   const { push } = useNavigation();
   return (
     <section className="eg-panel-section mx-4 mt-3 rounded-md border border-[var(--panel-line)] bg-[var(--panel-header)]">
       <h2 className="eg-panel-heading">Share this custom genome</h2>
       <p className="eg-panel-note">
         Recipients need the same custom genome installed to use a view link.{" "}
-        {omitted && "Tracks that use local files are omitted. "}
         {hasGenes
           ? "Send a project ZIP to include local searchable genes and optional DNA."
           : "A GenomeHub can package the assembly for hosting. Remote tracks are excluded."}
@@ -63,14 +63,8 @@ export default function ShareTab({ genome, panelCounter, onNavigationPathChange 
   const [isGenerating, setIsGenerating] = useState(false);
 
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const { fullUrl, omittedLocalTracks, includesGraph } = useMemo(() => {
-    const view = session ? shareableView(session) : null;
-    return {
-      fullUrl: viewLink(view),
-      includesGraph: !!view?.pangenome,
-      omittedLocalTracks: view?.tracks.length !== session?.tracks.length,
-    };
-  }, [session]);
+  const view = useMemo(() => session ? shareableView(session) : null, [session]);
+  const fullUrl = useMemo(() => viewLink(view), [view]);
 
   // TinyURL's /create endpoint rejects non-public origins (localhost / private
   // network IPs) with a 422, and a short link pointing at such an origin would
@@ -179,7 +173,7 @@ export default function ShareTab({ genome, panelCounter, onNavigationPathChange 
       {shareGraph && (
         <section className="eg-panel-section">
           <h2 className="eg-panel-heading">Pangenome sources</h2>
-          <p className="eg-panel-note">The links below omit custom graph and signal URLs. Choose which sources to include in a separate full link.</p>
+          <p className="eg-panel-note">Choose which custom sources to include in a separate full link.</p>
           <button type="button" className="eg-action" onClick={shareGraph}>Choose pangenome sources</button>
         </section>
       )}
@@ -192,10 +186,7 @@ export default function ShareTab({ genome, panelCounter, onNavigationPathChange 
 
       <div className="eg-panel-section">
         <h2 className="eg-panel-heading">Full link</h2>
-        <p className="eg-panel-note">
-          The link contains the view settings and track URLs. Anyone with the link can read them.
-          Creating it does not upload files.
-        </p>
+        <p className="eg-panel-note">Creating a full link does not upload files.</p>
         <div className="flex items-center gap-2">
           <input
             type="text"
@@ -264,10 +255,17 @@ export default function ShareTab({ genome, panelCounter, onNavigationPathChange 
     </div>
   );
 
+  // Keep the tab strip first for keyboard focus. All three formats carry
+  // the same view, so switching formats keeps the expanded preview open.
+  const preview = session && view && (
+    <div className="mx-3 mt-3">
+      <SharePreview session={session} view={view} />
+    </div>
+  );
   const tabs = [
-    { label: "URL", value: "url", component: <UrlTab /> },
-    { label: "Embed", value: "embed", component: <EmbedTab /> },
-    { label: "QR Code", value: "qr", component: <QRTab /> },
+    { label: "URL", value: "url", component: <>{preview}<UrlTab /></> },
+    { label: "Embed", value: "embed", component: <>{preview}<EmbedTab /></> },
+    { label: "QR Code", value: "qr", component: <>{preview}<QRTab /></> },
   ];
 
   if (session?.customGenome) {
@@ -278,24 +276,11 @@ export default function ShareTab({ genome, panelCounter, onNavigationPathChange 
     return (
       <NavigationStack autoHeightRoot destinations={projectDestinations}
         panelCounter={panelCounter} onPathChange={onNavigationPathChange}>
-        <ShareProject hasGenes={hasGenes} omitted={omittedLocalTracks} />
+        <ShareProject hasGenes={hasGenes} />
         <TabView tabs={tabs} />
       </NavigationStack>
     );
   }
 
-  return (
-    <div>
-      {includesGraph && (
-        <p className="px-4 pt-3 eg-panel-note">
-          This link includes the built-in pangenome comparison and selected haplotypes.
-          {!shareGraph && " Custom graph signals stay in this tab."}
-        </p>
-      )}
-      {omittedLocalTracks && (
-        <p className="px-4 pt-3 eg-panel-note">Tracks that use local files are omitted.</p>
-      )}
-      <TabView tabs={tabs} />
-    </div>
-  );
+  return <TabView tabs={tabs} />;
 }
