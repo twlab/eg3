@@ -1,4 +1,4 @@
-import { type ReactNode, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useMemo, useState, useSyncExternalStore } from "react";
 import { useStore } from "react-redux";
 import { generateUUID } from "wuepgg3-track";
 import type { RootState } from "@/lib/redux/createStore";
@@ -35,6 +35,7 @@ import {
   primary,
   field,
 } from "./SharingPanel";
+import SharePreview from "./SharePreview";
 import { accessLabel } from "./sessionLabels";
 
 export default function OnlineSessionPanel({ children }: { children?: ReactNode }) {
@@ -83,8 +84,7 @@ function OnlineView({
     (saved.expiresAt * 1000 <= Date.now() ||
       (error instanceof SessionError && error.status === 404));
   const link = guest && !expired && sessionLink(guest);
-  const omitted =
-    shareableView(session).tracks.length !== session.tracks.length;
+  const view = useMemo(() => shareableView(session), [session]);
 
   async function run(action: () => Promise<void>, success = "") {
     setBusy(true);
@@ -223,12 +223,7 @@ function OnlineView({
           </p>
         </div>
       )}
-      <p className="text-xs eg-panel-note">
-        Check track URLs for private data or access tokens before saving.
-        {omitted && " Tracks that use local files are omitted."}
-        {session.customGenome &&
-          " Collaborators must install the same custom genome first."}
-      </p>
+      <SharePreview session={session} view={view} online />
       {error != null && (
         <p role="alert" className="text-sm text-red-700 dark:text-red-300">
           {sessionMessage(error)}

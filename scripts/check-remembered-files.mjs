@@ -84,6 +84,29 @@ function fileControls(page) {
   return { button, checkbox, region, settings, checkGenes, checkDna };
 }
 
+async function checkTrackPreview(page, included, checkTabs = false) {
+  const preview = page.locator(".eg-share-preview");
+  const toggle = preview.getByRole("button", { name: /Track preview/i });
+  assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+  assert.match(await toggle.innerText(), new RegExp(included + " included", "i"));
+  assert.match(await toggle.innerText(), /1 omitted/i);
+  await toggle.press("Enter");
+  await preview.locator('li[data-status="included"]').filter({ hasText: "Ruler" }).waitFor();
+  await preview.locator('li[data-status="omitted"]').filter({ hasText: "example" }).waitFor();
+  assert.equal(await preview.locator('li[data-status="included"]').count(), included);
+  assert.equal(await preview.locator('li[data-status="omitted"]').count(), 1);
+  // Include tooltip and accessible attributes in the leak check.
+  assert.doesNotMatch(await preview.innerHTML(), /tracks\.example\.test|private-token/);
+  if (checkTabs) {
+    for (const name of ["Embed", "QR Code", "URL"]) {
+      await page.getByRole("button", { name, exact: true }).click();
+      assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+    }
+  }
+  await toggle.press("Space");
+  assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+}
+
 async function checkBuilderRetention(page, offlineContext) {
   const { button, checkbox, region, checkGenes, checkDna, settings } = fileControls(page);
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -131,7 +154,9 @@ async function checkBuilderRetention(page, offlineContext) {
   const encoded = link.searchParams.get("blob").replace(/\./g, "+").replace(/_/g, "/").replace(/-/g, "=");
   const json = Buffer.from(encoded, "base64").toString();
   assert.doesNotMatch(json, /example\.fa|ACGTGCTAACgtca|DEMO_T1|\.gff3/);
-  assert.deepEqual(JSON.parse(json).tracks.map(t => t.type), ["ruler"]);
+  const shared = JSON.parse(json).tracks;
+  assert.deepEqual(shared.map(t => t.type), ["ruler"]);
+  await checkTrackPreview(page, shared.length, true);
   await button("Save project ZIP").click();
   await button("Download project ZIP").waitFor();
   const include = checkbox("Include local FASTA in the ZIP");
@@ -158,6 +183,10 @@ async function checkBuilderRetention(page, offlineContext) {
     await recipient.close();
   }
 
+  const apiUrl = new URL("/mock-api", page.url()).href;
+  await page.route("**/config.json", route => route.fulfill({
+    json: { apiUrl, features: { remoteSessions: true } },
+  }));
   // A session backup preserves local track slots. Only the original can
   // reuse its remembered files, even on the same device.
   await page.reload();
@@ -186,6 +215,33 @@ async function checkBuilderRetention(page, offlineContext) {
   await page.locator(".eg-session-row").filter({ hasText: "(restored)" }).getByRole("button", { name: /^Open / }).click();
   await page.getByRole("alert").filter({ hasText: /Local file disconnected/ }).waitFor();
   await region.filter({ hasText: "ctgA:11-85" }).waitFor();
+
+  // The disconnected track is still omitted. A URL used as a track label
+  // belongs in the guest snapshot, but must not appear in the preview.
+  const url = "https://tracks.example.test/signal.bw?key=private-token";
+  await button("Tracks").click();
+  await button("Remote Tracks").click();
+  await page.getByLabel("File URL", { exact: true }).fill(url);
+  await page.getByPlaceholder("My track", { exact: true }).fill(url);
+  await button("Add Track").click();
+  await page.getByRole("status").filter({ hasText: "Track added" }).waitFor();
+  await button("Close").click();
+  const saves = [];
+  await page.route(apiUrl + "/sessions", route => {
+    saves.push(route.request().postDataJSON().session.tracks);
+    return route.fulfill({ json: {
+      id: "a".repeat(32), editToken: "b".repeat(43), version: 1, expiresAt: Math.floor(Date.now() / 1000) + 3600,
+    } });
+  });
+  await button("Sessions").click();
+  await button("Save/Load Session").click();
+  await checkTrackPreview(page, 2);
+  assert.equal(saves.length, 0, "Previewing a guest save must not contact the service");
+  await button("Save online").click();
+  await page.getByLabel("Session link", { exact: true }).waitFor();
+  assert.equal(saves.length, 1);
+  assert.deepEqual(saves[0].map(t => t.type.toLowerCase()), ["ruler", "bigwig"]);
+  assert.equal(saves[0][1].url, url);
 }
 
 async function exercise(page, linkedFile, dir) {
