@@ -1,8 +1,10 @@
 import { restorePosition } from "@/lib/restorePosition";
 import { importRegionSets } from "@/lib/redux/regionSets";
 import { sessionPosition } from "@/lib/sessionPosition";
+import { portableComparison, sessionComparison } from "@/lib/pangenomeSession";
 import { useAppDispatch, useAppSelector } from "../../../../../lib/redux/hooks";
 import {
+  type BrowserSession,
   selectCurrentSession,
   updateCurrentSession,
 } from "../../../../../lib/redux/slices/browserSlice";
@@ -39,6 +41,7 @@ import useExpandedNavigationTab from "@/lib/hooks/useExpandedNavigationTab";
 
 export interface BundleProps {
   bundleId: string | null;
+  pangenome?: BrowserSession["pangenome"];
   customTracksPool: any[]; // use appropriate types if you know specifics, or use unknown[] for any type
   darkTheme: boolean;
   genomeName: string;
@@ -106,6 +109,7 @@ const Session: React.FC<{ tab?: boolean; downloadsOnly?: boolean }> = ({
 
     curUserState = {
       bundleId: bundle.bundleId,
+      pangenome: portableComparison(currentSession),
 
       customTracksPool,
       customGenome: currentSession.customGenome,
@@ -193,12 +197,11 @@ const Session: React.FC<{ tab?: boolean; downloadsOnly?: boolean }> = ({
       ? restorePosition(sessionBundle, newGenomeConfig)
       : null;
 
+    const genomeId = newGenomeConfig?.genome.getName() ?? sessionBundle.genomeId ?? null;
     const session = {
-      genomeId: newGenomeConfig
-        ? newGenomeConfig?.genome.getName()
-        : sessionBundle.genomeId
-          ? sessionBundle.genomeId
-          : null,
+      genomeId,
+      // Restore replaces the view in place, including clearing an older comparison.
+      pangenome: sessionComparison({ genomeId, customGenome, pangenome: sessionBundle.pangenome }),
       customGenome,
       chromosomes: sessionBundle.chromosomes ? sessionBundle.chromosomes : null,
       createdAt: Date.now(),

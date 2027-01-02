@@ -1,3 +1,5 @@
+import { isComparison } from "./pangenome.mjs";
+
 // Check every level of a view, including nested track settings.
 export function isPrivateField(key, value) {
   return (
@@ -25,6 +27,7 @@ function validTrack(track) {
 
 export function isBrowserView(view) {
   if (typeof view?.genomeId !== "string" || !view.genomeId.trim()) return false;
+  if (view.pangenome !== undefined && (view.customGenome || !isComparison(view.pangenome, view.genomeId))) return false;
   for (const key of ["title", "viewRegion", "userViewRegion"]) {
     if (view[key] != null && typeof view[key] !== "string") return false;
   }

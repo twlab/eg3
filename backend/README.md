@@ -2,6 +2,10 @@
 
 A static mirror needs no AWS account. Leave `config.json` at `{}` to keep sessions in the browser. This AWS SAM stack offers guest sessions, sign-in, [Go Live](#go-live) and TinyURL shortening. All default to off. Sign-in and Go Live each require guest sessions. Guests can present on sites without accounts. Shortening is independent. Deploying the stack leaves the browser, Firebase and DNS unchanged.
 
+## Upgrading for pangenome sessions
+
+Upgrade an existing stack with its original deployment method before enabling online saves of [built-in graph comparisons](../docs/docs/use-the-browser/manage-sessions.md#save-a-pangenome-comparison). Earlier session handlers accept a save but discard the optional `pangenome` field. The updated guest and account handlers preserve the validated settings in the same snapshot as the tracks. No table migration or new resource is required. Verify by saving a Tube comparison and reopening it in a second browser. Local session JSON and full links work without the stack.
+
 ## Install through the AWS console
 
 For a new HTTPS mirror at `/browser/`, use the [console guide](../docs/docs/aws-mirror.mdx) and [self-contained template](../docs/static/downloads/eg3-mirror.yaml). On GitHub use **Download raw file**. The template bundles the Lambda code and configures one mirror with guest saves and email sign-in. Start with a verified SES mailbox. The `BrowserConfig` output supplies the public site settings. No AWS CLI or local packaging is needed.

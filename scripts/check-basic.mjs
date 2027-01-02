@@ -78,6 +78,17 @@ try {
   assert.equal(await page.locator(".region-button").first().innerText(), "chr6:31502001-31505200");
   assert.equal(await page.getByRole("region", { name: "Pangenome" }).count(), 0);
 
+  const snapshot = site + "comparison.json";
+  await page.route(snapshot, route => route.fulfill({ json: {
+    genomeId: "hg38", viewRegion: "chr6:31502001-31505200", tracks: [{ type: "ruler", name: "Ruler" }],
+    pangenome: { graph: "example-1", assembly: "hg38", position: "chr6:31502001-31505200",
+      mode: "tube", lanes: ["HG00621#1"], layers: [] },
+  } }));
+  await page.goto(site + "?sessionFile=" + encodeURIComponent(snapshot));
+  await page.getByText(/This session includes a pangenome comparison/).waitFor();
+  await ruler.waitFor();
+  assert.equal(await page.getByRole("region", { name: "Pangenome" }).count(), 0);
+
   // Serve the actual standalone module to a host with the same mixed hub.
   const zip = unzipSync(readFileSync("dist/eg3-embed-basic.zip"));
   for (const name of ["embed.js", "embed.d.ts", "api.d.ts", "index.html", "gencode-v50-hg38.json",

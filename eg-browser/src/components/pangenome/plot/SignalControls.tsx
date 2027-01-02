@@ -94,6 +94,7 @@ export default function SignalControls(props: Props) {
       </div>
     </div>
     {tracks.length > 0 && <div className="eg-bw-list" role="group" aria-label="Your signals">
+      <small>Custom signals stay in this tab. Use Share view to include public URLs.</small>
       {tracks.map(track => <div key={track.id}>
         <label><input type="checkbox" checked={track.visible}
           onChange={() => setTracks(tracks.map(s => s === track ? { ...s, visible: !s.visible } : s))} />

@@ -1,5 +1,6 @@
 import { genomeLabel } from "@/lib/redux/slices/genomeHubSlice";
 import { sessionPosition, sessionRegionLabel } from "@/lib/sessionPosition";
+import { copyWithValidatedComparison } from "@/lib/shareableView";
 import { siteConfig } from "@/lib/siteConfig";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
 import {
@@ -665,7 +666,7 @@ function SessionListItem({
       viewInterval = context.parse(position ?? config.defaultRegion);
     }
     const sessionData = JSON.stringify({
-      ...session,
+      ...copyWithValidatedComparison(session),
       // Never export positions or tagged highlights from other views.
       regionSetMemory: undefined,
       genomeName: session.genomeId,
@@ -690,7 +691,7 @@ function SessionListItem({
     event.stopPropagation();
 
     const newSession = {
-      ...session,
+      ...copyWithValidatedComparison(session),
       bundleId: siteConfig.sessionProvider === "firebase" ? session.bundleId : null,
       id: generateUUID(),
     };

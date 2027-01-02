@@ -1,4 +1,5 @@
 import { restorePosition } from "@/lib/restorePosition";
+import { sessionComparison } from "@/lib/pangenomeSession";
 import { siteConfig } from "@/lib/siteConfig";
 import { importRegionSets } from "../regionSets";
 import type { RootState } from "../createStore";
@@ -67,13 +68,12 @@ export function convertSession(session: any, dispatch: any, site: GenomeConfig |
     } satisfies ITrackModel;
   });
 
+  const genomeId = curGenomeName || newGenomeConfig.genome.getName();
+  const pangenome = sessionComparison({ genomeId, customGenome: !site, pangenome: session.pangenome });
   session = {
     id: generateUUID(),
-    genomeId: curGenomeName
-      ? curGenomeName
-      : newGenomeConfig
-        ? newGenomeConfig?.genome.getName()
-        : null,
+    genomeId,
+    ...(pangenome && { pangenome }),
     customGenome: !site,
     createdAt: Date.now(),
     updatedAt: Date.now(),

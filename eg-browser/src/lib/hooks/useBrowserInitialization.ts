@@ -38,6 +38,7 @@ import { openBrowserHub, type ConnectedHub } from "../ucscConnection";
 import { addCustomTracksPool, connectUcscHub } from "../redux/slices/hubSlice";
 import { refreshLocalGenomes } from "../redux/thunk/genome-hub";
 import { hasPangenomeLink, takePangenomeLink } from "../pangenomeLink";
+import { copyWithValidatedComparison } from "../shareableView";
 import type { AssemblyLink } from "../assemblyLink";
 
 export default function useBrowserInitialization(
@@ -228,8 +229,11 @@ export default function useBrowserInitialization(
 
     if (blob) {
       try {
-        const decompressed = decompressString(blob);
-        const sessionData = JSON.parse(decompressed);
+        const view = JSON.parse(decompressString(blob));
+        if (!view || typeof view !== "object" || Array.isArray(view)) {
+          throw new Error("Invalid session link");
+        }
+        const sessionData = copyWithValidatedComparison(view);
 
         sessionData.id = generateUUID();
         if (siteConfig.sessionProvider !== "firebase") sessionData.bundleId = null;

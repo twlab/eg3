@@ -15,6 +15,7 @@ import { LegacyBundleInput } from "@/components/sessions/LegacyBundlePanel";
 import OnlineSessionPanel from "@/components/sessions/OnlineSessionPanel";
 import { button } from "@/components/sessions/SharingPanel";
 import { siteConfig } from "@/lib/siteConfig";
+import { copyWithValidatedComparison } from "@/lib/shareableView";
 import {
   deleteBundleSession,
   onRetrieveSession,
@@ -164,7 +165,9 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
         ...state,
         bundleId,
       });
-      const content = asHub ? (sessionInJSON as any).tracks : sessionInJSON;
+      const content = asHub
+        ? (sessionInJSON as any).tracks
+        : { ...sessionInJSON, pangenome: state.pangenome };
       const descriptor = asHub ? "hub" : "session";
       const sessionString =
         "data:text/json;charset=utf-8," +
@@ -206,7 +209,7 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
       const session = sessionsInBundle[k];
       zip.file(
         `${session.label}-${k}.json`,
-        JSON.stringify(session.state) + "\n",
+        JSON.stringify(copyWithValidatedComparison(session.state)) + "\n",
       );
     });
     zip.generateAsync({ type: "base64" }).then((content) => {
@@ -487,6 +490,7 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
                   ? object.id
                   : null,
           viewInterval,
+          pangenome: object.pangenome,
           chromosomes: object.chromosomes || null,
           customGenome: object.customGenome,
           tracks: object.tracks,
@@ -541,7 +545,9 @@ const TabSessionUI: React.FC<SessionUIProps> = ({
         {siteConfig.sessionProvider === "api" && <OnlineSessionPanel />}
         <SessionSection
           title="Save a copy"
-          description="Sessions are stored in this browser. Download a JSON file to keep a backup or move your work to another computer."
+          description={state?.pangenome
+            ? "The session JSON includes your built-in graph comparison. A datahub contains tracks only."
+            : "Sessions are stored in this browser. Download a JSON file to keep a backup or move your work to another computer."}
         >
           <div className="flex flex-wrap gap-2">
             <Button

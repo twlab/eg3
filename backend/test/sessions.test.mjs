@@ -89,6 +89,27 @@ function fixture() {
   return { request, create, db, s3, objects, rows };
 }
 
+test("guest sessions keep a built-in comparison and reject external or mismatched graph settings", async () => {
+  const f = fixture();
+  const pangenome = {
+    graph: "hprc-2.1", assembly: "hg38", position: session.viewRegion,
+    lanes: ["HG00438#2", "HG00438#1"], mode: "epigenome", layers: ["ont", "rna"],
+    overlay: true, cpg: { row: 0, key: "13−:4/13−:5" },
+  };
+  const view = { ...session, pangenome };
+  const { id, editToken } = await f.create(view);
+  assert.deepEqual((await f.request("GET", { id, token: editToken })).session, view);
+  for (const patch of [
+    { tracks: [{ url: "https://lab.example/track" }] }, { graph: "file:///genome.gbz.db" },
+    { assembly: "hg19" }, { layers: ["https://lab.example/private"] },
+    { cpg: { row: 0, key: 500 } }, { cpg: { row: 0, key: 10, url: "private" } },
+  ]) {
+    assert.equal((await f.create({ ...session, pangenome: { ...pangenome, ...patch } })).code, 400);
+  }
+  assert.equal((await f.create({ ...view, customGenome: true })).code, 400);
+  assert.equal(f.objects.size, 1);
+});
+
 test("creation issues a single edit token, storing only its hash and a portable snapshot", async () => {
   const f = fixture();
   const created = await f.create({

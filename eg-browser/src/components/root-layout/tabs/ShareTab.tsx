@@ -73,13 +73,14 @@ export default function ShareTab({ genome, panelCounter, onNavigationPathChange 
   const [isGenerating, setIsGenerating] = useState(false);
 
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const { fullUrl, omittedLocalTracks } = useMemo(() => {
+  const { fullUrl, omittedLocalTracks, includesGraph } = useMemo(() => {
     const view = session ? shareableView(session) : null;
     const url = new URL(window.location.origin + window.location.pathname);
     if (!url.pathname.endsWith("/")) url.pathname += "/";
     url.searchParams.set("blob", encodeView(JSON.stringify(view)));
     return {
       fullUrl: url.href,
+      includesGraph: !!view?.pangenome,
       omittedLocalTracks: view?.tracks.length !== session?.tracks.length,
     };
   }, [session]);
@@ -291,6 +292,12 @@ export default function ShareTab({ genome, panelCounter, onNavigationPathChange 
 
   return (
     <div>
+      {includesGraph && (
+        <p className="px-4 pt-3 eg-panel-note">
+          This link includes the built-in pangenome comparison and selected haplotypes.
+          Custom graph signals stay in this tab.
+        </p>
+      )}
       {omittedLocalTracks && (
         <p className="px-4 pt-3 eg-panel-note">Tracks that use local files are omitted.</p>
       )}

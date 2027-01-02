@@ -500,6 +500,47 @@ Resources:
           var import_node_crypto2 = require("node:crypto");
           var import_node_zlib = require("node:zlib");
 
+          // api/pangenome.mjs
+          var walkLimit = 3200;
+          var fields = ["graph", "assembly", "position", "lanes", "mode", "layers", "overlay", "site", "cpg", "density", "walk"];
+          var modes = ["linear", "tube", "variants", "sequence"];
+          var layers = ["ont", "pacbio", "rna"];
+          function validDensity(d) {
+            if (!d || !["branches", "nodes"].includes(d.metric) || Object.keys(d).some((key) => key !== "metric" && key !== "pin")) return false;
+            const pin = d.pin;
+            return pin == null || Object.keys(pin).length === 2 && typeof pin.contig === "string" && /^chr(?:[1-9]|1\d|2[0-2]|X|Y|M)$/.test(pin.contig) && Number.isInteger(pin.bin) && pin.bin >= 0 && pin.bin < 2500;
+          }
+          function validCpG(pin, locus, lanes) {
+            if (!pin || Object.keys(pin).length !== 2 || !Number.isInteger(pin.row) || pin.row < 0 || pin.row >= lanes || locus.end - locus.start > 15e4) return false;
+            const { key } = pin;
+            if (typeof key === "number") {
+              return Number.isSafeInteger(key) && key >= locus.start && key < locus.end - 1;
+            }
+            if (typeof key !== "string") return false;
+            const pair = /^([1-9]\d{0,15})([+−]):([1-9]\d{0,15})\/([1-9]\d{0,15})([+−]):([1-9]\d{0,15})$/.exec(key);
+            if (!pair) return false;
+            const [, c, strandC, offsetC, g, strandG, offsetG] = pair;
+            if (![2 * Number(c), 2 * Number(g), Number(offsetC), Number(offsetG)].every(Number.isSafeInteger)) return false;
+            return c === g ? strandC === strandG && Number(offsetG) === Number(offsetC) + 1 : offsetG === "1";
+          }
+          function validWalk(walk, locus) {
+            if (!walk || Object.keys(walk).length !== 2) return false;
+            const { start, end } = walk;
+            if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) return false;
+            return start === end ? start > locus.start && end < locus.end : start >= locus.start && end <= locus.end && start < end && end - start <= walkLimit;
+          }
+          function isComparison(view, assembly) {
+            if (!view || typeof view !== "object" || Object.keys(view).some((k) => !fields.includes(k)) || view.assembly !== assembly || assembly !== "hg38" && assembly !== "t2t-chm13-v2.0") return false;
+            const { graph, position, lanes, mode, overlay, site, cpg, density, walk } = view;
+            const hprc = graph === "hprc-2.1";
+            if (hprc ? assembly !== "hg38" : graph !== "example-1") return false;
+            const region = typeof position === "string" && /^[\w.-]{1,128}:([1-9]\d{0,9})-([1-9]\d{0,9})$/.exec(position);
+            if (!region) return false;
+            const locus = { start: Number(region[1]) - 1, end: Number(region[2]) };
+            if (locus.start >= locus.end || !Array.isArray(lanes) || !lanes.length || lanes.length > 2 || new Set(lanes).size !== lanes.length || !lanes.every((l) => typeof l === "string" && /^[\w.-]{1,96}#\d{1,10}$/.test(l)) || !(modes.includes(mode) || hprc && (mode === "walks" || mode === "epigenome")) || !Array.isArray(view.layers) || view.layers.length > layers.length || new Set(view.layers).size !== view.layers.length || !view.layers.every((k) => layers.includes(k)) || overlay !== void 0 && typeof overlay !== "boolean" || !hprc && (view.layers.length || overlay)) return false;
+            return (density === void 0 || hprc && validDensity(density)) && (cpg === void 0 || mode === "epigenome" && !density && validCpG(cpg, locus, lanes.length)) && (site === void 0 || mode === "sequence" && Number.isSafeInteger(site) && site >= 2 * locus.start && site < 2 * locus.end) && (walk === void 0 || mode === "walks" && !density && validWalk(walk, locus));
+          }
+
           // api/view.mjs
           function isPrivateField(key, value) {
             return value != null && /^(bundleId|sessionId|ownerSub|viewerToken|presenterToken|shareToken|access_?token|id_?token|refresh_?token|editToken|ownerToken|readToken|authorization|proxy-authorization|cookie)$/i.test(key) || typeof value === "string" && /#(?:session|shared|live)=[0-9a-f]{32}\.[A-Za-z0-9_-]{43}/i.test(value);
@@ -513,6 +554,7 @@ Resources:
           }
           function isBrowserView(view) {
             if (typeof view?.genomeId !== "string" || !view.genomeId.trim()) return false;
+            if (view.pangenome !== void 0 && (view.customGenome || !isComparison(view.pangenome, view.genomeId))) return false;
             for (const key of ["title", "viewRegion", "userViewRegion"]) {
               if (view[key] != null && typeof view[key] !== "string") return false;
             }
@@ -548,7 +590,7 @@ Resources:
           var conflict = () => json(409, { error: "Session changed" });
           var invalid = () => json(400, { error: "Invalid session request" });
           var tooLarge = () => json(413, { error: "Session too large" });
-          var fields = [
+          var fields2 = [
             "genomeId",
             "title",
             "tracks",
@@ -556,6 +598,7 @@ Resources:
             "userViewRegion",
             "highlights",
             "metadataTerms",
+            "pangenome",
             "regionSets",
             "selectedRegionSet",
             "customGenome",
@@ -566,7 +609,7 @@ Resources:
           function snapshot(session) {
             if (!isBrowserView(session)) return null;
             const view = {};
-            for (const field of fields) {
+            for (const field of fields2) {
               if (Object.hasOwn(session, field)) view[field] = session[field];
             }
             for (const track of view.tracks) delete track.id;
@@ -952,6 +995,47 @@ Resources:
             };
           }
 
+          // api/pangenome.mjs
+          var walkLimit = 3200;
+          var fields = ["graph", "assembly", "position", "lanes", "mode", "layers", "overlay", "site", "cpg", "density", "walk"];
+          var modes = ["linear", "tube", "variants", "sequence"];
+          var layers = ["ont", "pacbio", "rna"];
+          function validDensity(d) {
+            if (!d || !["branches", "nodes"].includes(d.metric) || Object.keys(d).some((key) => key !== "metric" && key !== "pin")) return false;
+            const pin = d.pin;
+            return pin == null || Object.keys(pin).length === 2 && typeof pin.contig === "string" && /^chr(?:[1-9]|1\d|2[0-2]|X|Y|M)$/.test(pin.contig) && Number.isInteger(pin.bin) && pin.bin >= 0 && pin.bin < 2500;
+          }
+          function validCpG(pin, locus, lanes) {
+            if (!pin || Object.keys(pin).length !== 2 || !Number.isInteger(pin.row) || pin.row < 0 || pin.row >= lanes || locus.end - locus.start > 15e4) return false;
+            const { key } = pin;
+            if (typeof key === "number") {
+              return Number.isSafeInteger(key) && key >= locus.start && key < locus.end - 1;
+            }
+            if (typeof key !== "string") return false;
+            const pair = /^([1-9]\d{0,15})([+−]):([1-9]\d{0,15})\/([1-9]\d{0,15})([+−]):([1-9]\d{0,15})$/.exec(key);
+            if (!pair) return false;
+            const [, c, strandC, offsetC, g, strandG, offsetG] = pair;
+            if (![2 * Number(c), 2 * Number(g), Number(offsetC), Number(offsetG)].every(Number.isSafeInteger)) return false;
+            return c === g ? strandC === strandG && Number(offsetG) === Number(offsetC) + 1 : offsetG === "1";
+          }
+          function validWalk(walk, locus) {
+            if (!walk || Object.keys(walk).length !== 2) return false;
+            const { start, end } = walk;
+            if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) return false;
+            return start === end ? start > locus.start && end < locus.end : start >= locus.start && end <= locus.end && start < end && end - start <= walkLimit;
+          }
+          function isComparison(view, assembly) {
+            if (!view || typeof view !== "object" || Object.keys(view).some((k) => !fields.includes(k)) || view.assembly !== assembly || assembly !== "hg38" && assembly !== "t2t-chm13-v2.0") return false;
+            const { graph, position, lanes, mode, overlay, site, cpg, density, walk } = view;
+            const hprc = graph === "hprc-2.1";
+            if (hprc ? assembly !== "hg38" : graph !== "example-1") return false;
+            const region = typeof position === "string" && /^[\w.-]{1,128}:([1-9]\d{0,9})-([1-9]\d{0,9})$/.exec(position);
+            if (!region) return false;
+            const locus = { start: Number(region[1]) - 1, end: Number(region[2]) };
+            if (locus.start >= locus.end || !Array.isArray(lanes) || !lanes.length || lanes.length > 2 || new Set(lanes).size !== lanes.length || !lanes.every((l) => typeof l === "string" && /^[\w.-]{1,96}#\d{1,10}$/.test(l)) || !(modes.includes(mode) || hprc && (mode === "walks" || mode === "epigenome")) || !Array.isArray(view.layers) || view.layers.length > layers.length || new Set(view.layers).size !== view.layers.length || !view.layers.every((k) => layers.includes(k)) || overlay !== void 0 && typeof overlay !== "boolean" || !hprc && (view.layers.length || overlay)) return false;
+            return (density === void 0 || hprc && validDensity(density)) && (cpg === void 0 || mode === "epigenome" && !density && validCpG(cpg, locus, lanes.length)) && (site === void 0 || mode === "sequence" && Number.isSafeInteger(site) && site >= 2 * locus.start && site < 2 * locus.end) && (walk === void 0 || mode === "walks" && !density && validWalk(walk, locus));
+          }
+
           // api/view.mjs
           function isPrivateField(key, value) {
             return value != null && /^(bundleId|sessionId|ownerSub|viewerToken|presenterToken|shareToken|access_?token|id_?token|refresh_?token|editToken|ownerToken|readToken|authorization|proxy-authorization|cookie)$/i.test(key) || typeof value === "string" && /#(?:session|shared|live)=[0-9a-f]{32}\.[A-Za-z0-9_-]{43}/i.test(value);
@@ -965,6 +1049,7 @@ Resources:
           }
           function isBrowserView(view) {
             if (typeof view?.genomeId !== "string" || !view.genomeId.trim()) return false;
+            if (view.pangenome !== void 0 && (view.customGenome || !isComparison(view.pangenome, view.genomeId))) return false;
             for (const key of ["title", "viewRegion", "userViewRegion"]) {
               if (view[key] != null && typeof view[key] !== "string") return false;
             }
@@ -1675,6 +1760,47 @@ Resources:
           var import_node_crypto2 = require("node:crypto");
           var import_node_zlib = require("node:zlib");
 
+          // api/pangenome.mjs
+          var walkLimit = 3200;
+          var fields = ["graph", "assembly", "position", "lanes", "mode", "layers", "overlay", "site", "cpg", "density", "walk"];
+          var modes = ["linear", "tube", "variants", "sequence"];
+          var layers = ["ont", "pacbio", "rna"];
+          function validDensity(d) {
+            if (!d || !["branches", "nodes"].includes(d.metric) || Object.keys(d).some((key) => key !== "metric" && key !== "pin")) return false;
+            const pin = d.pin;
+            return pin == null || Object.keys(pin).length === 2 && typeof pin.contig === "string" && /^chr(?:[1-9]|1\d|2[0-2]|X|Y|M)$/.test(pin.contig) && Number.isInteger(pin.bin) && pin.bin >= 0 && pin.bin < 2500;
+          }
+          function validCpG(pin, locus, lanes) {
+            if (!pin || Object.keys(pin).length !== 2 || !Number.isInteger(pin.row) || pin.row < 0 || pin.row >= lanes || locus.end - locus.start > 15e4) return false;
+            const { key } = pin;
+            if (typeof key === "number") {
+              return Number.isSafeInteger(key) && key >= locus.start && key < locus.end - 1;
+            }
+            if (typeof key !== "string") return false;
+            const pair = /^([1-9]\d{0,15})([+−]):([1-9]\d{0,15})\/([1-9]\d{0,15})([+−]):([1-9]\d{0,15})$/.exec(key);
+            if (!pair) return false;
+            const [, c, strandC, offsetC, g, strandG, offsetG] = pair;
+            if (![2 * Number(c), 2 * Number(g), Number(offsetC), Number(offsetG)].every(Number.isSafeInteger)) return false;
+            return c === g ? strandC === strandG && Number(offsetG) === Number(offsetC) + 1 : offsetG === "1";
+          }
+          function validWalk(walk, locus) {
+            if (!walk || Object.keys(walk).length !== 2) return false;
+            const { start, end } = walk;
+            if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) return false;
+            return start === end ? start > locus.start && end < locus.end : start >= locus.start && end <= locus.end && start < end && end - start <= walkLimit;
+          }
+          function isComparison(view, assembly) {
+            if (!view || typeof view !== "object" || Object.keys(view).some((k) => !fields.includes(k)) || view.assembly !== assembly || assembly !== "hg38" && assembly !== "t2t-chm13-v2.0") return false;
+            const { graph, position, lanes, mode, overlay, site, cpg, density, walk } = view;
+            const hprc = graph === "hprc-2.1";
+            if (hprc ? assembly !== "hg38" : graph !== "example-1") return false;
+            const region = typeof position === "string" && /^[\w.-]{1,128}:([1-9]\d{0,9})-([1-9]\d{0,9})$/.exec(position);
+            if (!region) return false;
+            const locus = { start: Number(region[1]) - 1, end: Number(region[2]) };
+            if (locus.start >= locus.end || !Array.isArray(lanes) || !lanes.length || lanes.length > 2 || new Set(lanes).size !== lanes.length || !lanes.every((l) => typeof l === "string" && /^[\w.-]{1,96}#\d{1,10}$/.test(l)) || !(modes.includes(mode) || hprc && (mode === "walks" || mode === "epigenome")) || !Array.isArray(view.layers) || view.layers.length > layers.length || new Set(view.layers).size !== view.layers.length || !view.layers.every((k) => layers.includes(k)) || overlay !== void 0 && typeof overlay !== "boolean" || !hprc && (view.layers.length || overlay)) return false;
+            return (density === void 0 || hprc && validDensity(density)) && (cpg === void 0 || mode === "epigenome" && !density && validCpG(cpg, locus, lanes.length)) && (site === void 0 || mode === "sequence" && Number.isSafeInteger(site) && site >= 2 * locus.start && site < 2 * locus.end) && (walk === void 0 || mode === "walks" && !density && validWalk(walk, locus));
+          }
+
           // api/view.mjs
           function isPrivateField(key, value) {
             return value != null && /^(bundleId|sessionId|ownerSub|viewerToken|presenterToken|shareToken|access_?token|id_?token|refresh_?token|editToken|ownerToken|readToken|authorization|proxy-authorization|cookie)$/i.test(key) || typeof value === "string" && /#(?:session|shared|live)=[0-9a-f]{32}\.[A-Za-z0-9_-]{43}/i.test(value);
@@ -1688,6 +1814,7 @@ Resources:
           }
           function isBrowserView(view) {
             if (typeof view?.genomeId !== "string" || !view.genomeId.trim()) return false;
+            if (view.pangenome !== void 0 && (view.customGenome || !isComparison(view.pangenome, view.genomeId))) return false;
             for (const key of ["title", "viewRegion", "userViewRegion"]) {
               if (view[key] != null && typeof view[key] !== "string") return false;
             }
@@ -1723,7 +1850,7 @@ Resources:
           var conflict = () => json(409, { error: "Session changed" });
           var invalid = () => json(400, { error: "Invalid session request" });
           var tooLarge = () => json(413, { error: "Session too large" });
-          var fields = [
+          var fields2 = [
             "genomeId",
             "title",
             "tracks",
@@ -1731,6 +1858,7 @@ Resources:
             "userViewRegion",
             "highlights",
             "metadataTerms",
+            "pangenome",
             "regionSets",
             "selectedRegionSet",
             "customGenome",
@@ -1741,7 +1869,7 @@ Resources:
           function snapshot(session) {
             if (!isBrowserView(session)) return null;
             const view = {};
-            for (const field of fields) {
+            for (const field of fields2) {
               if (Object.hasOwn(session, field)) view[field] = session[field];
             }
             for (const track of view.tracks) delete track.id;
@@ -2366,6 +2494,47 @@ Resources:
           // api/sessionStorage.mjs
           var import_node_crypto2 = require("node:crypto");
 
+          // api/pangenome.mjs
+          var walkLimit = 3200;
+          var fields = ["graph", "assembly", "position", "lanes", "mode", "layers", "overlay", "site", "cpg", "density", "walk"];
+          var modes = ["linear", "tube", "variants", "sequence"];
+          var layers = ["ont", "pacbio", "rna"];
+          function validDensity(d) {
+            if (!d || !["branches", "nodes"].includes(d.metric) || Object.keys(d).some((key) => key !== "metric" && key !== "pin")) return false;
+            const pin = d.pin;
+            return pin == null || Object.keys(pin).length === 2 && typeof pin.contig === "string" && /^chr(?:[1-9]|1\d|2[0-2]|X|Y|M)$/.test(pin.contig) && Number.isInteger(pin.bin) && pin.bin >= 0 && pin.bin < 2500;
+          }
+          function validCpG(pin, locus, lanes) {
+            if (!pin || Object.keys(pin).length !== 2 || !Number.isInteger(pin.row) || pin.row < 0 || pin.row >= lanes || locus.end - locus.start > 15e4) return false;
+            const { key } = pin;
+            if (typeof key === "number") {
+              return Number.isSafeInteger(key) && key >= locus.start && key < locus.end - 1;
+            }
+            if (typeof key !== "string") return false;
+            const pair = /^([1-9]\d{0,15})([+−]):([1-9]\d{0,15})\/([1-9]\d{0,15})([+−]):([1-9]\d{0,15})$/.exec(key);
+            if (!pair) return false;
+            const [, c, strandC, offsetC, g, strandG, offsetG] = pair;
+            if (![2 * Number(c), 2 * Number(g), Number(offsetC), Number(offsetG)].every(Number.isSafeInteger)) return false;
+            return c === g ? strandC === strandG && Number(offsetG) === Number(offsetC) + 1 : offsetG === "1";
+          }
+          function validWalk(walk, locus) {
+            if (!walk || Object.keys(walk).length !== 2) return false;
+            const { start, end } = walk;
+            if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) return false;
+            return start === end ? start > locus.start && end < locus.end : start >= locus.start && end <= locus.end && start < end && end - start <= walkLimit;
+          }
+          function isComparison(view, assembly) {
+            if (!view || typeof view !== "object" || Object.keys(view).some((k) => !fields.includes(k)) || view.assembly !== assembly || assembly !== "hg38" && assembly !== "t2t-chm13-v2.0") return false;
+            const { graph, position, lanes, mode, overlay, site, cpg, density, walk } = view;
+            const hprc = graph === "hprc-2.1";
+            if (hprc ? assembly !== "hg38" : graph !== "example-1") return false;
+            const region = typeof position === "string" && /^[\w.-]{1,128}:([1-9]\d{0,9})-([1-9]\d{0,9})$/.exec(position);
+            if (!region) return false;
+            const locus = { start: Number(region[1]) - 1, end: Number(region[2]) };
+            if (locus.start >= locus.end || !Array.isArray(lanes) || !lanes.length || lanes.length > 2 || new Set(lanes).size !== lanes.length || !lanes.every((l) => typeof l === "string" && /^[\w.-]{1,96}#\d{1,10}$/.test(l)) || !(modes.includes(mode) || hprc && (mode === "walks" || mode === "epigenome")) || !Array.isArray(view.layers) || view.layers.length > layers.length || new Set(view.layers).size !== view.layers.length || !view.layers.every((k) => layers.includes(k)) || overlay !== void 0 && typeof overlay !== "boolean" || !hprc && (view.layers.length || overlay)) return false;
+            return (density === void 0 || hprc && validDensity(density)) && (cpg === void 0 || mode === "epigenome" && !density && validCpG(cpg, locus, lanes.length)) && (site === void 0 || mode === "sequence" && Number.isSafeInteger(site) && site >= 2 * locus.start && site < 2 * locus.end) && (walk === void 0 || mode === "walks" && !density && validWalk(walk, locus));
+          }
+
           // api/view.mjs
           function isPrivateField(key, value) {
             return value != null && /^(bundleId|sessionId|ownerSub|viewerToken|presenterToken|shareToken|access_?token|id_?token|refresh_?token|editToken|ownerToken|readToken|authorization|proxy-authorization|cookie)$/i.test(key) || typeof value === "string" && /#(?:session|shared|live)=[0-9a-f]{32}\.[A-Za-z0-9_-]{43}/i.test(value);
@@ -2379,6 +2548,7 @@ Resources:
           }
           function isBrowserView(view) {
             if (typeof view?.genomeId !== "string" || !view.genomeId.trim()) return false;
+            if (view.pangenome !== void 0 && (view.customGenome || !isComparison(view.pangenome, view.genomeId))) return false;
             for (const key of ["title", "viewRegion", "userViewRegion"]) {
               if (view[key] != null && typeof view[key] !== "string") return false;
             }
@@ -2452,8 +2622,8 @@ Resources:
             "flip",
             "isText"
           ];
-          function only(value, fields) {
-            return value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).every((key) => fields.includes(key) && !isPrivateField(key, value[key]));
+          function only(value, fields2) {
+            return value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).every((key) => fields2.includes(key) && !isPrivateField(key, value[key]));
           }
           function isLiveUrl(value) {
             if (value == null || value === "") return true;
@@ -2525,7 +2695,7 @@ Resources:
           var only2 = (x, keys) => object(x) && Object.keys(x).every((k) => keys.includes(k));
           var forbidden = () => json(403, { error: "Permission required" });
           var nameOK = (value, max) => typeof value === "string" && value.trim() && value.length <= max && !/[\p{Cc}\p{Cf}<>]|:\/\//u.test(value);
-          var modes = {
+          var modes2 = {
             bigwig: ["auto", "bar", "heatmap"],
             bedgraph: ["auto", "bar", "heatmap"],
             bed: ["full", "density"],
@@ -2550,7 +2720,7 @@ Resources:
               case "flip":
                 return typeof value === "boolean";
               case "displayMode":
-                return Object.hasOwn(modes, type) && modes[type].includes(value);
+                return Object.hasOwn(modes2, type) && modes2[type].includes(value);
               default:
                 return false;
             }
@@ -2559,7 +2729,7 @@ Resources:
             return typeof url === "string" && url.startsWith("https://") && isLiveUrl(url);
           }
           function validAddition(track) {
-            return only2(track, ["type", "name", "label", "url", "indexUrl", "options", "flip"]) && isLiveTrack(track) && Object.hasOwn(modes, track.type) && nameOK(track.name, 120) && (track.label === void 0 || nameOK(track.label, 120)) && validSource(track.url) && (!track.indexUrl || validSource(track.indexUrl)) && (track.options === void 0 || object(track.options) && Object.entries(track.options).every(([key, value]) => validSetting(track.type, key, value)));
+            return only2(track, ["type", "name", "label", "url", "indexUrl", "options", "flip"]) && isLiveTrack(track) && Object.hasOwn(modes2, track.type) && nameOK(track.name, 120) && (track.label === void 0 || nameOK(track.label, 120)) && validSource(track.url) && (!track.indexUrl || validSource(track.indexUrl)) && (track.options === void 0 || object(track.options) && Object.entries(track.options).every(([key, value]) => validSetting(track.type, key, value)));
           }
           function edit(view, input, next) {
             const { action, track, id, before, changes, viewRegion } = input;
