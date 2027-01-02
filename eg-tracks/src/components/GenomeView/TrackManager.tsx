@@ -4690,7 +4690,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                         selectedTool={selectedTool}
                       >
                         <div
-                          data-eg-selection-area=""
+                          data-eg-selection-area={selectedTool.title}
                           style={{
                             height: block.current
                               ? block.current?.getBoundingClientRect().height
@@ -4776,6 +4776,7 @@ const TrackManager: React.FC<TrackManagerProps> = memo(function TrackManager({
                         return (
                           <div
                             key={index}
+                            data-eg-highlight=""
                             style={{
                               position: "absolute",
                               backgroundColor: item.color,

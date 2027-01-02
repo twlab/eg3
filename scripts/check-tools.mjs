@@ -50,7 +50,21 @@ async function checkTouch(viewport, scrollMode) {
   const tracks = page.locator("[data-eg-scroll-root]");
   const region = page.locator(".region-button");
   const box = page.locator(".SelectableArea-box");
-  const overlay = page.locator("[data-eg-selection-area]");
+  const overlay = mode => page.locator(`[data-eg-selection-area="${mode}"]`);
+  const ruler = tracks.locator("svg:has(line.svg-line-bg)").first();
+  // The coordinates change before the new tracks appear. A swipe must
+  // start on the new view, even when both tools share an overlay.
+  const redraw = async action => {
+    const old = await ruler.elementHandle();
+    const before = await region.innerText();
+    await action();
+    await page.waitForFunction(({ old, before }) =>
+      !old.isConnected && document.querySelector(".region-button").innerText !== before,
+      { old, before });
+    await ruler.waitFor();
+    await tracks.locator('[data-eg-track-row][aria-busy="true"]').first().waitFor({ state: "detached" });
+    return region.innerText();
+  };
   const sortable = tracks.locator(".SortableItem[role=button]").first();
   const swipe = async (x, y, dx, dy, interruption) => {
     const touch = (type, touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
@@ -72,7 +86,7 @@ async function checkTouch(viewport, scrollMode) {
   await tracks.locator("svg:has(line.svg-line-bg)").nth(1).waitFor();
   const initial = await region.innerText();
   await button("Zoom").tap();
-  await overlay.waitFor();
+  await overlay("Zoom").waitFor();
   await button("Done").waitFor();
   assert.equal(await page.getByText("Press Esc to unselect").count(), 0);
   const frame = await tracks.boundingBox();
@@ -85,11 +99,7 @@ async function checkTouch(viewport, scrollMode) {
     await box.waitFor({ state: "detached" });
     assert.equal(await region.innerText(), initial);
   }
-  await swipe(x, y, -100, 0);
-  const changed = before => page.waitForFunction(value =>
-    document.querySelector(".region-button").innerText !== value, before);
-  await changed(initial);
-  const zoomed = await region.innerText();
+  const zoomed = await redraw(() => swipe(x, y, -100, 0));
   const span = text => {
     const interval = /^chr17:(\d+)-(\d+)$/.exec(text);
     assert.ok(interval, text);
@@ -98,8 +108,11 @@ async function checkTouch(viewport, scrollMode) {
   };
   assert.ok(span(zoomed) > 0 && span(zoomed) < span(initial), zoomed);
   await button("Highlight").tap();
-  await overlay.waitFor();
-  await swipe(x, y, -100, 0);
+  const highlight = overlay("Highlight");
+  await highlight.waitFor();
+  const plot = await highlight.boundingBox();
+  await swipe(plot.x + plot.width - 25, plot.y + 20, -100, 0);
+  await tracks.locator("[data-eg-highlight]").waitFor();
   await button("Highlight list").tap();
   const panel = page.getByRole("region", { name: "Highlights", exact: true });
   await panel.getByRole("listitem").filter({ hasText: "chr17:" }).waitFor();
@@ -114,19 +127,18 @@ async function checkTouch(viewport, scrollMode) {
 
   // The navigator must work independently of the selected track tool.
   const nav = await page.locator(".MainPane svg").first().boundingBox();
-  await swipe(nav.x + nav.width / 2, nav.y + nav.height / 2, -80, 0);
-  await changed(zoomed);
-  const chromosome = await region.innerText();
+  const chromosome = await redraw(() => swipe(nav.x + nav.width / 2, nav.y + nav.height / 2, -80, 0));
   assert.ok(span(chromosome) > 1_000_000, chromosome);
   await button("Done").tap();
   await button("Drag", { pressed: true }).waitFor();
   await swipe(x, (await tracks.boundingBox()).y + 20, -70, 0);
-  await changed(chromosome);
+  await page.waitForFunction(value =>
+    document.querySelector(".region-button").innerText !== value, chromosome);
   assert.equal(span(await region.innerText()), span(chromosome));
 
   // Keep vertical scrolling over plots in Zoom mode and over labels in Reorder.
   await button(scrollMode).tap();
-  await (scrollMode === "Zoom" ? overlay : sortable).waitFor();
+  await (scrollMode === "Zoom" ? overlay("Zoom") : sortable).waitFor();
   const scroll = await tracks.boundingBox();
   const order = await tracks.locator(".TrackLegend-label").allTextContents();
   await swipe(scrollMode === "Zoom" ? x : scroll.x + 30, scroll.y + 200, 0, -100);
