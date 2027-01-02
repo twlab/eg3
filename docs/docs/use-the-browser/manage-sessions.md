@@ -31,6 +31,14 @@ Reloading the page in the same tab restores your local session. Opening the same
 
 To start over with another genome, click the Browser logo at the far left of the top bar. This returns to the genome picker; the session you left stays in your list.
 
+## Work in several tabs
+
+To compare two views, pick a genome in each tab or open the same link in two new tabs. Each copy saves its own tracks, position and pangenome comparison. Refresh either tab to return to its view. The local session list is shared across tabs on the same site. Reload to see entries added or renamed elsewhere.
+
+If you open the **same saved session** in two tabs, the last view you save wins. Choose **Duplicate** in the session list before editing if you want to keep both versions.
+
+If another tab deletes the session you’re viewing, the view stays open with a warning. Expand its row in **Switch Session** or **My sessions → On this device** and choose **Download** or **Duplicate** before leaving the view. Reloading won't restore the deleted copy.
+
 ## The session button
 
 When you are signed in, use [**My sessions**](#my-sessions) for both online and local sessions. It replaces the folder button, **Previous sessions** and the Session entry under Apps.

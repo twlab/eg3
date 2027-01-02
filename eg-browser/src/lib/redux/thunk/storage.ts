@@ -86,10 +86,8 @@ export const pruneSessionsToTarget =
 
     dispatch(pruneOldestSessions(toDelete));
 
-    // Undo history keeps a full copy of every session per entry, so it is
-    // usually the bulk of what is persisted — and it has to go for correctness
-    // as well: undoing past the prune would restore the sessions just deleted
-    // and fill storage right back up.
+    // Undoing past the prune would restore the sessions just deleted and
+    // fill storage right back up.
     dispatch(ActionCreators.clearHistory());
 
     return toDelete;

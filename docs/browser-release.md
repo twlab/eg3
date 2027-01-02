@@ -64,6 +64,10 @@ Use one [GitHub Release](https://github.com/twlab/eg3/releases) per published Br
 
 ## Recover or resume
 
+**Local sessions and rollback.** Starting with the first build after v65.1.0, the browser reads older local sessions from the shared library and writes new or edited sessions under individual keys. Test an upgrade with two different sessions open, then edit and reload each one. Confirm both positions and the entries in **Switch Session**. Ask users to refresh all older tabs when upgrading.
+
+Rolling the site back to v65.1.0 or earlier leaves the new records on the device. Those older builds cannot display them. Users who need to work in an older build can [download the session JSON](docs/use-the-browser/manage-sessions.md#download-a-session-file) before switching. Keep site data intact so a newer build can read the records again.
+
 - **Login or staging failed.** Fix the connection or permissions and repeat the same publish command. An already verified site is checked again and skipped. A failure on WashU leaves the verified AWS site in place.
 - **A switch or public check failed.** The tool stops, attempts to restore just the affected host and verifies its previous landing page, version, entry script and settings. It leaves new assets available to tabs opened during the attempt. Check the reported status before retrying. If the verification network is down, recovery may have succeeded without being confirmed.
 - **Interrupted command or failed recovery.** Run `status` and inspect the site and local receipt. If `~/.eg3-releases/active` remains, check the recorded process ID and confirm the previous command has ended before moving that stale lock aside. Use the rollback command for the affected host, then rerun the same publish command after resolving the cause. If a newer build or an unrelated edit conflicts with the restore, stop and inspect the files instead of forcing an overwrite.
