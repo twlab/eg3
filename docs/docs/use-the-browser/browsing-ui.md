@@ -128,11 +128,18 @@ The tools keep their usual order. On smaller screens, some labels give way to ic
 
 The scale beside **Metadata** shows the genomic span and how many bases each pixel represents. Point at the scale to check the view width in pixels. You can hide the tool bar in [Settings](share-settings-help.md#settings).
 
+### On a phone or tablet
+
+- With **Drag** selected, swipe left or right over the tracks to pan. Swipe across the chromosome navigator to jump to a region.
+- Tap **Zoom** or **Highlight**, then slide one finger across a track to select the interval. You can still scroll vertically through the tracks. Pinching changes the page magnification.
+- Tap **Reorder** and drag a plot up or down to move its track. Swipe vertically over the labels to scroll without moving a track.
+- Tap **Done** to return to **Drag**. This keeps the changes you made.
+
 ### Reorder tracks
 
 With the reorder tool, drag a track up or down and release it where it should go.
 
-To move many tracks at once, click **Reorder many**. The panel lists all tracks with their type. Drag and drop them into the order you want, then click **Apply**. The **Columns** slider spreads the list over several columns, which helps when there are many tracks.
+To move many tracks at once, click **Reorder many**. The panel lists all tracks with their type. Drag the dotted handles to put the tracks in order, then choose **Apply**. The **Columns** slider spreads the list over several columns, which helps when there are many tracks.
 
 To move a group by label, assay or tissue, open [**Tracks → Track List**](tracks-menu.md#track-list), search, then choose **Select matches**. Use the arrows to move the group in one step.
 

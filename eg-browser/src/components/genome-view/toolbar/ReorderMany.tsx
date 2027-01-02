@@ -197,7 +197,7 @@ const ReorderMany: React.FC<ReorderManyProps> = ({
         <div className="eg-track-order">
           <div className="eg-panel-section">
             <div className="eg-order-actions">
-              <p className="eg-panel-note">Drag and drop to re-order tracks, then press Apply.</p>
+              <p className="eg-panel-note">Drag the dotted handles to reorder tracks, then choose Apply.</p>
               <button
                 type="button"
                 onClick={() =>

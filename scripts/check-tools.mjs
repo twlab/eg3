@@ -9,11 +9,11 @@ const site = "https://epigenomegateway.wustl.edu/browser/";
 const chrome = process.env.CHROME_PATH;
 const browser = await chromium.launch(chrome ? { executablePath: chrome } : { channel: "chrome" });
 
-try {
-  const page = await browser.newPage({ viewport: { width: 1380, height: 824 }, serviceWorkers: "block" });
-  await page.clock.install();
+const errors = [];
+async function openFixture(viewport, touch = false) {
+  const page = await browser.newPage({ viewport, hasTouch: touch, isMobile: touch, serviceWorkers: "block" });
+  if (!touch) await page.clock.install();
   page.setDefaultTimeout(10000);
-  const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.route("**/*", route => {
     const url = new URL(route.request().url());
@@ -29,11 +29,133 @@ try {
     if (/\/assets\/genomes\/hg38-[\w-]+\.json$/.test(url.pathname)) {
       const genome = JSON.parse(readFileSync(file, "utf8"));
       genome.defaultTracks = ["First", "Second"].map(name => ({ type: "ruler", name, metadata: { sample: name, tissue: name === "First" ? "heart" : "lung" } }));
+      if (touch) {
+        // Make the track list taller than both touch viewports.
+        for (let i = 3; i <= 24; i++) genome.defaultTracks.push({ type: "ruler", name: "Row " + i });
+      }
       return route.fulfill({ json: genome });
     }
     return route.fulfill({ path: file });
   });
   await page.goto(site + "?genome=hg38&position=chr17:7660000-7690000");
+  return page;
+}
+
+// CDP drives Chrome's native scrolling and pointer cancellation. Synthetic
+// DOM events would bypass both, as would mouse drags in a narrow viewport.
+async function checkTouch(viewport, scrollMode) {
+  const page = await openFixture(viewport, true);
+  const cdp = await page.context().newCDPSession(page);
+  const button = (name, state = {}) => page.locator(".eg-view-tools").getByRole("button", { name, exact: true, ...state });
+  const tracks = page.locator("[data-eg-scroll-root]");
+  const region = page.locator(".region-button");
+  const box = page.locator(".SelectableArea-box");
+  const overlay = mode => page.locator(`[data-eg-selection-area="${mode}"]`);
+  const ruler = tracks.locator("svg:has(line.svg-line-bg)").first();
+  // The coordinates change before the new tracks appear. A swipe must
+  // start on the new view, even when both tools share an overlay.
+  const redraw = async action => {
+    const old = await ruler.elementHandle();
+    const before = await region.innerText();
+    await action();
+    await page.waitForFunction(({ old, before }) =>
+      !old.isConnected && document.querySelector(".region-button").innerText !== before,
+      { old, before });
+    await ruler.waitFor();
+    await tracks.locator('[data-eg-track-row][aria-busy="true"]').first().waitFor({ state: "detached" });
+    return region.innerText();
+  };
+  const sortable = tracks.locator(".SortableItem[role=button]").first();
+  const touch = (type, touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+  const swipe = async (x, y, dx, dy, interruption) => {
+    await touch("touchStart", [{ id: 1, x, y }]);
+    for (let i = 1; i <= 8; i++) {
+      await touch("touchMove", [{ id: 1, x: x + dx * i / 8, y: y + dy * i / 8 }]);
+    }
+    if (interruption) {
+      await box.waitFor();
+      assert.doesNotMatch(await box.innerText(), /Esc/);
+      if (interruption === "second finger") {
+        await touch("touchStart", [{ id: 1, x: x + dx, y: y + dy }, { id: 2, x: x - 25, y }]);
+        await box.waitFor({ state: "detached" });
+      }
+    }
+    // Model a deliberate selection, not a fling immediately followed by
+    // a tap. These intervals control the input, not readiness of the UI.
+    if (!interruption) await page.waitForTimeout(120);
+    await touch(interruption === "cancel" ? "touchCancel" : "touchEnd", []);
+    await page.waitForTimeout(450);
+  };
+  await page.getByRole("button", { name: "Decline", exact: true }).tap();
+  await tracks.locator("svg:has(line.svg-line-bg)").nth(1).waitFor();
+  const initial = await region.innerText();
+  await button("Zoom").tap();
+  await overlay("Zoom").waitFor();
+  await button("Done").waitFor();
+  assert.equal(await page.getByText("Press Esc to unselect").count(), 0);
+  const frame = await tracks.boundingBox();
+  const x = frame.x + frame.width - 25;
+  const y = frame.y + 20;
+
+  // An interrupted drag must leave the view unchanged and ready for another drag.
+  for (const interruption of ["cancel", "second finger"]) {
+    await swipe(x, y, -100, 0, interruption);
+    await box.waitFor({ state: "detached" });
+    assert.equal(await region.innerText(), initial);
+  }
+  const zoomed = await redraw(() => swipe(x, y, -100, 0));
+  const span = text => {
+    const interval = /^chr17:(\d+)-(\d+)$/.exec(text);
+    assert.ok(interval, text);
+    const [, from, to] = interval;
+    return Number(to) - Number(from) + 1;
+  };
+  assert.ok(span(zoomed) > 0 && span(zoomed) < span(initial), zoomed);
+  await button("Highlight").tap();
+  await button("Highlight", { pressed: true }).waitFor();
+  const highlight = overlay("Highlight");
+  await highlight.waitFor();
+  const plot = await highlight.boundingBox();
+  await swipe(plot.x + plot.width - 25, plot.y + 20, -100, 0);
+  await tracks.locator("[data-eg-highlight]").waitFor();
+  await button("Highlight list").tap();
+  const panel = page.getByRole("region", { name: "Highlights", exact: true });
+  await panel.getByRole("listitem").filter({ hasText: "chr17:" }).waitFor();
+  await button("Highlight list").tap();
+  await panel.waitFor({ state: "hidden" });
+  assert.equal(await region.innerText(), zoomed);
+
+  await button("Reorder").tap();
+  await sortable.waitFor();
+  await swipe(x, (await tracks.boundingBox()).y + 20, 0, 100);
+  await tracks.locator(".TrackLegend-label").first().filter({ hasText: "Second" }).waitFor();
+
+  // The navigator must work independently of the selected track tool.
+  const nav = await page.locator(".MainPane svg").first().boundingBox();
+  const chromosome = await redraw(() => swipe(nav.x + nav.width / 2, nav.y + nav.height / 2, -80, 0));
+  assert.ok(span(chromosome) > 1_000_000, chromosome);
+  await button("Done").tap();
+  await button("Drag", { pressed: true }).waitFor();
+  await swipe(x, (await tracks.boundingBox()).y + 20, -70, 0);
+  await page.waitForFunction(value =>
+    document.querySelector(".region-button").innerText !== value, chromosome);
+  assert.equal(span(await region.innerText()), span(chromosome));
+
+  // Keep vertical scrolling over plots in Zoom mode and over labels in Reorder.
+  await button(scrollMode).tap();
+  await (scrollMode === "Zoom" ? overlay("Zoom") : sortable).waitFor();
+  const scroll = await tracks.boundingBox();
+  const order = await tracks.locator(".TrackLegend-label").allTextContents();
+  await swipe(scrollMode === "Zoom" ? x : scroll.x + 30, scroll.y + 200, 0, -100);
+  await page.waitForFunction(top =>
+    document.querySelector("[data-eg-scroll-root]").getBoundingClientRect().top < top - 10, scroll.y);
+  await box.waitFor({ state: "detached" });
+  assert.deepEqual(await tracks.locator(".TrackLegend-label").allTextContents(), order);
+  await page.close();
+}
+
+try {
+  const page = await openFixture({ width: 1380, height: 824 });
   const tools = page.locator(".eg-view-tools");
   const button = (name, state = {}) => tools.getByRole("button", { name, exact: true, ...state });
   const select = tools.getByRole("checkbox", { name: "Select All/None tracks" });
@@ -295,8 +417,10 @@ try {
   await page.goto("about:blank");
   await page.setContent(svg);
   await checkBand(page.locator("#track-1 svg").last());
+  await checkTouch({ width: 390, height: 660 }, "Zoom");
+  await checkTouch({ width: 768, height: 1024 }, "Reorder");
   assert.deepEqual(errors, []);
-  console.log("Passed offline toolbar, shortcuts, navigation, history, track selection, Track List, mobile layout and ruler checks.");
+  console.log("Passed offline toolbar, shortcuts, navigation, history, track selection, Track List, touch gestures, mobile layout and ruler checks.");
 } finally {
   await browser.close();
 }

@@ -76,14 +76,17 @@ export class SelectableGenomeArea extends React.PureComponent<SelectableGenomeAr
     return this.getIsBaseSpanValid(this.getSelectedBases(xSpan));
   }
 
-  getBoxCaption(xSpan: OpenInterval) {
+  getBoxCaption(xSpan: OpenInterval, touch: boolean) {
     const baseSpan = this.getSelectedBases(xSpan);
+    const valid = this.getIsBaseSpanValid(baseSpan);
     return (
       <div className="SelectableArea-box-text-container">
         <h4 style={{ margin: 0 }}>{niceBpCount(baseSpan.getLength())}</h4>
-        <p className="SelectableArea-box-secondary-text">
-          {this.getIsBaseSpanValid(baseSpan) ? "Esc to cancel" : "Too small"}
-        </p>
+        {(!touch || !valid) && (
+          <p className="SelectableArea-box-secondary-text">
+            {valid ? "Esc to cancel" : "Too small"}
+          </p>
+        )}
       </div>
     );
   }

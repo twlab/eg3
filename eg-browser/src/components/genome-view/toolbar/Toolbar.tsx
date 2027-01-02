@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowUturnLeftIcon, ArrowUturnRightIcon, ArrowsUpDownIcon, BarsArrowDownIcon,
   BoltIcon, BookOpenIcon, HandRaisedIcon, MagnifyingGlassPlusIcon,
@@ -67,6 +67,11 @@ export default function Toolbar({ navContext, onNewRegionSelect, windowWidth = 4
   const highlightButton = useRef<HTMLButtonElement>(null);
   const historyButton = useRef<HTMLButtonElement>(null);
   const selectAll = useRef<HTMLInputElement>(null);
+  const [touchMode, setTouchMode] = useState(false);
+  const touchHint = tool === Tool.Zoom ? "Swipe across tracks to zoom"
+    : tool === Tool.Highlight ? "Swipe across tracks to highlight"
+    : tool === Tool.Reorder ? "Drag plots. Swipe labels to scroll."
+    : null;
   const tracks = session?.tracks ?? [];
   const allSelected = !!tracks.length && tracks.every(track => track.isSelected);
   const mixed = !allSelected && tracks.some(track => track.isSelected);
@@ -78,7 +83,7 @@ export default function Toolbar({ navContext, onNewRegionSelect, windowWidth = 4
     if (next === null || TOGGLE_TOOLS.has(next)) dispatch(setToggleTool(next));
   }
 
-  return (
+  const controls = (
     <div className="genome-tools" role="group" aria-label="Track tools">
       <div className="eg-tool-set eg-modes">
         <label className="eg-select-all" title="Select or clear all tracks">
@@ -90,6 +95,7 @@ export default function Toolbar({ navContext, onNewRegionSelect, windowWidth = 4
         </label>
         {modes.map(({ tool: mode, label, Icon, hint }) =>
           <button key={mode} {...buttonInfo(mode, label, hint)} aria-pressed={tool === mode}
+            onPointerDown={event => setTouchMode(event.pointerType === "touch")}
             onClick={() => choose(mode)}>
             <Icon aria-hidden="true" /><span>{label}</span>
           </button>)}
@@ -132,5 +138,16 @@ export default function Toolbar({ navContext, onNewRegionSelect, windowWidth = 4
         jumpToPast={jumpToPast} jumpToFuture={jumpToFuture} clearHistory={clearHistory}
         handleToolClick={choose} anchorEl={historyButton} />}
     </div>
+  );
+
+  if (!touchMode || !touchHint) return controls;
+  return (
+    <>
+      {controls}
+      <div className="eg-touch-guide">
+        <span role="status">{touchHint}</span>
+        <button type="button" onClick={() => choose(Tool.Drag)}>Done</button>
+      </div>
+    </>
   );
 }

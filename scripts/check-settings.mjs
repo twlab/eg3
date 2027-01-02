@@ -86,10 +86,19 @@ try {
     await page.emulateMedia({ reducedMotion: "reduce" });
     assert.equal(await checkCentered(true), "none");
     await page.emulateMedia({ reducedMotion: null });
+    // A slow track must not gate a tool switch or restore the previous tool.
+    const tools = page.locator(".eg-view-tools");
+    for (const name of ["Zoom", "Highlight"]) {
+      await tools.getByRole("button", { name, exact: true }).click();
+      await tracks.locator(`[data-eg-selection-area="${name}"]`).waitFor();
+      assert.equal(await repeat.getAttribute("aria-busy"), "true");
+    }
   } finally {
     pending.resolve();
   }
   await spinner.waitFor({ state: "detached" });
+  await tracks.locator('[data-eg-selection-area="Highlight"]').waitFor();
+  await button("Drag").click();
   assert.equal(await repeat.getAttribute("aria-busy"), "false");
   await page.waitForLoadState("networkidle");
   await checkError();
@@ -136,6 +145,22 @@ try {
   await page.waitForFunction(expected =>
     document.querySelector("[data-eg-scroll-root]").clientWidth === expected, initial.width + 80);
   await checkError();
+
+  // The rendered legend should adapt to the pane without rewriting the
+  // user's preference. Include the classic scrollbar in this narrow view.
+  await labels.fill("320");
+  await labels.press("Enter");
+  const wideLabel = tracks.locator('[data-eg-legend-width="320"]').first();
+  await wideLabel.waitFor();
+  await button("Settings").click();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await tracks.locator('[data-eg-legend-width="80"]').first().waitFor();
+  assert.ok(Number(await repeat.getAttribute("data-eg-plot-width")) >= 180);
+  assert.ok((await tracks.boundingBox()).width <= 320);
+  await page.setViewportSize({ width, height });
+  await wideLabel.waitFor();
+  await button("Settings").click();
+  assert.equal(await labels.inputValue(), "320");
 
   // The same site in a cross-origin iframe keeps its menus and tracks, without the footer.
   const host = "https://host.example.test/";

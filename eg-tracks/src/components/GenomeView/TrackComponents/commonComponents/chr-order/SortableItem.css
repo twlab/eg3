@@ -1,2 +1,5 @@
-.SortableItem {
+/* Only the plot takes vertical swipes, and only in Reorder mode.
+   Keep the labels available for scrolling and preserve browser zoom. */
+.SortableItem[data-eg-reorder] [data-eg-track-plot] {
+  touch-action: pan-x pinch-zoom;
 }

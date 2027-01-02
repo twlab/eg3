@@ -39,7 +39,15 @@
 .eg-order-grip {
   flex: none;
   color: var(--panel-muted);
-  touch-action: none;
+  touch-action: pinch-zoom;
+}
+@media (any-pointer: coarse) {
+  /* Keep the row scrollable and give its grip a finger-sized target. */
+  .eg-order-grip {
+    box-sizing: content-box;
+    padding: 11px 12px;
+    margin: -5px 0 -5px -8px;
+  }
 }
 .eg-order-item:hover, .eg-order-item:focus-visible { background: var(--panel-hover); }
 .eg-order-item:focus-visible { outline: 2px solid var(--panel-accent); }

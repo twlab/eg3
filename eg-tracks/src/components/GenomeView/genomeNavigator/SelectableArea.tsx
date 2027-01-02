@@ -5,7 +5,8 @@ import { MouseButton, getRelativeCoordinates } from "../../../models/util";
 
 import "./SelectableArea.css";
 
-const CANCEL_KEY = 27; // Escape
+// Ignore small finger movements during a tap, especially at chromosome scale.
+const TOUCH_SLOP_PX = 5;
 
 interface SelectableAreaProps {
   mouseButton?: MouseButton; // Mouse button used for drag-selecting
@@ -19,7 +20,7 @@ interface SelectableAreaProps {
    * @param {OpenInterval} xSpan - the current x span of the selection box
    * @return {JSX.Element} element to display inside the selection box
    */
-  getInnerElement?(xSpan: OpenInterval): any;
+  getInnerElement?(xSpan: OpenInterval, touch: boolean): React.ReactNode;
 
   /**
    * Callback for whether the selectable area is a valid area.  If not, the component should display feedback.
@@ -40,6 +41,7 @@ interface SelectableAreaProps {
 
 interface SelectableAreaState {
   isDragging: boolean;
+  touch: boolean;
   dragStartX: number;
   currentDragX: number;
 }
@@ -63,33 +65,17 @@ export class SelectableArea extends React.PureComponent<
     onAreaSelected: () => undefined,
   };
 
-  /**
-   * Initializes state, binds event listeners, and attaches a keyboard listener to the window, which will listen for
-   * requests to cancel a selection.
-   *
-   * @param {Object} props - props as specified by React
-   */
   constructor(props: SelectableAreaProps) {
     super(props);
     this.state = {
       isDragging: false,
+      touch: false,
       dragStartX: 0,
       currentDragX: 0,
     };
     this.dragStart = this.dragStart.bind(this);
     this.drag = this.drag.bind(this);
     this.dragEnd = this.dragEnd.bind(this);
-    this.handleKeyUp = this.handleKeyUp.bind(this);
-    window.addEventListener("keyup", this.handleKeyUp);
-  }
-
-  /**
-   * Detaches the keyboard listener that was attached in the constructor.
-   *
-   * @override
-   */
-  componentWillUnmount() {
-    window.removeEventListener("keyup", this.handleKeyUp);
   }
 
   /**
@@ -100,13 +86,17 @@ export class SelectableArea extends React.PureComponent<
     return this.props.dragLimits!.start < x && x < this.props.dragLimits!.end;
   }
 
-  /**
-   * @return {OpenInterval} the currently selected span of x coordinates
-   */
-  getSelectedSpan(): OpenInterval {
+  // Pointer capture keeps the drag active outside the surface. Clip both
+  // the preview and the final release to the plot, excluding the legend.
+  getSelectedSpan(x = this.state.currentDragX): OpenInterval | undefined {
+    const { dragStartX, touch, isDragging } = this.state;
+    if (!isDragging) return;
+    const { start, end } = this.props.dragLimits!;
+    const last = Math.max(start, Math.min(x, end));
+    if (touch && Math.abs(last - dragStartX) < TOUCH_SLOP_PX) return;
     return new OpenInterval(
-      Math.floor(Math.min(this.state.dragStartX, this.state.currentDragX)),
-      Math.floor(Math.max(this.state.dragStartX, this.state.currentDragX)),
+      Math.floor(Math.min(dragStartX, last)),
+      Math.floor(Math.max(dragStartX, last)),
     );
   }
 
@@ -115,11 +105,16 @@ export class SelectableArea extends React.PureComponent<
    *
    * @param {React.MouseEvent} event - the event signaling a drag start
    */
-  dragStart(event: React.MouseEvent) {
+  dragStart(event: React.PointerEvent) {
     event.preventDefault();
     const x = getRelativeCoordinates(event).x;
     if (this.isInDragLimits(x)) {
-      this.setState({ isDragging: true, dragStartX: x, currentDragX: x });
+      this.setState({
+        isDragging: true,
+        touch: event.pointerType === "touch",
+        dragStartX: x,
+        currentDragX: x,
+      });
     }
   }
 
@@ -129,39 +124,23 @@ export class SelectableArea extends React.PureComponent<
    * @param {React.MouseEvent} event - the mouse event
    */
   drag(event: React.MouseEvent) {
-    const x = getRelativeCoordinates(event).x;
-    // Debug log
     if (this.state.isDragging) {
-      // debug removed
-    }
-    if (this.isInDragLimits(x)) {
-      this.setState({ currentDragX: x });
+      this.setState({ currentDragX: getRelativeCoordinates(event).x });
     }
   }
 
   /**
    * Called when the user lets go of the mouse after dragging the selection box.
    */
-  dragEnd() {
-    if (this.state.isDragging) {
-      const selectedSpan = this.getSelectedSpan();
-      if (this.props.getIsAreaValid!(selectedSpan)) {
-        this.props.onAreaSelected!(selectedSpan);
-      }
-      this.setState({ isDragging: false });
+  dragEnd(event: React.PointerEvent) {
+    const selectedSpan = this.getSelectedSpan(getRelativeCoordinates(event).x);
+    if (selectedSpan && this.props.getIsAreaValid!(selectedSpan)) {
+      this.props.onAreaSelected!(selectedSpan);
     }
+    this.setState({ isDragging: false });
   }
 
-  /**
-   * Check if the keyboard event is one that cancels an in-progess selection.
-   *
-   * @param {KeyboardEvent} event
-   */
-  handleKeyUp(event: KeyboardEvent) {
-    if (event.keyCode === CANCEL_KEY) {
-      this.setState({ isDragging: false });
-    }
-  }
+  cancel = () => this.setState({ isDragging: false });
 
   /**
    * @inheritdoc
@@ -176,8 +155,8 @@ export class SelectableArea extends React.PureComponent<
       children,
     } = this.props;
     let theBox;
-    if (this.state.isDragging) {
-      const selectedSpan = this.getSelectedSpan();
+    const selectedSpan = this.getSelectedSpan();
+    if (selectedSpan) {
       let className = "SelectableArea-box";
       if (!getIsAreaValid!(selectedSpan)) {
         className += " SelectableArea-box-invalid";
@@ -190,7 +169,7 @@ export class SelectableArea extends React.PureComponent<
       };
       theBox = (
         <div className={className} style={style}>
-          {getInnerElement!(selectedSpan)}
+          {getInnerElement!(selectedSpan, this.state.touch)}
         </div>
       );
     }
@@ -201,7 +180,8 @@ export class SelectableArea extends React.PureComponent<
         onDragStart={this.dragStart}
         onDrag={this.drag}
         onDragEnd={this.dragEnd}
-        style={{ position: "relative" }}
+        onDragCancel={this.cancel}
+        style={{ position: "relative", touchAction: "pan-y pinch-zoom" }}
       >
         {theBox}
         {children}
