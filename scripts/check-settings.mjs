@@ -137,6 +137,22 @@ try {
     document.querySelector("[data-eg-scroll-root]").clientWidth === expected, initial.width + 80);
   await checkError();
 
+  // The rendered legend should adapt to the pane without rewriting the
+  // user's preference. Include the classic scrollbar in this narrow view.
+  await labels.fill("320");
+  await labels.press("Enter");
+  const wideLabel = tracks.locator('[data-eg-legend-width="320"]').first();
+  await wideLabel.waitFor();
+  await button("Settings").click();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await tracks.locator('[data-eg-legend-width="80"]').first().waitFor();
+  assert.ok(Number(await repeat.getAttribute("data-eg-plot-width")) >= 180);
+  assert.ok((await tracks.boundingBox()).width <= 320);
+  await page.setViewportSize({ width, height });
+  await wideLabel.waitFor();
+  await button("Settings").click();
+  assert.equal(await labels.inputValue(), "320");
+
   // The same site in a cross-origin iframe keeps its menus and tracks, without the footer.
   const host = "https://host.example.test/";
   await page.route(host, route => route.fulfill({

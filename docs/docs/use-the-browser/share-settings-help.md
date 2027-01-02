@@ -128,7 +128,7 @@ Right-click settings in the browser are local and can reset when a shared track 
 
 - **Genome navigator** shows or hides the chromosome overview below the top bar.
 - **Toolbar** shows or hides the [tools above the tracks](browsing-ui.md#tool-bar), including zoom, pan, undo and redo.
-- **Track label width** sets the width of the track labels in pixels. The default is 120. For long names, enter a larger number and press **Enter** or click the arrow in the box.
+- **Track label width** sets the width of the track labels in pixels. The default is 120. For long names, enter a larger number and press **Enter** or click the arrow in the box. In a narrow view, the labels shrink to leave room for data. They return to your preferred width when the pane is wide enough.
 - **Dark mode** switches the Browser to the dark theme.
 
 Reloading the page turns **Genome navigator** and **Toolbar** back on.

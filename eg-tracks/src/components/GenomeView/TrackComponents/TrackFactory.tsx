@@ -751,6 +751,7 @@ const TrackFactory = memo(function TrackFactory({
         >
           {viewComponent ? (
             <div
+              data-eg-track-plot=""
               data-track-flipped={flipPlot || undefined}
               style={{
                 position: "relative",

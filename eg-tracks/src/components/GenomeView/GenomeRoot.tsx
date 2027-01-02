@@ -4,7 +4,7 @@ import type TrackModel from "../../models/TrackModel";
 import Gene from "../../models/Gene";
 import { BASIC, needsFullBrowser, restoreHiddenRows } from "../../lib/browserFeatures";
 import { MicroscopyContext, type MicroscopyImage } from "./TrackComponents/imageTrackComponents/Microscopy";
-import useResizeObserver from "./TrackComponents/commonComponents/Resize";
+import useResizeObserver, { trackPaneWidths } from "./TrackComponents/commonComponents/Resize";
 import TrackManager from "./TrackManager";
 import FetchDataWorker from "../../getRemoteData/createFetchWorker.ts?worker&inline";
 import "./track.css";
@@ -139,8 +139,7 @@ const GenomeRoot: React.FC<ITrackContainerState> = memo(function GenomeRoot({
         {paneWidth => (
           <TrackManager
             tracks={tracks}
-            legendWidth={legendWidth}
-            windowWidth={Math.max(1, paneWidth - legendWidth - 36)}
+            {...trackPaneWidths(paneWidth, legendWidth)}
             userViewRegion={userViewRegion}
             highlights={highlights}
             genomeConfig={genomeConfig}

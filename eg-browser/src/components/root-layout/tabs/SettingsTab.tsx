@@ -12,7 +12,7 @@ import {
   selectTrackLegendWidth,
   setTrackLegendWidth,
 } from "@/lib/redux/slices/settingsSlice";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { useAppDispatch, useAppSelector } from "@/lib/redux/hooks";
 import { ArrowTurnDownLeftIcon } from "@heroicons/react/24/outline";
 
@@ -28,6 +28,7 @@ export default function SettingsTab({
   const isToolbarVisible = useAppSelector(selectIsToolBarVisible);
   const isDarkTheme = useAppSelector(selectDarkTheme);
   const legendWidth = useAppSelector(selectTrackLegendWidth);
+  const widthHint = useId();
   const [tempLegendWidth, setTempLegendWidth] = useState<string>(
     legendWidth.toString(),
   );
@@ -68,10 +69,14 @@ export default function SettingsTab({
           />
         </div>
         <div className="w-full flex items-center justify-between">
-          <p className="text-primary dark:text-dark-primary">Track label width</p>
+          <div className="pr-2">
+            <p className="text-primary dark:text-dark-primary">Track label width</p>
+            <span id={widthHint} className="eg-panel-note block text-xs">Labels shrink in narrow views.</span>
+          </div>
           <div className="relative">
             <input
               aria-label="Track label width in pixels"
+              aria-describedby={widthHint}
               type="number"
               min="1"
               value={tempLegendWidth}

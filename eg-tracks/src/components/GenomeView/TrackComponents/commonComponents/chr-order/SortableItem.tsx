@@ -1,10 +1,4 @@
-import React, {
-  createContext,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import React, { createContext, useMemo } from "react";
 import type { CSSProperties, PropsWithChildren } from "react";
 import type {
   DraggableSyntheticListeners,
@@ -41,7 +35,7 @@ export function SortableItem({
   onContextMenu,
   selectedTool,
 }: PropsWithChildren<Props>) {
-  const [disableDnD, setDisableDnD] = useState(true);
+  const disableDnD = !(selectedTool.title === "Reorder" && selectedTool.isSelected);
   const {
     attributes,
     isDragging,
@@ -66,6 +60,9 @@ export function SortableItem({
   };
 
   const handlePointerDown = (event: React.PointerEvent<HTMLLIElement>) => {
+    // Let a swipe on a label scroll long lists even while Reorder is active.
+    if (!disableDnD && event.pointerType === "touch" &&
+        !(event.target as Element).closest("[data-eg-track-plot]")) return;
     // If dnd-kit provided a pointer listener, call it first so dragging still works.
     const dndPointer = (listeners as any)?.onPointerDown;
     if (typeof dndPointer === "function") {
@@ -83,17 +80,11 @@ export function SortableItem({
       onContextMenu(event);
     }
   };
-  useEffect(() => {
-    if (!(selectedTool.title === "Reorder" && selectedTool.isSelected)) {
-      setDisableDnD(true);
-    } else {
-      setDisableDnD(false);
-    }
-  }, [selectedTool]);
   return (
     <SortableItemContext.Provider value={context}>
       <li
         className="SortableItem"
+        data-eg-reorder={disableDnD ? undefined : ""}
         ref={setNodeRef}
         style={style}
         // A disabled drag handle would mark the entire row, including Retry, disabled.

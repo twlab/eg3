@@ -1,5 +1,23 @@
 import { expect, it, vi } from "vitest";
-import { observeTrackWidth } from "./Resize";
+import { observeTrackWidth, trackPaneWidths } from "./Resize";
+
+it("fits labels to the measured pane and restores the preference as the pane grows", () => {
+  const preferred = 320;
+  expect(trackPaneWidths(320, preferred)).toEqual({ legendWidth: 80, windowWidth: 204 });
+  expect(trackPaneWidths(390, preferred)).toEqual({ legendWidth: 150, windowWidth: 204 });
+  expect(trackPaneWidths(768, preferred)).toEqual({ legendWidth: 320, windowWidth: 412 });
+  expect(trackPaneWidths(390, 120)).toEqual({ legendWidth: 120, windowWidth: 234 });
+  expect(trackPaneWidths(320, 50)).toEqual({ legendWidth: 50, windowWidth: 234 });
+});
+
+it("keeps at least half the row for data with oversized labels or tiny panes", () => {
+  for (const width of [1, 160, 275, 600, 1025]) {
+    const { legendWidth, windowWidth } = trackPaneWidths(width, 9999);
+    expect(legendWidth).toBeGreaterThan(0);
+    expect(windowWidth).toBeGreaterThanOrEqual(legendWidth);
+    expect(windowWidth + legendWidth).toBe(Math.max(2, width - 36));
+  }
+});
 
 let notify: () => void;
 vi.mock("@juggle/resize-observer", () => ({

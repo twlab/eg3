@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence, useMotionValue } from "framer-motion";
 import { useAppSelector, useAppDispatch } from "@/lib/redux/hooks";
 import { selectToolState } from "@/lib/redux/slices/utilitySlice";
@@ -10,6 +10,7 @@ import {
 } from "../../../lib/redux/slices/browserSlice";
 
 const MouseFollowingTooltip: React.FC = () => {
+  const [showCursor, setShowCursor] = useState(false);
   const left = useMotionValue(16);
   const top = useMotionValue(-10);
   const tracks = useAppSelector(state => selectCurrentSession(state)?.tracks);
@@ -41,14 +42,23 @@ const MouseFollowingTooltip: React.FC = () => {
   // the selection notice or recounting every track on each mouse move.
   useEffect(() => {
     if (!sessionId) return;
-    const handleMouseMove = (e: MouseEvent) => {
+    // A tap can also emit a compatibility mousemove. Only a real pointer
+    // with a cursor should display the desktop shortcut beside it.
+    const handlePointer = (e: PointerEvent) => {
+      const mouse = e.pointerType === "mouse";
+      if (mouse !== showCursor) setShowCursor(mouse);
+      if (!mouse) return;
       left.set(e.clientX + 16);
       top.set(e.clientY - 10);
     };
 
-    document.addEventListener("mousemove", handleMouseMove);
-    return () => document.removeEventListener("mousemove", handleMouseMove);
-  }, [sessionId, left, top]);
+    document.addEventListener("pointerdown", handlePointer, true);
+    document.addEventListener("pointermove", handlePointer, true);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointer, true);
+      document.removeEventListener("pointermove", handlePointer, true);
+    };
+  }, [sessionId, left, top, showCursor]);
 
   const toolName = getToolName();
 
@@ -58,7 +68,7 @@ const MouseFollowingTooltip: React.FC = () => {
   );
 
   // Show tooltip only for toggle tools that have a cursor interaction role
-  const shouldShow = toolName !== null;
+  const shouldShow = showCursor && toolName !== null;
 
   return (
     <AnimatePresence>

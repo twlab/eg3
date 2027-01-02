@@ -77,3 +77,32 @@
   .eg-pan-zoom { order: 1; flex: 1 0 100%; gap: 0; }
   .eg-pan-zoom button { flex: 1; }
 }
+
+.eg-touch-guide {
+  order: 1;
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-left: 8px;
+  border-radius: 5px;
+  background: var(--panel-hover);
+  color: var(--panel-text);
+  font-size: 13px;
+  line-height: 17px;
+}
+.eg-touch-guide button {
+  min-height: 34px;
+  padding-inline: 12px;
+  color: var(--panel-accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+@media (any-pointer: coarse) {
+  .eg-tool-set button, .eg-select-all { height: 35px; }
+  .eg-select-all { justify-content: center; }
+  @container eg-tools (min-width: 320px) and (max-width: 599px) {
+    .eg-tool-set button, .eg-select-all { min-width: clamp(30px, 9.5cqw, 38px); }
+  }
+}
