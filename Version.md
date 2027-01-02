@@ -1,5 +1,19 @@
 # Version history
 
+## 65.2.0
+
+### Keep your place across tabs
+
+- Reload two [sessions in separate tabs](https://epgg.github.io/use-the-browser/manage-sessions#work-in-several-tabs) and each returns to its own region and tracks. If edits to the same saved session conflict, **Both views saved** lets you review the original and a local copy.
+- **When upgrading**, save your work and refresh all open Browser tabs. Older versions cannot see new or edited local sessions saved by v65.2.0.
+
+### Protect local sessions
+
+- In **Sessions → Backup & restore**, [download selected views as a ZIP](https://epgg.github.io/use-the-browser/manage-sessions#back-up-and-restore-local-sessions). Restore them as new sessions on another computer. Keep your original data files and indexes so you can reconnect them.
+- In [Storage](https://epgg.github.io/use-the-browser/manage-sessions#review-session-storage), see which session records and remembered files use the most space. If a save fails, back up the current view before refreshing. The Browser waits for your confirmation before deleting older sessions.
+- Choose **Undo** within 15 seconds of deleting a local session while the page stays open.
+- See [where each copy lives](https://epgg.github.io/use-the-browser/manage-sessions#where-is-my-session) and when local sessions, online sessions and downloaded files change.
+
 ## 65.1.0
 
 ### Browse with touch or a keyboard

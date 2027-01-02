@@ -64,7 +64,7 @@ Use one [GitHub Release](https://github.com/twlab/eg3/releases) per published Br
 
 ## Recover or resume
 
-**Local sessions and rollback.** Starting with the first build after v65.1.0, the browser reads older local sessions from the shared library and writes new or edited sessions under individual keys. Test an upgrade with two different sessions open, then edit and reload each one. Confirm both positions and the entries in **Switch Session**. Ask users to refresh all older tabs when upgrading.
+**Local sessions and rollback.** Starting with v65.2.0, the browser reads older local sessions from the shared library and writes new or edited sessions under individual keys. Test an upgrade with two different sessions open, then edit and reload each one. Confirm both positions and the entries in **Switch Session**. Ask users to refresh all older tabs when upgrading.
 
 Rolling the site back to v65.1.0 or earlier leaves the new records on the device. Those older builds cannot display them. Users who need to work in an older build can [download the session JSON](docs/use-the-browser/manage-sessions.md#download-a-session-file) before switching. Keep site data intact so a newer build can read the records again.
 
