@@ -3,6 +3,14 @@
   align-items: center;
   gap: 8px;
 }
+.eg-snp-hint {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .eg-snp-input input {
   min-width: 0;
   flex: 1;

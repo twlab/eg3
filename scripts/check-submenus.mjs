@@ -12,6 +12,13 @@ export async function checkSubmenus(page, site) {
   }));
   await page.route(service, route => {
     const params = new URL(route.request().url()).searchParams;
+    if (params.get("q").startsWith("DEMO")) {
+      return route.fulfill({ headers, json: params.has("isExact")
+        ? Array.from({ length: 31 }, (_, i) => ({
+            name: params.get("q"), id: "TX" + (i + 1), chrom: "chr17", txStart: 30000 + i, txEnd: 30600, strand: "-",
+          }))
+        : Array.from({ length: 31 }, (_, i) => "DEMO" + (i + 1)) });
+    }
     queries.push([params.get("q"), params.get("isExact")]);
     return route.fulfill({ headers, json: [
       { name: "BRCA1", chrom: "chr17", txStart: 30000, txEnd: 30600, strand: "-" },
@@ -32,18 +39,65 @@ export async function checkSubmenus(page, site) {
 
   // Enter should close the unpinned panel without reactivating its trigger.
   const trigger = page.locator(".region-button");
-  await trigger.click();
+  await trigger.press("Enter");
   await panel.getByRole("checkbox", { name: "Highlight search" }).check();
   const coords = panel.getByLabel("Region search", { exact: true });
+  await panel.getByRole("button", { name: "Go to region" }).waitFor();
+  await panel.getByRole("button", { name: "Go to SNP search results" }).waitFor();
+  await coords.fill("chrZZZ:1-500");
+  await coords.press("Enter");
+  const error = panel.getByRole("alert");
+  await error.waitFor();
+  assert.ok(await coords.evaluate(node => node === document.activeElement));
+  assert.equal(await coords.getAttribute("aria-describedby"), await error.getAttribute("id"));
   await coords.fill("chr7:27100000-27250000");
+  assert.equal(await coords.getAttribute("aria-describedby"), null);
   await coords.press("Enter");
   await trigger.filter({ hasText: "chr7:27100000-27250000" }).waitFor();
   await panel.waitFor({ state: "hidden" });
+  assert.ok(await trigger.evaluate(node => node === document.activeElement));
   await button("Highlight list").click();
   const highlights = page.getByRole("region", { name: "Highlights", exact: true });
   await highlights.getByText("chr7:27100000-27250000", { exact: true }).waitFor();
   await page.keyboard.press("Escape");
   await highlights.waitFor({ state: "hidden" });
+
+  // Drive a long list from the combobox. Tab should skip the suggestions
+  // and reach Show more, then Enter continues at the first new result.
+  await trigger.press("Enter");
+  const genes = panel.getByRole("combobox", { name: /Gene symbol/ });
+  await genes.waitFor();
+  assert.ok(await genes.evaluate(node => node === document.activeElement));
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  const reference = panel.getByRole("tab", { name: "Reference genes", selected: true });
+  await reference.waitFor();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.type("DEMO");
+  await panel.getByRole("option", { name: "DEMO30", exact: true }).waitFor();
+  assert.match(await panel.ariaSnapshot(), /status: Showing 30 of 31 matches .*Up and Down/);
+  await page.keyboard.press("ArrowDown");
+  const active = panel.getByRole("option", { selected: true });
+  assert.equal(await active.textContent(), "DEMO1");
+  assert.equal(await genes.getAttribute("aria-activedescendant"), await active.getAttribute("id"));
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  assert.ok(await panel.getByRole("button", { name: /Show more loci/ })
+    .evaluate(node => node === document.activeElement));
+  await page.keyboard.press("Enter");
+  assert.ok(await genes.evaluate(node => node === document.activeElement));
+  assert.equal(await active.textContent(), "DEMO31");
+  await page.keyboard.press("Enter");
+  await panel.locator('[aria-live="polite"]').filter({ hasText: "31 isoforms for DEMO31" }).waitFor();
+  await panel.getByRole("button", { name: /Show more isoforms/ }).press("Enter");
+  await panel.locator(".eg-iso-list button:focus").filter({ hasText: "TX31" }).waitFor();
+  await genes.focus();
+  await page.keyboard.press("Escape");
+  assert.ok(await genes.evaluate(node => node === document.activeElement));
+  await page.keyboard.press("Escape");
+  await panel.waitFor({ state: "hidden" });
+  assert.ok(await trigger.evaluate(node => node === document.activeElement));
 
   await button("Tracks").click();
   await button("Annotation Tracks").click();
@@ -54,8 +108,23 @@ export async function checkSubmenus(page, site) {
   await filter.waitFor({ state: "hidden" });
   await primary.click();
   assert.equal(await filter.inputValue(), "gencode");
-  await button("Add GENCODE v50").click();
-  await panel.locator(".track-row").filter({ hasText: "GENCODE v50" }).getByText("Added").waitFor();
+  // Adding keeps focus on the same row. Repeat activation is inert, then
+  // Tab skips already selected annotations without leaving the directory.
+  await filter.focus();
+  await page.keyboard.press("Tab");
+  const add = button("Add GENCODE v50");
+  assert.ok(await add.evaluate(node => node === document.activeElement));
+  const count = await page.locator(".TrackLegend-wrap").count();
+  await page.keyboard.press("Enter");
+  await panel.getByRole("status").filter({ hasText: "Added GENCODE v50 (hg38)." }).waitFor();
+  const added = button("Added GENCODE v50");
+  assert.ok(await added.evaluate(node => node === document.activeElement && node.tabIndex === -1));
+  assert.equal(await added.getAttribute("aria-disabled"), "true");
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Tab");
+  await panel.locator('.track-action button:focus:not([aria-disabled="true"])').waitFor();
+  await page.locator(".TrackLegend-wrap").nth(count).waitFor();
+  assert.equal(await page.locator(".TrackLegend-wrap").count(), count + 1);
   await back();
 
   await button("Track List").click();

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import type NavigationContext from "../../../models/NavigationContext";
 import type { GenomeConfig } from "../../../models/genomes/GenomeConfig";
 import type { GenomeCoordinate } from "../../../types/track-container";
@@ -30,6 +30,7 @@ function Search({ genomeConfig, navContext, assembly, onRegionSelected, handleCl
   const [result, setResult] = useState<SnpResult>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const errorId = useId();
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
 
@@ -68,10 +69,12 @@ function Search({ genomeConfig, navContext, assembly, onRegionSelected, handleCl
     handleCloseModal();
   }
 
+  const goLabel = <>Go<span className="eg-snp-hint"> to SNP search results</span></>;
   return (
     <div className="eg-snp-search">
       <div className="eg-snp-input">
         <input type="text" aria-label="SNP ID" placeholder="SNP ID, e.g. rs7412" value={value}
+          aria-describedby={error ? errorId : undefined}
           onChange={e => { reset(); setValue(e.target.value); }}
           onKeyDown={e => {
             if (e.key === "Enter" && !e.nativeEvent.isComposing) {
@@ -79,11 +82,11 @@ function Search({ genomeConfig, navContext, assembly, onRegionSelected, handleCl
               void search();
             }
           }} />
-        {Button ? <Button onClick={search} style={{ width: "fit-content", padding: "4px 6px" }} outlined>Go</Button>
-          : <button type="button" className="btn btn-secondary btn-sm" onClick={search}>Go</button>}
+        {Button ? <Button type="button" onClick={search} style={{ width: "fit-content", padding: "4px 6px" }} outlined>{goLabel}</Button>
+          : <button type="button" className="btn btn-secondary btn-sm" onClick={search}>{goLabel}</button>}
       </div>
       {busy && <p role="status">Searching Ensembl…</p>}
-      {error && <p role="alert">{error}</p>}
+      {error && <p id={errorId} role="alert">{error}</p>}
       {result && <div className="eg-snp-result" aria-live="polite">
         <div><strong>{result.name}</strong> · {assembly}</div>
         {result.mappings.map((m, i) => <div key={i}>

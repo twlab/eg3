@@ -136,6 +136,8 @@ export default function RootLayout(props: AppProps & { standalone?: boolean; ass
   const [workspace, setWorkspace] = useState<WorkspaceStart>();
   const [sessionPanel, setSessionPanel] = useState<"local" | "account" | null>(null);
   const navBarRef = useRef<HTMLDivElement>(null);
+  // A one-shot request shared by this browser's two assembly pickers.
+  const focusSession = useRef<string | null>(null);
   const [navBarHeight, setNavBarHeight] = useState(48);
   const currentTab = useAppSelector(selectNavigationTab);
   const navSearchOpen = useAppSelector(selectNavSearchOpen);
@@ -163,7 +165,7 @@ export default function RootLayout(props: AppProps & { standalone?: boolean; ass
         else if (!event.repeat) dispatch(setToggleTool(tool));
         return;
       }
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || event.defaultPrevented) return;
       escapeHandlerRef.current?.();
       if (sessionPanel) setSessionPanel(null);
       if (currentTab !== null) dispatch(setNavigationTab(null));
@@ -328,6 +330,7 @@ export default function RootLayout(props: AppProps & { standalone?: boolean; ass
                 <LivePresenter enabled={!embedded && siteConfig.goLive} owner={account?.sub}
                   collaborate={start => { dispatch(setNavigationTab(null)); setWorkspace(start); }}>
                   <NavBar
+                    focusSession={focusSession}
                     signedIn={Boolean(account)}
                     localPanelOpen={sessionPanel === "local"}
                     onOpenLocal={() => setSessionPanel("local")}
@@ -409,7 +412,7 @@ export default function RootLayout(props: AppProps & { standalone?: boolean; ass
                         {
                           label: "Choose a genome",
                           value: "picker",
-                          component: <GenomePicker variant="root" showExamples={!embedded} />,
+                          component: <GenomePicker variant="root" showExamples={!embedded} focusSession={focusSession} />,
                         },
                         {
                           label: "Add custom genome",

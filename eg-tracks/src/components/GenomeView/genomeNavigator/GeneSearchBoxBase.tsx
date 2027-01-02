@@ -81,6 +81,7 @@ function SearchPanel({
   const id = useId();
   const listId = id + "-list";
   const input = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const query = text.trim();
   const eligible = query.length >= 3 || (short && query.length > 0);
   const searching = open && eligible && (!!source || !choice) &&
@@ -201,9 +202,10 @@ function SearchPanel({
 
   useEffect(() => {
     if (show && active >= 0) {
-      document.getElementById(listId + "-" + active)?.scrollIntoView({ block: "nearest" });
+      // The embedded track viewer renders this list inside a shadow root.
+      list.current?.children[active]?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
-  }, [active, show, listId]);
+  }, [active, show]);
 
   const dark = color?.toLowerCase() === "#e2e8f0" || color === "white";
   return (<>
@@ -222,7 +224,7 @@ function SearchPanel({
         placeholder={source?.kind === "biggenepred" ? "Gene symbol or transcript ID" : source ? "Gene symbol, gene ID or transcript ID" : "Gene symbol"}
         value={text} ref={input} autoFocus={!simpleMode} autoComplete="off" spellCheck={false}
         aria-autocomplete="list" aria-expanded={show && !!results.length}
-        aria-controls={show ? listId : undefined}
+        aria-controls={show && results.length ? listId : undefined}
         aria-activedescendant={show && results[active] ? listId + "-" + active : undefined}
         onFocus={() => { if (!choice) setOpen(true); }}
         onChange={e => reset(e.target.value)}
@@ -232,6 +234,7 @@ function SearchPanel({
             e.preventDefault();
             e.stopPropagation();
             setOpen(false);
+            setActive(-1);
             setChoice(undefined);
             compare.current = undefined;
           } else if (show && results.length && ["ArrowUp", "ArrowDown"].includes(e.key)) {
@@ -260,19 +263,29 @@ function SearchPanel({
       </div>}
       <div id={id + "-panel"} role={hasTabs ? "tabpanel" : undefined}
         aria-labelledby={hasTabs ? id + "-tab-" + selected : undefined}>
-        {show && <>
-          <div className="eg-genes-status" role="status">
-            {state.pending ? "Searching " + label + "…" : state.failed ? (
+        <div role="status">
+          {show && <div className="eg-genes-status">
+            {state.pending || state === EMPTY ? "Searching " + label + "…" : state.failed ? (
               <span>Could not load {label}.{" "}
                 {source && indexAdvice}
                 <button type="button" onClick={() => setRetry(n => n + 1)}>Retry</button>
               </span>
             ) : similar ? "Similar symbols" : !results.length ? "No matching genes in " + label + "." : ""}
-          </div>
-          <div role="listbox" aria-label="Matching genes" id={listId} className="eg-genes-hits">
+          </div>}
+          {show && !!results.length && <span className="eg-genes-hint">
+            {results.length < state.choices.length && `Showing ${results.length} of `}
+            {state.choices.length} {state.choices.length === 1 ? "match" : "matches"} in {label}.
+            Use the Up and Down arrows to choose a gene, then press Enter to see transcripts.
+          </span>}
+        </div>
+        {show && !!results.length && <>
+          <div ref={list} role="listbox" aria-label="Matching genes" id={listId} tabIndex={-1} className="eg-genes-hits">
             {results.map(({ match, symbol, trix }, i) => (
-              <button type="button" key={i} id={listId + "-" + i} role="option"
-                aria-selected={active === i} onClick={() => choose(results[i])}>
+              <button type="button" key={i} id={listId + "-" + i} role="option" tabIndex={-1}
+                aria-selected={active === i} onClick={event => {
+                  if (event.detail === 0) input.current?.focus({ preventScroll: true });
+                  choose(results[i]);
+                }}>
                 <span><strong>{symbol}</strong>
                   {match && <small>{match.hit.matched !== symbol ? match.hit.matched : match.hit.geneId}</small>}
                 </span>
@@ -286,11 +299,23 @@ function SearchPanel({
             ))}
           </div>
           {state.choices.length > limit && <button type="button" className="eg-genes-more"
-            onClick={() => setLimit(n => n + PAGE)}>Show more loci ({state.choices.length - limit})</button>}
+            onClick={event => {
+              if (event.detail === 0) {
+                input.current?.focus({ preventScroll: true });
+                setActive(limit);
+              }
+              setLimit(n => n + PAGE);
+            }}>Show more loci ({state.choices.length - limit})</button>}
         </>}
         {choice && <IsoformSelection geneName={choice.symbol} match={choice.match} trix={choice.trix}
           onGeneSelected={gene => {
-            if (simpleMode) { setChoice(undefined); setOpen(false); }
+            if (simpleMode) {
+              // The transcript button is about to disappear. Avoid reopening
+              // a touch keyboard after a tap.
+              if (input.current?.parentElement?.querySelector(":focus-visible")) input.current.focus();
+              setChoice(undefined);
+              setOpen(false);
+            }
             onGeneSelected(gene);
           }}
           onBack={() => { setChoice(undefined); setOpen(true); input.current?.focus(); }}

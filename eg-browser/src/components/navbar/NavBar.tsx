@@ -52,6 +52,7 @@ import type { NavigationPath } from "../core-navigation/NavigationStack";
 import {
   GenomeSerializer,
   preferredGeneSource,
+  isSnpSearchConfig,
   scheduleGeneIndex,
   DisplayedRegionModel,
   RegionSet,
@@ -74,6 +75,7 @@ const menuItems = [
 ] as const;
 
 type NavBarProps = {
+  focusSession: React.MutableRefObject<string | null>;
   onPangenome?: () => void;
   graphOpen?: boolean;
   isPackageMode: boolean;
@@ -100,6 +102,9 @@ export default function NavBar(props: NavBarProps) {
   const anchorRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
   const keyboardOpen = useRef(false);
+  const regionRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLButtonElement>(null);
+  const focusPicker = useRef(false);
   const [dockedTab, setDockedTab] = useState<NavigationRoute | null>(null);
   const [keepSearch, setKeepSearch] = useState(false);
   const [panelCounter, setPanelCounter] = useState(0);
@@ -112,7 +117,7 @@ export default function NavBar(props: NavBarProps) {
     setNavigationPath(p);
   }, []);
 
-  const { isPackageMode, signedIn, localPanelOpen, onOpenLocal, onOpenAccount } = props;
+  const { focusSession, isPackageMode, signedIn, localPanelOpen, onOpenLocal, onOpenAccount } = props;
   const darkTheme = useAppSelector(selectDarkTheme);
   // Dock the working view, never the short list of commands. Changing
   // layout keeps the existing form mounted, including unsaved input.
@@ -133,12 +138,12 @@ export default function NavBar(props: NavBarProps) {
         panel?.querySelector<HTMLElement>("[data-panel-loading], .eg-menu-row, input:not([disabled]), summary, .eg-panel-content button")
           ?.focus();
       }
-    } else if (!currentTab && panel?.contains(document.activeElement)) {
+    } else if (!currentTab && !focusSession.current && panel?.contains(document.activeElement)) {
       const trigger = triggerRef.current;
       if (trigger?.isConnected && !trigger.closest(".eg-mobile-menu")) trigger.focus();
-      else navRef.current?.querySelector<HTMLElement>('[title="Menu"]')?.focus();
+      else menuRef.current?.focus();
     }
-  }, [currentTab]);
+  }, [currentTab, focusSession]);
 
   const _genomeConfig = useCurrentGenome();
 
@@ -151,9 +156,10 @@ export default function NavBar(props: NavBarProps) {
   useEffect(() => {
     if (!mobileMenuOpen) return;
     const dismiss = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || event.defaultPrevented) return;
       const nav = navRef.current;
       if (!isPackageMode || (nav && event.composedPath().includes(nav))) {
+        if (nav?.querySelector(".eg-mobile-menu")?.contains(document.activeElement)) menuRef.current?.focus();
         setMobileMenuOpen(false);
       }
     };
@@ -328,11 +334,35 @@ export default function NavBar(props: NavBarProps) {
     ? siteCatalog?.hprc?.find(sample => sample.assemblies.includes(_genomeConfig.id))
     : undefined;
   const regionLabel = currentDisplayRegionModel?.currentRegionAsInput();
+  const searchLabel = genomeConfig && isSnpSearchConfig(genomeConfig.snpSearch, genomeConfig.genome.getName())
+    ? "Search for a gene, SNP or region" : "Find a region";
   const speciesImage = isPackageMode ? undefined : genomeLogoUrl?.logo;
   const imageUrl = speciesImage?.startsWith("http")
     ? speciesImage
     : import.meta.env.BASE_URL + speciesImage;
-  const goHome = () => {
+  // The new session and its coordinate control may mount in different
+  // commits. Ignore other sessions, restored views and direct links.
+  useLayoutEffect(() => {
+    if (!currentSession && focusPicker.current) {
+      focusPicker.current = false;
+      const root = navRef.current?.closest(".eg-browser");
+      const search = root?.querySelector<HTMLInputElement>('.genome-catalog input[type="search"]');
+      (search ?? root?.querySelector<HTMLElement>('.genome-picker-tabs button[aria-pressed="true"]'))?.focus();
+    }
+    if (!focusSession.current) return;
+    if (focusSession.current !== currentSession?.id) {
+      focusSession.current = null;
+      return;
+    }
+    const button = regionRef.current;
+    if (!button) return;
+    focusSession.current = null;
+    const doc = button.ownerDocument;
+    if (doc.activeElement === doc.body || anchorRef.current?.contains(doc.activeElement)) button.focus();
+  }, [currentSession?.id, regionLabel, focusSession]);
+
+  const goHome = (event: React.MouseEvent) => {
+    focusPicker.current = event.detail === 0;
     setMobileMenuOpen(false);
     dispatch(setSessionPanelOpen(false));
     dispatch(setCurrentSession(null));
@@ -408,9 +438,10 @@ export default function NavBar(props: NavBarProps) {
             )}
             {currentDisplayRegionModel && genomeConfig && (
               <button
+                ref={regionRef}
                 className="browser-menu-button region-button flex min-w-0 items-center gap-1 text-white"
-                title="Search for a gene, SNP or region"
-                aria-label={regionLabel + ", search for a gene, SNP or region"}
+                title={searchLabel}
+                aria-label={currentSession.genomeId + ", " + regionLabel + ", " + searchLabel}
                 aria-expanded={currentTab === "regions"}
                 onClick={(event) => openTab("regions", event)}
               >
@@ -424,6 +455,7 @@ export default function NavBar(props: NavBarProps) {
               <button
                 type="button"
                 className="shrink-0 p-2"
+                ref={menuRef}
                 aria-expanded={mobileMenuOpen}
                 onClick={() => {
                   setMobileMenuOpen(!mobileMenuOpen);
@@ -555,6 +587,7 @@ export default function NavBar(props: NavBarProps) {
                 {currentTab === "tab-genome-picker" && (
                   <GenomePicker
                     variant="tab"
+                    focusSession={focusSession}
                     onClose={() => dispatch(setNavigationTab(null))}
                   />
                 )}

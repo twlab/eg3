@@ -1,3 +1,4 @@
+import { assemblyButton } from "./assemblyButton";
 import { useStore } from "react-redux";
 import type { RootState } from "@/lib/redux/createStore";
 import { selectCurrentSession, sessionPosition } from "@/lib/sessionPosition";
@@ -83,6 +84,7 @@ function ShowMore<T>({ items, limit, unit, render }: {
 type Props = {
   variant?: "root" | "tab";
   showExamples?: boolean;
+  focusSession?: React.MutableRefObject<string | null>;
   onClose?: () => void;
   /** When provided, clicking an assembly calls this instead of creating a session */
   onSelectGenome?: (genome: SpeciesInfo, assemblyName: string) => void;
@@ -93,6 +95,7 @@ type Props = {
 export default function GenomePicker({
   variant = "tab",
   showExamples = false,
+  focusSession,
   onClose,
   onSelectGenome,
   currentCollection,
@@ -153,6 +156,7 @@ export default function GenomePicker({
   const genArk = siteCatalog?.genArk;
   const [searchQuery, setSearchQuery] = useState<string>("");
   const searchRef = useRef<HTMLInputElement>(null);
+  const pickerRef = useRef<HTMLDivElement>(null);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLButtonElement>(null);
   const menuId = useId();
@@ -262,6 +266,9 @@ export default function GenomePicker({
         setFailed(selection);
         return;
       }
+      // Respect a user who moved away during the lookup.
+      const follow = pickerRef.current?.querySelector('button[aria-busy="true"]:focus-visible');
+      let action: ReturnType<typeof createSession>;
       if (comparison) {
         const defaults = genome.defaultTracks ?? [];
         const ruler = defaults.find(t => t.type === "ruler");
@@ -269,15 +276,17 @@ export default function GenomePicker({
         const current = selectCurrentSession(store.getState());
         const position = current && !current.customGenome && current.genomeId === id && !current.selectedRegionSet
           ? sessionPosition(current) : null;
-        dispatch(createSession({
+        action = createSession({
           genome,
           viewRegion: position ?? undefined,
           title: `HPRC · ${comparison.sample} · ${id}`,
           additionalTracks: [...(ruler ? [ruler] : []), ...(gene ? [{ ...gene, options: { ...gene.options, maxRows: 4 } }] : []), ...comparison.tracks],
-        }));
+        });
       } else {
-        dispatch(createSession({ genome }));
+        action = createSession({ genome });
       }
+      if (focusSession && follow) focusSession.current = action.payload.id;
+      dispatch(action);
       if (variant === "tab") onClose?.();
     }
     void open();
@@ -290,7 +299,7 @@ export default function GenomePicker({
     // to site assemblies. Never substitute a failed site file with an upload.
     const local = group.source === "uploads" ||
       (group.source === "personal" && customGenomes.some(g => g.id === id && genomeLabel(g) === genome.name));
-    setFailed(null);
+    if (failed?.key !== group.key || failed.id !== id) setFailed(null);
     setSelection({ key: group.key, id, local });
   };
 
@@ -459,9 +468,7 @@ export default function GenomePicker({
           return (
             <div key={id}>
               <button
-                disabled={opening}
-                aria-busy={opening}
-                onClick={() => handlePickAssembly(group, genome, id)}
+                {...assemblyButton(opening, () => handlePickAssembly(group, genome, id))}
                 className={root
                   ? "flex w-full text-left items-center gap-2 cursor-pointer rounded-md px-2 py-0.5 hover:bg-blue-100 dark:hover:bg-blue-900 transition-colors"
                   : "w-full text-left text-xs italic px-2 py-1 bg-gray-50 dark:bg-gray-800 hover:bg-blue-50 dark:hover:bg-dark-secondary border border-gray-200 dark:border-gray-600 rounded transition-colors"}
@@ -477,8 +484,8 @@ export default function GenomePicker({
                   {failed.local
                     ? "This genome could not be loaded. Check your uploaded genomes."
                     : "The genome file is unavailable or invalid."}{" "}
-                  <button className="underline" onClick={() => handlePickAssembly(group, genome, id)}>
-                    Retry
+                  <button className="underline" {...assemblyButton(opening, () => handlePickAssembly(group, genome, id))}>
+                    {opening ? "Retrying…" : "Retry"}
                   </button>
                 </div>
               )}
@@ -580,7 +587,7 @@ export default function GenomePicker({
   });
 
   return (
-    <div className={root ? "genome-catalog max-w-5xl mx-auto px-3 pb-5" : "p-2 w-full"}>
+    <div ref={pickerRef} className={root ? "genome-catalog max-w-5xl mx-auto px-3 pb-5" : "p-2 w-full"}>
       <div className={root
         ? "flex flex-wrap items-center gap-3 my-6"
         : "p-2 border-b border-gray-200 dark:border-gray-600 flex flex-wrap gap-2 items-center"}
@@ -632,6 +639,11 @@ export default function GenomePicker({
           </button>
         )}
       </div>
+      <span className="sr-only" role="status">
+        {selection ? `Opening ${selection.id}…` : !exploring && searchQuery.trim() && totalFilteredCount > 0
+          ? `${totalFilteredCount} matching ${totalFilteredCount === 1 ? "genome" : "genomes"}`
+          : ""}
+      </span>
       {root && showExamples && !exploring && !searchQuery.trim() && (
         <ExampleProjects onChoose={() => { setSelection(null); setFailed(null); }} />
       )}
@@ -646,7 +658,7 @@ export default function GenomePicker({
               onSelectGenome({ name, scientificName, logoUrl: "", color: "white", assemblies: [id] }, id);
               return;
             }
-            setFailed(null);
+            if (failed?.id !== id) setFailed(null);
             setSelection({ key: "ucsc:genark", id, local: false });
           }}
         />
