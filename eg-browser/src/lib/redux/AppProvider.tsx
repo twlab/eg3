@@ -2,6 +2,8 @@ import { Provider } from "react-redux";
 import { PersistGate } from "redux-persist/integration/react";
 import { createAppStore, getOrCreateStore, StoreConfig } from "./createStore";
 import { useEffect, useMemo } from "react";
+import { removedActiveSession } from "./sharedSessions";
+import { showNotice } from "./slices/utilitySlice";
 
 export interface AppProviderProps {
   children: React.ReactNode;
@@ -29,13 +31,24 @@ export default function AppProvider({
     const onVisibility = () => {
       if (document.visibilityState === "hidden") flush();
     };
+    const onStorage = (event: StorageEvent) => {
+      const id = store.getState().browser.present.currentSession;
+      if (id && removedActiveSession(event, storeId || "eg3-embed", id)) {
+        store.dispatch(showNotice({
+          level: "error",
+          message: "This session was deleted in another tab. Download or duplicate this view before reloading to keep your changes.",
+        }));
+      }
+    };
+    window.addEventListener("storage", onStorage);
     window.addEventListener("pagehide", flush);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
+      window.removeEventListener("storage", onStorage);
       window.removeEventListener("pagehide", flush);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [persistor]);
+  }, [persistor, store, storeId]);
 
   if (!persistor) {
     // No persistence enabled, use plain Provider

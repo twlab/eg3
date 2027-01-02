@@ -15,13 +15,11 @@ export async function checkStartup(browser, dist, site) {
     id: "test", label: "Test", species: [{ name: "Human", assemblies: ["hg38"] }],
   }] };
 
-  for (const scenario of ["picker", "site", "incompatible", "mirror", "cancel"]) {
-    const page = await browser.newPage({ serviceWorkers: "block" });
+  for (const scenario of ["picker", "site", "incompatible", "mirror", "cancel", "tabs"]) {
+    const context = await browser.newContext({ serviceWorkers: "block" });
     const errors = [], files = [], scripts = [], requests = [];
-    const bundled = scenario === "mirror" || scenario === "cancel";
-    page.on("pageerror", e => errors.push(e.message));
-    page.setDefaultTimeout(10000);
-    await page.route("**/*", route => {
+    const bundled = ["mirror", "cancel", "tabs"].includes(scenario);
+    const serve = route => {
       const url = route.request().url();
       if (url === site + "config.json") {
         return route.fulfill({ json: bundled ? {} : { genomeCatalogUrl: catalog + "index.json" } });
@@ -43,9 +41,22 @@ export async function checkStartup(browser, dist, site) {
       if (path.dirname(file) === genomes) files.push(path.basename(file));
       if (file.endsWith(".js")) scripts.push(file);
       return route.fulfill({ path: file });
-    });
+    };
+    async function newTab() {
+      const page = await context.newPage();
+      page.on("pageerror", e => errors.push(e.message));
+      page.setDefaultTimeout(10000);
+      await page.route("**/*", serve);
+      return page;
+    }
 
     try {
+      const page = await newTab();
+      if (scenario === "tabs") {
+        await checkTabRecovery(page, await newTab(), site);
+        assert.deepEqual(errors, []);
+        continue;
+      }
       if (scenario === "cancel") {
         await checkFreshLink(page, site, hg38);
         assert.deepEqual(errors, []);
@@ -146,7 +157,7 @@ export async function checkStartup(browser, dist, site) {
         assert.deepEqual(errors, []);
       }
     } finally {
-      await page.close();
+      await context.close();
     }
   }
 }
@@ -238,4 +249,57 @@ async function checkFreshLink(page, site, hg38) {
   await page.getByRole("button", { name: "hg19", exact: true }).click();
   await page.locator(".region-button").waitFor();
   assert.equal(await page.locator(".region-button:focus").count(), 0, "Pointer selection leaves focus alone");
+}
+
+// Open from the picker so reloading cannot silently create a fresh session
+// from a URL. A late write from the first tab used to erase the second view.
+async function checkTabRecovery(human, mouse, site) {
+  const flush = page => page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+  const region = page => page.locator(".region-button");
+  async function open(page, genome) {
+    await page.goto(site);
+    await page.getByRole("button", { name: genome, exact: true }).click();
+    await page.locator("[data-eg-scroll-root] svg:has(line.svg-line-bg)").first().waitFor();
+    await flush(page);
+  }
+  async function zoom(page) {
+    const before = await region(page).innerText();
+    await page.getByRole("button", { name: "Zoom in 1", exact: true }).click();
+    await page.waitForFunction(value => document.querySelector(".region-button").innerText !== value, before);
+    await flush(page);
+    return region(page).innerText();
+  }
+  await open(human, "hg38");
+  await open(mouse, "mm10");
+  const mousePosition = await zoom(mouse);
+  const humanPosition = await zoom(human);
+  for (const [tab, position] of [[mouse, mousePosition], [human, humanPosition]]) {
+    assert.equal(tab.url(), site);
+    await tab.reload();
+    await region(tab).or(tab.getByLabel("Search for a genome", { exact: true })).first().waitFor();
+    assert.ok(await region(tab).isVisible(), "Reload lost the session at " + position);
+    assert.equal(await region(tab).innerText(), position);
+  }
+  await human.getByRole("button", { name: "Sessions", exact: true }).click();
+  await human.getByText("Switch Session", { exact: true }).click();
+  const rows = human.locator(".eg-session-row");
+  await rows.filter({ hasText: "mm10" }).waitFor();
+  assert.equal(await rows.count(), 2, "Reload should not duplicate sessions");
+  await rows.filter({ hasText: "mm10" }).click();
+  await region(human).filter({ hasText: mousePosition }).waitFor();
+  // Both tabs now have mm10 open. Delete that copy from the other genome.
+  await mouse.getByRole("button", { name: "Sessions", exact: true }).click();
+  await mouse.getByText("Switch Session", { exact: true }).click();
+  await mouse.locator(".eg-session-row").filter({ hasText: "hg38" }).click();
+  await region(mouse).filter({ hasText: humanPosition }).waitFor();
+  const button = name => mouse.getByRole("button", { name, exact: true });
+  await button("Sessions").click();
+  await button("Select sessions").click();
+  await button("Select All").click();
+  await button("Delete (1)").click();
+  await button("Confirm delete (1)").click();
+  await flush(mouse);
+  await human.getByRole("alert").filter({ hasText: "deleted in another tab" }).waitFor();
+  assert.equal(await region(human).innerText(), mousePosition);
+  console.log("Passed independent tab reloads, shared local sessions and cross-tab deletion warning.");
 }

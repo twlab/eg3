@@ -5,7 +5,7 @@ import {
   createMigrate,
   createTransform,
 } from "redux-persist";
-import createWebStorage from "redux-persist/lib/storage/createWebStorage";
+import { sharedSessionStorage } from "./sharedSessions";
 import undoable, { ActionTypes } from "redux-undo";
 import isEqual from "lodash/isEqual";
 import omit from "lodash/omit";
@@ -37,22 +37,23 @@ import tabPanelReducer from "./slices/tabPanelSlice";
 
 // Local sessions live in the shared device library. Keep the active ID
 // per tab so opening a second tab cannot reset the first tab's selection.
-const browserTransform = (storeId: string) => createTransform(
+const browserTransform = (
+  storeId: string,
+  storage: ReturnType<typeof sharedSessionStorage>,
+) => createTransform(
   // transform state on its way to being serialized and persisted
   (inboundState: any) => {
-    // Limit the history depth further when persisting
-    const { past, present, future } = inboundState;
+    const { present } = inboundState;
     try {
       sessionStorage.setItem("eg3:active:" + storeId, present.currentSession || "");
     } catch {
       // The shared library may still be available.
     }
 
-    return {
-      past: past.slice(-5), // Keep only last 5 past states when persisting
-      present,
-      future: future.slice(0, 5), // Keep only first 5 future states when persisting
-    };
+    // RootLayout clears Undo on mount. Keep history in the running tab so
+    // stale snapshots cannot retain deleted sessions or fill shared storage.
+    storage.stage(present.sessions.entities);
+    return undefined;
   },
   (outboundState: any) => {
     const present = outboundState?.present;
@@ -159,7 +160,7 @@ const noteStorageWritable = (storeRef: StoreRef) => {
 };
 
 // Custom storage wrapper with error handling for quota exceeded
-const createStorageWithErrorHandling = (storage: any, storeRef: StoreRef) => {
+const createStorageWithErrorHandling = (storage: ReturnType<typeof sharedSessionStorage>, storeRef: StoreRef) => {
   return {
     ...storage,
     setItem: async (key: string, value: string) => {
@@ -170,48 +171,9 @@ const createStorageWithErrorHandling = (storage: any, storeRef: StoreRef) => {
       } catch (error: any) {
         if (!isQuotaExceededError(error)) throw error;
 
-        console.error("Storage quota exceeded. Attempting to free space...");
-
-        // Snapshot the last good blob first. The retry below removes the key,
-        // and if everything after that fails we'd otherwise have thrown away
-        // every persisted session on top of failing to save the new one.
-        let previousValue: string | null = null;
-        try {
-          previousValue = await storage.getItem(key);
-        } catch {
-          previousValue = null;
-        }
-
-        const restorePrevious = async () => {
-          if (previousValue === null) return;
-          try {
-            await storage.setItem(key, previousValue);
-          } catch (restoreError) {
-            console.error(
-              "Failed to restore the previous persisted state:",
-              restoreError,
-            );
-          }
-        };
-
-        // Cheapest fix first: some browsers only reclaim the old value once the
-        // key is removed, so remove-then-write can succeed on its own.
-        try {
-          if (typeof storage.removeItem === "function") {
-            await storage.removeItem(key);
-          }
-          await storage.setItem(key, value);
-          console.log("Successfully saved after removing the key");
-          noteStorageWritable(storeRef);
-          return;
-        } catch (retryError) {
-          console.error("Failed to save after removing key:", retryError);
-        }
-
-        // Put the last blob that did fit back, so a full quota costs the user
-        // only the newest unsaved change instead of every saved session.
-        await restorePrevious();
-
+        // A rejected localStorage write leaves the last successful value
+        // in place. Never remove the shared key to retry: another tab could
+        // observe an empty library or have its save replaced by a rollback.
         // Raise the banner and stop. Nothing is deleted here on purpose:
         // `setItem` runs on every throttled persist tick (about once a second
         // while the user is active), so pruning from here would delete sessions
@@ -398,17 +360,17 @@ export function createAppStore(config: StoreConfig = {}) {
   const storeRef: StoreRef = { current: null };
 
   // Create a store with persistence
+  const storage = sharedSessionStorage();
   const persistConfig = {
     key: storeId,
-    // Even constructing the storage adapter writes a probe on the host origin.
-    storage: createStorageWithErrorHandling(createWebStorage("local"), storeRef),
+    storage: createStorageWithErrorHandling(storage, storeRef),
     blacklist: ["navigation", "hub", "genomeHub", "utility", "undoRedo"],
     version: 3,
     migrate: createMigrate(migrations, {
       debug: process.env.NODE_ENV === "development",
     }),
     throttle: 1000,
-    transforms: [browserTransform(storeId)],
+    transforms: [browserTransform(storeId, storage)],
   };
 
   const persistedReducer = persistReducer<RootReducerType>(
@@ -426,7 +388,9 @@ export function createAppStore(config: StoreConfig = {}) {
 
   storeRef.current = store;
 
-  const persistor = persistStore(store);
+  const persistor = persistStore(store, undefined, () => {
+    storage.hydrated(store.getState().browser.present.sessions.entities);
+  });
 
   return { store, persistor };
 }

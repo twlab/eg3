@@ -1,3 +1,4 @@
+import { removeSessionRecords } from "./sharedSessions";
 import {
   AppStore,
   AppPersistor,
@@ -102,6 +103,7 @@ export class StoreManager {
       persistKeys.forEach((key) => {
         const storeId = key.replace("persist:", "");
         if (!this.stores.has(storeId)) {
+          removeSessionRecords(localStorage, key);
           localStorage.removeItem(key);
         }
       });
