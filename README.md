@@ -77,7 +77,7 @@ Set `CHROME_PATH` if Chrome is in a nonstandard location. The `plots`, `indexed-
 
 Mirror operators can download a ready-to-serve browser ZIP and its matching checksum from [GitHub Releases](https://github.com/twlab/eg3/releases). Maintainers can [prepare a release from the tested builds](docs/browser-release.md#github-release).
 
-Read the [v65.1.0 release notes](Version.md#6510) and use the [release checklist](docs/release-checklist.md) to test the candidate, preserve each site's settings and verify the rollout. The [official browser release guide](docs/browser-release.md) covers local preparation, publishing to both hosts and recovery. The [editable WashU GenomeHub catalog](https://github.com/twlab/eg3-genomes) has a separate publication workflow.
+Read the [v65.2.0 release notes](Version.md#6520) and use the [release checklist](docs/release-checklist.md) to test the candidate, preserve each site's settings and verify the rollout. The [official browser release guide](docs/browser-release.md) covers local preparation, publishing to both hosts and recovery. The [editable WashU GenomeHub catalog](https://github.com/twlab/eg3-genomes) has a separate publication workflow.
 
 ### Running a mirror
 

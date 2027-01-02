@@ -16,7 +16,14 @@ The **WashU Epigenome Browser** is a web-based genome browser for exploring geno
 
 This documentation describes the current generation of the Browser, available since 2025 at [https://epigenomegateway.wustl.edu/browser/](https://epigenomegateway.wustl.edu/browser/).
 
-## What's new in v65.1
+## What's new in v65.2
+
+**Move your views to another computer.** Open **Sessions → Backup & restore**, select the views you want and choose **Download ZIP**. On the other computer, choose **Load a session → Restore ZIP**. [Keep the original files and indexes](use-the-browser/manage-sessions.md#back-up-and-restore-local-sessions) so you can reconnect local tracks.
+
+- [Work in two tabs](use-the-browser/manage-sessions.md#work-in-several-tabs) and reload each at its own position. Choose **Review sessions** if the Browser saves a second copy after conflicting edits.
+- [Review storage](use-the-browser/manage-sessions.md#review-session-storage) before freeing space. If you delete the wrong local session, choose **Undo** within 15 seconds while the page is open.
+
+### Highlights from v65.1 {#whats-new-in-v651}
 
 **Try a gene search without a mouse.** In **Search for a genome**, type `hg38`, press **Tab** to reach the result and press **Enter**. Press **Enter** again on the coordinates and type `TP53`. Use the arrow keys to choose a gene and **Enter** to see its transcripts. [Continue to an annotation track](use-the-browser/browsing-ui.md#keyboard-shortcuts).
 

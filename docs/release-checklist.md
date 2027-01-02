@@ -1,6 +1,6 @@
-# EG3 v65.1.0 release checklist
+# EG3 v65.2.0 release checklist
 
-The [v65.1.0 browser update](../Version.md#6510) improves startup, touch and keyboard navigation, and recovery from interrupted downloads in both editions. The [catalog](https://github.com/twlab/eg3-genomes), guide and npm packages have separate release schedules.
+The [v65.2.0 browser update](../Version.md#6520) adds per-tab recovery, local backups, undo and storage controls to both editions. The [catalog](https://github.com/twlab/eg3-genomes), guide and npm packages have separate release schedules.
 
 For sites upgrading from before v65 with online sessions, [check the guest and account handlers](../backend/README.md#upgrading-for-pangenome-sessions) before publishing. Older handlers can report a successful save and omit the comparison. Static mirrors can use local files and full links without a backend.
 
@@ -67,7 +67,7 @@ Immediately before transferring the build, run `node scripts/verify-browser.mjs`
 After transferring the pair, verify the ZIP in a private staging directory. For example, replace `BUILD_ID` below with the number in the filename.
 
 ```sh
-candidate=eg3-browser-65.1.0-BUILD_ID
+candidate=eg3-browser-65.2.0-BUILD_ID
 shasum -a 256 -c "$candidate.sha256" && unzip "$candidate.zip"
 ```
 
@@ -131,7 +131,9 @@ Use separate browser profiles and disposable test data. Keep private links, code
 | Mirrors and outages | First test with `{}`. Then restore `genomeCatalogUrl`, block the catalog index and reload. In both cases, opening hg38 should fetch `/browser/assets/genomes/hg38-<hash>.json` from the same origin. Unblock the catalog and reload to recover the additional collections. |
 | Embedding docs | Open the [embedding guide](https://epgg.github.io/embedding) after documentation publication. Verify the standard and Basic JavaScript ZIPs and the `@twlab/eg` 64.2.0 download. Compare the downloaded archive’s [integrity](../eg-browser/embed/RELEASING.md#verify) with `npm view @twlab/eg@64.2.0 dist.integrity`. Use the published archive for this comparison. Rebuilding the package from newer source can change its contents. In the gene explorer, switch from TP53 to EGFR and select a TP53 transcript with **Find gene**. |
 | Update prompt | Simulate a changed build ID with a partly filled Remote Tracks form. Dismiss the refresh notice and check that the form is intact. |
-| Reload an existing view | Keep a tab on the previous build, zoom away from the initial location and record the position and track list. Switch the preview to the new files on the same origin while retaining older assets. Return to the tab, choose **Refresh** and verify the same view opens under v65.1.0. Switching tabs again should leave the notice hidden. |
+| [Session upgrade](browser-release.md#recover-or-resume) | Save two different views in the previous build. Refresh both tabs after upgrading. Edit each one and reload. Check both positions and the two entries in the session list. |
+| [Local backups](docs/use-the-browser/manage-sessions.md#back-up-and-restore-local-sessions) | Back up both sessions. Restore one as a new copy. Review its size under **Storage**, delete the inactive copy and undo the deletion. Verify that the original sessions also remain. |
+| Reload an existing view | Keep a tab on the previous build, zoom away from the initial location and record the position and track list. Switch the preview to the new files on the same origin while retaining older assets. Return to the tab, choose **Refresh** and verify the same view opens under v65.2.0. Switching tabs again should leave the notice hidden. |
 | Online features | With [staging settings](../backend/README.md#connect-a-staging-browser), recheck email sign-in across reloads, guest and private sessions, sharing and revocation, legacy reads, TinyURL and Go Live with a follower. Follow the [service checks](release-63.md#test-in-separate-browser-profiles). Mocked tests cannot confirm email delivery or proxy behavior. |
 
 ## Publish and recover
@@ -140,5 +142,5 @@ Use the [official release commands](browser-release.md#publish-after-approval) f
 
 1. Back up each site's existing assets, page, version file and configuration outside the public web root. Preserve each host's `/browser/config.json`, including its sign-in settings, catalog URL and original [legacy read deadline](docs/installation.md#read-old-links-after-switching-to-aws). Never replace it with the empty build default or a preview configuration.
 2. Follow the existing [AWS mirror procedure](release-63.md#publish-the-aws-mirror) with the tested `eg-browser/dist/` and [WashU transfer order](release-63.md#official-sites) with the extracted ZIP. Skip rebuilding and leave each configuration in place. Copy the entire asset tree recursively, including `assets/genomes/`, and keep `3Dmol-min.js` at the browser root. Preserve the original paths. Publish `index.html` after the assets and `version.json` last. Keep older scripts, styles and genome files available for tabs opened before the update.
-3. Verify one host before updating the next. Compare the 67 public JSON files at their candidate paths against the build checksums. Older hashed copies can coexist on the server. Check [WashU](https://epigenomegateway.wustl.edu/browser/) and the [AWS mirror](https://epigenomegateway.org/browser/) in fresh tabs. Verify that `/browser/version.json` reports `release` equal to `65.1.0`, `edition` equal to `full` and `version` equal to the tested Full build ID. Repeat the Pangenome and shared CpG checks on each host with its own catalog settings. Open an example project from the picker to check the guide download on each host. Open hg38, try a public collection and a linked 3D view and verify sign-in and session restoration. In a previously open tab, verify the refresh notice.
+3. Verify one host before updating the next. Compare the 67 public JSON files at their candidate paths against the build checksums. Older hashed copies can coexist on the server. Check [WashU](https://epigenomegateway.wustl.edu/browser/) and the [AWS mirror](https://epigenomegateway.org/browser/) in fresh tabs. Verify that `/browser/version.json` reports `release` equal to `65.2.0`, `edition` equal to `full` and `version` equal to the tested Full build ID. Repeat the Pangenome and shared CpG checks on each host with its own catalog settings. Open an example project from the picker to check the guide download on each host. Open hg38, try a public collection and a linked 3D view and verify sign-in and session restoration. In a previously open tab, verify the refresh notice.
 4. If the upgrade fails, stop the rollout. Restore the affected host's previous assets, page and version file. Verify the site configuration independently and preserve any later settings changes. Invalidate the browser paths on CloudFront for the AWS mirror. Verify the previous build and session links. Keep the catalog, account pool and session storage in place.
