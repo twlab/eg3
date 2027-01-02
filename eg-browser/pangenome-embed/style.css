@@ -1,0 +1,33 @@
+:host {
+  display: block;
+  color-scheme: light;
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  text-align: left;
+  letter-spacing: normal;
+}
+*, *::after, *::before { box-sizing: border-box; }
+button, input, select { font: inherit; color: inherit; border: 0; background: none; margin: 0; padding: 0; }
+button { cursor: pointer; }
+svg { display: block; }
+.eg-browser[data-theme="dark"] { color-scheme: dark; }
+.eg-browser { border-radius: 8px; border: 1px solid var(--panel-border); background: var(--panel-bg); color: var(--panel-text); }
+.eg-browser .eg-graph { max-height: none; border: 0; border-radius: inherit; box-shadow: none; }
+.eg-browser .eg-graph > header { padding: 7px 12px; gap: 8px; flex-wrap: wrap; border-radius: 8px 8px 0 0; }
+.eg-graph > header :is(strong, a, form) { display: flex; align-items: center; gap: 5px; }
+.eg-graph > header form { flex: 1 1 235px; flex-wrap: wrap; min-width: 0; }
+.eg-graph > header form input {
+  background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: 5px;
+  padding: 4px 8px; width: 202px; max-width: calc(100% - 45px); font-variant-numeric: tabular-nums;
+}
+.eg-graph > header [role="alert"] { flex-basis: 100%; }
+.eg-graph > header strong svg, .eg-graph > header a { color: var(--panel-accent); }
+.eg-graph > header a { font-weight: 500; text-decoration: none; margin-left: auto; font-size: 12px; }
+.eg-graph > header a:hover { text-decoration: underline; }
+.eg-graph .release { color: var(--panel-muted); font-size: 12px; margin-right: 5px; }
+.pg-status { padding: 14px; }
+.eg-graph .eg-graph-content { border-radius: 0 0 8px 8px; }
+@container (max-width: 565px) {
+  .eg-graph > header form { order: 1; flex-basis: 100%; }
+  .eg-graph > header form input { flex: 1; min-width: 0; }
+  .eg-browser .eg-graph > header strong { margin-right: 0; }
+}

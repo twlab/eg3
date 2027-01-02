@@ -191,6 +191,7 @@ jobs:
       - name: Test packaged browser in Chrome
         run: |
           yarn test:embed
+          yarn test:pangenome --linked
           node scripts/genome-examples/check-guide.mjs
 
       - name: Verify the published documentation downloads
