@@ -740,7 +740,14 @@ try {
   await button("Explore UCSC GenArk").click();
   await page.getByLabel("Filter by group").selectOption("mammals");
   assert.deepEqual(seen, ["UCSC_GI.assemblyHubList.txt"]);
-  await page.getByText(id, { exact: true }).click();
+  const panda = page.getByText(id, { exact: true });
+  await panda.waitFor();
+  // Hide the previous result during the directory debounce, even before
+  // the new scan completes. The user must not be able to pick a stale hit.
+  await pickerSearch.fill("unmatched species");
+  assert.equal(await panda.count(), 0);
+  await pickerSearch.fill("giant panda");
+  await panda.click();
   await page.locator(".assembly-button").filter({ hasText: id }).waitFor();
   await page.locator(".region-button").filter({ hasText: "NC_1.1:101-4100" }).waitFor();
   await page.locator("[data-eg-scroll-root] svg:has(line.svg-line-bg)").first().waitFor();

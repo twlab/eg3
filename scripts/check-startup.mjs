@@ -15,15 +15,16 @@ export async function checkStartup(browser, dist, site) {
     id: "test", label: "Test", species: [{ name: "Human", assemblies: ["hg38"] }],
   }] };
 
-  for (const scenario of ["picker", "site", "incompatible", "mirror"]) {
+  for (const scenario of ["picker", "site", "incompatible", "mirror", "cancel"]) {
     const page = await browser.newPage({ serviceWorkers: "block" });
     const errors = [], files = [], scripts = [], requests = [];
+    const bundled = scenario === "mirror" || scenario === "cancel";
     page.on("pageerror", e => errors.push(e.message));
     page.setDefaultTimeout(10000);
     await page.route("**/*", route => {
       const url = route.request().url();
       if (url === site + "config.json") {
-        return route.fulfill({ json: scenario === "mirror" ? {} : { genomeCatalogUrl: catalog + "index.json" } });
+        return route.fulfill({ json: bundled ? {} : { genomeCatalogUrl: catalog + "index.json" } });
       }
       if (url.startsWith(catalog)) {
         const name = url.slice(catalog.length);
@@ -45,10 +46,15 @@ export async function checkStartup(browser, dist, site) {
     });
 
     try {
+      if (scenario === "cancel") {
+        await checkFreshLink(page, site, hg38);
+        assert.deepEqual(errors, []);
+        continue;
+      }
       await page.goto(site + (scenario === "picker" ? "" : "?genome=hg38"));
       if (scenario === "picker") {
         await page.getByLabel("Search for a genome", { exact: true }).waitFor();
-        assert.ok(!scripts.some(file => file.includes("track-container")));
+        assert.ok(!scripts.some(file => /^(TrackManager|track-container)-/.test(path.basename(file))));
       } else {
         await page.locator(".TrackLegend-wrap").first().waitFor();
         const position = await page.locator(".region-button").innerText();
@@ -56,7 +62,7 @@ export async function checkStartup(browser, dist, site) {
       }
       assert.ok(!scripts.some(file => /3Dmol-min|G3dViewer|ThreedmolContainer|DynamicRenderers|DynamicRecord|InteractionPanel|gifenc|mediabunny/.test(file)));
       const early = scripts.map(file => path.basename(file)).filter(name =>
-        /^(TracksTab|AppsTab|ShareTab|hicSource|VcfSource|OpenGenomeProject|project\.worker)-/.test(name));
+        /^(TracksTab|AppsTab|ShareTab|AddCustomGenome|ucscConnection|hicSource|VcfSource|OpenGenomeProject|project\.worker)-/.test(name));
       assert.deepEqual(early, [], "Defer panel and data readers until requested");
       assert.deepEqual(files, ["mirror", "incompatible"].includes(scenario) ? [hg38] : []);
       assert.deepEqual(requests, scenario === "mirror" ? [] :
@@ -121,4 +127,53 @@ export async function checkStartup(browser, dist, site) {
       await page.close();
     }
   }
+}
+
+// A fresh direct link must not mount the image-heavy picker behind the
+// assembly request. Cancel it, then exercise the bundled picker by keyboard.
+async function checkFreshLink(page, site, hg38) {
+  const url = site + "assets/genomes/" + hg38;
+  const search = page.getByRole("searchbox", { name: "Search for a genome" });
+  await page.route(url, route => route.fulfill({ status: 503 }), { times: 1 });
+  await page.goto(site + "?genome=hg38");
+  await search.waitFor();
+  await page.getByText(/load the assembly file for hg38/).waitFor();
+
+  let resume;
+  const lookup = new Promise(resolve => { resume = resolve; });
+  await page.route(url, async route => {
+    await lookup;
+    return route.fallback();
+  }, { times: 1 });
+  const pending = page.waitForRequest(url);
+  await page.goto(site + "?genome=hg38", { waitUntil: "domcontentloaded" });
+  await pending;
+  const response = page.waitForResponse(url);
+  try {
+    const cancel = page.getByRole("button", { name: "Choose another genome", exact: true });
+    await cancel.waitFor();
+    assert.equal(await search.count(), 0);
+    await cancel.click();
+    await search.waitFor();
+  } finally {
+    resume();
+  }
+  await (await response).finished();
+
+  const collections = page.getByRole("button", { name: "Tree of Life", exact: true });
+  await collections.press("Enter");
+  const group = page.getByRole("group", { name: "Genome collections" });
+  await group.locator("button:focus").waitFor();
+  await page.keyboard.press("Escape");
+  await group.waitFor({ state: "hidden" });
+  assert.ok(await collections.evaluate(node => node === document.activeElement));
+
+  // No debounce wait. Activating the first result immediately must open the
+  // typed assembly, even if a previous request has just finished.
+  await search.fill("mm10");
+  await page.keyboard.press("Tab");
+  assert.equal(await page.locator(":focus").getAttribute("title"), "mm10");
+  await page.keyboard.press("Enter");
+  await page.locator(".assembly-button").filter({ hasText: "mm10" }).waitFor();
+  await page.getByRole("button", { name: /search for a gene, SNP or region/i }).first().waitFor();
 }

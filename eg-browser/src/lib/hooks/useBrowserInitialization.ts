@@ -34,7 +34,7 @@ import {
 } from "../redux/thunk/session";
 import { generateUUID } from "wuepgg3-track";
 
-import { openBrowserHub, type ConnectedHub } from "../ucscConnection";
+import type { ConnectedHub } from "../ucscConnection";
 import { addCustomTracksPool, connectUcscHub } from "../redux/slices/hubSlice";
 import { refreshLocalGenomes } from "../redux/thunk/genome-hub";
 import { hasPangenomeLink, takePangenomeLink } from "../pangenomeLink";
@@ -49,12 +49,12 @@ export default function useBrowserInitialization(
   const store = useStore<RootState>();
   const [reviewLink, setReviewLink] = useState<AssemblyLink>();
 
-  // A fresh direct link may arrive in a tab with a different active session.
-  // Keep its ID in storage, but don't mount its navigator or start fetching
-  // its tracks while we open the requested genome. Reloads retain edits.
+  // While a direct link opens, mounting the picker fetches every visible
+  // species image. In an existing tab it can also fetch the previous tracks.
+  // Only mount the destination, unless the user cancels or the lookup fails.
   const [openingGenome, setOpeningGenome] = useState(() => {
     if (!embedded && (assemblyLink || hasPangenomeLink())) return true;
-    if (embedded || !sessionId || readLinkedSessionId()) return false;
+    if (embedded || readLinkedSessionId()) return false;
     const target = new URLSearchParams(window.location.search).get("genome");
     // Even on the same assembly, a new link can have a different hub.
     // Only an exact link reload (above) should mount the saved tracks first.
@@ -309,6 +309,8 @@ export default function useBrowserInitialization(
               // default tracks stay, and of the hub only the tracks marked
               // `showOnHubLoad` are displayed; the rest wait in the track
               // table. `noDefaultTracks` drops the default tracks.
+              const { openBrowserHub } = await import("../ucscConnection");
+              if (!active()) return;
               const result = await openBrowserHub(hub, genome.id, controller.signal);
               if (!active()) return;
               ucsc = result.ucsc;

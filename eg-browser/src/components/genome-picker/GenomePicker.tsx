@@ -4,7 +4,6 @@ import { selectCurrentSession, sessionPosition } from "@/lib/sessionPosition";
 import { prepareTracks } from "../genome-view/TrackRenderer";
 import { beginSessionOpen, sessionGenome } from "@/lib/sessionOpen";
 import { HPRC_COLLECTION, siteCatalog } from "@/lib/genomeCatalog";
-import useDebounce from "@/lib/hooks/useDebounce";
 import { createSession } from "@/lib/redux/slices/browserSlice";
 import {
   setExpandNavigationTab,
@@ -27,7 +26,7 @@ import {
   MagnifyingGlassIcon,
 } from "@heroicons/react/24/outline";
 import { AnimatePresence, motion } from "framer-motion";
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import placeholder from "../../assets/placeholder.png";
 import { useAppDispatch, useAppSelector } from "../../lib/redux/hooks";
@@ -153,24 +152,73 @@ export default function GenomePicker({
   const [exploring, setExploring] = useState(false);
   const genArk = siteCatalog?.genArk;
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const debouncedSearchQuery = useDebounce(searchQuery, 300);
+  const searchRef = useRef<HTMLInputElement>(null);
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
+  const dropdownRef = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
   const menuRef = useRef<HTMLDivElement>(null);
+  const keyboardOpen = useRef(false);
   const [dropdownPos, setDropdownPos] = useState({ top: 0, left: 0 });
 
+  useLayoutEffect(() => {
+    // The portal stays mounted briefly during its exit animation.
+    const menu = menuRef.current;
+    if (!menu) return;
+    menu.inert = !dropdownOpen;
+    if (dropdownOpen && keyboardOpen.current) {
+      menu.querySelector<HTMLButtonElement>("button:enabled")?.focus();
+    }
+  }, [dropdownOpen]);
+
   useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (
-        !dropdownRef.current?.contains(e.target as Node) &&
-        !menuRef.current?.contains(e.target as Node)
-      ) {
-        setDropdownOpen(false);
-      }
+    if (!dropdownOpen) return;
+    const handler = (e: Event) => {
+      const path = e.composedPath();
+      if (dropdownRef.current && path.includes(dropdownRef.current)) return;
+      if (menuRef.current && path.includes(menuRef.current)) return;
+      setDropdownOpen(false);
     };
     document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, []);
+    document.addEventListener("focusin", handler);
+    return () => {
+      document.removeEventListener("mousedown", handler);
+      document.removeEventListener("focusin", handler);
+    };
+  }, [dropdownOpen]);
+
+  // React forwards portal key events here. Bridge only the boundaries so
+  // Tab still visits the enabled choices in their native order.
+  function collectionKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (!dropdownOpen) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        dropdownRef.current?.click();
+      }
+      return;
+    }
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      setDropdownOpen(false);
+      dropdownRef.current?.focus();
+      return;
+    }
+    if (!menuRef.current || !["Tab", "ArrowDown", "ArrowUp"].includes(e.key)) return;
+    const buttons = Array.from(menuRef.current.querySelectorAll<HTMLButtonElement>("button:enabled"));
+    const index = buttons.indexOf(e.target as HTMLButtonElement);
+    if (e.key !== "Tab") {
+      e.preventDefault();
+      const next = e.key === "ArrowDown" ? index + 1 : index <= 0 ? buttons.length - 1 : index - 1;
+      buttons[next % buttons.length]?.focus();
+    } else if (index === -1 && !e.shiftKey) {
+      e.preventDefault();
+      buttons[0]?.focus();
+    } else if (e.shiftKey ? index === 0 : index === buttons.length - 1) {
+      e.preventDefault();
+      setDropdownOpen(false);
+      (e.shiftKey ? dropdownRef : searchRef).current?.focus();
+    }
+  }
 
   const [collapsedSections, setCollapsedSections] = useState<Set<string>>(() => new Set());
   const [selection, setSelection] = useState<Selection | null>(null);
@@ -248,7 +296,9 @@ export default function GenomePicker({
 
   const filteredCollections = useMemo(
     () => {
-      const matches = filterCollections(groups, selectedSetKeys, debouncedSearchQuery);
+      // A quick Tab + Enter must never open a previous query's assembly.
+      if (exploring) return [];
+      const matches = filterCollections(groups, selectedSetKeys, searchQuery);
       // The picker is multi-select. Keep a selected HPRC collection above
       // the long default collection when both are open.
       if (selectedSetKeys.has(HPRC_COLLECTION)) {
@@ -256,7 +306,7 @@ export default function GenomePicker({
       }
       return matches;
     },
-    [groups, selectedSetKeys, debouncedSearchQuery],
+    [groups, selectedSetKeys, searchQuery, exploring],
   );
   const isMultiCollection = selectedSetKeys.size > 1 ||
     filteredCollections.some(group => !selectedSetKeys.has(group.key));
@@ -271,12 +321,15 @@ export default function GenomePicker({
 
   // Shared collection dropdown (used in both variants)
   const collectionDropdown = (
-    <div className="relative" ref={dropdownRef}>
+    <div className="relative" onKeyDown={collectionKeyDown}>
       <button
+        ref={dropdownRef}
         aria-expanded={dropdownOpen}
-        onClick={() => {
-          if (!dropdownOpen && dropdownRef.current) {
-            const rect = dropdownRef.current.getBoundingClientRect();
+        aria-controls={dropdownOpen ? menuId : undefined}
+        onClick={event => {
+          if (!dropdownOpen) {
+            keyboardOpen.current = event.detail === 0;
+            const rect = event.currentTarget.getBoundingClientRect();
             setDropdownPos({ top: rect.bottom + 4, left: rect.left });
           }
           setDropdownOpen((o) => !o);
@@ -307,6 +360,10 @@ export default function GenomePicker({
           {dropdownOpen && (
             <motion.div
               ref={menuRef}
+              id={menuId}
+              role="group"
+              aria-label="Genome collections"
+              onPointerDown={event => event.stopPropagation()}
               initial={{ opacity: 0, y: -4 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
@@ -493,7 +550,7 @@ export default function GenomePicker({
         )}
         {expanded && group.key === HPRC_COLLECTION && (
           <HprcResults
-            key={debouncedSearchQuery}
+            key={searchQuery}
             samples={group.genomes}
             selection={selection?.key === group.key ? selection : null}
             failed={failed?.key === group.key ? failed : null}
@@ -510,7 +567,7 @@ export default function GenomePicker({
             style={root ? undefined : { gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))" }}
           >
             <ShowMore
-              key={debouncedSearchQuery}
+              key={searchQuery}
               items={group.genomes}
               limit={30}
               unit="genomes"
@@ -545,6 +602,7 @@ export default function GenomePicker({
         ) : collectionDropdown}
         <div className={root ? "relative grow min-w-48 basis-72 sm:max-w-sm" : "relative flex-1 min-w-40"}>
           <input
+            ref={searchRef}
             type="search"
             aria-label="Search for a genome"
             placeholder={exploring ? "Species, assembly or accession" : siteCatalog?.hprc ? "Search species, sample or ID" : siteCatalog ? "Search all hubs by species or ID" : "Search for a genome..."}
@@ -580,7 +638,7 @@ export default function GenomePicker({
       {exploring && genArk ? (
         <GenArkResults
           source={genArk}
-          query={debouncedSearchQuery}
+          query={searchQuery}
           opening={selection?.id}
           failed={failed?.id}
           onPick={({ id, name, scientificName }) => {
@@ -594,8 +652,8 @@ export default function GenomePicker({
         />
       ) : results}
       {!exploring && totalFilteredCount === 0 && (
-        <div className={root ? "text-center mt-16 text-xl text-gray-500" : "p-4 text-center text-sm text-gray-500"}>
-          {debouncedSearchQuery ? `No genomes found matching "${debouncedSearchQuery}"` : "No genomes found"}
+        <div role="status" className={root ? "text-center mt-16 text-xl text-gray-500" : "p-4 text-center text-sm text-gray-500"}>
+          {searchQuery ? `No genomes found matching "${searchQuery}"` : "No genomes found"}
         </div>
       )}
     </div>
