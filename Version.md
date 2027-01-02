@@ -1,5 +1,18 @@
 # Version history
 
+## 65.0.0
+
+### Save and share a pangenome comparison
+
+- In **Full**, open **hg38 → Apps → [Pangenome](https://epgg.github.io/use-the-browser/apps#pangenome)**. Switch to **Tube** and change a haplotype. [Reopen the session](https://epgg.github.io/use-the-browser/manage-sessions#save-a-pangenome-comparison) to restore the built-in graph, path order, display mode, signals and any selection for that mode alongside your tracks.
+- Choose **[Share view](https://epgg.github.io/use-the-browser/apps#share-a-pangenome-view)** to send a comparison with or without your regular tracks and highlights. For one link, you can include a public graph and its index, or select up to eight eligible HPRC v2.1 signal tracks. Recipients can review or skip these sources before the browser requests them.
+- Anyone with that link can read the selected URLs. Custom pangenome sources start unchecked and stay out of automatic saves, session files, online sessions and shortened links. Keep the original link to reopen those sources.
+
+### For website developers and mirror operators
+
+- [Embed a graph comparison](https://epgg.github.io/embedding#pangenome-viewer) in JavaScript or React with the separate [`@twlab/eg-pangenome` package](https://www.npmjs.com/package/@twlab/eg-pangenome). Use it alone or link its position to a regular browser.
+- Basic opens the reference region and regular tracks. Use Full for the graph. Mirrors offering online sessions should [update both session handlers](https://github.com/twlab/eg3/blob/v65.0.0/backend/README.md#upgrading-for-pangenome-sessions) to preserve comparisons. Local session files and full links work without a backend.
+
 ## 64.12.0
 
 ### Compare haplotypes in the Pangenome viewer
@@ -108,7 +121,7 @@
 
 - Full and Basic load navigation panels and the Hi-C and VCF readers when needed. Opening the genome picker or a standard hg38 view downloads less code.
 - Both editions include only the Lodash functions they use. [Screenshot](docs/docs/use-the-browser/apps.md#screenshot) retains vector PDF output and embedded images while omitting unused HTML conversion tools.
-- The [release guide](docs/browser-release.md) covers verification, backups and recovery for the official sites. Mirrors can keep their existing settings and use the [updated checklist](docs/release-64.md).
+- The [release guide](docs/browser-release.md) covers verification, backups and recovery for the official sites. Mirrors can keep their existing settings and use the [updated checklist](https://github.com/twlab/eg3/blob/v64.12.0/docs/release-64.md).
 
 ## 64.3.0
 

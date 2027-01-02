@@ -16,7 +16,14 @@ The **WashU Epigenome Browser** is a web-based genome browser for exploring geno
 
 This documentation describes the current generation of the Browser, available since 2025 at [https://epigenomegateway.wustl.edu/browser/](https://epigenomegateway.wustl.edu/browser/).
 
-## What's new in v64.12
+## What's new in v65
+
+**Reopen a graph alongside your tracks.** In Full, choose **hg38 → Apps → [Pangenome](use-the-browser/apps.md#pangenome) → Open at MICB**. Select **Tube**, change the second haplotype and reload the tab. Your [saved comparison](use-the-browser/manage-sessions.md#save-a-pangenome-comparison) keeps both haplotypes in order.
+
+- **Send a colleague the same view.** Choose [Share view](use-the-browser/apps.md#share-a-pangenome-view) to include your regular tracks and highlights. You decide which extra public graph or signal URLs to include in each link. Anyone with the link can read those URLs. The recipient can review them before loading the data.
+- **Add a graph to your website.** Try the [standalone JavaScript and React viewer](embedding.md#pangenome-viewer) with the included offline example.
+
+### Highlights from v64.12
 
 **Follow both copies of a human genome.** In the Full browser, open **hg38 → Apps → [Pangenome](use-the-browser/apps.md#pangenome) → Open at MICB**. Drag the graph or scroll to zoom. The main browser follows the same region.
 
