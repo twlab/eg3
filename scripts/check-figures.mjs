@@ -45,6 +45,9 @@ export async function checkFigures(page, site) {
   const hub = "https://figures.example.org/";
   const button = name => page.getByRole("button", { name, exact: true });
   const preview = page.getByAltText("Figure preview");
+  // Older headless Chrome stops after ten rapid downloads. Compare each
+  // archived SVG directly to the preview instead of downloading it twice.
+  const previewSvg = () => preview.evaluate(async img => (await fetch(img.src)).text());
   const capture = async (format, archive = false) => {
     const pending = page.waitForEvent("download");
     await button("Download " + format).click();
@@ -136,15 +139,15 @@ export async function checkFigures(page, site) {
     assert.doesNotMatch(boxes, /metadata-key|private|lung/);
     await key.check();
     await metadata.uncheck();
-    const plain = (await capture("SVG")).toString();
-    assert.doesNotMatch(plain, /metadata-key|sample:|bone|MeDIP/);
     const withRecord = panel.getByRole("checkbox", { name: /Include figure record/ });
     const urls = panel.getByRole("checkbox", { name: /Include public file URLs/ });
     assert.ok(!await withRecord.isChecked());
     await withRecord.check();
     assert.ok(!await urls.isChecked());
     const initial = await bundle("SVG");
-    assert.equal(initial.data.toString(), plain);
+    const plain = initial.data.toString();
+    assert.doesNotMatch(plain, /metadata-key|sample:|bone|MeDIP/);
+    assert.equal(plain, await previewSvg());
     assert.doesNotMatch(JSON.stringify(initial.record), /https:|bone|MeDIP/);
     assert.equal(initial.record.view.browserRegion, "chr17:7660000-7690000");
     assert.equal(initial.record.view.intervalCoordinateSystem, "0-based, half-open");
@@ -238,11 +241,12 @@ export async function checkFigures(page, site) {
     assert.match((await capture("SVG")).toString(), /sample: bone/);
     await button("Retake Screenshot").click();
     await preview.waitFor();
-    const retaken = (await capture("SVG")).toString();
-    assert.match(retaken, /assay: MeDIP/);
-    assert.doesNotMatch(retaken, /sample: bone|>sample<|>bone</);
     await withRecord.check();
     const updated = await bundle("SVG");
+    const retaken = updated.data.toString();
+    assert.match(retaken, /assay: MeDIP/);
+    assert.doesNotMatch(retaken, /sample: bone|>sample<|>bone</);
+    assert.equal(retaken, await previewSvg());
     assert.notEqual(updated.record.capturedAt, record.capturedAt);
     assert.doesNotMatch(JSON.stringify(updated.record), /bone|second\.bw/);
     await withRecord.uncheck();

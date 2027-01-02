@@ -5,6 +5,7 @@ import { version as release } from "./package.json";
 import { genomeValidator } from "./scripts/genomeValidator.mjs";
 import { checkLodash } from "./scripts/checkLodash.mjs";
 import { pdfExportOnly } from "./scripts/pdfExportOnly.mjs";
+import { retryChunks } from "./scripts/retryChunks.mjs";
 import { genomeAssets } from "./scripts/genomeAssets";
 
 import tailwindcss from "@tailwindcss/vite";
@@ -31,7 +32,10 @@ function versionFile(basic: boolean): Plugin {
 const standalone = !process.env.VITEST;
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), tailwindcss(), versionFile(mode === "basic"), genomeValidator(), checkLodash(), pdfExportOnly(), standalone && genomeAssets()],
+  plugins: [
+    react(), tailwindcss(), versionFile(mode === "basic"), genomeValidator(),
+    checkLodash(), pdfExportOnly(), retryChunks(), standalone && genomeAssets(),
+  ],
   // Resolve SQLite’s WASM URL relative to its module worker.
   optimizeDeps: { exclude: ["@sqlite.org/sqlite-wasm"] },
   // Inspect the actual worker bundle, including transitive dependencies.

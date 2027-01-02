@@ -134,21 +134,38 @@ async function checkPanels(browser, dist, site) {
   await page.keyboard.press("Escape");
   await panel.waitFor({ state: "hidden" });
 
-  // A failed mobile menu import stays local to the panel. Retry without
-  // reloading, then return focus to the collapsed menu trigger on Escape.
+  // Each keyboard retry needs a fresh URL for the same file so browsers
+  // that remember a rejected import will still request it.
   await page.setViewportSize({ width: 390, height: 844 });
   const menu = page.getByTitle("Menu", { exact: true });
-  await page.route(site + "assets/ShareTab-*.js", route => route.abort(), { times: 1 });
+  const shareChunk = site + "assets/ShareTab-*.js*";
+  const shareRequests = [];
+  await page.route(shareChunk, route => {
+    shareRequests.push(new URL(route.request().url()));
+    return shareRequests.length <= 2 ? route.abort() : route.fallback();
+  });
   await menu.press("Enter");
   await button("Share").press("Enter");
-  await panel.getByRole("alert").waitFor();
-  assert.equal(await focused(panel.getByRole("button", { name: "Retry", exact: true })), true);
-  await page.keyboard.press("Enter");
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    await panel.getByRole("alert").waitFor();
+    assert.equal(shareRequests.length, attempt);
+    assert.equal(await focused(panel.getByRole("button", { name: "Retry", exact: true })), true);
+    await Promise.all([page.waitForRequest(shareChunk), page.keyboard.press("Enter")]);
+  }
   await panel.getByLabel("Full link").waitFor();
   assert.equal(await focused(button("URL")), true);
+  assert.ok(shareRequests.every(url => url.pathname === shareRequests[0].pathname && !url.hash));
+  assert.equal(new Set(shareRequests.map(url => url.search)).size, 3);
   await page.keyboard.press("Escape");
   await panel.waitFor({ state: "hidden" });
   assert.equal(await focused(menu), true);
+  await menu.press("Enter");
+  await button("Share").press("Enter");
+  await panel.getByLabel("Full link").waitFor();
+  assert.equal(shareRequests.length, 3);
+  await page.unroute(shareChunk);
+  await page.keyboard.press("Escape");
+  await panel.waitFor({ state: "hidden" });
   await page.setViewportSize({ width: 1380, height: 824 });
 
   await tracks.click();
