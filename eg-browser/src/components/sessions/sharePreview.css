@@ -54,3 +54,26 @@
 .eg-share-details li[data-status=omitted] span { color: var(--panel-text); font-weight: 600; }
 .eg-share-details button { padding: 6px 10px; }
 .eg-share-details p { padding: 6px 10px; }
+.eg-access-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 7px 10px;
+  align-items: center;
+  border-bottom: 1px solid var(--panel-line);
+}
+.eg-access-tools [role=status] { color: var(--panel-muted); flex: 1 1 10rem; }
+.eg-access-tools .eg-access-button {
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  font-weight: 600;
+  color: var(--panel-accent);
+  background: var(--panel-bg);
+}
+.eg-access-button:hover { background: var(--panel-hover); }
+.eg-access-tools .eg-panel-link { padding: 5px 0; }
+.eg-access-ok { color: #176747; font-weight: 600; }
+.eg-access-error { flex-basis: 100%; color: #aa3928; font-weight: 600; }
+.eg-browser[data-theme="dark"] .eg-access-ok { color: #81dfb6; }
+.eg-browser[data-theme="dark"] .eg-access-error { color: #ffac9e; }
+.eg-share-details a { color: var(--panel-accent); text-decoration: underline; }

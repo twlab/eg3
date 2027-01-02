@@ -29,6 +29,25 @@ Open **Share** and expand **Track preview**. The same list applies to **URL**, *
 
 The counts cover the tracks in the main browser. A separate note describes any [pangenome comparison](#share-a-graph-comparison). Review highlights, region sets and track URLs before sending the view.
 
+### Check access to track files {#check-access}
+
+In **Share → Track preview**, click **Check access** to test the remote files behind the included tracks. You can also do this in **Track preview for next save** before saving a guest or account session. The check is optional. It never creates a link, saves a session or changes which tracks are included.
+
+Only check sources you trust. When you click, your browser contacts each eligible file host directly and requests the first byte without cookies or a referrer. An index counts as a separate file. If several tracks use the same file, the browser checks it once. For more than 50 files, choose **Check next** to continue in batches. **Cancel check** stops the current batch.
+
+![Example with simulated errors. H3K27ac is reachable, the Gene models index is missing and the ATAC-seq request failed.](./img/share-track-access.png)
+
+Choose **Show issues** to find affected tracks. The message identifies the **Data**, coordinate **Index** or gene **Name index** that needs attention.
+
+- **File not found (HTTP 404)** — Check the path and capitalization. For example, if the data file is `peaks.bed.gz`, the browser looks for `peaks.bed.gz.tbi` unless you supplied a different index URL.
+- **Access denied (HTTP 403)** — Check whether the host allows anonymous reads and whether your collaborators have the access they need.
+- **Possible CORS or network error** — Try the connection again and check the host's [CORS and byte-range settings](../tracks/file-tracks.md#configure-your-web-server-to-enable-cors) for both data and index files. A network failure can look like a CORS block.
+- **Server ignored the byte range** — Use a direct file URL on a host that supports partial downloads. If the address redirects, use the final URL.
+
+After fixing a problem, choose **Check again**. **Reachable** means this browser could read a sample. It does not verify file contents, confirm that an index matches the data or guarantee access on another network. A ruler or service-backed track can show **Included** with no file to check.
+
+**Check URL manually** means at least one address was skipped. The check accepts direct HTTPS file addresses on standard ports and skips credentials, query strings, fragments and local addresses such as `localhost`. **Skipped URLs can still appear in a shared link or saved session.** Review them for sensitive information before sharing.
+
 ### Share a graph comparison
 
 To include both the regular browser tracks and a [built-in graph comparison](./manage-sessions.md#save-a-pangenome-comparison), keep the graph open and choose **Share → URL**. The full link includes the selected haplotypes, built-in overlays and pinned site. Custom haplotype signals stay out of this link.

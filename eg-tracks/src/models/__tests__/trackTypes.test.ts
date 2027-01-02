@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { describe, expect, it } from "vitest";
+import { BED_OR_TABIX } from "../../getRemoteData/readerRequest";
 import { isSupportedTrackType, SUPPORTED_TRACK_TYPES } from "../trackTypes";
 
 /**
@@ -77,9 +78,10 @@ describe("supported track types", () => {
   it("each have a data source, unless they load no file of their own", () => {
     const source = read("getRemoteData/fetchTypeMap.tsx");
     const fetched = [
-      "BED_OR_TABIX", "BIG", "BIGBED", "JASPAR", "REPEATMASKER", "RMSKV2",
+      "BIG", "BIGBED", "JASPAR", "REPEATMASKER", "RMSKV2",
       "BAM", "GENE_ANNOTATION", "SNP",
     ].flatMap((name) => stringList(source, name));
+    fetched.push(...BED_OR_TABIX);
     fetched.push(...objectKeys(read("getRemoteData/mainThreadReaders.ts"), "export const mainThreadReaders = {"));
     // drawn without data, or made of member tracks that are fetched one by one
     const noOwnFile = ["ruler", "dynamic", "dynamicbed", "dynamichic", "dynamiclongrange"];

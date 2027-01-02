@@ -1,3 +1,26 @@
+// Shared with the track preview so it can identify Tabix indexes without loading file readers.
+export const BED_OR_TABIX: ReadonlySet<string> = new Set([
+  "bed",
+  "bedcolor",
+  "hammock",
+  "pairwise",
+  "snv",
+  "snv2",
+  "omero4dn",
+  "omeroidr",
+  "bedgraph",
+  "qbed",
+  "dbedgraph",
+  "modbed",
+  "refbed",
+  "matplot",
+  "categorical",
+  "longrange",
+  "longrangecolor",
+  "methylc",
+  "genomealign",
+]);
+
 // GMOD can select a bigWig summary when the reduction level is at most
 // 2 / scale. At this scale no positive integer reduction qualifies.
 export const originalBigWigRecords = { scale: 1000 };
