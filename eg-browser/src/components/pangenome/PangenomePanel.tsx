@@ -7,14 +7,17 @@ import { sessionKey } from "@/lib/rememberedFiles/tracks";
 import { sessionComparison } from "@/lib/pangenomeSession";
 import { rememberPangenome, selectCurrentSession, updateCurrentSession } from "@/lib/redux/slices/browserSlice";
 import { sessionPosition, sessionRegionLabel } from "@/lib/sessionPosition";
+import { browserViewLink } from "@/lib/browserViewLink";
 import { siteCatalog } from "@/lib/genomeCatalog";
 import useCurrentGenome from "@/lib/hooks/useCurrentGenome";
 import { createGraphReader, type GraphInput, type GraphReader } from "./gbz/client";
-import { readComparison, type ComparisonView, type SharedComparison } from "./sharedView";
+import { readComparison, type ComparisonView, type LinkView, type RemoteComparison, type SharedComparison } from "./sharedView";
+import { eligibleGraph } from "./publicTracks";
+import { ReviewGraph } from "./ShareView";
 import { displayRegion, examplesFor, pathKey, type Locus } from "./comparison";
 import { hprcPreset, hprcSource, hprcStart, ptprn2Example } from "./hprc";
 import { FormatsLink } from "./plot/SignalControls";
-import GraphComparison, { type OpenGraph } from "./GraphComparison";
+import GraphComparison, { type OpenGraph, type ShareMode } from "./GraphComparison";
 import exampleUrl from "./example/micb-kir3dl1.gbz.db?url";
 import NavigationHelp, { VideoGuides } from "./NavigationHelp";
 import "./PangenomePanel.css";
@@ -48,7 +51,11 @@ async function getExample(signal: AbortSignal) {
   return new File([await response.blob()], "micb-kir3dl1.gbz.db");
 }
 
-export default function PangenomePanel({ onClose, initialLink }: { onClose: () => void; initialLink?: string }) {
+export default function PangenomePanel({ onClose, initialLink, onShareAvailable }: {
+  onClose: () => void;
+  initialLink?: string;
+  onShareAvailable?: (open?: () => void) => void;
+}) {
   const session = useAppSelector(selectCurrentSession);
   const dispatch = useAppDispatch();
   const genome = useCurrentGenome();
@@ -83,8 +90,10 @@ export default function PangenomePanel({ onClose, initialLink }: { onClose: () =
   // reads the stored comparison. Subsequent changes flow back to the session.
   const [initial] = useState(() => initialLink ?? (session && sessionComparison(session)) ?? undefined);
   const pending = useRef(initial);
-  const [graph, setGraph] = useState<OpenGraph>();
-  const [sharing, setSharing] = useState(false);
+  const [graph, setGraph] = useState<OpenGraph<LinkView>>();
+  const [review, setReview] = useState<RemoteComparison>();
+  const [sharing, setSharing] = useState<ShareMode>();
+  const [shareMode, setShareMode] = useState<ShareMode>();
   const [remote, setRemote] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -95,6 +104,14 @@ export default function PangenomePanel({ onClose, initialLink }: { onClose: () =
   const panel = useRef<HTMLElement>(null);
   const drag = useRef<number | undefined>(undefined);
   const current = useRef<{ reader: GraphReader; abort: AbortController; target?: Locus } | undefined>(undefined);
+  const openFull = useCallback(() => { setMinimized(false); setSharing("full"); }, []);
+  const canShareFull = !!graph && !!locus && shareMode === "full" && !session?.customGenome;
+  useEffect(() => {
+    if (!canShareFull || !onShareAvailable) return;
+    onShareAvailable(openFull);
+    return () => onShareAvailable();
+  }, [canShareFull, onShareAvailable, openFull]);
+
   function disconnect() {
     current.current?.abort.abort();
     current.current?.reader.dispose();
@@ -123,7 +140,9 @@ export default function PangenomePanel({ onClose, initialLink }: { onClose: () =
   const open = useCallback(async (input: GraphInput | "example" | "hprc", target?: Locus, shared?: SharedComparison) => {
     disconnect();
     if (!shared || target) remember();
-    setRemote(typeof input !== "string" && "url" in input);
+    const source = typeof input !== "string" && "url" in input ? input : undefined;
+    setRemote(!!source);
+    setSharing(undefined);
     setProblem("");
     setGraph(undefined);
     setBusy(true);
@@ -138,14 +157,26 @@ export default function PangenomePanel({ onClose, initialLink }: { onClose: () =
       if (abort.signal.aborted) return;
       const preset: OpenGraph["preset"] = input === "hprc" ? hprcPreset(summary)
         : input === "example" && examples ? { kind: "example", reference: examples.sample + "#0" } : undefined;
-      if (shared && !shared.view.lanes.every(key => key !== preset?.reference &&
+      const remote = source && !session?.customGenome && eligibleGraph(source) ? source : undefined;
+      const linked = shared?.view.graph === "remote" ? shared.view : undefined;
+      if (linked) {
+        if (!remote || (linked.sourceHash && linked.sourceHash !== summary.sourceHash)) {
+          throw new Error("The graph has changed since this link was created. Ask the sender for an updated link.");
+        }
+        const contig = linked.position.split(":")[0];
+        if (!summary.haplotypes.some(h => h.isReference && pathKey(h) === linked.reference && h.contig === contig)) {
+          throw new Error("The shared reference path is missing from this graph. Check the graph version.");
+        }
+      }
+      const reference = linked?.reference ?? preset?.reference;
+      if (shared && !shared.view.lanes.every(key => key !== reference &&
           summary.haplotypes.some(h => pathKey(h) === key))) {
         throw new Error("A saved haplotype is missing from this graph. Check the graph version or choose another comparison.");
       }
       if (request.target) jump(request.target);
       addresses.current = { url: "", indexUrl: "" };
       // Navigation while the graph opened also cancels a shortcut's mode and pin.
-      setGraph({ reader, summary, preset, shared: target && !request.target ? undefined : shared });
+      setGraph({ reader, summary, preset, remote, shared: target && !request.target ? undefined : shared });
     } catch (e) {
       if (abort.signal.aborted) return;
       reader.dispose();
@@ -153,7 +184,7 @@ export default function PangenomePanel({ onClose, initialLink }: { onClose: () =
     } finally {
       if (!abort.signal.aborted) setBusy(false);
     }
-  }, [examples, jump, remember]);
+  }, [examples, jump, remember, session?.customGenome]);
 
   function startExample(id: "insertion" | "ptprn2") {
     const { locus, shared } = hprcStart(id);
@@ -169,16 +200,22 @@ export default function PangenomePanel({ onClose, initialLink }: { onClose: () =
     try {
       let shared: SharedComparison;
       if (typeof payload === "string") {
-        if (!locus || !examples) throw new Error("Invalid pangenome link. Check the assembly and coordinates.");
+        if (!locus || session?.customGenome) throw new Error("Invalid pangenome link. Check the assembly and coordinates.");
         shared = readComparison(payload, assembly, locus);
       } else {
         shared = { view: payload, custom: [] };
       }
-      void open(shared.view.graph === "hprc-2.1" ? "hprc" : "example", undefined, shared);
+      // Never create a worker or probe either URL before the recipient agrees.
+      if (shared.view.graph === "remote") {
+        setMinimized(false);
+        setReview(shared.view);
+      } else {
+        void open(shared.view.graph === "hprc-2.1" ? "hprc" : "example", undefined, shared);
+      }
     } catch (error) {
       setProblem((error as Error).message);
     }
-  }, [config, locus, examples, assembly, open, regionSet]);
+  }, [config, locus, session?.customGenome, assembly, open, regionSet]);
 
   useEffect(() => {
     // Region Set View suspends the graph. Resume the latest settings
@@ -194,6 +231,12 @@ export default function PangenomePanel({ onClose, initialLink }: { onClose: () =
   function resize(px: number) {
     setSize(Math.max(150, Math.min(px, window.innerHeight * 0.65)));
   }
+
+  const shareTitle = !locus ? "Select one chromosome interval to share"
+    : session?.customGenome ? "Graph links require a catalog assembly"
+    : remote && !graph?.remote ? "Share only direct public HTTPS graph and index URLs"
+    : !shareMode ? "Choose a matching reference and haplotype for this chromosome"
+    : "Share this comparison";
 
   return <section ref={panel} tabIndex={-1} className="eg-graph" aria-label="Pangenome"
     data-preset={graph?.preset?.kind}
@@ -225,11 +268,11 @@ export default function PangenomePanel({ onClose, initialLink }: { onClose: () =
       </span>
       {graph && !minimized && !regionSet && <NavigationHelp />}
       <span className="eg-graph-location"><LinkIcon width={14} aria-hidden="true" />{assembly}{locus && " · " + displayRegion(locus)}</span>
-      {graph?.preset && !minimized && !regionSet && <button type="button" className="eg-graph-button"
-        aria-label="Share view" disabled={!locus} title={locus ? "Share this comparison" : "Select one chromosome interval to share"}
-        onClick={() => setSharing(true)}>Share<span> view</span></button>}
+      {graph && (graph.preset || remote) && !minimized && !regionSet && <button type="button" className="eg-graph-button"
+        aria-label="Share view" disabled={!locus || !shareMode} title={shareTitle}
+        onClick={() => setSharing("graph")}>Share<span> view</span></button>}
       {graph && !minimized && <button type="button" aria-label="Change graph" className="eg-graph-button" onClick={() => {
-        disconnect(); remember(); setGraph(undefined); setSize(undefined); setRemote(false); setSharing(false);
+        disconnect(); remember(); setGraph(undefined); setSize(undefined); setRemote(false); setSharing(undefined);
       }}>Change<span> graph</span></button>}
       <button type="button" className="eg-panel-icon" aria-label={minimized ? "Expand pangenome" : "Collapse pangenome"}
         onClick={() => setMinimized(!minimized)}>
@@ -238,13 +281,19 @@ export default function PangenomePanel({ onClose, initialLink }: { onClose: () =
         <XMarkIcon width={18} /></button>
     </header>
     <div className="eg-graph-content" hidden={minimized}>
-      {busy ? <div className="eg-graph-message"><span role="status">Opening graph…</span>
+      {review ? <ReviewGraph view={review} finish={load => {
+        setReview(undefined);
+        if (!load) return onClose();
+        void open({ url: review.url, indexUrl: review.indexUrl }, undefined, { view: review, custom: [] });
+      }} /> : busy ? <div className="eg-graph-message"><span role="status">Opening graph…</span>
         <button type="button" className="eg-graph-button" onClick={() => {
           disconnect(); remember(); setBusy(false);
         }}>Cancel</button></div>
         : regionSet && (graph?.preset || pending.current !== undefined) ? <p role="status">Leave Region Set View to follow a chromosome interval.</p>
         : graph ? <GraphComparison graph={graph} remember={remember} assembly={assembly} lengths={lengths}
-          sharing={sharing} closeShare={() => setSharing(false)}
+          sharing={!!sharing} closeShare={() => setSharing(undefined)} full={sharing === "full"}
+          onShareMode={setShareMode}
+          getBrowserLink={session && !session.customGenome && !regionSet ? () => browserViewLink(session) : undefined}
           jump={jump} jumpExample={examples && !regionSet ? gene => jump(examples[gene]) : undefined}
           locus={locus} />
         : <>
@@ -255,7 +304,7 @@ export default function PangenomePanel({ onClose, initialLink }: { onClose: () =
             const url = String(fields.get("url") ?? "").trim();
             const indexUrl = String(fields.get("indexUrl") ?? "").trim();
             addresses.current = { url, indexUrl };
-            if (url) void open({ url, indexUrl });
+            if (url) void open({ url, indexUrl: indexUrl || undefined });
           }}>
             <label>Public graph URL
               <input name="url" type="url" required autoFocus autoComplete="off" spellCheck={false}
@@ -267,7 +316,8 @@ export default function PangenomePanel({ onClose, initialLink }: { onClose: () =
             </label>
             <button type="submit" className="eg-graph-button primary">Connect</button>
             <button type="button" className="eg-graph-button" onClick={() => { setRemote(false); setProblem(""); }}>Back</button>
-            <p>Graphs opened by URL stay in this tab. Use direct HTTPS links with byte ranges. Large graphs without embedded positions need a matching index.
+            <p>Use direct HTTPS links with byte ranges. Large graphs without embedded positions need a matching index.
+              Saved sessions omit these URLs. Choose Share view to include public files in a link.
               {" "}<FormatsLink /> · {indexGuide} · <a href="https://epgg.github.io/tracks/file-tracks#configure-your-web-server-to-enable-cors"
                 target="_blank" rel="noopener noreferrer">CORS setup</a></p>
           </form> : <>

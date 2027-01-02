@@ -1,4 +1,4 @@
-import type { SharedComparison } from "./sharedView";
+import type { ComparisonView, SharedComparison } from "./sharedView";
 import { displayRegion, pathKey, type Locus, type Mode } from "./comparison";
 import type { GraphSummary } from "./gbz/client";
 
@@ -21,7 +21,7 @@ export const ptprn2Example = {
 
 // Use the same initial state as a reopened comparison. Walks derives its
 // insertion boundary from the interval. The pin must resolve on the donor.
-export function hprcStart(id: "insertion" | "ptprn2"): { locus: Locus; shared: SharedComparison } {
+export function hprcStart(id: "insertion" | "ptprn2"): { locus: Locus; shared: SharedComparison<ComparisonView> } {
   const pin = id === "ptprn2" ? ptprn2Example : undefined;
   const locus = pin?.locus ?? micbInsertion;
   return { locus, shared: { custom: [], view: {

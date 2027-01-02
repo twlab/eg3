@@ -15,20 +15,9 @@ import { projectTrack } from "@/lib/genomeProject/model";
 import NavigationStack, { useNavigation, type NavigationPath } from "@/components/core-navigation/NavigationStack";
 import { projectDestinations } from "./tracks/projectDestinations";
 import type { IGenome } from "wuepgg3-track";
-import { useState, useMemo } from "react";
-
-// Keep the existing ?blob format. Avoid the function argument limit on large views.
-function encodeView(json: string): string {
-  const bytes = new TextEncoder().encode(json);
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 8192) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
-  }
-  return btoa(binary)
-    .replace(/\+/g, ".")
-    .replace(/\//g, "_")
-    .replace(/=/g, "-");
-}
+import { useContext, useState, useMemo } from "react";
+import { GraphShareContext } from "../GraphShareContext";
+import { viewLink } from "@/lib/browserViewLink";
 
 function ShareProject({ hasGenes, omitted }: { hasGenes: boolean; omitted: boolean }) {
   const { push } = useNavigation();
@@ -64,6 +53,7 @@ interface Props {
 
 export default function ShareTab({ genome, panelCounter, onNavigationPathChange }: Props) {
   const session = useAppSelector(selectCurrentSession);
+  const shareGraph = useContext(GraphShareContext);
   const shortLink = useAppSelector(selectShortLink);
   const storedFullUrl = useAppSelector(selectFullUrlForShortLink);
   const dispatch = useAppDispatch();
@@ -75,11 +65,8 @@ export default function ShareTab({ genome, panelCounter, onNavigationPathChange 
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const { fullUrl, omittedLocalTracks, includesGraph } = useMemo(() => {
     const view = session ? shareableView(session) : null;
-    const url = new URL(window.location.origin + window.location.pathname);
-    if (!url.pathname.endsWith("/")) url.pathname += "/";
-    url.searchParams.set("blob", encodeView(JSON.stringify(view)));
     return {
-      fullUrl: url.href,
+      fullUrl: viewLink(view),
       includesGraph: !!view?.pangenome,
       omittedLocalTracks: view?.tracks.length !== session?.tracks.length,
     };
@@ -189,6 +176,13 @@ export default function ShareTab({ genome, panelCounter, onNavigationPathChange 
 
   const UrlTab = () => (
     <div>
+      {shareGraph && (
+        <section className="eg-panel-section">
+          <h2 className="eg-panel-heading">Pangenome sources</h2>
+          <p className="eg-panel-note">The links below omit custom graph and signal URLs. Choose which sources to include in a separate full link.</p>
+          <button type="button" className="eg-action" onClick={shareGraph}>Choose pangenome sources</button>
+        </section>
+      )}
       {canShorten && (
         <div className="eg-panel-section">
           <h2 className="eg-panel-heading">Shortened link</h2>
@@ -295,7 +289,7 @@ export default function ShareTab({ genome, panelCounter, onNavigationPathChange 
       {includesGraph && (
         <p className="px-4 pt-3 eg-panel-note">
           This link includes the built-in pangenome comparison and selected haplotypes.
-          Custom graph signals stay in this tab.
+          {!shareGraph && " Custom graph signals stay in this tab."}
         </p>
       )}
       {omittedLocalTracks && (

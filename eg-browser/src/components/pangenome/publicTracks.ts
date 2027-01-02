@@ -15,6 +15,11 @@ function publicUrl(url: unknown): url is string {
     !/\/\.{1,2}(?:\/|$)/.test(url) && !!savedPublicFasta({ url });
 }
 
+export function eligibleGraph(input: { url: string; indexUrl?: string }): boolean {
+  return !!input && publicUrl(input.url) && (input.indexUrl === undefined ||
+    (publicUrl(input.indexUrl) && new URL(input.url).href !== new URL(input.indexUrl).href));
+}
+
 function fields<K extends string>(value: unknown, ...keys: K[]): value is Record<K, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value) &&
     Object.keys(value).length === keys.length && keys.every(key => Object.prototype.hasOwnProperty.call(value, key));

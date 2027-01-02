@@ -11,21 +11,28 @@ import type { SignalLayer } from "./plot/signalData";
 import { activeSignals, type CustomSignal } from "./plot/customSignal";
 import SignalControls from "./plot/SignalControls";
 import LinkedPlot from "./LinkedPlot";
-import type { ComparisonView, DensityView, SharedComparison } from "./sharedView";
+import { isRemoteComparison, type ComparisonView, type DensityView, type LinkView, type SharedComparison } from "./sharedView";
+import { publicTracks } from "./publicTracks";
 import { ShareView, ReviewTracks } from "./ShareView";
 
-export type OpenGraph = {
+export type OpenGraph<V extends LinkView = ComparisonView> = {
   reader: GraphReader;
   summary: GraphSummary;
-  shared?: SharedComparison;
+  shared?: SharedComparison<V>;
+  remote?: { url: string; indexUrl?: string };
   preset?: { kind: "example"; reference: string } | { kind: "hprc"; reference: string; lanes: string[] };
 };
 
+export type ShareMode = "graph" | "full";
+
 interface Props {
-  graph: OpenGraph;
+  graph: OpenGraph<LinkView>;
   remember: (view: ComparisonView) => void;
   sharing: boolean;
   closeShare: () => void;
+  full?: boolean;
+  getBrowserLink?: () => string;
+  onShareMode?: (mode?: ShareMode) => void;
   assembly: string;
   lengths: Map<string, number>;
   locus?: Locus;
@@ -33,9 +40,10 @@ interface Props {
   jumpExample?: (name: Example) => void;
 }
 
-export default function GraphComparison({ graph, remember, lengths, assembly, locus, jump, jumpExample, sharing, closeShare }: Props) {
+export default function GraphComparison({ graph, remember, lengths, assembly, locus, jump, jumpExample,
+    sharing, closeShare, full, getBrowserLink, onShareMode }: Props) {
   const { refs, all } = useMemo(() => graphChoices(graph.summary.haplotypes, lengths), [graph, lengths]);
-  const { preset, shared } = graph;
+  const { preset, shared, remote } = graph;
   // The reference may have moved while the worker was opening the graph.
   const [initial] = useState(() => shared && locus ? comparisonAtPosition(shared.view, displayRegion(locus)) : shared?.view);
   const [walk, setWalk] = useState(() => initial?.walk
@@ -55,8 +63,9 @@ export default function GraphComparison({ graph, remember, lengths, assembly, lo
   const setPin = useCallback((next?: CpGPin) => {
     setSelection(next && position ? { position, pin: next, pending: false } : undefined);
   }, [position]);
-  const [chosen, setChosen] = useState(preset?.reference ?? "");
-  const [reference, setReference] = useState<string | undefined>(preset?.reference);
+  const initialReference = initial?.graph === "remote" ? initial.reference : preset?.reference;
+  const [chosen, setChosen] = useState(initialReference ?? "");
+  const [reference, setReference] = useState(initialReference);
   const [overlay, setOverlay] = useState(initial?.overlay);
   const [signals, setSignals] = useState<SignalLayer[]>(initial?.layers ?? []);
   const [custom, setCustom] = useState<CustomSignal[]>([]);
@@ -88,17 +97,37 @@ export default function GraphComparison({ graph, remember, lengths, assembly, lo
     [mode, map, locus, walk, position]);
   const site = focus && locus && focus.contig === locus.contig && focus.site >= 2 * locus.start &&
     focus.site < 2 * locus.end ? focus.site : undefined;
-  // Both save paths use the same small set of controls. Only Share view
-  // can add explicitly reviewed, external signals.
-  const view = useMemo<ComparisonView | undefined>(() => preset && paths && locus && lanes.length ? {
-    graph: hprc ? "hprc-2.1" : "example-1", assembly, position: displayRegion(locus), lanes,
-    cpg: mode === "epigenome" && !map && !pin?.pending ? pin?.pin : undefined,
-    walk: fields ? walkSelection(fields, locus) : undefined,
-    mode, overlay, layers: signals, site: mode === "sequence" ? site : undefined, density: map ? density : undefined,
-  } : undefined, [preset, paths, locus, lanes, hprc, assembly, mode, map, pin, fields, overlay, signals, site, density]);
+  const canShowSignals = hprc && !map && mode !== "walks" && mode !== "sequence";
+  const view = useMemo<LinkView | undefined>(() => {
+    if (!reference || !paths || !locus || !lanes.length) return;
+    const settings = { assembly, position: displayRegion(locus), lanes, mode, site: mode === "sequence" ? site : undefined };
+    if (preset) return {
+      ...settings, graph: hprc ? "hprc-2.1" : "example-1", overlay, layers: signals,
+      cpg: mode === "epigenome" && !map && !pin?.pending ? pin?.pin : undefined,
+      walk: fields ? walkSelection(fields, locus) : undefined,
+      density: map ? density : undefined,
+    };
+    // A manually opened graph may be private or may have no path for the
+    // current chromosome. Its address can only enter an explicit share link.
+    if (!remote || !paths.has(locus.contig)) return;
+    const candidate = {
+      ...settings, graph: "remote", reference, layers: [], url: remote.url, indexUrl: remote.indexUrl,
+      sourceHash: remote.indexUrl ? graph.summary.sourceHash : undefined,
+    };
+    return isRemoteComparison(candidate) ? candidate : undefined;
+  }, [preset, reference, paths, locus, lanes, hprc, assembly, mode, map, pin, fields, overlay, signals, site,
+    density, remote, graph.summary.sourceHash]);
   useEffect(() => {
-    if (view && !(mode === "epigenome" && !map && pin?.pending)) remember(view);
+    if (view && view.graph !== "remote" && !(mode === "epigenome" && !map && pin?.pending)) remember(view);
   }, [view, remember, mode, map, pin]);
+  // Global Share only needs this dialog when the normal session link
+  // would omit an eligible graph or one of its visible public signals.
+  const externalSources = view?.graph === "remote" || (canShowSignals && publicTracks(active, lanes).length > 0);
+  const shareMode = !view || review ? undefined : externalSources ? "full" : "graph";
+  useEffect(() => {
+    onShareMode?.(shareMode);
+    return () => onShareMode?.();
+  }, [onShareMode, shareMode]);
   if (!refs.size) return <p role="alert">No indexed reference shares a contig with {assembly}. Check the assembly or open another graph.</p>;
   // A shared contig name does not establish assembly identity.
   if (!reference || !paths) return <div className="eg-graph-start">
@@ -112,7 +141,6 @@ export default function GraphComparison({ graph, remember, lengths, assembly, lo
       onClick={() => setReference(chosen)}>Link to {assembly}</button>
   </div>;
 
-  const canShowSignals = hprc && !map && mode !== "walks" && mode !== "sequence";
   const displays: Mode[] = hprc ? [...modes, "epigenome", "walks"] : [...modes];
   const path = (locus && paths.get(locus.contig)) || paths.values().next().value;
   const controls = (index: number) => <select aria-label={"Haplotype " + (index + 1)}
@@ -127,7 +155,8 @@ export default function GraphComparison({ graph, remember, lengths, assembly, lo
     {options.map(key => <option key={key} value={key} disabled={lanes[1 - index] === key}>{key}{refs.has(key) ? " (reference)" : ""}</option>)}
   </select>;
   return <>
-    {sharing && view && <ShareView close={closeShare} active={canShowSignals ? active : []} view={view} />}
+    {sharing && view && <ShareView close={closeShare} active={canShowSignals ? active : []} view={view}
+      full={full} getBrowserLink={getBrowserLink} />}
     {review && shared && <ReviewTracks tracks={shared.custom} lanes={lanes} finish={load => {
       if (load) {
         setCustom(shared.custom);
@@ -146,7 +175,7 @@ export default function GraphComparison({ graph, remember, lengths, assembly, lo
             disabled={!jumpExample} onClick={() => jumpExample?.(gene)}>{gene}</button>)}
         </div>
         : <button type="button" className="eg-graph-button" title="Change reference"
-          onClick={() => { setReference(undefined); setSelected(undefined); setFocus(undefined); }}>{reference} · Change</button>}
+          onClick={() => { closeShare(); setReference(undefined); setSelected(undefined); setFocus(undefined); }}>{reference} · Change</button>}
       {hprc && <button type="button" className="eg-graph-button" aria-pressed={map}
         title="Explore HPRC graph density across chromosomes" onClick={() => setOverview(true)}>Overview</button>}
       {hprc && <select aria-label="HPRC example" value="" disabled={!jumpExample} onChange={e => {

@@ -23,8 +23,15 @@
 .eg-share-heading button { margin-left: auto; }
 .eg-share-summary { padding: 10px 12px; background: var(--panel-header); border-radius: 6px; line-height: 1.65; }
 .eg-share-summary > div:first-child { justify-content: space-between; flex-wrap: wrap; }
+.eg-share-summary { overflow-wrap: anywhere; }
 .eg-share-summary span { color: var(--panel-accent); font-weight: 600; }
 .eg-share-pin { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.eg-share-option { display: flex; gap: 8px; padding: 5px 6px; cursor: pointer; }
+.eg-share-option > input { margin-top: 3px; accent-color: var(--panel-accent); }
+.eg-share-option small { display: block; color: var(--panel-muted); font-size: 12px; }
+.eg-share-option:hover { background: var(--panel-hover); }
+.eg-share-path { display: block; font-size: 12px; margin: 1px 0 3px; overflow-wrap: anywhere; }
+.eg-share-source > span > bdi:first-of-type { font-weight: 600; color: var(--panel-accent); }
 .eg-share-sources { border-block: 1px solid var(--panel-line); max-height: 34dvh; overflow: auto; }
 .eg-share-sources label { align-items: flex-start; padding: 0 6px; cursor: pointer; }
 .eg-share-sources label:hover { background: var(--panel-hover); }
