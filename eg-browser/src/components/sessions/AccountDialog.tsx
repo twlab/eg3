@@ -222,7 +222,6 @@ function MySessions({ account, close, local }: Close & { account: Account; local
   const dispatch = useAppDispatch();
   const currentId = useAppSelector(selectCurrentSessionId);
   const editing = useAppSelector(selectSessionEditMode);
-  // The storage banner opens directly into local selection, including on the picker.
   const [onDevice, setOnDevice] = useState(editing || local);
   const [refresh, setRefresh] = useState(0);
 

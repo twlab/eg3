@@ -92,7 +92,7 @@ Choose **Undo** within **15 seconds** to bring back the selected sessions, inclu
 
 Choose **Delete now** to free space immediately. Letting the timer finish, refreshing, or leaving the page also completes deletion. Switching browser tabs keeps the countdown running. If another tab saves an edit during that time, the Browser keeps the updated session and removes it from the selection.
 
-This Undo applies only to sessions you select on this device. It does not recover [online deletions](#sign-out-or-delete) or sessions [removed automatically to free space](#when-storage-is-nearly-full).
+Undo applies to sessions you delete on this device, including from [Storage](#review-session-storage). [Online deletions](#sign-out-or-delete) are permanent.
 
 ## Sessions on the genome picker
 
@@ -104,16 +104,37 @@ Here the **Filter** button sorts the list by **Date updated** or **Date created*
 
 ![The session list on the genome picker, with the Filter menu open](./img/manage-sessions-picker-list.png)
 
+## Review session storage
+
+Open **Sessions → Switch Session → Storage**. From the genome picker, choose **Previous sessions → Storage**. If signed in, use **My sessions → On this device → Storage**. You can also reach the same tab from **Backup & restore**.
+
+![Storage shows the estimated sizes of two local sessions. Only the inactive mouse session is selected.](./img/session-storage.png)
+
+- **Session records** shows the estimated size of the views and settings in this tab, including pending edits. The site shares a few megabytes of browser storage with preferences and other data. The total here excludes that other data and storage overhead.
+- **File copies** counts local files the Browser remembered separately, up to 256 MiB per session if space permits. Linked files stay on disk. Checking sizes does not open them. If the Browser cannot read its file store, it shows **Unavailable**.
+- Choose **Largest records** when session saves are failing. Choose **Largest copies** to find large remembered files or **Oldest edits first** to review sessions you haven’t updated recently.
+
+Select inactive sessions and click **Download ZIP**. Check the downloaded backup and keep the original data files and custom genomes separately. Downloading leaves every session in place. To include your current view, use the [**Back up** tab](#download-a-backup).
+
+To remove the selected sessions and their remembered copies, choose **Delete** and **Confirm delete**. You have [15 seconds to undo](#undo-a-local-deletion). The Browser checks for edits from other tabs before scheduling and completing a deletion. It keeps sessions that changed or could not be verified. Your original files and online copies remain available.
+
 ## When storage is nearly full
 
-Local storage has a limited size (a few megabytes, depending on the web browser), so sessions with many tracks can fill it. When it is about 90% full, a notice appears at the top right of the page:
+The Browser warns you when a check finds less than about 10% of the site's local storage free. Choose **Storage** to review sessions or **×** to dismiss this early warning.
 
-![The storage notice](./img/manage-sessions-storage-notice.png)
+![A low storage warning with a Storage link and a dismiss button](./img/manage-sessions-storage-notice.png)
 
-- Click the notice to open the session list in selection mode and [delete](#delete-sessions) the sessions you no longer need.
-- Click its **X** to dismiss it. Nothing is deleted.
+**If a save fails, back up before leaving or refreshing.** Choose **Storage → Back up** and include your current view. Then free space by confirming which inactive sessions to delete. The warning stays until saving succeeds. Dismissing a warning, opening a new session or switching sessions never automatically deletes old sessions.
 
-If storage becomes completely full, the notice changes to "Session full. Oldest sessions will be automatically deleted." The Browser then deletes the oldest sessions, never the current one, until enough space is free. This happens when you dismiss the notice with its **X**, or when you start or switch to another session. To choose yourself what is deleted, click the notice and delete sessions before that. Before clearing space, [back up your local sessions](#back-up-and-restore-local-sessions).
+## Session limits and expiration
+
+| Where the view is saved | Size limit | When it expires |
+| --- | --- | --- |
+| On this device | Shared browser storage for this site | No age limit. Clearing site data or losing the browser profile can remove local work. |
+| [Guest online](#save-online) | 2 MiB per save request | 90 days from creation. Edits keep the original deadline. |
+| [Signed in online](#my-sessions) | 2 MiB per save request | 365 days after the owner's last online save. Opening, changing sharing or a collaborator's edit does not renew it. |
+
+The online size limit includes the session data and request fields. Remote track files stay on their original servers. The hosted service limits daily write attempts. It does not set a total storage cap per account. An expired link stops working even while server cleanup is pending. The hosted service schedules cleanup of guest snapshots after 91 days and account snapshots after 366 days. Expiration leaves local copies alone.
 
 ## My sessions
 
@@ -242,7 +263,7 @@ Use a session backup when moving to another computer or before clearing browser 
 
 ![Back up two sessions, including the current human view](./img/session-backup.png)
 
-The backup contains the views in this tab, including track settings, active highlights, region sets and eligible [pangenome comparisons](#save-a-pangenome-comparison). After editing in another tab, reload here to see the latest saved changes before backing up. The limit is 300 sessions and 16 MiB per ZIP.
+The backup contains the views in this tab, including track settings, active highlights, region sets and eligible [pangenome comparisons](#save-a-pangenome-comparison). After editing in another tab, back up from that tab or open a fresh tab to see the latest saved changes. Save any unsaved work here before refreshing. The limit is 300 sessions and 16 MiB per ZIP.
 
 **Keep the original data files.** Local tracks retain their positions and settings. Reconnect the files and indexes when you open the restored session. File permissions and remembered copies stay on the original device. For a custom assembly, also save its [genome project](./pick-genome.md#genome-project) and install the matching genome on the destination first.
 

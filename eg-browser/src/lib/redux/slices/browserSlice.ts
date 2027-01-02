@@ -94,7 +94,6 @@ export const browserSlice = createSlice({
         return { payload };
       },
       reducer(state, action: PayloadAction<BrowserSession>) {
-        // Storage headroom, rather than a fixed session count, drives pruning.
         browserSessionAdapter.addOne(state.sessions, action.payload);
         state.currentSession = action.payload.id;
       },
@@ -229,20 +228,6 @@ export const browserSlice = createSlice({
         }
       }
     },
-    // Delete the `count` oldest sessions. `ids` is sorted by `createdAt`
-    // ascending, so the oldest are at the front. The active session is never
-    // pruned: this is the storage-quota recovery path, and dropping the session
-    // the user is currently viewing would kick them back to the genome picker
-    // in the middle of their work.
-    pruneOldestSessions: (state, action: PayloadAction<number>) => {
-      const count = Math.floor(action.payload);
-      if (!Number.isFinite(count) || count <= 0) return;
-
-      const prunable = (state.sessions.ids as uuid[]).filter(
-        (id) => id !== state.currentSession,
-      );
-      browserSessionAdapter.removeMany(state.sessions, prunable.slice(0, count));
-    },
     clearAllSessions: (state) => {
       browserSessionAdapter.removeAll(state.sessions);
       state.currentSession = null;
@@ -263,7 +248,6 @@ export const {
   addTracks,
   rememberPangenome,
   restoreLocalFiles,
-  pruneOldestSessions,
   clearAllSessions,
 } = browserSlice.actions;
 

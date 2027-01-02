@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import {
   authorize, canLink, forgetGroup, forgetGroups, MAX_COPY_BYTES, PermissionNeeded, pickLink,
-  readGroups, resolveFiles, writeGroups, type StoredFile, type StoredGroup,
+  readGroups, readRememberedUsage, resolveFiles, writeGroups, type StoredFile, type StoredGroup,
 } from "./storage";
 
 afterEach(() => {
@@ -96,8 +96,7 @@ it("checks total copy size for the session before reading any file", async () =>
 });
 
 // Exercise commit and abort events separately from individual requests.
-function fakeStorage(failure?: "blocked" | "quota") {
-  const data = new Map<string, StoredGroup[]>();
+function fakeStorage(failure?: "blocked" | "quota", data = new Map<string, StoredGroup[]>()) {
   const close = vi.fn();
   const store = {
     get(key: string) {
@@ -129,6 +128,49 @@ function fakeStorage(failure?: "blocked" | "quota") {
   });
   return close;
 }
+
+it("measures only requested sessions in one batch without reading files or querying links", async () => {
+  const linked = link(source, "prompt");
+  linked.entry.size = 3_000_000_000;
+  const index = new File(["index"], "sample.fa.fai");
+  const data = new Map([
+    ["mixed", [group(linked.entry, { kind: "copy" as const, file: index }), group(copy)]],
+    ["linked", [group(linked.entry)]],
+    ["unrelated", [group(copy)]],
+  ]);
+  const close = fakeStorage(undefined, data);
+  const get = vi.spyOn(data, "get");
+  const slice = vi.spyOn(Blob.prototype, "slice");
+  const read = vi.spyOn(Blob.prototype, "arrayBuffer");
+  expect(await readRememberedUsage([])).toEqual(new Map());
+  expect(await readRememberedUsage(["mixed", "linked", "mixed", "missing"])).toEqual(new Map([
+    ["mixed", { bytes: source.size + index.size, copies: 2, links: 1 }],
+    ["linked", { bytes: 0, copies: 0, links: 1 }],
+    ["missing", { bytes: 0, copies: 0, links: 0 }],
+  ]));
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(get.mock.calls.flat()).toEqual(["mixed", "linked", "missing"]);
+  for (const operation of [slice, read, linked.queries, linked.requests, linked.getFile]) {
+    expect(operation).not.toHaveBeenCalled();
+  }
+});
+
+it("waits for pending changes and rejects incomplete or unavailable usage", async () => {
+  const data = new Map<string, StoredGroup[]>();
+  fakeStorage(undefined, data);
+  const saving = writeGroups("a", [group(copy)]);
+  expect((await readRememberedUsage(["a"])).get("a")?.bytes).toBe(source.size);
+  await saving;
+  const forgetting = forgetGroups(["a"]);
+  expect((await readRememberedUsage(["a"])).get("a")?.bytes).toBe(0);
+  await forgetting;
+  data.set("bad", [group({ kind: "copy" } as StoredFile)]);
+  await expect(readRememberedUsage(["a", "bad"])).rejects.toThrow(/measure/);
+  fakeStorage("blocked");
+  await expect(readRememberedUsage(["a"])).rejects.toThrow(/other tabs/);
+  fakeStorage("quota");
+  await expect(readRememberedUsage(["a"])).rejects.toThrow(/space/);
+});
 
 it("materializes copied bytes in bounded chunks, leaves large links unread and forgets only matching keys", async () => {
   fakeStorage();

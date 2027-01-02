@@ -37,3 +37,25 @@
 .eg-backup-file:hover { background: var(--panel-hover); }
 .eg-backup-actions { justify-content: flex-end; }
 .eg-backup-success { color: var(--panel-accent); font-weight: 500; }
+
+.eg-storage-totals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: var(--panel-header);
+  border-radius: 5px;
+  padding: 11px 0;
+}
+.eg-storage-totals div { padding: 0 14px; }
+.eg-storage-totals div + div { border-left: 1px solid var(--panel-border); }
+.eg-storage-totals span { font-size: 13px; color: var(--panel-muted); }
+.eg-storage-totals strong { display: block; font-size: 19px; font-weight: 600; line-height: 1.35; }
+.eg-storage .eg-backup-all { background: var(--panel-bg); }
+.eg-storage .eg-backup-rows { max-height: 33dvh; }
+.eg-storage-controls { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.eg-storage-controls select { margin: 4px 10px; font-weight: 400; font-size: 13px; }
+.eg-storage .eg-backup-rows label:has(:disabled) { cursor: default; }
+.eg-storage .eg-backup-rows .is-selected { background: var(--panel-hover); }
+.eg-storage .eg-backup-rows strong { overflow-wrap: anywhere; }
+.eg-storage-size { margin-left: auto; text-align: right; flex: none; font-variant-numeric: tabular-nums; }
+.eg-storage-selection { font-size: 13px; }
+.eg-storage .eg-backup-actions { flex-wrap: wrap; }

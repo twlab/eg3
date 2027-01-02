@@ -36,9 +36,7 @@ export const navigationSlice = createSlice({
     genomePickerTab: "picker" as "picker" | "add" | "import",
     openNewCollectionForm: false,
     focusCollection: null as string | null,
-    // Multi-select mode in SessionList (the Apple-style "Edit" / "Done"
-    // toggle). Lives here rather than in SessionList's own state so the
-    // storage-full banner can drop the user straight into it.
+    // Shared by the session list and its Edit / Done toggle.
     sessionEditMode: false,
     pendingDeletion: null as PendingDeletion | null,
     sessionListTab: "edit" as "edit" | "switch",

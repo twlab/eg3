@@ -64,8 +64,6 @@ export default function SessionList({
   const setSessionTab = (tab: "edit" | "switch") =>
     dispatch(setSessionListTab(tab));
 
-  // Multi-select ("Edit" / "Done") lives in Redux so the storage-full banner
-  // can open this list already in it.
   const editMode = useAppSelector(selectSessionEditMode);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [isConfirmingBulkDelete, setIsConfirmingBulkDelete] = useState(false);
@@ -111,8 +109,7 @@ export default function SessionList({
     };
   }, [dispatch]);
 
-  // Forget selections whose session is gone (deleted here, or pruned to make
-  // room), so a stale id can never end up in a later bulk delete.
+  // Do not carry a stale id into a later bulk delete.
   useEffect(() => {
     setSelectedIds((previous) => {
       const next = previous.filter((id) =>
@@ -205,17 +202,20 @@ export default function SessionList({
               />
             )}
 
-            <SessionBackupButton selectedIds={selectedIds} />
-            <SessionFilterMenu
-              sortPreference={sortPreference}
-              sortDirection={sortDirection}
-              onSortPreferenceChange={(next) =>
-                dispatch(setSessionSortPreference(next))
-              }
-              onSortDirectionChange={(next) =>
-                dispatch(setSessionSortDirection(next))
-              }
-            />
+            <div className="eg-session-file-actions">
+              <SessionBackupButton selectedIds={selectedIds} />
+              <SessionBackupButton selectedIds={selectedIds} storage />
+              <SessionFilterMenu
+                sortPreference={sortPreference}
+                sortDirection={sortDirection}
+                onSortPreferenceChange={(next) =>
+                  dispatch(setSessionSortPreference(next))
+                }
+                onSortDirectionChange={(next) =>
+                  dispatch(setSessionSortDirection(next))
+                }
+              />
+            </div>
           </div>
         )}
         {isTabbed ? (
@@ -246,6 +246,7 @@ export default function SessionList({
                       currentSession={null}
                       sessionCount={sessions.length}
                     />
+                    <SessionBackupButton selectedIds={selectedIds} storage />
                   </div>
                   {selectionBar}
                 </>
