@@ -1,5 +1,18 @@
 # Version history
 
+## 65.1.0
+
+### Browse with touch or a keyboard
+
+- On a [phone or tablet](https://epgg.github.io/use-the-browser/browsing-ui#on-a-phone-or-tablet), swipe across a track to pan. Choose **Zoom** or **Highlight** to mark an interval with one finger. Use **Reorder** to move tracks and **Done** to return to **Drag**. Labels shrink in narrow views and expand again when space returns.
+- [Follow a keyboard-only route](https://epgg.github.io/use-the-browser/browsing-ui#keyboard-shortcuts) from the genome picker to a gene, a transcript and an annotation track. Search results update as you type. Opening a genome from the keyboard moves focus to its coordinates.
+- Direct genome links show the requested assembly loading. The picker waits until you need a custom genome form or hub reader to load that code.
+- If a panel or the plot color picker fails to download, choose **Retry** to request the file again without reloading your view.
+
+### For contributors
+
+- Run `yarn doctor` and `yarn dev` from the repository root. [Choose a focused check](https://github.com/twlab/eg3#choose-a-quick-check) or run `yarn test:ui --list` to see all 15 Full browser test groups.
+
 ## 65.0.0
 
 ### Save and share a pangenome comparison

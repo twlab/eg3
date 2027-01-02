@@ -16,7 +16,14 @@ The **WashU Epigenome Browser** is a web-based genome browser for exploring geno
 
 This documentation describes the current generation of the Browser, available since 2025 at [https://epigenomegateway.wustl.edu/browser/](https://epigenomegateway.wustl.edu/browser/).
 
-## What's new in v65
+## What's new in v65.1
+
+**Try a gene search without a mouse.** In **Search for a genome**, type `hg38`, press **Tab** to reach the result and press **Enter**. Press **Enter** again on the coordinates and type `TP53`. Use the arrow keys to choose a gene and **Enter** to see its transcripts. [Continue to an annotation track](use-the-browser/browsing-ui.md#keyboard-shortcuts).
+
+- **On a phone or tablet**, [swipe across the tracks](use-the-browser/browsing-ui.md#on-a-phone-or-tablet) to pan. Choose **Zoom** to select a region with one finger. Tap **Done** to return to **Drag**.
+- **After an interrupted download**, use **Retry** in the panel or **Retry color picker** in your plot to continue in the same view.
+
+### Highlights from v65.0 {#whats-new-in-v65}
 
 **Reopen a graph alongside your tracks.** In Full, choose **hg38 → Apps → [Pangenome](use-the-browser/apps.md#pangenome) → Open at MICB**. Select **Tube**, change the second haplotype and reload the tab. Your [saved comparison](use-the-browser/manage-sessions.md#save-a-pangenome-comparison) keeps both haplotypes in order.
 
