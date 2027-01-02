@@ -1,3 +1,4 @@
+import SessionBackupButton from "./SessionBackupButton";
 import { LegacyBundleInput } from "./LegacyBundlePanel";
 import { siteConfig } from "@/lib/siteConfig";
 import { useRef, useState } from "react";
@@ -123,14 +124,17 @@ export default function ImportSession({ compact = false }: { compact?: boolean }
             </div>
           </>
         )}
-        <h1 className="text-base font-semibold">Import by File:</h1>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <h1 className="text-base font-semibold">Import by file</h1>
+          <SessionBackupButton restore />
+        </div>
         <div className="flex gap-4 items-stretch">
           {/* Left: drag-and-drop */}
           <div className="flex-1 flex flex-col">
             <FileInput
               accept=".json"
               onFileChange={handleFileChange}
-              dragMessage="Drag and drop a session file here"
+              dragMessage="Drag and drop a session JSON here"
               containerClassName="w-full h-full"
               className="!h-full"
             />

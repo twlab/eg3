@@ -6,7 +6,7 @@ sidebar_position: 5
 
 A session captures the genome, region, tracks and their settings, highlights and region sets in one browser view. The Browser saves the current session automatically, in your web browser's local storage, as you work. You can come back to your sessions later and switch between them.
 
-Local sessions stay in this web browser on this computer. To move a session, [download it as a file](#download-a-session-file). To share the current view, copy a [full link](share-settings-help.md#share). Depending on your site, **Save/Load Session** may also offer [private account sessions](#my-sessions), [guest sessions](#save-online) or [legacy Firebase bundles](#save-a-session-remotely-and-share-it).
+Local sessions stay in this web browser on this computer. To move your work, [back up several sessions in a ZIP](#back-up-and-restore-local-sessions) or [download one session as JSON](#download-a-session-file). To share the current view, copy a [full link](share-settings-help.md#share). Depending on your site, **Save/Load Session** may also offer [private account sessions](#my-sessions), [guest sessions](#save-online) or [legacy Firebase bundles](#save-a-session-remotely-and-share-it).
 
 ## Save a pangenome comparison
 
@@ -113,7 +113,7 @@ Local storage has a limited size (a few megabytes, depending on the web browser)
 - Click the notice to open the session list in selection mode and [delete](#delete-sessions) the sessions you no longer need.
 - Click its **X** to dismiss it. Nothing is deleted.
 
-If storage becomes completely full, the notice changes to "Session full. Oldest sessions will be automatically deleted." The Browser then deletes the oldest sessions, never the current one, until enough space is free. This happens when you dismiss the notice with its **X**, or when you start or switch to another session. To choose yourself what is deleted, click the notice and delete sessions before that. To keep a backup, [download a session file](#download-a-session-file).
+If storage becomes completely full, the notice changes to "Session full. Oldest sessions will be automatically deleted." The Browser then deletes the oldest sessions, never the current one, until enough space is free. This happens when you dismiss the notice with its **X**, or when you start or switch to another session. To choose yourself what is deleted, click the notice and delete sessions before that. Before clearing space, [back up your local sessions](#back-up-and-restore-local-sessions).
 
 ## My sessions
 
@@ -230,6 +230,34 @@ If saving fails, the panel shows "Failed to save session. Please check your conn
 A bundle ID lets anyone who has it see and change the sessions in the bundle. Share it only with people you trust. To publish a view, for example in a paper, use a session file with the `sessionFile` URL parameter or a datahub with the `hub` URL parameter instead (see [URL parameters](../url-params.md)).
 :::
 
+## Back up and restore local sessions
+
+Use a session backup when moving to another computer or before clearing browser storage. You can do this as a guest. The ZIP stays on your computer and includes track URLs, session names and metadata. Keep it private.
+
+### Download a backup
+
+1. Open **Sessions** in the browser or **Previous sessions** on the genome picker. If signed in, open **My sessions → On this device**.
+2. Choose **Backup & restore** (**Backup** in a narrow panel). The list includes your current view. If you already selected rows in **Edit**, those rows start checked.
+3. Check the sessions you want and choose **Download ZIP**. Keep the original ZIP for restoring. You can also extract a numbered JSON file and [open it individually](#load-a-session).
+
+![Back up two sessions, including the current human view](./img/session-backup.png)
+
+The backup contains the views in this tab, including track settings, active highlights, region sets and eligible [pangenome comparisons](#save-a-pangenome-comparison). After editing in another tab, reload here to see the latest saved changes before backing up. The limit is 300 sessions and 16 MiB per ZIP.
+
+**Keep the original data files.** Local tracks retain their positions and settings. Reconnect the files and indexes when you open the restored session. File permissions and remembered copies stay on the original device. For a custom assembly, also save its [genome project](./pick-genome.md#genome-project) and install the matching genome on the destination first.
+
+### Restore on this or another device
+
+1. From the genome picker, choose **Load a session → Restore ZIP**. If a session is open, choose **Backup & restore → Restore** in the local session list.
+2. Choose or drop the original ZIP. Review the assemblies, coordinates and track counts. Uncheck any sessions you want to skip.
+3. Choose **Restore** with the selected count. Open the new copies from your session list when ready. Your current view stays open.
+
+![Restore just the human view from a two-session ZIP](./img/session-restore.png)
+
+Existing sessions keep their names. If a name is already in use, the copy gets a suffix such as `(restored)`. Restored copies have no link to an online session. You can [save them online](#save-online) separately.
+
+If an assembly is unavailable, install it or uncheck that session and try again. If there is too little browser storage, select fewer sessions or [make space](#when-storage-is-nearly-full). A failed storage write rolls back the new copies. For a genome project ZIP, use **Add custom genome → Open project** instead.
+
 ## Download a session file
 
 On a mirror with local sessions, the **Save/Load Session** tab looks like this.
@@ -249,7 +277,7 @@ The **Download** button of a session in the session list also saves that session
 **From the genome picker.** Click the **Load a session** tab.
 
 - On sites using Firebase, paste a bundle ID under **Import by Session Bundle ID** and click **Import**. Click **Restore** to open a session or **Delete** to remove it from the bundle.
-- Under **Import by File**, drag a session file onto the box or click it to choose the file. The session opens as a new session. If the site uses Firebase and the file belongs to an existing bundle, the Browser lists the sessions in that bundle instead. The link **download an example JSON file** gives an example of the format.
+- Under **Import by file**, drag a session JSON file onto the box or click it to choose the file. The session opens as a new session. If the site uses Firebase and the file belongs to an existing bundle, the Browser lists the sessions in that bundle instead. The link **download an example JSON file** gives an example of the format.
 
 ![Importing a bundle on the genome picker](./img/manage-sessions-load-bundle.png)
 

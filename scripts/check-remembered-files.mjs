@@ -157,6 +157,31 @@ async function checkBuilderRetention(page, offlineContext) {
   } finally {
     await recipient.close();
   }
+
+  // A session backup preserves local track slots. Only the original can
+  // reuse its remembered files, even on the same device.
+  await page.reload();
+  await checkGenes();
+  await button("Sessions").click();
+  await button("Backup & restore").click();
+  const dialog = page.getByRole("dialog", { name: "Session backup" });
+  const pending = page.waitForEvent("download");
+  await button("Download ZIP").click();
+  const zip = readFileSync(await (await pending).path());
+  const view = JSON.parse(Buffer.from(unzipSync(zip)["session-001.json"]).toString());
+  assert.deepEqual(view.tracks.find(track => track.type === "refbed").files, [{}, {}, {}]);
+  assert.doesNotMatch(JSON.stringify(view), /example\.fa|ACGTGCTAACgtca|DEMO_T1|\.gff3/);
+  await button("Restore").click();
+  await dialog.locator('input[type="file"]').setInputFiles({
+    name: "session.zip", mimeType: "application/zip", buffer: zip,
+  });
+  await button("Restore (1)").click();
+  await dialog.getByRole("status").filter({ hasText: "Restored 1 session" }).waitFor();
+  await button("Close backup").click();
+  await button("Switch Session").click();
+  await page.locator(".eg-session-row").filter({ hasText: "(restored)" }).getByRole("button", { name: /^Open / }).click();
+  await page.getByRole("alert").filter({ hasText: /Local file disconnected/ }).waitFor();
+  await region.filter({ hasText: "ctgA:11-85" }).waitFor();
 }
 
 async function exercise(page, linkedFile, dir) {

@@ -167,6 +167,8 @@ async function checkPanels(browser, dist, site) {
   await page.keyboard.press("Escape");
   await panel.waitFor({ state: "hidden" });
   await page.setViewportSize({ width: 1380, height: 824 });
+  // The mobile menu can still expose a second Tracks button while exiting.
+  await page.locator(".eg-mobile-menu").waitFor({ state: "detached" });
 
   await tracks.click();
   assert.equal(await button("Dock right").count(), 0);

@@ -2,7 +2,7 @@ import { ActionCreators } from "redux-undo";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { hprcStart } from "@/components/pangenome/hprc";
 import { sessionKey } from "../rememberedFiles/tracks";
-import { type AppDispatch, createAppStore } from "./createStore";
+import { type AppDispatch, createAppStore, restoreLocalSessions } from "./createStore";
 import {
   commitSessionDeletion, keepUpdatedSession, selectVisibleSessions, stageSessionDeletion,
   undoSessionDeletion, watchSessionDeletion,
@@ -58,6 +58,7 @@ async function tab(privateStorage = storage(), storeId = "root") {
     });
   });
   return {
+    store,
     dispatch: store.dispatch as AppDispatch,
     current: () => selectCurrentSession(store.getState()),
     sessions: () => store.getState().browser.present.sessions,
@@ -77,6 +78,93 @@ async function tab(privateStorage = storage(), storeId = "root") {
 const open = (id: string) => createSession({
   id, genome: { id: "hg38", name: "hg38", chromosomes: [] },
   viewRegion: "chr7:157557784-157558383",
+});
+
+it("commits a batch before returning and keeps the current view and its Undo/Redo history", async () => {
+  const editor = await tab();
+  editor.dispatch(open("active"));
+  editor.dispatch(ActionCreators.clearHistory());
+  editor.dispatch(updateCurrentSession({ userViewRegion: "chr7:1-500" }));
+  editor.dispatch(updateCurrentSession({ userViewRegion: "chr7:501-1000" }));
+  editor.dispatch(ActionCreators.undo());
+  const copies = [open("first").payload, open("second").payload];
+  await restoreLocalSessions(editor.store, copies);
+  const expected = ["active", "first", "second"];
+  expect(editor.current()?.id).toBe("active");
+  const fresh = await tab();
+  expect(fresh.sessions().ids).toEqual(expected);
+  expect(fresh.sessions().entities.active?.userViewRegion).toBe("chr7:1-500");
+  editor.dispatch(ActionCreators.redo());
+  expect(editor.current()?.userViewRegion).toBe("chr7:501-1000");
+  expect(editor.sessions().ids).toEqual(expected);
+  editor.dispatch(ActionCreators.undo());
+  expect(editor.current()?.userViewRegion).toBe("chr7:1-500");
+  await editor.flush();
+  expect((await editor.reload()).sessions().ids).toEqual(expected);
+});
+
+it("rolls back a failed ZIP import without arming quota pruning or reverting a concurrent save", async () => {
+  const editor = await tab();
+  editor.dispatch(open("original"));
+  await editor.flush();
+  const other = await tab();
+  other.dispatch(open("theirs"));
+  const copies = [open("first").payload, open("second").payload];
+  const write = shared.setItem;
+  let concurrent: Promise<void> | undefined;
+  shared.setItem = (key, value) => {
+    if (key.endsWith(":second")) {
+      shared.setItem = write;
+      concurrent = other.flush();
+      throw new DOMException("Full", "QuotaExceededError");
+    }
+    write(key, value);
+  };
+  await expect(restoreLocalSessions(editor.store, copies)).rejects.toThrow(/not enough space/i);
+  await concurrent;
+  expect(editor.state().utility.storageFull).toBe(false);
+  expect(editor.sessions().ids).toEqual(["original"]);
+  await editor.flush();
+  expect((await tab()).sessions().ids).toEqual(["original", "theirs"]);
+  // The failed batch must not have left a baseline that blocks a retry.
+  await restoreLocalSessions(editor.store, copies);
+  await editor.flush();
+  expect((await tab()).sessions().ids).toEqual(["original", "theirs", "first", "second"]);
+});
+
+it("rejects a conflicting or duplicate ID without replacing another tab's session", async () => {
+  const stale = await tab();
+  const other = await tab();
+  other.dispatch(open("taken"));
+  other.dispatch(updateCurrentSession({ title: "Other tab" }));
+  await other.flush();
+  for (const id of ["taken", "new"]) {
+    await expect(restoreLocalSessions(stale.store, [open("new").payload, open(id).payload]))
+      .rejects.toThrow(/already in use/);
+  }
+  const saved = await tab();
+  expect(saved.sessions().ids).toEqual(["taken"]);
+  expect(saved.sessions().entities.taken?.title).toBe("Other tab");
+});
+
+it("rejects a restore without persistence or if flushing an active edit fails for lack of space", async () => {
+  const rows = [open("copy").payload];
+  const memory = createAppStore({ enablePersistence: false });
+  await expect(restoreLocalSessions(memory.store, rows)).rejects.toThrow(/local storage/);
+  const editor = await tab();
+  editor.dispatch(open("active"));
+  await editor.flush();
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const write = shared.setItem;
+  shared.setItem = (key, value) => {
+    if (key.endsWith(":active")) throw new DOMException("Full", "QuotaExceededError");
+    write(key, value);
+  };
+  editor.dispatch(updateCurrentSession({ title: "Pending" }));
+  await expect(restoreLocalSessions(editor.store, rows)).rejects.toThrow(/not enough space/i);
+  expect(editor.current()?.title).toBe("Pending");
+  expect(editor.sessions().ids).toEqual(["active"]);
+  expect((await tab()).sessions().ids).toEqual(["active"]);
 });
 
 it("undoes successive local selections together without detaching files, a graph or the online link", async () => {

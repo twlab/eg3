@@ -1,0 +1,39 @@
+.eg-backup .eg-panel-content {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.eg-backup .eg-tab-strip { border-bottom: 1px solid var(--panel-line); }
+.eg-backup .eg-panel-section { gap: 12px; }
+.eg-backup-list {
+  border: 1px solid var(--panel-border);
+  border-radius: 5px;
+  overflow: hidden;
+}
+.eg-backup-rows { max-height: 38dvh; overflow-y: auto; }
+.eg-backup-list label, .eg-backup-file, .eg-backup-actions, .eg-backup-success {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.eg-backup-list label { padding: 9px 11px; cursor: pointer; }
+.eg-backup-list label:hover { background: var(--panel-hover); }
+.eg-backup-list label:focus-within { outline: 2px solid var(--panel-accent); outline-offset: -2px; }
+.eg-backup-list strong { font-weight: 600; }
+.eg-backup-rows label + label { border-top: 1px solid var(--panel-line); }
+.eg-backup-all {
+  background: var(--panel-header);
+  border-bottom: 1px solid var(--panel-line);
+  font-weight: 600;
+}
+.eg-backup-file {
+  padding: 14px 12px;
+  border: 1px dashed var(--panel-border);
+  border-radius: 5px;
+  justify-content: center;
+  color: var(--panel-accent);
+  font-weight: 600;
+}
+.eg-backup-file svg, .eg-backup-success svg { flex: none; }
+.eg-backup-file:hover { background: var(--panel-hover); }
+.eg-backup-actions { justify-content: flex-end; }
+.eg-backup-success { color: var(--panel-accent); font-weight: 500; }
