@@ -217,6 +217,9 @@ async function checkFreshLink(page, site, hg38) {
   assert.ok(await retry.evaluate(node => node === document.activeElement));
   await page.keyboard.press("Enter");
   await coordinates.and(page.getByRole("button", { name: /^rn6,/ })).waitFor();
+  // The old picker stays mounted through its exit animation. Finish that
+  // transition before resizing and opening a second picker on the home page.
+  await page.locator(".eg-menu-anchor").waitFor({ state: "detached" });
 
   // A mobile user with a keyboard can dismiss the menu from a child.
   await page.setViewportSize({ width: 390, height: 844 });
