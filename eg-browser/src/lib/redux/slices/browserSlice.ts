@@ -5,6 +5,8 @@ import {
   ITrackModel,
 } from "wuepgg3-track";
 import type { IRegionSet } from "wuepgg3-track/src/models/RegionSet";
+import isEqual from "lodash/isEqual";
+import type { ComparisonView } from "@/components/pangenome/sharedView";
 import type { RegionSetMemory } from "../regionSets";
 import {
   createEntityAdapter,
@@ -33,6 +35,7 @@ export interface BrowserSession {
   regionSets: IRegionSet[];
   selectedRegionSet: IRegionSet | null;
   regionSetMemory?: RegionSetMemory;
+  pangenome?: ComparisonView;
   overrideViewRegion: GenomeCoordinate | null;
   customGenome?: boolean | null;
   chromosomes?: Array<{ name: string; length: number }> | null;
@@ -141,6 +144,15 @@ export const browserSlice = createSlice({
         });
       }
     },
+    rememberPangenome: (state, action: PayloadAction<{ key: string; view?: ComparisonView }>) => {
+      const { key, view } = action.payload;
+      const session = state.currentSession && state.sessions.entities[state.currentSession];
+      // A graph worker can finish while its session is being replaced.
+      if (!session || sessionKey(session) !== key || isEqual(session.pangenome, view)) return;
+      if (view) session.pangenome = view;
+      else delete session.pangenome;
+      session.updatedAt = Date.now();
+    },
     restoreLocalFiles: (
       state,
       action: PayloadAction<{ sessionKey: string; groups: FileGroup[] }>,
@@ -239,6 +251,7 @@ export const {
   updateCurrentSession,
   updateSession,
   addTracks,
+  rememberPangenome,
   restoreLocalFiles,
   pruneOldestSessions,
   clearAllSessions,

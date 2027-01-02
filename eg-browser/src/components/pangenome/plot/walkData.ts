@@ -1,5 +1,6 @@
 import type { JsonPath, SubgraphJson } from "../gbz/subgraph";
 import type { Locus } from "../comparison";
+import { walkLimit } from "../../../../../backend/api/pangenome.mjs";
 import { bases } from "./projection";
 
 type Step = JsonPath["path"][number];
@@ -20,7 +21,7 @@ export interface Walk {
 const handle = (step: Step) => step.id + (step.is_reverse ? "−" : "+");
 const site = { contig: "chr6", start: 31504248, end: 31504264 };
 const insertion = { contig: "chr6", start: 31498631, end: 31498631 };
-export const walkLimit = 3200;
+export { walkLimit };
 
 export type WalkFields = { gap: boolean; from: string; to: string };
 

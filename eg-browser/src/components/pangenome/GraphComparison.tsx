@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { comparisonAtPosition } from "@/lib/pangenomeSession";
 import type { GraphReader, GraphSummary } from "./gbz/client";
 import { displayRegion, graphChoices, initialLanes, modes, type Mode, type Example, type Locus } from "./comparison";
 import { cpgExamples, micbInsertion } from "./hprc";
@@ -10,7 +11,7 @@ import type { SignalLayer } from "./plot/signalData";
 import { activeSignals, type CustomSignal } from "./plot/customSignal";
 import SignalControls from "./plot/SignalControls";
 import LinkedPlot from "./LinkedPlot";
-import type { DensityView, SharedComparison } from "./sharedView";
+import type { ComparisonView, DensityView, SharedComparison } from "./sharedView";
 import { ShareView, ReviewTracks } from "./ShareView";
 
 export type OpenGraph = {
@@ -22,6 +23,7 @@ export type OpenGraph = {
 
 interface Props {
   graph: OpenGraph;
+  remember: (view: ComparisonView) => void;
   sharing: boolean;
   closeShare: () => void;
   assembly: string;
@@ -31,10 +33,11 @@ interface Props {
   jumpExample?: (name: Example) => void;
 }
 
-export default function GraphComparison({ graph, lengths, assembly, locus, jump, jumpExample, sharing, closeShare }: Props) {
+export default function GraphComparison({ graph, remember, lengths, assembly, locus, jump, jumpExample, sharing, closeShare }: Props) {
   const { refs, all } = useMemo(() => graphChoices(graph.summary.haplotypes, lengths), [graph, lengths]);
   const { preset, shared } = graph;
-  const initial = shared?.view;
+  // The reference may have moved while the worker was opening the graph.
+  const [initial] = useState(() => shared && locus ? comparisonAtPosition(shared.view, displayRegion(locus)) : shared?.view);
   const [walk, setWalk] = useState(() => initial?.walk
     ? { position: initial.position, fields: walkFields(initial.walk) } : undefined);
   const [review, setReview] = useState(!!shared?.custom.length);
@@ -59,7 +62,6 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
   const [custom, setCustom] = useState<CustomSignal[]>([]);
   const [nextId, setNextId] = useState(1);
   const [showSignals, setShowSignals] = useState(false);
-  const [overview, setOverview] = useState(!!initial?.density);
   const [mode, setMode] = useState<Mode>(initial?.mode ?? "linear");
   const [selected, setSelected] = useState<string[] | undefined>(initial?.lanes ?? (preset?.kind === "hprc" ? preset.lanes : undefined));
   const options = useMemo(() => {
@@ -73,11 +75,30 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
   const count = signals.length + active.length;
   const hprc = preset?.kind === "hprc";
   const wide = hprc && (!locus || locus.end - locus.start > 150000);
+  // A wide interval forces the map. After a reload, zooming back in
+  // should still return to the prior display unless the user pinned a bin.
+  const [overview, setOverview] = useState(!!initial?.density && (!wide || !!initial.density.pin));
   const map = hprc && (overview || wide);
   useEffect(() => {
     if (!map) setDensity(previous => previous.pin === undefined ? previous : { metric: previous.metric });
   }, [map]);
   const paths = reference && refs.get(reference);
+  const fields = useMemo(() => mode === "walks" && !map && locus
+    ? walk?.position === position ? walk?.fields : walkFields(initialWalkInterval(locus)) : undefined,
+    [mode, map, locus, walk, position]);
+  const site = focus && locus && focus.contig === locus.contig && focus.site >= 2 * locus.start &&
+    focus.site < 2 * locus.end ? focus.site : undefined;
+  // Both save paths use the same small set of controls. Only Share view
+  // can add explicitly reviewed, external signals.
+  const view = useMemo<ComparisonView | undefined>(() => preset && paths && locus && lanes.length ? {
+    graph: hprc ? "hprc-2.1" : "example-1", assembly, position: displayRegion(locus), lanes,
+    cpg: mode === "epigenome" && !map && !pin?.pending ? pin?.pin : undefined,
+    walk: fields ? walkSelection(fields, locus) : undefined,
+    mode, overlay, layers: signals, site: mode === "sequence" ? site : undefined, density: map ? density : undefined,
+  } : undefined, [preset, paths, locus, lanes, hprc, assembly, mode, map, pin, fields, overlay, signals, site, density]);
+  useEffect(() => {
+    if (view && !(mode === "epigenome" && !map && pin?.pending)) remember(view);
+  }, [view, remember, mode, map, pin]);
   if (!refs.size) return <p role="alert">No indexed reference shares a contig with {assembly}. Check the assembly or open another graph.</p>;
   // A shared contig name does not establish assembly identity.
   if (!reference || !paths) return <div className="eg-graph-start">
@@ -94,10 +115,6 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
   const canShowSignals = hprc && !map && mode !== "walks" && mode !== "sequence";
   const displays: Mode[] = hprc ? [...modes, "epigenome", "walks"] : [...modes];
   const path = (locus && paths.get(locus.contig)) || paths.values().next().value;
-  const fields = mode === "walks" && !map && locus
-    ? walk?.position === displayRegion(locus) ? walk.fields : walkFields(initialWalkInterval(locus)) : undefined;
-  const site = focus && locus && focus.contig === locus.contig && focus.site >= 2 * locus.start &&
-    focus.site < 2 * locus.end ? focus.site : undefined;
   const controls = (index: number) => <select aria-label={"Haplotype " + (index + 1)}
     value={lanes[index] ?? ""} onChange={e => {
       const next = [...lanes];
@@ -110,11 +127,7 @@ export default function GraphComparison({ graph, lengths, assembly, locus, jump,
     {options.map(key => <option key={key} value={key} disabled={lanes[1 - index] === key}>{key}{refs.has(key) ? " (reference)" : ""}</option>)}
   </select>;
   return <>
-    {sharing && locus && <ShareView close={closeShare} active={canShowSignals ? active : []}
-      view={{ graph: hprc ? "hprc-2.1" : "example-1", assembly, position: displayRegion(locus), lanes,
-        cpg: mode === "epigenome" && !map && !pin?.pending ? pin?.pin : undefined,
-        walk: fields ? walkSelection(fields, locus) : undefined,
-        mode, overlay, layers: signals, site: mode === "sequence" ? site : undefined, density: map ? density : undefined }} />}
+    {sharing && view && <ShareView close={closeShare} active={canShowSignals ? active : []} view={view} />}
     {review && shared && <ReviewTracks tracks={shared.custom} lanes={lanes} finish={load => {
       if (load) {
         setCustom(shared.custom);

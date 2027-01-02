@@ -259,7 +259,10 @@ describe("mirror configuration", () => {
     expect(firebase.initializeApp).not.toHaveBeenCalled();
     firebase.get.mockResolvedValueOnce({
       val: () => ({ sessionsInBundle: {
-        s: { state: { name: "hg38" } },
+        s: { state: { name: "hg38", pangenome: {
+          graph: "example-1", assembly: "hg38", position: "chr6:31502001-31505200",
+          lanes: ["HG00438#1"], mode: "tube",
+        } } },
         inactive: { state: { name: "mm10", regionSets: [{ genomeName: "mm10", name: "Saved" }] } },
         active: { state: { name: "hg38", regionSets: [{ name: "Peaks" }], regionSetViewIndex: 0 } },
         other: { state: { name: "hg38", regionSets: [{ name: "A" }, { name: "B" }], regionSetViewIndex: 1 } },
@@ -268,6 +271,7 @@ describe("mirror configuration", () => {
     const bundle = await onRetrieveSession("bundle-1");
     expect(firebase.get).toHaveBeenCalledWith("sessions/bundle-1");
     expect(bundle.sessionsInBundle.s.state.genomeName).toBe("hg38");
+    expect(bundle.sessionsInBundle.s.state.pangenome.layers).toEqual([]);
     expect(bundle.sessionsInBundle.inactive.state.regionSets).toEqual([{ genomeName: "mm10", name: "Saved" }]);
     expect(bundle.sessionsInBundle.inactive.state.regionSetView).toBeNull();
     expect(bundle.sessionsInBundle.inactive.state.viewInterval).toBeNull();

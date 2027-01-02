@@ -4,6 +4,10 @@ import {
   useUndoRedo,
 } from "../../lib/redux/hooks";
 
+import { useStore } from "react-redux";
+import type { RootState } from "@/lib/redux/createStore";
+import { sessionKey } from "@/lib/rememberedFiles/tracks";
+import { sessionComparison } from "@/lib/pangenomeSession";
 import { LocalReferenceProvider } from "@/lib/localReferences";
 import { MovieProvider } from "@/lib/movieSources";
 import GenomePicker from "../genome-picker/GenomePicker";
@@ -26,6 +30,9 @@ import Workspace, { type WorkspaceStart } from "../sessions/collaboration/Worksp
 import { LivePresenter } from "./tabs/apps/destinations/GoLive";
 import { siteConfig } from "@/lib/siteConfig";
 import {
+  rememberPangenome,
+  selectCurrentSession,
+  selectSessionById,
   selectCurrentSessionId,
   setCurrentSession,
   selectSessionCount,
@@ -59,6 +66,7 @@ import {
   dispatchAction,
   escapeTools,
   resetUtility,
+  showNotice,
   selectStorageFull,
 } from "@/lib/redux/slices/utilitySlice";
 import {
@@ -99,12 +107,23 @@ export default function RootLayout(props: AppProps & { standalone?: boolean; ass
   );
   const escapeHandlerRef = useRef<(() => void) | null>(null);
   const dispatch = useAppDispatch();
+  const store = useStore<RootState>();
   const sessionId = useAppSelector(selectCurrentSessionId);
   const sessionCount = useAppSelector(selectSessionCount);
-  const [graphSession, setGraphSession] = useState<{ id: string; link?: string } | null>(null);
-  const graphOpen = !!sessionId && graphSession?.id === sessionId;
-  const openGraph = useCallback((id: string, link?: string) => setGraphSession({ id, link }), []);
-  const closeGraph = useCallback(() => setGraphSession(null), []);
+  const graphKey = useAppSelector(state => {
+    const session = !embedded && selectCurrentSession(state);
+    return session ? sessionKey(session) : null;
+  });
+  const [graphSession, setGraphSession] = useState<{ key: string; link?: string } | null>(null);
+  const graphOpen = !!graphKey && graphSession?.key === graphKey;
+  const openGraph = useCallback((id: string, link?: string) => {
+    const session = selectSessionById(store.getState(), id);
+    if (session) setGraphSession({ key: sessionKey(session), link });
+  }, [store]);
+  const closeGraph = useCallback(() => {
+    if (graphKey) dispatch(rememberPangenome({ key: graphKey }));
+    setGraphSession(null);
+  }, [dispatch, graphKey]);
   const darkTheme = useAppSelector(selectDarkTheme);
   const toolbarVisible = useAppSelector(selectIsToolBarVisible);
   const browserRef = useRef<HTMLDivElement>(null);
@@ -161,11 +180,21 @@ export default function RootLayout(props: AppProps & { standalone?: boolean; ass
   // Reset state when session is cleared
   useEffect(() => {
     setSessionPanel(null);
-    closeGraph();
     dispatch(resetState());
     dispatch(resetUtility());
     clearHistory();
-  }, [sessionId, closeGraph]);
+  }, [sessionId]);
+
+  // Restore once when switching sessions or returning from Collaboration.
+  // A fresh comparison link installed by useBrowserInitialization wins.
+  useEffect(() => {
+    const session = graphKey && !workspace && selectCurrentSession(store.getState());
+    const saved = graphKey && session && sessionComparison(session);
+    setGraphSession(saved && PangenomePanel ? { key: graphKey } : null);
+    if (saved && !PangenomePanel) {
+      dispatch(showNotice({ level: "info", message: "This session includes a pangenome comparison. Use the Full browser to see it." }));
+    }
+  }, [dispatch, graphKey, store, workspace]);
 
   // Making room when localStorage is full happens here, not in the persist
   // layer: writes fail on a timer, so pruning from there would delete sessions
@@ -293,7 +322,7 @@ export default function RootLayout(props: AppProps & { standalone?: boolean; ass
             ) : (
               <div ref={navBarRef}>
                 <LivePresenter enabled={!embedded && siteConfig.goLive} owner={account?.sub}
-                  collaborate={start => { dispatch(setNavigationTab(null)); closeGraph(); setWorkspace(start); }}>
+                  collaborate={start => { dispatch(setNavigationTab(null)); setWorkspace(start); }}>
                   <NavBar
                     signedIn={Boolean(account)}
                     localPanelOpen={sessionPanel === "local"}
@@ -446,7 +475,7 @@ export default function RootLayout(props: AppProps & { standalone?: boolean; ass
 
             {PangenomePanel && graphOpen && !embedded && (
               <div className="eg-graph-dock">
-                <PangenomePanel key={sessionId} initialLink={graphSession.link} onClose={closeGraph} />
+                <PangenomePanel key={graphKey} initialLink={graphSession.link} onClose={closeGraph} />
               </div>
             )}
 

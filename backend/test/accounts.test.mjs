@@ -123,6 +123,19 @@ function fixture({ ip = 50, total = 1000 } = {}) {
   return { request, create, share, row, db, s3, rows, objects };
 }
 
+test("an account session shares the saved graph controls alongside ordinary tracks", async () => {
+  const f = fixture();
+  const view = { ...session, pangenome: {
+    graph: "example-1", assembly: "hg38", position: session.viewRegion,
+    lanes: ["HG00621#1"], mode: "sequence", site: 32, layers: [],
+  } };
+  const { id } = await f.create(view);
+  assert.deepEqual((await f.request("GET /me/sessions/{id}", { id })).session, view);
+  const { shareToken } = await f.share(id, 1, "view");
+  const shared = await f.request("GET /shared/{id}", { id, token: shareToken, claims: null });
+  assert.deepEqual(shared.session, view);
+});
+
 test("only authenticated access tokens may enter owner routes", async () => {
   const f = fixture();
   for (const route of accountRoutes.filter((r) => r.includes(" /me/"))) {

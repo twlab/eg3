@@ -6,6 +6,7 @@ import { loadGenomeCatalog, siteCatalog } from "./genomeCatalog";
 import { localCopy } from "./openOnlineSession";
 import { loadLegacyView } from "./legacyView";
 import { beginSessionOpen } from "./sessionOpen";
+import { shareableView } from "./shareableView";
 import { displayedPosition, navigationInput } from "./liveView";
 import { convertSession, importOneSession } from "./redux/thunk/session";
 import { upsertSession, type BrowserSession } from "./redux/slices/browserSlice";
@@ -184,6 +185,27 @@ it("restores zero-based offsets once and preserves navigation strings and live c
     expect(displayedPosition(session)).toBe("chr1:99-200");
     expect(navigationInput(displayedPosition(session)!)).toBe(session.viewRegion);
   }
+});
+
+it("reopens a pinned comparison from a genomeName download and an online snapshot", async () => {
+  const pangenome = {
+    graph: "hprc-2.1", assembly: "hg38", position: "chr7:157558001-157558200",
+    lanes: ["HG00438#2", "HG00438#1"], mode: "epigenome", layers: ["ont"],
+    cpg: { row: 0, key: 157558158 },
+  };
+  const download = { genomeName: "hg38", viewRegion: pangenome.position, tracks: [{ type: "ruler" }], pangenome };
+  const config = getGenomeConfig("hg38")!;
+  const imported = convertSession(download, dispatch, config);
+  const snapshot = JSON.parse(JSON.stringify(shareableView(imported)));
+  for (const session of [imported, await localCopy(dispatch, snapshot)]) {
+    expect(session).toMatchObject({
+      genomeId: "hg38", pangenome, viewRegion: pangenome.position, tracks: [{ type: "ruler" }],
+    });
+  }
+  const invalid = { ...download, pangenome: { ...pangenome, graph: "https://lab.example/private.db" } };
+  const restored = convertSession(invalid, dispatch, config);
+  expect(restored).not.toHaveProperty("pangenome");
+  expect(restored.tracks).toMatchObject([{ type: "ruler" }]);
 });
 
 it("interprets saved offsets in the selected set, including a single named feature", () => {

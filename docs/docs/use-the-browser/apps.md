@@ -77,7 +77,9 @@ To send a colleague the same comparison, use **Share view** in the Pangenome pan
 
 **What stays out.** Your other browser tracks, local files, hidden custom tracks and URLs with credentials, query strings or fragments are excluded. A paired track requires eligible addresses for both displayed paths. Use direct HTTPS file URLs on public hosts and choose up to eight tracks. Anyone with a copy can read the included labels and URLs. Remove tracks if the link is too long.
 
-EG3 clears the comparison fragment from the address bar on arrival. Keep the copied link to reopen the graph later. Use **Share view** again after making changes. The top-level [Share menu](./share-settings-help.md#share) shares the main browser view separately. Graphs added through **Open file** or **Open URL** stay in the current tab.
+EG3 clears the comparison fragment from the address bar on arrival. The Full browser keeps built-in comparisons in your [local session](./manage-sessions.md#save-a-pangenome-comparison). Reloading restores your latest choices. To send a new comparison link, use **Share view** again.
+
+To include your regular browser tracks, use the top-level [Share menu](./share-settings-help.md#share) or download a session JSON. These copies exclude custom haplotype signals. Graphs added through **Open file** or **Open URL** stay in the current tab.
 
 ### Export a pangenome figure
 

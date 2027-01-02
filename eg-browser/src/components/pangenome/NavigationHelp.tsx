@@ -44,6 +44,7 @@ export default function NavigationHelp() {
         <dd>Hover to follow a position in both views. Click a path to open Sequence.</dd>
       </dl>
       <p>In other views, pan or zoom with the main toolbar. Use <b>Undo</b> to return to the previous region.</p>
+      <p>Built-in comparisons reopen with your session. Collapse the panel to keep the comparison or close it to remove it.</p>
       <a href={guide} target="_blank" rel="noopener noreferrer">Open navigation guide</a> · <VideoGuides />
     </div>
   </>;

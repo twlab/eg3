@@ -48,6 +48,7 @@ const fields = [
   "userViewRegion",
   "highlights",
   "metadataTerms",
+  "pangenome",
   "regionSets",
   "selectedRegionSet",
   "customGenome",

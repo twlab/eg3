@@ -152,7 +152,7 @@ export async function checkPangenome(browser, dist, site) {
     await visible("24786323–24789512");
     await visible("24915191–24918383");
     assert.deepEqual(errors, []);
-    console.log("Pangenome passed assembly selection, worker, shared cursor, bidirectional navigation, display, share links, local files and close.");
+    console.log("Pangenome passed assembly selection, worker, shared cursor, bidirectional navigation, display, share links, session reloads, local files and close.");
   } finally {
     await context.close();
   }
@@ -196,18 +196,76 @@ async function checkSharedView(context, link) {
   const pane = tab.getByRole("region", { name: "Pangenome" });
   const button = name => tab.getByRole("button", { name, exact: true });
   await tab.goto(link.href);
-  await pane.locator(".eg-pg-tube").waitFor();
-  assert.equal(new URL(tab.url()).hash, "");
-  assert.equal(await tab.locator(".region-button").first().innerText(), link.searchParams.get("position"));
+  const region = tab.locator(".region-button").first();
+  const checkTube = async () => {
+    await pane.locator(".eg-pg-tube").waitFor();
+    assert.equal(new URL(tab.url()).hash, "");
+    assert.equal(await region.innerText(), link.searchParams.get("position"));
+    assert.equal(await pane.getByLabel("Haplotype 1").inputValue(), "HG00621#1");
+    assert.equal(await pane.getByLabel("Haplotype 2").inputValue(), "");
+    assert.equal(await pane.locator(".eg-pg-name").count(), 2);
+  };
+  await checkTube();
+  // With the fragment consumed, only the saved session can reopen the graph.
+  await tab.reload();
+  await checkTube();
+
+  // The address still names KIR3DL1. Restore the edited view, including the
+  // selected base, instead of replaying the sender's one-lane Tube comparison.
+  await pane.getByLabel("Haplotype 2").selectOption("HG00438#2");
+  await button("MICB").click();
+  await pane.getByText("31502001–31505200", { exact: true }).waitFor();
+  await button("Sequence").click();
+  const base = pane.getByLabel("Reference position");
+  await base.fill("31503007");
+  await base.press("Enter");
+  assert.equal(await base.inputValue(), "31,503,007");
+  await tab.reload();
+  assert.equal(await base.inputValue(), "31,503,007");
+  assert.equal(await region.innerText(), "chr6:31502001-31505200");
   assert.equal(await pane.getByLabel("Haplotype 1").inputValue(), "HG00621#1");
-  assert.equal(await pane.getByLabel("Haplotype 2").inputValue(), "");
-  assert.equal(await pane.locator(".eg-pg-name").count(), 2);
+  assert.equal(await pane.getByLabel("Haplotype 2").inputValue(), "HG00438#2");
+
+  // The top-level Share command carries the comparison alongside the user's
+  // regular tracks. The panel's own link above starts with default tracks.
+  await button("Share").click();
+  const full = new URL(await tab.getByLabel("Full link", { exact: true }).inputValue());
+  assert.ok(full.searchParams.has("blob"));
+  await button("Close").click();
+  await button("Sessions").click();
+  const download = tab.waitForEvent("download");
+  await button("Download current session").click();
+  const saved = JSON.parse(readFileSync(await (await download).path(), "utf8"));
+  assert.equal(saved.tracks[0].type, "ruler");
+  assert.equal(saved.pangenome.mode, "sequence");
+  assert.deepEqual(saved.pangenome.lanes, ["HG00621#1", "HG00438#2"]);
+  assert.equal(saved.pangenome.position, "chr6:31502001-31505200");
+  await tab.getByText("Switch Session", { exact: true }).click();
+  const row = tab.locator('.eg-session-row[data-current="true"]');
+  await row.getByRole("button", { name: /^Rename / }).click();
+  const title = row.getByLabel("Session name", { exact: true });
+  await title.fill("Original MICB");
+  await title.press("Enter");
+  await row.getByText("Original MICB", { exact: true }).waitFor();
+  await tab.goto(full.href);
+  assert.equal(await base.inputValue(), "31,503,007");
+  await tab.locator(".TrackLegend-wrap").first().waitFor();
   await button("Close pangenome").click();
   await pane.waitFor({ state: "detached" });
+  await tab.reload();
+  assert.equal(await region.innerText(), "chr6:31502001-31505200");
+  assert.equal(await pane.count(), 0);
   await button("Apps").click();
   await button("Pangenome").click();
   await button("MICB").waitFor();
   assert.equal(await pane.locator(".eg-pg-tube").count(), 0);
+
+  // Closing the independent copy must not clear the original comparison.
+  await button("Close pangenome").click();
+  await button("Sessions").click();
+  await tab.getByText("Switch Session", { exact: true }).click();
+  await button("Open Original MICB").click();
+  assert.equal(await base.inputValue(), "31,503,007");
 
   // Reuse the same search parameters. A malformed fragment must not replay the old graph.
   link.hash = "pangenome=bad";
@@ -560,6 +618,24 @@ async function checkPathIndex(page, pane, graph, index, presetIndex) {
   assert.equal(await pane.locator(".eg-oh-unavailable").count(), 2);
   assert.equal(await pane.locator(".eg-sig-track").count(), 0);
   assert.equal(await overlay.isChecked(), false);
+  // Keep built-in layer selections even on a mirror without donor data.
+  // Pin a different bin from the one containing the current browser locus.
+  await overlay.check();
+  await button("Overview").click();
+  await button("Explore chr6").click();
+  const bin = pane.getByLabel("Chromosome bin");
+  await bin.press("ArrowRight");
+  assert.equal(await bin.inputValue(), "316");
+  await page.reload();
+  assert.equal(await bin.inputValue(), "316");
+  assert.equal(await pane.getByLabel("Graph density metric").inputValue(), "nodes");
+  await button("Tube").click();
+  await pane.locator(".eg-pg-tube").waitFor();
+  assert.equal(await overlay.isChecked(), true);
+  await button("Signals").click();
+  assert.equal(await fiber.isChecked(), true);
+  assert.equal(await rna.isChecked(), true);
+  await overlay.uncheck();
   await fiber.uncheck();
   await rna.uncheck();
   await button("Signals").click();
@@ -569,8 +645,23 @@ async function checkPathIndex(page, pane, graph, index, presetIndex) {
   await button("Walks").click();
   assert.equal(await pane.locator(".eg-nav-gestures").isVisible(), false);
   assert.equal(await pane.getByLabel("First reference base").inputValue(), "31504249");
+  await pane.getByLabel("First reference base").fill("31504250");
+  await page.reload();
+  assert.equal(await pane.getByLabel("First reference base").inputValue(), "31504250");
   await pane.getByLabel("First reference base").fill("1");
   await button("Count walks").click();
   await pane.getByRole("alert").filter({ hasText: "3,200 bp" }).waitFor();
+  // A wide interval forces the map temporarily. Reloading there must
+  // not turn that automatic switch into a permanent display preference.
+  await button("Tube").click();
+  await page.locator(".region-button").first().click();
+  const search = page.getByLabel("Region search", { exact: true });
+  await search.fill("chr6:31400001-31600000");
+  await search.press("Enter");
+  await pane.getByLabel("Graph density metric").waitFor();
+  await page.reload();
+  await pane.getByLabel("Graph density metric").waitFor();
+  await page.getByRole("button", { name: "Zoom in 5", exact: true }).click();
+  assert.equal(await button("Tube").getAttribute("aria-pressed"), "true");
   console.log("HPRC shortcut passed release check, retry, locus preservation and paired default haplotypes.");
 }

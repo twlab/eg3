@@ -6,10 +6,11 @@ import {
   createTransform,
 } from "redux-persist";
 import createWebStorage from "redux-persist/lib/storage/createWebStorage";
-import undoable from "redux-undo";
+import undoable, { ActionTypes } from "redux-undo";
 import isEqual from "lodash/isEqual";
 import omit from "lodash/omit";
 
+import { sessionKey } from "../rememberedFiles/tracks";
 import { importRegionSets } from "./regionSets";
 import browserReducer from "./slices/browserSlice";
 import genomeHubReducer from "./slices/genomeHubSlice";
@@ -21,6 +22,7 @@ import searchReducer from "./slices/searchSlice";
 import undoRedoReducer from "./slices/undoRedoSlice";
 import {
   BrowserSession,
+  rememberPangenome,
   restoreLocalFiles,
   setCurrentSession,
   updateCurrentSession,
@@ -301,7 +303,8 @@ const undoableConfig = {
   //   A genuine edit (move, add/remove track, …) changes the content, so it
   //   still records normally and truncates the future — the desired behavior.
   filter: (action: any, currentState: any, previousHistory: any) => {
-    if (action.type === setCurrentSession.type || action.type === restoreLocalFiles.type) return false;
+    if (action.type === setCurrentSession.type || action.type === restoreLocalFiles.type ||
+        action.type === rememberPangenome.type) return false;
     if (
       action.type === updateCurrentSession.type &&
       isNoOpSessionUpdate(currentState, previousHistory)
@@ -313,6 +316,31 @@ const undoableConfig = {
 
   // debug: true, // Set to true to enable detailed logging of undoable actions and state changes
 };
+
+// Browser history navigates the reference and edits tracks. The graph
+// panel follows that navigation with its current settings, even if the
+// user closed it since the history entry was recorded.
+const navigation = new Set([ActionTypes.UNDO, ActionTypes.REDO, ActionTypes.JUMP,
+  ActionTypes.JUMP_TO_PAST, ActionTypes.JUMP_TO_FUTURE]);
+
+function browserHistory() {
+  const reduce = undoable(browserReducer, undoableConfig);
+  const withPanel: typeof reduce = (state, action) => {
+    const next = reduce(state, action);
+    if (state && next !== state && navigation.has(action.type)) {
+      const id = next.present.currentSession;
+      if (id && id === state.present.currentSession) {
+        const before = state.present.sessions.entities[id];
+        const after = next.present.sessions.entities[id];
+        if (before && after && before.pangenome !== after.pangenome && sessionKey(before) === sessionKey(after)) {
+          return reduce(next, rememberPangenome({ key: sessionKey(after), view: before.pangenome }));
+        }
+      }
+    }
+    return next;
+  };
+  return withPanel;
+}
 
 export interface StoreConfig {
   /**
@@ -340,7 +368,7 @@ export function createAppStore(config: StoreConfig = {}) {
 
   const rootReducer = combineReducers({
     navigation: navigationReducer,
-    browser: undoable(browserReducer, undoableConfig),
+    browser: browserHistory(),
     utility: utilityReducer,
     tabPanel: tabPanelReducer,
     hub: hubReducer,

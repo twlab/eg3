@@ -1,3 +1,4 @@
+import { sessionComparison } from "./pangenomeSession";
 import { siteConfig } from "./siteConfig";
 
 // The legacy store uses IDs as path segments. A file or URL must not be
@@ -46,6 +47,12 @@ export async function onRetrieveSession(id: string) {
       const index = state.regionSetViewIndex;
       const selected = state.regionSetView ?? state.selectedRegionSet ??
         (Number.isInteger(index) && index >= 0 ? regionSets[index] : null);
+      // Firebase omits empty arrays. Normalize its wire format only here,
+      // then apply the same allowlist as a downloaded session.
+      const pangenome = !selected && state.pangenome && sessionComparison({
+        genomeId: genome, customGenome: state.customGenome,
+        pangenome: { layers: [], ...state.pangenome },
+      });
       session.state = {
         ...state,
         genomeId: genome,
@@ -61,6 +68,8 @@ export async function onRetrieveSession(id: string) {
         darkTheme: state.darkTheme ?? false,
         title: state.title || "Untitled Session",
       };
+      if (pangenome) session.state.pangenome = pangenome;
+      else delete session.state.pangenome;
     }
     return bundle;
   } catch (error) {

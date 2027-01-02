@@ -22,7 +22,9 @@ Recipients need access to the track data. The link leaves out local files and tr
 
 ### Share a graph comparison
 
-For a built-in HPRC graph, choose [**Pangenome → Share view**](./apps.md#share-a-pangenome-view) to send the selected haplotypes, interval and display. You can include public annotation URLs. This link opens the comparison with the default genome tracks and leaves out your other session data.
+To include both the regular browser tracks and a [built-in graph comparison](./manage-sessions.md#save-a-pangenome-comparison), keep the graph open and choose **Share → URL**. The full link includes the selected haplotypes, built-in overlays and pinned site. Custom haplotype signals stay out of this link.
+
+For the graph alone, choose [**Pangenome → Share view**](./apps.md#share-a-pangenome-view) to send the selected haplotypes, interval and display. You can include public annotation URLs. This link opens the comparison with the default genome tracks and leaves out your other session data.
 
 ### Share a custom genome
 

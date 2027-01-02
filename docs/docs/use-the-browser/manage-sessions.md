@@ -8,6 +8,16 @@ A session captures the genome, region, tracks and their settings, highlights and
 
 Local sessions stay in this web browser on this computer. To move a session, [download it as a file](#download-a-session-file). To share the current view, copy a [full link](share-settings-help.md#share). Depending on your site, **Save/Load Session** may also offer [private account sessions](#my-sessions), [guest sessions](#save-online) or [legacy Firebase bundles](#save-a-session-remotely-and-share-it).
 
+## Save a pangenome comparison
+
+In the **Full** browser, try **hg38 → Apps → Pangenome → Open at MICB**. Choose **Tube**, change a haplotype and turn on **5mC + genes**. Reload the tab or switch to another session and return. The comparison reopens alongside your regular tracks. **Collapse** keeps the comparison in your session. **Close pangenome** or **Change graph** removes it from the local view. Save again to update an online copy.
+
+The session remembers the built-in graph release, haplotypes in display order, mode, built-in signals and the [selection for that mode](apps.md#share-a-pangenome-view). A pin stays tied to its original interval and path. The browser fetches fresh data when it reopens a graph. Run **Count walks** again for walk results.
+
+- **To move the whole view**, download the session JSON or use **Share → URL**. Guest and account saves include the comparison on sites with the updated session service. Basic mirrors display the ordinary tracks and region. Use Full to see the graph.
+- **To share just the comparison**, use **Pangenome → Share view**. This also lets you choose public signal URLs for the recipient to review. Graphs opened from your own file or URL and custom haplotype signals stay out of automatic saves.
+- **In Region Set View**, the graph waits for a single chromosome interval. Return to the genome before exporting or sharing to include the comparison. Go Live and Collaboration share the main browser tracks separately.
+
 ## How sessions are created
 
 You can start a new session in several ways.
