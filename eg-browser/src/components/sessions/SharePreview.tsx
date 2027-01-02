@@ -16,7 +16,7 @@ const pageSize = 50;
 // Some tracks use a signed URL as their display name. Never fall back to
 // a source address, metadata or file object, including in titles or ARIA.
 // Legacy hubs can also use a basename with the URL fragment attached.
-const addressOrPath = /[?\\]|\/\/|(?:file|data|blob|https?):|(?:^|\s)(?:~?\/|\.\.?\/|[a-z]:\/)|\.\w+\/|[#&][\w.-]+=/i;
+const addressOrPath = /[?\\]|\/\/|(?:file|data|blob|https?):|(?:^|\s)(?:~?\/|\.\.?\/|[a-z]:\/)\S|\.\w+\/|[#&][\w.-]+=/i;
 
 function displayName(track: ITrackModel, index: number) {
   for (const value of [track.options?.label, track.label, track.name]) {

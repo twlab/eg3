@@ -51,8 +51,11 @@ it("never uses a source URL, local path or file object as a fallback label", () 
     { label: "C:\\private.bw", options: { label: "data:text/plain,secret" }, name: "Public label" },
     { name: "relative/private", url: "relative/private" },
     { name: "signal.bw#access_token=secret", url: "https://example.org/signal.bw#access_token=secret" },
+    { name: "H3K27ac / H3K4me3" },
+    { name: "local /private/sample.bw" },
   ]));
   expect(html).not.toMatch(/private|secret|example.org/);
+  expect(html).toContain("H3K27ac / H3K4me3");
   for (const name of ["Track 1", "Track 2", "Public label", "Track 4", "Track 5"]) expect(html).toContain(name);
 });
 
