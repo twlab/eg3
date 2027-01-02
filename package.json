@@ -9,6 +9,12 @@
   ],
   "packageManager": "yarn@1.22.22",
   "scripts": {
+    "dev": "yarn workspace eg-next dev",
+    "doctor": "node scripts/dev/doctor.mjs",
+    "test": "node --test scripts/dev/*.test.mjs && yarn test:browser && yarn test:tracks",
+    "test:browser": "yarn workspace eg-next test",
+    "test:tracks": "yarn workspace wuepgg3-track test",
+    "test:ui": "node --test-reporter=spec eg-browser/scripts/test-ui.mjs",
     "test:embed": "node scripts/check-embed.mjs",
     "package:pangenome": "node eg-browser/scripts/package-pangenome.mjs",
     "test:pangenome": "node scripts/check-pangenome-embed.mjs",

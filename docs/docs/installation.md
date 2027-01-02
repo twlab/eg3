@@ -18,31 +18,21 @@ For an interactive panel inside an existing site, use [@twlab/eg on npm](https:/
 
 ## Run the Browser locally
 
-We recommend [Node.js](https://nodejs.org/) 22 and [Yarn Classic](https://classic.yarnpkg.com/) 1.22.22. The repository uses a single `yarn.lock` for all three workspaces.
+Use [Node.js](https://nodejs.org/) 22.x (at least 22.12) and [Yarn Classic](https://classic.yarnpkg.com/) 1.22.22. Run `corepack enable` if Yarn is missing. All three workspaces share one lockfile.
 
-1. Get the code:
+```sh
+git clone https://github.com/twlab/eg3.git
+cd eg3
+yarn install --frozen-lockfile
+yarn doctor
+yarn dev
+```
 
-    ```sh
-    git clone https://github.com/twlab/eg3.git
-    cd eg3
-    ```
+Open the address printed in the terminal, usually [http://localhost:5173/browser/](http://localhost:5173/browser/). You can run the default Browser without cloud credentials or a local backend.
 
-2. Install the packages from the root folder:
+If setup fails, run `node scripts/dev/doctor.mjs` from the repository root. It checks the Node and Yarn versions and looks for missing direct dependencies. It also lists optional tools for [running tests](#run-the-tests).
 
-    ```sh
-    yarn install --frozen-lockfile
-    ```
-
-3. Start the Browser from the `eg-browser` folder:
-
-    ```sh
-    cd eg-browser
-    yarn dev
-    ```
-
-4. Open the address printed in the terminal, [http://localhost:5173/browser/](http://localhost:5173/browser/).
-
-The repository holds three packages: `eg-browser` (the web application), `eg-tracks` (the track rendering library it is built on) and `docs` (this documentation).
+The repository includes the web application in `eg-browser`, the track renderer in `eg-tracks` and this guide in `docs`. Start the Browser from the root while editing either the application or the renderer.
 
 ## Build and deploy
 
@@ -459,12 +449,23 @@ The [legacy package description](https://www.npmjs.com/package/wuepgg) covers `w
 
 ## Run the tests
 
-Run the browser and track tests from the repository root.
+Run `yarn test` from the repository root for the developer command, browser and track unit tests. To focus on one feature, pass part of a test filename to the corresponding workspace command.
 
 ```sh
-yarn workspace eg-next test
-yarn workspace wuepgg3-track test
+yarn test:browser pickerCollections
+yarn test:tracks GeneSearchBoxBase
 ```
+
+For an interactive feature, run `yarn test:ui` to build Full and check startup in Chrome. Run `yarn test:ui --list` for the available groups. For example, to check the toolbar and settings together, then repeat just the settings check on the same build, run
+
+```sh
+yarn test:ui tools settings
+yarn test:ui --reuse settings
+```
+
+After changing browser code, omit `--reuse` to rebuild. Run `yarn test:ui all` for every Full feature group, including the downloadable genome examples. Set `CHROME_PATH` for a custom Chrome location. The `plots`, `indexed-annotations` and `vcf` groups also require Python 3 with `pysam`. Set `PYTHON` to the interpreter path if needed.
+
+The [CI checklist](https://github.com/twlab/eg3#continuous-integration) covers the other tests, including Basic, embedding, benchmarks and release ZIPs.
 
 ## Build this documentation
 
