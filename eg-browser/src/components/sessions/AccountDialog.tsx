@@ -44,7 +44,8 @@ type Account = NonNullable<ReturnType<typeof getAccount>>;
 export default function AccountDialog({
   account,
   close,
-}: Close & { account: Account | null }) {
+  local = false,
+}: Close & { account: Account | null; local?: boolean }) {
   function dismiss() {
     // Cancel an in-flight email challenge when the user dismisses sign-in.
     if (!getAccount()) signOut();
@@ -72,7 +73,7 @@ export default function AccountDialog({
       )}
     >
       {account ? (
-        <MySessions key={account.sub} account={account} close={close} />
+        <MySessions local={local} key={account.sub} account={account} close={close} />
       ) : (
         <div className="eg-panel-section"><SignIn close={close} /></div>
       )}
@@ -215,12 +216,12 @@ export function SignIn({ close, collaboration = false }: Close & { collaboration
   );
 }
 
-function MySessions({ account, close }: Close & { account: Account }) {
+function MySessions({ account, close, local }: Close & { account: Account; local: boolean }) {
   const dispatch = useAppDispatch();
   const currentId = useAppSelector(selectCurrentSessionId);
   const editing = useAppSelector(selectSessionEditMode);
   // The storage banner opens directly into local selection, including on the picker.
-  const [onDevice, setOnDevice] = useState(editing);
+  const [onDevice, setOnDevice] = useState(editing || local);
   const [refresh, setRefresh] = useState(0);
 
   return (

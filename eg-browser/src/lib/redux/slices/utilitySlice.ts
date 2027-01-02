@@ -46,6 +46,7 @@ interface UtilityState {
 export interface Notice {
   level: "info" | "error";
   message: string;
+  recoveryKey?: string;
 }
 
 const initialToolState: ToolState = {

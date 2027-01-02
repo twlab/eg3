@@ -633,6 +633,10 @@ function SessionListItem({
   // detail panel would only be in the way.
   const isExpanded = (showDetails ?? (isHovered || hasFocus)) && !selectionMode && draft === null;
   const title = session.title || "Untitled Session";
+  const position = session.selectedRegionSet
+    ? session.userViewRegion ?? session.viewRegion
+    : sessionPosition(session);
+  const locus = sessionRegionLabel(position);
 
   const handleCopyBundleId = async () => {
     const id = session && session.bundleId ? session.bundleId : "";
@@ -654,9 +658,6 @@ function SessionListItem({
 
     // Use the downloaded row's coordinates even when a different assembly
     // is open. An inactive site assembly can be exported without fetching it.
-    const position = session.selectedRegionSet
-      ? session.userViewRegion ?? session.viewRegion
-      : sessionPosition(session);
     let viewInterval;
     if (_genomeConfig) {
       const config = GenomeSerializer.deserialize(_genomeConfig);
@@ -800,8 +801,9 @@ function SessionListItem({
             <span aria-hidden="true" className="hidden @sm:inline">
               ·
             </span>
-            <span className="min-w-0 truncate">
-              {_genomeConfig ? genomeLabel(_genomeConfig) : session.genomeId}
+            <span className="min-w-0 truncate col-span-2" title={locus}>
+              <span>{_genomeConfig ? genomeLabel(_genomeConfig) : session.genomeId}</span>
+              {position && <span className="ml-1.5 tabular-nums">{locus}</span>}
             </span>
             {siteConfig.sessionProvider === "firebase" && (
               <>
@@ -893,7 +895,7 @@ function SessionListItem({
           <div className="grid grid-cols-2 gap-x-3 gap-y-2">
             <DetailField
               label="View region"
-              value={sessionRegionLabel(session.viewRegion)}
+              value={locus}
               wrap
             />
             <DetailField

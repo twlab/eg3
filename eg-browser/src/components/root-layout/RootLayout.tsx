@@ -59,6 +59,7 @@ import {
   selectGenomePickerTab,
   setGenomePickerTab,
   setSessionEditMode,
+  setSessionListTab,
 } from "@/lib/redux/slices/navigationSlice";
 import {
   setToggleTool,
@@ -352,10 +353,16 @@ export default function RootLayout(props: AppProps & { standalone?: boolean; ass
               top={navBarHeight + 12}
               onOpenSessions={handleOpenSessionsForEditing}
             />
-            <NoticeBanner top={navBarHeight + 12} />
+            <NoticeBanner
+              top={navBarHeight + 12}
+              onReviewSessions={() => {
+                dispatch(setSessionListTab("switch"));
+                setSessionPanel("local");
+              }}
+            />
 
             {sessionPanel && (sessionPanel === "account" || account) && (
-              <AccountDialog account={account} close={() => setSessionPanel(null)} />
+              <AccountDialog local={sessionPanel === "local"} account={account} close={() => setSessionPanel(null)} />
             )}
             <AnimatePresence>
               {sessionPanel === "local" && !account ? (

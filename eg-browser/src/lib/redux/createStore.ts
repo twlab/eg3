@@ -6,7 +6,7 @@ import {
   createTransform,
 } from "redux-persist";
 import { sharedSessionStorage } from "./sharedSessions";
-import undoable, { ActionTypes } from "redux-undo";
+import undoable, { ActionCreators, ActionTypes } from "redux-undo";
 import isEqual from "lodash/isEqual";
 import omit from "lodash/omit";
 
@@ -23,6 +23,7 @@ import undoRedoReducer from "./slices/undoRedoSlice";
 import {
   BrowserSession,
   rememberPangenome,
+  recoverSession,
   restoreLocalFiles,
   setCurrentSession,
   updateCurrentSession,
@@ -30,6 +31,7 @@ import {
 import {
   clearStorageFull,
   reportStorageFull,
+  showNotice,
   storageRecheckFailed,
 } from "./slices/utilitySlice";
 import { getSerializedSize } from "@/lib/utils/storageManager";
@@ -289,6 +291,8 @@ function browserHistory() {
   const reduce = undoable(browserReducer, undoableConfig);
   const withPanel: typeof reduce = (state, action) => {
     const next = reduce(state, action);
+    // Undo snapshots from before recovery know only the original ID.
+    if (recoverSession.match(action)) return reduce(next, ActionCreators.clearHistory());
     if (state && next !== state && navigation.has(action.type)) {
       const id = next.present.currentSession;
       if (id && id === state.present.currentSession) {
@@ -360,7 +364,33 @@ export function createAppStore(config: StoreConfig = {}) {
   const storeRef: StoreRef = { current: null };
 
   // Create a store with persistence
-  const storage = sharedSessionStorage();
+  const recoveryKey = "eg3:recovered:" + storeId;
+  const notifyCopy = (copy: BrowserSession) => storeRef.current?.dispatch(showNotice({
+    level: "info",
+    message: "Another tab had this session open. Your edits are in “" + copy.title + "” on this device." +
+      (copy.customGenome ? " Check the DNA source and reconnect any local FASTA." : ""),
+    recoveryKey,
+  }));
+  const storage = sharedSessionStorage(storeId, (original, copy) => {
+    // pagehide can unload the tab before Redux or React runs again.
+    try {
+      const key = "eg3:active:" + storeId;
+      if (sessionStorage.getItem(key) === original.id) sessionStorage.setItem(key, copy.id);
+      sessionStorage.setItem(recoveryKey, sessionKey(copy));
+    } catch {
+      // The copy is still available in the device library.
+    }
+    // FLUSH can run inside the reducer. Publish the already committed
+    // records together as soon as the current dispatch finishes.
+    void Promise.resolve().then(() => {
+      storage.hydrated({ [original.id]: original, [copy.id]: copy });
+      // A successful retry is a storage recheck. Otherwise switching to
+      // the new copy could trigger automatic pruning of the original.
+      if (storeRef.current?.getState().utility.storageFull) storeRef.current.dispatch(clearStorageFull());
+      storeRef.current?.dispatch(recoverSession({ original, copy }));
+      notifyCopy(copy);
+    });
+  });
   const persistConfig = {
     key: storeId,
     storage: createStorageWithErrorHandling(storage, storeRef),
@@ -389,10 +419,17 @@ export function createAppStore(config: StoreConfig = {}) {
   storeRef.current = store;
 
   const persistor = persistStore(store, undefined, () => {
-    storage.hydrated(store.getState().browser.present.sessions.entities);
+    const { sessions, currentSession } = store.getState().browser.present;
+    storage.hydrated(sessions.entities);
+    try {
+      const active = currentSession && sessions.entities[currentSession];
+      if (active && sessionStorage.getItem(recoveryKey) === sessionKey(active)) notifyCopy(active);
+    } catch {
+      // Per-tab storage is optional.
+    }
   });
 
-  return { store, persistor };
+  return { store, persistor, follow: storage.follow };
 }
 
 export type AppStore = ReturnType<typeof createAppStore>["store"];
