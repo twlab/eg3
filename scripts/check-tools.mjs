@@ -66,8 +66,8 @@ async function checkTouch(viewport, scrollMode) {
     return region.innerText();
   };
   const sortable = tracks.locator(".SortableItem[role=button]").first();
+  const touch = (type, touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
   const swipe = async (x, y, dx, dy, interruption) => {
-    const touch = (type, touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
     await touch("touchStart", [{ id: 1, x, y }]);
     for (let i = 1; i <= 8; i++) {
       await touch("touchMove", [{ id: 1, x: x + dx * i / 8, y: y + dy * i / 8 }]);
@@ -80,7 +80,11 @@ async function checkTouch(viewport, scrollMode) {
         await box.waitFor({ state: "detached" });
       }
     }
+    // Model a deliberate selection, not a fling immediately followed by
+    // a tap. These intervals control the input, not readiness of the UI.
+    if (!interruption) await page.waitForTimeout(120);
     await touch(interruption === "cancel" ? "touchCancel" : "touchEnd", []);
+    await page.waitForTimeout(450);
   };
   await page.getByRole("button", { name: "Decline", exact: true }).tap();
   await tracks.locator("svg:has(line.svg-line-bg)").nth(1).waitFor();
